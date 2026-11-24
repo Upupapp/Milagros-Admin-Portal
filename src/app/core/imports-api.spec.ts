@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Person } from './access';
+import { Person, TabGrant } from './access';
 import { API_CONFIG } from './api-config';
 import { ApiError } from './api-client';
 import { tabByKey } from './nav';
@@ -118,6 +118,17 @@ describe('ImportsApi (historical imports)', () => {
         person({ sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Manage disasters'] } } }),
       ),
     ).toBe(false);
+    // Imports QA (24 Nov 2026): the server's rule exactly: Import records and View on Reports & executive, its sub function open.
+    for (const sakuna of <TabGrant[]>[
+      { subs: ['centre-profiles'], items: { 'Centre profiles': ['View', 'Import records'] } },
+      { subs: ['reports-and-executive'], items: { 'Reports & executive': ['Import records'] } },
+      { subs: [], items: { 'Reports & executive': ['View', 'Import records'] } },
+      {
+        subs: ['reports-and-executive', 'centre-profiles'],
+        items: { 'Reports & executive': ['View'], 'Centre profiles': ['Import records'] },
+      },
+    ])
+      expect(canImportSakuna(person({ sakuna }))).toBe(false);
   });
 
   it('adds the import actions to the catalogue and gives them to the MSWDO and MDRRMO heads only', () => {

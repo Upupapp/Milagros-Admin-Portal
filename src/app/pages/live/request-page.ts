@@ -109,7 +109,7 @@ export function requestError(e: unknown): string {
     } @else {
       @let d = r()!;
       <app-request-head [back]="queueUrl()" [backLabel]="queueLabel()" [icon]="tabIcon()" [title]="d.type_name" [reference]="d.reference_no" [resident]="d.applicant_name" [barangay]="d.barangay"
-        [filed]="(d.source === 'Imported' ? 'before the app (imported from a file)' : d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter') + ' on ' + date(d.submitted_at)" [status]="d.status" [tone]="tone(d.status)" [switchedOff]="svc.isOff(d)" [updated]="changedKeys().has('status')" [notice]="notice()" />
+        [filed]="(d.source === 'Imported' ? 'before the app (imported from a file)' : d.source === 'Mobile App' ? 'in the mobile app' : 'at the counter') + ' on ' + date(d.submitted_at)" [status]="d.status" [tone]="tone(d.status)" [switchedOff]="svc.isOff(d)" [imported]="d.source === 'Imported'" [updated]="changedKeys().has('status')" [notice]="notice()" />
       @if (svc.isOff(d)) { <p class="svc-off" role="note" style="padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate)">This service is switched off: it is no longer in the app and takes no new requests. This request carries on as usual.</p> }
 
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
@@ -143,8 +143,12 @@ export function requestError(e: unknown): string {
               }
             }
             @case ('requirements') {
+              @if (d.source === 'Imported') {
+                <p class="muted">Imported history: the requirements of this past record were handled before the portal, so none are tracked here.</p>
+              } @else {
               <app-request-requirements [rows]="reqRows()" [canTick]="canTick()" [canFlag]="!!flagStep()" [busy]="busy() || uncertain()" [note]="tickNote()" [purpose]="d.request?.purpose ?? ''" fallbackFocus="n-h"
                 (tick)="tick($event.label, $event.received)" (flag)="openDecision(flagStep()!, $event)" />
+              }
             }
             @case ('payment') {
               <dl class="facts">
@@ -248,7 +252,8 @@ export function requestError(e: unknown): string {
               <button type="button" class="btn step" [class.primary]="$first && s.allowed && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!s.allowed || !!s.blocked" [disabled]="!s.allowed || !!s.blocked || busy() || uncertain()" [attr.title]="!s.allowed ? 'Your access does not include ' + s.action : s.blocked || null" (click)="choose(s)">@if (!s.allowed || s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
               @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
             }
-            @if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
+            @if (!d.steps.length && d.source === 'Imported') { <p class="muted">Imported history: a past record kept as it was in the file. There are no steps to take on it.</p> }
+            @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
             @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
             @else if (lockedSteps().length) { <p class="muted">You can view this, but your access does not include: {{ lockedSteps().join(', ') }}.</p> }
             @if (d.status === 'Mark to Release' && d.can_work) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
@@ -423,7 +428,12 @@ export class LiveRequestPage {
     const d = this.r();
     const out: { key: Panel; label: string; count?: string }[] = [
       { key: 'details', label: 'Details' },
-      { key: 'requirements', label: 'Requirements', count: d?.requirements.length ? receivedCount(d.requirements) : '' },
+      // Imports QA (24 Nov 2026): an imported past record has no requirements to collect, so no "0/2" count.
+      {
+        key: 'requirements',
+        label: 'Requirements',
+        count: d?.requirements.length && d.source !== 'Imported' ? receivedCount(d.requirements) : '',
+      },
     ];
     if (d?.payment.required) out.push({ key: 'payment', label: 'Payment' });
     if (d?.appeal) out.push({ key: 'appeal', label: 'Appeal' });

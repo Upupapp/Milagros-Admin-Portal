@@ -12,10 +12,12 @@ import {
   ImportCommand,
   ImportResult,
   ImportDecision,
+  BatchItem,
 } from '../../core/centre-imports-api';
-import { parseCentreCsv, IntakeFields, INTAKE_COLUMNS } from '../../core/centre-intake';
+import { parseCentreCsv, IntakeFields, centreTemplateCsv } from '../../core/centre-intake';
 import { download } from '../../core/csv';
 import { manilaDateTime } from '../../core/dates';
+import { Pager } from '../pager';
 interface ReviewRow {
   preview: ImportPreviewRow;
   fields: IntakeFields;
@@ -23,17 +25,56 @@ interface ReviewRow {
   confirmed: boolean;
   selected: boolean;
   command: ImportCommand | null;
+  /** In a batch on its way to the server. */
+  sending: boolean;
+  /** Sent, and no answer came back (the connection dropped, the server failed): it may or may not be saved. */
   unresolved: boolean;
+  /** Why the server refused the row without saving it (in plain words). */
+  refused: string;
   result: ImportResult | null;
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * Imports QA (24 Nov 2026): rows go in batches (POST /staff/centre-imports/{id}/rows), 20 a request, so a 200-row file
+ * is 10 writes under the server's per-person limit (it stopped one-request-per-row uploads after about 150 rows).
+ */
+export const SEND_BATCH = 20;
+/** How often a batch the server asked to wait for ("too many requests") is sent again before the page stops. */
+const MAX_WAITS = 5;
+const ROWS_PER_PAGE = 20;
+/** A saved row's outcome code, in plain words (the outcome itself reads Saved, Failed or Skipped). */
+const OUTCOME_WORDS: Record<string, string> = {
+  VERSION_CONFLICT: 'Not saved: someone changed this centre after the preview. Open it, check it, and upload its current version.',
+  CENTRE_DUPLICATE: 'Not saved: a centre with this name is already in the centre list.',
+  CENTRE_IMPORT_DECISION: 'Not saved: the choice no longer matches the centre you checked. Preview the file again.',
+  CENTRE_IMPORT_CONFIRM_UPDATE: 'Not saved: the update was not confirmed.',
+};
+/** Why the server refused a row of a batch (nothing was saved for it), by its code. */
+const REFUSED_WORDS: Record<string, string> = {
+  CENTRE_IMPORT_PREVIEW_EXPIRED: 'Not sent: the preview expired. Preview the file again to send this row.',
+  CENTRE_IMPORT_ROW_FINAL: 'This row already has a result. Load the saved results below.',
+  CENTRE_IMPORT_TOKEN: 'Not sent: this row can’t be imported any more. Preview the file again.',
+  CENTRE_IMPORT_BINDING: 'Not sent: this row belongs to another upload. Preview the file again.',
+  IDEMPOTENCY_CONFLICT: 'Not sent: this row was already used for another choice. Preview the file again.',
+};
+export const outcomeWords = (r: ImportResult) => (r.error_code ? (OUTCOME_WORDS[r.error_code] ?? 'Not saved.') : '');
+const refusedWords = (e: NonNullable<BatchItem['error']>) => REFUSED_WORDS[e.code] ?? describeError(new ApiError(409, e.code, e.message));
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 @Component({
   selector: 'app-live-centre-imports',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Pager],
   templateUrl: './centre-imports.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
     'pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0} input,textarea,select{max-width:100%}.import-id{overflow-wrap:anywhere}',
+    `.note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--brand-50); color: var(--brand-700); }
+    .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.ok { background: var(--green-50); color: var(--green); }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .rows td { vertical-align: top; } .rows td.pick { width: var(--s-6); } .rows .nowrap { white-space: nowrap; } .rows select { min-width: 9rem; min-height: var(--ctl-sm); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); font: inherit; }
+    .rows .why { font-size: var(--fs-xs); } .rows .why.bad { color: var(--rose); } .rows .why.warn { color: var(--gold-800); }
+    .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+    .tick input { flex-shrink: 0; margin: 0; accent-color: var(--brand); }
+    progress { width: 100%; accent-color: var(--brand); }`,
   ],
 })
 export class LiveCentreImports {
@@ -58,6 +99,14 @@ export class LiveCentreImports {
   readonly notice = signal('');
   readonly confirmed = signal(false);
   readonly reconciled = signal(false);
+  /** Rows sent so far in the current send: "Saving 120 of 200…". */
+  readonly progress = signal<{ done: number; total: number } | null>(null);
+  /** Seconds the server asked to wait before the next batch (too many requests); 0 when not waiting. */
+  readonly waiting = signal(0);
+  /** The review table's page. */
+  readonly page = signal(0);
+  readonly perPage = ROWS_PER_PAGE;
+  readonly outcome = outcomeWords;
   private generation = 0;
   private fileGeneration = 0;
   private controller = new AbortController();
@@ -101,6 +150,9 @@ export class LiveCentreImports {
     this.recoveryJob.set('');
     this.confirmed.set(false);
     this.reconciled.set(false);
+    this.progress.set(null);
+    this.waiting.set(0);
+    this.page.set(0);
     this.nextCursor = null;
     this.seenCursors.clear();
   }
@@ -136,7 +188,7 @@ export class LiveCentreImports {
           this.clearPrivate();
           this.busy.set(false);
           this.notice.set(
-            'Access changed. Private upload and review data cleared; authenticate and read the job result before further work.',
+            'Your access changed, so the file and its rows were cleared from this page. Sign in again, then load the saved results to see what was saved.',
           );
         }
       }
@@ -162,11 +214,50 @@ export class LiveCentreImports {
   unresolved() {
     return this.rows().some((r) => r.unresolved);
   }
+  /** Rows that were sent but got no answer, to send again with the same details. */
+  unanswered() {
+    return this.rows().filter((r) => r.unresolved && !r.sending);
+  }
+  /** Rows that can still be ticked: they passed the preview and were not sent. */
+  selectable() {
+    return this.rows().filter((r) => !r.command && !!r.preview.row_token && !r.preview.errors.length);
+  }
+  selectedCount() {
+    return this.rows().filter((r) => r.selected && !r.command).length;
+  }
+  needsFixing() {
+    return this.rows().filter((r) => r.preview.errors.length).length;
+  }
+  pageRows() {
+    return this.rows().slice(this.page() * ROWS_PER_PAGE, (this.page() + 1) * ROWS_PER_PAGE);
+  }
+  /** "Saving 120 of 200…" while rows are on their way, then what happened to them. */
+  progressLine() {
+    const pr = this.progress();
+    if (!pr) return '';
+    if (!this.busy()) return this.savedLine();
+    return this.waiting()
+      ? 'The server asked us to wait ' + this.waiting() + ' seconds. Saving goes on by itself…'
+      : 'Saving ' + pr.done + ' of ' + pr.total + '…';
+  }
+  /** What happened to the rows sent, in a line. */
+  savedLine() {
+    const by = { Saved: 0, Failed: 0, Skipped: 0 };
+    for (const r of this.rows()) if (r.result) by[r.result.status]++;
+    const refused = this.rows().filter((r) => r.refused).length;
+    const parts = [
+      by.Saved + ' saved',
+      ...(by.Skipped ? [by.Skipped + ' skipped'] : []),
+      ...(by.Failed + refused ? [by.Failed + refused + ' not saved'] : []),
+      ...(this.unanswered().length ? [this.unanswered().length + ' with no answer yet'] : []),
+    ];
+    return parts.join(' · ');
+  }
   previewValid() {
     return !!this.preview() && performance.now() - this.elapsedStart < this.previewLifetime;
   }
   template() {
-    download('centre-intake-template.csv', INTAKE_COLUMNS.join(',') + '\n');
+    download('centre-intake-template.csv', centreTemplateCsv());
   }
   async pick(event: Event) {
     const input = event.target as HTMLInputElement,
@@ -181,19 +272,20 @@ export class LiveCentreImports {
     this.preview.set(null);
     this.confirmed.set(false);
     this.current.set(null);
-    this.notice.set('Previous uncommitted preview discarded. Validate and preview the selected file before reviewing rows again.');
+    this.notice.set('');
     this.error.set('');
     try {
-      if (file.size > 1048576) throw Error('Upload at most 1 MiB of UTF-8 CSV.');
+      if (file.size > 1048576) throw Error('This file is larger than 1 MB. Split it into smaller files.');
       const text = await file.text();
       if (g !== this.generation || f !== this.fileGeneration) return;
-      if (new TextEncoder().encode(text).length > 1048576) throw Error('Upload at most 1 MiB of UTF-8 CSV.');
+      if (new TextEncoder().encode(text).length > 1048576) throw Error('This file is larger than 1 MB. Split it into smaller files.');
       const parsed = parseCentreCsv(text);
-      if (!parsed.length) throw Error('Include at least one data record.');
+      if (!parsed.length) throw Error('The file has no centres under its column row.');
       this.csv.set(text);
       this.fileName.set(file.name);
     } catch (e) {
-      if (g === this.generation && f === this.fileGeneration) this.error.set(e instanceof Error ? e.message : 'Could not read CSV.');
+      if (g === this.generation && f === this.fileGeneration)
+        this.error.set(e instanceof Error ? e.message : 'This file could not be read as CSV.');
     }
   }
   requestPreview() {
@@ -211,7 +303,7 @@ export class LiveCentreImports {
         p.rows.length !== parsed.length ||
         p.rows.some((r, i) => r.key !== String(i + 1) || r.line !== parsed[i].line)
       )
-        throw Error('Preview did not match the submitted rows. Nothing was committed.');
+        throw Error('The preview did not match the file. Nothing was saved. Preview the file again.');
       this.elapsedStart = start;
       this.previewLifetime = Math.min(900000, Math.max(0, Date.parse(p.expires_at) - Date.now()));
       this.preview.set(p);
@@ -220,6 +312,8 @@ export class LiveCentreImports {
       this.current.set(null);
       this.confirmed.set(false);
       this.reconciled.set(false);
+      this.progress.set(null);
+      this.page.set(0);
       this.rows.set(
         p.rows.map((r, i) => ({
           preview: r,
@@ -228,11 +322,13 @@ export class LiveCentreImports {
           confirmed: false,
           selected: false,
           command: null,
+          sending: false,
           unresolved: false,
+          refused: '',
           result: null,
         })),
       );
-      this.notice.set('Preview only. No records or import results were written. Review each selected row before committing.');
+      this.notice.set('Nothing is saved yet. Tick the centres to save, then save them.');
     });
   }
   choose(key: string, decision: ImportDecision) {
@@ -240,6 +336,19 @@ export class LiveCentreImports {
   }
   select(key: string, value: boolean) {
     this.change(key, (r) => ({ ...r, selected: value }));
+  }
+  /** Ticks every row that passed the preview and was not sent yet. */
+  selectAll() {
+    if (this.busy()) return;
+    this.rows.update((rows) =>
+      rows.map((r) => (!r.command && r.preview.row_token && !r.preview.errors.length ? { ...r, selected: true } : r)),
+    );
+    this.confirmed.set(false);
+  }
+  clearSelection() {
+    if (this.busy()) return;
+    this.rows.update((rows) => rows.map((r) => (r.command ? r : { ...r, selected: false })));
+    this.confirmed.set(false);
   }
   approveUpdate(key: string, value: boolean) {
     this.change(key, (r) => ({ ...r, confirmed: value }));
@@ -259,14 +368,14 @@ export class LiveCentreImports {
   }
   commitProblem() {
     const chosen = this.rows().filter((r) => r.selected && !r.command && r.preview.row_token && !r.preview.errors.length);
-    return this.unresolved()
-      ? 'Reconcile the unresolved operation before sending further rows.'
+    return this.unanswered().length
+      ? 'Some rows got no answer. Send them again before saving more.'
       : !this.previewValid()
-        ? 'Preview expired or unavailable. Reconcile previous work before preparing a new job.'
+        ? 'The preview expired. Preview the file again to save more rows.'
         : !chosen.length
-          ? 'Select at least one valid uncommitted row.'
+          ? 'Tick at least one centre to save.'
           : chosen.some((r) => r.decision === 'Update' && !r.confirmed)
-            ? 'Confirm the stable ID and expected version for every selected update.'
+            ? 'Confirm each update you ticked: it changes a centre already in the list.'
             : '';
   }
   async commitSelected() {
@@ -279,39 +388,85 @@ export class LiveCentreImports {
     const chosen = this.rows().filter((r) => r.selected && !r.command && r.preview.row_token && !r.preview.errors.length);
     await this.run(async (g) => {
       this.remember();
-      for (const row of chosen) {
-        if (g !== this.generation) return;
-        if (!this.previewValid()) {
-          this.notice.set('Preview expired. Remaining rows were not sent. Reconcile results before preparing a new job.');
-          break;
-        }
-        const command: ImportCommand = {
-          client_uuid: crypto.randomUUID(),
-          row_token: row.preview.row_token!,
-          decision: row.decision,
-          confirmed_update: row.confirmed,
-        };
-        this.updateRow(row.preview.key, { command, unresolved: true });
+      for (const row of chosen)
+        this.updateRow(row.preview.key, {
+          command: {
+            client_uuid: crypto.randomUUID(),
+            row_token: row.preview.row_token!,
+            decision: row.decision,
+            confirmed_update: row.confirmed,
+          },
+          sending: true,
+          unresolved: false,
+          refused: '',
+        });
+      await this.send(
+        g,
+        chosen.map((r) => r.preview.key),
+      );
+    });
+  }
+  /**
+   * Sends rows that have their details (command) in batches. The server answers "too many requests" before saving
+   * anything, so the page waits the time it gives and sends the same batch again. A batch that gets no answer marks
+   * only its own rows as unanswered (they keep their details, so sending them again never saves one twice), and the
+   * rows after it go back to not sent.
+   */
+  private async send(g: number, keys: string[]) {
+    this.progress.set({ done: 0, total: keys.length });
+    this.notice.set('');
+    for (let i = 0; i < keys.length; i += SEND_BATCH) {
+      const part = keys.slice(i, i + SEND_BATCH);
+      const body = part.map((key) => ({ key, ...this.rows().find((r) => r.preview.key === key)!.command! }));
+      let reply: { job_id: string; items: BatchItem[] } | null = null;
+      for (let tries = 0; !reply; tries++) {
         try {
-          const result = await this.api.commit(this.job(), row.preview.key, command);
-          if (g !== this.generation) return;
-          this.acceptResult(row.preview.key, result, command);
+          reply = await this.api.commitRows(this.job(), body);
         } catch (e) {
-          if (g === this.generation) {
-            this.reconciled.set(false);
-            this.notice.set('A row is unresolved. Further rows stopped. Read job results before explicitly retrying the exact operation.');
+          if (g !== this.generation) return;
+          if (e instanceof ApiError && e.status === 429 && tries < MAX_WAITS) {
+            const seconds = Math.max(0, e.retryAfter ?? 5);
+            this.waiting.set(seconds);
+            await wait(seconds * 1000);
+            this.waiting.set(0);
+            if (g !== this.generation) return;
+            continue;
           }
+          this.waiting.set(0);
+          for (const key of part) this.updateRow(key, { sending: false, unresolved: true });
+          for (const key of keys.slice(i + SEND_BATCH)) this.updateRow(key, { sending: false, command: null });
+          this.confirmed.set(false);
+          this.reconciled.set(false);
+          const left = keys.length - i - part.length;
+          this.notice.set(
+            `${part.length} ${part.length === 1 ? 'row' : 'rows'} got no answer from the server` +
+              (left ? `, and ${left} ${left === 1 ? 'row was' : 'rows were'} not sent` : '') +
+              '. Send the unanswered rows again: a row already saved is not saved twice.',
+          );
           throw e;
         }
       }
-      if (g === this.generation) {
-        this.confirmed.set(false);
-        this.notice.set(
-          this.unresolved()
-            ? 'A row remains unresolved. Reconcile before any further work.'
-            : 'Selected rows processed. Saved, Failed and Skipped are separate durable outcomes; inspect results and read current saved profiles.',
-        );
+      if (g !== this.generation) return;
+      for (const item of reply.items) {
+        const command = this.rows().find((r) => r.preview.key === item.row_key)?.command ?? undefined;
+        if (item.result) this.acceptResult(item.row_key, item.result, command);
+        else if (item.error)
+          this.updateRow(item.row_key, { sending: false, unresolved: false, refused: refusedWords(item.error), selected: false });
       }
+      this.progress.set({ done: i + part.length, total: keys.length });
+    }
+    if (g === this.generation) {
+      this.confirmed.set(false);
+      this.notice.set('Done: ' + this.savedLine() + '.');
+    }
+  }
+  /** Sends the rows that got no answer again, with the same details: rows the server already saved answer with their result. */
+  retryUnanswered() {
+    const keys = this.unanswered().map((r) => r.preview.key);
+    if (!this.canImport() || !keys.length || this.busy()) return;
+    void this.run(async (g) => {
+      for (const key of keys) this.updateRow(key, { sending: true, unresolved: false });
+      await this.send(g, keys);
     });
   }
   private updateRow(key: string, patch: Partial<ReviewRow>) {
@@ -325,7 +480,7 @@ export class LiveCentreImports {
     )
       throw Error('Result did not match the submitted operation. Reconcile the job before continuing.');
     this.results.update((items) => [...items.filter((i) => i.row_key !== key), result]);
-    this.updateRow(key, { result, unresolved: false, selected: false });
+    this.updateRow(key, { result, sending: false, unresolved: false, refused: '', selected: false });
   }
   readResults(more = false) {
     const id = this.job() || this.recoveryJob().trim();
@@ -338,20 +493,18 @@ export class LiveCentreImports {
       } catch (e) {
         if (g === this.generation && e instanceof ApiError && e.status === 404 && this.unresolved()) {
           this.reconciled.set(true);
-          this.notice.set(
-            'No job result was returned. This does not prove failure; only an explicit retry of the retained exact operation is available.',
-          );
+          this.notice.set('The server has no saved results for this upload yet. Send the unanswered rows again: nothing is saved twice.');
         }
         throw e;
       }
       if (g !== this.generation) return;
-      if (p.job_id !== id) throw Error('Unexpected job response.');
+      if (p.job_id !== id) throw Error('The server answered for another upload. Load the saved results again.');
       if (!more) {
         this.seenCursors.clear();
         this.results.set([]);
       }
       if (p.next_cursor && (p.next_cursor === cursor || this.seenCursors.has(p.next_cursor)))
-        throw Error('Result paging repeated a cursor. Stop and reconcile with support.');
+        throw Error('The saved results repeated a page. Stop here and ask the system administrator to check this upload.');
       if (cursor) this.seenCursors.add(cursor);
       this.job.set(id);
       this.resultExpiry.set(p.result_expires_at);
@@ -363,22 +516,21 @@ export class LiveCentreImports {
       this.reconciled.set(!p.next_cursor);
       this.notice.set(
         p.next_cursor
-          ? 'More recorded results are available. Load all pages before retrying an unresolved row.'
-          : 'Recorded results loaded. A receipt describes the original command; use Read current profile for current state. Uncommitted preview data is not recovered after reload.',
+          ? 'More saved results are available: load them all before sending unanswered rows again.'
+          : 'Saved results loaded. Open a centre to see it as it is now. Rows that were never sent are not kept after a reload.',
       );
     });
   }
   hasMore() {
     return !!this.nextCursor;
   }
+  /** Sends one unanswered row again with the same details. */
   retry(key: string) {
     const row = this.rows().find((r) => r.preview.key === key);
-    if (!this.canImport() || !row?.command || !row.unresolved || !this.reconciled()) return;
-    const command = row.command;
+    if (!this.canImport() || !row?.command || !row.unresolved || this.busy()) return;
     void this.run(async (g) => {
-      this.reconciled.set(false);
-      const result = await this.api.commit(this.job(), key, command);
-      if (g === this.generation) this.acceptResult(key, result, command);
+      this.updateRow(key, { sending: true, unresolved: false });
+      await this.send(g, [key]);
     });
   }
   readCurrent(id: string) {
@@ -400,8 +552,8 @@ export class LiveCentreImports {
     this.current.set(null);
     this.job.set('');
     this.results.set([]);
-    this.notice.set(
-      'Local file and preview discarded. This does not revoke issued tickets or undo committed rows. A correction requires a new job containing only reconciled unsaved rows.',
-    );
+    this.progress.set(null);
+    this.page.set(0);
+    this.notice.set('The file was cleared from this page. Centres already saved stay saved; for a corrected file, leave them out.');
   }
 }

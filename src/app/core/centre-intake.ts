@@ -52,6 +52,23 @@ export function intakeErrors(f: IntakeFields, p: Person) {
   if (f.centre_id && !/^\d+$/.test(f.expected_version)) e.push('Updates require the reviewed expected_version.');
   return e;
 }
+/**
+ * Imports QA (24 Nov 2026): the centre CSV template, like the other imports' templates: instructions, the column row,
+ * and two example rows. Lines starting with # are notes: the server and this page leave them out. Sample data only.
+ */
+export function centreTemplateCsv(): string {
+  return [
+    '# Milagros centre profiles template. Lines that start with # are notes and examples: they are not imported.',
+    '# One centre per row (at most 200). Keep the column row below as it is.',
+    '# New centre: leave centre_id and expected_version blank. To change a centre: copy its centre ID and version from its page.',
+    '# Required: name and barangay (as in the barangay list) and address and manager. capacity: a whole number of people (blank if unknown).',
+    '# status: Standby or Open or Full or Closed. latitude and longitude: both or neither; with them fill in location_source.',
+    INTAKE_COLUMNS.join(','),
+    '#,,Sample Covered Court,Bacolod,Sample address (synthetic),Sample Barangay Captain,,150,Standby,,,',
+    '#,,Sample Elementary School,Tawad,Sample address (synthetic),Sample School Head,,300,Standby,12.2,123.5,Sample survey',
+    '',
+  ].join('\r\n');
+}
 // RFC-style quoted CSV fields, including embedded newlines. Strict template avoids ambiguous mapping.
 export function parseCentreCsv(text: string): { fields: IntakeFields; line: number }[] {
   if (text.length > 1024 * 1024) throw Error('File limit is 1 MB.');
@@ -101,12 +118,15 @@ export function parseCentreCsv(text: string): { fields: IntakeFields; line: numb
   if (quoted) throw Error('Unclosed quoted field.');
   endField();
   if (values.some(Boolean)) records.push({ values, line: start });
+  // Imports QA (24 Nov 2026): a line whose first cell starts with # is a note (the template's instructions and examples).
+  records.splice(0, records.length, ...records.filter((r) => !/^\uFEFF?#/.test(r.values[0] ?? '')));
   const header = records.shift()?.values.map((v, i) => (i === 0 ? v.replace(/^\uFEFF/, '') : v));
-  if (!header || header.join(',') !== INTAKE_COLUMNS.join(',')) throw Error('Use the exact template column headings and order.');
-  if (records.length > 200) throw Error('Import at most 200 records per file.');
+  if (!header || header.join(',') !== INTAKE_COLUMNS.join(','))
+    throw Error('The file’s columns don’t match the template. Download the template and keep its column row as it is.');
+  if (records.length > 200) throw Error('A file can have at most 200 centres. Split it into smaller files.');
   return records.map((r) => {
     if (r.values.length !== INTAKE_COLUMNS.length)
-      throw Error('Line ' + r.line + ' has ' + r.values.length + ' columns; expected ' + INTAKE_COLUMNS.length + '.');
+      throw Error('Line ' + r.line + ' has ' + r.values.length + ' cells; the template has ' + INTAKE_COLUMNS.length + ' columns.');
     return { line: r.line, fields: Object.fromEntries(INTAKE_COLUMNS.map((k, i) => [k, r.values[i]])) as IntakeFields };
   });
 }

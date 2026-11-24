@@ -28,6 +28,8 @@ export interface ParsedFile {
   rows: string[][];
   row_numbers: number[];
   header_row: number;
+  /** Blank lines the server left out (fillers, or the evacuee form's numbered empty lines): "N blank lines skipped". */
+  blank_lines?: number;
   suggested_mapping: ImportMapping;
   fields: ImportField[];
 }
@@ -55,7 +57,7 @@ export interface CheckItem {
 }
 export interface CheckReply {
   items: CheckItem[];
-  summary: Record<CheckOutcome, number>;
+  summary: Record<CheckOutcome, number> & { blank?: number };
 }
 /** What some kinds need besides the file: the disaster an evacuee list belongs to. */
 export interface ImportContext {
@@ -85,6 +87,10 @@ export interface Import {
   version: number;
   /** What the import was for besides the file: the disaster of an evacuee list. */
   context?: ImportContext | null;
+  /** The file's rows, sent at start (null on older imports): an open import with fewer saved rows stopped partway. */
+  total_rows?: number | null;
+  /** After undo: the records it removed, by their rows' outcome (`counts` keep what the import did). */
+  undo_removed?: { created: number; linked: number } | null;
 }
 export interface RowResult {
   row_no: number;
@@ -165,6 +171,7 @@ export class ImportsApi {
     columns: string[];
     mapping: ImportMapping;
     context?: ImportContext;
+    total_rows?: number;
   }) {
     return this.api.post<Import>('/staff/imports', body);
   }
@@ -208,8 +215,14 @@ export const canImportResidents = (p: Person) =>
 export const canImportTulong = (p: Person) =>
   p.superAdmin ||
   (canOpenSub(p, 'tulong', 'applications') && Object.values(p.tabs['tulong']?.items ?? {}).some((a) => a.includes('Import past records')));
-/** Sakuna: Import records. */
+/**
+ * Sakuna: Import records on Reports & executive, with View there and the sub function open: the server's rule
+ * (Milagros-Backend `src/modules/imports/sakuna-access.ts`), so the button never shows to someone it would refuse.
+ */
 export const canImportSakuna = (p: Person) =>
-  p.superAdmin || Object.values(p.tabs['sakuna']?.items ?? {}).some((a) => a.includes('Import records'));
+  p.superAdmin ||
+  (canOpenSub(p, 'sakuna', 'reports-and-executive') &&
+    can(p, 'sakuna', 'Reports & executive', 'View') &&
+    can(p, 'sakuna', 'Reports & executive', 'Import records'));
 /** Link an imported past Tulong record to a resident: Import past records on its programme. */
 export const canLinkImported = (p: Person, item: string) => p.superAdmin || can(p, 'tulong', item, 'Import past records');

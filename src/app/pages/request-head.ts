@@ -33,11 +33,15 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
       </div>
       <span class="pills">
         @if (switchedOff()) { <span class="pill tone-slate">Service switched off</span> }
+        @if (imported()) { <span class="pill plain tone-slate">Imported</span> }
         @if (updated()) { <span class="pill tone-gold">Updated</span> }
         <span [class]="'pill state tone-' + tone()">{{ status() }}</span>
       </span>
     </section>
     <div class="row">
+      @if (imported()) {
+        <p class="past"><span class="pill plain tone-slate">Imported history</span> A past record brought in from a file. It was not processed in the portal, so it has no steps to follow.</p>
+      } @else {
       <ol class="miles" aria-label="Progress">
         @for (m of stages; track m; let i = $index) {
           <li [class.done]="isDone(i)" [class.now]="i === stage()" [attr.aria-current]="i === stage() ? 'step' : null">
@@ -46,6 +50,7 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
         }
         @if (stage() < 0) { <li class="off" aria-current="step"><span class="dot">!</span>{{ status() }}</li> }
       </ol>
+      }
       <p class="said" role="status">@if (notice()) { <app-icon name="tick" [size]="14" />{{ notice() }} }</p>
     </div>
   `,
@@ -68,6 +73,7 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
     .miles li:not(.done):not(.now):not(.off) { background: var(--brand-wash); color: var(--muted); }
     .miles li:not(.done):not(.now):not(.off) .dot { background: var(--slate-50); }
     .miles .off { box-shadow: inset 0 0 0 2px var(--gold-600); color: var(--gold-800); } .miles .off .dot { background: var(--gold-50); }
+    .past { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--slate); }
     .said { margin: 0; display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--brand-800); }
     .said:not(:empty) { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); background: var(--brand-100); }
   `,
@@ -88,6 +94,8 @@ export class RequestHead {
   readonly switchedOff = input(false);
   /** The status changed under the person (a write conflict reloaded the request). */
   readonly updated = input(false);
+  /** Imports QA (24 Nov 2026): a past record imported from a file: an Imported chip, and no progress steps. */
+  readonly imported = input(false);
   /** The result of the last action on this page; '' for none. */
   readonly notice = input('');
 

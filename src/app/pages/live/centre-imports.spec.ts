@@ -4,8 +4,8 @@ import { provideRouter } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { CentreProfilesApi, blankCentreProfile } from '../../core/centre-profiles-api';
-import { CentreImportsApi, ImportCommand } from '../../core/centre-imports-api';
-import { INTAKE_COLUMNS } from '../../core/centre-intake';
+import { BatchCommand, CentreImportsApi, ImportCommand } from '../../core/centre-imports-api';
+import { INTAKE_COLUMNS, centreTemplateCsv, parseCentreCsv } from '../../core/centre-intake';
 import { LiveCentreImports } from './centre-imports';
 const csv =
   INTAKE_COLUMNS.join(',') +
@@ -21,7 +21,17 @@ const output = (job: string, key: string, body: ImportCommand, status = 'Saved')
   error_code: status === 'Failed' ? 'VERSION_CONFLICT' : null,
   recorded_at: 'now',
 });
-async function setup() {
+const many = (n: number) =>
+  INTAKE_COLUMNS.join(',') +
+  '\n' +
+  Array.from({ length: n }, (_, i) => `,,Synthetic ${i + 1},Bacolod,Test address,Private manager,,,Standby,,,`).join('\n') +
+  '\n';
+/** The batch route's reply: each row's result (Saved unless `status` says otherwise). */
+const batchReply = (job: string, rows: BatchCommand[], status: (key: string) => string = () => 'Saved') => ({
+  job_id: job,
+  items: rows.map(({ key, ...b }) => ({ row_key: key, result: output(job, key, b, status(key)), error: null })),
+});
+async function setup(text = csv) {
   const current = signal({ id: 'actor' }),
     signedIn = signal({ id: 'actor' }),
     viewingAs = signal(false);
@@ -35,15 +45,18 @@ async function setup() {
       writes: 'none',
       source_digest: 'digest',
       expires_at: new Date(Date.now() + 900000).toISOString(),
-      rows: [1, 2].map((i) => ({
-        key: String(i),
-        line: i + 1,
-        errors: [],
-        row_token: 'private-ticket-' + i,
-        suggested_decision: 'Create',
-      })),
+      rows: parseCentreCsv(text)
+        .map((r, n) => ({ i: n + 1, line: r.line }))
+        .map(({ i, line }) => ({
+          key: String(i),
+          line,
+          errors: [],
+          row_token: 'private-ticket-' + i,
+          suggested_decision: 'Create',
+        })),
     })),
-    commit: vi.fn().mockImplementation(async (j, k, b) => output(j, k, b)),
+    commit: vi.fn(),
+    commitRows: vi.fn().mockImplementation(async (j: string, rows: BatchCommand[]) => batchReply(j, rows)),
     results: vi.fn(),
   };
   TestBed.configureTestingModule({
@@ -60,7 +73,7 @@ async function setup() {
   await fixture.whenStable();
   const page = fixture.componentInstance;
   await vi.waitFor(() => expect(page.busy()).toBe(false));
-  page.csv.set(csv);
+  page.csv.set(text);
   page.requestPreview();
   await vi.waitFor(() => expect(page.busy()).toBe(false));
   return { page, fixture, api, centres, current, signedIn, viewingAs };
@@ -85,91 +98,167 @@ describe('S05-A2 private upload and recovery', () => {
     page.select('1', true);
     page.choose('1', 'Skip');
     page.confirmed.set(true);
-    api.commit.mockImplementation(async (j, k, b) => output(j, k, b, 'Skipped'));
+    api.commitRows.mockImplementation(async (j: string, rows: BatchCommand[]) => batchReply(j, rows, () => 'Skipped'));
     await page.commitSelected();
-    expect(api.commit).toHaveBeenCalledTimes(1);
+    expect(api.commitRows).toHaveBeenCalledTimes(1);
+    expect(api.commitRows.mock.calls[0][1].map((r: BatchCommand) => r.key)).toEqual(['1']);
     expect(page.results()[0].status).toBe('Skipped');
     expect(page.rows()[1].command).toBeNull();
     expect(page.results()[0].receipt).toBeNull();
   });
-  it('treats2xx Failed as failed, preserves successful rows and never recommits final rows', async () => {
-    const { page, api } = await setup();
-    api.commit.mockImplementation(async (j, k, b) => output(j, k, b, k === '1' ? 'Saved' : 'Failed'));
+  it('treats a Failed result as failed, in plain words, keeps saved rows and never sends a final row again', async () => {
+    const { page, api, fixture } = await setup();
+    api.commitRows.mockImplementation(async (j: string, rows: BatchCommand[]) =>
+      batchReply(j, rows, (k) => (k === '1' ? 'Saved' : 'Failed')),
+    );
     selectAll(page);
     await page.commitSelected();
     expect(page.results().map((r) => r.status)).toEqual(['Saved', 'Failed']);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Not saved: someone changed this centre after the preview');
+    expect(fixture.nativeElement.textContent).not.toContain('VERSION_CONFLICT');
     page.confirmed.set(true);
     await page.commitSelected();
-    expect(api.commit).toHaveBeenCalledTimes(2);
+    expect(api.commitRows).toHaveBeenCalledTimes(1);
   });
-  it('stops on ambiguity, reads results and retries the identical body/UUID only explicitly', async () => {
+  it('Select all ticks every row that can be saved, Clear unticks them; rows that need fixing stay unticked', async () => {
+    const { page, api } = await setup(many(5));
+    page.rows.update((rows) =>
+      rows.map((r) => (r.preview.key === '3' ? { ...r, preview: { ...r.preview, errors: ['Fix it'], row_token: null } } : r)),
+    );
+    page.selectAll();
+    expect(page.rows().map((r) => r.selected)).toEqual([true, true, false, true, true]);
+    expect(page.selectedCount()).toBe(4);
+    page.clearSelection();
+    expect(page.selectedCount()).toBe(0);
+    expect(api.commitRows).not.toHaveBeenCalled();
+  });
+  it('sends a 200-row file in batches of 20 with a progress line, and no "no answer" warning while rows are sending', async () => {
+    const { page, api, fixture } = await setup(many(200));
+    const pending: Array<() => void> = [];
+    api.commitRows.mockImplementation(
+      (j: string, rows: BatchCommand[]) => new Promise((done) => pending.push(() => done(batchReply(j, rows)))),
+    );
+    page.selectAll();
+    page.confirmed.set(true);
+    const sending = page.commitSelected();
+    await vi.waitFor(() => expect(pending.length).toBe(1));
+    expect(page.rows().filter((r) => r.sending).length).toBe(200);
+    expect(page.unresolved()).toBe(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Saving 0 of 200…');
+    expect(fixture.nativeElement.textContent).not.toContain("didn't hear back");
+    for (let i = 0; i < 6; i++) {
+      await vi.waitFor(() => expect(pending.length).toBe(i + 1));
+      pending[i]();
+    }
+    await vi.waitFor(() => expect(page.progress()?.done).toBe(120));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Saving 120 of 200…');
+    for (let i = 6; i < 10; i++) {
+      await vi.waitFor(() => expect(pending.length).toBe(i + 1));
+      pending[i]();
+    }
+    await sending;
+    expect(api.commitRows).toHaveBeenCalledTimes(10);
+    expect(api.commitRows.mock.calls.every((c) => (c[1] as BatchCommand[]).length === 20)).toBe(true);
+    expect(page.results().length).toBe(200);
+    expect(page.notice()).toBe('Done: 200 saved.');
+  });
+  it('waits when the server says too many requests, then sends the same batch again by itself', async () => {
+    const { page, api } = await setup(many(30));
+    api.commitRows
+      .mockRejectedValueOnce(new ApiError(429, 'RATE_LIMITED', 'Too many requests', undefined, 0))
+      .mockImplementation(async (j: string, rows: BatchCommand[]) => batchReply(j, rows));
+    page.selectAll();
+    page.confirmed.set(true);
+    await page.commitSelected();
+    expect(api.commitRows).toHaveBeenCalledTimes(3);
+    expect(api.commitRows.mock.calls[1][1]).toEqual(api.commitRows.mock.calls[0][1]);
+    expect(page.results().length).toBe(30);
+    expect(page.unresolved()).toBe(false);
+    expect(page.error()).toBe('');
+  });
+  it('marks only the batch with no answer, puts later rows back as not sent, and sends the same rows again on request', async () => {
+    const { page, api, fixture } = await setup(many(50));
+    api.commitRows
+      .mockImplementationOnce(async (j: string, rows: BatchCommand[]) => batchReply(j, rows))
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    page.selectAll();
+    page.confirmed.set(true);
+    await page.commitSelected();
+    expect(page.results().length).toBe(20);
+    expect(page.unanswered().map((r) => r.preview.key)).toEqual(Array.from({ length: 20 }, (_, i) => String(i + 21)));
+    expect(
+      page
+        .rows()
+        .slice(40)
+        .every((r) => r.command === null && !r.unresolved),
+    ).toBe(true);
+    expect(page.notice()).toContain('20 rows got no answer from the server, and 10 rows were not sent');
+    page.page.set(1);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain("We didn't hear back from the server for this row");
+    const sent = api.commitRows.mock.calls[1][1];
+    api.commitRows.mockImplementation(async (j: string, rows: BatchCommand[]) => batchReply(j, rows));
+    page.retryUnanswered();
+    await vi.waitFor(() => expect(page.busy()).toBe(false));
+    expect(api.commitRows.mock.calls[2][1]).toEqual(sent);
+    expect(page.results().length).toBe(40);
+    expect(page.unresolved()).toBe(false);
+  });
+  it('shows a row the server refused in plain words, and goes on with the others', async () => {
     const { page, api } = await setup();
-    api.commit.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    api.commitRows.mockImplementation(async (j: string, rows: BatchCommand[]) => ({
+      job_id: j,
+      items: [
+        { row_key: '1', result: null, error: { code: 'CENTRE_IMPORT_PREVIEW_EXPIRED', message: 'This preview has expired.' } },
+        { row_key: '2', result: output(j, '2', rows[1]), error: null },
+      ],
+    }));
     selectAll(page);
     await page.commitSelected();
-    expect(api.commit).toHaveBeenCalledTimes(1);
-    const body = api.commit.mock.calls[0][2];
-    expect(page.unresolved()).toBe(true);
-    page.retry('1');
-    expect(api.commit).toHaveBeenCalledTimes(1);
+    expect(page.rows()[0].refused).toBe('Not sent: the preview expired. Preview the file again to send this row.');
+    expect(page.rows()[1].result?.status).toBe('Saved');
+    expect(page.notice()).toBe('Done: 1 saved · 1 not saved.');
+  });
+  it('recovers a lost successful response by loading the saved results, without sending again', async () => {
+    const { page, api } = await setup();
+    api.commitRows.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    selectAll(page);
+    await page.commitSelected();
+    const [j, rows] = api.commitRows.mock.calls[0] as [string, BatchCommand[]];
     api.results.mockResolvedValue({
-      job_id: page.job(),
-      source_digest: 'digest',
+      job_id: j,
+      items: rows.map(({ key, ...b }) => output(j, key, b)),
       result_expires_at: 'later',
-      items: [],
       next_cursor: null,
     });
     page.readResults();
     await vi.waitFor(() => expect(page.busy()).toBe(false));
-    page.retry('1');
-    await vi.waitFor(() => expect(page.busy()).toBe(false));
-    expect(api.commit.mock.calls[1][2]).toEqual(body);
-    expect(page.results()[0].status).toBe('Saved');
-    expect(page.rows()[1].command).toBeNull();
-  });
-  it('recovers a lost successful response without issuing another commit', async () => {
-    const { page, api } = await setup();
-    api.commit.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
-    selectAll(page);
-    await page.commitSelected();
-    const [j, k, b] = api.commit.mock.calls[0];
-    api.results.mockResolvedValue({ job_id: j, items: [output(j, k, b)], result_expires_at: 'later', next_cursor: null });
-    page.readResults();
-    await vi.waitFor(() => expect(page.busy()).toBe(false));
     expect(page.unresolved()).toBe(false);
     page.retry('1');
-    expect(api.commit).toHaveBeenCalledTimes(1);
+    expect(api.commitRows).toHaveBeenCalledTimes(1);
     expect(page.rows()[0].result?.status).toBe('Saved');
-    expect(page.rows()[1].command).toBeNull();
   });
-  it('allows exact retry after job404 without treating absence as a durable failure', async () => {
+  it('stops on a repeated page of saved results', async () => {
     const { page, api } = await setup();
-    api.commit.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
-    selectAll(page);
-    await page.commitSelected();
-    api.results.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'unavailable'));
-    page.readResults();
-    await vi.waitFor(() => expect(page.busy()).toBe(false));
-    expect(page.reconciled()).toBe(true);
-    expect(page.rows()[0].result).toBeNull();
-    page.retry('1');
-    await vi.waitFor(() => expect(page.busy()).toBe(false));
-    expect(api.commit.mock.calls[1][2]).toEqual(api.commit.mock.calls[0][2]);
-  });
-  it('requires every result page before unresolved retry and stops repeated cursors', async () => {
-    const { page, api } = await setup();
-    api.commit.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    api.commitRows.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
     selectAll(page);
     await page.commitSelected();
     api.results.mockResolvedValue({ job_id: page.job(), items: [], result_expires_at: 'later', next_cursor: 'same' });
     page.readResults();
     await vi.waitFor(() => expect(page.busy()).toBe(false));
-    expect(page.reconciled()).toBe(false);
     page.readResults(true);
     await vi.waitFor(() => expect(page.busy()).toBe(false));
-    expect(page.error()).toContain('repeated a cursor');
-    page.retry('1');
-    expect(api.commit).toHaveBeenCalledTimes(1);
+    expect(page.error()).toContain('repeated a page');
+  });
+  it('the template explains the columns and shows examples, and none of its notes is read as a centre', () => {
+    const t = centreTemplateCsv();
+    expect(t).toContain(INTAKE_COLUMNS.join(','));
+    expect(t.split('\r\n').filter((l) => l.startsWith('#')).length).toBeGreaterThanOrEqual(5);
+    expect(t).toContain('Sample Covered Court');
+    expect(parseCentreCsv(t)).toEqual([]);
   });
   it('requires actual actor and fine grants and clears private state on identity/view-as changes', async () => {
     const { page, fixture, current, signedIn, viewingAs } = await setup();
@@ -187,7 +276,7 @@ describe('S05-A2 private upload and recovery', () => {
   });
   it.each([401, 403])('clears all protected file, tickets/results and current profile on denied action%s', async (status) => {
     const { page, api } = await setup();
-    api.commit.mockRejectedValue(new ApiError(status, 'NO_ACCESS', 'denied'));
+    api.commitRows.mockRejectedValue(new ApiError(status, 'NO_ACCESS', 'denied'));
     selectAll(page);
     await page.commitSelected();
     expect(page.rows()).toEqual([]);
@@ -207,7 +296,7 @@ describe('S05-A2 private upload and recovery', () => {
     page.select('1', true);
     page.confirmed.set(true);
     await page.commitSelected();
-    expect(api.commit).not.toHaveBeenCalled();
+    expect(api.commitRows).not.toHaveBeenCalled();
     page.approveUpdate('1', true);
     page.confirmed.set(true);
     await page.commitSelected();
@@ -246,7 +335,7 @@ describe('S05-A2 private upload and recovery', () => {
       expect(page.confirmed()).toBe(false);
       expect(page.error()).toBeTruthy();
       await page.commitSelected();
-      expect(api.commit).not.toHaveBeenCalled();
+      expect(api.commitRows).not.toHaveBeenCalled();
     },
   );
   it('ignores a late file read after a newer replacement or explicit discard', async () => {

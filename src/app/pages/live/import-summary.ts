@@ -29,6 +29,16 @@ export function importState(i: Import): string {
   if (i.status === 'finished') return 'Finished on ' + dateTime(i.finished_at) + (i.finished_by ? ' by ' + i.finished_by : '') + '.';
   return 'Started on ' + dateTime(i.created_at) + ' by ' + i.created_by + ' and not finished yet.';
 }
+/** Rows the import saved an outcome for (every outcome counts: a row that failed was still sent). */
+export const sentRows = (i: Import) => Object.values(i.counts).reduce((a, b) => a + b, 0);
+/** An open import that stopped before the whole file was sent: how many rows were never sent (0 when unknown or none). */
+export const unsentRows = (i: Import) => (i.status === 'open' && i.total_rows ? Math.max(0, i.total_rows - sentRows(i)) : 0);
+/** The figure shown for an outcome: after undo, Added and Linked count what is still in the system. */
+export function shownCount(i: Import, o: RowOutcome): number {
+  const removed = i.status === 'undone' ? i.undo_removed : null;
+  if (removed && (o === 'created' || o === 'linked')) return Math.max(0, i.counts[o] - removed[o]);
+  return i.counts[o];
+}
 /** The counts in a line: "12 added · 3 linked · 1 needs fixing". */
 export function countsText(i: Import): string {
   const c = i.counts;
@@ -69,8 +79,18 @@ export function countsText(i: Import): string {
           <div class="note warn"><b>Kept, because they changed after the import:</b>
             <ul>@for (k of i.undo_kept; track k.row_no) { <li>Row {{ k.row_no }}: {{ k.reason }}</li> }</ul></div>
         }
+        @if (removed(); as r) {
+          <p class="note ok" role="status">Undo removed {{ r.toLocaleString('en-PH') }} {{ r === 1 ? 'record' : 'records' }} this import had added@if (i.undo_kept.length) {; {{ i.undo_kept.length }} kept}. The figures below count what is still in the system.</p>
+        }
+        @if (unsent(); as n) {
+          <div class="note warn" role="status">This import stopped before the whole file was sent: {{ sent().toLocaleString('en-PH') }} of {{ i.total_rows!.toLocaleString('en-PH') }} rows were saved, and {{ n.toLocaleString('en-PH') }} {{ n === 1 ? 'row was' : 'rows were' }} never sent. To add them, finish this import, then import the same file again: rows already saved are found and skipped, so nothing is added twice.</div>
+        } @else if (i.status === 'open') {
+          <p class="muted">This import is not finished. Finish it, or import the file again: rows already saved are skipped.</p>
+        }
         <dl class="figs" aria-label="Rows">
-          @for (o of order; track o) { <div><dt>{{ label[o] }}</dt><dd>{{ i.counts[o].toLocaleString('en-PH') }}</dd></div> }
+          @for (o of order; track o) { <div><dt>{{ label[o] }}</dt><dd>{{ shown(i, o).toLocaleString('en-PH') }}</dd></div> }
+          @if (removed()) { <div><dt>Removed by undo</dt><dd>{{ removed().toLocaleString('en-PH') }}</dd></div> }
+          @if (blankLines()) { <div><dt>Blank lines skipped</dt><dd>{{ blankLines().toLocaleString('en-PH') }}</dd></div> }
         </dl>
         @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
         @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
@@ -79,7 +99,7 @@ export function countsText(i: Import): string {
           @if (i.counts.failed) { <button type="button" class="btn small" [disabled]="busy()" (click)="downloadFailed()">Download failed rows</button> }
           @if (i.status === 'open') { <button type="button" class="btn small" [disabled]="busy()" (click)="finish()">Finish this import</button> }
           @if (i.status !== 'undone') { <button type="button" class="btn small danger" [disabled]="busy()" (click)="undoOpen.set(true)">Undo this import</button> }
-          <button type="button" class="btn small" [class.primary]="!records() || i.counts.failed > 0" (click)="again.emit(i.kind)">Import a corrected file</button>
+          <button type="button" class="btn small" [class.primary]="!records() || i.counts.failed > 0 || unsent() > 0" (click)="again.emit(i.kind)">{{ unsent() ? 'Import the file again' : 'Import a corrected file' }}</button>
         </div>
         @if (i.counts.failed) { <p class="muted">Correct the failed rows in the downloaded file and import it again. Rows already saved are found and skipped, so nothing is added twice.</p> }
       </section>
@@ -135,6 +155,8 @@ export class ImportSummary {
   private readonly access = inject(AccessService);
   private readonly disasters = inject(DisastersApi);
   readonly id = input.required<string>();
+  /** Blank lines the wizard saw skipped in this file (known only in the wizard that ran it). */
+  readonly blankLines = input(0);
   /** "Import a corrected file", with the kind. */
   readonly again = output<string>();
 
@@ -150,6 +172,14 @@ export class ImportSummary {
   protected readonly reason = signal('');
   protected readonly outcome = signal<RowOutcome | null>(null);
   protected readonly state = computed(() => (this.imp() ? importState(this.imp()!) : ''));
+  protected readonly shown = shownCount;
+  /** Records undo removed (0 before undo, or for an import undone before the server reported it). */
+  protected readonly removed = computed(() => {
+    const r = this.imp()?.status === 'undone' ? this.imp()?.undo_removed : null;
+    return r ? r.created + r.linked : 0;
+  });
+  protected readonly sent = computed(() => (this.imp() ? sentRows(this.imp()!) : 0));
+  protected readonly unsent = computed(() => (this.imp() ? unsentRows(this.imp()!) : 0));
   /** The disaster an evacuee list was imported for, by name (people who can read disasters). */
   protected readonly disasterName = signal<string | null>(null);
   /** Where the imported rows now show, for people who can open it: an evacuee list on its disaster's Evacuee lists tab. */

@@ -293,6 +293,7 @@ describe('Import wizard (historical imports)', () => {
       filename: 'synthetic.csv',
       columns: parsed.columns,
       mapping,
+      total_rows: 3,
     });
     expect(api.saveRows).toHaveBeenCalledWith('imp-1', [
       { row_no: 2, values: parsed.rows[0], choice: { link_to: 'acc-1' } },
@@ -552,5 +553,154 @@ describe('Import wizard (historical imports)', () => {
       to = href.searchParams.get('to')!;
     expect(from <= '2022-01-01').toBe(true);
     expect((Date.parse(to) - Date.parse(from)) / 86400_000 + 1).toBe(3660);
+  });
+
+  /** A synthetic file of `n` rows (residents-like), the same person in row 10 and row 900 when `n` is large enough. */
+  const big = (n: number, blank = 0): ParsedFile => ({
+    ...parsed,
+    rows: Array.from({ length: n }, (_, i) => [
+      i === 898 ? 'Sample, Twin' : i === 8 ? 'Sample, Twin' : 'Sample, Person ' + i,
+      'Tawad',
+      'Medical AICS',
+      '2024-03-15',
+      '',
+    ]),
+    row_numbers: Array.from({ length: n }, (_, i) => i + 2),
+    blank_lines: blank,
+  });
+  const throughCheck = async (f: ComponentFixture<ImportWizard>, el: HTMLElement) => {
+    await pickFile(f, el);
+    button(el, 'Read the file')!.click();
+    await until(
+      () => !!el.querySelector('#iw-f-barangay'),
+      () => f.detectChanges(),
+    );
+    button(el, 'Check the rows')!.click();
+    await until(
+      () => !!el.querySelector('#iw-3'),
+      () => f.detectChanges(),
+    );
+  };
+
+  it('checks a file of over 500 rows in one request, so a person listed twice far apart is found as the import will', async () => {
+    const api = mockApi();
+    api.parse.mockResolvedValue(big(1200));
+    api.check.mockImplementation(async (_k: string, _m: unknown, rows: RowIn[]) => {
+      const seen = new Map<string, number>();
+      return {
+        items: rows.map((r) => {
+          const prior = seen.get(r.values[0]);
+          if (prior === undefined) seen.set(r.values[0], r.row_no);
+          return prior === undefined
+            ? { row_no: r.row_no, outcome: 'ok', messages: [], normalized: {} }
+            : { row_no: r.row_no, outcome: 'duplicate', messages: ['The same person as row ' + prior + ' of this file.'], normalized: {} };
+        }),
+        summary: { blank: 0 },
+      };
+    });
+    const { f, el } = await setup(['tulong_history'], api);
+    await throughCheck(f, el);
+    expect(api.check).toHaveBeenCalledTimes(1);
+    expect((api.check.mock.calls[0][2] as RowIn[]).length).toBe(1200);
+    expect(Array.from(el.querySelectorAll('[aria-label="Show rows"] .filter')).map((b) => b.textContent!.trim())).toContain(
+      'Already in the system (1)',
+    );
+  });
+
+  it('says how many blank lines were skipped, on the check step and in the summary', async () => {
+    const api = mockApi();
+    api.parse.mockResolvedValue({ ...parsed, blank_lines: 2 });
+    const check = api.check.getMockImplementation()!;
+    api.check.mockImplementation(async (...a: Parameters<typeof check>) => ({ ...(await check(...a)), summary: { blank: 1 } }));
+    const { f, el } = await setup(['tulong_history'], api);
+    await throughCheck(f, el);
+    expect(text(el)).toContain('3 blank lines skipped.');
+    button(el, 'Import 3 rows')!.click();
+    await until(
+      () => !!el.querySelector('.figs'),
+      () => f.detectChanges(),
+    );
+    expect(text(el.querySelector('.figs')!)).toContain('Blank lines skipped3');
+  });
+
+  it('says how many rows were not sent when a batch fails, and the summary of an interrupted import says how many were never sent', async () => {
+    const api = mockApi();
+    api.parse.mockResolvedValue(big(1200));
+    api.check.mockImplementation(async (_k: string, _m: unknown, rows: RowIn[]) => ({
+      items: rows.map((r) => ({ row_no: r.row_no, outcome: 'ok', messages: [], normalized: {} })),
+      summary: {},
+    }));
+    const first = api.saveRows.getMockImplementation()!;
+    api.saveRows.mockImplementationOnce(first).mockRejectedValueOnce(new Error('offline'));
+    const { f, el } = await setup(['tulong_history'], api);
+    await throughCheck(f, el);
+    button(el, 'Import 1200 rows')!.click();
+    await until(
+      () => text(el).includes('Try again'),
+      () => f.detectChanges(),
+    );
+    expect(text(el)).toContain('700 of 1,200 rows were not sent yet.');
+    expect(api.start.mock.calls[0][0].total_rows).toBe(1200);
+
+    // The summary of an import that stopped there (opened later from the list).
+    TestBed.resetTestingModule();
+    const later = mockApi();
+    later.get.mockResolvedValue(imp({ total_rows: 1200, counts: { created: 500, linked: 0, duplicate: 0, failed: 0, skipped: 0 } }));
+    const s = await setup(['tulong_history'], later);
+    s.f.componentInstance['imp'].set(imp());
+    s.f.componentInstance['step'].set(5);
+    s.f.detectChanges();
+    await until(
+      () => text(s.el).includes('never sent'),
+      () => s.f.detectChanges(),
+    );
+    expect(text(s.el)).toContain('500 of 1,200 rows were saved, and 700 rows were never sent');
+    expect(button(s.el, 'Finish this import')).toBeTruthy();
+    expect(button(s.el, 'Import the file again')).toBeTruthy();
+  });
+
+  it('after undo, the figures count what is still in the system and say what undo removed', async () => {
+    const api = mockApi();
+    const done = imp({ status: 'finished', counts: { created: 2, linked: 1, duplicate: 1, failed: 0, skipped: 0 }, version: 3 });
+    api.get.mockResolvedValue(done);
+    api.undo.mockResolvedValue({
+      ...done,
+      status: 'undone',
+      undone_at: '2026-11-20T02:00:00Z',
+      undone_by: 'Synthetic MSWDO head',
+      undone_reason: 'Wrong file chosen',
+      undo_kept: [{ row_no: 4, reason: 'Changed after the import.' }],
+      undo_removed: { created: 2, linked: 0 },
+      version: 4,
+    });
+    const { f, el } = await setup(['tulong_history'], api);
+    f.componentInstance['imp'].set(done);
+    f.componentInstance['step'].set(5);
+    f.detectChanges();
+    const figs = () =>
+      Array.from(el.querySelectorAll('.figs div')).map(
+        (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent,
+      );
+    await until(
+      () => figs().length > 0,
+      () => f.detectChanges(),
+    );
+    expect(figs()).toEqual(['Added 2', 'Linked 1', 'Already in the system 1', 'Needs fixing 0', 'Left out 0']);
+    button(el, 'Undo this import')!.click();
+    f.detectChanges();
+    const dialog = el.querySelector('app-confirm-dialog')!;
+    const reason = dialog.querySelector<HTMLTextAreaElement>('#is-reason')!;
+    reason.value = 'Wrong file chosen';
+    reason.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Undo this import')!
+      .click();
+    await until(
+      () => text(el).includes('Undo removed'),
+      () => f.detectChanges(),
+    );
+    expect(text(el)).toContain('Undo removed 2 records this import had added; 1 kept.');
+    expect(figs()).toEqual(['Added 0', 'Linked 1', 'Already in the system 1', 'Needs fixing 0', 'Left out 0', 'Removed by undo 2']);
   });
 });

@@ -163,6 +163,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
         <section class="card stack" aria-labelledby="iw-3">
           <h2 id="iw-3">Check the rows</h2>
           <p class="muted">Nothing is saved yet. Rows already in the system are skipped when you import, and rows that need fixing are listed afterwards so you can correct them and import them again.</p>
+          @if (blankLines()) { <p class="muted" role="status">{{ blankLines() }} blank {{ blankLines() === 1 ? 'line' : 'lines' }} skipped.</p> }
           <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show rows">
             <button type="button" class="filter" [class.on]="show() === 'all'" [attr.aria-pressed]="show() === 'all'" (click)="filter('all')">All ({{ checked().length }})</button>
             @for (o of order; track o) { <button type="button" class="filter" [class.on]="show() === o" [attr.aria-pressed]="show() === o" (click)="filter(o)">{{ label[o] }} ({{ counts()[o] }})</button> }
@@ -214,7 +215,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
           <p role="status">{{ progressText() }}</p>
           <progress [max]="total()" [value]="sent()" aria-label="Rows saved"></progress>
           @if (error()) {
-            <p class="note bad" role="alert">{{ error() }} Rows already saved are not saved twice when you try again.</p>
+            <p class="note bad" role="alert">{{ error() }} {{ unsentText() }} Rows already saved are not saved twice when you try again.</p>
             <div class="foot"><button type="button" class="btn primary" (click)="runImport()">Try again</button></div>
           }
         </section>
@@ -227,7 +228,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
             <div class="foot"><button type="button" class="btn primary" (click)="backToEvacuees()">Continue with the evacuee list</button></div>
           </section>
         }
-        @if (imp(); as i) { <app-import-summary [id]="i.id" (again)="restart()" /> }
+        @if (imp(); as i) { <app-import-summary [id]="i.id" [blankLines]="blankLines()" (again)="restart()" /> }
       }
     }
   `,
@@ -292,6 +293,9 @@ export class ImportWizard {
   protected readonly mapping = signal<Record<string, number | null>>({});
   private readonly values = signal<Record<string, Record<string, string>>>({});
   protected readonly checked = signal<CheckItem[]>([]);
+  /** Blank lines the server skipped when reading the file and checking it: "N blank lines skipped". */
+  private readonly checkBlank = signal(0);
+  protected readonly blankLines = computed(() => (this.parsed()?.blank_lines ?? 0) + this.checkBlank());
   private readonly choices = signal<Record<number, RowChoice>>({});
   protected readonly show = signal<'all' | CheckOutcome>('all');
   protected readonly page = signal(0);
@@ -397,6 +401,7 @@ export class ImportWizard {
       this.mapping.set({ ...Object.fromEntries(p.fields.map((x) => [x.key, null])), ...p.suggested_mapping.fields });
       this.values.set({ ...(p.suggested_mapping.values ?? {}) });
       this.checked.set([]);
+      this.checkBlank.set(0);
       this.choices.set({});
       this.imp.set(null);
       this.uuid = crypto.randomUUID();
@@ -480,9 +485,11 @@ export class ImportWizard {
     this.busy.set(true);
     this.error.set('');
     try {
-      const items: CheckItem[] = [];
-      for (const b of this.batches()) items.push(...(await this.api.check(k, this.currentMapping(), b, this.context())).items);
-      items.sort((a, b) => a.row_no - b.row_no);
+      // Imports QA (24 Nov 2026): the whole file in one check (the server takes up to 5,000 rows), so a person listed
+      // twice far apart is found as the import will find it; checking in parts of 500 counted both as OK.
+      const reply = await this.api.check(k, this.currentMapping(), this.rowsIn(), this.context());
+      const items = [...reply.items].sort((a, b) => a.row_no - b.row_no);
+      this.checkBlank.set(reply.summary?.blank ?? 0);
       this.checked.set(items);
       this.show.set('all');
       this.page.set(0);
@@ -558,6 +565,7 @@ export class ImportWizard {
           columns: p.columns,
           mapping: this.currentMapping(),
           ...(ctx ? { context: ctx } : {}),
+          total_rows: p.rows.length,
         });
         this.imp.set(imp);
       }
@@ -575,6 +583,13 @@ export class ImportWizard {
       this.error.set(describeError(e));
     }
   }
+  /** After a failed batch: how many rows of the file were not sent yet. */
+  protected readonly unsentText = computed(() => {
+    const n = this.total() - this.sent();
+    return n > 0
+      ? n.toLocaleString('en-PH') + ' of ' + this.total().toLocaleString('en-PH') + (n === 1 ? ' row was' : ' rows were') + ' not sent yet.'
+      : '';
+  });
   protected readonly progressText = computed(() =>
     this.sent() >= this.total() && !this.error()
       ? 'All rows sent. Finishing the import…'
@@ -586,6 +601,7 @@ export class ImportWizard {
     this.file.set(null);
     this.parsed.set(null);
     this.checked.set([]);
+    this.checkBlank.set(0);
     this.choices.set({});
     this.imp.set(null);
     this.error.set('');

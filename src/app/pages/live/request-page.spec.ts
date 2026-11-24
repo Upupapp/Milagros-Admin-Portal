@@ -201,6 +201,44 @@ describe('FE-15 request page, API build', () => {
     expect(t.norm(t.el.querySelector('.band .pill.state'))).toBe('Approved');
   });
 
+  it('shows an imported past record as imported history: the Imported chip and source, no steps, no requirements count', async () => {
+    const t = setup(
+      detail('Released', 2, {
+        source: 'Imported',
+        steps: [],
+        can_work: false,
+        requirements: [
+          { label: 'One (1) valid government-issued ID', mandatory: true, received: false, flag: null, file_ids: [] },
+          { label: 'Barangay Certificate of Indigency', mandatory: true, received: false, flag: null, file_ids: [] },
+        ],
+        imported: {
+          import_id: 'imp-1',
+          import_ref: 'IMP-2026-0008',
+          filename: 'tulong-valid.csv',
+          file_row: 4,
+          name_in_file: 'Synthetic Resident',
+          birthdate: null,
+          barangay: 'Tawad',
+          reference: null,
+          remarks: null,
+          amount_centavos: null,
+          linked: true,
+        },
+      }),
+    );
+    await until(() => !!t.el.querySelector('h1'), t.tick);
+    expect(t.norm(t.el.querySelector('.band p'))).toContain('filed before the app (imported from a file)');
+    expect([...t.el.querySelectorAll('.band .pill')].map((p) => t.norm(p))).toContain('Imported');
+    expect(t.el.querySelectorAll('.miles li').length).toBe(0);
+    expect(t.norm(t.el.querySelector('.past'))).toContain('Imported history');
+    expect(t.norm(t.tabButton('Requirements'))).toBe('Requirements');
+    expect(t.el.textContent).toContain('Imported from tulong-valid.csv, row 4');
+    expect(t.el.textContent).toContain('There are no steps to take on it.');
+    t.press(t.tabButton('Requirements')!);
+    expect(t.el.textContent).toContain('none are tracked here');
+    expect(t.rows().length).toBe(0);
+  });
+
   it('leads a Dokyu request back to the request queue, with its Payment tab', async () => {
     const t = setup(
       detail('Approved', 2, {

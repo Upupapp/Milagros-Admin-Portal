@@ -40,6 +40,18 @@ export interface ImportResults {
   items: ImportResult[];
   next_cursor: string | null;
 }
+/** One row of a batch: the one-row body plus the row's key. */
+export interface BatchCommand extends ImportCommand {
+  key: string;
+}
+/** A batch reply's row: its recorded result, or why it got none (nothing was saved for it). */
+export interface BatchItem {
+  row_key: string;
+  result: ImportResult | null;
+  error: { code: string; message: string } | null;
+}
+/** The server's limit per batch request; the page sends fewer so progress moves in small steps. */
+export const MAX_BATCH = 50;
 @Injectable({ providedIn: 'root' })
 export class CentreImportsApi {
   private api = inject(ApiClient);
@@ -48,6 +60,13 @@ export class CentreImportsApi {
   }
   commit(job: string, key: string, body: ImportCommand) {
     return this.api.post<ImportResult>('/staff/centre-imports/' + encodeURIComponent(job) + '/rows/' + encodeURIComponent(key), body);
+  }
+  /**
+   * Imports QA (24 Nov 2026): several rows in one request (at most 50), each saved as its own row with its own result.
+   * A row already recorded answers with its result again, so sending a batch again never saves a row twice.
+   */
+  commitRows(job: string, rows: BatchCommand[]) {
+    return this.api.post<{ job_id: string; items: BatchItem[] }>('/staff/centre-imports/' + encodeURIComponent(job) + '/rows', { rows });
   }
   results(job: string, cursor?: string, signal?: AbortSignal) {
     return this.api.get<ImportResults>('/staff/centre-imports/' + encodeURIComponent(job), { query: { limit: 50, cursor }, signal });

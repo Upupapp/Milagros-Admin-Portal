@@ -1,22 +1,90 @@
 <header class="page-head"><div><h1>Upload evacuation-centre profiles</h1></div></header>
 <nav class="row wrap" aria-label="Centre profiles"><a class="btn" routerLink="/sakuna/centre-profiles">Centre directory</a><a class="btn" routerLink="/sakuna/centre-profiles/profile/new">Add centre individually</a></nav>
-<p class="note warn">Uploads save administrator-reported profiles privately. They do not publish records. A material update withdraws any previous public sharing.</p>
-@if(busy()){<p role="status">Working…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}
-@if(!canImport()&&!busy()){<p class="note warn">Uploading requires your actual account and View, Import centre profiles, Edit centre profiles and View centre private access.</p>}
-<section class="card stack"><h2>1. Prepare and preview</h2><p>Use the exact template, with 1–200 records and at most 1 MiB of UTF-8 CSV. Address-only records are supported. Blank capacity means unknown; zero is a reported value. Supply both coordinates and their source, or neither coordinate.</p><p>For updates, fill the <code>centre_id</code> column with the centre's ID from the centre list, and the <code>expected_version</code> column with the version number you reviewed (1 or more). Names never automatically select an existing centre. Records from the older app cannot be taken over by upload.</p>
-<div class="row wrap"><button class="btn" (click)="template()">Download CSV template</button><button class="btn" [disabled]="busy()||unresolved()" (click)="discard()">Discard local file / start corrected job</button></div>
-<label class="field">Choose private CSV file<input type="file" accept=".csv,text/csv" [disabled]="busy()||hasStarted()||!canImport()" (change)="pick($event)" /></label><p>{{fileName()||'No file selected'}}</p><button class="btn primary" [disabled]="busy()||!csv()||hasStarted()||!canImport()" (click)="requestPreview()">Preview without saving</button>
-<p>Preview and cancellation write no records or job results. Discarding clears this browser's file and tickets; it does not revoke tickets already issued by the server or undo committed rows. Preview tickets expire after 15 minutes.</p></section>
-@if(preview();as p){<section class="card stack"><h2>2. Review rows and decisions</h2><p class="import-id">Job reference: {{p.job_id}}</p><p>Preview expires {{when(p.expires_at)}}. Tick the rows to import. Rows you don’t tick aren’t sent; choosing Skip records that row as skipped for good.</p>
-@for(row of rows();track row.preview.key){<article class="member stack"><h3>CSV line {{row.preview.line}} · {{row.fields.name}}</h3><p>{{row.fields.barangay}} · {{row.fields.address}}</p><p>Reported status {{row.fields.status}} · reported people capacity {{row.fields.capacity===''?'Unknown':row.fields.capacity}}</p><details><summary>Review private details and supplied location</summary><p>Manager: {{row.fields.manager}} · contact: {{row.fields.contact||'Not supplied'}}</p><p>Latitude: {{row.fields.latitude||'Not supplied'}} · longitude: {{row.fields.longitude||'Not supplied'}} · source: {{row.fields.location_source||'Not supplied'}}</p><p class="import-id">Managed ID: {{row.fields.centre_id||'New record'}} · expected version {{row.fields.expected_version||'Not applicable'}}</p></details>
-@if(row.preview.errors.length){<p class="note bad">Preview rejected: {{row.preview.errors.join(' ')}} Correct this row before requesting a new preview. No durable Failed result was recorded.</p>}
-<fieldset class="stack" [disabled]="busy()||!!row.command||!row.preview.row_token||!canImport()"><label><input type="checkbox" [ngModel]="row.selected" (ngModelChange)="select(row.preview.key,$event)" /> Select line {{row.preview.line}}</label><label class="field">Decision for line {{row.preview.line}}<select [ngModel]="row.decision" (ngModelChange)="choose(row.preview.key,$event)"><option [value]="row.preview.suggested_decision">{{row.preview.suggested_decision}}</option><option>Skip</option></select></label>@if(row.decision==='Update'){<label><input type="checkbox" [ngModel]="row.confirmed" (ngModelChange)="approveUpdate(row.preview.key,$event)" /> I reviewed this stable ID and expected version and confirm the update.</label>}</fieldset>
-@if(row.unresolved){<p class="note warn">We didn’t hear back from the server. Don’t start a new import. Check all the results pages first, then retry this same import if it still has no result.</p><button class="btn" [disabled]="busy()||!reconciled()||!canImport()" (click)="retry(row.preview.key)">Retry exact operation · line {{row.preview.line}}</button>}
-@if(row.result;as result){<p>Recorded outcome: {{w(result.status)}} {{result.error_code||''}}</p>}
-</article>}
-<label><input type="checkbox" [disabled]="busy()||!canImport()" [ngModel]="confirmed()" (ngModelChange)="confirmed.set($event)" /> I reviewed the selected rows and decisions. Commit each selected row separately.</label><button class="btn primary" [disabled]="busy()||!confirmed()||!!commitProblem()||!canImport()" (click)="commitSelected()">Commit selected rows privately</button>@if(commitProblem()){<p>{{commitProblem()}}</p>}<p>Each row is a separate operation. Earlier successful rows remain saved if a later row fails. A known Failed result is final for that job; correct it in a new preview/job with a new operation reference, excluding already successful rows.</p></section>}
-<section class="card stack"><h2>3. Recorded results and recovery</h2><p>Copy the job reference before leaving. This tab remembers only the job reference for your account; the private CSV and its rows are cleared when you change account or leave this screen.</p><label class="field">Job reference for recovery<input [disabled]="busy()||!!job()" [ngModel]="recoveryJob()" (ngModelChange)="recoveryJob.set($event)" /></label><p class="import-id">{{job()}}</p><button class="btn" [disabled]="busy()||!canImport()" (click)="readResults()">Read recorded job results</button>@if(hasMore()){<button class="btn" [disabled]="busy()" (click)="readResults(true)">Load more recorded results</button>}
-@if(resultExpiry()){<p>Recovery period ends {{when(resultExpiry())}}. This is not an LGU retention rule. After it ends, check the record IDs and history before preparing new work.</p>}
-@for(r of results();track r.row_key){<article class="member stack"><h3>Line {{r.line}} · {{w(r.status)}}</h3><p>{{r.decision}} · {{when(r.recorded_at)}} {{r.error_code||''}}</p>@if(r.receipt;as receipt){<button class="btn" [disabled]="busy()" (click)="readCurrent(receipt.entity_id)">Read current saved profile · line {{r.line}}</button><a class="btn" [routerLink]="['/sakuna/centre-profiles/profile',receipt.entity_id]">Open current profile</a>}</article>}@empty{<p>No results yet. An empty list doesn’t mean an interrupted import failed.</p>}
-<p>After a reload, only saved results come back; rows that weren’t sent are lost. Before preparing a new file, check which centres were saved, and never send saved rows again as new centres.</p></section>
-@if(current();as c){<section class="card stack"><h2>Current saved profile</h2><p>{{c.state.profile.name}} · {{c.state.profile.address}}</p><p>Reported status {{c.state.profile.reported_status}} · reported people capacity {{c.state.profile.reported_capacity===null?'Unknown':c.state.profile.reported_capacity}}</p><p>{{c.sharing_current?'Currently shared':'Not currently shared'}} · coordinates unconfirmed · operational authority unavailable</p><a class="btn" [routerLink]="['/sakuna/centre-profiles/profile',c.id]">Review current profile and history</a></section>}
+<p class="note warn">Uploaded centres are saved privately: residents don't see them until someone shares them. Changing a centre that is shared stops the sharing.</p>
+@if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
+@if (notice()) { <p class="note" role="status">{{ notice() }}</p> }
+@if (!canImport() && !busy()) { <p class="note warn">Uploading needs your own account (not viewing as someone else) and these on Centre profiles: View, Import centre profiles, Edit centre profiles and View centre private.</p> }
+
+<section class="card stack" aria-labelledby="ci-1">
+  <h2 id="ci-1">1. Choose the file</h2>
+  <p>Use the CSV template: one centre per row, at most 200 centres and 1 MB. Its first lines explain each column and show two examples; lines that start with # are not imported. Leave capacity blank if you don't know it (0 means none). Give both coordinates and their source, or neither.</p>
+  <p>To change a centre already in the list, fill in its centre ID and version from its page. A name alone never changes an existing centre.</p>
+  <div class="bar"><button class="btn" (click)="template()">Download the CSV template</button>@if (csv() || preview()) { <button class="btn" [disabled]="busy() || unanswered().length > 0" (click)="discard()">Clear this file</button> }</div>
+  <label class="field">CSV file<input type="file" accept=".csv,text/csv" [disabled]="busy() || hasStarted() || !canImport()" (change)="pick($event)" /></label>
+  <p class="muted">{{ fileName() || 'No file chosen' }}</p>
+  <div class="bar"><button class="btn primary" [disabled]="busy() || !csv() || hasStarted() || !canImport()" (click)="requestPreview()">{{ busy() && !preview() ? 'Checking the file…' : 'Check the file (nothing is saved)' }}</button></div>
+</section>
+
+@if (preview(); as p) {
+  <section class="card stack" aria-labelledby="ci-2">
+    <h2 id="ci-2">2. Choose the centres to save</h2>
+    <p class="muted">{{ rows().length }} {{ rows().length === 1 ? 'centre' : 'centres' }} in the file{{ needsFixing() ? ' · ' + needsFixing() + (needsFixing() === 1 ? ' needs' : ' need') + ' fixing in the file first' : '' }}. This check is good until {{ when(p.expires_at) }}. Rows you don't tick are not sent; Skip records the row as skipped.</p>
+    <div class="bar" role="group" aria-label="Tick rows">
+      <button class="btn small" [disabled]="busy() || !selectable().length || !canImport()" (click)="selectAll()">Select all ({{ selectable().length }})</button>
+      <button class="btn small" [disabled]="busy() || !selectedCount()" (click)="clearSelection()">Clear</button>
+      <span class="muted">{{ selectedCount() }} ticked</span>
+    </div>
+    <div class="scroll-x">
+      <table class="rows" style="min-width: 680px"><caption class="sr-only">Centres in the file</caption>
+        <thead><tr><th><span class="sr-only">Tick</span></th><th class="nowrap">Line</th><th>Centre</th><th>Status · capacity</th><th>Save as</th><th>Result</th></tr></thead>
+        <tbody>
+          @for (row of pageRows(); track row.preview.key) {
+            <tr>
+              <td class="pick"><input type="checkbox" [attr.aria-label]="'Tick line ' + row.preview.line" [disabled]="busy() || !!row.command || !row.preview.row_token || !canImport()" [ngModel]="row.selected" (ngModelChange)="select(row.preview.key, $event)" /></td>
+              <td>{{ row.preview.line }}</td>
+              <td><b>{{ row.fields.name }}</b><br /><span class="muted">{{ row.fields.barangay }} · {{ row.fields.address }}</span>
+                <details><summary class="why">Private details</summary><span class="why">Manager: {{ row.fields.manager }} · contact: {{ row.fields.contact || 'none' }}<br />Coordinates: {{ row.fields.latitude ? row.fields.latitude + ', ' + row.fields.longitude + ' (' + row.fields.location_source + ')' : 'none' }}<br />Centre ID: {{ row.fields.centre_id || 'new centre' }}@if (row.fields.centre_id) { · version {{ row.fields.expected_version }} }</span></details>
+              </td>
+              <td>{{ row.fields.status }} · {{ row.fields.capacity === '' ? 'capacity unknown' : row.fields.capacity + ' people' }}</td>
+              <td>
+                <select [attr.aria-label]="'Save line ' + row.preview.line + ' as'" [disabled]="busy() || !!row.command || !row.preview.row_token || !canImport()" [ngModel]="row.decision" (ngModelChange)="choose(row.preview.key, $event)"><option [value]="row.preview.suggested_decision">{{ row.preview.suggested_decision === 'Create' ? 'New centre' : 'Update' }}</option><option value="Skip">Skip</option></select>
+                @if (row.decision === 'Update' && !row.command) { <label class="why"><input type="checkbox" [disabled]="busy() || !canImport()" [ngModel]="row.confirmed" (ngModelChange)="approveUpdate(row.preview.key, $event)" /> Yes, change this centre</label> }
+              </td>
+              <td>
+                @if (row.preview.errors.length) { <span class="why bad">Needs fixing in the file: {{ row.preview.errors.join(' ') }}</span> }
+                @else if (row.sending) { <span class="why">Sending…</span> }
+                @else if (row.unresolved) { <span class="why warn">We didn't hear back from the server for this row. Send it again: if it was saved, it is not saved twice.</span> <button class="btn small" [disabled]="busy() || !canImport()" (click)="retry(row.preview.key)">Send line {{ row.preview.line }} again</button> }
+                @else if (row.refused) { <span class="why bad">{{ row.refused }}</span> }
+                @else if (row.result; as r) { <span [class]="'pill tone-' + (r.status === 'Saved' ? 'green' : r.status === 'Failed' ? 'rose' : 'slate')">{{ w(r.status) }}</span> @if (outcome(r)) { <span class="why bad">{{ outcome(r) }}</span> } @if (r.receipt; as receipt) { <a class="why" [routerLink]="['/sakuna/centre-profiles/profile', receipt.entity_id]">Open the centre</a> } }
+                @else { <span class="muted">Not sent</span> }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pager [total]="rows().length" [size]="perPage" [page]="page()" (pageChange)="page.set($event)" label="Pages of centres" />
+    @if (progress(); as pr) {
+      <div class="stack" aria-live="polite">
+        <p role="status">{{ progressLine() }}</p>
+        <progress [max]="pr.total" [value]="pr.done" aria-label="Rows saved"></progress>
+      </div>
+    }
+    @if (unanswered().length && !busy()) { <div class="note warn bar"><span>{{ unanswered().length }} {{ unanswered().length === 1 ? 'row' : 'rows' }} got no answer. Sending them again is safe: a row already saved is not saved twice.</span><button class="btn small" [disabled]="!canImport()" (click)="retryUnanswered()">Send the unanswered rows again</button></div> }
+    <label class="tick"><input type="checkbox" [disabled]="busy() || !canImport()" [ngModel]="confirmed()" (ngModelChange)="confirmed.set($event)" /> I checked the ticked centres and what each will do.</label>
+    <div class="bar"><button class="btn primary" [disabled]="busy() || !confirmed() || !!commitProblem() || !canImport()" (click)="commitSelected()">Save {{ selectedCount() }} ticked {{ selectedCount() === 1 ? 'centre' : 'centres' }}</button>@if (commitProblem() && !busy()) { <span class="muted">{{ commitProblem() }}</span> }</div>
+    <p class="muted">Each centre is saved on its own: if one can't be saved, the others still are. To fix a row that wasn't saved, correct it in the file and check the file again, leaving out centres already saved.</p>
+  </section>
+}
+
+<section class="card stack" aria-labelledby="ci-3">
+  <h2 id="ci-3">3. Saved results</h2>
+  <p class="muted">The page keeps this upload's number for your account, so you can see what was saved after a reload or a lost connection. The file itself is not kept.</p>
+  <details [open]="!rows().length && (!!results().length || !!recoveryJob())">
+    <summary>Load the saved results of an upload</summary>
+    <div class="stack">
+      <label class="field">Upload number<input [disabled]="busy() || !!job()" [ngModel]="recoveryJob()" (ngModelChange)="recoveryJob.set($event)" /></label>
+      <div class="bar"><button class="btn" [disabled]="busy() || !canImport()" (click)="readResults()">Load the saved results</button>@if (hasMore()) { <button class="btn" [disabled]="busy()" (click)="readResults(true)">Load more</button> }</div>
+      @if (resultExpiry()) { <p class="muted">These results can be loaded until {{ when(resultExpiry()) }}. After that, check the centre directory.</p> }
+      @if (rows().length && results().length) { <p class="muted">{{ results().length }} saved {{ results().length === 1 ? 'result is' : 'results are' }} shown in the table above.</p> }
+      @else {
+      @for (r of results(); track r.row_key) {
+        <p>Line {{ r.line }} · {{ w(r.status) }} · {{ when(r.recorded_at) }}@if (outcome(r)) { · {{ outcome(r) }} }@if (r.receipt; as receipt) { · <button class="btn small" [disabled]="busy()" (click)="readCurrent(receipt.entity_id)">Show line {{ r.line }} as saved now</button> }</p>
+      } @empty { <p class="muted">No saved results loaded. An empty list doesn't mean an upload failed: load the results to check.</p> }
+      }
+    </div>
+  </details>
+</section>
+@if (current(); as c) {
+  <section class="card stack" aria-labelledby="ci-4"><h2 id="ci-4">{{ c.state.profile.name }} as saved now</h2><p>{{ c.state.profile.address }}</p><p>Status {{ c.state.profile.reported_status }} · capacity {{ c.state.profile.reported_capacity === null ? 'unknown' : c.state.profile.reported_capacity + ' people' }}</p><p>{{ c.sharing_current ? 'Shared with residents' : 'Not shared with residents' }} · location not confirmed</p><a class="btn" [routerLink]="['/sakuna/centre-profiles/profile', c.id]">Open the centre and its history</a></section>
+}
