@@ -212,16 +212,77 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('lists households a page at a time and opens one with its members', async () => {
-    const { settle, text, click, body } = await open('sa', '/residents/households');
+    const { settle, text, body, router } = await open('sa', '/residents/households');
     await settle(() => text().includes('Quiambao household'));
     expect(query('/staff/households').get('limit')).toBe('20');
-    click('Open');
-    await settle(() => text().includes('Open the head of household, Perlita Quiambao'));
+    // The first card is selected and its household opens in the panel: the actions at the top, then the members.
+    const card = body.querySelector<HTMLButtonElement>('.cards .pick')!;
+    expect(card.getAttribute('aria-current')).toBe('true');
+    expect(card.textContent).toContain('Head Perlita Quiambao · Brgy. Matanglad');
+    expect(card.textContent).not.toContain('Needs validation');
+    await settle(() => body.querySelectorAll('.panel tbody tr').length === 3 && text().includes('Age'));
+    expect(Array.from(body.querySelectorAll('.panel .panel-head .btn')).map((b) => b.textContent!.trim())).toEqual([
+      'Add a member',
+      'Edit the household',
+      'Open the head of household',
+    ]);
+    expect(body.querySelector('.panel a.link')!.getAttribute('href')).toBe('/residents/household/' + HOUSEHOLD);
     // The head comes first, so the rows add up to "3 people"; the age comes from the head's record.
-    await settle(() => body.querySelectorAll('tbody tr').length === 3 && text().includes('Age'));
-    const first = Array.from(body.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent!.trim());
-    expect(first.slice(0, 4)).toEqual(['Perlita Quiambao', 'Head', '25', 'Student']);
+    const cells = (tr: Element) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent!.trim());
+    expect(cells(body.querySelectorAll('.panel tbody tr')[0]).slice(0, 4)).toEqual(['PQPerlita Quiambao', 'Head', '25', 'Student']);
     expect(calls('/staff/households/' + HOUSEHOLD)).toHaveLength(1);
+    // The full household page still opens from the panel.
+    body.querySelector<HTMLAnchorElement>('.panel a.link')!.click();
+    await settle(() => text().includes('Open the head of household, Perlita Quiambao'));
+    await settle(() => body.querySelectorAll('tbody tr').length === 3 && text().includes('Age'));
+    expect(cells(body.querySelectorAll('tbody tr')[0]).slice(0, 4)).toEqual(['Perlita Quiambao', 'Head', '25', 'Student']);
+    expect(router.url).toBe('/residents/household/' + HOUSEHOLD);
+  });
+
+  it('adds a member and removes one from the households panel, with the household page’s versions and confirmation', async () => {
+    const { settle, text, body, click, harness } = await open('sa', '/residents/households');
+    await settle(() => body.querySelectorAll('.panel tbody tr').length === 3);
+    click('Add a member');
+    const form = body.querySelector('.panel form.mform')!;
+    const field = (label: string) => Array.from(form.querySelectorAll('label')).find((l) => l.textContent!.startsWith(label))!;
+    const name = field('Full name').querySelector('input')!;
+    name.value = 'Lito Quiambao';
+    name.dispatchEvent(new Event('input'));
+    const rel = field('Relationship').querySelector('select')!;
+    rel.value = 'Sibling';
+    rel.dispatchEvent(new Event('change'));
+    form.querySelector<HTMLInputElement>('input[value="walk_in"]')!.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    click('Add the member');
+    await settle(() => text().includes('Member added.') && body.querySelectorAll('.panel tbody tr').length === 4);
+    expect(api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!.body).toEqual({
+      relationship_to_head: 'Sibling',
+      full_name: 'Lito Quiambao',
+      registration_channel: 'walk_in',
+      expected_version: 1,
+    });
+    const row = Array.from(body.querySelectorAll('.panel tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Remove')!
+      .click();
+    harness.detectChanges();
+    expect(body.querySelector('[role=alertdialog]')!.textContent).toContain('Anselmo Quiambao leaves this household.');
+    click('Remove from the household');
+    await settle(() => text().includes('Anselmo Quiambao was removed from the household.'));
+    expect(db.household.families[0].members.some((m) => m.full_name === 'Anselmo Quiambao')).toBe(false);
+    click('Edit the household');
+    expect(body.querySelector('.panel form #he-h')!.textContent).toBe('Edit the household');
+  });
+
+  it('shows the households panel read-only without Edit on Households', async () => {
+    const { settle, text, body } = await open('viewer', '/residents/households');
+    await settle(() => body.querySelectorAll('.panel tbody tr').length === 3);
+    const head = body.querySelector('.panel .panel-head')!.textContent!;
+    expect(head).not.toContain('Add a member');
+    expect(head).not.toContain('Edit the household');
+    expect(head).toContain('Correcting these details needs Edit on Households.');
+    expect(Array.from(body.querySelectorAll('.panel tbody button')).map((b) => b.textContent!.trim())).toEqual([]);
+    expect(text()).toContain('Open the full household page');
   });
 
   it('marks a member recorded as deceased or moved out by a barangay update (Kim 20 Nov 2026)', async () => {
@@ -239,7 +300,7 @@ describe('residents from the server (API mode, A2)', () => {
   it('settles a duplicate pair with its version, then reopens it with a reason', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/duplicate-accounts');
     await settle(() => text().includes('DUP-0001'));
-    click('Review DUP-0001');
+    click(/DUP-0001/);
     await settle(() => text().includes('Same person: keep first account'));
     click('Same person: keep first account');
     const dialog = body.querySelector('[role=alertdialog]')!;
@@ -254,13 +315,11 @@ describe('residents from the server (API mode, A2)', () => {
       expected_version: 1,
     });
     await settle(() => !text().includes('Saving…'));
-    const filter = body.querySelector<HTMLSelectElement>('app-live-duplicates select')!;
-    filter.value = 'settled';
-    filter.dispatchEvent(new Event('change'));
-    harness.detectChanges();
-    await settle(() => text().includes('Review DUP-0001'));
-    click('Review DUP-0001');
+    click('Settled');
+    await settle(() => query('/staff/duplicates').get('status') === 'settled' && text().includes('DUP-0001'));
+    // The first settled pair is selected: Reopen sits at the top of its panel.
     await settle(() => text().includes('Reopen this pair'));
+    expect(body.querySelector('.panel-head')!.textContent).toContain('Reopen this pair');
     click('Reopen this pair');
     const why = body.querySelector<HTMLTextAreaElement>('textarea')!;
     why.value = 'Wrong pair, checked again';
@@ -297,7 +356,7 @@ describe('residents from the server (API mode, A2)', () => {
     expect(r.text()).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     await r.harness.navigateByUrl('/residents/duplicate-accounts');
     await r.settle(() => r.text().includes('DUP-0001'));
-    r.click('Review DUP-0001');
+    r.click(/DUP-0001/);
     await r.settle(() => r.text().includes('Birth date'));
     expect(r.text()).toContain('Birth date');
     expect(r.text()).not.toContain('Birthday');

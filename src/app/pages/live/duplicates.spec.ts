@@ -6,6 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { ResidentsApi, DuplicatePair as StaffDuplicate } from '../../core/residents-api';
+import { until } from '../../../testing/until';
 import { LiveDuplicates, validDuplicatePending } from './duplicates';
 
 const person: Person = {
@@ -247,7 +248,9 @@ describe('canonical duplicate review and write recovery', () => {
     resolve(settled());
     await task;
     s.fixture.detectChanges();
-    expect(s.page.detail()).toBeNull();
+    // The replacement actor's own list selects its first pair; the old actor's settled reply is never shown.
+    expect(s.page.detail()?.status ?? null).not.toBe('settled');
+    expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic decision');
     expect(s.page.pending()).toBeNull();
     expect(sessionStorage.length).toBe(1);
   });
@@ -278,6 +281,95 @@ describe('canonical duplicate review and write recovery', () => {
     await s.page.loadList();
     expect(s.page.items()).toEqual([]);
     expect(s.page.total()).toBeNull();
+  });
+  it('selects the first pair when the list loads and shows a clicked card in the panel, decisions at its top', async () => {
+    const s = setup();
+    const second: StaffDuplicate = {
+      ...pair(),
+      id: 'pair-b',
+      ref: 'DUP-SECOND',
+      sides: pair().sides.map((x) => ({ ...x, name: x.name + ' B' })),
+    };
+    s.api.duplicates.mockResolvedValue({ total: 2, items: [pair(), second], next_cursor: null });
+    s.api.duplicate.mockImplementation(async (id: string) => (id === 'pair-b' ? second : pair()));
+    await s.page.loadList();
+    const el = s.fixture.nativeElement as HTMLElement;
+    await until(
+      () => s.page.detail()?.id === 'pair-a' && !!el.querySelector('.panel h2'),
+      () => s.fixture.detectChanges(),
+    );
+    const cards = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.cards .pick'));
+    expect(cards().map((c) => c.getAttribute('aria-current'))).toEqual(['true', 'false']);
+    expect(el.querySelector('.panel h2')!.textContent).toContain('DUP-SYNTHETIC · Synthetic first');
+    expect(el.querySelector('.slim .count')!.textContent).toContain('2 open pairs');
+    // The decision buttons are at the top of the panel, before the two accounts.
+    const head = el.querySelector('.panel .panel-head')!;
+    expect(Array.from(head.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual([
+      'Same person: keep first account',
+      'Different people',
+    ]);
+    expect(head.compareDocumentPosition(el.querySelector('.panel .sides')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cards()[1].click();
+    await until(
+      () => s.page.detail()?.id === 'pair-b',
+      () => s.fixture.detectChanges(),
+    );
+    expect(cards().map((c) => c.getAttribute('aria-current'))).toEqual(['false', 'true']);
+    expect(el.querySelector('.panel h2')!.textContent).toContain('DUP-SECOND · Synthetic first B');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.panel-head button'))
+      .find((b) => b.textContent!.trim() === 'Different people')!
+      .click();
+    s.fixture.detectChanges();
+    expect(s.page.asking()).toBe('different');
+    expect(document.querySelector('[role=alertdialog]')!.textContent).toContain('Confirm different people');
+  });
+  it('switches Open, Settled and All with the segmented control, and a settled pair offers Reopen at the panel top', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.duplicates.mockResolvedValue({ total: 1, items: [settled()], next_cursor: null });
+    s.api.duplicate.mockResolvedValue(settled());
+    const el = s.fixture.nativeElement as HTMLElement;
+    const seg = Array.from(el.querySelectorAll<HTMLButtonElement>('.seg button'));
+    expect(seg.map((b) => [b.textContent!.trim(), b.getAttribute('aria-pressed')])).toEqual([
+      ['Open', 'true'],
+      ['Settled', 'false'],
+      ['All', 'false'],
+    ]);
+    seg[1].click();
+    await until(
+      () => s.page.detail()?.status === 'settled' && !!el.querySelector('.panel-head'),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.api.duplicates).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'settled' }), expect.any(AbortSignal));
+    const head = el.querySelector('.panel-head')!;
+    expect(Array.from(head.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual(['Reopen this pair']);
+    expect(el.querySelector('#pair-history')).not.toBeNull();
+    expect(el.textContent).toContain('Synthetic decision');
+  });
+  it('hides decisions without Verify and Open this account without the registry', async () => {
+    const s = setup();
+    await ready(s);
+    const el = s.fixture.nativeElement as HTMLElement;
+    await until(
+      () => !!el.querySelector('.panel-head'),
+      () => s.fixture.detectChanges(),
+    );
+    expect(el.querySelectorAll('.side a')).toHaveLength(0); // the person has no resident registry
+    s.current.set({
+      ...person,
+      tabs: { residents: { subs: ['duplicate-accounts', 'resident-registry'], items: { 'Duplicate accounts': ['View'] } } },
+    });
+    s.fixture.detectChanges();
+    await until(
+      () => !!el.querySelector('.panel-head'),
+      () => s.fixture.detectChanges(),
+    );
+    expect(el.querySelectorAll('.panel-head button')).toHaveLength(0);
+    expect(el.textContent).toContain('does not include Verify');
+    expect(Array.from(el.querySelectorAll('.side a')).map((a) => a.getAttribute('href'))).toEqual([
+      '/residents/resident/first',
+      '/residents/resident/second',
+    ]);
   });
   it('retains malformed recovery data as a blocker instead of silently discarding possible writes', () => {
     expect(validDuplicatePending({ schema: 1, id: 'pair-a', action: 'same', version: 1 })).toBe(true);
