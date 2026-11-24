@@ -66,6 +66,9 @@ const finished = imp({
 });
 
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ');
+/** The check step's Import button, whatever number of rows it shows. */
+const importButton = (el: HTMLElement) =>
+  [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => /^Import \d+ rows?$/.test(b.textContent!.trim()));
 const button = (el: HTMLElement, label: string) =>
   Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
     (b) => b.textContent!.trim() === label || b.textContent!.trim().startsWith(label),
@@ -281,8 +284,10 @@ describe('Import wizard (historical imports)', () => {
     expect(csv).toContain('"Sample, Ana",Bacolod,Medical AICS,,,4,Date released or decided is missing.');
     expect(csv).not.toContain('Sample, Ben');
 
+    // The button counts only the rows the import saves: row 2 (choose the resident); row 3 is already in the system and row 4 needs fixing.
+    expect(importButton(el)!.textContent!.trim()).toBe('Import 1 row');
     // 4 Import: start once, rows (with the choice), finish.
-    button(el, 'Import 3 rows')!.click();
+    importButton(el)!.click();
     await until(
       () => text(el).includes('IMP-2026-0001'),
       () => f.detectChanges(),
@@ -377,7 +382,7 @@ describe('Import wizard (historical imports)', () => {
     );
     expect(api.check.mock.calls[0][0]).toBe('evacuees');
     expect(api.check.mock.calls[0][3]).toEqual({ event_id: 'd-1' });
-    button(el, 'Import 3 rows')!.click();
+    importButton(el)!.click();
     await until(
       () => api.finish.mock.calls.length === 1,
       () => f.detectChanges(),
@@ -447,7 +452,7 @@ describe('Import wizard (historical imports)', () => {
       () => !!el.querySelector('#iw-3'),
       () => f.detectChanges(),
     );
-    button(el, 'Import 3 rows')!.click();
+    importButton(el)!.click();
     await until(
       () => !!button(el, 'Continue with the evacuee list'),
       () => f.detectChanges(),
@@ -511,7 +516,7 @@ describe('Import wizard (historical imports)', () => {
       () => !!el.querySelector('#iw-3'),
       () => f.detectChanges(),
     );
-    button(el, 'Import 3 rows')!.click();
+    importButton(el)!.click();
     await until(
       () => el.querySelector('#is-open')?.textContent?.trim() === 'Open Synthetic Typhoon › Evacuee lists',
       () => f.detectChanges(),
@@ -540,7 +545,7 @@ describe('Import wizard (historical imports)', () => {
       () => !!el.querySelector('#iw-3'),
       () => f.detectChanges(),
     );
-    button(el, 'Import 3 rows')!.click();
+    importButton(el)!.click();
     await until(
       () => !!el.querySelector('#is-open'),
       () => f.detectChanges(),
@@ -615,7 +620,7 @@ describe('Import wizard (historical imports)', () => {
     const { f, el } = await setup(['tulong_history'], api);
     await throughCheck(f, el);
     expect(text(el)).toContain('3 blank lines skipped.');
-    button(el, 'Import 3 rows')!.click();
+    importButton(el)!.click();
     await until(
       () => !!el.querySelector('.figs'),
       () => f.detectChanges(),
@@ -634,7 +639,7 @@ describe('Import wizard (historical imports)', () => {
     api.saveRows.mockImplementationOnce(first).mockRejectedValueOnce(new Error('offline'));
     const { f, el } = await setup(['tulong_history'], api);
     await throughCheck(f, el);
-    button(el, 'Import 1200 rows')!.click();
+    importButton(el)!.click();
     await until(
       () => text(el).includes('Try again'),
       () => f.detectChanges(),

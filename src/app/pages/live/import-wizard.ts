@@ -205,7 +205,10 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
             <button type="button" class="btn" (click)="step.set(2)">Back to the columns</button>
             @if (counts().error) { <button type="button" class="btn" (click)="downloadProblems()">Download rows that need fixing</button> }
             <button type="button" class="btn" [disabled]="busy()" (click)="runCheck()">Check again</button>
-            <button type="button" class="btn primary" [disabled]="busy() || !checked().length" (click)="runImport()">Import {{ checked().length }} {{ checked().length === 1 ? 'row' : 'rows' }}</button>
+            @if (checked().length && !importable()) {
+              <span class="muted">Nothing can be imported yet: fix the rows that need fixing, then check again.</span>
+            }
+            <button type="button" class="btn primary" [disabled]="busy() || !importable()" (click)="runImport()">Import {{ importable() }} {{ importable() === 1 ? 'row' : 'rows' }}</button>
           </div>
         </section>
       }
@@ -504,6 +507,11 @@ export class ImportWizard {
     const c: Record<CheckOutcome, number> = { ok: 0, linked: 0, possible: 0, duplicate: 0, error: 0 };
     for (const it of this.checked()) c[it.outcome]++;
     return c;
+  });
+  /** Rows the import will save: ready, linking, or waiting for a resident choice. Already in the system and need-fixing rows are skipped. */
+  protected readonly importable = computed(() => {
+    const c = this.counts();
+    return c.ok + c.linked + c.possible;
   });
   private readonly shownRows = computed(() =>
     this.show() === 'all' ? this.checked() : this.checked().filter((i) => i.outcome === this.show()),
