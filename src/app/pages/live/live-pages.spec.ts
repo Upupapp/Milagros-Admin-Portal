@@ -150,6 +150,77 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => query('/staff/verification-queue').get('status') === 'Approved' && !text().includes('Nicanor'));
   });
 
+  it('shows To review as compact cards, with the waiting bands in the toolbar and the count above the cards', async () => {
+    Object.assign(db.queue[0], { waiting_days: 3, id_scan_file_id: 'f-id' }); // Nicanor, waiting three days, ID photo sent
+    const { settle, text, body, click } = await open('sa', '/residents/verification-queue');
+    await settle(() => body.querySelectorAll('.vcard').length === 2);
+    const card = (name: string) => Array.from(body.querySelectorAll<HTMLElement>('.vcard')).find((c) => c.textContent!.includes(name))!;
+    const words = (el: Element): string =>
+      (el.children.length
+        ? Array.from(el.childNodes)
+            .map((n) => (n instanceof Element ? words(n) : n.nodeType === Node.TEXT_NODE ? n.textContent : ''))
+            .join(' ')
+        : el.textContent!
+      )
+        .replace(/\s+/g, ' ')
+        .trim();
+    // The bands count the open rows the server sent; this page holds the whole queue.
+    expect(words(body.querySelector('.bands')!)).toBe('Waiting 1 today 0 for 1 day 1 for 2+ days');
+    expect(words(body.querySelector('.count')!)).toContain('2 shown of 2 · oldest first');
+    // The count line sits above the cards.
+    const count = body.querySelector('.count')!;
+    expect(count.compareDocumentPosition(body.querySelector('.cards')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const nicanor = card('Nicanor Sarmiento');
+    expect(words(nicanor)).toContain('3 days');
+    expect(words(nicanor)).toContain('MM-RES-2024-9001 · attempt 1');
+    expect(Array.from(nicanor.querySelectorAll('.tag')).map(words)).toEqual(['Jamorawon', "Driver's license"]);
+    expect(Array.from(nicanor.querySelectorAll('.slot')).map((s) => s.getAttribute('aria-label'))).toEqual([
+      'ID photo sent',
+      'No selfie yet',
+    ]);
+    const review = nicanor.querySelector<HTMLAnchorElement>('a.btn')!;
+    expect(review.textContent!.trim()).toBe('Review');
+    expect(review.classList).toContain('primary');
+    expect(review.getAttribute('href')).toBe('/residents/verification/' + NICANOR_VER);
+    expect(words(card('MM-RES-2024-9002-DUP'))).toContain('Today');
+    // All: the decided one is a receded card with View and its status.
+    click('All');
+    await settle(() => body.querySelectorAll('.vcard').length === 3);
+    const decided = Array.from(body.querySelectorAll<HTMLElement>('.vcard.done'));
+    expect(decided).toHaveLength(1);
+    expect(words(decided[0])).toContain('Approved');
+    expect(decided[0].querySelector('a.btn')!.textContent!.trim()).toBe('View');
+    expect(words(body.querySelector('.bands')!)).toBe('Waiting 1 today 0 for 1 day 1 for 2+ days');
+    // No open rows, no bands.
+    click('Approved');
+    await settle(() => body.querySelectorAll('.vcard').length === 1);
+    expect(body.querySelector('.bands')).toBeNull();
+    expect(text()).not.toContain('You can view the queue');
+  });
+
+  it('puts the queue pager beside the count, and says the bands are this page’s when there are more', async () => {
+    for (let i = 0; i < 24; i++)
+      db.queue.push({ ...structuredClone(db.queue[0]), id: 'q-' + i, resident_no: 'MM-RES-2024-8' + String(i).padStart(3, '0') });
+    const { settle, body, click } = await open('sa', '/residents/verification-queue');
+    await settle(() => body.querySelectorAll('.vcard').length === 20);
+    const count = body.querySelector('.count')!;
+    expect(count.textContent).toContain('Page 1 of 2');
+    expect(count.querySelector('app-cursor-pager')).not.toBeNull();
+    expect(body.querySelector('.bands')!.textContent).toContain('Waiting, on this page');
+    click('Next');
+    await settle(() => body.querySelectorAll('.vcard').length === 6);
+    expect(query('/staff/verification-queue').get('cursor')).toBe('20');
+  });
+
+  it('shows View, never Review, to someone without Verify', async () => {
+    const { settle, body, text } = await open('viewer', '/residents/verification-queue');
+    await settle(() => body.querySelectorAll('.vcard').length === 2);
+    const actions = Array.from(body.querySelectorAll<HTMLElement>('.vcard a.btn'));
+    expect(actions.map((a) => a.textContent!.trim())).toEqual(['View', 'View']);
+    expect(actions.some((a) => a.classList.contains('primary'))).toBe(false);
+    expect(text()).toContain('You can view the queue, but your access does not include: Verify.');
+  });
+
   it('waits for the ID photo and selfie: no ID or face checks and no Approve, but Reject stays', async () => {
     const { settle, text, body, click } = await open('sa', '/residents/verification/' + NICANOR_VER);
     await settle(() => text().includes('Approve'));

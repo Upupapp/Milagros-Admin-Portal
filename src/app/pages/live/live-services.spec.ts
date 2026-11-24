@@ -7,11 +7,13 @@ import { API_CONFIG } from '../../core/api-config';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeResidents } from '../../../testing/fake-residents';
 import { fakeServices } from '../../../testing/fake-services';
+import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
 
 describe('services from the server (API mode, A3)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let svc: ReturnType<typeof fakeServices>;
+  let res: ReturnType<typeof fakeResidents>;
 
   async function open(who: string, url: string) {
     TestBed.configureTestingModule({
@@ -53,7 +55,7 @@ describe('services from the server (API mode, A3)', () => {
   beforeEach(() => {
     sessionStorage.clear();
     api = fakeBackend();
-    fakeResidents(api);
+    res = fakeResidents(api);
     svc = fakeServices(api);
   });
   afterEach(() => {
@@ -323,6 +325,136 @@ describe('services from the server (API mode, A3)', () => {
     click('All rejected');
     await settle(() => qs().some((q) => q.get('status') === 'Rejected'));
     expect(qs().some((q) => q.get('appeal') === 'any')).toBe(true);
+  });
+
+  /** Residents › Rejected & appeals: an open appeal, a rejected verification and one where more information was asked. */
+  function appealsData(extraAppeals = 0) {
+    const rej = svc.db.requests.find((r) => r.id === 'req-rej')!;
+    for (let i = 0; i <= extraAppeals; i++)
+      svc.db.requests.push({
+        ...structuredClone(rej),
+        id: 'req-ap-' + i,
+        reference_no: 'DR-2026-09' + String(i).padStart(2, '0'),
+        applicant_name: 'Sample Resident ' + String(i + 1).padStart(2, '0'),
+        status: 'Under Review',
+        appeal_state: 'open',
+        appeal: {
+          grounds: 'I have lived in Matanglad since 2019.',
+          filed_at: '2026-11-22T02:00:00.000Z',
+          state: 'open',
+          decision: null,
+          decided_at: null,
+          decided_by: null,
+          filed_by: 'Citizen',
+          rejected_by: 'Seed Officer',
+          rejected_by_user_id: null,
+        },
+      });
+    const [nicanor, , perlita] = res.queue;
+    Object.assign(nicanor, {
+      status: 'Rejected',
+      decided_at: '2026-11-20T02:00:00.000Z',
+      rejection: { reason: 'Valid ID photo is unclear or cropped', fixes: 'Take a new photo.' },
+    });
+    Object.assign(perlita, {
+      status: 'Rejected',
+      decided_at: '2026-11-21T02:00:00.000Z',
+      rejection: { reason: 'Selfie is blurry', fixes: 'Send a clearer selfie.' },
+      info_request: {
+        reason: 'Selfie is blurry',
+        message: 'Send a clearer selfie.',
+        requested_at: '2026-11-21T02:00:00.000Z',
+        requested_by: 'Super Admin',
+      },
+    });
+  }
+  const lane = (body: HTMLElement, title: string) =>
+    Array.from(body.querySelectorAll<HTMLElement>('section.lane')).find((l) => l.querySelector('h2')!.textContent!.trim() === title)!;
+  /** An element's words, with a space between its elements' texts. */
+  const words = (el: Element): string =>
+    (el.children.length
+      ? Array.from(el.childNodes)
+          .map((n) => (n instanceof Element ? words(n) : n.nodeType === Node.TEXT_NODE ? n.textContent : ''))
+          .join(' ')
+      : el.textContent!
+    )
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  it('shows Rejected & appeals as three lanes, each row with its status and its action', async () => {
+    appealsData();
+    const { settle, body, click } = await open('sa', '/residents/rejected-and-appeals');
+    await settle(() => body.querySelectorAll('section.lane li.row').length === 3);
+    expect(Array.from(body.querySelectorAll('section.lane h2')).map(words)).toEqual([
+      'Appeals waiting',
+      'Rejected verifications',
+      'Information requested',
+    ]);
+    const appeal = lane(body, 'Appeals waiting').querySelector('li.row')!;
+    expect(words(appeal)).toContain('Sample Resident 01');
+    expect(words(appeal)).toContain('DR-2026-0900 · Certificate of Indigency · Brgy. Matanglad');
+    expect(appeal.querySelector('.pill')!.textContent!.trim()).toBe('Under Review'); // owner ruling: reads Under Review while it waits
+    const decide = appeal.querySelector<HTMLAnchorElement>('a.btn')!;
+    expect([decide.textContent!.trim(), decide.classList.contains('primary'), decide.getAttribute('href')]).toEqual([
+      'Decide',
+      true,
+      '/requests/dokyu/req-ap-0',
+    ]);
+    const rejected = lane(body, 'Rejected verifications').querySelector('li.row')!;
+    expect(words(rejected)).toContain('Nicanor Sarmiento');
+    expect(words(rejected)).toContain('Valid ID photo is unclear or cropped · Brgy. Jamorawon');
+    expect(rejected.querySelector('a.btn')!.getAttribute('href')).toBe('/residents/verification/95872a11-756a-4b8e-912c-4f37fae60766');
+    const info = lane(body, 'Information requested').querySelector('li.row')!;
+    expect(words(info)).toContain('Perlita Quiambao');
+    expect(info.querySelector('.pill')!.textContent!.trim()).toBe('Info requested');
+    expect(info.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
+    // All rejected: the first lane takes the rejected requests too, and a request without an appeal opens.
+    click('All rejected');
+    await settle(() => words(lane(body, 'Rejected requests')?.querySelector('ul') ?? body).includes('DR-2026-0003'));
+    const plain = Array.from(lane(body, 'Rejected requests').querySelectorAll('li.row')).find((r) =>
+      r.textContent!.includes('DR-2026-0003'),
+    )!;
+    expect(plain.querySelector('.pill')!.textContent!.trim()).toBe('Rejected');
+    expect(plain.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
+  });
+
+  it('shows the first five rows of a long lane, and Show all opens the rest in place', async () => {
+    appealsData(7);
+    const { settle, body, click } = await open('sa', '/residents/rejected-and-appeals');
+    const rows = () => lane(body, 'Appeals waiting').querySelectorAll('li.row').length;
+    await settle(() => !!lane(body, 'Appeals waiting')?.querySelector('li.row'));
+    expect(rows()).toBe(5);
+    expect(words(lane(body, 'Appeals waiting').querySelector('header')!)).toBe('Appeals waiting 8');
+    click('Show all 8');
+    expect(rows()).toBe(8);
+    expect(body.querySelector('button.more')!.getAttribute('aria-expanded')).toBe('true');
+    click('Show fewer');
+    expect(rows()).toBe(5);
+  });
+
+  it('shows the auditor every lane, with Open instead of Decide', async () => {
+    appealsData();
+    const { settle, body } = await open('viewer', '/residents/rejected-and-appeals');
+    await settle(() => body.querySelectorAll('section.lane li.row').length === 3);
+    expect(Array.from(body.querySelectorAll('section.lane a.btn')).map(words)).toEqual(['Open', 'Open', 'Open']);
+    expect(body.querySelector('section.lane a.btn.primary')).toBeNull();
+  });
+
+  it('hides the filters and the request lane from someone with neither Dokyu nor Tulong lists', async () => {
+    appealsData();
+    const saved = structuredClone(STAFF_ME.viewer);
+    // A synthetic auditor without the Dokyu request queue and Tulong › Applications.
+    STAFF_ME.viewer.person.tabs['dokyu'].subs = STAFF_ME.viewer.person.tabs['dokyu'].subs.filter((s) => s !== 'request-queue');
+    STAFF_ME.viewer.person.tabs['tulong'].subs = STAFF_ME.viewer.person.tabs['tulong'].subs.filter((s) => s !== 'applications');
+    try {
+      const { settle, body, buttons } = await open('viewer', '/residents/rejected-and-appeals');
+      await settle(() => body.querySelectorAll('section.lane li.row').length === 2);
+      expect(Array.from(body.querySelectorAll('section.lane h2')).map(words)).toEqual(['Rejected verifications', 'Information requested']);
+      expect(buttons()).not.toContain('Appeals waiting');
+      expect(api.calls.some((c) => c.path === '/staff/requests')).toBe(false);
+    } finally {
+      STAFF_ME.viewer = saved;
+    }
   });
 
   it('pages payments from the server and sends the top bar barangay (v1.1.2)', async () => {

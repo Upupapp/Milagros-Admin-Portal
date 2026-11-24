@@ -4,69 +4,146 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
-import { QueueRow, ResidentsApi, manilaDate } from '../../core/residents-api';
+import { QueueRow, ResidentsApi, manilaDate, statusTone } from '../../core/residents-api';
 import { RequestRow, ServicesApi, requestTone } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { LIST_STYLES, ListState } from './live-bits';
 
 /** Rows read per list for the request part (the server filters by appeal since v1.1.2). */
 const SCAN = 200;
+/** Rejected verifications read for the two verification lanes. */
+const VSCAN = 50;
+/** Rows a lane shows before "Show all". */
+const FEW = 5;
+
+type Lane = 'requests' | 'rejected' | 'info';
 
 /**
- * Residents › Rejected & appeals from the server (API mode): rejected Dokyu requests and Tulong applications with
- * their appeals, and rejected verifications. Each part shows only when the person may open its source list.
+ * Residents › Verification › Rejected & appeals from the server (API mode), as three lanes side by side (residents redesign,
+ * 24 Nov 2026): rejected Dokyu requests and Tulong applications with their appeals, rejected verifications, and
+ * verifications where staff asked for more information. Each lane shows only when the person may open its source list.
+ * Owner ruling (3 Oct 2026): a rejection can be appealed once, within 30 days, and reads Under Review while it waits.
  */
 @Component({
   selector: 'app-live-appeals',
   imports: [PageFrame, RouterLink, ListState],
   template: `
     <app-page-frame [tab]="tab" active="rejected-and-appeals" title="Rejected & appeals" [desc]="desc" [live]="true" />
-    <div class="toolbar rise">
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show">
-        @for (s of shows; track s[0]) { <button type="button" class="filter" [class.on]="show() === s[0]" [attr.aria-pressed]="show() === s[0]" (click)="show.set(s[0])">{{ s[1] }}</button> }
-      </div>
-    </div>
     @if (kinds().length) {
-      <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="ap-h" [attr.aria-busy]="loading()">
-        <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-          <h2 id="ap-h">Requests and applications</h2>
-          <span class="muted">{{ rows().length }} shown</span>
+      <div class="bar rise">
+        <span class="muted"><span class="n">{{ itemCount() }}</span> {{ itemCount() === 1 ? 'item' : 'items' }}</span>
+        <div class="seg" role="group" aria-label="Show">
+          @for (s of shows; track s[0]) {
+            <button type="button" [class.on]="show() === s[0]" [attr.aria-pressed]="show() === s[0]" (click)="show.set(s[0])">{{ s[1] }}</button>
+          }
         </div>
-        <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="rejected requests" [empty]="show() === 'open' ? 'No appeal is waiting for a decision.' : 'No rejected requests or appeals.'" (retry)="load()" />
-        @if (rows().length) {
-          <div class="scroll-x"><table style="min-width: 720px"><caption class="sr-only">Requests and applications</caption>
-            <thead><tr><th>Reference</th><th>Resident</th><th>Service</th><th>Barangay</th><th>Status</th><th>Appeal</th><th><span class="sr-only">Actions</span></th></tr></thead>
-            <tbody>@for (r of rows(); track r.id) {
-              <tr>
-                <td><a class="link" [routerLink]="['/requests', r.kind, r.id]">{{ r.reference_no }}</a></td>
-                <td>{{ r.applicant_name }}</td><td>{{ r.type_name }}</td><td>{{ r.barangay }}</td>
-                <td><span [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span></td>
-                <td>@if (r.appeal_state) { <span [class]="'pill tone-' + appealTone(r.appeal_state)">{{ appealLabel(r.appeal_state) }}</span> } @else { <span class="muted">None</span> }</td>
-                <td style="text-align: right"><a class="btn small" [routerLink]="['/requests', r.kind, r.id]">{{ r.appeal_state === 'open' && r.can_work ? 'Decide' : 'Open' }}</a></td>
-              </tr>
-            }</tbody>
-          </table></div>
-        }
-        @if (capped()) { <p class="muted">Showing what was found in the latest {{ scan }} requests of each kind.</p> }
-      </section>
+      </div>
     }
-    @if (canVerify()) {
-      <section class="card stack rise d3" style="gap: var(--s-2)" aria-labelledby="vr-h" [attr.aria-busy]="vLoading()">
-        <h2 id="vr-h">Rejected verifications</h2>
-        <app-list-state [loading]="vLoading()" [error]="vError()" [count]="verifications().length" what="rejected verifications" empty="No rejected verifications." (retry)="loadVerifications()" />
-        @if (verifications().length) {
-          <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">Rejected verifications</caption>
-            <thead><tr><th>Resident</th><th>Barangay</th><th>Rejected</th><th>Reason</th><th><span class="sr-only">Actions</span></th></tr></thead>
-            <tbody>@for (v of verifications(); track v.id) {
-              <tr><td>{{ v.name }}</td><td>{{ v.barangay }}</td><td>{{ date(v.decided_at) }}</td><td>{{ v.rejection?.reason || '—' }}</td>
-                <td style="text-align: right"><a class="btn small" [routerLink]="['/residents/verification', v.id]">Open</a></td></tr>
-            }</tbody>
-          </table></div>
-        }
-      </section>
-    }
+    <div class="lanes rise d2">
+      @if (kinds().length) {
+        <section class="lane appeals" aria-labelledby="ap-h" [attr.aria-busy]="loading()">
+          <header><h2 id="ap-h">{{ requestsTitle() }}</h2><span class="n">{{ rows().length }}</span></header>
+          <p class="hint">{{ kindsWord() }} · one appeal per rejection, within 30 days</p>
+          <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="rejected requests" [empty]="show() === 'open' ? 'No appeal is waiting for a decision.' : 'No rejected requests or appeals.'" (retry)="load()" />
+          @if (rows().length) {
+            <ul [attr.aria-label]="requestsTitle()">
+              @for (r of shown('requests', rows()); track r.id) {
+                <li class="row">
+                  <div class="r1"><span class="who">{{ r.applicant_name }}</span><span [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span></div>
+                  <span class="what">{{ r.reference_no }} · {{ r.type_name }} · Brgy. {{ r.barangay }}@if (r.appeal_state && r.appeal_state !== 'open') { · {{ appealLabel(r.appeal_state) }} }</span>
+                  <div class="r3">
+                    <span class="muted">Submitted {{ date(r.submitted_at) }}</span>
+                    <a class="btn small" [class.primary]="decide(r)" [routerLink]="['/requests', r.kind, r.id]" [attr.aria-label]="(decide(r) ? 'Decide ' : 'Open ') + r.reference_no">{{ decide(r) ? 'Decide' : 'Open' }}</a>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+          @if (rows().length > few) {
+            <button type="button" class="more" [attr.aria-expanded]="!!open()['requests']" (click)="toggle('requests')">{{ open()['requests'] ? 'Show fewer' : 'Show all ' + rows().length }}</button>
+          }
+          @if (capped()) { <p class="foot muted">Showing what was found in the latest {{ scan }} requests of each kind.</p> }
+        </section>
+      }
+      @if (canVerify()) {
+        <section class="lane rejected" aria-labelledby="vr-h" [attr.aria-busy]="vLoading()">
+          <header><h2 id="vr-h">Rejected verifications</h2><span class="n">{{ rejected().length }}</span></header>
+          <p class="hint">They can send a new verification from the app</p>
+          <app-list-state [loading]="vLoading()" [error]="vError()" [count]="rejected().length" what="rejected verifications" empty="No rejected verifications." (retry)="loadVerifications()" />
+          @if (rejected().length) {
+            <ul aria-label="Rejected verifications">
+              @for (v of shown('rejected', rejected()); track v.id) {
+                <li class="row">
+                  <div class="r1"><span class="who">{{ v.name }}</span><span class="pill tone-rose">Rejected</span></div>
+                  <span class="what">{{ v.rejection?.reason || 'No reason recorded' }} · Brgy. {{ v.barangay }}</span>
+                  <div class="r3">
+                    <span class="muted">Rejected {{ date(v.decided_at) }}</span>
+                    <a class="btn small" [routerLink]="['/residents/verification', v.id]" [attr.aria-label]="'Open the verification of ' + v.name">Open</a>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+          @if (rejected().length > few) {
+            <button type="button" class="more" [attr.aria-expanded]="!!open()['rejected']" (click)="toggle('rejected')">{{ open()['rejected'] ? 'Show fewer' : 'Show all ' + rejected().length }}</button>
+          }
+          @if (vCapped()) {
+            <p class="foot muted">Showing the first {{ vscan }}. <a class="link" routerLink="/residents/verification-queue" [queryParams]="{ status: 'Rejected' }">See every rejected verification</a></p>
+          }
+        </section>
+        <section class="lane info" aria-labelledby="vi-h" [attr.aria-busy]="vLoading()">
+          <header><h2 id="vi-h">Information requested</h2><span class="n">{{ infoRequested().length }}</span></header>
+          <p class="hint">Waiting for the resident to answer in the app</p>
+          <app-list-state [loading]="vLoading()" [error]="vError()" [count]="infoRequested().length" what="information requests" empty="No resident has been asked for more information." (retry)="loadVerifications()" />
+          @if (infoRequested().length) {
+            <ul aria-label="Information requested">
+              @for (v of shown('info', infoRequested()); track v.id) {
+                <li class="row">
+                  <div class="r1"><span class="who">{{ v.name }}</span><span [class]="'pill tone-' + vtone('Info requested')">Info requested</span></div>
+                  <span class="what">{{ v.info_request?.reason }} · Brgy. {{ v.barangay }}</span>
+                  <div class="r3">
+                    <span class="muted">Asked {{ date(v.info_request?.requested_at || v.decided_at) }}</span>
+                    <a class="btn small" [routerLink]="['/residents/verification', v.id]" [attr.aria-label]="'Open the verification of ' + v.name">Open</a>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+          @if (infoRequested().length > few) {
+            <button type="button" class="more" [attr.aria-expanded]="!!open()['info']" (click)="toggle('info')">{{ open()['info'] ? 'Show fewer' : 'Show all ' + infoRequested().length }}</button>
+          }
+        </section>
+      }
+    </div>
   `,
-  styles: LIST_STYLES,
+  styles: [
+    LIST_STYLES,
+    `
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .bar .n { color: var(--ink); font-weight: 500; }
+    .seg { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-0); min-height: var(--ctl-sm); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--white); }
+    .seg button { min-height: calc(var(--ctl-sm) - 2 * var(--s-0) - 2px); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+    .seg button:hover { color: var(--brand-700); }
+    .seg button.on { background: var(--brand); color: var(--white); }
+    .lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--s-3); align-items: start; }
+    .lane { --edge: var(--line); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); box-shadow: inset 0 3px 0 var(--edge), var(--shadow-sm); }
+    .lane.appeals { --edge: var(--gold); } .lane.rejected { --edge: var(--rose); } .lane.info { --edge: var(--processing); }
+    .lane header { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-1); }
+    .lane h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .lane header .n { margin-left: auto; padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-2xs); }
+    .hint { margin: 0; padding: 0 var(--s-3) var(--s-2); border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--fs-2xs); }
+    .lane app-list-state { display: block; padding: var(--s-3); }
+    .lane ul { list-style: none; margin: 0; padding: 0; }
+    .row { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-bottom: 1px solid var(--slate-50); }
+    .r1, .r3 { display: flex; align-items: center; gap: var(--s-2); }
+    .who { flex: 1; min-width: 0; color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
+    .what { color: var(--muted); font-size: var(--fs-2xs); }
+    .r3 .btn { margin-left: auto; }
+    .more { align-self: flex-start; min-height: var(--ctl-sm); margin: var(--s-1) var(--s-2); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--brand-700); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+    .more:hover { background: var(--brand-50); }
+    .foot { margin: 0; padding: var(--s-2) var(--s-3); }
+    `,
+  ],
 })
 export class LiveAppeals {
   private readonly access = inject(AccessService);
@@ -81,13 +158,18 @@ export class LiveAppeals {
   ];
   protected readonly show = signal('open');
   protected readonly scan = SCAN;
+  protected readonly vscan = VSCAN;
+  protected readonly few = FEW;
   protected readonly items = signal<RequestRow[]>([]);
   protected readonly capped = signal(false);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly verifications = signal<QueueRow[]>([]);
+  protected readonly vCapped = signal(false);
   protected readonly vLoading = signal(false);
   protected readonly vError = signal('');
+  /** Lanes opened with "Show all". */
+  protected readonly open = signal<Partial<Record<Lane, boolean>>>({});
 
   protected readonly kinds = computed(() => {
     const me = this.access.current();
@@ -145,9 +227,12 @@ export class LiveAppeals {
     this.vLoading.set(true);
     this.vError.set('');
     try {
-      this.verifications.set((await this.residents.queue({ status: 'Rejected', barangay: this.barangay(), limit: 50 })).items);
+      const page = await this.residents.queue({ status: 'Rejected', barangay: this.barangay(), limit: VSCAN });
+      this.verifications.set(page.items);
+      this.vCapped.set(!!page.next_cursor);
     } catch (e) {
       this.verifications.set([]);
+      this.vCapped.set(false);
       this.vError.set(describeError(e));
     } finally {
       this.vLoading.set(false);
@@ -159,12 +244,33 @@ export class LiveAppeals {
     // The server already filtered; this only keeps the list right while a new filter loads.
     return this.items().filter((r) => (s === 'open' ? r.appeal_state === 'open' : s === 'appeals' ? !!r.appeal_state : true));
   });
+  /** The server keeps an info request as a Rejected verification with `info_request` set; it gets its own lane. */
+  protected readonly rejected = computed(() => this.verifications().filter((v) => !v.info_request));
+  protected readonly infoRequested = computed(() => this.verifications().filter((v) => !!v.info_request));
+  protected readonly itemCount = computed(() => this.rows().length + (this.canVerify() ? this.verifications().length : 0));
+  protected readonly requestsTitle = computed(() =>
+    this.show() === 'open' ? 'Appeals waiting' : this.show() === 'appeals' ? 'All appeals' : 'Rejected requests',
+  );
+  protected readonly kindsWord = computed(() =>
+    this.kinds()
+      .map((k) => (k === 'dokyu' ? 'Dokyu' : 'Tulong'))
+      .join(' and '),
+  );
+
+  protected shown<T>(lane: Lane, list: T[]): T[] {
+    return this.open()[lane] ? list : list.slice(0, FEW);
+  }
+  protected toggle(lane: Lane) {
+    this.open.update((o) => ({ ...o, [lane]: !o[lane] }));
+  }
+  /** Decide is the main action on an appeal this person may work on; everything else opens the request. */
+  protected decide(r: RequestRow) {
+    return r.appeal_state === 'open' && r.can_work;
+  }
   protected date = manilaDate;
   protected tone = requestTone;
+  protected vtone = statusTone;
   protected appealLabel(s: string) {
-    return s === 'open' ? 'Waiting for a decision' : s === 'granted' ? 'Granted' : s === 'denied' ? 'Denied' : s;
-  }
-  protected appealTone(s: string) {
-    return s === 'open' ? 'blue' : s === 'granted' ? 'green' : 'rose';
+    return s === 'granted' ? 'appeal granted' : s === 'denied' ? 'appeal denied' : 'appeal ' + s;
   }
 }
