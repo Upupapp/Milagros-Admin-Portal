@@ -120,9 +120,9 @@ export class KpiChart {
   /** Why there is no line, said over the dashed line ("Trend starts when claims are recorded"); empty: nothing. */
   readonly emptyText = input('');
   protected readonly flatY = FLAT_Y;
-  /** Keeps the dot inside the card: its centre at least 9 px from either edge. */
+  /** Keeps the dot inside the card, clear of its rounded corners: its centre at least one corner radius from either edge. */
   protected at(x: number): string {
-    return 'clamp(9px, ' + x + '%, calc(100% - 9px))';
+    return 'clamp(var(--r-lg), ' + x + '%, calc(100% - var(--r-lg)))';
   }
   protected readonly shape = computed(() => {
     const ys = this.points() ?? [];
@@ -203,7 +203,7 @@ export class KpiChart {
     .kt { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) calc(var(--s-3) + var(--s-0)) 0; min-width: 0; }
     .nochart .kt { padding-bottom: var(--s-3); }
     .lab { display: flex; align-items: center; gap: calc(var(--s-1) + var(--s-0)); min-width: 0; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); line-height: 1.3; }
-    .lab .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lab .name { flex: 1 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
     .ico { flex: none; width: var(--s-5); height: var(--s-5); border-radius: calc(var(--r-sm) - var(--s-0)); display: inline-flex; align-items: center; justify-content: center; background: var(--kpi-tone); color: var(--white); }
     .num { display: flex; align-items: center; gap: calc(var(--s-1) + var(--s-0)); height: var(--s-7); margin-top: var(--s-0); min-width: 0; }
     .val { flex: none; font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
