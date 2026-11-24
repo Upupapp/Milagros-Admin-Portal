@@ -132,7 +132,7 @@ type Lane = 'requests' | 'rejected' | 'info';
     .lane h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
     .lane header .n { margin-left: auto; padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-2xs); }
     .hint { margin: 0; padding: 0 var(--s-3) var(--s-2); border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--fs-2xs); }
-    .lane app-list-state { display: block; padding: var(--s-3); }
+    .lane app-list-state { display: block; padding: var(--s-3); } .lane app-list-state:empty { display: none; }
     .lane ul { list-style: none; margin: 0; padding: 0; }
     .row { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-bottom: 1px solid var(--slate-50); }
     .r1, .r3 { display: flex; align-items: center; gap: var(--s-2); }
