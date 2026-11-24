@@ -206,7 +206,7 @@ describe('DB-22 Dokyu overview', () => {
     );
     expect(get.mock.calls[0][0]).toBe('dokyu');
     expect(tile('Open requests')).toBe('Open requests 18 2 document services');
-    expect(tile('Released')).toBe('Released 12 In range ↑ 2 Up 2 on the previous 7 days');
+    expect(tile('Released')).toBe('Released 12 ↑ 2 Up 2 on the previous 7 days In range');
     expect(tile('Mark to Release')).toBe('Mark to Release 4 Longest waiting 3 days');
     expect(tile('Median turnaround')).toBe('Median turnaround 2 working days Request to Released · n=12');
     // UX-48: "1 service of 2 has …"
@@ -220,7 +220,7 @@ describe('DB-22 Dokyu overview', () => {
       'Waiting requirements',
       'Fees collected',
     ]);
-    expect(tile('Fees collected')).toBe('Fees collected ₱1,200 Paid, net of refunds Test payments ↑ 20% Up 20% on the previous 7 days');
+    expect(tile('Fees collected')).toBe('Fees collected ₱1,200 ↑ 20% Up 20% on the previous 7 days Paid, net of refunds Test payments');
   });
 
   it('Q-56: follows the server’s can_export exactly when it sends one, else the portal rule (the Super Admin)', async () => {
@@ -360,14 +360,15 @@ describe('GF-30, GF-32 Dokyu board series (v0.9 §6)', () => {
   it('draws each card own daily series, with the change on 7 days ago for a point-in-time figure', async () => {
     const { el, tile } = await render(DokyuOverview, reply);
     const open = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Open requests'))!;
-    expect(open.querySelector('app-sparkline svg[role="img"]')).not.toBeNull();
+    expect(open.querySelector('app-kpi-chart svg[role="img"] .line')).not.toBeNull();
     expect(tile('Open requests')).toContain('↑ 8 Up 8 since 7 days ago');
     // QA5-09: the sparkline's label carries its figures.
-    expect(open.querySelector('app-sparkline svg')?.getAttribute('aria-label')).toBe(
+    expect(open.querySelector('app-kpi-chart svg')?.getAttribute('aria-label')).toBe(
       'Open requests, day by day: 12 on 5 Nov to 18 on 7 Nov, highest 18',
     );
     const mtr = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Mark to Release'))!;
-    expect(mtr.querySelector('app-sparkline svg')).toBeNull(); // no series sent: the slot stays empty
+    expect(mtr.querySelector('app-kpi-chart .line')).toBeNull(); // no series sent: the empty dashed line
+    expect(mtr.querySelector('app-kpi-chart svg.empty')).not.toBeNull();
   });
   it('D-4: the heatmap of the last six Monday weeks, whatever the dates; days not yet are empty cells', async () => {
     const { el, block } = await render(DokyuOverview, reply);
@@ -407,7 +408,7 @@ describe('QA5-02 Tulong waiting for release', () => {
       series: { bucket: 'day', today: '2026-11-11', min_n: 5, cards: { waiting } },
     });
     const t = Array.from(el.querySelectorAll('.tile')).find((x) => x.textContent?.includes('Waiting for release'))!;
-    expect(t.querySelector('app-sparkline svg')?.getAttribute('aria-label')).toBe(
+    expect(t.querySelector('app-kpi-chart svg')?.getAttribute('aria-label')).toBe(
       'Waiting for release, day by day: 5 on 10 Nov to 6 on 11 Nov, highest 6',
     );
     expect(tile('Waiting for release')).toContain('↑ 2 Up 2 since 7 days ago');
@@ -426,9 +427,9 @@ describe('DB-23 Tulong overview', () => {
       'All applications in your access, by status now; not filtered by the dates above.',
     );
     expect(tile('Open applications')).toBe('Open applications 18 All open statuses');
-    expect(tile('Decided')).toBe('Decided 20 Approved or Rejected in range ↑ 4 Up 4 on the previous 30 days');
+    expect(tile('Decided')).toBe('Decided 20 ↑ 4 Up 4 on the previous 30 days Approved or Rejected in range');
     expect(tile('Cash released')).toBe(
-      'Cash released ₱71,500 Cash payouts in range; goods and services have no peso value ↑ ₱71,500 Up ₱71,500 on the previous 30 days',
+      'Cash released ₱71,500 ↑ ₱71,500 Up ₱71,500 on the previous 30 days Cash payouts in range; goods and services have no peso value',
     );
     expect(tile('Median days to decide')).toBe('Median days to decide 1.2 days Application to first decision · n=20');
     expect(tile('Waiting for release')).toBe('Waiting for release 6 Approved or Mark to Release');

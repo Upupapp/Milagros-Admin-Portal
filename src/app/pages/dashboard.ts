@@ -5,6 +5,7 @@ import { BARANGAYS } from '../core/barangays';
 import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
 import { Icon, toneOf } from '../core/ui';
+import { KpiCard } from './kpi-card';
 
 const fmt = (n: number) => n.toLocaleString('en-PH');
 /** Sample activity derived from a barangay's population, so the layout has plausible numbers. */
@@ -19,7 +20,7 @@ const sample = (pop: number) => ({
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, KpiCard],
   template: `
     <section class="hero rise">
       <svg class="rings" viewBox="0 0 600 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
@@ -61,16 +62,10 @@ const sample = (pop: number) => ({
     </div>
 
     @if (view() === 'summary') {
+    <!-- Option B (owner, 24 Nov 2026): the shared key-figure card at the height these cards had (no daily series, so the chart is the empty line). -->
     <section class="stats" aria-label="Key figures">
       @for (k of kpis(); track k.label) {
-        <a class="kpi rise lift d1" [routerLink]="k.link" [class.plain]="!k.link" [attr.aria-label]="k.label + ': ' + k.value + '. Open ' + k.where">
-          <div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap">
-            <span class="chip" [class]="'chip tone-' + k.tone"><app-icon [name]="k.icon" /></span>
-            <span style="font-size: var(--fs-sm); color: var(--muted); line-height: 1.3">{{ k.label }}</span>
-          </div>
-          <b>{{ k.value }}</b>
-          <span class="muted">{{ k.note }}</span>
-        </a>
+        <app-kpi-card class="kpi rise d1" [label]="k.label" [icon]="k.icon" [tone]="k.tone" [value]="k.value" [note]="k.note" [link]="k.link" [linkWords]="'Open ' + k.where" />
       }
     </section>
 
@@ -170,7 +165,8 @@ const sample = (pop: number) => ({
     .views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
     .views button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; }
     .views button.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); } .views .clear { border-color: var(--brand-100); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); }
-    a.kpi { text-decoration: none; color: var(--ink); } a.kpi.plain, .legend.plain, .stage.plain { pointer-events: none; }
+    .legend.plain, .stage.plain { pointer-events: none; }
+    .stats { --kpi-h: 138.8px; }
     .legend, .stage, .rec { text-decoration: none; color: var(--ink); } .legend { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: var(--ctl-sm); padding: 0 var(--s-1); border-radius: var(--r-md); } .legend b { font-weight: 500; }
     .legend:hover, .stage:hover, .rec:hover { background: var(--paper); }
     .stage { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-md); } .stage b { font-weight: 500; }
@@ -178,7 +174,6 @@ const sample = (pop: number) => ({
     .more { font-size: var(--fs-sm); text-decoration: none; }
     .brgys { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--s-2); }
     .brgy { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); text-align: left; cursor: pointer; } .brgy b { font-size: var(--fs-md); font-weight: 500; } .brgy app-icon { color: var(--brand); } .brgy.on { border-color: var(--brand); background: var(--brand-50); }
-    .kpi { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); } .kpi b { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.8px; line-height: 1; }
     .key { display: flex; align-items: center; gap: var(--s-1); } .key::before { content: ''; width: 10px; height: 3px; border-radius: 2px; background: var(--c); }
     .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
     .sq { width: 10px; height: 10px; border-radius: 3px; flex: none; }

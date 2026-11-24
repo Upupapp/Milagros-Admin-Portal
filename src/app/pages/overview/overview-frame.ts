@@ -1,6 +1,4 @@
 import { Component, ElementRef, computed, inject, input, signal } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
@@ -22,7 +20,7 @@ import {
 } from '../../core/overview';
 import { PageFrame } from '../page-frame';
 import { Icon } from '../../core/ui';
-import { Sparkline } from './charts';
+import { KpiCard, KpiDelta } from '../kpi-card';
 import { duration } from '../../core/sakuna-analytics-api';
 import { SectionCard, SectionCards } from './section-cards';
 import { OverviewController, rangeWords } from './overview-controller';
@@ -99,12 +97,21 @@ const WORSE_WHEN: Record<string, 'up' | 'down'> = {
  * filter bar (dates, barangay, one section filter), the KPI row, the "Open a section" links and the
  * blocks (projected). Each page brings its own controller, tiles and blocks.
  */
+/** The height each overview's key-figure cards had before Option B (1440 px wide, 24 Nov 2026); the chart takes what the text leaves. */
+const KPI_HEIGHT: Record<OverviewSection, string> = {
+  residents: '194px',
+  dokyu: '191.8px',
+  tulong: '186.3px',
+  sakuna: '186.3px',
+  payments: '177.2px',
+};
+
 /** The change badge says "no change" (or there is none). */
 const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=';
 
 @Component({
   selector: 'app-overview-frame',
-  imports: [PageFrame, RouterLink, NgTemplateOutlet, OverviewExport, Icon, Sparkline, SectionCards],
+  imports: [PageFrame, OverviewExport, Icon, KpiCard, SectionCards],
   template: `
     <app-page-frame [tab]="tab()" active="overview" [title]="title()" [desc]="desc()" [live]="true" [pill]="pill()" [chip]="chip()"
       [action]="canExport() ? 'Export summary' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
@@ -156,42 +163,17 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     <p class="sr-only" role="status" aria-live="polite">{{ ctl().announce() }}</p>
 
     @if (kpis().length) {
-      <section class="kpis" aria-label="Key figures" [style.--cols]="kpiCols()">
+      <!-- Option B (owner, 24 Nov 2026): the shared key-figure card, at the height these cards had before. -->
+      <section class="kpis" aria-label="Key figures" [style.--cols]="kpiCols()" [style.--kpi-h]="kpiHeight()">
         @for (k of shownKpis(); track k.key) {
-          @if (k.link && (k.state === 'ok' || k.state === 'partial')) {
-            <a class="tile lift" [routerLink]="k.link.path" [queryParams]="k.link.query ?? null"><ng-container *ngTemplateOutlet="tile; context: { $implicit: k }" /></a>
-          } @else {
-            <div class="tile"><ng-container *ngTemplateOutlet="tile; context: { $implicit: k }" /></div>
-          }
+          <app-kpi-card class="tile" [label]="k.label" [icon]="look(k)?.icon ?? 'dash'" [tone]="look(k)?.tone ?? 'tone-brand-soft'"
+            [value]="k.value ?? ''" [unit]="k.unit ?? ''" [words]="inWords(k)" [say]="say(k)" [note]="k.state === 'error' ? '' : (k.sub ?? '')"
+            [delta]="delta(k)" [series]="k.state === 'ok' || k.state === 'partial' ? k.spark : []" [chartLabel]="sparkLabel(k)"
+            [link]="k.link && (k.state === 'ok' || k.state === 'partial') ? k.link.path : null" [query]="k.link?.query ?? null" [tags]="tags(k)" />
         }
       </section>
     }
     @if (foldedKpis()) { <p class="muted">{{ foldedKpis() }}</p> }
-    <ng-template #tile let-k>
-      <span class="lab">@if (look(k); as o) { <span [class]="'kpi-ico ' + o.tone" aria-hidden="true"><app-icon [name]="o.icon" [size]="17" /></span> }<span class="name">{{ k.label }}</span>@if (k.state === 'partial') { <span class="pill tone-gold">Partial data</span> }</span>
-      @switch (k.state) {
-        @case ('ok') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val" [class.words]="inWords(k)">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
-        @case ('partial') { @if (k.say) { <span class="say">{{ k.say }}</span> } @else { <b class="val" [class.words]="inWords(k)">{{ k.value }}@if (k.unit) { <span class="unit">{{ k.unit }}</span> }</b> } }
-        @case ('loading') { <span class="say">Loading…</span> }
-        @case ('denied') { <span class="say">{{ k.say || 'Not in your access' }}</span> }
-        @case ('unavailable') { <span class="say">Not available</span> }
-        @case ('error') { <span class="say">Could not load</span> }
-        @case ('not_recorded') { <span class="say">Not recorded</span> }
-      }
-      @if (k.sub && k.state !== 'error') { <span class="sub">{{ k.sub }}</span> }
-      @if (k.chips?.length) { <span class="chips">@for (c of k.chips; track c) { <span class="pill plain tone-slate">{{ c }}</span> }</span> }
-      <!-- GF-02: the boards' footer: the change at the left in its good-or-bad colour, the sparkline slot at the right. -->
-      @if (k.state === 'ok' || k.state === 'partial') {
-        <span class="foot">
-          @if (flat(k)) {
-            <span class="chg">No change</span>
-          } @else {
-            @if (badge(k); as c) { <span [class]="'chg ' + c.tone" [attr.title]="c.words"><span aria-hidden="true">{{ c.arrow }} {{ c.short }}</span><span class="sr-only">{{ c.words }}</span></span> } @else { <span></span> }
-            <app-sparkline [points]="k.spark ?? []" [tone]="badge(k)?.fill ?? 'var(--brand)'" [label]="sparkLabel(k)" />
-          }
-        </span>
-      }
-    </ng-template>
 
     <!-- GF-03: "Open a section" as the boards' section cards, each with its figure and mini chart, only for pages the person can open. -->
     @if (sections().length) { <app-section-cards [cards]="sections()" /> }
@@ -221,16 +203,6 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .kpis { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (min-width: 768px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 1280px) { .kpis { grid-template-columns: repeat(min(6, var(--cols)), minmax(0, 1fr)); } }
-    .tile { display: flex; flex-direction: column; gap: calc(var(--s-1) + var(--s-0)); padding: calc(var(--s-3) + var(--s-0)) var(--s-4) var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); color: var(--ink); text-decoration: none; min-width: 0; }
-    .lab { font-size: var(--fs-sm); color: var(--muted); display: flex; align-items: center; gap: var(--s-2) calc(var(--s-2) + var(--s-0)); min-height: calc(var(--s-7) + var(--s-0)); line-height: 1.3; flex-wrap: wrap; } .lab .pill { margin-left: auto; flex: none; } .lab .name { flex: 1 1 5rem; min-width: 0; overflow-wrap: break-word; }
-    .val { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -.7px; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .unit { margin-left: var(--s-1); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
-    .val.words { font-size: var(--fs-xl); letter-spacing: -.4px; line-height: 1.25; overflow-wrap: normal; }
-    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .say { font-size: var(--fs-sm); color: var(--text); }
-    .sub { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; line-height: 1.4; }
-    .foot { margin-top: auto; padding-top: var(--s-2); border-top: 1px solid var(--slate-50); display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 26px; }
-    .chg { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; color: var(--muted); } .chg.green { color: var(--green); } .chg.rose { color: var(--rose); }
     .blocks { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); }
     @media (min-width: 1000px) { .blocks { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
     @media (max-width: 480px) { .filters { flex-direction: column; align-items: stretch; } .fp { min-height: var(--ctl-lg); } .fp select { flex: 1; width: 100%; } .datepill { flex: 1 1 100%; } }
@@ -294,14 +266,44 @@ export class OverviewFrame {
     if (!c) return null;
     const worse = WORSE_WHEN[this.section() + ':' + k.key] ?? 'up';
     const bad = c.arrow === '=' ? null : (c.arrow === '▲') === (worse === 'up');
-    const tone = bad === null ? 'muted' : bad ? 'rose' : 'green';
     return {
       arrow: c.arrow === '▲' ? '↑' : c.arrow === '▼' ? '↓' : '=',
       short: c.short ?? '',
       words: c.text,
-      tone,
-      fill: tone === 'rose' ? 'var(--rose)' : tone === 'green' ? 'var(--green)' : 'var(--brand)',
+      tone: (bad === null ? 'slate' : bad ? 'rose' : 'green') as KpiDelta['tone'],
     };
+  }
+  /** The card's change chip: "No change" when nothing moved, else the arrow and amount in its good-or-bad colour. */
+  protected delta(k: Kpi): KpiDelta | null {
+    if (k.state !== 'ok' && k.state !== 'partial') return null;
+    if (this.flat(k)) return { text: 'No change', tone: 'slate' };
+    const b = this.badge(k);
+    return b ? { text: b.arrow + ' ' + b.short, words: b.words, tone: b.tone } : null;
+  }
+  /** "Partial data" and the tile's own chips ("Test payments"), under its explanation. */
+  protected tags(k: Kpi): { text: string; tone: string }[] {
+    return [
+      ...(k.state === 'partial' ? [{ text: 'Partial data', tone: 'tone-gold' }] : []),
+      ...(k.chips ?? []).map((c) => ({ text: c, tone: 'tone-slate' })),
+    ];
+  }
+  /** The words in the figure's place: the tile's own ("Too few cases to measure"), or its state. */
+  protected say(k: Kpi): string {
+    switch (k.state) {
+      case 'ok':
+      case 'partial':
+        return k.say ?? '';
+      case 'loading':
+        return 'Loading…';
+      case 'denied':
+        return k.say || 'Not in your access';
+      case 'unavailable':
+        return 'Not available';
+      case 'error':
+        return 'Could not load';
+      case 'not_recorded':
+        return 'Not recorded';
+    }
   }
   private readonly access = inject(AccessService);
   private readonly host = inject(ElementRef<HTMLElement>);
@@ -336,6 +338,8 @@ export class OverviewFrame {
   protected readonly shownKpis = computed(() => (this.denied().length >= 3 ? this.kpis().filter((k) => !plainlyDenied(k)) : this.kpis()));
   /** A few readable tiles keep tile width (at least three columns), not one stretched tile. */
   protected readonly kpiCols = computed(() => Math.max(3, this.shownKpis().length));
+  /** Option B (owner, 24 Nov 2026: "don't make the kpi cards bigger"): each overview's cards keep the height they had. */
+  protected readonly kpiHeight = computed(() => KPI_HEIGHT[this.section()]);
   protected readonly foldedKpis = computed(() => (this.denied().length >= 3 ? moreDenied(this.denied().length) : ''));
   protected readonly queryFn = () => this.ctl().apiQuery();
 

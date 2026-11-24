@@ -267,7 +267,7 @@ describe('DB-31 Residents overview', () => {
     // GF-10 (R-4): the age tiles and the stacked bar; 3 to 6 days and 7 or more are added into "3 days or more", never split.
     expect(block('Waiting for verification')).toContain('80 Under 1 day 150 1 to 2 days 26 3 days or more');
     expect(block('Waiting for verification')).toContain('Part Count Under 1 day 80 1 to 2 days 150 3 days or more 26');
-    expect(tile('Verified')).toBe('Verified 300 In range ↑ 7% Up 7% on the previous 30 days');
+    expect(tile('Verified')).toBe('Verified 300 ↑ 7% Up 7% on the previous 30 days In range');
     expect(tile('Median time to verify')).toBe('Median time to verify 1.4 days Submitted to verified · n=300');
     expect(words(el.querySelector('.banner p')!)).toBe(
       '10,359 residents are registered. 256 residents are waiting for verification now; the oldest has waited 2 days. 300 residents were verified in this range.',
@@ -302,10 +302,10 @@ describe('DB-33 Payments overview', () => {
 
   it('collected is net of refunds; pending means a checkout started; problems name failed, expired and refunded', async () => {
     const { tile, block } = await render(PaymentsOverview, PAYMENTS);
-    expect(tile('Collected')).toBe('Collected ₱100 Paid, net of refunds, in range ↑ ₱100 Up ₱100 on the previous 7 days');
+    expect(tile('Collected')).toBe('Collected ₱100 ↑ ₱100 Up ₱100 on the previous 7 days Paid, net of refunds, in range');
     expect(tile('Pending')).toBe('Pending 1 Checkout started, not yet paid');
     // GF-30: the board's "Failed or expired" card names both stored states; P-k5 is the e-wallet share.
-    expect(tile('Failed or expired')).toBe('Failed or expired 2 1 failed · 1 expired, started in range ↓ 1 Down 1 on the previous 7 days');
+    expect(tile('Failed or expired')).toBe('Failed or expired 2 ↓ 1 Down 1 on the previous 7 days 1 failed · 1 expired, started in range');
     expect(tile('Paid by e-wallet')).toBe('Paid by e-wallet 80% GCash and Maya, of the amount collected');
     expect(block('Problems')).toContain('Failed 1 Expired 1 Refunded 0 Reconciliation discrepancies Not in your access');
   });
@@ -457,10 +457,12 @@ describe('DB-33 Payments overview', () => {
     const { tile, el, text } = await render(PaymentsOverview, withRecon);
     // The same basis as the Reconciliation gauge: matched ÷ (matched + discrepancies), on reconciled days.
     expect(tile("Matched with provider's records")).toBe(
-      "Matched with provider's records 67% 2 of 3 payments checked · 5 days reconciled ↑ 17 pts Up 17 points on the previous 7 days",
+      "Matched with provider's records 67% ↑ 17 pts Up 17 points on the previous 7 days 2 of 3 payments checked · 5 days reconciled",
     );
     const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes("Matched with provider's records"))!;
-    expect(card.querySelector('app-sparkline svg')).toBeNull();
+    // No series: the chart is the empty dashed line, with no line drawn.
+    expect(card.querySelector('app-kpi-chart svg.empty')).not.toBeNull();
+    expect(card.querySelector('app-kpi-chart .line')).toBeNull();
     expect(card.textContent).not.toMatch(/deposit|treasury/i);
     expect(text).not.toMatch(/deposit/i);
     expect(Array.from(el.querySelectorAll('.tile .lab')).some((l) => l.textContent?.includes('Refunded'))).toBe(false);
@@ -498,11 +500,11 @@ describe('DB-33 Payments overview', () => {
     };
     const { el } = await render(PaymentsOverview, withRecon);
     const card = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes("Matched with provider's records"))!;
-    const svg = card.querySelector('app-sparkline svg')!;
+    const svg = card.querySelector('app-kpi-chart svg')!;
     expect(svg.getAttribute('aria-label')).toBe(
       "Matched with provider's records, day by day: 98% on 9 Nov to 100% on 11 Nov, highest 100%; 1 day with no figure",
     );
-    expect(svg.querySelectorAll('circle').length).toBe(2); // the lone first day is a dot, then the end dot
+    expect(card.querySelectorAll('app-kpi-chart .lone, app-kpi-chart .dot').length).toBe(2); // the lone first day is a dot, then the end dot
   });
 
   it('QA5-04 (R-6): "Added in this range" as one stacked bar per kind of record, never summed', async () => {

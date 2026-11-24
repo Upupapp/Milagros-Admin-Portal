@@ -16,6 +16,7 @@ import {
   usable,
 } from '../../core/sakuna-analytics-api';
 import { Icon } from '../../core/ui';
+import { KpiCard } from '../kpi-card';
 import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 
@@ -43,7 +44,7 @@ interface Line {
  */
 @Component({
   selector: 'app-reports-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, KpiCard],
   template: `
     <app-page-frame [tab]="tab" active="reports-and-executive" title="Reports & executive" [board]="true" [live]="true" icon="dash" [chip]="eventChip()"
       desc="What the Mayor and the council need right now. Build situation reports from live figures, freeze them at a cutoff, and track what to fix after the event.">
@@ -52,13 +53,10 @@ interface Line {
     <app-board-tabs label="Report views" [tabs]="views()" selected="board" />
     @if (canView()) {
       @if (error()) { <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+      <!-- Option B (owner, 24 Nov 2026): the shared key-figure card, compressed; too short for a chart, so none (no daily series here). -->
       <section class="cards" aria-label="Key figures" [attr.aria-busy]="busy()">
         @for (c of cards(); track c.label) {
-          <div class="bcard fig rise d1">
-            <div class="fh"><span [class]="'ic ' + c.tone"><app-icon [name]="c.icon" [size]="16" /></span>
-              @if (c.link) { <a [routerLink]="c.link">{{ c.label }}</a> } @else { <span>{{ c.label }}</span> }</div>
-            <b>{{ c.value }}</b><span class="bnote">{{ c.sub }}</span>
-          </div>
+          <app-kpi-card class="fig rise d1" [label]="c.label" [icon]="c.icon" [tone]="c.tone" [value]="c.value" [note]="c.sub" [chart]="false" [link]="c.link" />
         }
       </section>
       <div class="two">
@@ -87,11 +85,7 @@ interface Line {
   styles:
     BOARD_STYLES +
     `
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
-    .fig { gap: var(--s-1); }
-    .fig b { font-size: var(--fs-3xl); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ink); }
-    .fh { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); }
-    .fh a { color: var(--text); text-decoration: none; } .fh a:hover { color: var(--brand-700); text-decoration: underline; }
+    .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
     .ic { flex: none; width: 28px; height: 28px; border-radius: var(--r-sm); display: grid; place-items: center; }
     .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); align-items: start; }
     @media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
