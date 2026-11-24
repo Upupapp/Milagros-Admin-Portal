@@ -159,12 +159,24 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
                   @if (r.loading) { <p class="muted" role="status">Loading…</p> }
                   @else if (r.error) { <p class="note err" role="alert">{{ r.error }}</p><button type="button" class="btn small" (click)="loadRequests(p)">Try again</button> }
                   @else if (r.data; as d) {
-                    <p class="muted">{{ requestWords(d) }}</p>
-                    @if (d.released_centavos) { <p class="muted">Assistance released in all: <b>{{ peso(d.released_centavos) }}</b></p> }
+                    @if (d.items.length) {
+                      <p class="muted">{{ requestWords(d) }}@if (d.released_centavos) { · released in all <b>{{ peso(d.released_centavos) }}</b> }</p>
+                      <ul class="rql">
+                        @for (q of d.items.slice(0, FEW_REQUESTS); track q.id) {
+                          <li>
+                            <a class="link" [routerLink]="['/requests', q.kind, q.id]">{{ q.reference_no }}</a>
+                            <span class="svc">{{ q.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }} · {{ q.service }}@if (q.source === 'Imported') { · imported }</span>
+                            <span [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span>
+                            <span class="muted when">{{ day(q.submitted_at) }}</span>
+                          </li>
+                        }
+                      </ul>
+                      @if (d.items.length > FEW_REQUESTS) { <a class="link" [routerLink]="['/residents/resident', p.account_id]">See all {{ d.items.length }} on the record</a> }
+                    } @else {
+                      <p class="muted">No Dokyu requests or Tulong applications yet.</p>
+                    }
                     @if (d.withheld.length) { <p class="muted">Not shown: {{ withheldWords(d) }}, which your access does not include.</p> }
                   }
-                } @else {
-                  <button type="button" class="btn small" (click)="loadRequests(p)">Show Dokyu and Tulong</button>
                 }
               </div>
             }
@@ -218,6 +230,10 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .facts div { display: flex; justify-content: space-between; gap: calc(var(--s-2) + var(--s-0)); }
      .facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: right; color: var(--ink); }
      .rq { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); margin-top: var(--s-1); padding-top: calc(var(--s-2) + var(--s-0)); border-top: 1px solid var(--line); }
+     .rql { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; }
+     .rql li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-bottom: 1px solid var(--line); }
+     .rql li:last-child { border-bottom: 0; }
+     .rql .svc { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rql .when { white-space: nowrap; }
      .rq h3 { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--ink); } .rq p { margin: 0; } .rq b { font-weight: 500; color: var(--ink); }
      @media (max-width: 1000px) { .split { grid-template-columns: minmax(0, 1fr); } .panel { position: static; order: -1; } .exports { margin-left: 0; } }
      @media (prefers-reduced-motion: reduce) { .pc { transition: none; } }`,
@@ -266,7 +282,7 @@ export class LiveResidentRegistry {
       k = this.picked();
     return items.find((p) => p.key === k) ?? items[0] ?? null;
   });
-  /** The selected resident's Dokyu and Tulong, read only when asked for (each read is recorded on the server). */
+  /** The selected resident's Dokyu and Tulong, read as soon as the resident is selected (owner, 24 Nov 2026). */
   protected readonly reqs = signal<{ key: string; loading: boolean; error: string; data: ResidentRequests | null } | null>(null);
   protected readonly verifying = signal('');
   protected readonly verifyNote = signal<{ key: string; text: string } | null>(null);
@@ -373,6 +389,15 @@ export class LiveResidentRegistry {
     ];
   });
 
+  /** Loads the selected resident's Dokyu and Tulong once per selection (the owner wants them shown without a click). */
+  private readonly autoRequests = effect(() => {
+    const p = this.selected();
+    untracked(() => {
+      if (!p || !this.mayAskRequests(p) || this.reqs()?.key === p.key) return;
+      void this.loadRequests(p);
+    });
+  });
+
   protected select(p: RegistryPerson) {
     this.picked.set(p.key);
     // One column (below 1000 px): the panel is above the list, so bring it into view.
@@ -442,6 +467,9 @@ export class LiveResidentRegistry {
     const me = this.access.current();
     return p.kind === 'resident' && !!p.account_id && (canOpenTab(me, 'dokyu') || canOpenTab(me, 'tulong'));
   }
+  protected readonly FEW_REQUESTS = 5;
+  protected day = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleDateString('en-PH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Manila' }) : '';
   protected async loadRequests(p: RegistryPerson) {
     const id = p.account_id;
     if (!id) return;

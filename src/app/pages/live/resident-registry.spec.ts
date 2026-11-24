@@ -182,7 +182,7 @@ describe('Resident registry split page', () => {
     expect(t.words(cards[0])).toBe('SR Sample Resident One MM-RES-SAMPLE-0001 · Tawad · Female · 52 Pending Review');
     expect(t.words(cards[2])).toContain('Verified Duplicate? Possible duplicate');
     expect(t.panel()!.querySelector('h2')!.textContent).toBe('Sample Resident One');
-    const links = Array.from(t.panel()!.querySelectorAll('a')).map((a) => [t.words(a), a.getAttribute('href')]);
+    const links = Array.from(t.panel()!.querySelectorAll('.ph a')).map((a) => [t.words(a), a.getAttribute('href')]);
     expect(links).toEqual([
       ['Open the record', '/residents/resident/a-1'],
       ['Household', '/residents/household/hh-1'],
@@ -221,20 +221,24 @@ describe('Resident registry split page', () => {
     expect(t.queue).toHaveBeenCalledWith({ status: 'open', q: 'MM-RES-SAMPLE-0001', limit: 20 });
   });
 
-  it('Dokyu and Tulong are read only when asked for, and say what the access leaves out', async () => {
+  it('Dokyu and Tulong load as soon as a resident is selected and list each request, or say there are none', async () => {
     const t = setup(fullStaff);
-    await t.settle(() => !!t.button('Show Dokyu and Tulong'));
-    expect(t.residentRequests).not.toHaveBeenCalled();
-    t.button('Show Dokyu and Tulong')!.click();
-    await t.settle(() => t.words(t.panel()!.querySelector('.rq')).includes('2 requests'));
+    const rq = () => t.panel()?.querySelector('.rq') ?? null;
+    await t.settle(() => (rq()?.querySelectorAll('li').length ?? 0) === 2);
     expect(t.residentRequests).toHaveBeenCalledWith('a-1');
-    expect(t.words(t.panel()!.querySelector('.rq'))).toBe(
-      'Dokyu and Tulong 2 requests · 1 imported past record Assistance released in all: ₱3,000.00 Not shown: Tulong applications, which your access does not include.',
-    );
-    // Another person: the summary is not carried over.
+    expect(t.button('Show Dokyu and Tulong')).toBeFalsy();
+    const rows = Array.from(rq()!.querySelectorAll('li')).map((li) => t.words(li));
+    expect(rows[0]).toContain('SAMPLE-DOK-1 Dokyu · Barangay Clearance Released');
+    expect(rows[1]).toContain('SAMPLE-TUL-2 Tulong · Medical AICS · imported Released');
+    expect(rq()!.querySelector('li a')!.getAttribute('href')).toBe('/requests/dokyu/q-1');
+    expect(t.words(rq())).toContain('2 requests · 1 imported past record · released in all ₱3,000.00');
+    expect(t.words(rq())).toContain('Not shown: Tulong applications, which your access does not include.');
+    // Another resident with nothing filed: read straight away, and said plainly.
+    t.residentRequests.mockResolvedValueOnce({ items: [], possible: [], released_centavos: 0, withheld: [] });
     t.el.querySelectorAll<HTMLButtonElement>('.pc')[2].click();
-    t.f.detectChanges();
-    expect(t.button('Show Dokyu and Tulong')).toBeTruthy();
+    await t.settle(() => t.words(rq()).includes('No Dokyu requests or Tulong applications yet.'));
+    expect(t.residentRequests).toHaveBeenCalledTimes(2);
+    expect(rq()!.querySelectorAll('li').length).toBe(0);
   });
 
   it('access hides what the person cannot open: no household link, no verification, no Dokyu and Tulong', async () => {
