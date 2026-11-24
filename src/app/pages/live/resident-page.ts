@@ -5,6 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
+import { ResidentRequestsCard } from './resident-requests';
 import {
   CIVIL_STATUS,
   CLASSES,
@@ -41,7 +42,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
 /** One resident from the server (API mode): details, and Correct details, Move barangay and Revoke as their access allows. */
 @Component({
   selector: 'app-live-resident-page',
-  imports: [RouterLink, NotHere, Icon, ConfirmDialog],
+  imports: [RouterLink, NotHere, Icon, ConfirmDialog, ResidentRequestsCard],
   template: `
     @if (missing()) {
       <app-not-here what="resident" [why]="missing()" to="/residents/resident-registry" label="Back to the registry" />
@@ -182,6 +183,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
           </dl>
         </section>
         }
+        <app-resident-requests [accountId]="p.id" />
         @if (p.history?.length) {
           <section class="card stack" style="gap: var(--s-2)" aria-labelledby="h-h">
             <h2 id="h-h">History</h2>

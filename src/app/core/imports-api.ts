@@ -62,6 +62,8 @@ export interface CheckReply {
 /** What some kinds need besides the file: the disaster an evacuee list belongs to. */
 export interface ImportContext {
   event_id?: string;
+  /** residents: fill in only what an existing record is missing (Esperanza's option); skip is the default. */
+  on_match?: 'skip' | 'fill';
 }
 export type RowOutcome = 'created' | 'linked' | 'duplicate' | 'failed' | 'skipped';
 export type ImportCounts = Record<RowOutcome, number>;

@@ -1,0 +1,175 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessService } from '../../core/access';
+import { BARANGAYS } from '../../core/barangays';
+import { tabByKey } from '../../core/nav';
+import { RegistryApi, canExportRegistry, type CoveragePreview, type PopulationPreview } from '../../core/registry-api';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { exportError, fileNameOf, saveBlob } from './export-buttons';
+
+/**
+ * Residents › Resident registry › Reports (API mode): Esperanza's registry reports, tailored to Milagros (Kim, 24 Nov
+ * 2026). Population Summary (PDF, Excel) and Resident Profiling Coverage (CSV, PDF), for one barangay or all the
+ * person covers, with an on-screen preview. Signature names are printed on the file and never saved.
+ */
+@Component({
+  selector: 'app-registry-reports',
+  imports: [PageFrame, RouterLink, Icon],
+  template: `
+    <app-page-frame [tab]="tab" active="resident-registry" title="Registry reports" desc="Population Summary and Profiling Coverage from the registry, as the LGU prints them." [live]="true">
+      <a inBanner class="btn light" routerLink="/residents/resident-registry">Back to the registry</a>
+    </app-page-frame>
+    @if (!allowed()) { <p class="card" role="status">Your access does not include exporting the resident registry. Ask the person who manages Access control for Export on the Resident registry.</p> } @else {
+    <section class="card stack rise" style="gap: var(--s-3)" aria-labelledby="ps-h">
+      <div class="stack" style="gap: var(--s-1)"><h2 id="ps-h">Population Summary</h2>
+        <p class="muted">Residents by age and sex, sectors, and households and families, as of today. For one barangay, or for every barangay you cover (then also by barangay). Everyone living in the registry is counted: registered residents and household members.</p></div>
+      <div class="form">
+        <label>Barangay<select [value]="psBrgy()" (change)="psBrgy.set($any($event.target).value); psPreview.set(null)">
+          <option value="">All barangays you cover</option>@for (b of barangays; track b) { <option [value]="b">{{ b }}</option> }</select></label>
+        <label>Prepared by<input type="text" maxlength="80" [value]="prepared()" (input)="prepared.set($any($event.target).value)" /></label>
+        @if (!psBrgy()) { <label>Noted by (head of office)<input type="text" maxlength="80" [value]="noted()" (input)="noted.set($any($event.target).value)" placeholder="Name, or leave blank to sign by hand" /></label> }
+        <label>{{ psBrgy() ? 'Approved by (Punong Barangay)' : 'Approved by (Municipal Mayor)' }}<input type="text" maxlength="80" [value]="approved()" (input)="approved.set($any($event.target).value)" placeholder="Name, or leave blank to sign by hand" /></label>
+      </div>
+      <div class="wrap" style="gap: var(--s-2)">
+        <button type="button" class="btn" [disabled]="!!busy()" (click)="previewPopulation()">{{ busy() === 'ps-view' ? 'Loading…' : 'Preview' }}</button>
+        <button type="button" class="btn primary" [disabled]="!!busy()" (click)="download('population-summary', 'pdf')"><app-icon name="download" [size]="16" />{{ busy() === 'population-summary-pdf' ? 'Preparing…' : 'Download PDF' }}</button>
+        <button type="button" class="btn" [disabled]="!!busy()" (click)="download('population-summary', 'xlsx')"><app-icon name="download" [size]="16" />{{ busy() === 'population-summary-xlsx' ? 'Preparing…' : 'Download Excel' }}</button>
+      </div>
+      @if (psNote()) { <p class="note" [class.err]="noteErr()" role="status">{{ psNote() }}</p> }
+      @if (psPreview(); as r) {
+        <article class="paper" aria-label="Population Summary preview">
+          <header class="lh"><img src="img/seal.png" alt="" width="64" height="64" /><div><p>Republic of the Philippines</p><p>Province of Masbate</p><p class="b">Municipality of Milagros</p>@if (r.office) { <p class="b up">{{ r.office }}</p> }@if (r.subOffice) { <p class="i">{{ r.subOffice }}</p> }</div></header>
+          <h3 class="ttl">{{ r.title }}</h3><p class="per">{{ r.period }}</p>
+          <h4>Executive Summary</h4>@for (p of r.summary; track $index) { <p>{{ p }}</p> }
+          @for (s of r.sections; track s.title) {
+            <h4>{{ s.title }}</h4>
+            <div class="scroll-x"><table><thead><tr>@for (c of s.columns; track c) { <th>{{ c }}</th> }</tr></thead><tbody>
+              @for (row of s.rows; track $index) { <tr>@for (v of row; track $index) { <td [class.num]="isNum(v)">{{ fmt(v) }}</td> }</tr> }
+              @if (s.total) { <tr class="tot">@for (v of s.total; track $index) { <td [class.num]="isNum(v)">{{ fmt(v) }}</td> }</tr> }
+            </tbody></table></div>
+            @if (s.note) { <p class="nt">{{ s.note }}</p> }
+          }
+          <div class="sigs">@for (g of r.signatures; track g.label) { <div><p>{{ g.label }}</p><p class="nm">{{ g.name || ' ' }}</p><p class="pos">{{ g.position }}</p></div> }</div>
+        </article>
+      }
+    </section>
+    <section class="card stack rise d2" style="gap: var(--s-3)" aria-labelledby="pc-h">
+      <div class="stack" style="gap: var(--s-1)"><h2 id="pc-h">Resident Profiling Coverage</h2>
+        <p class="muted">Per barangay: residents and households in the registry, how many are fully profiled, and the coverage status (Not Started, In Progress, Complete).</p></div>
+      <div class="form">
+        <label>Barangay<select [value]="pcBrgy()" (change)="pcBrgy.set($any($event.target).value); pcPreview.set(null)">
+          <option value="">All barangays you cover</option>@for (b of barangays; track b) { <option [value]="b">{{ b }}</option> }</select></label>
+      </div>
+      <div class="wrap" style="gap: var(--s-2)">
+        <button type="button" class="btn" [disabled]="!!busy()" (click)="previewCoverage()">{{ busy() === 'pc-view' ? 'Loading…' : 'Preview' }}</button>
+        <button type="button" class="btn primary" [disabled]="!!busy()" (click)="download('profiling-coverage', 'pdf')"><app-icon name="download" [size]="16" />{{ busy() === 'profiling-coverage-pdf' ? 'Preparing…' : 'Download PDF' }}</button>
+        <button type="button" class="btn" [disabled]="!!busy()" (click)="download('profiling-coverage', 'csv')"><app-icon name="download" [size]="16" />{{ busy() === 'profiling-coverage-csv' ? 'Preparing…' : 'Download CSV' }}</button>
+      </div>
+      @if (pcNote()) { <p class="note" [class.err]="noteErr()" role="status">{{ pcNote() }}</p> }
+      @if (pcPreview(); as c) {
+        <div class="stack" style="gap: var(--s-2)">
+          @for (p of c.summary; track $index) { <p>{{ p }}</p> }
+          <div class="scroll-x"><table class="cov"><thead><tr>@for (h of c.columns; track h) { <th>{{ h }}</th> }</tr></thead><tbody>
+            @for (row of c.rows; track $index) { <tr>@for (v of row; track $index) { <td [class.num]="$index > 0 && $index < 7">{{ v }}</td> }</tr> }
+            <tr class="tot">@for (v of c.totals; track $index) { <td [class.num]="$index > 0 && $index < 7">{{ v }}</td> }</tr>
+          </tbody></table></div>
+        </div>
+      }
+    </section>
+    }
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-2); }
+    .form label { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; font-size: var(--fs-sm); }
+    .form select, .form input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border: 1px solid var(--muted); border-radius: var(--r-sm); font: inherit; font-weight: 400; font: inherit; background: var(--white); }
+    .note { margin: 0; } .note.err { color: var(--rose); }
+    .paper { background: var(--white); border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--s-4); max-width: 820px; color: var(--ink); font-size: var(--fs-sm); display: flex; flex-direction: column; gap: var(--s-1); }
+    .lh { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; text-align: center; border-bottom: 2px solid var(--ink); padding-bottom: var(--s-2); }
+    .lh p { margin: 0; } .lh .b { font-weight: 700; } .lh .up { text-transform: uppercase; } .lh .i { font-style: italic; }
+    .ttl { text-align: center; margin: var(--s-2) 0 0; text-transform: uppercase; } .per { text-align: center; margin: 0; }
+    .paper h4 { margin: var(--s-2) 0 0; } .paper p { margin: 0; }
+    .paper table, .cov { border-collapse: collapse; width: 100%; } .paper th, .paper td, .cov th, .cov td { border: 1px solid var(--muted); padding: var(--s-0) var(--s-1); text-align: left; }
+    .paper th, .cov th { background: var(--brand-50); } .num { text-align: right !important; font-variant-numeric: tabular-nums; } .tot td { font-weight: 700; background: var(--brand-wash); }
+    .nt { font-style: italic; color: var(--muted); font-size: var(--fs-xs); }
+    .sigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s-3); margin-top: var(--s-3); }
+    .sigs .nm { margin-top: var(--s-4); border-bottom: 1px solid var(--ink); text-align: center; font-weight: 700; text-transform: uppercase; min-height: 1.2em; } .sigs .pos { text-align: center; }
+  `,
+})
+export class RegistryReports {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(RegistryApi);
+  protected readonly tab = tabByKey('residents')!;
+  protected readonly allowed = computed(() => !!this.access.signedIn() && canExportRegistry(this.access.current()));
+  /** The barangays this person covers (the server refuses any other). */
+  protected readonly barangays = (() => {
+    const scope = this.access.current().scope;
+    const all = BARANGAYS.map((b) => b.name).sort((a, b) => a.localeCompare(b));
+    return scope === 'lgu' ? all : all.filter((b) => (scope as string[]).includes(b));
+  })();
+  protected readonly psBrgy = signal(this.access.scopeFilter() === 'ALL' ? '' : this.access.scopeFilter());
+  protected readonly pcBrgy = signal(this.access.scopeFilter() === 'ALL' ? '' : this.access.scopeFilter());
+  protected readonly prepared = signal(this.access.signedIn()?.name ?? '');
+  protected readonly noted = signal('');
+  protected readonly approved = signal('');
+  protected readonly busy = signal('');
+  protected readonly psNote = signal('');
+  protected readonly pcNote = signal('');
+  protected readonly noteErr = signal(false);
+  protected readonly psPreview = signal<PopulationPreview | null>(null);
+  protected readonly pcPreview = signal<CoveragePreview | null>(null);
+
+  private params(key: 'population-summary' | 'profiling-coverage'): Record<string, string | undefined> {
+    if (key === 'profiling-coverage') return { barangay: this.pcBrgy() || undefined };
+    return {
+      barangay: this.psBrgy() || undefined,
+      prepared_by: this.prepared().trim() || undefined,
+      noted_by: this.psBrgy() ? undefined : this.noted().trim() || undefined,
+      approved_by: this.approved().trim() || undefined,
+    };
+  }
+  protected async previewPopulation() {
+    this.busy.set('ps-view');
+    this.psNote.set('');
+    try {
+      this.psPreview.set(await this.api.population(this.params('population-summary')));
+    } catch (e) {
+      this.noteErr.set(true);
+      this.psNote.set(exportError(e));
+    } finally {
+      this.busy.set('');
+    }
+  }
+  protected async previewCoverage() {
+    this.busy.set('pc-view');
+    this.pcNote.set('');
+    try {
+      this.pcPreview.set(await this.api.coverage(this.params('profiling-coverage')));
+    } catch (e) {
+      this.noteErr.set(true);
+      this.pcNote.set(exportError(e));
+    } finally {
+      this.busy.set('');
+    }
+  }
+  protected async download(key: 'population-summary' | 'profiling-coverage', format: 'pdf' | 'xlsx' | 'csv') {
+    const note = key === 'population-summary' ? this.psNote : this.pcNote;
+    this.busy.set(`${key}-${format}`);
+    note.set('');
+    try {
+      const r = await this.api.reportFile(key, format, this.params(key));
+      const name = fileNameOf(r.headers, `${key}.${format}`);
+      saveBlob(r.blob, name);
+      this.noteErr.set(false);
+      note.set(`Downloaded ${name}.`);
+    } catch (e) {
+      this.noteErr.set(true);
+      note.set(exportError(e));
+    } finally {
+      this.busy.set('');
+    }
+  }
+  protected isNum = (v: unknown) => typeof v === 'number';
+  protected fmt = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('en-PH') : String(v));
+}

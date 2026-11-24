@@ -164,6 +164,12 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
           <h2 id="iw-3">Check the rows</h2>
           <p class="muted">Nothing is saved yet. Rows already in the system are skipped when you import, and rows that need fixing are listed afterwards so you can correct them and import them again.</p>
           @if (blankLines()) { <p class="muted" role="status">{{ blankLines() }} blank {{ blankLines() === 1 ? 'line' : 'lines' }} skipped.</p> }
+          @if (kind() === 'residents') {
+            <fieldset class="onmatch"><legend>Residents already in the registry</legend>
+              <label class="field check"><input type="radio" name="iw-onmatch" value="skip" [checked]="onMatch() === 'skip'" (change)="onMatch.set('skip')" /><span>Leave their records as they are</span></label>
+              <label class="field check"><input type="radio" name="iw-onmatch" value="fill" [checked]="onMatch() === 'fill'" (change)="onMatch.set('fill')" /><span>Fill in details their records are missing (nothing already filled in is changed; Undo empties them again)</span></label>
+            </fieldset>
+          }
           <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show rows">
             <button type="button" class="filter" [class.on]="show() === 'all'" [attr.aria-pressed]="show() === 'all'" (click)="filter('all')">All ({{ checked().length }})</button>
             @for (o of order; track o) { <button type="button" class="filter" [class.on]="show() === o" [attr.aria-pressed]="show() === o" (click)="filter(o)">{{ label[o] }} ({{ counts()[o] }})</button> }
@@ -239,6 +245,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     FIELD_STYLES +
     `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .onmatch { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s-1); } .onmatch legend { font-weight: 600; margin-bottom: var(--s-1); }
     .steps { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--muted); }
     .steps li { display: inline-flex; align-items: center; gap: var(--s-1); }
     .steps .n { display: inline-flex; align-items: center; justify-content: center; width: var(--s-6); height: var(--s-6); border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); }
@@ -465,8 +472,11 @@ export class ImportWizard {
     const values = Object.fromEntries(Object.entries(this.values()).filter(([, v]) => Object.keys(v).length));
     return { fields: this.mapping(), values };
   }
+  /** Residents: Esperanza's choice for people already in the registry (Kim, 24 Nov 2026). Leave as they are by default. */
+  protected readonly onMatch = signal<'skip' | 'fill'>('skip');
   private context(): ImportContext | undefined {
-    return this.cfg()?.needsDisaster ? { event_id: this.disaster() } : undefined;
+    if (this.cfg()?.needsDisaster) return { event_id: this.disaster() };
+    return this.kind() === 'residents' && this.onMatch() === 'fill' ? { on_match: 'fill' } : undefined;
   }
   private rowsIn(): RowIn[] {
     const p = this.parsed()!,

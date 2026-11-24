@@ -8,6 +8,8 @@ import { HouseholdRow, ResidentsApi, manilaDate } from '../../core/residents-api
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
+import { RegistryApi, canExportHouseholds } from '../../core/registry-api';
+import { exportError, fileNameOf, saveBlob } from './export-buttons';
 
 const LIMIT = 20;
 
@@ -28,7 +30,14 @@ const LIMIT = 20;
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="hh-h" class="sr-only">Households</h2>
         <span class="muted">{{ shown() }}</span>
+        @if (canExport()) {
+          <div class="wrap" style="gap: var(--s-1); align-items: center">
+            <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('csv')"><app-icon name="download" [size]="14" />{{ busy() === 'csv' ? 'Preparing…' : 'Export CSV' }}</button>
+            <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('pdf')"><app-icon name="download" [size]="14" />{{ busy() === 'pdf' ? 'Preparing…' : 'Export PDF' }}</button>
+          </div>
+        }
       </div>
+      @if (note()) { <p class="muted" role="status" style="margin: 0">{{ note() }}</p> }
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="households" [empty]="emptyText()" (retry)="list.retry()" />
       @if (list.items().length) {
         <div class="scroll-x">
@@ -59,6 +68,26 @@ export class LiveHouseholds {
   private readonly api = inject(ResidentsApi);
   protected readonly tab = tabByKey('residents')!;
   protected readonly desc = pageFor('residents', 'households')?.desc ?? 'Households and the families in them.';
+  private readonly registry = inject(RegistryApi);
+  protected readonly canExport = computed(() => canExportHouseholds(this.access.current()));
+  protected readonly busy = signal<'' | 'csv' | 'pdf'>('');
+  protected readonly note = signal('');
+  /** Esperanza's households list export (Kim, 24 Nov 2026): the households the person covers, top-bar barangay applied. */
+  protected async exportList(format: 'csv' | 'pdf') {
+    this.busy.set(format);
+    this.note.set('');
+    try {
+      const f = this.access.scopeFilter();
+      const r = await this.registry.exportList('households', format, { barangay: f === 'ALL' ? undefined : f });
+      const name = fileNameOf(r.headers, `households.${format}`);
+      saveBlob(r.blob, name);
+      this.note.set(`Downloaded ${name}.`);
+    } catch (e) {
+      this.note.set(exportError(e));
+    } finally {
+      this.busy.set('');
+    }
+  }
   protected readonly typed = signal('');
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;

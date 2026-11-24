@@ -60,7 +60,7 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     const path = c.path;
     if (c.method === 'GET' && /^\/files\/[^/]+\/url$/.test(path) && c.headers['authorization'])
       return { status: 200, body: { url: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } };
-    if (!/^\/staff\/(residents|verification|households|duplicates)/.test(path)) return undefined;
+    if (!/^\/staff\/(residents|verification|households|duplicates|registry\/people)/.test(path)) return undefined;
     const me = meOf(c);
     if (!me) return undefined; // the built-in routes answer 401
     if (!me.sidebar.some((t) => t.key === 'residents')) return envelope(403, 'NO_ACCESS');
@@ -69,6 +69,58 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     const text = (p.get('q') ?? '').toLowerCase();
     let m: RegExpExecArray | null;
 
+    // The registry as Esperanza lists it (Kim, 24 Nov 2026): the same residents as registry people, a page number at a time.
+    if (c.method === 'GET' && path === '/staff/registry/people') {
+      const status = p.get('status');
+      const open = new Set(db.duplicates.filter((d) => d.status === 'open').flatMap((d) => d.sides.map((x) => x.account_id)));
+      const rows = db.residents
+        .filter(
+          (r) =>
+            inScope(me, r.barangay) &&
+            (!barangay || r.barangay === barangay) &&
+            (!status || r.status === status) &&
+            (p.get('imported') !== 'true' || r.source === 'Imported') &&
+            (!text || (r.name + ' ' + r.residentNo).toLowerCase().includes(text)),
+        )
+        .map((r) => {
+          const parts = r.name.split(' ');
+          return {
+            key: 'r:' + r.id,
+            kind: 'resident',
+            account_id: r.id,
+            household_id: null,
+            resident_no: r.residentNo,
+            name: r.name,
+            last_name: parts.at(-1) ?? '',
+            first_name: parts.slice(0, -1).join(' '),
+            sex: null,
+            age: null,
+            birthdate: null,
+            barangay: r.barangay,
+            purok: null,
+            household: null,
+            relationship: null,
+            sectors: [],
+            status: r.blocked ? 'Blocked' : r.status,
+            stored_status: r.queue || r.status,
+            info_requested: db.queue.some((v) => v.resident_id === r.id && !!v.info_request && v.status === 'Rejected'),
+            has_open_duplicate: open.has(r.id),
+            life: 'living',
+            imported: r.source === 'Imported',
+          };
+        });
+      const pageNo = Number(p.get('page') ?? 1),
+        limit = Number(p.get('limit') ?? 25);
+      return {
+        status: 200,
+        body: {
+          items: rows.slice((pageNo - 1) * limit, pageNo * limit),
+          total: rows.length,
+          counts: { residents: rows.length, members: 0 },
+          as_of: '2026-11-24',
+        },
+      };
+    }
     if (c.method === 'GET' && path === '/staff/residents') {
       const status = p.get('status');
       const rows = db.residents.filter(

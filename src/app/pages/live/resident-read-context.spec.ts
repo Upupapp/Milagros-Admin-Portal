@@ -5,6 +5,7 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ResidentsApi, ResidentDetail } from '../../core/residents-api';
+import { RegistryApi } from '../../core/registry-api';
 import { RESIDENT_DETAILS } from '../../../testing/residents.fixtures';
 import { LiveResidentPage } from './resident-page';
 import { LiveResidentRegistry } from './resident-registry';
@@ -39,6 +40,41 @@ function setup(registry = false) {
       { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: resident().id })) } },
       { provide: AccessService, useValue: { current, signedIn: actor, scopeFilter } },
       { provide: ResidentsApi, useValue: api },
+      // Esperanza's registry list (24 Nov 2026): the same rows, as registry people.
+      {
+        provide: RegistryApi,
+        useValue: {
+          people: async (q: Record<string, unknown>) => {
+            const r = (await api.residents(q)) as { items: ResidentDetail[]; total: number };
+            return {
+              items: r.items.map((d) => ({
+                key: 'r:' + d.id,
+                kind: 'resident',
+                account_id: d.id,
+                household_id: null,
+                resident_no: d.residentNo,
+                name: d.name,
+                last_name: '',
+                first_name: d.name,
+                sex: null,
+                age: null,
+                birthdate: null,
+                barangay: d.barangay,
+                purok: null,
+                household: null,
+                relationship: null,
+                sectors: [],
+                status: d.status,
+                life: 'living',
+                imported: false,
+              })),
+              total: r.total,
+              counts: { residents: r.items.length, members: 0 },
+              as_of: '2026-11-24',
+            };
+          },
+        },
+      },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://synthetic.test/api/v1' } },
     ],
   });
@@ -47,8 +83,8 @@ function setup(registry = false) {
   return { fixture, current, actor, api };
 }
 async function ready(s: ReturnType<typeof setup>) {
-  await Promise.resolve();
-  await Promise.resolve();
+  // The registry reads through RegistryApi (one more step than the old list).
+  for (let i = 0; i < 6; i++) await Promise.resolve();
   s.fixture.detectChanges();
 }
 afterEach(() => vi.restoreAllMocks());

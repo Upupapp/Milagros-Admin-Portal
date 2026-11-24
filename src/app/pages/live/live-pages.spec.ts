@@ -59,25 +59,28 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Nicanor Sarmiento'));
     expect(text()).toContain('Live data');
     expect(text()).not.toContain('Sample data');
-    expect(text()).toContain('3 residents');
-    expect(query('/staff/residents').get('limit')).toBe('20');
-    click('Verified');
-    await settle(() => query('/staff/residents').get('status') === 'Verified' && !text().includes('Nicanor'));
+    expect(text()).toContain('3 people');
+    expect(query('/staff/registry/people').get('limit')).toBe('25');
+    const status = body.querySelector<HTMLSelectElement>('app-live-resident-registry select:has(option[value="Verified"])')!;
+    status.value = 'Verified';
+    status.dispatchEvent(new Event('change'));
+    await settle(() => query('/staff/registry/people').get('status') === 'Verified' && !text().includes('Nicanor'));
     expect(body.querySelectorAll('tbody tr')).toHaveLength(1);
-    click('All');
+    status.value = '';
+    status.dispatchEvent(new Event('change'));
     const input = body.querySelector<HTMLInputElement>('app-live-resident-registry input[type=search]')!;
     input.value = 'nican';
     input.dispatchEvent(new Event('input'));
-    await settle(() => query('/staff/residents').get('q') === 'nican');
+    await settle(() => query('/staff/registry/people').get('q') === 'nican');
     await settle(() => body.querySelectorAll('tbody tr').length === 1);
     access.scopeFilter.set('Matanglad');
-    await settle(() => query('/staff/residents').get('barangay') === 'Matanglad');
-    await settle(() => text().includes('No resident matches these filters.'));
+    await settle(() => query('/staff/registry/people').get('barangay') === 'Matanglad');
+    await settle(() => text().includes('No one matches these filters.'));
   });
 
   it('shows loading, then an error with Try again, then the rows', async () => {
     let fail = true;
-    api.on((c) => (fail && c.path.startsWith('/staff/residents') ? envelope(500, 'INTERNAL', 'Boom') : undefined), true);
+    api.on((c) => (fail && c.path.startsWith('/staff/registry/people') ? envelope(500, 'INTERNAL', 'Boom') : undefined), true);
     const { settle, text, click } = await open('sa', '/residents/resident-registry');
     await settle(() => !!document.querySelector('app-list-state [role=alert]'));
     expect(text()).toContain('Try again');
@@ -88,7 +91,7 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('shows a scoped person only their barangays: an empty list says so', async () => {
     const { settle, text } = await open('mswdo2', '/residents/resident-registry');
-    await settle(() => text().includes('No residents are registered in your barangays yet.'));
+    await settle(() => text().includes('No one is in the registry for your barangays yet.'));
   });
 
   it('corrects details with only the changed field and the version, and the change stays after a reload', async () => {

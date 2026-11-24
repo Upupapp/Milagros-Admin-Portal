@@ -820,6 +820,23 @@ export const routes: Routes = [
         title: 'Resident registry · Milagros Admin',
         loadComponent: () => import('./pages/live/resident-registry').then((m) => m.LiveResidentRegistry),
       },
+      // Esperanza's registry reports and "New resident" (Kim, 24 Nov 2026).
+      {
+        path: 'residents/resident-registry/reports',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'residents', sub: 'resident-registry' },
+        title: 'Registry reports · Milagros Admin',
+        loadComponent: () => import('./pages/live/registry-reports').then((m) => m.RegistryReports),
+      },
+      {
+        path: 'residents/resident-registry/new',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'residents', sub: 'resident-registry' },
+        title: 'Add resident · Milagros Admin',
+        loadComponent: () => import('./pages/live/add-resident').then((m) => m.AddResident),
+      },
       {
         path: 'residents/verification-queue',
         canMatch: [apiMode],

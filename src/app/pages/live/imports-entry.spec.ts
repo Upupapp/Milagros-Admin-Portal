@@ -1,3 +1,4 @@
+import { RegistryApi } from '../../core/registry-api';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree, provideRouter } from '@angular/router';
@@ -129,38 +130,57 @@ describe('Historical imports: entry points, guard and labels', () => {
   });
 
   it('resident registry: Import residents for importers only; an Imported filter and chip', async () => {
-    const residents = vi.fn().mockResolvedValue({
+    const people = vi.fn().mockResolvedValue({
       items: [
         {
-          id: 'a-1',
-          residentNo: 'R-0001',
+          key: 'r:a-1',
+          kind: 'resident',
+          account_id: 'a-1',
+          household_id: null,
+          resident_no: 'R-0001',
           name: 'Rosa Sample',
+          last_name: 'Sample',
+          first_name: 'Rosa',
+          sex: null,
+          age: null,
+          birthdate: null,
           barangay: 'Tawad',
+          purok: null,
+          household: null,
+          relationship: null,
+          sectors: [],
           status: 'Unverified',
-          queue: '',
-          blocked: false,
-          completeness: 40,
-          source: 'Imported',
-          version: 1,
+          life: 'living',
+          imported: true,
         },
         {
-          id: 'a-2',
-          residentNo: 'R-0002',
+          key: 'r:a-2',
+          kind: 'resident',
+          account_id: 'a-2',
+          household_id: null,
+          resident_no: 'R-0002',
           name: 'Ben Sample',
+          last_name: 'Sample',
+          first_name: 'Ben',
+          sex: null,
+          age: null,
+          birthdate: null,
           barangay: 'Tawad',
+          purok: null,
+          household: null,
+          relationship: null,
+          sectors: [],
           status: 'Verified',
-          queue: '',
-          blocked: false,
-          completeness: 90,
-          source: 'Mobile App',
-          version: 1,
+          life: 'living',
+          imported: false,
         },
       ],
       total: 2,
-      next_cursor: null,
+      counts: { residents: 2, members: 0 },
+      as_of: '2026-11-24',
     });
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), access(importer), { provide: ResidentsApi, useValue: { residents } }],
+      providers: [provideRouter([]), access(importer), { provide: RegistryApi, useValue: { people } }],
     });
     const f = TestBed.createComponent(LiveResidentRegistry);
     const el = f.nativeElement as HTMLElement;
@@ -174,16 +194,16 @@ describe('Historical imports: entry points, guard and labels', () => {
         (r) => !!Array.from(r.querySelectorAll('.pill')).find((p) => p.textContent!.trim() === 'Imported'),
       ),
     ).toEqual([true, false]);
-    expect(residents.mock.calls[0][0].imported).toBeUndefined();
+    expect(people.mock.calls[0][0].imported).toBeUndefined();
     filter(el, 'Imported')!.click();
     await until(
-      () => residents.mock.calls.length === 2,
+      () => people.mock.calls.length === 2,
       () => f.detectChanges(),
     );
-    expect(residents.mock.calls[1][0]).toMatchObject({ imported: 'true' });
+    expect(people.mock.calls[1][0]).toMatchObject({ imported: 'true' });
 
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [provideRouter([]), access(reader), { provide: ResidentsApi, useValue: { residents } }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), access(reader), { provide: RegistryApi, useValue: { people } }] });
     const g = TestBed.createComponent(LiveResidentRegistry);
     g.detectChanges();
     await g.whenStable();
