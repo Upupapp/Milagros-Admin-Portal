@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -24,6 +24,7 @@ import {
 import { ConfirmDialog } from './live-bits';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
+import { SPLIT_STYLES } from './split-styles';
 
 const INFO: [string, string][] = [
   ['housing_ownership', 'Housing'],
@@ -36,12 +37,23 @@ const INFO: [string, string][] = [
   ['monthly_income', 'Monthly income'],
 ];
 
-/** One household from the server (API mode). Read-only: residents keep their household details in the app. */
+/**
+ * One household from the server (API mode): its page, or (with `panel`) the side panel of the households list, which
+ * puts Add a member, Edit the household and Open the head of household at its top, then the members.
+ */
 @Component({
   selector: 'app-live-household-page',
   imports: [RouterLink, NotHere, Icon, ConfirmDialog],
   styles: [
+    SPLIT_STYLES,
     `
+    :host { display: block; min-width: 0; }
+    .hchip { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--r-md); background: var(--brand); color: var(--white); }
+    .ptitle { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .panel-head .link { margin-left: auto; color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; }
+    .fam { display: flex; flex-direction: column; gap: var(--s-2); } .fam h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
+    .dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); margin-right: var(--s-2); border-radius: var(--r-pill); background: var(--paper); color: var(--slate); font-size: var(--fs-3xs); font-weight: 600; vertical-align: middle; }
+    .dot.head { background: var(--brand); color: var(--white); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; }
     .mform { padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); } .mform h3 { font-size: var(--fs-md); font-weight: 600; }
     .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
@@ -51,15 +63,34 @@ const INFO: [string, string][] = [
   ],
   template: `
     @if (missing()) {
-      <app-not-here what="household" [why]="missing()" to="/residents/households" label="Back to households" />
+      @if (panel()) { <p class="panel-empty" role="status">{{ missing() }}</p> }
+      @else { <app-not-here what="household" [why]="missing()" to="/residents/households" label="Back to households" /> }
     } @else if (!h()) {
-      <div class="detail">
+      <div class="detail" [class.panel-body]="panel()">
         @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
         @else { <p class="note" role="status" aria-live="polite">Loading the household…</p> }
       </div>
     } @else {
       @let d = h()!;
-      <div class="detail rise">
+      @if (panel()) {
+        <div class="panel-head">
+          <div class="row">
+            <span class="hchip" aria-hidden="true"><app-icon name="home" [size]="18" /></span>
+            <div class="ptitle"><h2>{{ d.families[0]?.family_name || d.head?.name }} household</h2><span class="muted" style="font-size: var(--fs-xs)">Brgy. {{ d.barangay }} · {{ d.counts.residents }} {{ d.counts.residents === 1 ? 'person' : 'people' }} · updated {{ date(d.updated_at) }}</span></div>
+          </div>
+          <div class="row">
+            @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
+            @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
+            @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
+            <a class="link" [routerLink]="['/residents/household', d.id]">Open the full household page</a>
+          </div>
+          @if (!canEdit()) { <p class="muted" style="margin: 0; font-size: var(--fs-xs)">Read-only. Correcting these details needs Edit on Households.</p> }
+          @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
+          @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+        </div>
+      }
+      <div class="detail" [class.rise]="!panel()" [class.panel-body]="panel()">
+        @if (!panel()) {
         <a class="back" routerLink="/residents/households"><app-icon name="back" [size]="16" />Households</a>
         <section class="card stack" style="gap: var(--s-2)">
           <h1 style="font-size: var(--fs-2xl); font-weight: 600">{{ d.families[0]?.family_name || d.head?.name }} household</h1>
@@ -73,8 +104,9 @@ const INFO: [string, string][] = [
           @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
           @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
         </section>
+        }
         @if (editing() === 'home') {
-          <form class="card stack" style="gap: var(--s-3)" aria-labelledby="he-h" (submit)="saveHome($event)">
+          <form class="stack" [class.card]="!panel()" [class.mform]="panel()" style="gap: var(--s-3)" aria-labelledby="he-h" (submit)="saveHome($event)">
             <h2 id="he-h">Edit the household</h2>
             <div class="grid">
               <label class="field">Family name<input [value]="home()['family_name']" (input)="setHome('family_name', $any($event.target).value)" /></label>
@@ -89,21 +121,22 @@ const INFO: [string, string][] = [
             </div>
             <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !home()['family_name'].trim()">{{ busy() ? 'Saving…' : 'Save the household' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
           </form>
-        } @else {
+        } @else if (!panel()) {
           <section class="card stack" style="gap: var(--s-3)" aria-labelledby="hi-h">
             <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="hi-h">Home</h2>@if (canEdit()) { <button type="button" class="btn small" (click)="editHome()">Edit the household</button> }</div>
             <dl class="facts">@for (i of info; track i[0]) { <div><dt>{{ i[1] }}</dt><dd>{{ show(d.info[i[0]]) }}@if (updated().has('info:' + i[0])) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }</dl>
           </section>
         }
         @for (f of d.families.concat(d.other_families); track f.id; let first = $first) {
-          <section class="card stack" style="gap: var(--s-2)" [attr.aria-label]="f.family_name + ' family'">
-            <h2>{{ f.family_name }} family <span class="muted" style="font-weight: 400">· head {{ f.head_name }}</span></h2>
+          <section class="stack" [class.card]="!panel()" [class.fam]="panel()" style="gap: var(--s-2)" [attr.aria-label]="f.family_name + ' family'">
+            @if (panel()) { <h3>{{ f.family_name }} family <span class="muted" style="font-weight: 400">· head {{ f.head_name }}</span></h3> }
+            @else { <h2>{{ f.family_name }} family <span class="muted" style="font-weight: 400">· head {{ f.head_name }}</span></h2> }
             @let rows = rowsOf(f);
             @if (rows.length) {
               <div class="scroll-x"><table style="min-width: 520px"><caption class="sr-only">{{ f.family_name }} family</caption>
-                <thead><tr><th>Name</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                <thead><tr><th>{{ panel() ? 'Member' : 'Name' }}</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (m of rows; track m.id) {
-                  <tr><td style="font-weight: 500">{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }@if (!m.linked_account_id && !m.id.startsWith('head-')) { <span class="muted chan"> · {{ channelWord(m.registration_channel) }}</span> }</td><td>{{ m.relationship_to_head }}@if (updated().has(m.id + ':relationship_to_head')) { <span class="pill tone-gold upd">Updated</span> }</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}@if (updated().has(m.id + ':birthdate')) { <span class="pill tone-gold upd">Updated</span> }</td> }<td>{{ m.occupation || 'Not given' }}@if (updated().has(m.id + ':occupation')) { <span class="pill tone-gold upd">Updated</span> }</td>
+                  <tr><td style="font-weight: 500">@if (panel()) { <span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span> }{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }@if (!m.linked_account_id && !m.id.startsWith('head-')) { <span class="muted chan"> · {{ channelWord(m.registration_channel) }}</span> }</td><td>{{ m.relationship_to_head }}@if (updated().has(m.id + ':relationship_to_head')) { <span class="pill tone-gold upd">Updated</span> }</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}@if (updated().has(m.id + ':birthdate')) { <span class="pill tone-gold upd">Updated</span> }</td> }<td>{{ m.occupation || 'Not given' }}@if (updated().has(m.id + ':occupation')) { <span class="pill tone-gold upd">Updated</span> }</td>
                     <td style="text-align: right; white-space: nowrap">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
                       @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
                 }</tbody>
@@ -152,7 +185,7 @@ const INFO: [string, string][] = [
                   </fieldset>
                   <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !memberReady()">{{ busy() ? 'Saving…' : editing() === 'add' ? 'Add the member' : 'Save the member' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
                 </form>
-              } @else {
+              } @else if (!panel()) {
                 <button type="button" class="btn small" style="align-self: flex-start" (click)="addMember()">Add a member</button>
               }
             }
@@ -173,7 +206,14 @@ export class LiveHouseholdPage {
   /** Links to a resident's page only for someone who may open the registry (the server's rule for that page). */
   protected readonly canRegistry = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
   private readonly api = inject(ResidentsApi);
-  readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
+  private readonly routeId = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
+  /** The household to show when this is the households list's panel (the page itself takes it from the route). */
+  readonly householdId = input('');
+  /** Shown as the households list's side panel: its actions at the top, then the members. */
+  readonly panel = input(false);
+  readonly id = computed(() => this.householdId() || this.routeId());
+  private shownId = '';
+  private loads = 0;
   protected readonly h = signal<HouseholdDetail | null>(null);
   protected readonly error = signal('');
   protected readonly missing = signal('');
@@ -181,9 +221,12 @@ export class LiveHouseholdPage {
 
   constructor() {
     effect(() => {
-      this.id();
+      const id = this.id();
       this.access.current();
-      untracked(() => void this.load());
+      untracked(() => {
+        if (id !== this.shownId) this.switchTo(id);
+        if (id) void this.load();
+      });
     });
   }
 
@@ -368,17 +411,21 @@ export class LiveHouseholdPage {
   /** Runs a household write. Its reply is the whole household page; a conflict reloads it and says whose change won. */
   private async write(run: () => Promise<HouseholdDetail>, done: string, what: 'household' | 'member', name = '') {
     if (this.busy()) return;
+    const at = this.shownId;
     this.busy.set(true);
     this.failed.set('');
     this.conflict.set(false);
     this.updated.set(new Set());
     this.saved.set('');
     try {
-      this.h.set(await run());
+      const reply = await run();
+      if (at !== this.shownId) return; // another household was chosen in the list meanwhile
+      this.h.set(reply);
       this.editing.set('');
       this.removing.set(null);
       this.saved.set(done);
     } catch (e) {
+      if (at !== this.shownId) return;
       this.removing.set(null);
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         this.editing.set('');
@@ -432,23 +479,53 @@ export class LiveHouseholdPage {
     return d.families.concat(d.other_families).some((f) => this.rowsOf(f).some((m) => this.ageOf(m) !== null));
   });
 
+  /** Another household chosen in the list's panel: nothing of the one before stays on screen. */
+  private switchTo(id: string) {
+    this.shownId = id;
+    this.loads++;
+    this.h.set(null);
+    this.headRecord.set(null);
+    this.editing.set('');
+    this.removing.set(null);
+    this.member.set(null);
+    this.saved.set('');
+    this.failed.set('');
+    this.conflict.set(false);
+    this.updated.set(new Set());
+  }
+
   async load() {
+    const mine = ++this.loads;
     this.error.set('');
     this.missing.set('');
     try {
       const d = await this.api.household(this.id());
+      if (mine !== this.loads) return;
       this.headRecord.set(null);
       this.h.set(d);
       if (d.head && this.canRegistry())
         this.api
           .resident(d.head.account_id)
-          .then((r) => this.headRecord.set(r))
+          .then((r) => {
+            if (mine === this.loads) this.headRecord.set(r);
+          })
           .catch(() => {});
     } catch (e) {
+      if (mine !== this.loads) return;
       if (e instanceof ApiError && (e.status === 404 || e.status === 403))
         this.missing.set(e.status === 404 ? 'There is no household with this link.' : describeError(e));
       else this.error.set(describeError(e));
     }
+  }
+  /** Up to two initials for a member's dot in the panel. */
+  protected initials(name: string) {
+    return name
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => w[0])
+      .filter((_, i, all) => i === 0 || i === all.length - 1)
+      .join('')
+      .toUpperCase();
   }
   protected show(v: string | number | boolean | null | undefined) {
     if (v === null || v === undefined || v === '') return 'Not given';

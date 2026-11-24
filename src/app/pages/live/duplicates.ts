@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -6,8 +6,10 @@ import { ApiError, describeError } from '../../core/api-client';
 import { ResidentsApi, DuplicatePair as StaffDuplicate, fieldLabel, humanDates, manilaDate } from '../../core/residents-api';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
+import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, CursorPager, FIELD_STYLES } from './live-bits';
+import { SPLIT_STYLES } from './split-styles';
 
 type Decision = 'same' | 'different' | 'reopen';
 interface Pending {
@@ -33,11 +35,20 @@ export function validDuplicatePending(v: unknown): v is Pending {
 
 @Component({
   selector: 'app-live-duplicates',
-  imports: [PageFrame, ConfirmDialog, CursorPager, RouterLink],
+  imports: [PageFrame, ConfirmDialog, CursorPager, RouterLink, Icon],
   templateUrl: './duplicates.html',
   styles: [
     FIELD_STYLES,
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}section.stack{gap:var(--s-2)}.heading{justify-content:space-between;gap:var(--s-2)}.pair-list{list-style:none;margin:0;padding:0}.pair-list li{padding:var(--s-2) 0;border-bottom:1px solid var(--line)}.sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--s-3)}.side{border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3);min-width:0}.field{display:flex;flex-direction:column;gap:var(--s-1)}textarea{box-sizing:border-box;max-width:100%;width:100%;min-height:90px}.match{color:var(--green)}dl{margin:0}dd{margin:0 0 var(--s-2)}dt{color:var(--slate);font-size:var(--fs-sm)}p,dd,dt,li,span,h2,h3,button{overflow-wrap:anywhere}.confirm{border:1px solid var(--gold-600);border-radius:var(--r-md);padding:var(--s-3)}.history{padding-left:var(--s-4)}`,
+    SPLIT_STYLES,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}
+    .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--s-3)}
+    .side{display:flex;flex-direction:column;gap:var(--s-1);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3);min-width:0;background:var(--brand-50)}.side.second{background:var(--gold-50)}
+    .side h3{margin:0;color:var(--muted);font-size:var(--fs-xs);font-weight:400}.side strong{font-size:var(--fs-md);font-weight:600}.side p{margin:0;font-size:var(--fs-xs)}.side .btn{align-self:flex-start}
+    .side dl{display:flex;flex-direction:column;gap:var(--s-1);margin:0}.side dl div{display:flex;justify-content:space-between;gap:var(--s-2);font-size:var(--fs-xs)}.side dt{color:var(--muted)}.side dd{margin:0;text-align:right}
+    .score{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);font-size:var(--fs-xs)}
+    .part{display:flex;flex-direction:column;gap:var(--s-1);padding-top:var(--s-3);border-top:1px solid var(--line)}.part h3{margin:0;font-size:var(--fs-sm);font-weight:600}.part p{margin:0}
+    .field{display:flex;flex-direction:column;gap:var(--s-1)}textarea{box-sizing:border-box;max-width:100%;width:100%;min-height:90px}.match{color:var(--green)}
+    p,dd,dt,li,span,h2,h3,button{overflow-wrap:anywhere}.history{margin:0;padding-left:var(--s-4);font-size:var(--fs-sm)}`,
   ],
 })
 export class LiveDuplicates {
@@ -57,6 +68,20 @@ export class LiveDuplicates {
   readonly canRegistry = computed(() => this.allowed() && canOpenSub(this.access.current(), 'residents', 'resident-registry'));
   readonly canVerify = computed(() => this.allowed() && can(this.access.current(), 'residents', 'Duplicate accounts', 'Verify'));
   readonly status = signal('open');
+  /** Open, Settled and All, as the segmented control in the toolbar. */
+  readonly views = [
+    { key: 'open', label: 'Open' },
+    { key: 'settled', label: 'Settled' },
+    { key: 'all', label: 'All' },
+  ];
+  readonly countText = computed(() => {
+    const t = this.total() ?? 0,
+      s = this.status();
+    return t + (s === 'all' ? '' : ' ' + s) + (t === 1 ? ' pair' : ' pairs');
+  });
+  /** The pair shown in the panel (or being read into it): its card is marked current. */
+  readonly selected = signal<string | null>(null);
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   readonly typed = signal('');
   readonly query = signal('');
   readonly page = signal(0);
@@ -136,6 +161,7 @@ export class LiveDuplicates {
     this.page.set(0);
     this.cursors = [null];
     this.detail.set(null);
+    this.selected.set(null);
     this.asking.set(null);
     this.reason.set('');
     this.loading.set(false);
@@ -197,6 +223,7 @@ export class LiveDuplicates {
       this.total.set(null);
       this.next.set(null);
       this.detail.set(null);
+      this.selected.set(null);
       this.asking.set(null);
     } else this.error.set(describeError(e));
   }
@@ -219,6 +246,7 @@ export class LiveDuplicates {
     this.total.set(null);
     this.next.set(null);
     this.detail.set(null);
+    this.selected.set(null);
     this.asking.set(null);
     this.detailSeq++;
     this.loading.set(true);
@@ -246,7 +274,7 @@ export class LiveDuplicates {
         const id = this.requested;
         this.requested = null;
         await this.readDetail(id);
-      }
+      } else if (page.items.length && !this.pending()) void this.readDetail(page.items[0].id, false); // the first card is selected
     } catch (e) {
       if (current() && seq === this.listSeq) {
         this.items.set([]);
@@ -266,6 +294,7 @@ export class LiveDuplicates {
       actor = this.access.signedIn();
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     this.detail.set(null);
+    this.selected.set(id);
     this.asking.set(null);
     this.reason.set('');
     this.reading.set(true);
@@ -281,6 +310,16 @@ export class LiveDuplicates {
     } finally {
       if (epoch === this.epoch && seq === this.detailSeq) this.reading.set(false);
     }
+  }
+  /** A card was chosen: its pair opens in the panel (scrolled into view when the panel sits above the list). */
+  async select(id: string) {
+    await this.readDetail(id);
+    const el = this.panel()?.nativeElement;
+    if (el && typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches) el.scrollIntoView?.({ block: 'start' });
+  }
+  /** The match bar's width: the server's score, kept between 0 and 100. */
+  scoreWidth(score: number) {
+    return Math.max(0, Math.min(100, Number(score) || 0));
   }
   prepare(action: Decision) {
     const d = this.detail();

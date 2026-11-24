@@ -1,0 +1,130 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, expect, it, vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { RegistryApi } from '../../core/registry-api';
+import { HouseholdDetail, HouseholdRow, ResidentsApi } from '../../core/residents-api';
+import { until } from '../../../testing/until';
+import { LiveHouseholds } from './households';
+
+const person = (actions: string[], subs = ['households']): Person => ({
+  id: 'staff-a',
+  name: 'Synthetic staff',
+  role: 'Descriptive title',
+  superAdmin: false,
+  scope: ['Tawad', 'Bacolod'],
+  tabs: { residents: { subs, items: { Households: actions } } },
+});
+const row = (id: string, family: string, head: string, barangay: string, members: number): HouseholdRow => ({
+  id,
+  family_name: family,
+  head_name: head,
+  resident_no: 'SYN-' + id,
+  barangay,
+  members,
+  updated_at: '2026-11-20T00:00:00Z',
+});
+const detail = (id: string, family: string, head: string, barangay: string): HouseholdDetail => ({
+  id,
+  barangay,
+  address: 'Sample address',
+  purok: 'Purok 1',
+  head: { account_id: 'acct-' + id, resident_no: 'SYN-' + id, name: head },
+  info: {},
+  families: [
+    {
+      id: 'fam-' + id,
+      family_name: family,
+      head_name: head,
+      members: [
+        {
+          id: 'mem-' + id,
+          full_name: 'Sample Child ' + family,
+          relationship_to_head: 'Son',
+          sex: null,
+          age: 9,
+          occupation: 'Student',
+          linked_account_id: null,
+          version: 1,
+        },
+      ],
+    },
+  ],
+  other_families: [],
+  counts: { families: 1, residents: 2 },
+  updated_at: '2026-11-20T00:00:00Z',
+  version: 1,
+});
+const ROWS = [row('h1', 'Villanueva', 'Sample Head Villanueva', 'Tawad', 2), row('h2', 'Manalo', 'Sample Head Manalo', 'Bacolod', 2)];
+const DETAILS: Record<string, HouseholdDetail> = {
+  h1: detail('h1', 'Villanueva', 'Sample Head Villanueva', 'Tawad'),
+  h2: detail('h2', 'Manalo', 'Sample Head Manalo', 'Bacolod'),
+};
+
+function setup(me: Person) {
+  const api = {
+    households: vi.fn().mockResolvedValue({ items: ROWS, total: 2, next_cursor: null }),
+    household: vi.fn(async (id: string) => structuredClone(DETAILS[id])),
+    resident: vi.fn().mockRejectedValue(new Error('not needed')),
+    addMember: vi.fn(),
+  };
+  TestBed.configureTestingModule({
+    imports: [LiveHouseholds],
+    providers: [
+      provideRouter([]),
+      { provide: ResidentsApi, useValue: api },
+      { provide: RegistryApi, useValue: { exportList: vi.fn() } },
+      { provide: AccessService, useValue: { current: signal(me), signedIn: signal(me), scopeFilter: signal('ALL') } },
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.synthetic/api/v1' } },
+    ],
+  });
+  const fixture = TestBed.createComponent(LiveHouseholds);
+  const el = fixture.nativeElement as HTMLElement;
+  const settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+  const cards = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.cards .pick'));
+  const panelText = () => el.querySelector('.panel')?.textContent?.replace(/\s+/g, ' ') ?? '';
+  return { fixture, el, api, settle, cards, panelText };
+}
+
+describe('Households as a split page', () => {
+  it('selects the first household, and a clicked card opens its household in the panel', async () => {
+    const s = setup(person(['View', 'Edit', 'Export'], ['households', 'resident-registry']));
+    await s.settle(() => s.panelText().includes('Villanueva household'));
+    expect(s.cards().map((c) => c.getAttribute('aria-current'))).toEqual(['true', 'false']);
+    expect(s.cards()[1].textContent).toContain('Head Sample Head Manalo · Brgy. Bacolod');
+    // Member dots: the head's initials first, one dot per other member; the rows have no validation field to tag.
+    expect(Array.from(s.cards()[0].querySelectorAll('.dot')).map((d) => d.textContent!.trim())).toEqual(['SV', '']);
+    expect(s.el.textContent).not.toContain('Needs validation');
+    expect(s.el.querySelector('.slim .count')!.textContent).toContain('2 households');
+    expect(Array.from(s.el.querySelectorAll('.slim .end button')).map((b) => b.textContent!.trim())).toEqual(['Export CSV', 'Export PDF']);
+    s.cards()[1].click();
+    await s.settle(() => s.panelText().includes('Manalo household'));
+    expect(s.cards().map((c) => c.getAttribute('aria-current'))).toEqual(['false', 'true']);
+    expect(s.panelText()).not.toContain('Villanueva household');
+    expect(s.api.household).toHaveBeenLastCalledWith('h2');
+    const actions = Array.from(s.el.querySelectorAll('.panel-head .btn')).map((b) => b.textContent!.trim());
+    expect(actions).toEqual(['Add a member', 'Edit the household', 'Open the head of household']);
+    expect(s.el.querySelector('.panel-head a.btn')!.getAttribute('href')).toBe('/residents/resident/acct-h2');
+    expect(s.el.querySelector('.panel-head a.link')!.getAttribute('href')).toBe('/residents/household/h2');
+    const member = s.el.querySelector('.panel tbody tr:last-child')!;
+    expect(member.textContent).toContain('Sample Child Manalo');
+    expect(Array.from(member.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual(['Edit', 'Remove']);
+    // Add a member opens the household page's own form in the panel.
+    (s.el.querySelector('.panel-head button.primary') as HTMLButtonElement).click();
+    s.fixture.detectChanges();
+    expect(s.el.querySelector('.panel form.mform h3')!.textContent).toBe('Add a member');
+  });
+
+  it('shows only what the person may open: no edits without Edit, no head link without the registry, no export without Export', async () => {
+    const s = setup(person(['View']));
+    await s.settle(() => s.panelText().includes('Villanueva household'));
+    expect(Array.from(s.el.querySelectorAll('.panel-head .btn'))).toHaveLength(0);
+    expect(s.panelText()).toContain('Correcting these details needs Edit on Households.');
+    expect(s.el.querySelectorAll('.panel tbody button, .panel tbody a')).toHaveLength(0);
+    expect(s.el.querySelector('.slim .end')).toBeNull();
+    // The full household page is under the same sub function, so its link stays.
+    expect(s.el.querySelector('.panel-head a.link')!.getAttribute('href')).toBe('/residents/household/h1');
+  });
+});
