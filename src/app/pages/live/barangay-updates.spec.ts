@@ -104,60 +104,72 @@ const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ');
 const button = (el: HTMLElement, label: string) =>
   Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === label);
 
+const registrar: Person = {
+  ...sender,
+  id: 'syn-registrar',
+  role: 'Municipal Civil Registrar',
+  tabs: { residents: { subs: ['barangay-updates'], items: { 'Barangay updates': ['View', 'Approve births and deaths'] } } },
+};
+const baby = () =>
+  update({
+    id: 'u-2',
+    kind: 'born',
+    person: null,
+    child: { full_name: 'Synthetic Baby', sex: 'Female', relationship_to_head: 'Daughter' },
+    status: 'Approved',
+    submitted_at: '2026-11-17T01:00:00Z',
+    can_decide: false,
+  });
+const twoRows = () => ({ items: [update(), baby()], next_cursor: null, counts: COUNTS });
+const rows = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLButtonElement>('.timeline .row'));
+const inPanel = (el: HTMLElement) => el.querySelector<HTMLElement>('.split-panel');
+
 describe('Barangay updates list', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('shows the kind chips with counts, the rows, and sends the kind, status and top-bar barangay', async () => {
-    const list = vi.fn().mockResolvedValue({
-      items: [
-        update(),
-        update({
-          id: 'u-2',
-          kind: 'born',
-          person: null,
-          child: { full_name: 'Synthetic Baby', sex: 'Female', relationship_to_head: 'Daughter' },
-          status: 'Approved',
-        }),
-      ],
-      next_cursor: null,
-      counts: COUNTS,
-    });
-    TestBed.configureTestingModule({ providers: providers(sender, { list }) });
+  it('shows the kind tiles with counts and the rows by day, opens the first in the panel, and sends the filters', async () => {
+    const list = vi.fn().mockResolvedValue(twoRows());
+    const get = vi.fn().mockResolvedValue(detail({ can_decide: false }));
+    TestBed.configureTestingModule({ providers: providers(sender, { list, get }) });
     const f = TestBed.createComponent(LiveBarangayUpdates);
     const el = f.nativeElement as HTMLElement;
     await until(
-      () => el.querySelectorAll('tbody tr').length === 2,
+      () => rows(el).length === 2 && !!inPanel(el)?.querySelector('h2'),
       () => f.detectChanges(),
     );
-    expect(Array.from(el.querySelectorAll('.filter')).map((b) => b.textContent!.trim())).toEqual([
-      'All (4)',
-      'Born (1)',
-      'Died (2)',
-      'Moved in (0)',
-      'Moved out (1)',
-    ]);
-    expect(Array.from(el.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent!.trim())).toEqual([
-      'Death',
-      'Synthetic Member One',
-      'Tawad',
-      'Synthetic barangay secretary',
-      '18 Nov 2026',
-      'Pending Review',
-    ]);
-    expect(text(el.querySelectorAll('tbody tr')[1])).toContain('BirthSynthetic Baby');
-    expect(el.querySelector('tbody tr .pill')!.className).toContain('tone-gold');
+    expect(
+      Array.from(el.querySelectorAll('.kind')).map(
+        (b) => b.querySelector('b')!.textContent!.trim() + ' ' + b.querySelector('.klabel')!.textContent!.trim(),
+      ),
+    ).toEqual(['1 Born', '2 Died', '0 Moved in', '1 Moved out']);
+    expect(text(el.querySelector('.count')!)).toBe('4 updates');
+    expect(Array.from(el.querySelectorAll('.day')).map((d) => d.textContent!.trim())).toEqual(['19 Nov 2026', '17 Nov 2026']);
+    expect(text(rows(el)[0])).toContain('Death · Synthetic Member One');
+    expect(text(rows(el)[0])).toContain('Brgy. Tawad · sent by Synthetic barangay secretary');
+    expect(rows(el)[0].querySelector('.pill')!.className).toContain('tone-gold');
+    expect(text(rows(el)[1])).toContain('Birth · Synthetic Baby');
+    // The first update opens in the panel, with a way to its full page.
+    expect(rows(el)[0].getAttribute('aria-pressed')).toBe('true');
+    expect(get).toHaveBeenCalledWith('u-1');
+    expect(text(inPanel(el)!.querySelector('h2')!)).toBe('Death · Synthetic Member One');
+    const full = Array.from(inPanel(el)!.querySelectorAll('a')).find((a) => a.textContent!.trim() === 'Open the full page')!;
+    expect(full.getAttribute('href')).toBe('/residents/barangay-updates/u-1');
+    // The sender holds no approve action: no strip, and the panel offers no decision.
+    expect(el.querySelector('.waiting')).toBeNull();
+    expect(button(inPanel(el)!, 'Approve')).toBeUndefined();
+    expect(list).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenLastCalledWith({ status: undefined, kind: undefined, barangay_id: undefined, cursor: null, limit: 20 });
 
-    button(el, 'Died (2)')!.click();
+    el.querySelectorAll<HTMLButtonElement>('.kind')[1].click();
     await until(
       () => list.mock.calls.length === 2,
       () => f.detectChanges(),
     );
     expect(list.mock.calls[1][0]).toMatchObject({ kind: 'died' });
-    const select = el.querySelector<HTMLSelectElement>('.status select')!;
-    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All', 'Pending Review', 'Approved', 'Rejected']);
-    select.value = 'Rejected';
-    select.dispatchEvent(new Event('change'));
+    expect(el.querySelectorAll('.kind')[1].getAttribute('aria-pressed')).toBe('true');
+    const seg = Array.from(el.querySelectorAll<HTMLButtonElement>('.seg button'));
+    expect(seg.map((b) => b.textContent!.trim())).toEqual(['All', 'Pending Review', 'Approved', 'Rejected']);
+    seg[3].click();
     await until(
       () => list.mock.calls.length === 3,
       () => f.detectChanges(),
@@ -183,6 +195,104 @@ describe('Barangay updates list', () => {
       () => f.detectChanges(),
     );
     expect(button(el, 'Send an update')).toBeUndefined();
+    expect(inPanel(el)).toBeNull();
+  });
+
+  it('a decider sees what waits for them at the top; Decide opens it in the panel, decision first', async () => {
+    const list = vi.fn().mockImplementation((q: { status?: string; limit?: number }) =>
+      Promise.resolve(
+        q.status === 'Pending Review' && q.limit === 50
+          ? {
+              items: [update(), update({ id: 'u-3', kind: 'moved_in', person: null, can_decide: false })],
+              next_cursor: null,
+              counts: COUNTS,
+            }
+          : { items: [baby(), update()], next_cursor: null, counts: COUNTS },
+      ),
+    );
+    const get = vi
+      .fn()
+      .mockImplementation((id: string) =>
+        Promise.resolve(id === 'u-2' ? detail({ ...baby(), subject: { person: null, family: null } }) : detail()),
+      );
+    const decide = vi
+      .fn()
+      .mockResolvedValue(update({ status: 'Approved', version: 2, can_decide: false, effect: 'Marked as deceased on 18 Nov 2026.' }));
+    TestBed.configureTestingModule({ providers: providers(registrar, { list, get, decide }) });
+    const f = TestBed.createComponent(LiveBarangayUpdates);
+    const el = f.nativeElement as HTMLElement;
+    await until(
+      () => rows(el).length === 2 && !!el.querySelector('.waiting') && !!inPanel(el)?.querySelector('h2'),
+      () => f.detectChanges(),
+    );
+    // Only the updates the server lets this person decide are in the strip.
+    const strip = el.querySelector<HTMLElement>('.waiting')!;
+    expect(strip.querySelectorAll('li').length).toBe(1);
+    expect(text(strip)).toContain('Waiting for your decision');
+    expect(text(strip)).toContain('Death · Synthetic Member One · Brgy. Tawad · 19 Nov 2026');
+    // The first row (a birth already approved) is in the panel, with nothing to decide.
+    expect(text(inPanel(el)!.querySelector('h2')!)).toBe('Birth · Synthetic Baby');
+    expect(button(inPanel(el)!, 'Approve')).toBeUndefined();
+
+    button(strip, 'Decide')!.click();
+    await until(
+      () =>
+        !!inPanel(el) &&
+        text(inPanel(el)!.querySelector('h2') ?? el).includes('Death · Synthetic Member One') &&
+        !!button(inPanel(el)!, 'Approve'),
+      () => f.detectChanges(),
+    );
+    expect(get).toHaveBeenLastCalledWith('u-1');
+    expect(rows(el)[1].getAttribute('aria-pressed')).toBe('true');
+    const panel = inPanel(el)!;
+    // Reason, Approve and Reject come before the details.
+    expect(
+      panel.querySelector('textarea')!.compareDocumentPosition(panel.querySelector('dl')!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(button(panel, 'Reject')!.disabled).toBe(true);
+    button(panel, 'Approve')!.click();
+    f.detectChanges();
+    const calls = list.mock.calls.length;
+    Array.from(el.querySelectorAll<HTMLButtonElement>('app-confirm-dialog button'))
+      .find((b) => b.textContent!.trim() === 'Approve')!
+      .click();
+    await until(
+      () => text(el).includes('Approved. Marked as deceased on 18 Nov 2026.') && list.mock.calls.length >= calls + 2,
+      () => f.detectChanges(),
+    );
+    expect(decide).toHaveBeenCalledWith('u-1', { expected_version: 1, decision: 'approve' });
+    // The list and the strip read again; the panel keeps the update.
+    expect(
+      list.mock.calls
+        .slice(calls)
+        .map((c) => c[0].limit)
+        .sort(),
+    ).toEqual([20, 50]);
+    expect(rows(el)[1].getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('choosing another row shows it in the panel', async () => {
+    const list = vi.fn().mockResolvedValue(twoRows());
+    const get = vi
+      .fn()
+      .mockImplementation((id: string) =>
+        Promise.resolve(id === 'u-2' ? detail({ ...baby(), subject: { person: null, family: null } }) : detail({ can_decide: false })),
+      );
+    TestBed.configureTestingModule({ providers: providers(viewer, { list, get }) });
+    const f = TestBed.createComponent(LiveBarangayUpdates);
+    const el = f.nativeElement as HTMLElement;
+    await until(
+      () => rows(el).length === 2 && !!inPanel(el)?.querySelector('h2'),
+      () => f.detectChanges(),
+    );
+    rows(el)[1].click();
+    await until(
+      () => text(inPanel(el)!.querySelector('h2') ?? el).includes('Birth · Synthetic Baby'),
+      () => f.detectChanges(),
+    );
+    expect(rows(el)[1].getAttribute('aria-pressed')).toBe('true');
+    expect(rows(el)[0].getAttribute('aria-pressed')).toBe('false');
+    expect(button(inPanel(el)!, 'Approve')).toBeUndefined();
   });
 });
 
