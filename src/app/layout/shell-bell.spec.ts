@@ -27,9 +27,9 @@ describe('work queue bell data boundary', () => {
       await harness.navigateByUrl('/dashboard/my-work-queue');
       harness.detectChanges();
       const bell = harness.routeNativeElement!.ownerDocument.body.querySelector('header.top .bell')!;
-      expect(bell.getAttribute('aria-label')).toBe('My work queue');
-      expect(bell.getAttribute('title')).toBe('My work queue');
-      expect(bell.querySelector('span')).toBeNull();
+      expect(bell.getAttribute('aria-label')).toMatch(/^(Notifications|\d+ new notifications)$/);
+      expect(bell.getAttribute('title')).toMatch(/^(Notifications|\d+ new)$/);
+      expect(bell.tagName).toBe('BUTTON');
       expect(sampleQueue).not.toHaveBeenCalled();
     } finally {
       api.restore();
@@ -42,7 +42,7 @@ describe('work queue bell data boundary', () => {
     await harness.navigateByUrl('/dashboard/my-work-queue');
     harness.detectChanges();
     const bell = harness.routeNativeElement!.ownerDocument.body.querySelector('header.top .bell')!;
-    expect(bell.getAttribute('aria-label')).toMatch(/^\d+ records in my work queue/);
-    expect(bell.getAttribute('title')).toMatch(/^\d+ you can act on$/);
+    expect(bell.getAttribute('aria-label')).toMatch(/^\d+ new notifications$/);
+    expect(bell.getAttribute('title')).toMatch(/^\d+ new$/);
   });
 });

@@ -9,18 +9,18 @@ import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { PinnedDisasters } from '../core/disasters-api';
 import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
-import { PageData } from '../core/page-data';
 import { residentEntries, residentGroupOfUrl } from '../core/resident-groups';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
 import { describeError } from '../core/api-client';
+import { NotificationBell } from './notification-bell';
 
 /** Sidebar, top bar and the page outlet. The sidebar lists only what the current person was given. */
 @Component({
   selector: 'app-shell',
   host: { '(document:keydown)': 'shortcut($event)' },
-  imports: [RouterOutlet, RouterLink, Icon],
+  imports: [RouterOutlet, RouterLink, Icon, NotificationBell],
   template: `
     <a class="skip" href="#main">Skip to content</a>
     <div class="shell">
@@ -91,9 +91,7 @@ import { describeError } from '../core/api-client';
             }
           </form>
           @if (canSeeQueue()) {
-            <a class="bell" routerLink="/dashboard/my-work-queue" [attr.aria-label]="waiting() === null ? 'My work queue' : waiting() + ' records in my work queue that I can act on'" [title]="waiting() === null ? 'My work queue' : waiting() + ' you can act on'">
-              <app-icon name="bell" />@if (waiting()) { <span>{{ waiting() }}</span> }
-            </a>
+            <app-notification-bell />
           }
           @if (canSeeChats()) {
             <!-- FE-12: request chats, beside the work queue bell as in the app; the count is unread resident messages. -->
@@ -344,12 +342,7 @@ export class Shell {
     this.shut.update((s) => ({ ...s, [label]: !s[label] }));
   }
 
-  private readonly data = inject(PageData);
   protected readonly canSeeQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
-  // API-mode queue membership is server-owned; local sample counts are never a server badge.
-  protected readonly waiting = computed(() =>
-    this.access.mode === 'api' ? null : this.canSeeQueue() ? this.data.workQueue().filter((r) => r.canAct).length : 0,
-  );
 
   /** FE-12: the chat inbox is for people who can open a request queue, and in API builds those who read Command & response (incident report chats). */
   protected readonly canSeeChats = computed(() => canOpenChats(this.access.current(), this.access.mode === 'api'));
