@@ -133,11 +133,14 @@ describe('reading a record', () => {
 });
 
 describe('alerts and uploads', () => {
-  it('shows how many records are waiting, linking to the work queue', async () => {
-    const { q } = await start('sa');
+  it('shows how many records are new, and opens a panel that links to the work queue', async () => {
+    const { q, click } = await start('sa');
     const bell = q('header.top .bell')[0];
-    expect(bell.getAttribute('href')).toBe('/dashboard/my-work-queue');
     expect(Number(text(bell))).toBeGreaterThan(0);
+    click(bell);
+    const panel = q('header.top #bell-panel')[0];
+    expect(panel.querySelectorAll('li').length).toBeGreaterThan(0);
+    expect(text(panel)).toContain('Open my work queue');
   });
 
   it('takes an uploaded photo for a Home banner', async () => {
