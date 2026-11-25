@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { describe, it, expect, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { ApiClient, ApiError } from '../../core/api-client';
-import { LiveWorkQueue, StaffWorkItem, StaffWorkQueue, workDestination } from './work-queue';
+import { LiveWorkQueue, StaffWorkItem, StaffWorkQueue, phaseOf, workDestination } from './work-queue';
 
 const person: Person = {
   id: 'staff-a',
@@ -54,7 +54,7 @@ describe('API work queue currentness and privacy', () => {
     expect(s.get).toHaveBeenCalledWith('/staff/work-queue', expect.objectContaining({ query: { limit: 100 } }));
     expect(s.fixture.nativeElement.textContent).toContain('Synthetic citizen');
     expect(s.fixture.nativeElement.querySelector('a[href="/requests/dokyu/request-1"]')).not.toBeNull();
-    expect(s.fixture.nativeElement.textContent).toContain('Next action: Approve');
+    expect(s.fixture.nativeElement.textContent).toContain('Next: Approve');
   });
   it('does not show a fake zero or retained records while a read is loading or failing', async () => {
     const s = setup();
@@ -184,7 +184,7 @@ describe('API work queue currentness and privacy', () => {
     const s = setup();
     await settled(s);
     const el = s.fixture.nativeElement as HTMLElement;
-    const first = el.querySelector('li.work-item');
+    const first = el.querySelector('li.card-item');
     const fresh: StaffWorkItem = {
       ...item,
       kind: 'command_incident',
@@ -202,16 +202,16 @@ describe('API work queue currentness and privacy', () => {
     resolve({ total: 2, counts: { dokyu: 1, command_incident: 1 }, items: [item, fresh] });
     expect(await task).toBe(true);
     s.fixture.detectChanges();
-    expect(el.querySelector('li.work-item')).toBe(first); // the same row element: the place is kept
+    expect(el.querySelector('li.card-item')).toBe(first); // the same row element: the place is kept
     expect(el.textContent).toContain('Synthetic SOS report');
     expect(el.textContent).toContain('1 new since you looked');
-    expect(el.querySelectorAll('li.work-item')[1].textContent).toContain('New on your list');
-    expect(el.querySelectorAll('li.work-item')[0].textContent).not.toContain('New on your list');
+    expect(el.querySelectorAll('li.card-item')[1].querySelector('.pill')?.textContent).toBe('New');
+    expect(el.querySelectorAll('li.card-item')[0].querySelector('.pill')).toBeNull();
     Array.from(el.querySelectorAll('button'))
       .find((b) => b.textContent!.includes('Mark as seen'))!
       .click();
     s.fixture.detectChanges();
-    expect(el.textContent).not.toContain('New on your list');
+    expect(el.querySelector('li.card-item .pill')).toBeNull();
     expect(el.textContent).not.toContain('new since you looked');
   });
   it('counts new work past the oldest 100 from the total', async () => {
@@ -237,5 +237,20 @@ describe('API work queue currentness and privacy', () => {
     s.fixture.detectChanges();
     expect(s.page.result()).toBeNull();
     expect(el.textContent).not.toContain('Synthetic citizen');
+  });
+});
+
+describe('My work queue by phase (Kim, 25 Nov 2026)', () => {
+  it('puts each record in the lane of its next action', () => {
+    expect(['Verify', 'Approve', 'Process', 'Dispatch', 'Respond', 'Reply', 'Release', 'Sign'].map(phaseOf)).toEqual([
+      'check',
+      'decide',
+      'work',
+      'work',
+      'work',
+      'work',
+      'release',
+      'other',
+    ]);
   });
 });
