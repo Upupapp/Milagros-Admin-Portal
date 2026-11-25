@@ -52,21 +52,19 @@ describe('the notification bell', () => {
   afterEach(() => localStorage.clear());
 
   it('counts what I have not seen, lists it newest first, and clears the count when opened', async () => {
-    const get = vi
-      .fn()
-      .mockResolvedValue(
-        queue([
-          work({}),
-          work({
-            kind: 'command_incident',
-            id: 'c-1',
-            ref: 'IR-0001',
-            title: 'Flooded road',
-            since: '2026-11-25T03:00:00Z',
-            action: 'Dispatch',
-          }),
-        ]),
-      );
+    const get = vi.fn().mockResolvedValue(
+      queue([
+        work({}),
+        work({
+          kind: 'command_incident',
+          id: 'c-1',
+          ref: 'IR-0001',
+          title: 'Flooded road',
+          since: '2026-11-25T03:00:00Z',
+          action: 'Dispatch',
+        }),
+      ]),
+    );
     const f = await render(get);
     const el = f.nativeElement as HTMLElement;
     expect(get).toHaveBeenCalledWith('/staff/work-queue', { query: { limit: 50 } });
