@@ -24,6 +24,7 @@ import { PageFrame } from './page-frame';
 import { Pager, pageOf } from './pager';
 import { QueuePanel } from './queue-panel';
 import { SampleNotice } from './sample-notice';
+import { Toasts } from '../core/toast';
 
 type Row = (string | number)[];
 
@@ -208,6 +209,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
 })
 export class ConfigPage {
   private readonly route = inject(ActivatedRoute);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly pages = inject(PageStore);
   private readonly data = inject(PageData);
@@ -383,6 +385,7 @@ export class ConfigPage {
       ),
     );
     this.saved.set('Exported ' + this.rows().length + ' rows. The file holds only what you can see here.');
+    this.toasts.success('Downloaded ' + this.key().replace('/', '-') + '.csv.');
   }
 
   // ----- adding and editing
@@ -487,6 +490,7 @@ export class ConfigPage {
       ),
     );
     this.saved.set('Downloaded "' + row.cells[0] + '": ' + rows.length + ' rows, limited to what you can open.');
+    this.toasts.success('Downloaded ' + source.join('-') + '.csv.');
   }
 
   private cardFields(c: Card): Field[] {
@@ -578,6 +582,7 @@ export class ConfigPage {
     }
     this.store.note(who, (e.idx >= 0 ? 'changed ' : 'added ') + name + ' in ' + p.sub + '.');
     this.saved.set((e.idx >= 0 ? 'Saved ' : 'Added ') + name + '.');
+    this.toasts.success(this.saved());
     this.editor.set(null);
   }
 
@@ -599,6 +604,7 @@ export class ConfigPage {
       );
     this.store.note(this.access.actor(), 'removed ' + name + ' from ' + p.sub + '.');
     this.saved.set('Removed ' + name + '.');
+    this.toasts.success(this.saved());
     this.editor.set(null);
   }
 
@@ -609,6 +615,7 @@ export class ConfigPage {
     [all[i], all[j]] = [all[j], all[i]];
     this.pages.setCards(this.key(), all);
     this.saved.set('Moved ' + all[j].title + '. Residents see this order.');
+    this.toasts.success(this.saved());
   }
 
   // ----- the queue detail

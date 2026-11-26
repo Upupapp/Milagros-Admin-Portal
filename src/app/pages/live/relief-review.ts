@@ -14,6 +14,7 @@ import {
 } from '../../core/relief-review-api';
 import { plainKey } from '../../core/plain-words';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 interface PendingReview {
   uuid: string;
@@ -30,6 +31,7 @@ export class ReliefReviewPage {
   readonly w = plainKey;
   readonly when = manilaDateTime;
   readonly api = inject(ReliefReviewApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
@@ -354,6 +356,7 @@ export class ReliefReviewPage {
     this.apply(result.current);
     this.receipt.set(result.original);
     this.notice.set('Administrative review recorded.');
+    this.toasts.success('Administrative review recorded.');
   }
   private clearPending() {
     try {

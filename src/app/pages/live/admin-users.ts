@@ -6,6 +6,7 @@ import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 type Scope = 'lgu' | string[];
 export interface AdminUser {
@@ -145,6 +146,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
 })
 export class LiveAdminUsers {
   private readonly api = inject(ApiClient);
+  private readonly toasts = inject(Toasts);
   private readonly accessSvc = inject(AccessService);
   protected readonly tab = tabByKey('access')!;
   protected readonly barangays = BARANGAYS.map((b) => b.name);
@@ -298,6 +300,7 @@ export class LiveAdminUsers {
       this.acting.set(null);
       await this.load();
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       this.acting.set(null);
       if (e instanceof ApiError && (e.code === 'VERSION_CONFLICT' || e.status === 404)) {

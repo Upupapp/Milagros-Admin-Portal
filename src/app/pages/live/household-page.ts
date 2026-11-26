@@ -25,6 +25,7 @@ import { ConfirmDialog } from './live-bits';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { SPLIT_STYLES } from './split-styles';
+import { Toasts } from '../../core/toast';
 
 const INFO: [string, string][] = [
   ['housing_ownership', 'Housing'],
@@ -202,6 +203,7 @@ const INFO: [string, string][] = [
 })
 export class LiveHouseholdPage {
   private readonly route = inject(ActivatedRoute);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   /** Links to a resident's page only for someone who may open the registry (the server's rule for that page). */
   protected readonly canRegistry = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
@@ -424,6 +426,7 @@ export class LiveHouseholdPage {
       this.editing.set('');
       this.removing.set(null);
       this.saved.set(done);
+      this.toasts.success(done);
     } catch (e) {
       if (at !== this.shownId) return;
       this.removing.set(null);

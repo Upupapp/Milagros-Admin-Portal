@@ -7,6 +7,7 @@ import { BARANGAYS } from '../core/barangays';
 import { CLUSTERS, TABS, TAB_ITEMS, Tab, tabByKey } from '../core/nav';
 import { PageFrame } from './page-frame';
 import { sidebarPlace } from '../core/resident-groups';
+import { Toasts } from '../core/toast';
 
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
 
@@ -148,6 +149,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
 })
 export class AccessEditor {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly route = inject(ActivatedRoute);
   protected readonly tab = tabByKey('access')!;
   protected readonly barangays = BARANGAYS.map((b) => b.name);
@@ -240,6 +242,7 @@ export class AccessEditor {
     this.access.reset();
     this.personId.set(null);
     this.notice.set('Access is back to the sample set. Invited people were removed.');
+    this.toasts.success('Access is back to the sample set.');
   }
 
   protected readonly removable = computed(() => this.person().id.startsWith('invited-'));
@@ -264,9 +267,10 @@ export class AccessEditor {
 
   protected removePerson() {
     if (!this.canRevoke()) return;
-    const id = this.person().id;
+    const { id, name } = this.person();
     this.personId.set(null);
     this.access.remove(id);
+    this.toasts.success(name + ' was removed.');
     if (!this.access.signedIn()) void this.router.navigate(['/sign-in']);
   }
 

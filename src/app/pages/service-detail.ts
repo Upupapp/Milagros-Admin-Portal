@@ -11,6 +11,7 @@ import { ServiceStore } from '../core/service-store';
 import { Icon, toneOf } from '../core/ui';
 import { FormPreview } from './form-preview';
 import { NotHere } from './not-here';
+import { Toasts } from '../core/toast';
 
 type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
 
@@ -121,6 +122,7 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
 })
 export class ServiceDetail {
   private readonly store = inject(ServiceStore);
+  private readonly toasts = inject(Toasts);
   protected readonly reqs = inject(RequestStore);
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
@@ -224,6 +226,7 @@ export class ServiceDetail {
   protected exportJson() {
     const d = this.def()!;
     download(d.key + '.json', JSON.stringify(d, null, 2) + '\n');
+    this.toasts.success('Downloaded ' + d.key + '.json.');
   }
   protected remove() {
     const d = this.def()!;

@@ -19,6 +19,7 @@ import {
   ROutcome,
 } from '../../core/centre-readiness-api';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 type Step = 'declaration' | 'opening' | 'review' | 'decision' | 'history';
 type Fact = 'unknown' | 'yes' | 'no';
@@ -103,6 +104,7 @@ const localDate = (s: string | null) => {
 })
 export class LiveCentreReadiness {
   readonly api = inject(CentreReadinessApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
@@ -619,6 +621,7 @@ export class LiveCentreReadiness {
     this.apply(o.current);
     this.receipt.set(o.original);
     this.notice.set('Command recorded. ' + readinessExecutionCopy(o.current.applicability.physical_execution));
+    this.toasts.success('Centre readiness saved.');
   }
   private clearPending() {
     try {

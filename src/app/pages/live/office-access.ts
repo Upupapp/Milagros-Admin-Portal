@@ -25,6 +25,7 @@ import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog } from './live-bits';
 import { formatPHT } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 /** Where the assignment screen lives (the one route lane A adds). */
 const OFFICE_ACCESS_PATH = '/access/permissions/office-access';
@@ -76,6 +77,7 @@ type SampleStore = Record<string, Holding>;
 })
 export class OfficeAccessPage {
   private readonly api = inject(OfficeAccessApi);
+  private readonly toasts = inject(Toasts);
   protected readonly access = inject(AccessService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -521,6 +523,9 @@ export class OfficeAccessPage {
       this.confirming.set(false);
       this.serverVersion.set(null);
       const n = draft.office_ids.length;
+      this.toasts.success(
+        saved === version ? 'No change was needed for ' + p.staff.name + '.' : 'Office assignment saved for ' + p.staff.name + '.',
+      );
       this.notice.set(
         (saved === version ? 'No change was needed. ' : 'Saved. ') +
           p.staff.name +

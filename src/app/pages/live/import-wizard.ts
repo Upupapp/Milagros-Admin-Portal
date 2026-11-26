@@ -22,8 +22,9 @@ import {
 } from '../../core/imports-api';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { CHECK_LABEL, CHECK_ORDER, CHECK_TONE, IMPORT_KINDS, ImportKindConfig, squash } from './import-kinds';
-import { ImportSummary } from './import-summary';
+import { ImportSummary, countsText } from './import-summary';
 import { FIELD_STYLES } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 const STEPS = ['Choose the file', 'Match the columns', 'Check the rows', 'Import', 'Summary'];
 const PAGE = 50;
@@ -269,6 +270,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
 })
 export class ImportWizard {
   private readonly api = inject(ImportsApi);
+  private readonly toasts = inject(Toasts);
   private readonly disastersApi = inject(DisastersApi);
   readonly kinds = input.required<ImportKind[]>();
   /** The kind to start with (from the address), when it is one of `kinds`. */
@@ -376,7 +378,9 @@ export class ImportWizard {
     this.error.set('');
     try {
       const r = await this.api.template(k);
-      saveBlob(r.blob, fileNameOf(r.headers, 'milagros-' + k.replace(/_/g, '-') + '-template.xlsx'));
+      const name = fileNameOf(r.headers, 'milagros-' + k.replace(/_/g, '-') + '-template.xlsx');
+      saveBlob(r.blob, name);
+      this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
       this.error.set(describeError(e));
     }
@@ -556,10 +560,9 @@ export class ImportWizard {
     const rows = p.rows.flatMap((r, i) =>
       bad.has(p.row_numbers[i]) ? [[...p.columns.map((_, c) => r[c] ?? ''), p.row_numbers[i], bad.get(p.row_numbers[i])!]] : [],
     );
-    download(
-      (this.file()?.name ?? 'import').replace(/\.[^.]+$/, '') + '-needs-fixing.csv',
-      toCsv([...p.columns, 'Row in file', 'Problem'], rows),
-    );
+    const name = (this.file()?.name ?? 'import').replace(/\.[^.]+$/, '') + '-needs-fixing.csv';
+    download(name, toCsv([...p.columns, 'Row in file', 'Problem'], rows));
+    this.toasts.success('Downloaded ' + name + '.');
   }
 
   /** Starts the import (once per file), sends the rows in batches, then finishes it. Safe to run again after a failure. */
@@ -596,6 +599,11 @@ export class ImportWizard {
       const done = imp.status === 'open' ? await this.api.finish(imp.id) : imp;
       this.imp.set(done);
       this.step.set(5);
+      // Owner, 26 Nov 2026: the rows the server reports it saved (added or linked), and what it did with the rest.
+      const n = done.counts.created + done.counts.linked;
+      this.toasts.success(
+        'Imported ' + n.toLocaleString('en-PH') + (n === 1 ? ' row' : ' rows') + ' from ' + done.filename + ' (' + countsText(done) + ').',
+      );
       this.finished.emit(done);
     } catch (e) {
       this.error.set(describeError(e));

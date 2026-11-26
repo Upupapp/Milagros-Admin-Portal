@@ -25,6 +25,7 @@ import {
   reportedAvailability,
 } from '../core/directory-review';
 import { formatPHT } from '../core/dates';
+import { Toasts } from '../core/toast';
 
 const emptyRule = (): OperationRule => ({
   domain: 'incident',
@@ -40,6 +41,7 @@ const emptyRule = (): OperationRule => ({
 })
 export class CoordinationPage {
   readonly store = inject(DirectoryReviewStore);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   readonly view = this.route.snapshot.data['view'] as 'directory' | 'verify' | 'roles' | 'matrix' | 'audit';
@@ -250,6 +252,7 @@ export class CoordinationPage {
     if (this.result(r)) {
       this.apply(r.value);
       this.notice.set('Saved exercise revision verified with source, verifier and review dates. Public publication remains separate.');
+      this.toasts.success('Exercise contact verified.');
     }
   }
   publish(value: boolean) {

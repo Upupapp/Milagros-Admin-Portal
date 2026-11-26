@@ -9,6 +9,7 @@ import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 import { formatPHT } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 /**
  * One older-app (legacy) incident report, at `/sakuna/incident-reports/<id or ref>` (Sakuna v2 §2). Reads
@@ -112,6 +113,7 @@ import { formatPHT } from '../../core/dates';
 })
 export class LiveIncidentLegacy {
   private readonly api = inject(IncidentRegisterApi);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
   readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
@@ -263,6 +265,7 @@ export class LiveIncidentLegacy {
       const next = await this.api.transition(r.id, { ...body, version: r.version });
       this.x.set(next);
       this.notice.set(done);
+      this.toasts.success('Incident report ' + next.ref + ' moved to ' + next.status + '.');
       this.closing.set(false);
       this.remarks.set('');
     } catch (e) {

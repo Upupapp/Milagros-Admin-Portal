@@ -15,6 +15,7 @@ import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 import { ContentThumb } from './content-thumb';
 import { PostComments } from './post-comments';
+import { Toasts } from '../../core/toast';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -187,6 +188,7 @@ const PAGE = 50;
 })
 export class LiveContentBoard {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(ContentApi);
   private readonly snap = inject(ActivatedRoute).snapshot;
   protected readonly area: Area = { ...AREAS, ...A5_AREAS }[this.snap.data['area'] as string];
@@ -629,6 +631,7 @@ export class LiveContentBoard {
       if (!current()) return;
       this.picked.set(fresh);
       this.notice.set(a.done);
+      this.toasts.success(a.done);
     } catch (e) {
       if (!current()) return;
       this.acting.set(null);
@@ -670,6 +673,7 @@ export class LiveContentBoard {
       await this.load();
       this.picked.set(saved ? (this.items().find((x) => x.id === saved.id) ?? (saved.id ? saved : null)) : null);
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       this.acting.set(null);
       if (e instanceof StaleError || isConflict(e)) {

@@ -6,6 +6,7 @@ import { pageFor } from '../core/pages';
 import { DUPLICATE_PAIRS, ResidentRecord, ResidentStore, secondOf } from '../core/resident-store';
 import { initials } from '../core/ui';
 import { PageFrame } from './page-frame';
+import { Toasts } from '../core/toast';
 
 /** Two accounts that may be one person, side by side, with the matching details marked. */
 @Component({
@@ -74,6 +75,7 @@ import { PageFrame } from './page-frame';
 })
 export class Duplicates {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly residents = inject(ResidentStore);
   protected readonly tab = tabByKey('residents')!;
   protected readonly config = pageFor('residents', 'duplicate-accounts')!;
@@ -128,6 +130,9 @@ export class Duplicates {
       this.residents.reopenDuplicate(pair, this.why().trim(), by);
     } else this.residents.settleDuplicate(pair, a.kind === 'same', by);
     this.asking.set(null);
+    this.toasts.success(
+      a.kind === 'same' ? 'Marked as the same person.' : a.kind === 'different' ? 'Marked as different people.' : 'Pair reopened.',
+    );
   }
   protected initialsOf = initials;
 }

@@ -89,6 +89,9 @@ describe('FE-15 request page, sample build', () => {
     expect(t.q('.miles li').map((l) => l.classList.contains('done'))).toEqual([true, false, false, false, false]);
     expect(text(t.q('.miles li')[0])).toBe('Done: Submitted');
     expect(text(t.one('.band .pill.state'))).toBe('Under Verification');
+    // Owner, 26 Nov 2026: a toast in the shell's lower-right stack, in its polite live region.
+    expect(t.body.querySelectorAll('app-toasts [role=status] .toast p').length).toBe(1);
+    expect(text(t.body.querySelector('app-toasts [role=status] .toast p'))).toBe('Application TUL-0236 moved to Under Verification.');
   });
 
   it('leads a Dokyu request back to the request queue and keeps its payment', async () => {

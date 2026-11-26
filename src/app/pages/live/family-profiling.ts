@@ -19,6 +19,7 @@ import { manilaDate } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { fileNameOf, saveBlob } from './export-buttons';
+import { Toasts } from '../../core/toast';
 
 const reason = (code: string) => PROFILING_REASON[code] ?? code;
 
@@ -153,6 +154,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
 })
 export class FamilyProfiling {
   private readonly api = inject(EvacueeProfilingApi);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly evac = inject(EvacuationApi);
   private readonly refs = inject(CentreProfilesApi);
@@ -396,6 +398,7 @@ export class FamilyProfiling {
           (isPartial ? ', partial (families outside your scope are left out)' : '') +
           '.',
       );
+      this.toasts.success(this.done());
     } catch (e) {
       if (e instanceof ApiError && e.code === 'PROFILING_SCOPE_INCOMPLETE') {
         const d = (e.details ?? {}) as { withheld_families?: number; withheld_people?: number };

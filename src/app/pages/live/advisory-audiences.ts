@@ -10,6 +10,7 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 const BASE = '/sakuna/advisories-and-alerts';
 const DAY = 86400000;
@@ -174,6 +175,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
 export class AdvisoryAudiences {
   private readonly store = audienceSource();
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly route = inject(ActivatedRoute);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly live = this.access.mode === 'api';
@@ -433,6 +435,7 @@ export class AdvisoryAudiences {
       this.panel.set('view');
       this.editing.set(null);
       this.notice.set(c ? 'Saved.' : `${saved.name} was created. Add its residents below.`);
+      this.toasts.success(c ? saved.name + ' saved.' : saved.name + ' created.');
       await this.load();
       this.show.set(saved.active ? 'active' : 'archived');
       this.page.set(Math.floor(this.shown().findIndex((x) => x.id === saved.id) / 10));
@@ -467,6 +470,7 @@ export class AdvisoryAudiences {
       await this.load();
       this.show.set(saved.active ? 'active' : 'archived');
       this.notice.set(saved.active ? `${saved.name} was restored.` : `${saved.name} was archived. It is under Archived.`);
+      this.toasts.success(saved.active ? `${saved.name} was restored.` : `${saved.name} was archived.`);
     } catch (e) {
       if (epoch === this.epoch) {
         this.archiving.set(false);
@@ -508,6 +512,7 @@ export class AdvisoryAudiences {
       });
       if (epoch !== this.epoch) return;
       this.notice.set(done);
+      this.toasts.success(done);
       await Promise.all([this.load(), this.loadMembers(), this.candidates() ? this.search() : Promise.resolve()]);
     } catch (e) {
       if (epoch === this.epoch) this.fail(e);

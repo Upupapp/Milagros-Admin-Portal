@@ -10,6 +10,7 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, CursorPager, FIELD_STYLES } from './live-bits';
 import { SPLIT_STYLES } from './split-styles';
+import { Toasts } from '../../core/toast';
 
 type Decision = 'same' | 'different' | 'reopen';
 interface Pending {
@@ -58,6 +59,7 @@ export class LiveDuplicates {
   readonly human = humanDates;
   readonly date = manilaDate;
   readonly api = inject(ResidentsApi);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private requested = inject(ActivatedRoute).snapshot.queryParamMap.get('open');
@@ -364,6 +366,9 @@ export class LiveDuplicates {
       if (!currentContext()) return;
       this.asking.set(null);
       this.reason.set('');
+      this.toasts.success(
+        action === 'same' ? 'Marked as the same person.' : action === 'different' ? 'Marked as different people.' : 'Pair reopened.',
+      );
       if (!this.clearPending()) {
         this.detail.set(null);
         this.notice.set('A saved response was received. Read current state before any further action.');

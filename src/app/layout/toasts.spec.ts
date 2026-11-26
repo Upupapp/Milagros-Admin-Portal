@@ -1,0 +1,151 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TOAST_MAX, TOAST_MS, Toasts } from '../core/toast';
+import { ToastHost } from './toasts';
+
+// Toasts (owner, 26 Nov 2026): lower right, newest at the bottom, at most three, gone after a few seconds unless the
+// person is on them. The clock is Vitest's fake one, moved by hand: no test waits real time.
+function render() {
+  const f = TestBed.createComponent(ToastHost);
+  f.detectChanges();
+  return { f, el: f.nativeElement as HTMLElement, toasts: TestBed.inject(Toasts) };
+}
+const texts = (el: HTMLElement) => [...el.querySelectorAll('.toast p')].map((p) => p.textContent?.trim());
+
+describe('toasts', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    TestBed.inject(Toasts).clear();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows a toast in a polite live region that is on the page before the toast arrives', () => {
+    const { f, el, toasts } = render();
+    const status = el.querySelector('[role="status"]')!;
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.children.length).toBe(0);
+    toasts.success('Application TUL-2026-0012 moved to Approved.');
+    f.detectChanges();
+    expect(status.querySelector('.toast.success p')?.textContent).toBe('Application TUL-2026-0012 moved to Approved.');
+    expect(el.querySelector('[role="alert"] .toast')).toBeNull();
+  });
+
+  it('puts an error in the alert region, and never moves focus', () => {
+    const { f, el, toasts } = render();
+    const before = document.activeElement;
+    toasts.error('The file could not be saved.');
+    toasts.info('Sent to the barangay.');
+    f.detectChanges();
+    expect(el.querySelector('[role="alert"] .toast.error p')?.textContent).toBe('The file could not be saved.');
+    expect(el.querySelector('[role="status"] .toast.info p')?.textContent).toBe('Sent to the barangay.');
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('stacks the newest at the bottom and keeps at most three', () => {
+    const { f, el, toasts } = render();
+    for (const n of [1, 2, 3, 4]) toasts.success('Saved ' + n + '.');
+    f.detectChanges();
+    expect(TOAST_MAX).toBe(3);
+    expect(texts(el)).toEqual(['Saved 2.', 'Saved 3.', 'Saved 4.']);
+  });
+
+  it('shows the same words once, as the newest', () => {
+    const { f, el, toasts } = render();
+    toasts.success('Saved.');
+    toasts.success('Downloaded a.csv.');
+    toasts.success('Saved.');
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Downloaded a.csv.', 'Saved.']);
+  });
+
+  it('goes by itself after a few seconds; an error stays longer', () => {
+    const { f, el, toasts } = render();
+    toasts.success('Saved.');
+    toasts.error('Not sent.');
+    f.detectChanges();
+    vi.advanceTimersByTime(TOAST_MS.success - 1);
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Saved.', 'Not sent.']);
+    vi.advanceTimersByTime(1);
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Not sent.']);
+    expect(TOAST_MS.error).toBeGreaterThan(TOAST_MS.success);
+    vi.advanceTimersByTime(TOAST_MS.error - TOAST_MS.success);
+    f.detectChanges();
+    expect(texts(el)).toEqual([]);
+  });
+
+  it('waits while the pointer is on it, then takes the time it had left', () => {
+    const { f, el, toasts } = render();
+    toasts.success('Saved.');
+    f.detectChanges();
+    vi.advanceTimersByTime(1000);
+    const card = el.querySelector('.toast')!;
+    card.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(TOAST_MS.success * 3);
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Saved.']);
+    // A toast that arrives while the person reads another waits too.
+    toasts.info('Sent.');
+    vi.advanceTimersByTime(TOAST_MS.info * 2);
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Saved.', 'Sent.']);
+    card.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(TOAST_MS.success - 1000 - 1);
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Saved.', 'Sent.']);
+    vi.advanceTimersByTime(1);
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Sent.']);
+  });
+
+  it('waits while the keyboard is on it', () => {
+    const { f, el, toasts } = render();
+    toasts.success('Saved.');
+    f.detectChanges();
+    const close = el.querySelector<HTMLButtonElement>('.toast .x')!;
+    close.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    vi.advanceTimersByTime(TOAST_MS.success * 2);
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Saved.']);
+    close.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    vi.advanceTimersByTime(TOAST_MS.success);
+    f.detectChanges();
+    expect(texts(el)).toEqual([]);
+  });
+
+  it('closes with its × button, which is named for a screen reader', () => {
+    const { f, el, toasts } = render();
+    toasts.success('Saved.');
+    toasts.success('Downloaded a.csv.');
+    f.detectChanges();
+    const close = el.querySelectorAll<HTMLButtonElement>('.toast .x')[0];
+    expect(close.getAttribute('aria-label')).toBe('Close this message');
+    close.click();
+    f.detectChanges();
+    expect(texts(el)).toEqual(['Downloaded a.csv.']);
+    // Closing let go of the stack: the other one still counts down.
+    vi.advanceTimersByTime(TOAST_MS.success);
+    f.detectChanges();
+    expect(texts(el)).toEqual([]);
+  });
+
+  it('shows nothing for empty words', () => {
+    const { f, el, toasts } = render();
+    toasts.success('  ');
+    f.detectChanges();
+    expect(texts(el)).toEqual([]);
+  });
+
+  it('does not slide in when the person asked for reduced motion', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q }));
+    const { el } = render();
+    expect(el.classList.contains('still')).toBe(true);
+    vi.unstubAllGlobals();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q }));
+    TestBed.resetTestingModule();
+    const again = render();
+    expect(again.el.classList.contains('still')).toBe(false);
+  });
+});

@@ -9,6 +9,7 @@ import { RemoteList } from '../../core/remote-list';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { IMPORT_KINDS, ROW_LABEL, ROW_ORDER, ROW_TONE } from './import-kinds';
 import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 /** The register and the Sakuna figures take ranges of up to 3660 days: the incident link covers the last 10 years. */
 const IMPORTED_SPAN_DAYS = 3660;
@@ -152,6 +153,7 @@ export function countsText(i: Import): string {
 })
 export class ImportSummary {
   private readonly api = inject(ImportsApi);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly disasters = inject(DisastersApi);
   readonly id = input.required<string>();
@@ -249,6 +251,7 @@ export class ImportSummary {
       const name = fileNameOf(r.headers, i.ref + '-failed.csv');
       saveBlob(r.blob, name);
       this.done.set('Downloaded ' + name + '.');
+      this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
       this.problem.set(describeError(e));
     }
@@ -260,7 +263,9 @@ export class ImportSummary {
     this.busy.set(true);
     this.problem.set('');
     try {
-      this.imp.set(await this.api.finish(i.id));
+      const done = await this.api.finish(i.id);
+      this.imp.set(done);
+      this.toasts.success('Import ' + done.ref + ' finished (' + countsText(done) + ').');
     } catch (e) {
       this.problem.set(describeError(e));
     } finally {
@@ -274,8 +279,10 @@ export class ImportSummary {
     this.busy.set(true);
     this.problem.set('');
     try {
-      this.imp.set(await this.api.undo(i.id, this.reason().trim(), i.version));
+      const undone = await this.api.undo(i.id, this.reason().trim(), i.version);
+      this.imp.set(undone);
       this.undoOpen.set(false);
+      this.toasts.success('Import ' + undone.ref + ' undone.');
       this.reason.set('');
       void this.rows.reload();
     } catch (e) {

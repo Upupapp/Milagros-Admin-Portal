@@ -19,6 +19,7 @@ import type {
   ReliefWarehouse,
   ReliefWarehouseData,
 } from '../../core/relief-api';
+import { Toasts } from '../../core/toast';
 
 /** Everything the three forms can hold. Each kind sends only its own fields. */
 export interface ReferenceDraft {
@@ -277,6 +278,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
 })
 export class ReliefReferencesPanel {
   readonly api = inject(ReliefApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   /** Fires after a record is saved, so the host page can read its lists again. */
@@ -678,6 +680,7 @@ export class ReliefReferencesPanel {
     this.conflictWith.set(null);
     this.invalid.set([]);
     this.error.set('');
+    this.toasts.success(referenceKindLabel[kind] + ' saved as version ' + record.version + '.');
     this.notice.set(
       join(
         referenceKindLabel[kind] + ' saved as version ' + record.version,

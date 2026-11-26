@@ -12,6 +12,7 @@ import { disasterViews } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { manilaShort } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 type Row = CentreTeams['centres'][number];
 const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
@@ -111,6 +112,7 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
 })
 export class CentreTeamsPage {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(DisastersApi);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly max = MAX_TEAM;
@@ -255,6 +257,7 @@ export class CentreTeamsPage {
     try {
       await this.api.setTeam(this.id(), c.centre.id, { expected_version: c.team?.version ?? 0, members });
       this.note.set('Team saved for ' + c.centre.name + '.');
+      this.toasts.success(this.note());
       await this.load();
     } catch (e) {
       this.saveError.set(describeError(e));
@@ -271,6 +274,7 @@ export class CentreTeamsPage {
       const name = fileNameOf(r.headers, 'centre-teams.csv');
       saveBlob(r.blob, name);
       this.note.set('Downloaded ' + name + '.');
+      this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
       this.note.set(describeError(e));
     } finally {

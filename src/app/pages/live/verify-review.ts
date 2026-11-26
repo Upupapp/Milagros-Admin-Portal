@@ -8,6 +8,7 @@ import { ContentImages } from '../../core/content-image';
 import { ResidentsApi, VerificationDetail, manilaDate, statusTone, verificationLabel } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
+import { Toasts } from '../../core/toast';
 
 /**
  * One verification from the server (API mode): the resident's details and ID, the server's six checks, and
@@ -120,6 +121,7 @@ import { NotHere } from '../not-here';
 })
 export class LiveVerifyReview {
   private readonly route = inject(ActivatedRoute);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly api = inject(ResidentsApi);
   private readonly images = inject(ContentImages);
@@ -254,6 +256,7 @@ export class LiveVerifyReview {
       this.asking.set(false);
       await this.load();
       this.saved.set(msg);
+      this.toasts.success(msg);
     } catch (e) {
       this.failed.set(describeError(e));
       if (e instanceof ApiError && e.status === 409) await this.load();

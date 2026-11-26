@@ -20,6 +20,7 @@ import { WorkflowStore } from '../core/workflow';
 import { Icon } from '../core/ui';
 import { FormPreview } from './form-preview';
 import { SampleNotice } from './sample-notice';
+import { Toasts } from '../core/toast';
 
 const OFFICES = [
   'Barangay hall',
@@ -333,6 +334,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
 })
 export class ServiceBuilder {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly store = inject(ServiceStore);
   private readonly flow = inject(WorkflowStore);
   private readonly router = inject(Router);
@@ -670,6 +672,7 @@ export class ServiceBuilder {
         this.tab.label +
         '.',
     );
+    this.toasts.success(def.name + (status === 'Published' ? ' published.' : ' saved as a draft.'));
     void this.router.navigate(['/services', def.key]);
   }
 }

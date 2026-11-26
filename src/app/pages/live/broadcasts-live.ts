@@ -8,6 +8,7 @@ import { manilaDate } from '../../core/residents-api';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 export type Delivery = Partial<Record<'sent' | 'failed' | 'no_device' | 'muted' | 'paused', number>>;
 export interface Broadcast {
@@ -241,6 +242,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
 })
 export class LiveBroadcasts {
   private readonly api = inject(ApiClient);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('notifications')!;
   protected readonly barangays = BARANGAYS.map((b) => b.name);
@@ -395,6 +397,7 @@ export class LiveBroadcasts {
       const made = await this.api.post<Broadcast>('/staff/broadcasts', body);
       this.confirming.set(false);
       this.notice.set(this.now() ? 'Sending. The list shows how many residents it has reached.' : 'Scheduled for ' + this.atText() + '.');
+      this.toasts.success(this.now() ? 'Sending the broadcast "' + made.title + '".' : 'Broadcast scheduled for ' + this.atText() + '.');
       this.title.set('');
       this.body.set('');
       this.delay = POLL_MIN;
@@ -415,6 +418,7 @@ export class LiveBroadcasts {
     try {
       await this.api.post('/staff/broadcasts/' + encodeURIComponent(b.id) + '/cancel', {});
       this.notice.set(phaseOf(b) === 'Sending' ? 'Stopped. Residents already notified keep it.' : 'The broadcast is cancelled.');
+      this.toasts.success(phaseOf(b) === 'Sending' ? 'Broadcast stopped.' : 'Broadcast cancelled.');
     } catch (e) {
       this.problem.set(
         e instanceof ApiError && e.code === 'NOT_SCHEDULED' ? 'It finished sending before it could be stopped.' : describeError(e),

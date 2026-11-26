@@ -29,6 +29,7 @@ import {
   resourceAvailable,
 } from '../core/command-review';
 import { formatPHT } from '../core/dates';
+import { Toasts } from '../core/toast';
 
 const localTime = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 23);
 const CR = '/sakuna/command-and-response';
@@ -41,6 +42,7 @@ const CR = '/sakuna/command-and-response';
 })
 export class CommandPage {
   readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   readonly store = inject(CommandReviewStore);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -360,6 +362,7 @@ export class CommandPage {
       return false;
     }
     this.notice.set('Saved in this exercise session only. No real report, dispatch or notification was sent.');
+    this.toasts.success('Saved in this exercise session.');
     return true;
   }
   async create() {

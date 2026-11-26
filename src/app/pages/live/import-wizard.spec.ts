@@ -7,6 +7,7 @@ import { AccessService, Person } from '../../core/access';
 import { DisastersApi } from '../../core/disasters-api';
 import { Import, ImportsApi, ParsedFile, RowIn } from '../../core/imports-api';
 import { ImportWizard, batchesOf } from './import-wizard';
+import { Toasts } from '../../core/toast';
 
 /** Synthetic files and people only. */
 const me: Person = {
@@ -202,7 +203,10 @@ describe('Import wizard (historical imports)', () => {
     });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    TestBed.inject(Toasts).clear();
+    vi.restoreAllMocks();
+  });
 
   it('reads the file, prefills the columns, maps values, checks, imports in batches, then shows the summary and undoes it', async () => {
     const { f, el, api } = await setup(['tulong_history']);
@@ -306,6 +310,12 @@ describe('Import wizard (historical imports)', () => {
       { row_no: 4, values: parsed.rows[2] },
     ]);
     expect(api.finish).toHaveBeenCalledWith('imp-1');
+    // Owner, 26 Nov 2026: a toast says the file was imported, with the rows the server reports.
+    const toasts = TestBed.inject(Toasts);
+    expect(toasts.list().map((x) => x.text)).toEqual([
+      'Downloaded synthetic-needs-fixing.csv.',
+      'Imported 1 row from synthetic.csv (1 linked · 1 already in the system · 1 needs fixing).',
+    ]);
 
     // 5 Summary: counts, the failed rows, their download, and undo with a reason.
     await until(
@@ -324,6 +334,7 @@ describe('Import wizard (historical imports)', () => {
       () => f.detectChanges(),
     );
     expect(api.rowsCsv).toHaveBeenCalledWith('imp-1', 'failed');
+    expect(toasts.list().at(-1)?.text).toBe('Downloaded IMP-2026-0001-failed.csv.');
     button(el, 'Undo this import')!.click();
     f.detectChanges();
     const dialog = el.querySelector('app-confirm-dialog')!;
@@ -341,6 +352,7 @@ describe('Import wizard (historical imports)', () => {
       () => f.detectChanges(),
     );
     expect(api.undo).toHaveBeenCalledWith('imp-1', 'Wrong file chosen', 3);
+    expect(toasts.list().at(-1)?.text).toBe('Import IMP-2026-0001 undone.');
     expect(text(el)).toContain('Row 2: The record was changed after the import');
 
     // Import a corrected file: back to step 1; nothing else is sent.

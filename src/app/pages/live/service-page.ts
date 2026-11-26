@@ -14,6 +14,7 @@ import { SERVICE_STATUS } from './services-catalogue';
 import { ServiceTargets } from './service-targets';
 import { Router } from '@angular/router';
 import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
+import { Toasts } from '../../core/toast';
 
 type Move = 'publish' | 'pause' | 'resume' | 'archive' | 'restore';
 const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done: string }> = {
@@ -147,6 +148,7 @@ const AVAILABLE: Record<string, Move[]> = {
 })
 export class LiveServicePage {
   private readonly route = inject(ActivatedRoute);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   readonly key = toSignal(this.route.paramMap.pipe(map((p) => p.get('key') ?? '')), { initialValue: '' });
@@ -312,6 +314,7 @@ export class LiveServicePage {
       this.s.set(await write());
       after();
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       this.ask.set(null);
       if (isConflict(e)) {

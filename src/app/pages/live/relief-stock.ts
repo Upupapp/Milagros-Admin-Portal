@@ -23,6 +23,7 @@ import { OfficeAssignmentHint } from './office-access';
 import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 type Input = { quantity: string; source: string; provider: string; reason: string; occurred_at: string; confirmed: boolean };
 type Pending = {
@@ -96,6 +97,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
 export class ReliefStockPage {
   readonly movementLabel = stockLedgerLabel;
   readonly api = inject(ReliefStockApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
@@ -542,6 +544,7 @@ export class ReliefStockPage {
     this.keepConfirmed = false;
     this.conflict.set(false);
     this.notice.set('Stock entry recorded. The original receipt below cannot change; current balances may include later movements.');
+    this.toasts.success('Stock entry recorded.');
     try {
       await this.readInventory(false);
       await this.readLedger(false);

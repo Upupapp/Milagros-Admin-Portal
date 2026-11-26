@@ -32,7 +32,7 @@ import {
   emptyCommandFields,
   emptyCommandTriage,
 } from '../../core/command-api';
-import { typeLabel } from '../../core/incident-register-api';
+import { PHASE_LABELS, typeLabel } from '../../core/incident-register-api';
 import { plainKey } from '../../core/plain-words';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { CommandFieldsEditor } from './command-fields';
@@ -52,6 +52,7 @@ import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
 import { formatPHT, manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 const CR = '/sakuna/command-and-response';
 /** FE-06: the incident's own screens, in order (the chips above a selected incident). Chat: the report's chat with its resident (23 Nov 2026). */
 const CASE_VIEWS = ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review', 'chat'];
@@ -215,6 +216,7 @@ export class LiveCommandPage {
     return `${a} Office coordination: ${this.w(i.receiving_status)}.`;
   }
   readonly api = inject(CommandApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   readonly view = this.route.snapshot.data['view'] as string;
@@ -975,6 +977,7 @@ export class LiveCommandPage {
         this.requiresReload.set(true);
         this.legacyRows.set([]);
         this.legacyCursor.set(null);
+        this.toasts.success('Incident report ' + result.incident.ref + ' adopted.');
         this.notice.set(
           'Older-app incident adopted under the same incident number. Its old status does not count as validation or a reviewed closure. Reload before you continue.',
         );
@@ -1396,6 +1399,12 @@ export class LiveCommandPage {
         this.requiresReload.set(true);
         this.overview.set(null);
         this.notice.set('Action saved. Reload before another change; repeating the same action can show the earlier result.');
+        const phase = result.incident.phase;
+        this.toasts.success(
+          phase === b.incident.phase
+            ? 'Incident report ' + result.incident.ref + ' saved.'
+            : 'Incident report ' + result.incident.ref + ' moved to ' + (PHASE_LABELS[phase] ?? phase) + '.',
+        );
         await this.loadHistory();
       },
       () => this.conflict.set(true),
@@ -1421,6 +1430,7 @@ export class LiveCommandPage {
         this.applyCase(r);
         this.requiresReload.set(true);
         this.notice.set('Staff intake saved. This is not a dispatch. Reload, then use the incident links for the next steps.');
+        this.toasts.success('Incident report ' + r.incident.ref + ' saved.');
         this.error.set('');
       },
     );
@@ -1664,6 +1674,7 @@ export class LiveCommandPage {
         this.receiving.set([]);
         this.receivingCursor.set(null);
         if (this.bundle()?.incident.id === r.incident_id) this.requiresReload.set(true);
+        this.toasts.success('Receiving acknowledged.');
         this.notice.set(
           'Actual receiving acknowledgement recorded at incident v' +
             result.incident_version +
@@ -2000,6 +2011,7 @@ export class LiveCommandPage {
       async (saved) => {
         this.applyResource(saved, null);
         this.resourceRequiresReload.set(true);
+        this.toasts.success('Resource saved.');
         this.notice.set(
           'Returned resource command snapshot v' +
             saved.version +

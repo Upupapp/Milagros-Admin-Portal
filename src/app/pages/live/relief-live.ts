@@ -22,6 +22,7 @@ import {
 } from '../../core/relief-api';
 import { plainKey } from '../../core/plain-words';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-live-relief',
   imports: [FormsModule, RouterLink],
@@ -35,6 +36,7 @@ export class LiveReliefPage {
   readonly plain = plainKey;
   readonly when = manilaDateTime;
   readonly api = inject(ReliefApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   readonly view = this.route.snapshot.data['view'] as string;
@@ -309,6 +311,7 @@ export class LiveReliefPage {
       this.currentId.set(result.entity_id);
       this.lookupId.set(result.entity_id);
       this.requiresReload.set(true);
+      this.toasts.success('Draft saved (version ' + result.version + ').');
       this.notice.set(
         'Draft saved (version ' +
           result.version +

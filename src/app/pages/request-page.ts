@@ -20,6 +20,7 @@ import { RequestHead, stepDone } from './request-head';
 import { ReqRow, RequestRequirements, TICK_NOTE, receivedCount, reqState } from './request-requirements';
 import { RequestChat } from './request-chat';
 import { ActionDialog, DecisionValues } from './action-dialog';
+import { Toasts } from '../core/toast';
 
 const TICKABLE = ['Submitted', 'Pending Review', 'Resubmitted', 'Under Verification', 'Under Review'];
 
@@ -164,6 +165,7 @@ export class RequestPage {
   private readonly requests = inject(RequestStore);
   private readonly services = inject(ServiceStore);
   private readonly route = inject(ActivatedRoute);
+  private readonly toasts = inject(Toasts);
   private readonly params = toSignal(this.route.paramMap.pipe(map((p) => ({ tab: p.get('tab') ?? '', id: p.get('id') ?? '' }))), {
     initialValue: { tab: '', id: '' },
   });
@@ -288,7 +290,7 @@ export class RequestPage {
         this.requests.decideAppeal(r, d.kind === 'grant', v.text, actor);
         break;
     }
-    this.notice.set(stepDone(step.label, step.to));
+    this.moved(stepDone(step.label, step.to));
     this.decision.set(null);
   }
 
@@ -375,7 +377,7 @@ export class RequestPage {
       actor: this.actor(),
       remarks: s.to === 'Resubmitted' ? 'Resident sent the corrected requirement.' : '',
     });
-    this.notice.set(stepDone(s.label, s.to));
+    this.moved(stepDone(s.label, s.to));
   }
 
   protected readonly appealDays = APPEAL_DAYS;
@@ -392,7 +394,7 @@ export class RequestPage {
   protected fileAppeal() {
     if (!this.steps().some((x) => x.label === 'Record an appeal' && x.allowed)) return;
     this.requests.fileAppeal(this.rec()!, this.reason(), this.actor());
-    this.notice.set(stepDone('Record an appeal', 'Under Review'));
+    this.moved(stepDone('Record an appeal', 'Under Review'));
     this.ask.set(null);
     this.panel.set('appeal');
   }
@@ -420,14 +422,14 @@ export class RequestPage {
   protected setFee() {
     if (!this.canDo('Process') || !this.feeOk()) return;
     this.requests.setFee(this.rec()!, Number(this.amount()), this.actor());
-    this.notice.set('Fee set. The resident sees it in the app.');
+    this.said('Fee set. The resident sees it in the app.');
     this.ask.set(null);
   }
 
   protected reverse() {
     if (!this.canDo('Approve') || this.reason().trim().length < 10) return;
     this.requests.reversePayment(this.rec()!, this.reason().trim(), this.actor());
-    this.notice.set('Payment reversed. The transaction stays in Payments, marked Refunded.');
+    this.said('Payment reversed. The transaction stays in Payments, marked Refunded.');
     this.ask.set(null);
   }
 
@@ -441,7 +443,7 @@ export class RequestPage {
     )
       return;
     this.requests.recordPayment(this.rec()!, this.method(), this.actor());
-    this.notice.set(
+    this.said(
       this.method() === 'Onsite'
         ? "Payment recorded at the counter. The resident's receipt was issued."
         : 'Test payment recorded. A receipt was issued.',
@@ -456,7 +458,7 @@ export class RequestPage {
       { claimedBy: this.claimant().trim() },
       { to: 'Released', actor: this.actor(), remarks: 'Released to ' + this.claimant().trim() + '.' },
     );
-    this.notice.set(stepDone('Release', 'Released'));
+    this.moved(stepDone('Release', 'Released'));
     this.ask.set(null);
   }
 
@@ -492,6 +494,16 @@ export class RequestPage {
 
   /** The result of the last action on this page, shown beside the progress. */
   protected readonly notice = signal('');
+  /** The page's notice, and a toast (owner, 26 Nov 2026) naming the request and the status it now has. */
+  private moved(done: string) {
+    this.notice.set(done);
+    const r = this.rec();
+    if (r) this.toasts.success((r.tab === 'tulong' ? 'Application ' : 'Request ') + r.id + ' moved to ' + this.status() + '.');
+  }
+  private said(done: string) {
+    this.notice.set(done);
+    this.toasts.success(done);
+  }
   protected date = fmtDate;
 
   protected tone = toneOf;

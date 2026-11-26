@@ -7,6 +7,7 @@ import { tabByKey } from '../../core/nav';
 import { RegistryApi, canAddResident } from '../../core/registry-api';
 import { CIVIL_STATUS, CLASSES, EDUCATION, SEX } from '../../core/residents-api';
 import { PageFrame } from '../page-frame';
+import { Toasts } from '../../core/toast';
 
 /**
  * Residents › Resident registry › Add resident (API mode): Esperanza's "New resident" (Kim, 24 Nov 2026). Makes one
@@ -68,6 +69,7 @@ import { PageFrame } from '../page-frame';
 })
 export class AddResident {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(RegistryApi);
   private readonly router = inject(Router);
   protected readonly tab = tabByKey('residents')!;
@@ -138,6 +140,8 @@ export class AddResident {
         rsbsa_no: this.picked().includes('Farmer') ? t(v.rsbsa) : null,
         fishr_no: this.picked().includes('Fisherfolk') ? t(v.fishr) : null,
       });
+      // The toast stays across the move to the new record's page.
+      this.toasts.success('Resident added' + (r.resident_no ? ' as ' + r.resident_no : '') + '.');
       await this.router.navigate(['/residents/resident', r.id]);
     } catch (e) {
       this.err.set(describeError(e));

@@ -5,6 +5,7 @@ import { monthIn, today } from '../core/dates';
 import { ResidentStore } from '../core/resident-store';
 import { Icon } from '../core/ui';
 import { SampleNotice } from './sample-notice';
+import { Toasts } from '../core/toast';
 
 const STEPS = ['Resident', 'Check the details', 'Validity'];
 const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed phones'];
@@ -80,6 +81,7 @@ const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed 
 })
 export class IdIssue {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly store = inject(ResidentStore);
   private readonly router = inject(Router);
   protected readonly names = STEPS;
@@ -114,6 +116,7 @@ export class IdIssue {
       'Resident ID issued again, valid until ' + this.until() + ': ' + this.reason(),
       this.access.actor(),
     );
+    this.toasts.success('Resident ID issued again for ' + r.name + '.');
     void this.router.navigate(['/digital-id/card', r.id]);
   }
 }

@@ -7,6 +7,7 @@ import { RegistryApi, canExportRegistry, type CoveragePreview, type PopulationPr
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
+import { Toasts } from '../../core/toast';
 
 /**
  * Residents › Resident registry › Reports (API mode): Esperanza's registry reports, tailored to Milagros (Kim, 24 Nov
@@ -99,6 +100,7 @@ import { exportError, fileNameOf, saveBlob } from './export-buttons';
 })
 export class RegistryReports {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(RegistryApi);
   protected readonly tab = tabByKey('residents')!;
   protected readonly allowed = computed(() => !!this.access.signedIn() && canExportRegistry(this.access.current()));
@@ -163,6 +165,7 @@ export class RegistryReports {
       saveBlob(r.blob, name);
       this.noteErr.set(false);
       note.set(`Downloaded ${name}.`);
+      this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
       this.noteErr.set(true);
       note.set(exportError(e));

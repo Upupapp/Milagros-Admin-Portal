@@ -11,6 +11,7 @@ import { RegistryApi, canExportHouseholds } from '../../core/registry-api';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { LiveHouseholdPage } from './household-page';
 import { SPLIT_STYLES } from './split-styles';
+import { Toasts } from '../../core/toast';
 
 const LIMIT = 20;
 
@@ -80,6 +81,7 @@ const LIMIT = 20;
 })
 export class LiveHouseholds {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(ResidentsApi);
   protected readonly tab = tabByKey('residents')!;
   protected readonly desc = pageFor('residents', 'households')?.desc ?? 'Households and the families in them.';
@@ -97,6 +99,7 @@ export class LiveHouseholds {
       const name = fileNameOf(r.headers, `households.${format}`);
       saveBlob(r.blob, name);
       this.note.set(`Downloaded ${name}.`);
+      this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
       this.note.set(exportError(e));
     } finally {

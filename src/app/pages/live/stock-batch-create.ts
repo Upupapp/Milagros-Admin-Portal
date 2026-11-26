@@ -7,6 +7,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { ReliefApi, ReliefItem, ReliefLot, ReliefWarehouse } from '../../core/relief-api';
 import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
+import { Toasts } from '../../core/toast';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
 type Pending = { schema: 1; actor: string; body: CreateBatch; preview: UnitPreview; received: boolean };
@@ -63,6 +64,7 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
 })
 export class StockBatchCreatePage {
   readonly api = inject(StockBatchApi);
+  private readonly toasts = inject(Toasts);
   readonly stock = inject(ReliefStockApi);
   readonly refs = inject(ReliefApi);
   readonly access = inject(AccessService);
@@ -297,6 +299,7 @@ export class StockBatchCreatePage {
     this.current.set(r);
     this.reviewedUnit.set(p.preview);
     this.unitAcknowledged.set(r.unit_code === p.preview.unit_code && r.precision === p.preview.precision);
+    if (this.received()) this.toasts.success('Stock batch created.');
     this.notice.set(
       this.received()
         ? 'The batch was created. Its current details are shown separately.'

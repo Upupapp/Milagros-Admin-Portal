@@ -7,6 +7,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { StaffCreateApi, CreateStaffBody } from '../../core/staff-create-api';
 import type { PermissionCatalog, PermissionUserDetail } from '../../core/admin-permissions-api';
 import { plainKey } from '../../core/plain-words';
+import { Toasts } from '../../core/toast';
 type Pending = { schema: 1; actor: string; body: CreateStaffBody; person_id: string | null };
 const blank = () => ({ name: '', email: '', role_title: '' });
 export function validStaffCreatePending(value: unknown, actor: string): value is Pending {
@@ -42,6 +43,7 @@ export function validStaffCreatePending(value: unknown, actor: string): value is
 export class StaffCreatePage {
   readonly w = plainKey;
   readonly api = inject(StaffCreateApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   readonly form = signal(blank());
@@ -284,6 +286,7 @@ export class StaffCreatePage {
         return;
       }
       this.notice.set('The account was created without permissions. Loading its current record.');
+      this.toasts.success('Staff account created.');
       try {
         const current = await this.api.current(created.person_id, this.controller?.signal);
         if (epoch !== this.epoch) return;

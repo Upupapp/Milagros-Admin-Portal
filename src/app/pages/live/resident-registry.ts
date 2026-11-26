@@ -22,6 +22,7 @@ import { Icon, initials } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 /** A registry query without its record kind or page: the filters the kind counts belong to. */
 type Rest = Omit<RegistryQuery, 'kind'>;
@@ -241,6 +242,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
 })
 export class LiveResidentRegistry {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(RegistryApi);
   private readonly residents = inject(ResidentsApi);
   private readonly router = inject(Router);
@@ -415,6 +417,7 @@ export class LiveResidentRegistry {
       const rows = r.headers.get('x-export-rows');
       this.noteErr.set(false);
       this.note.set(`Downloaded ${name}${rows ? ` (${rows} ${rows === '1' ? 'person' : 'people'})` : ''}.`);
+      this.toasts.success(this.note());
     } catch (e) {
       this.noteErr.set(true);
       this.note.set(exportError(e));

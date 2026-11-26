@@ -21,6 +21,7 @@ import { BASE, disasterViews } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { manilaShort } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 const fmt = (v: number | string | null | undefined) =>
   v === null || v === undefined ? 'Not available' : typeof v === 'number' ? v.toLocaleString('en-PH') : v;
@@ -82,6 +83,7 @@ const fmt = (v: number | string | null | undefined) =>
 })
 export class DisasterSitrepPage {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(DisastersApi);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
@@ -147,6 +149,7 @@ export class DisasterSitrepPage {
       const name = fileNameOf(r.headers, 'sitrep.' + format);
       saveBlob(r.blob, name);
       this.note.set('Downloaded ' + name + '.');
+      this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
       this.note.set(describeError(e));
     } finally {

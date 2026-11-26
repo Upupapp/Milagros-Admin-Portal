@@ -43,6 +43,7 @@ const initialParams = (): ExecutiveParams => {
 };
 import { PageParts } from '../page-parts';
 import { formatPHT, manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-live-executive',
   imports: [PageParts, FormsModule, RouterLink, OfficeAssignmentHint],
@@ -54,6 +55,7 @@ import { formatPHT, manilaDateTime } from '../../core/dates';
 })
 export class LiveExecutivePage {
   readonly api = inject(ExecutiveApi);
+  private readonly toasts = inject(Toasts);
   readonly client = inject(ApiClient);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
@@ -369,6 +371,7 @@ export class LiveExecutivePage {
       if (epoch !== this.epoch) return;
       this.applyReport(r);
       this.reports.update((rows) => [r, ...rows.filter((old) => old.id !== r.id)]);
+      this.toasts.success('Report saved.');
       this.notice.set(
         'Report saved. Generating again with the same settings returns this same report; change the settings to make a new one.',
       );
@@ -442,6 +445,7 @@ export class LiveExecutivePage {
         URL.revokeObjectURL(url);
       }
       this.notice.set('Downloaded the saved report as ' + format.toUpperCase() + '. Private working notes are left out.');
+      this.toasts.success('Downloaded milagros-report-' + r.id + '.' + format + '.');
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
@@ -576,6 +580,7 @@ export class LiveExecutivePage {
       if (epoch !== this.epoch) return;
       this.applyPlan(saved);
       this.requiresReload.set(true);
+      this.toasts.success('Plan saved.');
       this.notice.set(
         'Plan saved separately from completion. This may be the result of an earlier send; reload the current plan before more edits or closing. Locked reports stay unchanged.',
       );
@@ -617,6 +622,7 @@ export class LiveExecutivePage {
       if (epoch !== this.epoch) return;
       this.applyPlan(saved);
       this.requiresReload.set(true);
+      this.toasts.success('Completion recorded.');
       this.notice.set('Separate completion command recorded. Reload current plan; this workflow status is not Milagros QA acceptance.');
       this.error.set('');
       await this.loadHistory();

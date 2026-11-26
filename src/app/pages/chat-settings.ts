@@ -20,6 +20,7 @@ import {
 import { RequestChats } from '../core/chat-api';
 import { Icon } from '../core/ui';
 import { ConfirmDialog } from './live/live-bits';
+import { Toasts } from '../core/toast';
 
 type Panel = 'replies' | 'auto';
 interface DayRow {
@@ -185,6 +186,7 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
 })
 export class ChatSettingsPage {
   private readonly chats = inject(RequestChats);
+  private readonly toasts = inject(Toasts);
   protected readonly live = this.chats.live;
   protected readonly MAX = MAX_QUICK_REPLIES;
   protected readonly TITLE_MAX = TITLE_MAX;
@@ -311,6 +313,7 @@ export class ChatSettingsPage {
     try {
       await run();
       this.notice.set(done);
+      this.toasts.success(done);
       return true;
     } catch (e) {
       if (isVersionConflict(e)) {

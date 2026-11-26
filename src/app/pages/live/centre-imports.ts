@@ -18,6 +18,7 @@ import { parseCentreCsv, IntakeFields, centreTemplateCsv } from '../../core/cent
 import { download } from '../../core/csv';
 import { manilaDateTime } from '../../core/dates';
 import { Pager } from '../pager';
+import { Toasts } from '../../core/toast';
 interface ReviewRow {
   preview: ImportPreviewRow;
   fields: IntakeFields;
@@ -81,6 +82,7 @@ export class LiveCentreImports {
   readonly w = plainKey;
   readonly when = manilaDateTime;
   readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private api = inject(CentreImportsApi);
   private centres = inject(CentreProfilesApi);
   private destroy = inject(DestroyRef);
@@ -258,6 +260,7 @@ export class LiveCentreImports {
   }
   template() {
     download('centre-intake-template.csv', centreTemplateCsv());
+    this.toasts.success('Downloaded centre-intake-template.csv.');
   }
   async pick(event: Event) {
     const input = event.target as HTMLInputElement,
@@ -458,6 +461,17 @@ export class LiveCentreImports {
     if (g === this.generation) {
       this.confirmed.set(false);
       this.notice.set('Done: ' + this.savedLine() + '.');
+      // Owner, 26 Nov 2026: a toast with the rows the server answered for.
+      const answered = this.rows().filter((r) => r.result).length;
+      this.toasts.success(
+        'Imported ' +
+          answered +
+          (answered === 1 ? ' row' : ' rows') +
+          (this.fileName() ? ' from ' + this.fileName() : '') +
+          ' (' +
+          this.savedLine() +
+          ').',
+      );
     }
   }
   /** Sends the rows that got no answer again, with the same details: rows the server already saved answer with their result. */

@@ -10,6 +10,7 @@ import { ServiceDetail, ServicesApi } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { requestError } from './request-page';
+import { Toasts } from '../../core/toast';
 
 /**
  * Files a request for a verified resident at the counter (API mode), with the service's own form from the server.
@@ -105,6 +106,7 @@ import { requestError } from './request-page';
 })
 export class LiveWalkIn {
   private readonly route = inject(ActivatedRoute);
+  private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
@@ -235,6 +237,9 @@ export class LiveWalkIn {
         ...(this.payNow() ? { pay_now: 'Onsite' as const } : {}),
         ...(this.remarks().trim() ? { remarks: this.remarks().trim() } : {}),
       });
+      this.toasts.success(
+        (made.kind === 'tulong' ? 'Application ' : 'Request ') + made.reference_no + ' filed for ' + made.applicant_name + '.',
+      );
       await this.router.navigate(['/requests', made.kind, made.id]);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'FORM_INVALID') {

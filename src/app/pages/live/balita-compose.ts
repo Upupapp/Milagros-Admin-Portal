@@ -26,6 +26,7 @@ import {
 import { ContentThumb } from './content-thumb';
 import { ConfirmDialog } from './live-bits';
 import { PostComments } from './post-comments';
+import { Toasts } from '../../core/toast';
 
 const KIND_HINT: Record<string, string> = { Abiso: 'Notice or advisory', Programa: 'Program or event', Barangay: 'Barangay update' };
 const TITLE_MAX = 200,
@@ -310,6 +311,7 @@ interface Form {
 })
 export class BalitaCompose {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(ContentApi);
   private readonly images = inject(ContentImages);
   private readonly cropper = inject(ImageCropper);
@@ -840,6 +842,7 @@ export class BalitaCompose {
       this.ask.set(null);
       this.adopt(saved);
       this.notice.set(done);
+      this.toasts.success(done);
       if (leave) {
         this.allowLeave = true;
         void this.router.navigate(['/balita/balita-posts'], { replaceUrl: true, state: { notice: done } });

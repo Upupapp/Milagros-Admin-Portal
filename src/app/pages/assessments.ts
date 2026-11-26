@@ -22,6 +22,7 @@ import {
   emptyAssessment,
 } from '../core/assessment-review';
 import { formatPHT } from '../core/dates';
+import { Toasts } from '../core/toast';
 @Component({
   selector: 'app-assessments',
   imports: [FormsModule, RouterLink, AssessmentEvidenceView],
@@ -30,6 +31,7 @@ import { formatPHT } from '../core/dates';
 })
 export class AssessmentsPage {
   readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   readonly store = inject(AssessmentReviewStore);
   private route = inject(ActivatedRoute);
   readonly view = this.route.snapshot.data['view'] as string;
@@ -240,6 +242,7 @@ export class AssessmentsPage {
     this.reviewSource.set('');
     this.key = crypto.randomUUID();
     this.notice.set('Saved in this practice session only. No official assessment, upload or resource request was changed.');
+    this.toasts.success('Saved in this practice session.');
   }
   save() {
     if (!this.allowed('Edit assessment')) return;

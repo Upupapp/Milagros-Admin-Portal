@@ -31,6 +31,7 @@ import { PageParts } from '../page-parts';
 import { printSheet } from '../../core/print';
 import { localPhone } from '../../core/phone';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-coordination-live',
   imports: [PageParts, FormsModule, RouterLink],
@@ -49,6 +50,7 @@ export class LiveCoordinationPage {
     return l.replace(/^Synthetic /, 'Sample ');
   }
   readonly api = inject(CoordinationApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   private destroy = inject(DestroyRef);
@@ -364,6 +366,7 @@ export class LiveCoordinationPage {
       if (g !== this.generation) return;
       this.receipt.set(receipt);
       this.notice.set('Command recorded. Reading the current contact separately.');
+      this.toasts.success('Contact saved.');
       try {
         const current = await this.api.get(receipt.entity_id, this.controller?.signal);
         if (g === this.generation) {
@@ -454,6 +457,7 @@ export class LiveCoordinationPage {
         this.assignment.set(saved);
         this.scope.set(structuredClone(saved.scope ?? emptyCoordinationScope()));
         this.notice.set('Directory scope saved. Existing action grants remain separately managed.');
+        this.toasts.success('Directory scope saved.');
       }
     });
   }

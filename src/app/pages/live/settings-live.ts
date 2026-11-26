@@ -5,6 +5,7 @@ import { isVersionConflict } from '../../core/content-api';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export interface HoursDay {
@@ -91,6 +92,7 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) =>
 })
 export class LiveHours {
   private readonly api = inject(ApiClient);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('directory')!;
   protected readonly schedules = SCHEDULES;
@@ -174,6 +176,7 @@ export class LiveHours {
       this.hours.update((h) => (h ? { ...h, [key]: r.days, versions: { ...h.versions, [key]: r.version } } : h));
       this.editing.set(null);
       this.notice.set('Office hours saved. The app shows them straight away.');
+      this.toasts.success('Office hours saved.');
     } catch (e) {
       if (isVersionConflict(e)) {
         const now = await this.api.get<Week>('/staff/directory/hours/' + key).catch(() => null);
@@ -284,6 +287,7 @@ const DEFAULT_SEAL = 'img/seal.png';
 })
 export class LiveBranding {
   private readonly api = inject(ApiClient);
+  private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('settings')!;
   protected readonly defaultSeal = DEFAULT_SEAL;
@@ -370,6 +374,7 @@ export class LiveBranding {
       this.b.set(await this.api.put<Branding>('/staff/settings/branding', body));
       this.editing.set(false);
       this.notice.set('Branding saved.');
+      this.toasts.success('Branding saved.');
     } catch (e) {
       this.problem.set(e instanceof ApiError && e.status === 400 && e.serverMessage ? e.serverMessage + '.' : describeError(e));
     } finally {

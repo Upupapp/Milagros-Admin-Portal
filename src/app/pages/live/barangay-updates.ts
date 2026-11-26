@@ -21,6 +21,7 @@ import { LiveBarangayUpdatePage } from './barangay-update-page';
 import { BarangayUpdateForm } from './barangay-update-form';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { SPLIT_CSS, showPanel } from './split-css';
+import { Toasts } from '../../core/toast';
 
 const LIMIT = 20;
 /** How many waiting updates the decision strip reads; the rest are behind "Show all pending". */
@@ -164,6 +165,7 @@ const KIND_ICON: Record<UpdateKind, string> = {
 })
 export class LiveBarangayUpdates {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(BarangayUpdatesApi);
   private readonly ids = inject(BarangayIds);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
@@ -294,6 +296,7 @@ export class LiveBarangayUpdates {
   sent(u: BarangayUpdate) {
     this.sending.set(false);
     this.notice.set(kindLabel(u.kind) + ' sent for Brgy. ' + u.barangay + '. It is waiting for review.');
+    this.toasts.success(kindLabel(u.kind) + ' sent for Brgy. ' + u.barangay + '.');
     void this.list.reload();
     void this.loadWaiting();
   }

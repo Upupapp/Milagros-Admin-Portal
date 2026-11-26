@@ -43,6 +43,7 @@ import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { OPS_BOARD_STYLES } from '../board/ops-board';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 type Kind = 'registration' | 'assistance' | 'complete' | 'preparation';
 interface PendingRef {
   uuid: string;
@@ -79,6 +80,7 @@ export class LiveEvacuees {
   readonly w = plainKey;
   readonly when = manilaDateTime;
   readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private api = inject(EvacuationApi);
   /** Sakuna v2 §3: the centre summary shows here only for people who cannot open the centre directory, so no one sees it twice. */
   readonly canOpenCentreDirectory = computed(() => canOpenSub(this.access.current(), 'sakuna', 'centre-profiles'));
@@ -649,6 +651,15 @@ export class LiveEvacuees {
     const kind = p.ref.kind;
     this.clearPending();
     this.clearActions();
+    this.toasts.success(
+      kind === 'registration'
+        ? 'Family registered at the centre.'
+        : kind === 'preparation'
+          ? 'Preparation saved.'
+          : kind === 'complete'
+            ? 'Assistance marked complete.'
+            : 'Assistance recorded.',
+    );
     if (kind === 'registration') {
       const r = result as { snapshot: { id: string; version: number } };
       this.receipt.set({ uuid: p.ref.uuid, id: r.snapshot.id, version: r.snapshot.version, kind });

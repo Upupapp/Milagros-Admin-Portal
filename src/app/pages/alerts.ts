@@ -16,6 +16,7 @@ import {
   canReadAlert,
   communitiesFor,
 } from '../core/alert-review';
+import { Toasts } from '../core/toast';
 @Component({
   selector: 'app-alerts',
   imports: [FormsModule, RouterLink],
@@ -24,6 +25,7 @@ import {
 })
 export class AlertsPage {
   readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   readonly store = inject(AlertReviewStore);
   readonly audiences = inject(SampleAudiences);
   private stash = inject(ComposeStash);
@@ -148,6 +150,7 @@ export class AlertsPage {
     const r = this.store.save(this.access.current(), this.draft(), this.saved()?.version ?? 0);
     if (this.result(r)) {
       this.notice.set('Exercise draft saved in this browser session only. No citizen message was published.');
+      this.toasts.success('Exercise draft saved.');
       await this.router.navigate(this.link('review', this.saved()!.id));
     }
   }
@@ -155,6 +158,7 @@ export class AlertsPage {
     if (!this.allowed() || !this.saved()) return;
     if (this.result(this.store.review(this.access.current(), this.saved()!.id, this.saved()!.version, this.checks(), this.reviewSource())))
       this.notice.set('Current exercise revision approved. No real publication or send occurred.');
+    this.toasts.success('Exercise revision approved.');
   }
   queue() {
     if (!this.allowed() || !this.saved()) return;

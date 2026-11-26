@@ -19,6 +19,7 @@ import {
 } from '../../core/preparedness-api';
 import { supportTime } from '../../core/vulnerability-api';
 import { PageParts } from '../page-parts';
+import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-live-preparedness',
   imports: [FormsModule, RouterLink, PageParts],
@@ -29,6 +30,7 @@ export class LivePreparednessPage {
   /** QA9-02: server keys in plain words. */
   readonly w = plainKey;
   readonly api = inject(PreparednessApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
@@ -308,6 +310,7 @@ export class LivePreparednessPage {
       this.requiresReload.set(kind === 'evidence' || kind === 'checks');
       this.source = '';
       this.notice.set('Saved. The current version is shown.');
+      this.toasts.success('Preparedness record saved.');
       await this.loadHistory(epoch);
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) {

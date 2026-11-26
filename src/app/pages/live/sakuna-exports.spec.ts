@@ -8,6 +8,7 @@ import { EvacueeProfilingApi, ProfilingSummary } from '../../core/evacuee-profil
 import { ExportButtons, exportError, fileNameOf } from './export-buttons';
 import { FamilyProfiling } from './family-profiling';
 import { until } from '../../../testing/until';
+import { Toasts } from '../../core/toast';
 
 /** Sakuna v2 §4–§5: exports ask the server for the file with the page's filters; nothing is built in the browser. */
 function words(el: Node): string {
@@ -65,6 +66,9 @@ describe('Sakuna v2 §4 export buttons', () => {
     });
     expect(click).toHaveBeenCalled();
     expect(words(f.nativeElement)).toContain('Downloaded milagros-sakuna-incident-register-2026-11-09.xlsx · 12 rows.');
+    const toasts = TestBed.inject(Toasts);
+    expect(toasts.list().map((x) => x.text)).toEqual(['Downloaded milagros-sakuna-incident-register-2026-11-09.xlsx · 12 rows.']);
+    toasts.clear();
   });
   it('shows "Preparing" while it waits, then the refusal, and keeps the buttons usable', async () => {
     let reject!: (e: unknown) => void;

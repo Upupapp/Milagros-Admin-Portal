@@ -38,6 +38,7 @@ interface UploadJob {
 }
 import { PageParts } from '../page-parts';
 import { formatPHT, manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 /** QA-04 M8: the step each view opens on (its main task). */
 const OPEN_PART: Record<string, string> = {
   capture: 'Assessment details',
@@ -56,6 +57,7 @@ export class LiveDamagePage {
     return OPEN_PART[this.view] ?? '';
   }
   readonly api = inject(DamageApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   readonly view = this.route.snapshot.data['view'] as string;
@@ -337,6 +339,7 @@ export class LiveDamagePage {
       this.eventDraft.set({ name: '', started_on: '' });
       this.eventKey = crypto.randomUUID();
       this.notice.set('Disaster event added. Select it from the list; the current assessment is unchanged.');
+      this.toasts.success('Disaster event added: ' + event.name + '.');
       this.error.set('');
     } catch (error) {
       if (epoch === this.epoch && !this.denied(error)) this.error.set(damageError(error));
@@ -602,6 +605,7 @@ export class LiveDamagePage {
       if (epoch !== this.epoch) return;
       this.apply(result);
       this.requiresReload.set(true);
+      this.toasts.success('Damage assessment saved (version ' + result.assessment.version + ').');
       this.notice.set(
         'Saved. Version ' +
           result.assessment.version +
@@ -683,6 +687,9 @@ export class LiveDamagePage {
       if (epoch !== this.epoch) return;
       this.apply(result);
       this.requiresReload.set(true);
+      this.toasts.success(
+        kind === 'submit' ? 'Damage assessment submitted.' : kind === 'validate' ? 'Damage assessment validated.' : 'Correction requested.',
+      );
       this.notice.set(
         'Action saved: ' +
           kind +

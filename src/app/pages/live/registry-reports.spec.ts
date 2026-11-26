@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
 import { RegistryApi } from '../../core/registry-api';
+import { Toasts } from '../../core/toast';
 import { AddResident } from './add-resident';
 import { RegistryReports } from './registry-reports';
 
@@ -40,7 +41,10 @@ const settle = async (f: { detectChanges: () => void }) => {
 const button = (el: HTMLElement, text: string) => Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
 
 describe('Registry reports (Esperanza)', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    TestBed.inject(Toasts).clear();
+    vi.restoreAllMocks();
+  });
 
   it('previews the Population Summary with the signature names and downloads the PDF', async () => {
     const population = vi.fn().mockResolvedValue({
@@ -79,6 +83,12 @@ describe('Registry reports (Esperanza)', () => {
     await settle(f);
     expect(reportFile).toHaveBeenCalledWith('population-summary', 'pdf', expect.objectContaining({ prepared_by: 'Synthetic Planner' }));
     expect(el.textContent).toContain('Downloaded population-summary_all-barangays_2026-11-24.pdf.');
+    // Owner, 26 Nov 2026: and a toast in the lower right.
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((x) => [x.tone, x.text]),
+    ).toEqual([['success', 'Downloaded population-summary_all-barangays_2026-11-24.pdf.']]);
   });
 
   it('says so to someone without Export on the registry', () => {
@@ -122,5 +132,9 @@ describe('Add resident (Esperanza’s New resident)', () => {
       }),
     );
     expect(nav).toHaveBeenCalledWith(['/residents/resident', 'acc-new']);
+    // The toast outlives the move to the new record's page.
+    const toasts = TestBed.inject(Toasts);
+    expect(toasts.list().map((x) => x.text)).toEqual(['Resident added as MM-RES-2026-0100.']);
+    toasts.clear();
   });
 });

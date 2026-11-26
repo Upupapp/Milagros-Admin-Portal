@@ -9,6 +9,7 @@ import { RequestStore } from '../core/request-store';
 import { FormField, closedReason, ineligibleReason, isVisible, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
 import { Icon } from '../core/ui';
+import { Toasts } from '../core/toast';
 
 /**
  * Files a request for a resident at the counter, using the service's own form.
@@ -112,6 +113,7 @@ import { Icon } from '../core/ui';
 })
 export class WalkIn {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly services = inject(ServiceStore);
   private readonly requests = inject(RequestStore);
   private readonly people = inject(ResidentStore);
@@ -250,6 +252,7 @@ export class WalkIn {
     );
     if (this.payNow() && d.fee !== 'Assessed by the office' && d.payment.methods.includes(this.payNow()))
       rec = this.requests.recordPayment(rec, this.payNow(), actor);
+    this.toasts.success((rec.tab === 'tulong' ? 'Application ' : 'Request ') + rec.id + ' filed for ' + rec.resident + '.');
     void this.router.navigate(['/requests', rec.tab, rec.id]);
   }
 }

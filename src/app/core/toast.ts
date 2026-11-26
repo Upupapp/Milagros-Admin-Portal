@@ -1,0 +1,115 @@
+import { Injectable, signal } from '@angular/core';
+
+/**
+ * Toasts (owner, 26 Nov 2026): a short message in the lower right after the person did something that changed data or
+ * produced a file ("Application TUL-2026-0012 moved to Approved.", "Imported 120 rows from residents.xlsx."). It is an
+ * extra signal: the page keeps its own notice or error where the action happened. The host is `<app-toasts>`
+ * (`layout/toasts.ts`), mounted once in the shell. A toast never takes focus.
+ */
+export type ToastTone = 'success' | 'info' | 'error';
+
+export interface Toast {
+  readonly id: number;
+  readonly tone: ToastTone;
+  readonly text: string;
+}
+
+/** How long a toast stays, in milliseconds. An error stays a little longer. */
+export const TOAST_MS: Record<ToastTone, number> = { success: 4500, info: 4500, error: 7000 };
+/** At most this many are shown; a newer one pushes the oldest out. */
+export const TOAST_MAX = 3;
+
+interface Timer {
+  left: number;
+  started: number;
+  handle: ReturnType<typeof setTimeout> | null;
+}
+
+@Injectable({ providedIn: 'root' })
+export class Toasts {
+  private seq = 0;
+  private readonly timers = new Map<number, Timer>();
+  private readonly holds = new Set<string>();
+  private readonly shown = signal<Toast[]>([]);
+  /** Oldest first, so the newest sits at the bottom of the stack. */
+  readonly list = this.shown.asReadonly();
+
+  success(text: string) {
+    return this.show('success', text);
+  }
+  info(text: string) {
+    return this.show('info', text);
+  }
+  error(text: string) {
+    return this.show('error', text);
+  }
+
+  show(tone: ToastTone, text: string): number {
+    const t = text.trim();
+    if (!t) return 0;
+    const id = ++this.seq;
+    // The same words again (a second click) replace the first, so the stack does not fill with copies.
+    const fresh = this.shown().filter((x) => x.text !== t || x.tone !== tone);
+    for (const x of this.shown()) if (!fresh.includes(x)) this.stop(x.id);
+    fresh.push({ id, tone, text: t });
+    while (fresh.length > TOAST_MAX) this.stop(fresh.shift()!.id);
+    this.shown.set(fresh);
+    this.timers.set(id, { left: TOAST_MS[tone], started: 0, handle: null });
+    if (!this.holds.size) this.run(id);
+    return id;
+  }
+
+  dismiss(id: number) {
+    this.stop(id);
+    this.shown.update((l) => l.filter((x) => x.id !== id));
+    // Nothing left to read: the next toast counts down even if the pointer never left the spot.
+    if (!this.shown().length) this.holds.clear();
+  }
+
+  clear() {
+    for (const id of [...this.timers.keys()]) this.stop(id);
+    this.holds.clear();
+    this.shown.set([]);
+  }
+
+  /**
+   * While the person points at or is in the stack (`why` is 'hover' or 'focus'), no toast counts down, so nothing moves
+   * under the pointer or vanishes while being read. Each resumes with the time it had left.
+   */
+  hold(why: string, on: boolean) {
+    const was = this.holds.size > 0;
+    if (on) this.holds.add(why);
+    else this.holds.delete(why);
+    const now = this.holds.size > 0;
+    if (now === was) return;
+    for (const id of this.timers.keys()) {
+      if (now) this.pause(id);
+      else this.run(id);
+    }
+  }
+
+  get held() {
+    return this.holds.size > 0;
+  }
+
+  private run(id: number) {
+    const t = this.timers.get(id);
+    if (!t || t.handle) return;
+    t.started = Date.now();
+    t.handle = setTimeout(() => this.dismiss(id), t.left);
+  }
+
+  private pause(id: number) {
+    const t = this.timers.get(id);
+    if (!t?.handle) return;
+    clearTimeout(t.handle);
+    t.handle = null;
+    t.left = Math.max(0, t.left - (Date.now() - t.started));
+  }
+
+  private stop(id: number) {
+    const t = this.timers.get(id);
+    if (t?.handle) clearTimeout(t.handle);
+    this.timers.delete(id);
+  }
+}

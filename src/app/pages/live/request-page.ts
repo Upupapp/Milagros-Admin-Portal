@@ -28,6 +28,7 @@ import { RequestChat } from '../request-chat';
 import { ActionDialog, DecisionValues, FieldErrors, decisionErrors } from '../action-dialog';
 import { DecisionContext, DecisionKind } from '../../core/action-remarks';
 import { APPEAL_DAYS } from '../../core/request-store';
+import { Toasts } from '../../core/toast';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history' | 'chat';
 /** The form a chosen step needs, from the server's step and the request's state. */
@@ -288,6 +289,7 @@ export class LiveRequestPage {
   private readonly route = inject(ActivatedRoute);
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
+  private readonly toasts = inject(Toasts);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   readonly tabKey = toSignal(this.route.paramMap.pipe(map((p) => p.get('tab') ?? 'dokyu')), { initialValue: 'dokyu' });
   /** `?panel=chat` (a chat inbox row) opens the request on its Chat tab. */
@@ -672,6 +674,10 @@ export class LiveRequestPage {
       this.r.set(d);
       if (!keepStep) this.step.set(null);
       this.notice.set(done);
+      // Owner, 26 Nov 2026: a toast too. A move names the request and the status the server now gives it.
+      if (transition)
+        this.toasts.success((d.kind === 'tulong' ? 'Application ' : 'Request ') + d.reference_no + ' moved to ' + d.status + '.');
+      else if (done) this.toasts.success(done);
       return { ok: true };
     } catch (e) {
       if (!current() || sequence !== this.readSequence) return null;

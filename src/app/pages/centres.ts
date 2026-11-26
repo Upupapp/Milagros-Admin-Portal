@@ -17,6 +17,7 @@ import {
 } from '../core/centre-review';
 import { CentreIntakeStore } from '../core/centre-intake';
 import { formatPHT } from '../core/dates';
+import { Toasts } from '../core/toast';
 
 @Component({
   selector: 'app-centres',
@@ -26,6 +27,7 @@ import { formatPHT } from '../core/dates';
 })
 export class CentresPage {
   readonly intakeStore = inject(CentreIntakeStore);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   readonly store = inject(CentreReviewStore);
   private route = inject(ActivatedRoute);
@@ -189,6 +191,7 @@ export class CentresPage {
     this.conflict.set(false);
     this.errors.set([]);
     this.notice.set('Saved in this exercise session only. No actual centre, occupancy, service availability or transfer was changed.');
+    this.toasts.success('Saved in this exercise session.');
   }
   save(kind: 'profile' | 'zones' | 'services' | 'overflow' | 'review-overflow') {
     const c = this.saved(),

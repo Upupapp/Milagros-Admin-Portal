@@ -29,6 +29,7 @@ import { OfficeAssignmentHint } from './office-access';
 import { ComposeStash } from '../../core/audiences';
 import { PageParts } from '../page-parts';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-live-alerts',
   imports: [PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary],
@@ -41,6 +42,7 @@ export class LiveAlertsPage {
   readonly when = manilaDateTime;
   /** The server's scope note in staff words (QA9-02); the server keeps its own wording for other clients. */
   readonly api = inject(AlertsApi);
+  private readonly toasts = inject(Toasts);
   private stash = inject(ComposeStash);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
@@ -441,6 +443,10 @@ export class LiveAlertsPage {
       this.apply(r);
       this.requiresReload.set(true);
       this.notice.set('Saved. Reload before another action; this may show an earlier saved copy.');
+      const title = r.advisory.content.title || 'Advisory';
+      this.toasts.success(
+        b && b.advisory.state !== r.advisory.state ? title + ' moved to ' + this.stageLabel(r.advisory.state) + '.' : title + ' saved.',
+      );
     } catch (e) {
       if (epoch === this.epoch) {
         this.handle(e);
@@ -521,6 +527,7 @@ export class LiveAlertsPage {
       if (epoch !== this.epoch) return;
       this.requiresReload.set(true);
       this.notice.set('Task completion recorded. Reload current advisory/tasks; provider outcome is unchanged.');
+      this.toasts.success('Task marked complete.');
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
@@ -545,6 +552,7 @@ export class LiveAlertsPage {
       const r = await this.api.send(b.advisory.id, { ...payload, client_uuid: this.uuid(retry ? 'retry' : 'send', payload) }, retry);
       if (epoch !== this.epoch) return;
       this.requiresReload.set(true);
+      this.toasts.success('Sending requested for ' + r.deliveries.length + (r.deliveries.length === 1 ? ' delivery.' : ' deliveries.'));
       this.notice.set(
         ['Sending was requested for ' + r.deliveries.length + '.', skippedNote(r.skipped), 'Reload to see each attempt.']
           .filter(Boolean)

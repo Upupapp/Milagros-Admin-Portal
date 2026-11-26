@@ -16,6 +16,7 @@ import {
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount } from '../../core/stock-correction-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 type Input = { count: string; occurred: string; source: string; reason: string };
 type Pending = {
@@ -69,6 +70,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
 export class StockCorrectionPage {
   readonly when = manilaDateTime;
   readonly stock = inject(ReliefStockApi);
+  private readonly toasts = inject(Toasts);
   readonly api = inject(StockCorrectionApi);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
@@ -447,6 +449,7 @@ export class StockCorrectionPage {
     this.input.set(blank());
     this.review.set(false);
     this.conflict.set(false);
+    this.toasts.success(result.original.changed ? 'Stock correction recorded.' : 'Count recorded with no stock change.');
     this.notice.set(
       result.original.changed
         ? "Correction recorded. The original (it can't be changed) and the current stock are shown below."

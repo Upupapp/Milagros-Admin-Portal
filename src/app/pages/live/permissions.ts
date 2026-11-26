@@ -23,6 +23,7 @@ import {
 import { plainKey } from '../../core/plain-words';
 import { sidebarPlace } from '../../core/resident-groups';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 type Pending = { schema: 1; actor: string; target_id: string; person_id: string; body: SavePermissionGrants };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -66,6 +67,7 @@ export class LivePermissionsPage {
   readonly w = plainKey;
   readonly when = manilaDateTime;
   readonly api = inject(AdminPermissionsApi);
+  private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
@@ -434,6 +436,7 @@ export class LivePermissionsPage {
       this.savedVersion.set(saved.version);
       this.requiresReadback.set(true);
       this.notice.set('Saved as version ' + saved.version + '. Checking current access…');
+      this.toasts.success('Access saved (version ' + saved.version + ').');
       try {
         const current = await this.api.user(t.id, this.controller?.signal);
         if (epoch !== this.epoch) return;

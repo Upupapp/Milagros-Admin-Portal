@@ -1,6 +1,7 @@
 import { Component, inject, input, signal } from '@angular/core';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { filterQuery } from '../../core/incident-register-api';
+import { Toasts } from '../../core/toast';
 
 /** Saves a downloaded file under the server's own name. */
 export function saveBlob(blob: Blob, name: string) {
@@ -74,6 +75,7 @@ export function exportError(e: unknown): string {
 })
 export class ExportButtons {
   private readonly api = inject(ApiClient);
+  private readonly toasts = inject(Toasts);
   readonly dataset = input.required<string>();
   readonly query = input<object>({});
   readonly label = input('Export');
@@ -94,6 +96,7 @@ export class ExportButtons {
       saveBlob(r.blob, name);
       const rows = r.headers.get('x-export-rows');
       this.done.set('Downloaded ' + name + (rows !== null ? ' · ' + rows + (rows === '1' ? ' row' : ' rows') : '') + '.');
+      this.toasts.success(this.done());
     } catch (e) {
       this.error.set(exportError(e));
     } finally {

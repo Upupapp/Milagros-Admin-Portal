@@ -35,6 +35,7 @@ import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
 import { manilaShort } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 
 export const BASE = '/sakuna/disasters';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -277,6 +278,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
 })
 export class Disasters {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(DisastersApi);
   private readonly pinned = inject(PinnedDisasters);
   private readonly router = inject(Router);
@@ -326,6 +328,7 @@ export class Disasters {
     this.sitrepError.set('');
     try {
       const s = await this.api.createSitrep(it.disaster.id, crypto.randomUUID());
+      this.toasts.success('SitRep generated for ' + it.disaster.name + '.');
       await this.router.navigate([BASE, it.disaster.id, 'sitreps', s.id]);
     } catch (e) {
       this.sitrepError.set(describeError(e));
@@ -373,6 +376,7 @@ export class Disasters {
           monitoring_hours: d.monitoring,
         }),
       );
+      this.toasts.success('SitRep schedule saved.');
       void this.load();
     } catch (e) {
       this.scheduleError.set(describeError(e));
@@ -521,6 +525,7 @@ export class Disasters {
       this.formOpen.set(false);
       this.draft.set({ client_uuid: '', name: '', hazard: 'typhoon', level: 'none', state: 'active', started_on: manilaToday() });
       void this.pinned.refresh(true);
+      this.toasts.success('Disaster record started: ' + saved.name + '.');
       // Started from the evacuee list import ("Start a disaster record" there): back to that import, with this disaster chosen.
       if (this.then === 'evacuees' && this.canImport())
         await this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: saved.id } });
@@ -540,6 +545,7 @@ export class Disasters {
       const saved: Disaster = await this.api.update(it.disaster.id, { expected_version: it.disaster.version, ...body });
       this.item.set({ ...it, disaster: saved });
       void this.pinned.refresh(true);
+      this.toasts.success(saved.name + ' updated.');
       // FE-40: the signal level and state set how often a SitRep is due, so read the disaster again; keeping the old
       // SitRep line showed "Every 6 hours at Signal no. 3" until the page was reloaded.
       try {

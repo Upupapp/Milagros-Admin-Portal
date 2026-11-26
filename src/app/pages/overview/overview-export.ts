@@ -2,6 +2,7 @@ import { AfterViewInit, Component, ElementRef, inject, input, output, signal, vi
 import { ApiClient } from '../../core/api-client';
 import { EXPORT_FORMATS, ExportFormat, OverviewSection, PREPARED_FOR_MAX, exportFileName } from '../../core/overview';
 import { exportError, fileNameOf, saveBlob } from '../live/export-buttons';
+import { Toasts } from '../../core/toast';
 
 /**
  * The overview's Export panel (OVERVIEW-SPEC §1.6, Q-50): an inline panel under the banner, not a modal. PDF, Excel
@@ -53,6 +54,7 @@ import { exportError, fileNameOf, saveBlob } from '../live/export-buttons';
 })
 export class OverviewExport implements AfterViewInit {
   private readonly api = inject(ApiClient);
+  private readonly toasts = inject(Toasts);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly formats = EXPORT_FORMATS;
   protected readonly max = PREPARED_FOR_MAX;
@@ -98,6 +100,7 @@ export class OverviewExport implements AfterViewInit {
       const name = fileNameOf(r.headers, exportFileName(this.section(), this.range().from, this.range().to, f));
       saveBlob(r.blob, name);
       this.done.set('Downloaded ' + name + '.');
+      this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
       this.problem.set(exportError(e));
     } finally {

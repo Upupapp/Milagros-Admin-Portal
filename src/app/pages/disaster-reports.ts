@@ -22,6 +22,7 @@ import {
   snapshotCsv,
 } from '../core/report-review';
 import { formatPHT } from '../core/dates';
+import { Toasts } from '../core/toast';
 const initialPeriod = () => {
   const end = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
   return { from: new Date(Date.parse(end) - 24 * 3600000).toISOString(), through: end, cutoff: end };
@@ -45,6 +46,7 @@ const initialPlan = (): ImprovementData => ({
 })
 export class DisasterReportsPage {
   readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   readonly store = inject(ReportReviewStore);
   private route = inject(ActivatedRoute);
   readonly view = this.route.snapshot.data['view'] as ReportKind | 'library';
@@ -203,6 +205,7 @@ export class DisasterReportsPage {
     }
     const name = 'milagros-exercise-' + s.kind + '-' + s.id + '.' + format;
     download(name, format === 'csv' ? snapshotCsv(result.value) : JSON.stringify(result.value, null, 2));
+    this.toasts.success('Downloaded ' + name + '.');
     this.notice.set(
       'Downloaded the sample report. Private household, member, contact and medical records and improvement notes are left out.',
     );
@@ -268,6 +271,7 @@ export class DisasterReportsPage {
     this.completionSource.set('');
     this.key = crypto.randomUUID();
     this.notice.set('Saved an exercise improvement only. Marking it complete is a claim, not an independent check.');
+    this.toasts.success('Exercise improvement saved.');
   }
   savePlan() {
     if (!this.canView() || this.state() !== 'ready' || this.planConflict()) {

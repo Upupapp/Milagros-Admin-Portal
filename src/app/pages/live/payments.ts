@@ -9,6 +9,7 @@ import { manilaDate } from '../../core/residents-api';
 import { CLOSED_REQUEST, Payment, ServicesApi, isConflict, isVoided, peso, requestTone } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, LIST_STYLES, ListState, noAccessText } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 /** Payments › Transactions from the server (API mode). Amounts are the server's integer centavos. */
 /** Payments per page (v1.1.2 paging). */
@@ -85,6 +86,7 @@ const PAGE = 50;
 })
 export class LivePayments {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(ServicesApi);
   protected readonly tab = tabByKey('payments')!;
   protected readonly desc = pageFor('payments', 'transactions')?.desc ?? 'Every payment for a request.';
@@ -248,6 +250,7 @@ export class LivePayments {
       this.refunding.set(null);
       this.confirming.set(null);
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       this.refunding.set(null);
       this.confirming.set(null);

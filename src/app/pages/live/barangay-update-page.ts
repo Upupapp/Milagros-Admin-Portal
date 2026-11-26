@@ -20,6 +20,7 @@ import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { saveBlob } from './export-buttons';
 import { ConfirmDialog } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 /**
  * One barangay update: what was sent, the record it names, its proof, and Approve or Reject for those who decide it.
@@ -148,6 +149,7 @@ import { ConfirmDialog } from './live-bits';
 })
 export class LiveBarangayUpdatePage {
   private readonly api = inject(BarangayUpdatesApi);
+  private readonly toasts = inject(Toasts);
   /** The update the list's panel shows; the page's own route id otherwise. */
   readonly updateId = input<string | null>(null);
   /** Shown as the list's side panel: the decision under the title, and a link to this full page. */
@@ -233,6 +235,7 @@ export class LiveBarangayUpdatePage {
       this.asking.set(null);
       this.reason.set('');
       this.notice.set(decision === 'approve' ? 'Approved. ' + (r.effect ?? '') : 'Rejected. Nothing in the registry changed.');
+      this.toasts.success(kindLabel(x.kind) + ' for Brgy. ' + x.barangay + (decision === 'approve' ? ' approved.' : ' rejected.'));
       this.u.set({ ...x, ...r });
       void this.refresh();
     } catch (e) {

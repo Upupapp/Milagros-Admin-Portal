@@ -26,6 +26,7 @@ import { SavedCentreLocationView } from './saved-centre-location';
 
 import { PageParts } from '../page-parts';
 import { manilaDateTime } from '../../core/dates';
+import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-live-centre-profiles',
   imports: [PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary],
@@ -39,6 +40,7 @@ export class LiveCentreProfiles {
   readonly w = plainKey;
   readonly when = manilaDateTime;
   readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private api = inject(CentreProfilesApi);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -305,6 +307,7 @@ export class LiveCentreProfiles {
       this.receipt.set(receipt);
       this.readRequired.set(true);
       this.notice.set('Command recorded. Reading the current saved profile.');
+      this.toasts.success('Centre profile saved.');
       try {
         const c = await this.api.get(receipt.entity_id, this.controller?.signal);
         if (g !== this.generation) return;

@@ -4,6 +4,7 @@ import { manilaToday, rangeText } from '../../core/overview';
 import { Icon } from '../../core/ui';
 import { shortDate } from './balita-data';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
+import { Toasts } from '../../core/toast';
 
 const PERIODS = [7, 30, 90] as const;
 const PARTS = [
@@ -136,6 +137,7 @@ export function periodRange(days: number, today = manilaToday()): { from: string
 })
 export class BalitaExport implements AfterViewInit {
   private readonly api = inject(ApiClient);
+  private readonly toasts = inject(Toasts);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   readonly closed = output<void>();
   protected readonly periods = PERIODS;
@@ -208,6 +210,7 @@ export class BalitaExport implements AfterViewInit {
       const name = fileNameOf(r.headers, 'milagros-balita-summary-' + range.from + '-to-' + range.to + '.' + f.ext);
       saveBlob(r.blob, name);
       this.done.set('Downloaded ' + name + '.');
+      this.toasts.success('Downloaded ' + name + '.');
       void this.readRecent();
     } catch (e) {
       this.problem.set(exportError(e));

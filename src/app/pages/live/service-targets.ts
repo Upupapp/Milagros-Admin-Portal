@@ -4,6 +4,7 @@ import { manilaDate } from '../../core/residents-api';
 import { BudgetChange, ProcessingDays, ProgrammeBudget, ServiceAnalyticsApi } from '../../core/service-analytics-api';
 import { peso } from '../../core/services-api';
 import { ConfirmDialog } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 /** The server's limit, in centavos (₱10,000,000,000). */
 const MAX_CENTAVOS = 1_000_000_000_000;
@@ -76,6 +77,7 @@ const LABELS = {
 })
 export class ServiceTargets {
   private readonly api = inject(ServiceAnalyticsApi);
+  private readonly toasts = inject(Toasts);
   readonly key = input.required<string>();
   readonly kind = input.required<'dokyu' | 'tulong'>();
   readonly pd = signal<ProcessingDays | null>(null);
@@ -140,6 +142,7 @@ export class ServiceTargets {
       this.done.set(
         n === null ? 'Processing time cleared.' : 'Processing time saved: ' + n + (n === 1 ? ' working day.' : ' working days.'),
       );
+      this.toasts.success(this.done());
     } catch (e) {
       this.pdError.set(describeError(e, LABELS));
     } finally {
@@ -160,6 +163,7 @@ export class ServiceTargets {
       await this.api.removeBudget(this.key(), b.period.from, b.version);
       await this.readBudgets();
       this.done.set('Budget removed for ' + this.range(b) + '.');
+      this.toasts.success(this.done());
       this.toRemove.set(null);
     } catch (e) {
       this.bdError.set(describeError(e, LABELS));
@@ -205,6 +209,7 @@ export class ServiceTargets {
       });
       await this.readBudgets();
       this.done.set('Budget saved for ' + manilaDate(this.from()) + ' to ' + manilaDate(this.to()) + '.');
+      this.toasts.success(this.done());
     } catch (e) {
       const code = (e as { code?: string }).code;
       this.bdError.set(

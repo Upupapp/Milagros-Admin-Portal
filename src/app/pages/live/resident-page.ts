@@ -26,6 +26,7 @@ import {
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 type Mode = 'view' | 'correct' | 'mobile' | 'unmobile' | 'transfer' | 'revoke';
 /** FE-30: the mobile number form names its one field when the server refuses it. */
@@ -196,6 +197,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
 })
 export class LiveResidentPage {
   private readonly route = inject(ActivatedRoute);
+  private readonly toasts = inject(Toasts);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   private readonly access = inject(AccessService);
   private readonly api = inject(ResidentsApi);
@@ -450,6 +452,7 @@ export class LiveResidentPage {
       const msg = await work();
       this.mode.set('view');
       this.saved.set(msg);
+      this.toasts.success(msg);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         // Someone saved first: load their version, and keep this person's own changes on top of it in the form.

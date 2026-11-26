@@ -7,6 +7,7 @@ import { ResidentStore, VERIFY_REJECTIONS } from '../core/resident-store';
 import { Icon } from '../core/ui';
 import { NotHere } from './not-here';
 import { SampleNotice } from './sample-notice';
+import { Toasts } from '../core/toast';
 
 const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decision'];
 
@@ -116,6 +117,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
 })
 export class VerifyReview {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly store = inject(ResidentStore);
   private readonly router = inject(Router);
   private readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
@@ -166,6 +168,11 @@ export class VerifyReview {
     else if (this.decision() === 'reject' && this.reason().trim().length >= 10 && this.fixes().trim().length >= 10)
       this.store.decide(r, 'Rejected', by, { reason: this.reason().trim(), fixes: this.fixes().trim() });
     else return;
+    this.toasts.success(
+      this.decision() === 'approve'
+        ? 'Approved. ' + r.name + ' is now verified.'
+        : 'Rejected. ' + r.name + ' reads your reason in the app.',
+    );
     void this.router.navigate(['/residents/resident', r.id], { queryParams: { view: 'verification' } });
   }
 }

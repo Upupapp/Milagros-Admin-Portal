@@ -14,6 +14,7 @@ import {
   prioritizeAssessments,
   READINESS_CHECKS,
 } from '../core/preparedness-review';
+import { Toasts } from '../core/toast';
 
 @Component({
   selector: 'app-preparedness',
@@ -23,6 +24,7 @@ import {
 })
 export class PreparednessPage {
   readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   readonly store = inject(PreparednessReviewStore);
   private readonly route = inject(ActivatedRoute);
   readonly view = this.route.snapshot.data['view'] as string;
@@ -139,5 +141,6 @@ export class PreparednessPage {
     }
     this.draft.set(structuredClone(this.selected()!));
     this.message.set('Saved in this exercise session only. No public risk information was published.');
+    this.toasts.success('Saved in this exercise session.');
   }
 }

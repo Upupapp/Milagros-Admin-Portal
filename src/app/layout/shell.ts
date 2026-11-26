@@ -15,12 +15,13 @@ import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
 import { describeError } from '../core/api-client';
 import { NotificationBell } from './notification-bell';
+import { ToastHost } from './toasts';
 
 /** Sidebar, top bar and the page outlet. The sidebar lists only what the current person was given. */
 @Component({
   selector: 'app-shell',
   host: { '(document:keydown)': 'shortcut($event)' },
-  imports: [RouterOutlet, RouterLink, Icon, NotificationBell],
+  imports: [RouterOutlet, RouterLink, Icon, NotificationBell, ToastHost],
   template: `
     <a class="skip" href="#main">Skip to content</a>
     <div class="shell">
@@ -137,6 +138,8 @@ import { NotificationBell } from './notification-bell';
         </main>
       </div>
     </div>
+    <!-- Owner, 26 Nov 2026: a short toast in the lower right after an action that saved something or made a file. -->
+    <app-toasts />
   `,
   styles: `
     .gsearch { position: relative; display: flex; align-items: center; flex: 1 1 160px; max-width: 220px; color: var(--muted); } .gsearch app-icon { position: absolute; left: 12px; }

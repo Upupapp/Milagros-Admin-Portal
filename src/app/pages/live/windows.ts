@@ -7,6 +7,7 @@ import { manilaDate } from '../../core/residents-api';
 import { Program, ServicesApi, WindowChange, isConflict, requestTone } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
+import { Toasts } from '../../core/toast';
 
 type Edit = { key: string; kind: 'window' | 'close' };
 
@@ -87,6 +88,7 @@ type Edit = { key: string; kind: 'window' | 'close' };
 })
 export class LiveWindows {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly api = inject(ServicesApi);
   protected readonly tab = tabByKey('tulong')!;
   protected readonly desc =
@@ -179,6 +181,7 @@ export class LiveWindows {
       this.items.update((all) => all.map((x) => (x.key === p.key ? saved : x)));
       this.editing.set(null);
       this.notice.set(p.name + ': ' + done);
+      this.toasts.success(this.notice());
     } catch (e) {
       if (isConflict(e)) {
         this.editing.set(null);

@@ -9,6 +9,7 @@ import { ApiError } from '../../core/api-client';
 import { FilesApi, FileMeta } from '../../core/files-api';
 import { OriginalFile, OriginalViewer } from '../../core/original-viewer';
 import { RequestDetail, ServicesApi } from '../../core/services-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { LiveRequestPage } from './request-page';
 
@@ -170,6 +171,7 @@ describe('FE-15 request page, API build', () => {
     );
   });
   afterEach(() => {
+    TestBed.inject(Toasts).clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
@@ -199,6 +201,12 @@ describe('FE-15 request page, API build', () => {
     expect(t.norm(t.el.querySelector('.miles [aria-current=step]'))).toBe('3 Approved');
     expect([...t.el.querySelectorAll('.miles li')].map((s) => s.classList.contains('done'))).toEqual([true, true, false, false, false]);
     expect(t.norm(t.el.querySelector('.band .pill.state'))).toBe('Approved');
+    // Owner, 26 Nov 2026: a toast in the lower right names the application and the status the server gave it.
+    expect(
+      TestBed.inject(Toasts)
+        .list()
+        .map((x) => [x.tone, x.text]),
+    ).toEqual([['success', 'Application AR-2026-0099 moved to Approved.']]);
   });
 
   it('shows an imported past record as imported history: the Imported chip and source, no steps, no requirements count', async () => {

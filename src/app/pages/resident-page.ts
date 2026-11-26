@@ -10,6 +10,7 @@ import { pageFor } from '../core/pages';
 import { DUPLICATE_PAIRS, OPTIONS, ResidentStore, ageOf, parseBirthdate, secondOf } from '../core/resident-store';
 import { Icon, initials, toneOf } from '../core/ui';
 import { NotHere } from './not-here';
+import { Toasts } from '../core/toast';
 
 type View = 'profile' | 'verification' | 'household' | 'requests' | 'id' | 'history';
 const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id', 'history'];
@@ -207,6 +208,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
 })
 export class ResidentPage {
   private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
   private readonly store = inject(ResidentStore);
   private readonly data = inject(PageData);
   private readonly route = inject(ActivatedRoute);
@@ -365,6 +367,7 @@ export class ResidentPage {
     );
     this.editing.set(false);
     this.saved.set('Saved. The correction is in the History tab.');
+    this.toasts.success(this.saved());
   }
   protected revoke() {
     if (!this.canVerify() || this.why().trim().length < 10) return;
