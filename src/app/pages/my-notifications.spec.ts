@@ -199,12 +199,12 @@ describe('My notifications › System notices', () => {
     expect(t.q('h3.day').map(text)).toEqual(['Today']);
     expect(notices(t).length).toBeLessThan(6);
     t.choose('Date', '7d');
-    t.search('SitRep');
+    t.search('Typhoon');
     await until(
       () => notices(t).length === 1,
       () => t.tick(),
     );
-    expect(notices(t)[0]).toContain('Sample SitRep was generated');
+    expect(notices(t)[0]).toContain('Disaster started: Sample Typhoon');
     t.search('nothing like this');
     await until(
       () => t.q('.none').length === 1,
