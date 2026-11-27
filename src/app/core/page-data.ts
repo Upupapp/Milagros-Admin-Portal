@@ -26,6 +26,8 @@ export interface Work {
   barangay: string;
   status: string;
   canAct: boolean;
+  /** The next action on it: the first step the person can take, else the first step. */
+  action?: string;
   page: (string | number)[];
   query?: Record<string, string>;
 }
@@ -329,6 +331,7 @@ export class PageData {
           barangay: get('barangay'),
           status,
           canAct: steps.some((s) => can(me, q.tab, item, s.action)),
+          action: (steps.find((s) => can(me, q.tab, item, s.action)) ?? steps[0]).action,
           ...this.pageOf(q.tab, q.slug, String(cells[col(p.queue!.id)])),
         });
       }
@@ -359,6 +362,7 @@ export class PageData {
         // A request already listed from its queue is not listed a second time from the pickup or payout list.
         if (id !== ref && out.some((o) => o.id === ref)) continue;
         const item = spec.item?.(g) ?? p.sub;
+        const steps = spec.steps(g('status'), g);
         out.push({
           id: ref,
           what: spec.title(g),
@@ -367,7 +371,8 @@ export class PageData {
           slug: q.slug,
           barangay: g('barangay') || this.scopeOf(q.tab + '/' + q.slug, g).barangay || '',
           status: g('status'),
-          canAct: spec.steps(g('status'), g).some((s) => can(me, q.tab, item, s.action)),
+          canAct: steps.some((s) => can(me, q.tab, item, s.action)),
+          action: (steps.find((s) => can(me, q.tab, item, s.action)) ?? steps[0])?.action,
           page: ['/', q.tab, q.slug, id],
         });
       }
@@ -394,6 +399,7 @@ export class PageData {
           barangay: pair.barangay,
           status: 'Under Review',
           canAct: can(me, 'residents', 'Duplicate accounts', 'Verify'),
+          action: 'Verify',
           page: ['/residents/duplicate-accounts'],
         });
       }

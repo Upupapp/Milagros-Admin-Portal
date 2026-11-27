@@ -9,6 +9,7 @@ import { pageFor } from '../../core/pages';
 import { manilaDate } from '../../core/residents-api';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
+import { AnnounceNotice } from '../announce-notice';
 import { PageFrame } from '../page-frame';
 import { A5_AREAS } from './admin-areas';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
@@ -28,9 +29,10 @@ const PAGE = 50;
 
 @Component({
   selector: 'app-live-content-board',
-  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments],
+  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments, AnnounceNotice],
   template: `
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()" />
+    @if (tab.key === 'settings' && area.sub === 'barangays') { <app-announce-notice /> }
     @if (area.statuses || area.search) {
       <div class="toolbar rise">
         @if (area.statuses; as sts) {

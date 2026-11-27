@@ -97,3 +97,15 @@ export function formatPHT(value: string): string {
         ' PHT (UTC+8)'
     : 'Not recorded';
 }
+
+/** The day a time falls on in Milagros (Asia/Manila), as YYYY-MM-DD. */
+export const manilaDay = (t: number | string) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+/** Midnight of today in Milagros, as an ISO time. */
+export const manilaMidnight = (now = Date.now()) => new Date(manilaDay(now) + 'T00:00:00+08:00').toISOString();
+/** "Today", "Yesterday", or "Tue 24 Nov", in Milagros time. */
+export function dayLabel(iso: string, now = Date.now()): string {
+  const d = manilaDay(iso);
+  if (d === manilaDay(now)) return 'Today';
+  if (d === manilaDay(now - 86_400_000)) return 'Yesterday';
+  return new Date(iso).toLocaleDateString('en-PH', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Manila' });
+}

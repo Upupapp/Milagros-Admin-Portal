@@ -1,12 +1,26 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 import { AccessService } from '../core/access';
 import { ApiClient } from '../core/api-client';
 import { PageData } from '../core/page-data';
-import { Icon } from '../core/ui';
-import { workDestination, type StaffWorkQueue } from '../pages/live/work-queue';
+import {
+  CATEGORY_ICON,
+  CATEGORY_LABEL,
+  MISSING_FEED,
+  NOTICE_GROUPS,
+  NoticeFeed,
+  StaffNotice,
+  StaffNoticesApi,
+  noticeLinkOpens,
+} from '../core/staff-notices-api';
+import { Icon, ROW_FILTER_CSS } from '../core/ui';
+import { StaffWorkQueue, WorkCard, ago, cardFromLocal, cardFromServer, kindCounts, kindOf } from '../core/work-items';
+import { manilaDay } from '../core/dates';
+
+export { ago, kindOf } from '../core/work-items';
 
 /** One line in the bell's panel: a record waiting for an action from the person signed in. */
 export interface BellItem {
@@ -19,28 +33,15 @@ export interface BellItem {
   query?: Record<string, string>;
 }
 
-const KIND: Record<string, { label: string; icon: string }> = {
-  verification: { label: 'Verification', icon: 'shield' },
-  duplicate: { label: 'Possible duplicate', icon: 'users' },
-  dokyu: { label: 'Dokyu', icon: 'doc' },
-  tulong: { label: 'Tulong', icon: 'heart' },
-  incident: { label: 'Sakuna', icon: 'alert' },
-  command_incident: { label: 'Sakuna', icon: 'alert' },
-  problem_report: { label: 'Support', icon: 'help' },
-  privacy_request: { label: 'Privacy request', icon: 'lock' },
-};
-export const kindOf = (k: string) => KIND[k] ?? { label: 'Work', icon: 'bell' };
+/** A line of the panel: a record waiting for me, or a system notice. */
+type Row = { key: string; since: string | null } & ({ type: 'work'; item: BellItem } | { type: 'notice'; notice: StaffNotice });
 
-export function ago(iso: string | null, now = Date.now()): string {
-  if (!iso) return '';
-  const min = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  const h = Math.round(min / 60);
-  if (h < 24) return `${h} h ago`;
-  const d = Math.round(h / 24);
-  return d < 30 ? `${d} d ago` : new Date(iso).toLocaleDateString('en-PH', { day: 'numeric', month: 'short', timeZone: 'Asia/Manila' });
-}
+export type BellView = 'all' | 'action' | 'system';
+const VIEWS: { key: BellView; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'action', label: 'Needs action' },
+  { key: 'system', label: 'System' },
+];
 
 const seenKey = (personId: string) => `milagros.bell.seen.${personId}`;
 function readSeen(personId: string): Set<string> {
@@ -59,64 +60,149 @@ function writeSeen(personId: string, keys: string[]) {
   }
 }
 
+function bellItem(c: WorkCard, server: boolean): BellItem {
+  return {
+    key: c.key,
+    kind: c.kind,
+    title: server && c.who ? `${c.title}: ${c.who}` : c.title,
+    detail: [c.ref, c.barangay, c.status].filter(Boolean).join(' · '),
+    since: c.since,
+    commands: c.to!.commands,
+    query: c.to!.query,
+  };
+}
+
 /**
- * The top bar's bell (Kim, 25 Nov 2026): a panel under the bell with the records waiting for an action from me
- * (verification, possible duplicates, Dokyu, Tulong, Sakuna incident reports, support), newest first, and a red count
- * of the ones I have not seen yet, as in the app. Opening the panel marks them seen (in this browser).
+ * The top bar's bell (Kim, 25 Nov 2026; filters and system notices, owner, 27 Nov 2026): a panel under the bell with
+ * the records waiting for an action from me (verification, possible duplicates, Dokyu, Tulong, Sakuna incident reports,
+ * support) and my system notices (imports, exports, advisories, access, Sakuna reports, announcements). One filter row:
+ * All · Needs action · System, a dropdown of kinds (or categories), and Unread. The red count is the records I have not
+ * seen plus the notices I have not read. Opening the panel marks the records seen (in this browser); a notice is read
+ * when opened, or with Mark all as read.
  */
 @Component({
   selector: 'app-notification-bell',
-  imports: [Icon],
+  imports: [Icon, RouterLink, NgTemplateOutlet],
   host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'close()' },
   template: `
     <button type="button" class="bell" (click)="toggle()" [attr.aria-expanded]="open()" aria-controls="bell-panel"
-      [attr.aria-label]="fresh() ? fresh() + ' new notifications' : 'Notifications'" [title]="fresh() ? fresh() + ' new' : 'Notifications'">
-      <app-icon name="bell" />@if (fresh()) { <span class="count">{{ fresh() > 99 ? '99+' : fresh() }}</span> }
+      [attr.aria-label]="count() ? count() + ' new notifications' : 'Notifications'" [title]="count() ? count() + ' new' : 'Notifications'">
+      <app-icon name="bell" />@if (count()) { <span class="count">{{ count() > 99 ? '99+' : count() }}</span> }
     </button>
     @if (open()) {
       <section class="panel" id="bell-panel" aria-label="Notifications">
-        <header><h2>Notifications</h2>@if (newAtOpen().size) { <span class="muted">{{ newAtOpen().size }} new</span> }</header>
+        <header>
+          <h2>Notifications</h2>@if (newCount()) { <span class="muted">{{ newCount() }} new</span> <button type="button" class="linkish" (click)="markAll()">Mark all as read</button> }
+        </header>
+        <div class="filters" role="group" aria-label="Filter notifications">
+          <div class="seg" role="group" aria-label="Show">
+            @for (v of views; track v.key) { <button type="button" [class.on]="view() === v.key" [attr.aria-pressed]="view() === v.key" (click)="view.set(v.key)">{{ v.label }}</button> }
+          </div>
+          @if (view() === 'system') {
+            <label class="fl"><span class="sr-only">Category</span>
+              <select (change)="group.set($any($event.target).value)" [disabled]="notices.missing()">
+                <option value="" [selected]="!group()">All</option>
+                <!-- The chosen one leaves its count off (its notices are listed below), so the row stays one line at 480 px. -->
+                @for (g of groups(); track g.key) { <option [value]="g.key" [selected]="group() === g.key">{{ g.label }}@if (g.n && group() !== g.key) { ({{ g.n }}) }</option> }
+              </select>
+            </label>
+          } @else {
+            <label class="fl"><span class="sr-only">Kind</span>
+              <select (change)="kind.set($any($event.target).value)">
+                <option value="" [selected]="!kind()">All</option>
+                @for (k of kinds(); track k.label) { <option [value]="k.label" [selected]="kind() === k.label">{{ k.label }}@if (kind() !== k.label) { ({{ k.n }}) }</option> }
+              </select>
+            </label>
+          }
+          <label class="chk"><input type="checkbox" [checked]="unreadOnly()" (change)="unreadOnly.set($any($event.target).checked)" />Unread</label>
+        </div>
         @if (error()) { <p class="note err" role="alert">{{ error() }}</p> }
-        @if (items().length) {
-          <ul>
-            @for (n of items(); track n.key) {
-              <li><button type="button" class="row" [class.new]="newAtOpen().has(n.key)" (click)="go(n)">
-                <span class="ic"><app-icon [name]="kind(n.kind).icon" [size]="16" /></span>
-                <span class="txt"><small>{{ kind(n.kind).label }}@if (n.since) { · {{ ago(n.since) }} }</small><b>{{ n.title }}</b>@if (n.detail) { <small>{{ n.detail }}</small> }</span>
-                @if (newAtOpen().has(n.key)) { <i class="dot" aria-label="New"></i> }
-              </button></li>
+        @if (view() === 'system' && notices.missing()) { <p class="note muted" role="status">{{ missing }}</p> }
+        @if (sections().length) {
+          <div class="list">
+            @for (g of sections(); track g.label) {
+              <h3>{{ g.label }}</h3>
+              <ul>
+                @for (r of g.rows; track r.key) {
+                  @if (r.type === 'work') {
+                    <li><button type="button" class="row" [class.new]="newAtOpen().has(r.item.key)" (click)="go(r.item)">
+                      <span class="ic"><app-icon [name]="kindOf(r.item.kind).icon" [size]="16" /></span>
+                      <span class="txt"><small>{{ kindOf(r.item.kind).label }}@if (r.item.since) { · {{ ago(r.item.since) }} }</small><b>{{ r.item.title }}</b>@if (r.item.detail) { <small>{{ r.item.detail }}</small> }</span>
+                      @if (newAtOpen().has(r.item.key)) { <i class="dot" aria-label="New"></i> }
+                    </button></li>
+                  } @else {
+                    <li>
+                      @if (target(r.notice) || !r.notice.read_at) {
+                        <button type="button" class="row" [class.new]="!r.notice.read_at" (click)="openNotice(r.notice)">
+                          <ng-container [ngTemplateOutlet]="noticeBody" [ngTemplateOutletContext]="{ $implicit: r.notice }" />
+                        </button>
+                      } @else {
+                        <div class="row"><ng-container [ngTemplateOutlet]="noticeBody" [ngTemplateOutletContext]="{ $implicit: r.notice }" /></div>
+                      }
+                    </li>
+                  }
+                }
+              </ul>
             }
-          </ul>
-        } @else if (!error()) { <p class="note muted">{{ loaded() ? 'Nothing is waiting for you.' : 'Loading…' }}</p> }
-        <footer><button type="button" class="btn small" (click)="all()">Open my work queue</button></footer>
+          </div>
+        } @else if (!error() && !(view() === 'system' && notices.missing())) {
+          <p class="note muted">{{ loaded() ? emptyText() : 'Loading…' }}</p>
+        }
+        <footer>
+          <a class="btn small" routerLink="/dashboard/my-work-queue" [queryParams]="{ tab: 'system' }" (click)="close()">See all notifications</a>
+          <a class="btn small primary" routerLink="/dashboard/my-work-queue" (click)="close()">Open my work queue</a>
+        </footer>
       </section>
     }
+    <ng-template #noticeBody let-n>
+      <span class="ic sys"><app-icon [name]="iconOf(n)" [size]="16" /></span>
+      <span class="txt"><small>{{ view() === 'system' ? labelOf(n) : 'System · ' + labelOf(n) }} · {{ ago(n.created_at) }}</small><b>{{ n.title }}</b>@if (n.detail || target(n)) { <small>{{ n.detail }}@if (n.detail && target(n)) { · }@if (target(n)) { <span class="go">{{ n.link_label || 'Open' }}</span> }</small> }</span>
+      @if (!n.read_at) { <i class="dot" aria-label="New"></i> }
+    </ng-template>
   `,
-  styles: `
+  styles: [
+    ROW_FILTER_CSS,
+    `
     :host { position: relative; display: block; }
     .bell { position: relative; width: var(--ctl); height: var(--ctl); border-radius: 50%; border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow-sm); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-    .count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--rose); color: var(--white); font-size: var(--fs-xs); font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--white); }
-    .panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 380px; max-width: calc(100vw - 32px); max-height: min(70vh, 560px); display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; }
-    header { display: flex; justify-content: space-between; align-items: baseline; padding: var(--s-3) var(--s-4) var(--s-2); }
-    h2 { margin: 0; font-size: var(--fs-md); }
-    ul { list-style: none; margin: 0; padding: 0 var(--s-2); overflow-y: auto; }
-    .row { width: 100%; display: flex; gap: var(--s-3); align-items: flex-start; text-align: left; padding: var(--s-2); border: 0; border-radius: var(--r-md); background: none; color: var(--ink); cursor: pointer; font: inherit; }
-    .row:hover, .row:focus-visible { background: var(--brand-50); }
+    .count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--rose); color: var(--white); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--white); }
+    .panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 480px; max-width: calc(100vw - 32px); max-height: min(78vh, 640px); display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; }
+    header { display: flex; align-items: baseline; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-2); }
+    h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+    .linkish { margin-left: auto; border: 0; background: none; padding: 0; color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+    .filters { flex-wrap: wrap; gap: var(--s-2); padding: 0 var(--s-3) var(--s-2); border-bottom: 1px solid var(--line); }
+    .seg { display: flex; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); }
+    .seg button { min-height: var(--ctl-sm); padding: 0 calc(var(--s-1) + var(--s-0)); border: 0; border-radius: var(--r-sm); background: none; color: var(--slate); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; cursor: pointer; }
+    .seg button.on { background: var(--brand); color: var(--white); }
+    .filters .fl select { min-height: var(--ctl-sm); padding: 0 var(--s-2); font-size: var(--fs-xs); }
+    .filters .chk { font-size: var(--fs-xs); }
+    .list { overflow-y: auto; padding: 0 var(--s-2) var(--s-2); }
+    h3 { margin: 0; padding: var(--s-2) var(--s-2) var(--s-1); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+    ul { list-style: none; margin: 0; padding: 0; }
+    .row { width: 100%; display: flex; gap: var(--s-3); align-items: flex-start; text-align: left; padding: var(--s-2); border: 0; border-radius: var(--r-md); background: none; color: var(--ink); font: inherit; }
+    button.row { cursor: pointer; }
+    button.row:hover, button.row:focus-visible { background: var(--brand-50); }
     .row.new { background: var(--brand-wash); }
     .ic { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--brand-50); color: var(--brand); display: flex; align-items: center; justify-content: center; }
+    .ic.sys { background: var(--processing-50); color: var(--processing-700); }
     .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
     .txt small { color: var(--muted); font-size: var(--fs-xs); }
     .txt b { font-weight: 600; }
+    .go { color: var(--brand-700); font-weight: 500; }
     .dot { flex: none; width: 8px; height: 8px; margin-top: var(--s-2); border-radius: 50%; background: var(--rose); }
-    .note { margin: 0; padding: var(--s-3) var(--s-4); }
+    .note { margin: 0; padding: var(--s-3); }
     .err { color: var(--rose); }
-    footer { padding: var(--s-2) var(--s-4) var(--s-3); border-top: 1px solid var(--line); display: flex; justify-content: flex-end; }
+    footer { padding: var(--s-2) var(--s-3) var(--s-3); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: flex-end; }
+    footer .btn { min-height: var(--ctl-sm); }
+    @media (max-width: 600px) { .panel { position: fixed; top: var(--s-8); left: var(--s-4); right: var(--s-4); width: auto; max-width: none; } }
   `,
+  ],
 })
 export class NotificationBell {
   private readonly access = inject(AccessService);
   private readonly api = inject(ApiClient);
   private readonly data = inject(PageData);
+  protected readonly notices = inject(StaffNoticesApi);
   private readonly router = inject(Router);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly url = toSignal(
@@ -129,7 +215,7 @@ export class NotificationBell {
 
   protected readonly open = signal(false);
   protected readonly loaded = signal(false);
-  protected readonly error = signal('');
+  private readonly workError = signal('');
   private readonly serverItems = signal<BellItem[]>([]);
   private readonly seen = signal<Set<string>>(new Set());
   protected readonly newAtOpen = signal<Set<string>>(new Set());
@@ -138,25 +224,95 @@ export class NotificationBell {
   private readonly timer =
     this.access.mode === 'api' && typeof window !== 'undefined' ? setInterval(() => void this.load(true), 60_000) : null;
 
+  protected readonly views = VIEWS;
+  readonly view = signal<BellView>('all');
+  /** The kind chosen in All and Needs action (its label); empty for all. */
+  readonly kind = signal('');
+  /** The category group chosen in System; empty for all. */
+  readonly group = signal('');
+  readonly unreadOnly = signal(false);
+  protected readonly feed = new NoticeFeed(this.notices, 20);
+  protected readonly missing = MISSING_FEED;
+  protected readonly labelOf = (n: StaffNotice) => CATEGORY_LABEL[n.category];
+  protected readonly iconOf = (n: StaffNotice) => CATEGORY_ICON[n.category];
+  protected readonly kindOf = kindOf;
+  protected readonly ago = ago;
+
   protected readonly items = computed<BellItem[]>(() => {
     if (this.access.mode === 'api') return this.serverItems();
+    const now = Date.now();
     return this.data
       .workQueue()
       .filter((w) => w.canAct)
-      .map((w) => ({
-        key: `${w.tab}:${w.id}`,
-        kind: w.tab,
-        title: w.what,
-        detail: [w.id, w.barangay, w.status].filter(Boolean).join(' · '),
-        since: null,
-        commands: w.page,
-        query: w.query,
-      }));
+      .map((w) => bellItem(cardFromLocal(w, now), false));
   });
   /** Records I have not seen yet (never opened the panel in this browser: everything waiting is new). */
   protected readonly fresh = computed(() => {
     const seen = this.seen();
     return this.items().filter((n) => !seen.has(n.key)).length;
+  });
+  private readonly unreadNotices = computed(() => (this.notices.missing() ? 0 : (this.notices.summary()?.unread ?? 0)));
+  /** The red count: records not seen, and notices not read. */
+  protected readonly count = computed(() => this.fresh() + this.unreadNotices());
+  protected readonly newCount = computed(() => this.newAtOpen().size + this.unreadNotices());
+
+  protected readonly kinds = computed(() => kindCounts(this.items()));
+  protected readonly groups = computed(() => {
+    const counts = this.notices.summary()?.counts;
+    return NOTICE_GROUPS.map((g) => ({ ...g, n: counts ? g.cats.reduce((a, c) => a + counts[c], 0) : 0 }));
+  });
+  /** Changes only when the notices asked for change (All and Needs action ask for the same). */
+  private readonly noticeFilter = computed(
+    () => ({
+      cats: this.view() === 'system' ? (NOTICE_GROUPS.find((g) => g.key === this.group())?.cats ?? null) : null,
+      unread: this.unreadOnly(),
+      q: '',
+      since: null,
+    }),
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+
+  /** What the panel lists for the chosen view and filters, newest first, as Today and Earlier. */
+  protected readonly rows = computed<Row[]>(() => {
+    const view = this.view(),
+      kind = this.kind(),
+      unread = this.unreadOnly();
+    const work: Row[] =
+      view === 'system'
+        ? []
+        : this.items()
+            .filter((i) => (!kind || kindOf(i.kind).label === kind) && (!unread || this.newAtOpen().has(i.key)))
+            .map((item) => ({ type: 'work', key: 'w:' + item.key, since: item.since, item }));
+    const notes: Row[] =
+      view === 'action' || (view === 'all' && kind) || this.notices.missing()
+        ? []
+        : this.feed
+            .items()
+            .filter((n) => !unread || !n.read_at)
+            .map((notice) => ({ type: 'notice', key: 'n:' + notice.id, since: notice.created_at, notice }));
+    return [...work, ...notes].sort((a, b) => (b.since ?? '').localeCompare(a.since ?? ''));
+  });
+  protected readonly sections = computed(() => {
+    const today = manilaDay(Date.now());
+    const out: { label: string; rows: Row[] }[] = [];
+    for (const r of this.rows()) {
+      const label = r.since && manilaDay(r.since) === today ? 'Today' : 'Earlier';
+      const last = out[out.length - 1];
+      if (last?.label === label) last.rows.push(r);
+      else out.push({ label, rows: [r] });
+    }
+    return out;
+  });
+  protected readonly error = computed(() => {
+    const view = this.view();
+    const work = view === 'system' ? '' : this.workError();
+    const sys = view === 'action' ? '' : this.feed.error();
+    return work || sys;
+  });
+  protected readonly emptyText = computed(() => {
+    if (this.unreadOnly() || this.kind() || this.group()) return 'Nothing matches these filters.';
+    if (this.view() === 'system') return 'No system notices.';
+    return 'Nothing is waiting for you.';
   });
 
   constructor() {
@@ -169,8 +325,18 @@ export class NotificationBell {
       this.access.current();
       untracked(() => void this.load(false));
     });
+    // The notices follow the System filters; local mode also follows changes made on the page.
+    effect(() => {
+      const f = this.noticeFilter();
+      this.access.current();
+      if (this.notices.sample) this.notices.changed();
+      untracked(() => {
+        if (this.notices.sample || this.open()) void this.feed.reset(f);
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       this.gone = true;
+      this.feed.stop();
       if (this.timer) clearInterval(this.timer);
     });
   }
@@ -179,29 +345,19 @@ export class NotificationBell {
     if (this.access.mode !== 'api' || !this.access.signedIn()) return;
     if (!force && Date.now() - this.asked < 15_000) return;
     this.asked = Date.now();
+    if (!this.notices.missing()) void this.feed.reset(this.noticeFilter(), true);
     try {
       const q = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: 50 } });
       if (this.gone) return;
       const items = q.items
-        .map((w): BellItem | null => {
-          const to = workDestination(w);
-          if (!to) return null;
-          return {
-            key: `${w.kind}:${w.id}`,
-            kind: w.kind,
-            title: w.who ? `${w.title}: ${w.who}` : w.title,
-            detail: [w.ref, w.barangay, w.status].filter(Boolean).join(' · '),
-            since: w.since,
-            commands: to.commands,
-            query: to.query,
-          };
-        })
-        .filter((x): x is BellItem => x !== null)
+        .map(cardFromServer)
+        .filter((c) => !!c.to)
+        .map((c) => bellItem(c, true))
         .sort((a, b) => (b.since ?? '').localeCompare(a.since ?? ''));
       this.serverItems.set(items);
-      this.error.set('');
+      this.workError.set('');
     } catch {
-      if (!this.gone && this.open()) this.error.set('The notifications could not be loaded. Try again in a moment.');
+      if (!this.gone && this.open()) this.workError.set('The notifications could not be loaded. Try again in a moment.');
     } finally {
       if (!this.gone) this.loaded.set(true);
     }
@@ -225,7 +381,8 @@ export class NotificationBell {
     );
     this.open.set(true);
     this.markSeen(this.items());
-    void this.load(true);
+    if (this.access.mode === 'api') void this.load(true);
+    else this.loaded.set(true);
   }
   close() {
     this.open.set(false);
@@ -237,10 +394,33 @@ export class NotificationBell {
     this.close();
     void this.router.navigate(n.commands, n.query ? { queryParams: n.query } : {});
   }
-  protected all() {
-    this.close();
-    void this.router.navigate(['/dashboard/my-work-queue']);
+  /** Where a notice leads, only when the person can open it. */
+  protected target(n: StaffNotice): string | null {
+    return noticeLinkOpens(this.access.current(), n.link, this.notices.sample ? 'local' : 'api') ? n.link : null;
   }
-  protected kind = kindOf;
-  protected ago = ago;
+  /** A notice is read when opened; it opens its link only when the person can open it. */
+  protected openNotice(n: StaffNotice) {
+    const to = this.target(n);
+    if (!n.read_at)
+      this.notices.markRead(n).then(
+        (x) => this.feed.patch(x),
+        () => undefined,
+      );
+    if (to) {
+      this.close();
+      void this.router.navigateByUrl(to);
+    }
+  }
+  protected async markAll() {
+    this.newAtOpen.set(new Set());
+    if (this.notices.missing() || !this.unreadNotices()) return;
+    try {
+      await this.notices.markAllRead();
+      this.feed.allRead();
+      // A read that left before this one answered would show them unread again: read once more.
+      void this.feed.reset(this.noticeFilter(), true);
+    } catch {
+      this.workError.set('The notices could not be marked as read. Try again in a moment.');
+    }
+  }
 }

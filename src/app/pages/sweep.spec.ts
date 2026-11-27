@@ -3,6 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { AccessService, can } from '../core/access';
+import { StaffNoticesApi } from '../core/staff-notices-api';
 import { toCsv } from '../core/csv';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
@@ -782,19 +783,25 @@ describe('my work queue covers every list with open work (G32, G39)', () => {
     expect(has('reconciliation', 'Today')).toBe(false);
     // Every one opens on a page.
     await t.go('/dashboard/my-work-queue');
-    expect(t.q('tbody tr').every((r) => !!r.querySelector('a[href]'))).toBe(true);
-    expect(t.q('tbody tr')).toHaveLength(10); // ten to a page
+    // Five a lane before "Show all", so the page stays about one scroll; then every record, each with its link.
+    expect(t.q('.lane').every((l) => l.querySelectorAll('li.card-item').length <= 5)).toBe(true);
+    for (const more of t.q('.lane .more').filter((b) => text(b).startsWith('Show all'))) t.click(more);
+    expect(t.q('li.card-item')).toHaveLength(work.length);
+    expect(t.q('li.card-item').every((r) => !!r.querySelector('a[href]'))).toBe(true);
     // A settled pair leaves the queue.
     t.residents.settleDuplicate(DUPLICATE_PAIRS[0], false, 'Super Admin');
     expect(t.data.workQueue().some((w) => w.id === 'DUP-0019')).toBe(false);
   });
 
-  it('shows the same "for me" number on the bell and the dashboard', async () => {
+  it('shows the same "for me" number on the bell and the dashboard, the bell adding unread system notices', async () => {
     const t = await start();
     await t.go('/dashboard/overview');
     const mine = t.data.workQueue().filter((w) => w.canAct).length;
+    // Owner, 27 Nov 2026: the bell's count is the records not yet seen plus the system notices not yet read.
+    const unread = TestBed.inject(StaffNoticesApi).summary()!.unread;
+    expect(unread).toBeGreaterThan(0);
     const page = t.harness.routeNativeElement!.ownerDocument.body;
-    expect(text(page.querySelector('header .bell span')!)).toBe(String(mine));
+    expect(text(page.querySelector('header .bell span')!)).toBe(String(mine + unread));
     expect(text(t.q('a.more')[0])).toContain(mine + ' for me');
   });
 });

@@ -115,6 +115,7 @@ Use these instead of writing a new one.
 | A page (or a long form) that would run past two scrolls | `<app-page-parts label="…" [open]="…">` around its cards or fieldsets (`pages/page-parts.ts`): each one with a heading becomes a step with Back and Next; hidden steps keep their fields, and an alert brings its step forward |
 | More rows than one scroll | `<app-pager [total]="rows().length" [(page)]="page" />` and `pageOf(rows, page)` (`pages/pager.ts`) |
 | Filter chips above a list | `FILTER_CSS` from `core/ui.ts`, class `filter` |
+| One filter row above a list (search pill, labelled dropdowns, checkboxes; wraps on a narrow screen, no option cut off) | `ROW_FILTER_CSS` from `core/ui.ts`: `.filters`, `.srch`, `.fl`, `.chk` (My notifications, the bell) |
 | Month names and dates | `core/dates.ts` |
 | Anything saved in the browser | `load` and `save` from `core/persist.ts` |
 | Confirming a request decision (Approve, Reject, Flag a requirement, an appeal decision) with remarks the resident reads | `<app-action-dialog>` (`pages/action-dialog.ts`); its wording, limits and suggested remarks are in `core/action-remarks.ts` |

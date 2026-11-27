@@ -1,67 +1,78 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { AccessService } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
-import { FILTER_CSS, toneOf } from '../core/ui';
+import { load, save } from '../core/persist';
+import { StaffNoticesApi } from '../core/staff-notices-api';
+import { WorkCard, cardFromLocal } from '../core/work-items';
+import { NoticeTabs, tabFromAddress } from './notice-tabs';
 import { PageFrame } from './page-frame';
-import { Pager, pageOf } from './pager';
+import { SystemNotices } from './system-notices';
+import { WorkBoard } from './work-board';
 
-/** Everything still open across the queues this person can open, with a link to each record. */
+/**
+ * My notifications in the sample-data build (owner, 27 Nov 2026): Waiting for action holds everything still open across
+ * the queues this person can open, by phase (records they can only view are marked so), and System notices the sample
+ * notices kept in this browser.
+ */
 @Component({
   selector: 'app-work-queue',
-  imports: [PageFrame, RouterLink, Pager],
+  imports: [PageFrame, NoticeTabs, WorkBoard, SystemNotices],
   template: `
-    <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue" [stats]="stats()"
-      desc="Open records waiting in your queues. Finished records are left out." />
-    <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="w-h">
-      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="w-h">Waiting</h2><span class="muted">{{ rows().length }} open{{ only() === 'All' ? '' : ' in ' + only() }}</span></div>
-      @if (tabs().length > 2) {
-        <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show one tab's work">
-          @for (t of tabs(); track t) { <button type="button" class="filter" [class.on]="only() === t" [attr.aria-pressed]="only() === t" (click)="only.set(t); page.set(0)">{{ t }}</button> }
-        </div>
-      }
-      <div class="scroll-x">
-        <table style="min-width: 680px"><caption class="sr-only">Waiting</caption>
-          <thead><tr><th>Record</th><th>Tab</th><th>Barangay</th><th>Status</th><th><span class="sr-only">Open</span></th></tr></thead>
-          <tbody>
-            @for (r of shown().rows; track r.slug + r.id) {
-              <tr>
-                <td><span style="font-weight: 500">{{ r.what }}</span><br /><span class="muted">{{ r.id }}</span></td>
-                <td style="color: var(--slate)">{{ r.tabLabel }}</td>
-                <td style="color: var(--slate)">{{ r.barangay }}</td>
-                <td><span class="pill" [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span></td>
-                <td style="text-align: right">
-                  <a class="btn small" [class.primary]="r.canAct" [routerLink]="r.page" [queryParams]="r.query">{{ r.canAct ? 'Open' : 'View' }}</a>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <app-pager [total]="rows().length" [(page)]="page" label="Pages of records" />
-      @if (!rows().length) { <p class="muted" style="padding: var(--s-3); border-radius: var(--r-md); background: var(--green-50); color: var(--green)">Nothing is waiting on you.</p> }
-    </section>
+    <app-page-frame [tab]="tab" active="my-work-queue" title="My notifications"
+      desc="Open records waiting in your queues, and notices about your imports, exports, advisories and access." />
+    <app-notice-tabs [(tab)]="view" [waiting]="cards().length" [unread]="notices.summary()?.unread ?? 0" />
+    @if (view() === 'work') {
+      <section id="np-work" role="tabpanel" aria-labelledby="nt-work" class="stack panel">
+        <h2 class="sr-only">Waiting for action</h2>
+        @if (cards().length) {
+          <app-work-board [cards]="cards()" [isNew]="isNew" [lastVisit]="lastVisit()" />
+        } @else {
+          <p class="none">Nothing is waiting on you.</p>
+        }
+      </section>
+    } @else {
+      <section id="np-system" role="tabpanel" aria-labelledby="nt-system" class="stack panel">
+        <h2 class="sr-only">System notices</h2>
+        <app-system-notices />
+      </section>
+    }
   `,
-  styles: [FILTER_CSS, `:host { display: flex; flex-direction: column; gap: var(--s-3); }`],
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .panel { gap: var(--s-3); }
+    .none { margin: 0; padding: var(--s-3); border-radius: var(--r-md); background: var(--green-50); color: var(--green); }
+  `,
 })
 export class WorkQueue {
   private readonly data = inject(PageData);
+  private readonly access = inject(AccessService);
+  protected readonly notices = inject(StaffNoticesApi);
   protected readonly tab = tabByKey('dashboard')!;
-  private readonly all = computed(() => this.data.workQueue());
-  /** One tab at a time, ten to a page: the queue stays one scroll however much is waiting. */
-  protected readonly only = signal('All');
-  protected readonly page = signal(0);
-  protected readonly tabs = computed(() => ['All', ...Array.from(new Set(this.all().map((r) => r.tabLabel)))]);
-  protected readonly rows = computed(() => this.all().filter((r) => this.only() === 'All' || r.tabLabel === this.only()));
-  protected readonly shown = computed(() => pageOf(this.rows(), this.page()));
-  protected readonly stats = computed(() => {
-    const r = this.all();
-    return [
-      ['Open records', String(r.length), 'clock', 'gold'],
-      ['I can act on', String(r.filter((x) => x.canAct).length), 'check', 'green'],
-      ['View only', String(r.filter((x) => !x.canAct).length), 'doc', 'slate'],
-      ['Across tabs', String(new Set(r.map((x) => x.tab)).size), 'layout', 'blue'],
-    ];
-  });
-  protected tone = toneOf;
+  protected readonly view = tabFromAddress();
+  private readonly now = Date.now();
+  protected readonly cards = computed<WorkCard[]>(() => this.data.workQueue().map((w) => cardFromLocal(w, this.now)));
+  /** The records there at this person's last visit (in this browser); null on a first visit. */
+  protected readonly lastVisit = signal<ReadonlySet<string> | null>(null);
+  /** On the sample build a record is New when it was not there at the last visit. */
+  protected readonly isNew = (c: WorkCard) => {
+    const before = this.lastVisit();
+    return !!before && !before.has(c.key);
+  };
+
+  constructor() {
+    // Once per person per visit: keep what the last visit saw, and remember what this one sees.
+    effect(() => {
+      const id = this.access.current().id;
+      untracked(() => {
+        const name = 'work-visit.' + id;
+        const before = load<string[] | null>(name, null);
+        this.lastVisit.set(before ? new Set(before) : null);
+        save(
+          name,
+          this.cards().map((c) => c.key),
+        );
+      });
+    });
+  }
 }

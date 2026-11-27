@@ -37,18 +37,32 @@ async function open(url: string, as = 'sa') {
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
 describe('my work queue', () => {
+  /** Every card on the lanes, after opening each lane in full. */
+  const allCards = (q: <T extends Element>(sel: string) => T[], click: (el: Element) => void) => {
+    for (const more of q<HTMLButtonElement>('.lane .more').filter((b) => text(b).startsWith('Show all'))) click(more);
+    return q('li.card-item');
+  };
+  const kindSelect = (q: <T extends Element>(sel: string) => T[]) =>
+    q<HTMLLabelElement>('.filters label.fl')
+      .find((l) => text(l).startsWith('Kind'))!
+      .querySelector('select')!;
+
   it('gathers open records from every queue, and opens the chosen one', async () => {
-    const { q, go, body } = await open('/dashboard/my-work-queue');
-    // Ten to a page, one tab at a time: the queue stays one scroll.
-    expect(q('tbody tr')).toHaveLength(10);
-    const only = (tab: string) => {
-      (q('.filter').find((f) => text(f) === tab) as HTMLElement).click();
-      TestBed.tick();
-      return q('tbody tr').map(text);
+    const { q, go, body, click, harness } = await open('/dashboard/my-work-queue');
+    // By phase: one lane each, five cards before "Show all", so the page stays about one scroll.
+    expect(q('.lane h3').map(text).slice(0, 4)).toEqual(['To check', 'To approve', 'In progress', 'Ready to release']);
+    expect(q('.lane').every((l) => l.querySelectorAll('li.card-item').length <= 5)).toBe(true);
+    const only = (kind: string) => {
+      const sel = kindSelect(q);
+      sel.value = kind;
+      sel.dispatchEvent(new Event('change'));
+      harness.detectChanges();
+      return allCards(q, click).map(text);
     };
-    expect(only('Residents').some((r) => r.includes('Resident verification'))).toBe(true);
+    expect(only('Verification').some((r) => r.includes('Resident verification'))).toBe(true);
     const dokyu = only('Dokyu');
     expect(dokyu.some((r) => r.includes('DOK-1188'))).toBe(true);
+    expect(dokyu.every((r) => r.startsWith('Dokyu'))).toBe(true);
     const tulong = only('Tulong');
     expect(tulong.some((r) => r.includes('TUL-0231'))).toBe(true);
     const sakuna = only('Sakuna');
@@ -56,13 +70,13 @@ describe('my work queue', () => {
     // Finished records are not work.
     expect(sakuna.some((r) => r.includes('SAMPLE-INC-0002'))).toBe(false);
     expect(
-      q('tbody tr')
+      q('li.card-item')
         .find((r) => text(r).includes('SAMPLE-INC-0007'))!
         .querySelector('a')!
         .getAttribute('href'),
     ).toBe('/sakuna/incident-reports/SAMPLE-INC-0007');
     only('Tulong');
-    const href = q('tbody tr')
+    const href = q('li.card-item')
       .find((r) => text(r).includes('TUL-0229'))!
       .querySelector('a')!
       .getAttribute('href')!;
@@ -79,10 +93,13 @@ describe('my work queue', () => {
       ...p,
       tabs: { ...p.tabs, dashboard: { subs: ['my-work-queue'], items: { 'My work queue': ['View'] } } },
     }));
-    const { q: q2 } = { q: (sel: string) => Array.from(document.querySelectorAll('main ' + sel)) };
+    const q2 = <T extends Element>(sel: string) => Array.from(document.querySelectorAll<T>('main ' + sel));
     await TestBed.inject(Router).navigateByUrl('/dashboard/my-work-queue');
     TestBed.tick();
-    const rows = q2('tbody tr').map(text);
+    const rows = allCards(q2, (el) => {
+      (el as HTMLElement).click();
+      TestBed.tick();
+    }).map(text);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r) => /Tawad|Bacolod/.test(r))).toBe(true);
     expect(rows.every((r) => /Tulong|Dokyu/.test(r))).toBe(true);
