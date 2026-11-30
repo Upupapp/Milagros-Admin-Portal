@@ -1,0 +1,154 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AccessService, Person } from '../../core/access';
+import { ReliefStockApi } from '../../core/relief-stock-api';
+import { Disaster, PinnedDisasters } from '../../core/disasters-api';
+import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
+import { until } from '../../../testing/until';
+import { ReliefBoard } from './relief-board';
+
+/** Board 5 (owner, 30 Nov 2026): releases by barangay and by item on Relief & logistics. Synthetic figures only. */
+const ok = <T>(data: T) => ({ status: 'available' as const, reasons: [], complete: true, checked_at: '', data });
+const SUMMARY = {
+  contract: 'sakuna-analytics-summary-v1',
+  range: { from: '2026-11-24', to: '2026-11-30' },
+  damage: { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: '', data: null },
+  stock: ok({ authority: 'test_only', lots: 3, low_stock_lots: 0, unknown_lots: 0, items_low: [] }),
+  relief: ok({
+    basis: 'x',
+    authority: 'test_only',
+    releases_in_range: 4,
+    pending_review: 2,
+    by_warehouse: [],
+    // 30 Nov 2026: inside the relief block's data; quantities are exact decimals.
+    relief_by_barangay: [
+      { barangay_id: 'b2', barangay: 'Bacolod', releases: 1, families: 2 },
+      { barangay_id: 'b1', barangay: 'Tawad', releases: 3, families: 5 },
+    ],
+    relief_by_item: [
+      { item: 'Sample food pack', quantity: '1200.000', unit: 'pack' },
+      { item: 'Sample drinking water', quantity: '480.500', unit: 'litre' },
+    ],
+  }),
+  not_available: [],
+};
+const who: Person = {
+  id: 'p',
+  name: 'Synthetic staff',
+  role: 'x',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View'] } } },
+};
+
+async function render(summary: (q: Record<string, string>) => object = () => SUMMARY, open: Disaster[] = []) {
+  const api = { summary: vi.fn((q: Record<string, string>) => Promise.resolve(summary(q))) };
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: AccessService, useValue: { current: signal(who), signedIn: signal(who), mode: 'api' } },
+      { provide: SakunaOverviewApi, useValue: api },
+      { provide: PinnedDisasters, useValue: { items: signal(open) } },
+      { provide: ReliefStockApi, useValue: { context: vi.fn().mockResolvedValue(null), inventory: vi.fn() } },
+    ],
+  });
+  const f = TestBed.createComponent(ReliefBoard);
+  f.detectChanges();
+  const el = f.nativeElement as HTMLElement;
+  await until(
+    () => !!el.querySelector('#rb-h') && !el.textContent!.includes('Loading'),
+    () => f.detectChanges(),
+  );
+  await until(
+    () => api.summary.mock.calls.length > 0 && !!el.querySelector('table.rb, .bempty'),
+    () => f.detectChanges(),
+  );
+  const card = (id: string) => el.querySelector('#' + id)!.closest('.bcard')!;
+  const words = (n: Element) =>
+    Array.from(n.querySelectorAll('td, li > span, li > b')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
+  return { f, el, api, card, words };
+}
+
+describe('Relief & logistics: releases by barangay and by item (board 5)', () => {
+  it('lists the barangays with releases, most first, with families, and counts the rest in one line', async () => {
+    const { card, words, el } = await render();
+    expect(card('rb-h').textContent).toContain('4 releases · 7 families this week');
+    const rows = Array.from(el.querySelectorAll('table.rb tbody tr')).map((r) =>
+      Array.from(r.querySelectorAll('td'))
+        .map((d) => d.textContent!.trim())
+        .filter(Boolean)
+        .join(' '),
+    );
+    expect(rows).toEqual(['Tawad 3 5', 'Bacolod 1 2']);
+    expect(card('rb-h').textContent).toContain('25 barangays: no releases this week');
+    expect(words(card('ri-h'))).toEqual(['Sample food pack', '1,200 pack', 'Sample drinking water', '480.5 litre']);
+  });
+
+  it('the Period reads the summary for its own dates; the week is the page’s own read', async () => {
+    const { f, el, api } = await render((q) =>
+      q['from'] === q['to']
+        ? {
+            ...SUMMARY,
+            relief: ok({
+              ...SUMMARY.relief.data,
+              relief_by_barangay: [{ barangay_id: 'b1', barangay: 'Tawad', releases: 1, families: 1 }],
+            }),
+          }
+        : SUMMARY,
+    );
+    expect(api.summary).toHaveBeenCalledTimes(1);
+    const period = el.querySelector<HTMLSelectElement>('.filters select')!;
+    period.value = 'today';
+    period.dispatchEvent(new Event('change'));
+    await until(
+      () => el.querySelector('#rb-h')!.closest('.bcard')!.textContent!.includes('1 release · 1 family today'),
+      () => f.detectChanges(),
+    );
+    const q = api.summary.mock.calls[1][0];
+    expect(q['from']).toBe(q['to']);
+    period.value = 'week';
+    period.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(el.querySelector('#rb-h')!.closest('.bcard')!.textContent).toContain('4 releases · 7 families this week');
+    expect(api.summary).toHaveBeenCalledTimes(2);
+  });
+
+  it('an open disaster is a period of its own: its releases by event_id, from its start', async () => {
+    const typhoon = { id: 'd1', name: 'Sample Typhoon', started_on: '2026-11-26', ended_on: null } as Disaster;
+    const { f, el, api } = await render(
+      (q) =>
+        q['event_id']
+          ? {
+              ...SUMMARY,
+              relief: ok({
+                ...SUMMARY.relief.data,
+                pending_review: null,
+                pending_review_reason: 'NOT_BY_EVENT',
+                relief_by_barangay: [{ barangay_id: 'b2', barangay: 'Bacolod', releases: 2, families: 2 }],
+              }),
+            }
+          : SUMMARY,
+      [typhoon],
+    );
+    const period = el.querySelector<HTMLSelectElement>('.filters select')!;
+    expect(Array.from(period.options).map((o) => o.textContent!.trim())).toEqual(['Today', 'This week', 'Last 30 days', 'Sample Typhoon']);
+    period.value = 'event:d1';
+    period.dispatchEvent(new Event('change'));
+    await until(
+      () => el.querySelector('#rb-h')!.closest('.bcard')!.textContent!.includes('2 releases · 2 families in Sample Typhoon'),
+      () => f.detectChanges(),
+    );
+    expect(api.summary.mock.calls[1][0]).toEqual(expect.objectContaining({ event_id: 'd1', from: '2026-11-26' }));
+    // The flow keeps the week's figures (requests waiting are not counted by disaster).
+    expect(el.textContent).toContain('Waiting for review2');
+  });
+
+  it('an older server without these fields says so; the rest of the page keeps its figures', async () => {
+    const { relief_by_barangay: _b, relief_by_item: _i, ...older } = SUMMARY.relief.data;
+    const { card, el } = await render(() => ({ ...SUMMARY, relief: ok(older) }));
+    expect(card('rb-h').textContent).toContain('Releases by barangay need the latest server.');
+    expect(card('ri-h').textContent).toContain('Releases by item need the latest server.');
+    expect(el.textContent).toContain('Released this week4');
+  });
+});

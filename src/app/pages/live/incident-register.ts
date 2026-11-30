@@ -261,8 +261,11 @@ export class LiveIncidentRegister {
   private readonly sourceParam = (inject(ActivatedRoute).snapshot?.queryParamMap?.get('source') ?? '') as NonNullable<
     RegisterFilters['source']
   >;
+  /** `?phase=received` (the overview's Awaiting validation and Responding figures): the list on that command phase. */
+  private readonly phaseParam = inject(ActivatedRoute).snapshot?.queryParamMap?.get('phase') ?? '';
   readonly filters = signal<RegisterFilters>({
     source: ['resident', 'staff', 'legacy', 'imported'].includes(this.sourceParam) ? this.sourceParam : '',
+    ...(this.phaseParam in PHASE_LABELS && this.phaseParam !== 'legacy_closed' ? { phase: this.phaseParam } : {}),
     ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from <= this.fromOverview.to
       ? { from: this.fromOverview.from, to: this.fromOverview.to }
       : {}),

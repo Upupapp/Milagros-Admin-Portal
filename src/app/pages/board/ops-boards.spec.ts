@@ -1,3 +1,4 @@
+import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, provideRouter, convertToParamMap } from '@angular/router';
@@ -248,8 +249,10 @@ describe('FE-06 Evacuee monitoring board (API builds)', () => {
           provide: ActivatedRoute,
           useValue: { paramMap: new BehaviorSubject(new Map()), snapshot: { data: { view: 'registry' }, paramMap: new Map() } },
         },
-        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: signal(false) } },
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: signal(false), scopeFilter: signal('ALL') } },
         { provide: EvacuationApi, useValue: api },
+        // Board 4's centre figures and family needs read the centre analytics (none here: an older server).
+        { provide: SakunaAnalyticsApi, useValue: { centres: vi.fn().mockResolvedValue({ contract: 'x', not_available: [] }) } },
       ],
     });
     const fixture = TestBed.createComponent(LiveEvacuees);

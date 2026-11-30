@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
 import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
@@ -43,6 +43,11 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
   'sakuna:capacity': { icon: 'home', tone: 'tone-gold' },
   'sakuna:adv': { icon: 'megaphone', tone: 'tone-gold' },
   'sakuna:dispatch': { icon: 'clock', tone: 'tone-brand-soft' },
+  'sakuna:awaiting': { icon: 'clock', tone: 'tone-gold' },
+  'sakuna:responding': { icon: 'send', tone: 'tone-blue' },
+  'sakuna:open': { icon: 'home', tone: 'tone-brand-soft' },
+  'sakuna:families': { icon: 'users', tone: 'tone-brand-soft' },
+  'sakuna:releases': { icon: 'box', tone: 'tone-green' },
   'tulong:filed': { icon: 'heart', tone: 'tone-brand-soft' },
   'tulong:people': { icon: 'users', tone: 'tone-green' },
   'tulong:cash': { icon: 'box', tone: 'tone-green' },
@@ -74,6 +79,7 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
 /** GF-02: for each figure, which way is worse (the boards' change colours). Unlisted figures: more is worse. */
 const WORSE_WHEN: Record<string, 'up' | 'down'> = {
   'sakuna:capacity': 'down',
+  'sakuna:releases': 'down',
   'dokyu:released': 'down',
   'dokyu:within': 'down',
   'dokyu:fees': 'down',
@@ -160,6 +166,14 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     @if (ctl().addressProblem() && !customProblem()) { <p class="note warn" role="status">{{ ctl().addressProblem() }}</p> }
     <p class="sr-only" role="status" aria-live="polite">{{ ctl().announce() }}</p>
 
+    @if (parts().length) {
+      <!-- Owner-approved boards (30 Nov 2026): a long overview in parts, each with its own four figures and blocks. -->
+      <div class="parts" role="group" aria-label="Overview parts">
+        @for (p of parts(); track p.key) {
+          <button type="button" [class.on]="p.key === part()" [attr.aria-pressed]="p.key === part()" (click)="partChange.emit(p.key)">{{ p.label }}</button>
+        }
+      </div>
+    }
     @if (kpis().length) {
       <!-- Option B (owner, 24 Nov 2026): the shared key-figure card, at the height these cards had before. -->
       <section class="kpis" [class.four]="shownKpis().length === 4" aria-label="Key figures" [style.--cols]="kpiCols()" [style.--kpi-h]="kpiHeight()">
@@ -198,6 +212,10 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .fixed { flex-direction: row; align-items: center; min-height: var(--ctl); } .fixed b { color: var(--ink); font-weight: 500; }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .parts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .parts button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--text); font-size: var(--fs-md); cursor: pointer; }
+    .parts button:hover { background: var(--brand-wash); border-color: var(--brand-200); }
+    .parts button.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); }
     .kpis { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (min-width: 768px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 1280px) { .kpis { grid-template-columns: repeat(min(6, var(--cols)), minmax(0, 1fr)); } }
@@ -326,6 +344,10 @@ export class OverviewFrame {
   readonly sections = input<SectionCard[]>([]);
   /** `kpi`: the section cards in the key-figure look, chart along the bottom (Residents board, owner 24 Nov 2026). */
   readonly sectionLook = input<'mini' | 'kpi'>('mini');
+  /** A page in parts (the Sakuna overview's Response and Evacuation and relief): the buttons above the figures. */
+  readonly parts = input<{ key: string; label: string }[]>([]);
+  readonly part = input('');
+  readonly partChange = output<string>();
   protected readonly presets = PRESETS;
   protected readonly tab = computed(() => tabByKey(this.section())!);
   protected readonly title = computed(() => OVERVIEW_TITLE[this.section()]);

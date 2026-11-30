@@ -1,5 +1,6 @@
 import { plainKey } from '../../core/plain-words';
 import { CentreSummary } from './centre-summary';
+import { EvacueeNeeds } from './evacuee-needs';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -68,7 +69,7 @@ const blankPreparation = (): EvacPreparationFields => ({
 });
 @Component({
   selector: 'app-live-evacuees',
-  imports: [FormsModule, RouterLink, FamilyRecordCapture, OfficeAssignmentHint, CentreSummary, PageFrame, BoardTabs, Icon],
+  imports: [FormsModule, RouterLink, FamilyRecordCapture, OfficeAssignmentHint, CentreSummary, EvacueeNeeds, PageFrame, BoardTabs, Icon],
   templateUrl: './evacuees.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

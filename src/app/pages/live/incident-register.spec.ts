@@ -167,6 +167,9 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   it('lists app, staff and older-app reports together, each labelled and linked to its own record', async () => {
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0001'));
+    // "List only" is today's list (board 3); the map and list show the same reports.
+    t.button('List only')!.click();
+    await t.settle(() => t.text().includes('Resident (older app)'));
     const rows = Array.from(t.body.querySelectorAll('tbody tr')).map((r) => r.textContent!.replace(/\s+/g, ' '));
     expect(rows[0]).toContain('Resident (app)');
     expect(rows[0]).toContain('Received');
@@ -204,6 +207,53 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(first.get('from')).toBe('2016-11-26');
     expect(first.get('to')).toBe('2026-11-23');
     expect(t.body.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Imported');
+  });
+
+  it('board 3: "Map and list" pins the reports on the page; a pin selects its row and shows a card that opens it; the choice is remembered', async () => {
+    const at = (lat: number, lng: number) => ({ description: 'Sample place (test only)', lat, lng, mode: 'manual' });
+    register = () => ({
+      status: 200,
+      body: {
+        items: [{ ...APP, location: at(0.01, 0.02) }, STAFF, { ...LEGACY, location: at(0.02, 0.01) }],
+        next_cursor: null,
+        sources: { command: ok(2), legacy: ok(1) },
+      } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.body.querySelectorAll('app-incident-map .pin').length === 2);
+    expect(t.body.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('All sources');
+    expect(t.button('Map and list')!.getAttribute('aria-pressed')).toBe('true');
+    expect(t.text()).toContain('2 of 3 reports on this page have a location');
+    // The row without a place says so; it is still listed.
+    expect(Array.from(t.body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('IR-2026-0003'))!.textContent).toContain(
+      'no location',
+    );
+    const pins = Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-incident-map .pin'));
+    // Pins are buttons with their report in words, so they are reached with Tab and read aloud.
+    expect(pins.every((p) => p.tagName === 'BUTTON' && p.type === 'button')).toBe(true);
+    expect(pins.map((p) => p.getAttribute('aria-label'))).toEqual([
+      'IR-2026-0002, Flooding, Brgy. Tawad, Received',
+      'IR-2026-0001, Flooding, Brgy. Tawad, New',
+    ]);
+    pins[1].click();
+    await t.settle(() => !!t.body.querySelector('app-incident-map .card')?.textContent?.includes('IR-2026-0001'));
+    expect(t.body.querySelector('tbody tr.on')?.textContent).toContain('IR-2026-0001');
+    expect(t.body.querySelector('app-incident-map .card a')?.getAttribute('href')).toBe('/sakuna/incident-reports/i1');
+    // A row picked in the list selects its pin.
+    Array.from(t.body.querySelectorAll<HTMLButtonElement>('tbody button.rowpick'))
+      .find((b) => b.textContent!.includes('IR-2026-0002'))!
+      .click();
+    await t.settle(() => !!t.body.querySelector('app-incident-map .pin.on')?.getAttribute('aria-label')?.startsWith('IR-2026-0002'));
+    t.button('List only')!.click();
+    await t.settle(() => !t.body.querySelector('app-incident-map') && t.body.querySelectorAll('tbody td.disaster').length === 3);
+    expect(Object.entries(localStorage).some(([k, v]) => k.includes('incident-reports.layout') && v === '"list"')).toBe(true);
+  });
+
+  it('board 3: the Awaiting validation and Responding figures open the list on their phase (`?phase=`)', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?phase=responding');
+    await t.settle(() => t.calls('/staff/incident-register').length > 0);
+    expect(new URLSearchParams(t.calls('/staff/incident-register')[0].search).get('phase')).toBe('responding');
+    expect(t.body.querySelector<HTMLSelectElement>('.toolbar select')!.value).toBe('phase:responding');
   });
 
   it("ignores a source in the address that is not one of the filter's", async () => {
@@ -537,6 +587,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     it("names each report's disaster, filters by a disaster or by not linked, and clears", async () => {
       const t = await open('sa', '/sakuna/incident-reports');
       await t.settle(() => t.text().includes('Sample typhoon (test)') && t.text().includes('IR-2026-0001'));
+      t.button('List only')!.click();
+      await t.settle(() => t.body.querySelectorAll('tbody td.disaster').length === 3);
       // Names are read page by page (both pages here), newest first, after "All reports" and "Not linked to a disaster".
       expect(t.calls('/staff/command-events').length).toBe(2);
       const select = disasterSelect(t.body);

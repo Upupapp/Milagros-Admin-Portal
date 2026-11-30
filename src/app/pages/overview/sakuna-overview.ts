@@ -1,4 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { reasonText, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { INCIDENT_TYPE_LABELS, PHASE_LABELS } from '../../core/incident-register-api';
@@ -6,7 +9,6 @@ import {
   BlockState,
   Kpi,
   Source,
-  changeInWords,
   combineStates,
   filtered,
   kpi,
@@ -23,8 +25,23 @@ import {
   seriesLine,
   rangeText,
 } from '../../core/overview';
-import { SakunaOverviewApi, StepTiming, Timing, barRows, duration, previous } from '../../core/sakuna-analytics-api';
-import { CHARTS, Column, Layer, LegendItem, Part, dayNumber, dayShort, monthShort } from './charts';
+import {
+  ActiveIncident,
+  ActiveIncidents,
+  AdvisoryInEffect,
+  ReliefByBarangay,
+  SakunaOverviewApi,
+  StepTiming,
+  SupportNeeds,
+  Timing,
+  duration,
+  needsLatest,
+  newField,
+} from '../../core/sakuna-analytics-api';
+import { Icon } from '../../core/ui';
+import { IncidentMap, MapPin, phaseTone, phaseWords } from '../live/incident-map';
+import { waited } from '../board/board-kit';
+import { CHARTS, Column, Layer, LegendItem, Part, dayShort, monthShort } from './charts';
 import { readableKeys, seriesOf, weekAgoChange, withSpark } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
@@ -50,8 +67,19 @@ const LEVELS: [string, string][] = [
   ['warning', 'Warning'],
   ['info', 'Info'],
 ];
-/** The Sakuna board's level tiles: Danger rose, Warning gold, Info blue (the level word is printed on each). */
-const LEVEL_TONE: Record<string, string> = { danger: 'tone-rose', warning: 'tone-gold', info: 'tone-blue' };
+/** The level pills of the advisories in effect: Danger rose, Warning gold, Info blue (the level word is printed on each). */
+const LEVEL_PILL: Record<string, string> = { danger: 'tone-rose', warning: 'tone-gold', info: 'tone-blue' };
+const LEVEL_WORD: Record<string, string> = Object.fromEntries(LEVELS);
+/** The pipeline's bars, in the map's phase colours (each bar is named with its count beside it). */
+const PHASE_BAR: Record<string, string> = {
+  received: 'var(--brand)',
+  validated: 'var(--gold)',
+  dispatched: 'var(--slate)',
+  responding: 'var(--processing)',
+  closure_review: 'var(--slate)',
+  closed: 'var(--green)',
+  legacy_closed: 'var(--green)',
+};
 
 /** S-3: the board's display bins of report counts per barangay, with their words (the count is printed on every tile). */
 const HEAT_WORDS = ['0', '1–2', '3–5', '6–9', '10 or more'];
@@ -77,11 +105,59 @@ const SECTION_ICON: Record<string, string> = {
  */
 @Component({
   selector: 'app-sakuna-overview',
-  imports: [OverviewFrame, OverviewBlock, ...CHARTS],
+  imports: [OverviewFrame, OverviewBlock, RouterLink, IncidentMap, Icon, ...CHARTS],
   template: `
-    <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()">
+    <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="partKpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()"
+      [parts]="parts" [part]="part()" (partChange)="setPart($event)">
 
+      @if (part() === 'response') {
       @if (rows()[0].show) {
+      <app-overview-block heading="Incident map" span="two" subject="Incident locations" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
+        emptyText="No incidents are active now." [link]="incidentsLink()">
+        <app-incident-map name="Map of active incidents" [pins]="mapPins()" emptyText="No active incident has a location.">
+          <span>{{ locationLine() }}</span>
+        </app-incident-map>
+      </app-overview-block>
+
+      <app-overview-block heading="Incident pipeline" span="one" subject="Incident figures" [state]="pipeState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
+        aside="Command phases" emptyText="No command cases in this range.">
+        @if (sosChip(); as s) {
+          <span head>@if (s.link) { <a class="pill tone-rose chipl" [routerLink]="s.link.path" [queryParams]="s.link.query ?? null">{{ s.text }}</a> } @else { <span class="pill tone-rose">{{ s.text }}</span> }</span>
+        }
+        @if (c(); as d) {
+          <app-label-bars name="Command cases by phase" [rows]="phaseBars()" [height]="8" />
+          <p class="muted">{{ pipelineLine() }}</p>
+          <p class="line">{{ medianLine() }}</p>
+        }
+        @if (l(); as d) { <p class="line"><b>Older app:</b> {{ legacyLine() }}, counted separately.</p> }
+      </app-overview-block>
+      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
+
+      @if (rows()[1].show) {
+      <app-overview-block heading="Incident queue" span="two" subject="Active incidents" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
+        aside="Newest first" emptyText="No incidents are active now." [link]="incidentsLink()">
+        @if (queue().length) {
+          <div class="scroll-x"><table class="q"><caption class="sr-only">Newest active incidents</caption>
+            <thead><tr><th scope="col">Reference</th><th scope="col">Type</th><th scope="col">Barangay</th><th scope="col">Phase</th><th scope="col">Updated</th></tr></thead>
+            <tbody>@for (r of queue(); track r.id) {
+              <tr><td>@if (r.link) { <a [routerLink]="r.link">{{ r.ref }}</a> } @else { <b>{{ r.ref }}</b> }</td><td>{{ r.type }}@if (r.sos) { <span class="pill tone-rose plain">SOS</span> }</td><td>{{ r.barangay }}</td>
+                <td><span [class]="'pill plain ' + r.tone">{{ r.phase }}</span></td><td class="muted">{{ r.when }}</td></tr>
+            }</tbody>
+          </table></div>
+        }
+      </app-overview-block>
+
+      <app-overview-block heading="Advisories in effect" span="one" subject="Advisories in effect" [state]="advItemsState()" [source]="advItemsSrc()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
+        emptyText="No advisories are in effect now." [link]="advisoriesLink()">
+        <ul class="advs">@for (a of advItems(); track a.id) {
+          <li>@if (a.link) { <a [routerLink]="a.link"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'pill plain ' + a.tone">{{ a.level }}</span> {{ a.area }}</span></a> }
+            @else { <span class="t">{{ a.title }}</span><span class="s"><span [class]="'pill plain ' + a.tone">{{ a.level }}</span> {{ a.area }}</span> }</li>
+        }</ul>
+        @if (al(); as o) { @if (o.in_effect_now) { <p class="muted">Plus {{ plural(o.in_effect_now, 'older-app advisory', 'older-app advisories') }} in effect, counted separately.</p> } }
+      </app-overview-block>
+      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
+
+      @if (rows()[2].show) {
       <app-overview-block heading="Incident trend" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" span="two"
         emptyText="No incident reports in this range.">
         <span head class="hx"><app-legend [items]="trendLegend()" /><button type="button" class="linkish" [attr.aria-expanded]="trendTable()" (click)="trendTable.set(!trendTable())">{{ trendTable() ? 'Hide the table' : 'View as table' }}</button></span>
@@ -89,18 +165,19 @@ const SECTION_ICON: Record<string, string> = {
         <p class="muted">{{ trendLine() }}</p>
       </app-overview-block>
 
-      <app-overview-block heading="Incident pipeline" span="one" subject="Incident figures" [state]="pipeState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
-        aside="Command phases" emptyText="No command cases in this range.">
-        @if (c(); as d) {
-          <app-stepper name="Command cases by phase" [steps]="phaseSteps()" />
-          <p class="muted">{{ pipelineLine() }}</p>
+      <app-overview-block heading="By type and source" span="one" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" aside="In range">
+        <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="180" />
+        @if (otherLine()) { <p class="muted">{{ otherLine() }}</p> }
+        <h3 class="cap">By source</h3>
+        @if (sourceNote()) { <p class="muted" role="status">{{ sourceNote() }}</p> } @else {
+          <app-segment-bar name="Incident reports by source" [segments]="sourceParts()" [height]="10" />
+          <app-legend [column]="true" [items]="sourceLegend()" />
         }
-        @if (l(); as d) { <p class="line"><b>Older app:</b> {{ legacyLine() }}, counted separately.</p> }
       </app-overview-block>
-      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
+      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
 
-      @if (rows()[1].show) {
-      <app-overview-block heading="Where it is happening" span="two" subject="Incident figures" [state]="whereState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
+      @if (rows()[3].show) {
+      <app-overview-block heading="Where it is happening" span="half" subject="Incident figures" [state]="whereState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
         [aside]="whereAside()" [emptyText]="whereEmpty()">
         @if (tiles().length === 1) {
           <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ tiles()[0].name }}</b> · {{ reports(tiles()[0].count) }}</p>
@@ -113,59 +190,7 @@ const SECTION_ICON: Record<string, string> = {
         }
       </app-overview-block>
 
-      <app-overview-block heading="By type and source" span="one" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" aside="In range">
-        <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="180" />
-        @if (otherLine()) { <p class="muted">{{ otherLine() }}</p> }
-        <h3 class="cap">By source</h3>
-        @if (sourceNote()) { <p class="muted" role="status">{{ sourceNote() }}</p> } @else {
-          <app-segment-bar name="Incident reports by source" [segments]="sourceParts()" [height]="10" />
-          <app-legend [column]="true" [items]="sourceLegend()" />
-        }
-      </app-overview-block>
-      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
-
-      @if (rows()[2].show) {
-      <app-overview-block heading="Evacuation centres" subject="Evacuation centre figures" [state]="centreState()" [source]="managed()" [error]="cen.error()" (retry)="cen.retry()" [wide]="true"
-        caption="Approved centres in your access, fullest first" emptyText="No centre has people checked in." [chips]="['Sample']"
-        [footnote]="centreFoot">
-        @if (centreHead().length) { <p class="sumrow">@for (x of centreHead(); track x) { <span>{{ x }}</span> }</p> }
-        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centres table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Evacuation centres</caption>
-          <thead><tr><th>Centre</th><th>Occupied · reserved</th><th>Used</th><th>Present / capacity</th><th>Reserved <span class="muted">(held places)</span></th><th>Families</th><th>Band</th></tr></thead>
-          <tbody>@for (r of centreRows(); track r.id) {
-            <tr><td>{{ r.name }}@if (r.barangay) { <span class="muted sub2">{{ r.barangay }}</span> }</td>
-              <td data-label="Occupied · reserved" class="usedc">@if (r.pPct !== null) { <span class="occ" aria-hidden="true" [style.--band]="r.band?.fill ?? 'var(--brand)'"><span class="fill" [style.width.%]="r.pPct"></span><span class="held" [style.left.%]="r.pPct" [style.width.%]="r.rPct"></span></span> }</td>
-              <td data-label="Used"><b>{{ r.used }}</b></td><td data-label="Present / capacity">{{ r.present }} / {{ r.capacity }}</td><td data-label="Reserved">{{ r.reserved }}</td><td data-label="Families">{{ r.families }}</td>
-              <td data-label="Band">@if (r.band; as b) { <span [class]="'pill ' + b.pill">{{ b.word }}</span> } @else { <span class="muted">Not recorded</span> }</td></tr>
-          }</tbody>
-        </table></div>
-        @if (excludedLine()) { <p class="muted">{{ excludedLine() }}</p> }
-      </app-overview-block>
-      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
-
-      @if (rows()[3].show) {
-      <app-overview-block heading="Evacuee flows" span="two" subject="Evacuee flow figures" [state]="flowState()" [source]="flows()" [error]="cen.error()" (retry)="cen.retry()"
-        caption="People, by when each movement was recorded" emptyText="No arrivals or check-outs in this range.">
-        @if (flowTotals(); as t) { <span head class="hx"><app-legend [items]="flowLegend" /><b class="net" [class.up]="t.net > 0" [class.down]="t.net < 0">Net {{ signed(t.net) }}</b></span> }
-        @if (flowTotals(); as t) {
-          <app-diverging-columns name="Evacuee movements per day" [columns]="flowCols()" [upLayers]="flowUp" [downLayers]="flowDown" />
-          <p class="muted">Net {{ signed(t.net) }} in this range: {{ t.arrived }} arrived, {{ t.tin }} transferred in, {{ t.out }} checked out, {{ t.tout }} transferred out.</p>
-        }
-      </app-overview-block>
-
-      <app-overview-block heading="Advisories" span="one" subject="Advisory figures" [state]="advState()" [source]="advManaged() ?? advLegacy()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
-        caption="States as stored" emptyText="No advisories in effect.">
-        @if (am(); as a) {
-          <p class="big"><b>{{ a.in_effect_now }}</b> in effect now@if (al(); as o) {, plus {{ o.in_effect_now }} from the older app counted separately}</p>
-          <ul class="levels">@for (l of levelRows(); track l.key) { <li [class]="'lv ' + l.tone"><b>{{ l.value }}</b><span>{{ l.label }}</span></li> }</ul>
-          <ul class="chips" aria-label="Created in this range, by state">@for (s of stateChips(); track s.key) { <li class="pill plain tone-slate">{{ s.label }} {{ s.value }}</li> }</ul>
-          <p class="cap">Published per {{ publishedBucket() }}, {{ rangeShort() }}</p>
-          <app-stacked-columns [name]="'Advisories published per ' + publishedBucket()" [bucket]="headOf(publishedBucket())" [columns]="publishedCols()" [layers]="publishedLayer" [grid]="false" [height]="120" highlight="none" [maxBar]="22" [noun]="['advisory', 'advisories']" />
-        } @else if (al(); as a) { <p class="line"><b>Older app:</b> {{ plural(a.in_effect_now, 'advisory', 'advisories') }} in effect, counted separately.</p> }
-      </app-overview-block>
-      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
-
-      @if (rows()[4].show) {
-      <app-overview-block heading="Response times" span="two" subject="Response times" [state]="stepState()" [source]="cmd()" [error]="inc.error()" (retry)="inc.retry()"
+      <app-overview-block heading="Response times" span="half" subject="Response times" [state]="stepState()" [source]="cmd()" [error]="inc.error()" (retry)="inc.retry()"
         caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times">
         <span head><app-legend [items]="timeLegend" /></span>
         <dl class="kv stats">
@@ -174,6 +199,65 @@ const SECTION_ICON: Record<string, string> = {
           <div><dt>Cases with recorded times</dt><dd>{{ timedCases() }}</dd></div>
         </dl>
         <app-dumbbell [rows]="stepRows()" />
+      </app-overview-block>
+      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
+      } @else {
+
+      @if (evRows()[0].show) {
+      <app-overview-block heading="Evacuation centre occupancy" [span]="needsHidden() ? 'full' : 'two'" subject="Evacuation centre figures" [state]="centreState()" [source]="managed()" [error]="cen.error()" (retry)="cen.retry()"
+        aside="People present / capacity" emptyText="No centre has people checked in." [chips]="['Sample']" [footnote]="centreFoot" [link]="evacueesLink()">
+        <span head><button type="button" class="linkish" [attr.aria-expanded]="centreTable()" (click)="centreTable.set(!centreTable())">{{ centreTable() ? 'Hide the table' : 'View as table' }}</button></span>
+        @if (centreTable()) {
+          <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centres table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Evacuation centres</caption>
+            <thead><tr><th>Centre</th><th>Used</th><th>Present / capacity</th><th>Reserved <span class="muted">(held places)</span></th><th>Families</th><th>Band</th></tr></thead>
+            <tbody>@for (r of centreRows(); track r.id) {
+              <tr><td>{{ r.name }}@if (r.barangay) { <span class="muted sub2">{{ r.barangay }}</span> }</td>
+                <td data-label="Used"><b>{{ r.used }}</b></td><td data-label="Present / capacity">{{ r.present }} / {{ r.capacity }}</td><td data-label="Reserved">{{ r.reserved }}</td><td data-label="Families">{{ r.families }}</td>
+                <td data-label="Band">@if (r.band; as b) { <span [class]="'pill ' + b.pill">{{ b.word }}</span> } @else { <span class="muted">Not recorded</span> }</td></tr>
+            }</tbody>
+          </table></div>
+        } @else {
+          <ul class="occl" aria-label="Centres, fullest first">@for (r of centreRows(); track r.id) {
+            <li><span class="nm"><span class="t">{{ r.name }}</span><span class="s">@if (r.barangay) { Brgy. {{ r.barangay }} · }{{ r.families }} {{ r.families === '1' ? 'family' : 'families' }}</span></span>
+              @if (r.pPct !== null) { <span class="occ" aria-hidden="true" [style.--band]="r.band?.fill ?? 'var(--brand)'"><span class="fill" [style.width.%]="r.pPct"></span><span class="held" [style.left.%]="r.pPct" [style.width.%]="r.rPct"></span></span> } @else { <span></span> }
+              <b>{{ r.present }} / {{ r.capacity }}</b>
+              @if (r.band; as b) { <span [class]="'pill ' + b.pill">{{ r.used }} · {{ b.word }}</span> } @else { <span class="muted">Not recorded</span> }</li>
+          }</ul>
+        }
+        @if (centreHead().length) { <p class="sumrow">@for (x of centreHead(); track x) { <span>{{ x }}</span> }</p> }
+        @if (excludedLine()) { <p class="muted">{{ excludedLine() }}</p> }
+      </app-overview-block>
+
+      @if (!needsHidden()) {
+      <app-overview-block heading="Family support needs" span="one" subject="Family support needs" [state]="needsState()" [source]="needsSrc()" [error]="cen.error()" (retry)="cen.retry()"
+        [aside]="needsAside()" caption="Recorded needs of families in the centres · a family can have more than one" emptyText="No needs are recorded for the families in the centres." [link]="vulnerabilityLink()">
+        <app-label-bars name="Families by recorded need" [rows]="needBars()" [height]="8" />
+        @if (needsUnrecorded()) { <p class="muted">{{ needsUnrecorded() }}</p> }
+      </app-overview-block>
+      }
+      } @else if (evRows()[0].note) { <p class="muted rowfold">{{ evRows()[0].note }}</p> }
+
+      @if (evRows()[1].show) {
+      <app-overview-block heading="Relief releases by barangay" span="two" subject="Relief release figures" [state]="reliefBrgyState()" [source]="reliefBrgySrc()" [error]="sum.error()" (retry)="sum.retry()"
+        [aside]="reliefBrgyAside()" emptyText="No relief was released in this range." [link]="reliefLink()">
+        <app-label-bars name="Relief releases by barangay" [rows]="reliefBars()" [height]="8" />
+      </app-overview-block>
+
+      <app-overview-block heading="Operational reports" span="one" subject="Operational reports" [state]="reportsState()" emptyText="None of these reports is in your access.">
+        <ul class="reps">@for (r of opReports(); track r.name) {
+          <li><app-icon name="doc" [size]="16" /><span><span class="t">{{ r.name }}</span><span class="s">{{ r.sub }}</span></span><a [routerLink]="r.path" [attr.aria-label]="'View ' + r.name">View</a></li>
+        }</ul>
+      </app-overview-block>
+      } @else if (evRows()[1].note) { <p class="muted rowfold">{{ evRows()[1].note }}</p> }
+
+      @if (evRows()[2].show) {
+      <app-overview-block heading="Evacuee flows" span="two" subject="Evacuee flow figures" [state]="flowState()" [source]="flows()" [error]="cen.error()" (retry)="cen.retry()"
+        caption="People, by when each movement was recorded" emptyText="No arrivals or check-outs in this range.">
+        @if (flowTotals(); as t) { <span head class="hx"><app-legend [items]="flowLegend" /><b class="net" [class.up]="t.net > 0" [class.down]="t.net < 0">Net {{ signed(t.net) }}</b></span> }
+        @if (flowTotals(); as t) {
+          <app-diverging-columns name="Evacuee movements per day" [columns]="flowCols()" [upLayers]="flowUp" [downLayers]="flowDown" />
+          <p class="muted">Net {{ signed(t.net) }} in this range: {{ t.arrived }} arrived, {{ t.tin }} transferred in, {{ t.out }} checked out, {{ t.tout }} transferred out.</p>
+        }
       </app-overview-block>
 
       <app-overview-block heading="Relief and stock" span="one" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
@@ -192,7 +276,8 @@ const SECTION_ICON: Record<string, string> = {
           }
         }
       </app-overview-block>
-      } @else if (rows()[4].note) { <p class="muted rowfold">{{ rows()[4].note }}</p> }
+      } @else if (evRows()[2].note) { <p class="muted rowfold">{{ evRows()[2].note }}</p> }
+      }
     </app-overview-frame>
   `,
   styles: `
@@ -201,7 +286,7 @@ const SECTION_ICON: Record<string, string> = {
     .hx { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
     .linkish { background: none; border: 0; padding: 0; min-height: var(--ctl-sm); color: var(--brand-700); font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
     .linkish:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
     .tiles li { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); min-height: calc(var(--s-8) + var(--s-4)); padding: var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-xs); line-height: 1.2; border: 1px solid transparent; }
     .tiles li span { overflow-wrap: normal; word-break: normal; hyphens: manual; } .tiles li b { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
     .b0 { background: var(--white); border-color: var(--line) !important; color: var(--text); } .b1 { background: var(--brand-100); } .b2 { background: var(--brand-300); color: var(--ink); }
@@ -229,6 +314,24 @@ const SECTION_ICON: Record<string, string> = {
     .kv.stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
     .kv.stats dt { font-size: var(--fs-xs); color: var(--muted); } .kv.stats dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     .rowfold { grid-column: 1 / -1; }
+    .chipl { text-decoration: none; } .chipl:hover { text-decoration: underline; }
+    .q { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+    .q th { text-align: left; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); padding: var(--s-1) var(--s-2); }
+    .q td { padding: var(--s-2); border-top: 1px solid var(--slate-50); color: var(--text); white-space: nowrap; } .q td .pill { margin-left: var(--s-1); } .q td:nth-child(4) .pill { margin-left: 0; }
+    .q a, .q b { font-weight: 500; color: var(--ink); }
+    .advs, .occl, .reps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .advs li > a, .advs li { display: flex; flex-direction: column; gap: var(--s-0); }
+    .advs li { padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); } .advs li:first-child { border-top: 0; }
+    .advs a { color: inherit; text-decoration: none; min-height: var(--ctl-sm); } .advs a:hover .t { text-decoration: underline; }
+    .advs .t, .reps .t, .occl .t { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .advs .s, .reps .s, .occl .s { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
+    .occl { gap: var(--s-3); }
+    .occl li { display: grid; grid-template-columns: minmax(0, 13rem) minmax(4rem, 1fr) auto auto; align-items: center; gap: var(--s-3); font-size: var(--fs-sm); }
+    .occl .nm { display: flex; flex-direction: column; min-width: 0; } .occl b { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    @media (max-width: 640px) { .occl li { grid-template-columns: minmax(0, 1fr) auto; } .occl .occ { grid-column: 1 / -1; grid-row: 2; } .occl li > .pill, .occl li > .muted { grid-column: 1 / -1; justify-self: start; } }
+    .reps li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); } .reps li:first-child { border-top: 0; }
+    .reps app-icon { color: var(--brand-700); } .reps .nm { display: flex; flex-direction: column; } .reps a { font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
+    .reps li > span { display: flex; flex-direction: column; min-width: 0; }
   `,
 })
 export class SakunaOverview {
@@ -323,7 +426,6 @@ export class SakunaOverview {
   private readonly advLState = computed(() =>
     stateFrom(this.adv, this.advLegacy(), (d) => d.in_effect_now === 0 && d.created_in_range === 0),
   );
-  readonly advState = computed(() => combineStates([this.advMState(), this.advLState()]));
   private readonly relState = computed(() =>
     stateFrom(this.sum, this.relief(), (d) => d.releases_in_range === 0 && d.pending_review === 0),
   );
@@ -369,11 +471,212 @@ export class SakunaOverview {
         open('incident-reports') || open('command-and-response')
           ? { path: '/sakuna/incident-reports', query: { ...q, type: 'sos' } }
           : null,
+      awaiting:
+        open('incident-reports') || open('command-and-response')
+          ? { path: '/sakuna/incident-reports', query: { ...q, phase: 'received' } }
+          : null,
+      responding:
+        open('incident-reports') || open('command-and-response')
+          ? { path: '/sakuna/incident-reports', query: { ...q, phase: 'responding' } }
+          : null,
       evacuees: open('evacuee-monitoring') ? { path: '/sakuna/evacuee-monitoring' } : null,
+      centres: open('evacuation-centres')
+        ? { path: '/sakuna/evacuation-centres' }
+        : open('evacuee-monitoring')
+          ? { path: '/sakuna/evacuee-monitoring' }
+          : null,
       readiness: open('centre-readiness') ? { path: '/sakuna/centre-readiness' } : null,
       advisories: open('advisories-and-alerts') ? { path: '/sakuna/advisories-and-alerts' } : null,
+      relief: open('relief-and-logistics') ? { path: '/sakuna/relief-and-logistics' } : null,
     };
   });
+
+  // ------------------------------------------------------------ the two parts (owner-approved boards 1 and 2, 30 Nov 2026)
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly parts = [
+    { key: 'response', label: 'Response' },
+    { key: 'evacuation', label: 'Evacuation and relief' },
+  ];
+  private readonly partParam = toSignal(this.route.queryParamMap.pipe(map((m) => m.get('part'))), {
+    initialValue: this.route.snapshot?.queryParamMap?.get('part') ?? null,
+  });
+  /** Response first; `?part=evacuation` keeps the other half in the address, so Back and links return to it. */
+  readonly part = computed<'response' | 'evacuation'>(() => (this.partParam() === 'evacuation' ? 'evacuation' : 'response'));
+  protected setPart(p: string) {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { part: p === 'evacuation' ? 'evacuation' : null },
+      queryParamsHandling: 'merge',
+      state: { ovOwn: true },
+    });
+  }
+  /** Four key figures per part: response (active, awaiting validation, responding, advisories), then evacuation and relief. */
+  readonly partKpis = computed(() => (this.part() === 'response' ? this.kpis().slice(0, 4) : this.kpis().slice(4)));
+
+  // ------------------------------------------------------------ fields added 30 Nov 2026 (older servers: "needs the latest server")
+  readonly activeSrc = computed(() => sourceFrom(this.inc, (d) => newField<ActiveIncidents>(d, 'active', ['command'])));
+  readonly activeState = computed(() => stateFrom(this.inc, this.activeSrc(), (d) => d.total === 0));
+  readonly advItemsSrc = computed(() => sourceFrom(this.adv, (d) => newField<AdvisoryInEffect[]>(d, 'in_effect_items', ['managed'])));
+  readonly advItemsState = computed(() => stateFrom(this.adv, this.advItemsSrc(), (d) => !d.length));
+  readonly openSrc = computed(() => sourceFrom(this.cen, (d) => newField<number>(d, 'open_centres', ['roster', 'managed'])));
+  /** `families_sheltered`, or the managed block's own `present_families` from a server that has it under that name. */
+  readonly familiesSrc = computed(() => {
+    const f = sourceFrom(this.cen, (d) => newField<number>(d, 'families_sheltered', ['roster', 'managed'])),
+      m = this.managed(),
+      pf = figuresOf(m)?.present_families;
+    return needsLatest(f) && m && typeof pf === 'number' ? { ...m, data: pf } : f;
+  });
+  readonly needsSrc = computed(() =>
+    sourceFrom(this.cen, (d) =>
+      newField<SupportNeeds>(
+        d,
+        'support_needs',
+        ['roster', 'managed'],
+        (d as { support_needs_reason?: string | null }).support_needs_reason,
+      ),
+    ),
+  );
+  /** Without "View evacuee needs" the server sends no needs (NEEDS_NOT_GRANTED): the block is left out, not shown as a dead end. */
+  protected readonly needsHidden = computed(() => !!this.needsSrc()?.reasons.includes('NEEDS_NOT_GRANTED'));
+  readonly needsState = computed(() => stateFrom(this.cen, this.needsSrc(), (d) => !d.needs.some((n) => n.families > 0)));
+  readonly reliefBrgySrc = computed(() => sourceFrom(this.sum, (d) => newField<ReliefByBarangay[]>(d, 'relief_by_barangay', ['relief'])));
+  readonly reliefBrgyState = computed(() => stateFrom(this.sum, this.reliefBrgySrc(), (d) => !d.some((r) => r.releases > 0)));
+
+  /** Where a listed incident opens: its command case, or its older-app record, only for someone who can open it. */
+  private recordLink(x: ActiveIncident): string[] | null {
+    const me = this.access.current();
+    if (x.source === 'legacy') return canOpenSub(me, 'sakuna', 'incident-reports') ? ['/sakuna/incident-reports', x.id] : null;
+    return canOpenSub(me, 'sakuna', 'command-and-response') ? ['/sakuna/command-and-response/incident', x.id] : null;
+  }
+  protected readonly mapPins = computed<MapPin[]>(() =>
+    (figuresOf(this.activeSrc())?.items ?? []).map((x) => ({
+      id: x.id,
+      ref: x.reference_no,
+      type: INCIDENT_TYPE_LABELS[x.type] ?? x.type,
+      barangay: x.barangay,
+      phase: x.phase,
+      lat: x.lat,
+      lng: x.lng,
+      updated_at: x.updated_at,
+      sos: x.sos,
+      link: this.recordLink(x),
+    })),
+  );
+  protected readonly locationLine = computed(() => {
+    const d = figuresOf(this.activeSrc());
+    if (!d) return '';
+    const without = Math.max(0, d.total - d.with_location);
+    return (
+      formatCount(d.with_location) +
+      ' of ' +
+      plural(d.total, 'active incident has', 'active incidents have').replace(/^\d[\d,]* /, formatCount(d.total) + ' ') +
+      ' a location' +
+      (without ? ' · ' + formatCount(without) + ' without one ' + (without === 1 ? 'is' : 'are') + ' in the queue' : '')
+    );
+  });
+  protected readonly queue = computed(() =>
+    (figuresOf(this.activeSrc())?.items ?? []).slice(0, 5).map((x) => ({
+      id: x.id,
+      ref: x.reference_no,
+      type: INCIDENT_TYPE_LABELS[x.type] ?? x.type,
+      sos: x.sos && x.type !== 'sos',
+      barangay: x.barangay || 'Not recorded',
+      phase: phaseWords(x.phase),
+      tone: phaseTone(x.phase),
+      when: waited(x.updated_at) + ' ago',
+      link: this.recordLink(x),
+    })),
+  );
+  protected readonly sosChip = computed(() => {
+    const c = this.c();
+    if (!c) return null;
+    const n = c.by_type['sos'] ?? 0;
+    return { text: formatCount(n) + ' SOS in range', link: this.links().sos };
+  });
+  protected readonly medianLine = computed(() => {
+    const t = this.dispatchT();
+    if (!t) return 'Median time to dispatch: not available.';
+    if (t.n < 5 || t.median_minutes === null) return 'Too few cases to measure the median time to dispatch (n=' + t.n + ').';
+    return 'Median ' + duration(t.median_minutes) + ' from report to dispatch (n=' + t.n + ').';
+  });
+  protected readonly phaseBars = computed(() =>
+    this.phaseSteps().map((s) => ({ key: s.key, label: s.label, value: s.value, tone: PHASE_BAR[s.key] ?? 'var(--slate)' })),
+  );
+  protected readonly advItems = computed(() =>
+    (figuresOf(this.advItemsSrc()) ?? []).slice(0, 5).map((a) => ({
+      id: a.id,
+      title: a.title,
+      level: LEVEL_WORD[a.level] ?? a.level,
+      tone: LEVEL_PILL[a.level] ?? 'tone-slate',
+      area: a.area_label,
+      link: canOpenSub(this.access.current(), 'sakuna', 'advisories-and-alerts') ? ['/sakuna/advisories-and-alerts/review', a.id] : null,
+    })),
+  );
+  protected readonly incidentsLink = computed(() => {
+    const l = this.links().incidents;
+    return l ? { label: 'Open incident reports', path: l.path, query: l.query } : null;
+  });
+  protected readonly advisoriesLink = computed(() => {
+    const l = this.links().advisories;
+    return l ? { label: 'Open Advisories & alerts', path: l.path } : null;
+  });
+  protected readonly evacueesLink = computed(() => {
+    const l = this.links().evacuees;
+    return l ? { label: 'Open Evacuee monitoring', path: l.path } : null;
+  });
+  protected readonly vulnerabilityLink = computed(() =>
+    canOpenSub(this.access.current(), 'residents', 'household-vulnerability')
+      ? { label: 'Open the vulnerability registry', path: '/residents/household-vulnerability' }
+      : null,
+  );
+  protected readonly needsAside = computed(() => {
+    const d = figuresOf(this.needsSrc());
+    return d ? plural(d.families_sheltered, 'family sheltered', 'families sheltered') : '';
+  });
+  protected readonly needBars = computed(() =>
+    [...(figuresOf(this.needsSrc())?.needs ?? [])]
+      .sort((a, b) => b.families - a.families)
+      .map((n) => ({ key: n.key, label: n.label, value: n.families, tone: 'var(--brand)' })),
+  );
+  protected readonly needsUnrecorded = computed(() => {
+    const d = figuresOf(this.needsSrc());
+    const n = d ? d.families_sheltered - d.families_with_record : 0;
+    return n > 0 ? plural(n, 'family has', 'families have') + ' no needs record yet.' : '';
+  });
+  protected readonly reliefBrgyAside = computed(() => {
+    const d = figuresOf(this.reliefBrgySrc());
+    return d
+      ? plural(
+          d.reduce((n, r) => n + r.releases, 0),
+          'release',
+          'releases',
+        ) + ' in range'
+      : '';
+  });
+  protected readonly reliefBars = computed(() =>
+    (figuresOf(this.reliefBrgySrc()) ?? [])
+      .filter((r) => r.releases > 0)
+      .map((r) => ({
+        key: r.barangay_id || r.barangay,
+        label: r.barangay,
+        value: r.releases,
+        tone: 'var(--brand)',
+        note: plural(r.families, 'family', 'families'),
+      })),
+  );
+  /** Board 2's operational reports: each opens the report page it names, for someone who can open it. Relief distribution has no report page yet, so it is left out. */
+  protected readonly opReports = computed(() =>
+    canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive')
+      ? [
+          { name: 'SitRep', sub: 'A situation report from the latest figures', path: '/sakuna/reports-and-executive/situation' },
+          { name: 'Evacuation summary', sub: 'Centres, families and people now', path: '/sakuna/reports-and-executive/evacuation' },
+          { name: 'Damage & needs', sub: 'Assessments and requests', path: '/sakuna/reports-and-executive/damage' },
+        ]
+      : [],
+  );
+  protected readonly reportsState = computed<BlockState>(() => (this.opReports().length ? 'ok' : 'denied'));
+  readonly centreTable = signal(false);
   readonly kpis = computed<Kpi[]>(() => {
     const w = this.ctl.words(),
       i = this.inc.data();
@@ -430,14 +733,6 @@ export class SakunaOverview {
         state: cs === 'error' || ls === 'error' ? 'error' : cs === 'unavailable' || ls === 'unavailable' ? 'unavailable' : 'denied',
       };
 
-    const sos = kpi('sos', 'SOS in range', this.cmd(), {
-      error: this.inc.error() ? 'x' : '',
-      value: (d) => d.by_type['sos'] ?? 0,
-      sub: () => 'App and staff reports',
-      change: c ? changeInWords(c.by_type['sos'] ?? 0, previous(i, 'command', 'by_type.sos'), { kind: 'count', words: w }) : null,
-      link: this.links().sos,
-    });
-
     const manual = figuresOf(this.listing())?.manual_occupancy.items.reduce((n, x) => n + (x.reported_occupancy ?? 0), 0);
     const people = kpi('people', 'People in centres', this.roster(), {
       error: this.cen.error() ? 'x' : '',
@@ -445,14 +740,6 @@ export class SakunaOverview {
       unit: 'checked in',
       sub: () => (manual === undefined ? undefined : 'plus ' + formatCount(manual) + ' reported by hand, not checked in'),
       link: this.links().evacuees,
-    });
-
-    const capacity = kpi('capacity', 'Capacity left', this.managed(), {
-      error: this.cen.error() ? 'x' : '',
-      value: (d) => d.capacity_residual_people,
-      sub: (d) => (d.approved_capacity_people === null ? undefined : 'of ' + formatCount(d.approved_capacity_people) + ' approved places'),
-      nullAs: { state: 'not_recorded', sub: 'No approved capacity is recorded for your centres' },
-      link: this.links().readiness,
     });
 
     // QA-04 M3: the tile counts the advisories the Advisories & alerts board lists (the managed ones); older-app
@@ -479,31 +766,52 @@ export class SakunaOverview {
           link: this.links().advisories,
         };
 
-    const t = c?.timings['to_first_dispatch'] as Timing | undefined;
-    const dispatch = kpi('dispatch', 'Median time to dispatch', this.cmd(), {
-      error: this.inc.error() ? 'x' : '',
-      value: () => (t ? t.n : null),
-      nullAs: { state: 'unavailable', sub: 'Not available from the server' },
-      link: this.links().incidents,
+    // Owner-approved boards (30 Nov 2026): what waits for validation and what a team is on, now, from the active list.
+    const act = this.activeSrc(),
+      phaseCount = (ph: string) => (d: ActiveIncidents) => d.items.filter((x) => x.phase === ph).length;
+    const atLeast = (k: Kpi, d: ActiveIncidents | null, sub: string) => {
+      if (d && d.items.length < d.total && (k.state === 'ok' || k.state === 'partial'))
+        k.sub = 'At least ' + k.value + '; the newest ' + formatCount(d.items.length) + ' active incidents were counted';
+      else if (k.state === 'ok') k.sub = sub;
+      return k;
+    };
+    const ad = figuresOf(act);
+    const awaiting = atLeast(
+      kpi('awaiting', 'Awaiting validation', act, {
+        error: this.inc.error() ? 'x' : '',
+        value: phaseCount('received'),
+        link: this.links().awaiting,
+      }),
+      ad,
+      'Received, not yet validated',
+    );
+    const responding = atLeast(
+      kpi('responding', 'Responding', act, {
+        error: this.inc.error() ? 'x' : '',
+        value: phaseCount('responding'),
+        link: this.links().responding,
+      }),
+      ad,
+      'A team is on the way or on site',
+    );
+    const open = kpi('open', 'Open centres', this.openSrc(), {
+      error: this.cen.error() ? 'x' : '',
+      value: (d) => d,
+      sub: () => 'With people checked in',
+      link: this.links().centres,
     });
-    if (t && (dispatch.state === 'ok' || dispatch.state === 'partial')) {
-      dispatch.sub = 'Report to first dispatch · n=' + t.n;
-      if (t.n < 5 || t.median_minutes === null) {
-        dispatch.say = 'Too few cases to measure';
-        dispatch.change = null;
-      } else {
-        dispatch.value = duration(t.median_minutes);
-        dispatch.change =
-          dispatch.state === 'ok'
-            ? changeInWords(t.median_minutes, previous(i, 'command', 'timings.to_first_dispatch.median_minutes'), {
-                kind: 'median',
-                unit: 'min',
-                words: w,
-                n: [t.n, previous(i, 'command', 'timings.to_first_dispatch.n')],
-              })
-            : null;
-      }
-    }
+    const families = kpi('families', 'Families sheltered', this.familiesSrc(), {
+      error: this.cen.error() ? 'x' : '',
+      value: (d) => d,
+      sub: () => 'In open centres now',
+      link: this.links().evacuees,
+    });
+    const releases = kpi('releases', 'Relief releases', this.relief(), {
+      error: this.sum.error() ? 'x' : '',
+      value: (d) => d.releases_in_range,
+      sub: () => 'Recorded in this range',
+      link: this.links().relief,
+    });
     // GF-30 (v0.9 §6.2): each card's own daily series. SOS is the command count the card shows; capacity left has no
     // stored history.
     const si = seriesOf(i),
@@ -519,7 +827,6 @@ export class SakunaOverview {
       withSpark(active, si, ...activeKeys);
       active.change ??= weekAgoChange(si, activeKeys, activeNow);
     }
-    if (live(sos)) withSpark(sos, si, 'sos');
     if (live(people)) {
       withSpark(people, sc, 'present');
       people.change ??= weekAgoChange(sc, ['present'], figuresOf(this.roster())?.present_people);
@@ -529,8 +836,7 @@ export class SakunaOverview {
       withSpark(inEffect, sv, ...advKeys);
       inEffect.change ??= weekAgoChange(sv, advKeys, adv.now);
     }
-    if (live(dispatch) && !dispatch.say) withSpark(dispatch, si, 'median_to_dispatch');
-    return [active, sos, people, capacity, inEffect, dispatch];
+    return [active, awaiting, responding, inEffect, open, families, people, releases];
   });
 
   /** QA-04 M3: advisories in effect as the board counts them: the managed ones only. */
@@ -646,29 +952,40 @@ export class SakunaOverview {
       (p) => p.arrived_people + p.checked_out_people + p.transfer_departed_people + p.transfer_received_people > 0,
     ),
   );
-  protected readonly levelRows = computed(() =>
-    LEVELS.map(([k, label]) => ({ key: k, label, value: this.am()?.in_effect_by_level?.[k] ?? 0, tone: LEVEL_TONE[k] })),
-  );
-
   protected readonly filteredOut = computed(() => filtered(this.cmd()) && filtered(this.leg()));
   /** UX-20: the desktop rows; a row whose every block is denied folds into one line. */
   protected readonly rows = computed(() =>
     rowRuns([
       [
-        rowBlock(this.incState(), 'Incident trend', this.cmd() ?? this.leg()),
+        rowBlock(this.activeState(), 'Incident map', this.activeSrc()),
         rowBlock(this.pipeState(), 'Incident pipeline', this.cmd() ?? this.leg()),
       ],
       [
-        rowBlock(this.whereState(), 'Where it is happening', this.cmd() ?? this.leg()),
+        rowBlock(this.activeState(), 'Incident queue', this.activeSrc()),
+        rowBlock(this.advItemsState(), 'Advisories in effect', this.advItemsSrc()),
+      ],
+      [
+        rowBlock(this.incState(), 'Incident trend', this.cmd() ?? this.leg()),
         rowBlock(this.incState(), 'By type and source', this.cmd() ?? this.leg()),
       ],
-      [rowBlock(this.centreState(), 'Evacuation centres', this.managed())],
       [
-        rowBlock(this.flowState(), 'Evacuee flows', this.flows()),
-        rowBlock(this.advState(), 'Advisories', this.advManaged() ?? this.advLegacy()),
+        rowBlock(this.whereState(), 'Where it is happening', this.cmd() ?? this.leg()),
+        rowBlock(this.stepState(), 'Response times', this.cmd()),
+      ],
+    ]),
+  );
+  protected readonly evRows = computed(() =>
+    rowRuns([
+      [
+        rowBlock(this.centreState(), 'Evacuation centre occupancy', this.managed()),
+        ...(this.needsHidden() ? [] : [rowBlock(this.needsState(), 'Family support needs', this.needsSrc())]),
       ],
       [
-        rowBlock(this.stepState(), 'Response times', this.cmd()),
+        rowBlock(this.reliefBrgyState(), 'Relief releases by barangay', this.reliefBrgySrc()),
+        rowBlock(this.reportsState(), 'Operational reports'),
+      ],
+      [
+        rowBlock(this.flowState(), 'Evacuee flows', this.flows()),
         rowBlock(this.reliefState(), 'Relief and stock', this.relief() ?? this.stock()),
       ],
     ]),
@@ -848,28 +1165,10 @@ export class SakunaOverview {
       };
     }),
   );
-  /** S-9: the stored states as chips. */
-  protected readonly stateChips = computed(() => {
-    const a = this.am();
-    if (!a) return [];
-    const rows = barRows(a.by_state).filter((r) => r.value > 0);
-    return a.expired_published > 0 && !rows.some((r) => /expired/i.test(r.key))
-      ? [...rows, { key: 'expired_published', label: 'Expired', value: a.expired_published }]
-      : rows;
-  });
-  protected readonly publishedLayer: Layer[] = [{ name: 'Published', tone: 'var(--brand)' }];
-  protected readonly publishedBucket = computed(() => this.am()?.published_trend.bucket ?? 'day');
-  protected readonly publishedCols = computed<Column[]>(() =>
-    (this.am()?.published_trend.points ?? []).map((p) => ({
-      label: this.publishedBucket() === 'month' ? monthShort(p.start) : dayNumber(p.start),
-      parts: [p.count],
-    })),
-  );
   /** The table's first column for a bucket. */
   protected headOf(b: 'day' | 'week' | 'month') {
     return b === 'month' ? 'Month' : b === 'week' ? 'Week from' : 'Day';
   }
-  protected readonly rangeShort = computed(() => rangeText(this.ctl.filters().from, this.ctl.filters().to));
 
   // ------------------------------------------------------------ GF-03: section cards
   /** QA-04 H5: the contacts live in the app, from the list the app and the Hotlines page read (GET /coordination-contacts). */
@@ -1092,9 +1391,11 @@ export class SakunaOverview {
     if (typeof r.pending_review === 'number') return formatCount(r.pending_review);
     return r.pending_review_reason === 'NOT_BY_BARANGAY'
       ? 'Not counted by barangay'
-      : r.pending_review_reason === 'ANALYTICS_LOCAL_LIMIT'
-        ? 'Too many to count; choose a shorter date range'
-        : 'Not available';
+      : r.pending_review_reason === 'NOT_BY_EVENT'
+        ? 'Not counted by disaster'
+        : r.pending_review_reason === 'ANALYTICS_LOCAL_LIMIT'
+          ? 'Too many to count; choose a shorter date range'
+          : 'Not available';
   }
   protected readonly reliefLink = computed(() =>
     canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics')

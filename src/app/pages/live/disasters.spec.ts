@@ -6,6 +6,8 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, PinnedDisasters } from '../../core/disasters-api';
 import { Disasters, day, disasterViews } from './disasters';
+import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
+import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 
 // Sakuna step 2 (Kim, 19 Nov 2026): the Disasters dashboard and one disaster's Overview. Sample data only.
 const person = (items: Record<string, string[]>, extra: Partial<Person> = {}): Person => ({
@@ -84,7 +86,67 @@ const item = (d: Disaster, families: number | null = 120, sr: DisasterSitrep | n
   },
 });
 
-async function setup(opts: { who?: Person; url?: string; list?: DisasterItem[]; one?: DisasterItem } = {}) {
+/** A linked incident report as the register lists it (synthetic). */
+const linkedRow = (id: string, phase: string, over: Partial<RegisterItem> = {}): RegisterItem => ({
+  kind: 'command',
+  id,
+  ref: 'IR-' + id,
+  title: 'Synthetic report ' + id,
+  type: 'flood',
+  barangay_id: 'b1',
+  barangay: 'Bangad',
+  location: { description: 'Sample place (test only)', lat: 0.01, lng: 0.02, mode: 'manual' },
+  reported_urgency: null,
+  reviewed_severity: null,
+  phase,
+  legacy_status: null,
+  resolution: null,
+  source: { channel: 'resident_app', staff_channel: null },
+  reporter_name: null,
+  evidence_count: 0,
+  event_id: 'd1',
+  received_at: '2026-09-24T03:00:00Z',
+  adopted_at: null,
+  updated_at: '2026-09-24T03:00:00Z',
+  version: 1,
+  open: null,
+  ...over,
+});
+const LINKED = [
+  linkedRow('c1', 'received', { type: 'sos' }),
+  linkedRow('c2', 'responding'),
+  linkedRow('c3', 'closed', { location: { description: 'x', lat: 0.02, lng: 0.01, mode: 'manual' } }),
+  linkedRow('c4', 'received', { location: null }),
+];
+const ADVISORIES = {
+  contract: 'sakuna-analytics-advisories-v1',
+  range: { from: '2026-09-01', to: '2026-09-30' },
+  managed: { status: 'available', reasons: [], complete: true, checked_at: '', data: { in_effect_now: 2 } },
+  legacy: { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: '', data: null },
+  not_available: [],
+  in_effect_items: [
+    {
+      id: 'a1',
+      title: 'Sample flood advisory',
+      level: 'danger',
+      area_label: 'Bangad',
+      published_at: '2026-09-25T00:00:00Z',
+      event_id: null,
+    },
+    {
+      id: 'a2',
+      title: 'Sample heat advisory',
+      level: 'info',
+      area_label: 'Whole municipality',
+      published_at: '2026-09-25T00:00:00Z',
+      event_id: null,
+    },
+  ],
+};
+
+async function setup(
+  opts: { who?: Person; url?: string; list?: DisasterItem[]; one?: DisasterItem; linked?: RegisterItem[]; advisories?: object } = {},
+) {
   const who = opts.who ?? person({ 'Reports & executive': ['View', 'Manage disasters'] });
   const api = {
     list: vi.fn().mockResolvedValue({ items: opts.list ?? [] }),
@@ -110,6 +172,10 @@ async function setup(opts: { who?: Person; url?: string; list?: DisasterItem[]; 
       ),
   };
   const pinned = { items: signal<Disaster[]>([]), set: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined) };
+  const register = {
+    list: vi.fn().mockResolvedValue({ items: opts.linked ?? LINKED, next_cursor: null, sources: {} }),
+  };
+  const analytics = { advisories: vi.fn().mockResolvedValue(opts.advisories ?? ADVISORIES) };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -129,6 +195,8 @@ async function setup(opts: { who?: Person; url?: string; list?: DisasterItem[]; 
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: DisastersApi, useValue: api },
       { provide: PinnedDisasters, useValue: pinned },
+      { provide: IncidentRegisterApi, useValue: register },
+      { provide: SakunaAnalyticsApi, useValue: analytics },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -139,7 +207,12 @@ async function setup(opts: { who?: Person; url?: string; list?: DisasterItem[]; 
     return harness.routeNativeElement as HTMLElement;
   };
   const text = () => el().textContent?.replace(/\s+/g, ' ') ?? '';
-  return { harness, page, api, pinned, el, text };
+  /** Another tab of the same disaster (`?tab=`), as its link opens it. */
+  const go = async (url: string) => {
+    await harness.navigateByUrl(url);
+    await new Promise((r) => setTimeout(r));
+  };
+  return { harness, page, api, pinned, el, text, go, register, analytics };
 }
 
 describe('Sakuna step 2: Disasters', () => {
@@ -205,9 +278,12 @@ describe('Sakuna step 2: Disasters', () => {
     const t = s.text();
     expect(s.api.get).toHaveBeenCalledWith('d1');
     expect(t).toContain('Typhoon · Signal no. 3 · Active · started 24 Sep 2026');
-    expect(Array.from(s.el().querySelectorAll('.bars .bn')).map((b) => b.textContent!.trim())).toEqual(['Jamorawon', 'Bangad']);
     expect(t).toContain('2 open · 2 in all');
-    expect(t).toContain('People in centres are counted for the whole municipality, not per disaster.');
+    await s.go('/sakuna/disasters/d1?tab=affected');
+    expect(Array.from(s.el().querySelectorAll('.bars .bn')).map((b) => b.textContent!.trim())).toEqual(['Jamorawon', 'Bangad']);
+    await s.go('/sakuna/disasters/d1?tab=evacuation');
+    expect(s.text()).toContain('People in centres are counted for the whole municipality, not per disaster.');
+    await s.go('/sakuna/disasters/d1');
     const select = s.el().querySelector<HTMLSelectElement>('#dz-level-edit')!;
     select.value = 'signal_4';
     select.dispatchEvent(new Event('change'));
@@ -225,13 +301,17 @@ describe('Sakuna step 2: Disasters', () => {
       url: '/sakuna/disasters/d1',
       one: item(disaster({ level: 'signal_2' }), 120, sitrep({ tier: 'middle', every_hours: 6, next_due_at: due(6 * 3_600_000) })),
     });
+    await s.go('/sakuna/disasters/d1?tab=sitreps');
     expect(s.text()).toContain('Every 6 hours at Signal no. 2');
+    await s.go('/sakuna/disasters/d1');
     s.api.get.mockResolvedValue(
       item(disaster({ version: 2, level: 'signal_3' }), 120, sitrep({ every_hours: 1, next_due_at: due(3_600_000) })),
     );
     const select = s.el().querySelector<HTMLSelectElement>('#dz-level-edit')!;
     select.value = 'signal_3';
     select.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(s.api.get).toHaveBeenCalledTimes(2));
+    await s.go('/sakuna/disasters/d1?tab=sitreps');
     await vi.waitFor(() => expect(s.text()).toContain('Every 1 hour at Signal no. 3'));
     expect(s.text()).not.toContain('Every 6 hours');
   });
@@ -264,7 +344,7 @@ describe('Sakuna step 2: Disasters', () => {
   it('shows the evacuees on record from imported lists on the Overview, linked to the lists, only when there are some', async () => {
     const one = item(disaster());
     one.figures.evacuees_recorded = { families: 12, people: 1234 };
-    const s = await setup({ url: '/sakuna/disasters/d1', one });
+    const s = await setup({ url: '/sakuna/disasters/d1?tab=evacuation', one });
     expect(s.text()).toContain('Evacuees on record');
     expect(s.el().querySelector('.recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
       '12 families · 1,234 people on imported evacuee lists',
@@ -278,11 +358,11 @@ describe('Sakuna step 2: Disasters', () => {
     TestBed.resetTestingModule();
     const none = item(disaster());
     none.figures.evacuees_recorded = { families: 0, people: 0 };
-    expect((await setup({ url: '/sakuna/disasters/d1', one: none })).text()).not.toContain('Evacuees on record');
+    expect((await setup({ url: '/sakuna/disasters/d1?tab=evacuation', one: none })).text()).not.toContain('Evacuees on record');
     TestBed.resetTestingModule();
     const hidden = item(disaster());
     hidden.figures.evacuees_recorded = null;
-    expect((await setup({ url: '/sakuna/disasters/d1', one: hidden })).text()).not.toContain('Evacuees on record');
+    expect((await setup({ url: '/sakuna/disasters/d1?tab=evacuation', one: hidden })).text()).not.toContain('Evacuees on record');
   });
 
   it('says what is missing when the person cannot see damage or incidents', async () => {
@@ -290,9 +370,13 @@ describe('Sakuna step 2: Disasters', () => {
     one.figures.damage = null;
     one.figures.incidents = null;
     const s = await setup({ url: '/sakuna/disasters/d1', one, who: person({ 'Reports & executive': ['View'] }) });
-    expect(s.text()).toContain('Damage figures need Damage & needs access.');
     expect(s.text()).toContain('Incident figures need Incident reports access.');
     expect(s.el().querySelector('#dz-level-edit')).toBeNull();
+    // Without the list in access nothing is read, and no card links to it.
+    expect(s.register.list).not.toHaveBeenCalled();
+    expect(s.el().querySelector('.cards4 a')).toBeNull();
+    await s.go('/sakuna/disasters/d1?tab=affected');
+    expect(s.text()).toContain('Damage figures need Damage & needs access.');
   });
 
   it('says when the next SitRep of each open disaster is due, and when it is overdue', async () => {
@@ -330,7 +414,7 @@ describe('Sakuna step 2: Disasters', () => {
 
   it('shows the SitReps on a disaster, generates one in a click, and still links the full situation report', async () => {
     const s = await setup({
-      url: '/sakuna/disasters/d1',
+      url: '/sakuna/disasters/d1?tab=sitreps',
       who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }),
     });
     expect(s.text()).toContain('Every 1 hour at Signal no. 3');
@@ -356,6 +440,97 @@ describe('Sakuna step 2: Disasters', () => {
       who: person({ 'Incident reports': ['View'] }),
     });
     expect(none.text()).not.toContain('SitReps');
+  });
+
+  it('board 6: the Overview is in tabs, Response first, and the address keeps the tab so links still work', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1' });
+    const tabs = () => Array.from(s.el().querySelectorAll<HTMLAnchorElement>('nav.ptabs a'));
+    expect(tabs().map((a) => a.textContent!.trim())).toEqual(['Response', 'SitReps', 'Affected families', 'Evacuation']);
+    expect(tabs()[0].getAttribute('aria-current')).toBe('page');
+    expect(tabs().map((a) => a.getAttribute('href'))).toEqual([
+      '/sakuna/disasters/d1',
+      '/sakuna/disasters/d1?tab=sitreps',
+      '/sakuna/disasters/d1?tab=affected',
+      '/sakuna/disasters/d1?tab=evacuation',
+    ]);
+    await s.go('/sakuna/disasters/d1?tab=sitreps');
+    expect(tabs()[1].getAttribute('aria-current')).toBe('page');
+    expect(s.text()).toContain('SitRep 2');
+    expect(s.text()).not.toContain('Incidents during this disaster');
+    // An unknown tab opens Response.
+    await s.go('/sakuna/disasters/d1?tab=nothing');
+    expect(s.text()).toContain('Incidents during this disaster');
+  });
+
+  it('board 6: the Response tab reads only this disaster’s incidents (event_id), maps them, and counts its own cards', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      who: person({
+        'Reports & executive': ['View'],
+        'Incident reports': ['View'],
+        'Command & response': ['View', 'Edit'],
+        'Advisories & alerts': ['View', 'Edit advisory'],
+      }),
+    });
+    await vi.waitFor(() => expect(s.text()).toContain('IR-c1'));
+    expect(s.register.list).toHaveBeenCalledWith({ event_id: 'd1', from: '2026-09-24', to: expect.any(String) }, null, 100);
+    expect(s.analytics.advisories).toHaveBeenCalledWith(expect.objectContaining({ event_id: 'd1' }));
+    const cards = Array.from(s.el().querySelectorAll('.cards4 app-kpi-card')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
+    expect(cards[0]).toContain('Active incidents2');
+    expect(cards[1]).toContain('Awaiting validation2');
+    expect(cards[2]).toContain('Responding1');
+    // Advisories carry no disaster link yet: every advisory in effect is listed, and the page says so.
+    expect(cards[3]).toContain('Advisories in effect2All in effect now, not by disaster');
+    expect(s.text()).toContain('Sample flood advisory');
+    expect(s.text()).toContain('Sample heat advisory');
+    expect(s.text()).toContain('Advisories aren’t linked to a disaster yet; these are all the advisories in effect now.');
+    expect(s.el().querySelector('.cards4 a')?.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1');
+    // The map: closed incidents only with "Show closed"; the one without a place is counted, not pinned.
+    const pins = () => Array.from(s.el().querySelectorAll('app-incident-map .pin')).map((p) => p.getAttribute('aria-label'));
+    expect(pins()).toEqual(['IR-c1, SOS, Brgy. Bangad, Received', 'IR-c2, Flooding, Brgy. Bangad, Responding']);
+    expect(s.text()).toContain('3 incidents linked to this disaster · 3 have a location');
+    const closed = s.el().querySelector<HTMLInputElement>('app-incident-map input[type=checkbox]')!;
+    closed.click();
+    expect(pins()).toContain('IR-c3, Flooding, Brgy. Bangad, Closed');
+    // The pipeline, the linked list with phase pills, Link an incident and See all in Incident reports (this disaster).
+    expect(s.text()).toContain('1 SOS');
+    expect(
+      Array.from(s.el().querySelectorAll('table.q tbody tr')).map((r) =>
+        Array.from(r.querySelectorAll('td'))
+          .map((d) => d.textContent!.trim())
+          .join(' '),
+      )[1],
+    ).toContain('IR-c2 Flooding Bangad Responding');
+    const link = (t: string) => Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent!.trim().startsWith(t));
+    expect(link('Link an incident')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=none');
+    expect(link('See all 3 in Incident reports')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1');
+    expect(link('Publish an advisory')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose');
+  });
+
+  it('board 6: once advisories carry their disaster, only this disaster’s are counted and listed', async () => {
+    const linked = { ...ADVISORIES, in_effect_items: ADVISORIES.in_effect_items.map((a, i) => ({ ...a, event_id: i ? 'd2' : 'd1' })) };
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      advisories: linked,
+      who: person({ 'Reports & executive': ['View'], 'Advisories & alerts': ['View'] }),
+    });
+    await vi.waitFor(() => expect(s.text()).toContain('Advisories for this disaster'));
+    expect(s.text()).toContain('Sample flood advisory');
+    expect(s.text()).not.toContain('Sample heat advisory');
+    expect(s.text()).toContain('Linked to this disaster');
+  });
+
+  it('board 6: an older server without advisories in effect says so; without the actions there is no Link or Publish', async () => {
+    const { in_effect_items: _i, ...older } = ADVISORIES;
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      advisories: older,
+      who: person({ 'Reports & executive': ['View'], 'Incident reports': ['View'], 'Advisories & alerts': ['View'] }),
+    });
+    await vi.waitFor(() => expect(s.text()).toContain('Advisories for a disaster need the latest server.'));
+    expect(s.text()).toContain('This needs the latest server');
+    expect(s.text()).not.toContain('Link an incident');
+    expect(s.text()).not.toContain('Publish an advisory');
   });
 
   it('shows a disaster’s source only when it has one (owner, 23 Nov 2026: source is optional)', async () => {

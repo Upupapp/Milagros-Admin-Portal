@@ -4,7 +4,9 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { ReliefStockApi, InventoryContext, StockLot } from '../../core/relief-stock-api';
-import { SakunaOverviewApi, SakunaSummary, usable } from '../../core/sakuna-analytics-api';
+import { ReliefByBarangay, ReliefByItem, SakunaOverviewApi, SakunaSummary, newField, usable } from '../../core/sakuna-analytics-api';
+import { BARANGAYS } from '../../core/barangays';
+import { PinnedDisasters } from '../../core/disasters-api';
 import { Icon } from '../../core/ui';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
@@ -43,6 +45,40 @@ const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila'
           </ol>
         } @else if (!busy()) { <p class="bempty">Relief figures are not available to you.</p> }
       </section>
+      <!-- Board 5 (owner, 30 Nov 2026): where relief went, by barangay and by item, for the chosen period. -->
+      <div class="filters" role="group" aria-label="Releases">
+        <label class="fl">Period<select [value]="period()" (change)="setPeriod($any($event.target).value)">
+          @for (p of periods; track p.key) { <option [value]="p.key" [selected]="p.key === period()">{{ p.label }}</option> }
+          @for (d of disasters(); track d.id) { <option [value]="'event:' + d.id" [selected]="period() === 'event:' + d.id">{{ d.name }}</option> }
+        </select></label>
+      </div>
+      <div class="bsplit">
+        <section class="bcard rise d2" aria-labelledby="rb-h" [attr.aria-busy]="pBusy()">
+          <div class="bhead"><h2 id="rb-h">Releases by barangay</h2>@if (byBrgy(); as rows) { <span class="bnote">{{ brgyLine() }}</span> }</div>
+          @if (pError()) { <p class="bempty" role="alert">{{ pError() }}</p> }
+          @else if (byBrgySrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <p class="bempty" role="status">Releases by barangay need the latest server.</p> }
+          @else if (byBrgy(); as rows) {
+            @if (rows.length) {
+              <table class="blist rb"><caption class="sr-only">Releases by barangay, {{ periodWords() }}</caption>
+                <thead><tr><th scope="col">Barangay</th><th scope="col"><span class="sr-only">Share</span></th><th scope="col" class="r">Releases</th><th scope="col" class="r">Families</th></tr></thead>
+                <tbody>@for (r of rows; track r.barangay) {
+                  <tr><td>{{ r.barangay }}</td><td class="w"><span class="bar"><span [style.width.%]="r.pct"></span></span></td><td class="r"><b>{{ r.releases }}</b></td><td class="r">{{ r.families }}</td></tr>
+                }</tbody>
+              </table>
+              @if (noRelease()) { <p class="bnote">{{ noRelease() }}</p> }
+            } @else { <p class="bempty">No relief was released {{ periodWords() }}.</p> }
+          } @else if (!pBusy() && !busy()) { <p class="bempty">Relief figures are not available to you.</p> }
+        </section>
+        <aside class="bcard rise d2" aria-labelledby="ri-h">
+          <h2 id="ri-h">By item</h2>
+          @if (byItemSrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <p class="bempty" role="status">Releases by item need the latest server.</p> }
+          @else if (byItem(); as items) {
+            @if (items.length) {
+              <ul class="items">@for (i of items; track i.item + i.unit) { <li><span>{{ i.item }}</span><b>{{ qty(i.quantity) }} <small>{{ i.unit }}</small></b></li> }</ul>
+            } @else { <p class="bempty">Nothing was released {{ periodWords() }}.</p> }
+          } @else if (!pBusy() && !busy()) { <p class="bempty">Relief figures are not available to you.</p> }
+        </aside>
+      </div>
       <div class="bsplit">
         <section class="bcard rise d2" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
           <div class="bhead"><div><h2 id="rs-h">Stock on hand</h2><p class="bnote">Free and held stock for each batch. The bar is the free share of what is on hand.</p></div>
@@ -81,6 +117,14 @@ const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila'
   styles:
     BOARD_STYLES +
     `
+    .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+    .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); }
+    .fl select { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
+    .rb td.w { width: 45%; } .rb .r { text-align: right; font-variant-numeric: tabular-nums; } .rb tbody tr { cursor: default; } .rb b { font-weight: 500; color: var(--ink); }
+    .rb .bar { display: block; height: 10px; }
+    .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .items li { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--text); } .items li:first-child { border-top: 0; }
+    .items b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; } .items small { color: var(--muted); font-weight: 400; }
     .flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--s-2); }
     .flow li:not(.arrow) { flex: 1 1 200px; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s-0) var(--s-2); }
     .flow li b { grid-column: 1 / -1; font-size: var(--fs-3xl); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -109,6 +153,7 @@ const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila'
 export class ReliefBoard {
   private readonly access = inject(AccessService);
   private readonly summaryApi = inject(SakunaOverviewApi);
+  private readonly pinned = inject(PinnedDisasters);
   private readonly stockApi = inject(ReliefStockApi);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
@@ -169,6 +214,7 @@ export class ReliefBoard {
     this.lots.set([]);
     this.error.set('');
     if (!this.canView()) return;
+    void this.loadPeriod();
     this.busy.set(true);
     const now = new Date();
     const q: Record<string, string> = { from: day(new Date(now.getTime() - 6 * 86400_000)), to: day(now) };
@@ -194,6 +240,86 @@ export class ReliefBoard {
     if (!c?.capabilities.view_inventory) return;
     const pages = await Promise.all(c.warehouses.slice(0, MAX_WAREHOUSES).map((w) => this.stockApi.inventory(w.id)));
     if (epoch === this.epoch) this.lots.set(pages.flatMap((p) => p.items));
+  }
+
+  // ------------------------------------------------------------ board 5: releases by barangay and by item
+  protected readonly periods = [
+    { key: 'today', label: 'Today', words: 'today', days: 0 },
+    { key: 'week', label: 'This week', words: 'this week', days: 6 },
+    { key: 'month', label: 'Last 30 days', words: 'in the last 30 days', days: 29 },
+  ] as const;
+  /** Relief releases carry their disaster: an open disaster (as the sidebar pins them) is a period of its own. */
+  protected readonly disasters = computed(() => this.pinned.items());
+  protected readonly period = signal<string>('week');
+  private readonly eventOf = computed(() => {
+    const p = this.period();
+    return p.startsWith('event:') ? (this.disasters().find((d) => d.id === p.slice(6)) ?? null) : null;
+  });
+  protected readonly periodWords = computed(() => {
+    const e = this.eventOf();
+    return e ? 'in ' + e.name : (this.periods.find((p) => p.key === this.period())?.words ?? 'this week');
+  });
+  /** The week is the page's own read; another period reads the summary for its own dates. */
+  private readonly other = signal<SakunaSummary | null>(null);
+  protected readonly pBusy = signal(false);
+  protected readonly pError = signal('');
+  private pEpoch = 0;
+  private readonly periodSummary = computed(() => (this.period() === 'week' ? this.summary() : this.other()));
+  protected readonly byBrgySrc = computed(() => newField<ReliefByBarangay[]>(this.periodSummary(), 'relief_by_barangay', ['relief']));
+  protected readonly byItemSrc = computed(() => newField<ReliefByItem[]>(this.periodSummary(), 'relief_by_item', ['relief']));
+  protected readonly byBrgy = computed(() => {
+    const d = usable(this.byBrgySrc());
+    if (!d) return null;
+    const rows = d.filter((r) => r.releases > 0).sort((a, b) => b.releases - a.releases || a.barangay.localeCompare(b.barangay));
+    const max = Math.max(1, ...rows.map((r) => r.releases));
+    return rows.map((r) => ({ ...r, pct: Math.max(3, (r.releases / max) * 100) }));
+  });
+  protected readonly byItem = computed(() => usable(this.byItemSrc()));
+  protected readonly brgyLine = computed(() => {
+    const rows = this.byBrgy() ?? [];
+    const n = rows.reduce((a, r) => a + r.releases, 0),
+      f = rows.reduce((a, r) => a + r.families, 0);
+    return n + (n === 1 ? ' release' : ' releases') + ' · ' + f + (f === 1 ? ' family ' : ' families ') + this.periodWords();
+  });
+  /** The barangays in the person's scope with no release, as one line (never drawn as rows of zeros). */
+  protected readonly noRelease = computed(() => {
+    const me = this.access.current();
+    const all = me.superAdmin || me.scope === 'lgu' ? BARANGAYS.length : me.scope.length;
+    const n = Math.max(0, all - (this.byBrgy()?.length ?? 0));
+    return n ? n + (n === 1 ? ' barangay: no releases ' : ' barangays: no releases ') + this.periodWords() : '';
+  });
+  /** An exact decimal from the server ("1200.000") as staff read it ("1,200"), never rounded. */
+  protected qty(q: string | number) {
+    const [whole, frac = ''] = String(q).split('.');
+    const f = frac.replace(/0+$/, '');
+    return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? '.' + f : '');
+  }
+  protected setPeriod(p: string) {
+    if (!['today', 'week', 'month'].includes(p) && !this.disasters().some((d) => 'event:' + d.id === p)) return;
+    this.period.set(p);
+    void this.loadPeriod();
+  }
+  private async loadPeriod() {
+    const epoch = ++this.pEpoch;
+    this.pError.set('');
+    this.other.set(null);
+    const e = this.eventOf(),
+      p = this.periods.find((x) => x.key === this.period());
+    if ((!e && (!p || p.key === 'week')) || !this.canView()) return;
+    this.pBusy.set(true);
+    const now = new Date();
+    try {
+      const s = await this.summaryApi.summary(
+        e
+          ? { from: e.started_on, to: e.ended_on ?? day(now), event_id: e.id }
+          : { from: day(new Date(now.getTime() - p!.days * 86400_000)), to: day(now) },
+      );
+      if (epoch === this.pEpoch) this.other.set(s);
+    } catch (e) {
+      if (epoch === this.pEpoch) this.pError.set(describeError(e));
+    } finally {
+      if (epoch === this.pEpoch) this.pBusy.set(false);
+    }
   }
 
   protected freeShare(l: StockLot) {

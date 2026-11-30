@@ -11,6 +11,9 @@ import { CursorPager, ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs, waited } from './board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
+import { IncidentMap, MapPin, phaseTone } from '../live/incident-map';
+import { load, save } from '../../core/persist';
+import { mapPoint } from '../../core/centre-map';
 
 /** A command case's phases in order (the words Command & response shows). */
 const PHASES = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'];
@@ -41,7 +44,7 @@ const TYPE_ICON: Record<string, string> = {
  */
 @Component({
   selector: 'app-sakuna-incidents-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager, IncidentSummary, ExportButtons, NgTemplateOutlet],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager, IncidentSummary, ExportButtons, NgTemplateOutlet, IncidentMap],
   template: `
     <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [board]="true" [live]="true" [figures]="bannerFigures()"
       desc="Every report from the resident app, staff intake and the older app in one place, newest first. Open a report to review it and act. Nothing here replaces a call to 911.">
@@ -56,18 +59,14 @@ const TYPE_ICON: Record<string, string> = {
       </div>
     }
 
+    <!-- Board 3 (owner, 30 Nov 2026): the filters on one row (it wraps on a narrow screen), then the map and list switch. -->
     <section class="bcard toolbar" role="group" aria-label="Filter reports">
       <div class="row">
-        <div class="seg" role="group" aria-label="Filter by source">
-          @for (s of sources; track s[0]) {
-            <button type="button" [class.on]="filters().source === s[0]" [attr.aria-pressed]="filters().source === s[0]" (click)="set({ source: s[0] })">{{ s[1] }}</button>
-          }
-        </div>
         <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search reports</span>
-          <input type="search" placeholder="Search title, barangay or reference" [value]="filters().q ?? ''" (input)="searchSoon($any($event.target).value)" (keyup.enter)="searchNow($any($event.target).value)" /></label>
-        <label class="pick"><span class="sr-only">Status</span>
+          <input type="search" placeholder="Reference, title or barangay" [value]="filters().q ?? ''" (input)="searchSoon($any($event.target).value)" (keyup.enter)="searchNow($any($event.target).value)" /></label>
+        <label class="pick"><span>Phase</span>
           <select [value]="statusValue()" (change)="setStatus($any($event.target).value)">
-            <option value="">Any status</option>
+            <option value="">Any phase</option>
             <optgroup label="Command & response">
               @for (p of phases; track p[0]) { <option [value]="'phase:' + p[0]" [selected]="statusValue() === 'phase:' + p[0]">{{ p[1] }}</option> }
             </optgroup>
@@ -76,6 +75,17 @@ const TYPE_ICON: Record<string, string> = {
             </optgroup>
           </select>
         </label>
+        <label class="pick"><span>Type</span>
+          <select [value]="filters().type ?? ''" (change)="set({ type: $any($event.target).value })">
+            <option value="" [selected]="!filters().type">All types</option>
+            @for (t of types; track t[0]) { <option [value]="t[0]" [selected]="filters().type === t[0]">{{ t[1] }}</option> }
+          </select>
+        </label>
+        <div class="seg" role="group" aria-label="Filter by source">
+          @for (s of sources; track s[0]) {
+            <button type="button" [class.on]="filters().source === s[0]" [attr.aria-pressed]="filters().source === s[0]" (click)="set({ source: s[0] })">{{ s[1] }}</button>
+          }
+        </div>
         <label class="pick"><span>Disaster</span>
           <select [value]="filters().event_id ?? ''" (change)="setDisaster($any($event.target).value)">
             <option value="" [selected]="!filters().event_id">All reports</option>
@@ -86,13 +96,13 @@ const TYPE_ICON: Record<string, string> = {
         </label>
         <label class="pick"><span>From</span><input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>
         <label class="pick"><span>To</span><input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
-      </div>
-      <div class="row" role="group" aria-label="Filter by type">
-        <button type="button" class="filter" [class.on]="!filters().type" [attr.aria-pressed]="!filters().type" (click)="set({ type: '' })">All types</button>
-        @for (t of types; track t[0]) {
-          <button type="button" class="filter" [class.on]="filters().type === t[0]" [attr.aria-pressed]="filters().type === t[0]" (click)="set({ type: t[0] })">{{ t[1] }}</button>
-        }
         @if (filtered()) { <button type="button" class="btn small" (click)="clearFilters()">Clear filters</button> }
+        @if (view() === 'list') {
+          <div class="seg layout" role="group" aria-label="Show">
+            <button type="button" [class.on]="layout() === 'map'" [attr.aria-pressed]="layout() === 'map'" (click)="setLayout('map')">Map and list</button>
+            <button type="button" [class.on]="layout() === 'list'" [attr.aria-pressed]="layout() === 'list'" (click)="setLayout('list')">List only</button>
+          </div>
+        }
       </div>
     </section>
     @if (figuresIgnore() && view() === 'list') { <p class="bnote" role="status">{{ figuresIgnore() }}</p> }
@@ -106,6 +116,40 @@ const TYPE_ICON: Record<string, string> = {
       </section>
     } @else {
       @for (n of sourceNotes(); track n) { <p class="notice warn" role="status">{{ n }}</p> }
+      @if (layout() === 'map') {
+        <div class="mapsplit">
+          <section class="bcard" aria-labelledby="ir-map-h">
+            <h2 id="ir-map-h" class="sr-only">Map of the reports on this page</h2>
+            <app-incident-map name="Map of the reports on this page" shape="tall" [pins]="pins()" [(selected)]="pickedKey" emptyText="No report on this page has a location.">
+              <span>{{ locatedLine() }}</span>
+            </app-incident-map>
+          </section>
+          <section class="bcard" aria-labelledby="ir-h2" [attr.aria-busy]="loading()">
+            <div class="bhead"><h2 id="ir-h2">Reports <span class="bnote">{{ countText() }}</span></h2><ng-container [ngTemplateOutlet]="views" /></div>
+            @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
+            @if (denied()) {
+              <p class="notice warn" role="status">{{ denied() }}</p>
+            } @else {
+              <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports"
+                [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
+            }
+            @if (rows().length) {
+              <table class="blist compact"><caption class="sr-only">Reports</caption>
+                <thead><tr><th>Reference</th><th>Type · barangay</th><th>Phase</th><th class="r">Updated</th></tr></thead>
+                <tbody>@for (x of rows(); track x.kind + x.id) {
+                  <tr [class.on]="isPicked(x)" (click)="pick(x)">
+                    <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.ref }}</span></button></td>
+                    <td><span class="t2">{{ typeLabel(x.type) }}</span><span class="s">{{ x.barangay ? 'Brgy. ' + x.barangay : 'Barangay not recorded' }}@if (!hasPlace(x)) { · no location }</span></td>
+                    <td><span [class]="'pill plain ' + phasePill(x)">{{ statusLabel(x) }}</span></td>
+                    <td class="r"><a [routerLink]="route(x)" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + x.ref">{{ waited(x.updated_at) }} ago</a></td>
+                  </tr>
+                }</tbody>
+              </table>
+            }
+            <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
+          </section>
+        </div>
+      } @else {
       <div class="bsplit">
         <section class="bcard" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
           <div class="bhead"><h2 id="ir-h">Reports <span class="bnote">{{ countText() }}</span></h2><ng-container [ngTemplateOutlet]="views" /></div>
@@ -173,6 +217,7 @@ const TYPE_ICON: Record<string, string> = {
           }
         </aside>
       </div>
+      }
     }
 
     <ng-template #views>
@@ -187,6 +232,12 @@ const TYPE_ICON: Record<string, string> = {
     SAKUNA_BOARD_STYLES +
     `
     .toolbar { gap: var(--s-3); }
+    .toolbar .bsearch { flex: 0 1 18rem; min-width: 12rem; } .toolbar .bsearch input { min-height: var(--ctl-sm); }
+    .layout { margin-left: auto; }
+    .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+    @media (max-width: 1100px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } }
+    .blist.compact td { padding: var(--s-2); } .blist.compact .t { font-size: var(--fs-sm); white-space: nowrap; } .t2 { display: block; color: var(--ink); }
+    .blist.compact td.r a { color: var(--muted); font-size: var(--fs-xs); }
     .toolbar .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .pick { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
@@ -235,11 +286,48 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
       canOpenSub(this.who.current(), 'sakuna', 'command-and-response') && can(this.who.current(), 'sakuna', 'Command & response', 'Edit'),
   );
 
-  private readonly pickedKey = signal('');
+  protected readonly pickedKey = signal('');
+  /** Board 3: "Map and list" or "List only" (today's list), remembered per person in this browser. */
+  private readonly layoutKey = computed(() => 'incident-reports.layout.' + this.who.current().id);
+  protected readonly layout = signal<'map' | 'list'>('map');
+  protected setLayout(l: 'map' | 'list') {
+    this.layout.set(l);
+    save(this.layoutKey(), l);
+  }
+  protected hasPlace(x: RegisterItem) {
+    return mapPoint(x.location?.lat ?? null, x.location?.lng ?? null);
+  }
+  protected phasePill(x: RegisterItem) {
+    return phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
+  }
+  /** The reports on this page with a place, as pins; each opens its own record (the row's own address). */
+  protected readonly pins = computed<MapPin[]>(() =>
+    this.rows().map((x) => ({
+      id: x.kind + x.id,
+      ref: x.ref,
+      type: this.typeLabel(x.type),
+      barangay: x.barangay,
+      phase: (x.kind === 'command' ? x.phase : x.legacy_status) ?? '',
+      lat: x.location?.lat ?? null,
+      lng: x.location?.lng ?? null,
+      updated_at: x.updated_at,
+      sos: x.type === 'sos',
+      link: this.route(x),
+    })),
+  );
+  protected readonly locatedLine = computed(() => {
+    const n = this.rows().length,
+      w = this.rows().filter((x) => this.hasPlace(x)).length;
+    return n ? w + ' of ' + n + (n === 1 ? ' report on this page has' : ' reports on this page have') + ' a location' : '';
+  });
   protected readonly picked = computed(() => this.rows().find((r) => r.kind + r.id === this.pickedKey()) ?? null);
 
   constructor() {
     super();
+    effect(() => {
+      const key = this.layoutKey();
+      untracked(() => this.layout.set(load<string>(key, 'map') === 'list' ? 'list' : 'map'));
+    });
     // The first row is shown in the panel, as on the board; a row that left the list is dropped.
     effect(() => {
       const rows = this.rows();

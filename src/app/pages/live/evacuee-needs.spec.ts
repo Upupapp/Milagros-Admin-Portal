@@ -1,0 +1,175 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AccessService, Person } from '../../core/access';
+import { BarangayIds } from '../../core/incident-register-api';
+import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
+import { until } from '../../../testing/until';
+import { EvacueeNeeds } from './evacuee-needs';
+
+/** Board 4 (owner, 30 Nov 2026): the centres now and the families' support needs on Evacuee monitoring. Synthetic only. */
+const ok = <T>(data: T) => ({ status: 'available' as const, reasons: [], complete: true, checked_at: '', data });
+const CENTRES = {
+  contract: 'sakuna-analytics-centres-v1',
+  listing: ok({ total: 0, sample: 0, by_reported_status: {}, manual_occupancy: { label: 'x', items: [] } }),
+  profiles: ok({ total: 2, by_reported_status: {}, reported_capacity: { label: 'x', people: null, unknown_centres: 0 } }),
+  roster: ok({
+    scope: 'x',
+    present_people: 156,
+    by_centre: [
+      { centre_id: 'c1', name: 'Sample Centre 1', present_people: 96, present_families: 24 },
+      { centre_id: 'c2', name: 'Sample Centre 2', present_people: 60, present_families: 16 },
+    ],
+  }),
+  managed: ok({
+    assigned_centres: 2,
+    evaluated_centres: 2,
+    reported_open_centres: 2,
+    current_approved_centres: 2,
+    unknown_centres: 0,
+    present_people: 156,
+    present_families: 40,
+    reserved_people: 0,
+    approved_capacity_people: 180,
+    capacity_residual_people: 24,
+    by_centre: [
+      {
+        centre_id: 'c1',
+        name: 'Sample Centre 1',
+        barangay: 'Tawad',
+        present: 96,
+        reserved: 0,
+        capacity: 100,
+        residual: 4,
+        families_present: 24,
+      },
+      {
+        centre_id: 'c2',
+        name: 'Sample Centre 2',
+        barangay: 'Bacolod',
+        present: 60,
+        reserved: 0,
+        capacity: 80,
+        residual: 20,
+        families_present: 16,
+      },
+    ],
+    excluded: [],
+  }),
+  flows: ok({ bucket: 'day', basis: 'x', points: [] }),
+  not_available: [],
+  open_centres: 2,
+  families_sheltered: 40,
+  support_needs: {
+    families_sheltered: 40,
+    families_with_record: 36,
+    needs: [
+      { key: 'senior', label: 'Senior citizen', families: 9 },
+      { key: 'infant', label: 'Infant', families: 15 },
+      { key: 'assisted_evacuation', label: 'Help to evacuate', families: 4 },
+    ],
+    by_centre: [
+      { centre_id: 'c1', needs: { infant: 10, senior: 5, pwd: 0, medical: 0, mobility: 0, assisted_evacuation: 3 } },
+      { centre_id: 'c2', needs: { infant: 5, senior: 4, pwd: 0, medical: 0, mobility: 0, assisted_evacuation: 1 } },
+    ],
+  },
+};
+const who = (vulnerability = true): Person => ({
+  id: 'p',
+  name: 'Synthetic staff',
+  role: 'x',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: {
+    sakuna: { subs: ['evacuee-monitoring', 'evacuation-centres'], items: {} },
+    ...(vulnerability ? { residents: { subs: ['household-vulnerability'], items: {} } } : {}),
+  },
+});
+
+async function render(reply: object = CENTRES, person = who()) {
+  const centres = vi.fn().mockResolvedValue(reply);
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: AccessService, useValue: { current: signal(person), scopeFilter: signal('ALL'), mode: 'api' } },
+      { provide: SakunaAnalyticsApi, useValue: { centres } },
+      { provide: BarangayIds, useValue: { byName: async () => new Map() } },
+    ],
+  });
+  const f = TestBed.createComponent(EvacueeNeeds);
+  f.detectChanges();
+  const el = f.nativeElement as HTMLElement;
+  await until(
+    () => centres.mock.calls.length > 0 && !el.textContent!.includes('Loading'),
+    () => f.detectChanges(),
+  );
+  return { f, el, centres };
+}
+
+describe('Evacuee monitoring: centres now and family support needs (board 4)', () => {
+  it('shows four figures: open centres, families sheltered, people in centres and capacity left', async () => {
+    const { el } = await render();
+    const text = Array.from(el.querySelectorAll('app-kpi-card')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
+    expect(text.length).toBe(4);
+    expect(text[0]).toMatch(/^Open centres\s?2/);
+    expect(text[1]).toMatch(/^Families sheltered\s?40/);
+    expect(text[2]).toMatch(/^People in centres\s?156/);
+    expect(text[3]).toMatch(/^Capacity left\s?24/);
+    expect(el.querySelector('app-kpi-card a')?.getAttribute('href')).toBe('/sakuna/evacuation-centres');
+  });
+
+  it('each need is a tile, most first; assisted evacuation opens its filter, the others the registry', async () => {
+    const { el } = await render();
+    const tiles = Array.from(el.querySelectorAll<HTMLAnchorElement>('.needs a'));
+    expect(tiles.map((a) => a.querySelector('.l')!.textContent)).toEqual(['Infant', 'Senior citizen', 'Help to evacuate']);
+    expect(tiles.map((a) => a.getAttribute('href'))).toEqual([
+      '/residents/household-vulnerability',
+      '/residents/household-vulnerability',
+      '/residents/household-vulnerability/assisted',
+    ]);
+    expect(tiles[2].textContent).toContain('Show these families');
+    expect(el.textContent).toContain('Recorded needs of the 40 families in the centres');
+    expect(el.textContent).toContain('families without a record count as not recorded (4)');
+  });
+
+  it('lists the needs per centre, with present over capacity and families', async () => {
+    const { el } = await render();
+    expect(Array.from(el.querySelectorAll('table.pc thead th')).map((t) => t.textContent!.trim())).toEqual([
+      'Centre',
+      'Present / capacity',
+      'Families',
+      'Infant',
+      'Senior citizen',
+      'Help to evacuate',
+    ]);
+    const rows = Array.from(el.querySelectorAll('table.pc tbody tr')).map((r) =>
+      Array.from(r.querySelectorAll('td')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim()),
+    );
+    expect(rows[0]).toEqual(['Sample Centre 1Brgy. Tawad', '96 / 100', '24', '10', '5', '3']);
+  });
+
+  it('without the vulnerability registry in access the tiles are not links (no dead end)', async () => {
+    const { el } = await render(CENTRES, who(false));
+    expect(el.querySelectorAll('.needs a').length).toBe(0);
+    expect(el.querySelectorAll('.needs li').length).toBe(3);
+  });
+
+  it('without "View evacuee needs" (NEEDS_NOT_GRANTED) the needs are left out; the four figures stay', async () => {
+    const { el } = await render({ ...CENTRES, support_needs: null, support_needs_reason: 'NEEDS_NOT_GRANTED' });
+    expect(el.querySelectorAll('app-kpi-card').length).toBe(4);
+    expect(el.textContent).not.toContain('Family support needs');
+    expect(el.querySelector('table.pc')).toBeNull();
+  });
+
+  it('an older server says the needs need the latest server, and the figures it has still show', async () => {
+    const { support_needs: _n, open_centres: _o, families_sheltered: _f, ...older } = CENTRES;
+    const { el } = await render(older);
+    expect(el.textContent).toContain('Family support needs are not shown: this needs the latest server.');
+    const text = Array.from(el.querySelectorAll('app-kpi-card')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
+    expect(text[0]).toContain('Not available');
+    expect(text[0]).toContain('This needs the latest server');
+    // Families sheltered from the managed block's own present families.
+    expect(text[1]).toMatch(/^Families sheltered\s?40/);
+    expect(text[2]).toMatch(/^People in centres\s?156/);
+  });
+});

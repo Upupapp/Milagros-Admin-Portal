@@ -1,0 +1,218 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
+import { ApiError, describeError } from '../../core/api-client';
+import { BarangayIds } from '../../core/incident-register-api';
+import { reasonText } from '../../core/overview';
+import { CentreAnalytics, SakunaAnalyticsApi, SupportNeeds, last90, newField, usable } from '../../core/sakuna-analytics-api';
+import { KpiCard } from '../kpi-card';
+import { BOARD_STYLES } from '../board/board-kit';
+
+const fmt = (n: number) => n.toLocaleString('en-PH');
+const VULNERABILITY = '/residents/household-vulnerability';
+
+/**
+ * Board 4 (owner, 30 Nov 2026) on Evacuee monitoring: four figures for the centres now, the recorded support needs of
+ * the families checked in (from `GET /staff/sakuna-analytics/evacuation-centres`, `support_needs`), and the needs per
+ * centre. This page lists family identities, not who is in a centre, so a need opens the vulnerability registry:
+ * assisted evacuation on its own filter, the others on the registry. An older server says it needs the latest one.
+ */
+@Component({
+  selector: 'app-evacuee-needs',
+  imports: [RouterLink, KpiCard],
+  template: `
+    <section class="tiles4" aria-label="Centres now" [attr.aria-busy]="busy()">
+      @for (t of tiles(); track t.label) {
+        <app-kpi-card class="fig" [label]="t.label" [icon]="t.icon" [tone]="t.tone" [value]="t.value" [say]="t.say" [note]="t.note" [chart]="false" [link]="t.link" />
+      }
+    </section>
+    @if (!needsHidden()) {
+    <section class="bcard" aria-labelledby="en-h">
+      <div class="bhead"><h2 id="en-h">Family support needs</h2>@if (needs(); as n) { <span class="bnote">Recorded needs of the {{ fmtN(n.families_sheltered) }} families in the centres · a family can have more than one</span> }</div>
+      @if (error()) {
+        <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p>
+      } @else if (busy() && !reply()) {
+        <p class="bempty" role="status">Loading the families’ needs…</p>
+      } @else if (needsNote()) {
+        <p class="bempty" role="status">{{ needsNote() }}</p>
+      } @else if (needs(); as n) {
+        @if (needTiles().length) {
+          <ul class="needs">@for (t of needTiles(); track t.key) {
+            <li>@if (t.link) {
+                <a [routerLink]="t.link"><span class="l">{{ t.label }}</span><b>{{ fmtN(t.families) }}</b><span class="tr" aria-hidden="true"><i [style.width.%]="t.pct"></i></span><span class="go">{{ t.go }}</span></a>
+              } @else {
+                <div><span class="l">{{ t.label }}</span><b>{{ fmtN(t.families) }}</b><span class="tr" aria-hidden="true"><i [style.width.%]="t.pct"></i></span></div>
+              }</li>
+          }</ul>
+        } @else { <p class="bempty">No needs are recorded for the families in the centres.</p> }
+        @if (centreRows().length) {
+          <div class="scroll-x" tabindex="0" role="region" aria-label="Needs per centre; scroll sideways for every column"><table class="blist pc"><caption class="sr-only">Needs per centre</caption>
+            <thead><tr><th scope="col">Centre</th><th scope="col" class="r">Present / capacity</th><th scope="col" class="r">Families</th>@for (k of needCols(); track k.key) { <th scope="col" class="r">{{ k.label }}</th> }</tr></thead>
+            <tbody>@for (c of centreRows(); track c.id) {
+              <tr><td><span class="t">{{ c.name }}</span>@if (c.barangay) { <span class="s">Brgy. {{ c.barangay }}</span> }</td><td class="r">{{ c.present }}</td><td class="r">{{ c.families }}</td>
+                @for (k of needCols(); track k.key) { <td class="r">{{ c.needs[k.key] ?? 0 }}</td> }</tr>
+            }</tbody>
+          </table></div>
+        }
+        @if (unrecorded()) { <p class="bnote">Needs come from each family’s vulnerability record · families without a record count as not recorded ({{ fmtN(unrecorded()) }})</p> }
+      }
+    </section>
+    }
+  `,
+  styles:
+    BOARD_STYLES +
+    `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .tiles4 { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--s-3); }
+    .needs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--s-2); }
+    .needs li > a, .needs li > div { display: flex; flex-direction: column; gap: var(--s-1); height: 100%; padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--text); text-decoration: none; font-size: var(--fs-sm); }
+    .needs li > a:hover { background: var(--brand-wash); border-color: var(--brand-200); }
+    .needs b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .needs .tr { display: block; height: 6px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; } .needs .tr i { display: block; height: 100%; background: var(--brand); border-radius: var(--r-pill); }
+    .needs .go { font-size: var(--fs-xs); color: var(--brand-700); font-weight: 500; }
+    .pc th.r, .pc td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pc tbody tr { cursor: default; }
+  `,
+})
+export class EvacueeNeeds {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(SakunaAnalyticsApi);
+  private readonly ids = inject(BarangayIds);
+  protected readonly reply = signal<CentreAnalytics | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  private epoch = 0;
+  protected fmtN(n: number) {
+    return fmt(n);
+  }
+
+  private readonly managed = computed(() => usable(this.reply()?.managed));
+  private readonly roster = computed(() => usable(this.reply()?.roster));
+  private readonly needsSrc = computed(() =>
+    newField<SupportNeeds>(this.reply(), 'support_needs', ['roster', 'managed'], this.reply()?.support_needs_reason),
+  );
+  /** Without "View evacuee needs" the server sends none (NEEDS_NOT_GRANTED): the needs are left out, never a dead state. */
+  protected readonly needsHidden = computed(() => !!this.needsSrc()?.reasons.includes('NEEDS_NOT_GRANTED'));
+  protected readonly needs = computed(() => {
+    const s = this.needsSrc();
+    return s && (s.status === 'available' || s.status === 'partial') ? s.data : null;
+  });
+  /** Why the needs can't be shown: an older server, or a block the person can't read (never a zero). */
+  protected readonly needsNote = computed(() => {
+    const s = this.needsSrc();
+    if (!s || this.needs()) return '';
+    return 'Family support needs are not shown: ' + (s.reasons.map(reasonText).join('; ') || 'not in your access') + '.';
+  });
+  private num(field: string): { value: string; say: string } {
+    const s = newField<number>(this.reply(), field, ['roster', 'managed']);
+    if (!this.reply()) return { value: '', say: this.error() ? 'Could not load' : 'Loading…' };
+    if (s?.data !== null && s?.data !== undefined && typeof s.data === 'number') return { value: fmt(s.data), say: '' };
+    if (field === 'families_sheltered' && typeof this.managed()?.present_families === 'number')
+      return { value: fmt(this.managed()!.present_families!), say: '' };
+    return { value: '', say: s?.reasons.includes('NEEDS_LATEST_SERVER') ? 'Not available' : 'Not in your access' };
+  }
+  protected readonly tiles = computed(() => {
+    const m = this.managed(),
+      r = this.roster(),
+      loading = !this.reply();
+    const wait = loading ? (this.error() ? 'Could not load' : 'Loading…') : 'Not in your access';
+    const open = this.num('open_centres'),
+      fam = this.num('families_sheltered');
+    const people = r ? { value: fmt(r.present_people), say: '' } : { value: '', say: wait };
+    const left =
+      m && m.capacity_residual_people !== null
+        ? { value: fmt(m.capacity_residual_people), say: '' }
+        : { value: '', say: m ? 'Not recorded' : wait };
+    const latest = 'This needs the latest server';
+    return [
+      {
+        label: 'Open centres',
+        icon: 'home',
+        tone: 'tone-brand-soft',
+        ...open,
+        note: open.say === 'Not available' ? latest : 'With people checked in',
+        link: canOpenSub(this.access.current(), 'sakuna', 'evacuation-centres') ? '/sakuna/evacuation-centres' : null,
+      },
+      {
+        label: 'Families sheltered',
+        icon: 'users',
+        tone: 'tone-brand-soft',
+        ...fam,
+        note: fam.say === 'Not available' ? latest : 'In open centres now',
+        link: null,
+      },
+      { label: 'People in centres', icon: 'users', tone: 'tone-brand-soft', ...people, note: 'Present now', link: null },
+      { label: 'Capacity left', icon: 'home', tone: 'tone-gold', ...left, note: 'Places across open centres', link: null },
+    ];
+  });
+  /** Each need as a tile, most first; assisted evacuation opens the registry's own filter, the others the registry. */
+  protected readonly needTiles = computed(() => {
+    const n = this.needs()?.needs ?? [];
+    const max = Math.max(1, ...n.map((x) => x.families));
+    const reg = canOpenSub(this.access.current(), 'residents', 'household-vulnerability');
+    return [...n]
+      .sort((a, b) => b.families - a.families)
+      .map((x) => {
+        const assisted = /assist/.test(x.key);
+        return {
+          ...x,
+          pct: x.families ? Math.max(3, (x.families / max) * 100) : 0,
+          link: reg ? (assisted ? VULNERABILITY + '/assisted' : VULNERABILITY) : null,
+          go: assisted ? 'Show these families' : 'Open the vulnerability registry',
+        };
+      });
+  });
+  protected readonly needCols = computed(() => [...(this.needs()?.needs ?? [])].sort((a, b) => b.families - a.families));
+  protected readonly centreRows = computed(() => {
+    const n = this.needs();
+    if (!n) return [];
+    const m = new Map((this.managed()?.by_centre ?? []).map((c) => [c.centre_id, c]));
+    const r = new Map((this.roster()?.by_centre ?? []).map((c) => [c.centre_id, c]));
+    const show = (v: number | null | undefined) => (v === null || v === undefined ? 'Not recorded' : fmt(v));
+    return n.by_centre.map((c) => {
+      const mc = m.get(c.centre_id),
+        rc = r.get(c.centre_id);
+      return {
+        id: c.centre_id,
+        name: mc?.name ?? rc?.name ?? 'Centre',
+        barangay: mc?.barangay ?? '',
+        present: show(mc?.present ?? rc?.present_people) + ' / ' + show(mc?.capacity),
+        families: show(mc?.families_present ?? rc?.present_families),
+        needs: c.needs,
+      };
+    });
+  });
+  protected readonly unrecorded = computed(() => {
+    const n = this.needs();
+    return n ? Math.max(0, n.families_sheltered - n.families_with_record) : 0;
+  });
+
+  constructor() {
+    effect(() => {
+      this.access.current();
+      this.access.scopeFilter();
+      untracked(() => void this.load());
+    });
+    inject(DestroyRef).onDestroy(() => this.epoch++);
+  }
+
+  async load() {
+    const epoch = ++this.epoch;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const scope = this.access.scopeFilter();
+      const barangay_id = scope && scope !== 'ALL' ? (await this.ids.byName()).get(scope) : undefined;
+      if (scope && scope !== 'ALL' && !barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
+      const r = await this.api.centres({ ...last90(), barangay_id });
+      if (epoch === this.epoch) this.reply.set(r);
+    } catch (e) {
+      if (epoch === this.epoch) {
+        this.reply.set(null);
+        this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include these figures.' : describeError(e));
+      }
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+}

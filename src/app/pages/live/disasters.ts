@@ -1,7 +1,8 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AccessService, canOpenSub } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import {
   Disaster,
@@ -36,6 +37,32 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
 import { manilaShort } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { IncidentRegisterApi, RegisterItem, recordRoute, typeLabel } from '../../core/incident-register-api';
+import { AdvisoryInEffect, SakunaAnalyticsApi, last90, needsLatest, newField } from '../../core/sakuna-analytics-api';
+import { KpiCard } from '../kpi-card';
+import { waited } from '../board/board-kit';
+import { IncidentMap, MapPin, isClosed, phaseTone, phaseWords } from './incident-map';
+
+/** Board 6's tabs, Response first. */
+const PARTS = [
+  { key: 'response', label: 'Response' },
+  { key: 'sitreps', label: 'SitReps' },
+  { key: 'affected', label: 'Affected families' },
+  { key: 'evacuation', label: 'Evacuation' },
+] as const;
+type Part = (typeof PARTS)[number]['key'];
+/** The newest linked reports read for the Response tab (the register's largest page). */
+const LINKED_MAX = 100;
+const PIPE: [string, string, string][] = [
+  ['received', 'Received', 'var(--brand)'],
+  ['validated', 'Validated', 'var(--gold)'],
+  ['dispatched', 'Dispatched', 'var(--slate)'],
+  ['responding', 'Responding', 'var(--processing)'],
+  ['closure_review', 'Closure review', 'var(--slate)'],
+  ['closed', 'Closed', 'var(--green)'],
+];
+const LEVEL_WORD: Record<string, string> = { danger: 'Danger', warning: 'Warning', info: 'Info' };
+const LEVEL_TAG: Record<string, string> = { danger: 'tone-rose', warning: 'tone-gold', info: 'tone-blue' };
 
 export const BASE = '/sakuna/disasters';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -82,7 +109,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
  */
 @Component({
   selector: 'app-disasters',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, IncidentMap],
   template: `
     @if (!id()) {
       <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc()">
@@ -167,26 +194,120 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
       @if (item(); as it) {
         <app-page-frame [tab]="tab" active="disasters" [title]="it.disaster.name" [board]="true" [live]="true" icon="alert" [figures]="figures()" [desc]="desc()" />
         <app-board-tabs label="Disaster views" [tabs]="views()" selected="overview" />
-        <div class="bsplit">
-          <div class="col">
-            @if (it.sitrep; as sr) {
-              <section class="bcard rise d1" aria-labelledby="dz-sr-h">
-                <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Every {{ hours(sr.every_hours) }} at {{ levelLabel[it.disaster.level] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else { None due: this disaster is completed }</p></div>
-                  @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">Generate SitRep</button> }</div>
-                @if (sr.next_due_at; as due) {
-                  <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' was due ' + until(due) + ', at ' + short(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
+        <!-- Board 6 (owner, 30 Nov 2026): the Overview in tabs, Response first; ?tab= keeps the tab in the address. -->
+        <nav class="ptabs" aria-label="This disaster">
+          @for (p of tabsShown(); track p.key) {
+            <a [routerLink]="[]" [queryParams]="{ tab: p.key === 'response' ? null : p.key }" queryParamsHandling="merge" [class.on]="part() === p.key" [attr.aria-current]="part() === p.key ? 'page' : null">{{ p.label }}</a>
+          }
+        </nav>
+        @switch (part()) {
+          @case ('response') {
+            <section class="cards4" aria-label="Key figures for this disaster">
+              @for (c of respCards(); track c.label) {
+                <app-kpi-card class="fig" [label]="c.label" [icon]="c.icon" [tone]="c.tone" [value]="c.value" [say]="c.say" [note]="c.note" [chart]="false" [link]="c.link" [query]="c.query" />
+              }
+            </section>
+            <div class="rgrid">
+              <section class="bcard rise d1" aria-labelledby="dz-map-h">
+                <div class="bhead"><h2 id="dz-map-h">Incidents during this disaster</h2></div>
+                @if (!canIncidents()) { <p class="bempty">Incident figures need Incident reports access.</p> }
+                @else if (incError()) { <p class="bempty" role="alert">{{ incError() }} <button type="button" class="btn small" (click)="loadIncidents()">Try again</button></p> }
+                @else {
+                  <app-incident-map [name]="'Map of incidents linked to ' + it.disaster.name" [pins]="mapPins()" emptyText="No linked incident has a location.">
+                    <span>{{ mapLine() }}</span>
+                    <label mapTools class="chk"><input type="checkbox" [checked]="showClosed()" (change)="showClosed.set($any($event.target).checked)" />Show closed</label>
+                  </app-incident-map>
                 }
-                @if (sr.reports.length) {
-                  <ol class="timeline">@for (r of sr.reports; track r.id) {
-                    <li>@if (r.kind === 'sitrep') { <a [routerLink]="[base, it.disaster.id, 'sitreps', r.id]">SitRep {{ r.number }}</a> } @else { <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ snapshot: r.id }">SitRep {{ r.number }}</a> }<span>{{ short(r.created_at) }}</span></li>
-                  }</ol>
-                } @else { <p class="bempty">No SitRep is filed for this disaster yet.</p> }
-                @if (sitrepError()) { <p class="note bad" role="alert">{{ sitrepError() }}</p> }
-                @if (canGenerate() && it.disaster.state !== 'completed') { <p class="bnote">A SitRep saves this disaster’s own figures now. For a fuller report, <a routerLink="/sakuna/reports-and-executive/situation" [queryParams]="{ event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">build a situation report</a>.</p> }
               </section>
-            }
+              <section class="bcard rise d1" aria-labelledby="dz-pipe-h">
+                <div class="bhead"><h2 id="dz-pipe-h">Response pipeline</h2>@if (sosCount()) { <span class="tag tone-rose">{{ sosCount() }} SOS</span> }</div>
+                @if (incRows(); as rows) {
+                  <ul class="bars">@for (p of pipeline(); track p.key) {
+                    <li><span class="bn">{{ p.label }}</span><span class="track" aria-hidden="true"><i [style.width.%]="p.pct" [style.background]="p.tone"></i></span><span class="bv">{{ p.value }}</span></li>
+                  }</ul>
+                  @if (incMore()) { <p class="bnote">Counted from the newest {{ rows.length }} linked reports.</p> }
+                } @else if (!canIncidents()) { <p class="bempty">Incident figures need Incident reports access.</p> }
+              </section>
+            </div>
+            <div class="rgrid">
+              <section class="bcard rise d2" aria-labelledby="dz-inc-h">
+                <div class="bhead"><div><h2 id="dz-inc-h">Incidents linked to this disaster</h2><p class="bnote">Newest first</p></div>
+                  @if (canLink()) { <a class="btn small" routerLink="/sakuna/incident-reports" [queryParams]="{ event: 'none' }">Link an incident</a> }</div>
+                @if (it.figures.incidents; as inc) {
+                  @if (linked().length) {
+                    <div class="scroll-x"><table class="blist q"><caption class="sr-only">Incidents linked to this disaster</caption>
+                      <thead><tr><th>Reference</th><th>Type</th><th>Barangay</th><th>Phase</th><th class="r">Updated</th></tr></thead>
+                      <tbody>@for (x of linked(); track x.kind + x.id) {
+                        <tr><td><a [routerLink]="route(x)">{{ x.ref }}</a></td><td>{{ typeWords(x.type) }}</td><td>{{ x.barangay || 'Not recorded' }}</td>
+                          <td><span [class]="'tag ' + phasePill(x)">{{ phaseOf(x) }}</span></td><td class="r bnote">{{ ago(x.updated_at) }} ago</td></tr>
+                      }</tbody>
+                    </table></div>
+                  } @else if (incRows()) { <p class="bempty">No incident reports are linked to this disaster yet.</p> }
+                  @if (inc.by_barangay.length) {
+                    <details class="bybrgy"><summary>By barangay</summary>
+                      <ul class="rows">@for (b of inc.by_barangay; track b.barangay) {
+                        <li><span class="bn">{{ b.barangay }}</span><span class="bv">{{ b.open }} open · {{ b.total }} in all</span></li>
+                      }</ul>
+                    </details>
+                  }
+                  @if (canIncidents()) { <a class="more" routerLink="/sakuna/incident-reports" [queryParams]="{ event: it.disaster.id }">See all {{ inc.total }} in Incident reports</a> }
+                } @else { <p class="bempty">Incident figures need Incident reports access.</p> }
+              </section>
+              <section class="bcard rise d2" aria-labelledby="dz-adv-h">
+                <h2 id="dz-adv-h">{{ advLinked() ? 'Advisories for this disaster' : 'Advisories in effect' }}</h2>
+                @if (advState() === 'ok' && !advLinked()) { <p class="bnote">Advisories aren’t linked to a disaster yet; these are all the advisories in effect now.</p> }
+                @if (!canAdvisories()) { <p class="bempty">Advisories need Advisories &amp; alerts access.</p> }
+                @else if (advState() === 'latest') { <p class="bempty" role="status">Advisories for a disaster need the latest server.</p> }
+                @else if (advState() === 'error') { <p class="bempty" role="alert">{{ advError() }}</p> }
+                @else if (advList().length) {
+                  <ul class="advs">@for (a of advList(); track a.id) {
+                    <li><a [routerLink]="['/sakuna/advisories-and-alerts/review', a.id]"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'tag ' + a.tone">{{ a.level }}</span> Published {{ short(a.published_at) }}</span></a></li>
+                  }</ul>
+                } @else if (advState() === 'ok') { <p class="bempty">{{ advLinked() ? 'No advisory linked to this disaster is in effect.' : 'No advisories are in effect now.' }}</p> }
+                @if (canPublish()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose">Publish an advisory</a> }
+              </section>
+            </div>
+              <section class="bcard state rise d3" aria-labelledby="dz-state-h">
+                <h2 id="dz-state-h">Signal level and state</h2>
+                <p class="tags"><span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span><span [class]="'tag ' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
+                <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}}@if (it.disaster.source) { · source: {{ it.disaster.source }}}</p>
+                @if (canManage()) {
+                  <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label>
+                  <div class="acts">
+                    @if (it.disaster.state !== 'active') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'active' })">Mark as active</button> }
+                    @if (it.disaster.state !== 'monitoring') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'monitoring' })">Mark as monitoring</button> }
+                    @if (it.disaster.state !== 'completed') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'completed' })">Mark as completed</button> }
+                  </div>
+                  @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
+                }
+              </section>
+          }
+          @case ('sitreps') {
+            <div class="col">
+              <div class="col">
+                @if (it.sitrep; as sr) {
+                  <section class="bcard rise d1" aria-labelledby="dz-sr-h">
+                    <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Every {{ hours(sr.every_hours) }} at {{ levelLabel[it.disaster.level] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else { None due: this disaster is completed }</p></div>
+                      @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">Generate SitRep</button> }</div>
+                    @if (sr.next_due_at; as due) {
+                      <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' was due ' + until(due) + ', at ' + short(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
+                    }
+                    @if (sr.reports.length) {
+                      <ol class="timeline">@for (r of sr.reports; track r.id) {
+                        <li>@if (r.kind === 'sitrep') { <a [routerLink]="[base, it.disaster.id, 'sitreps', r.id]">SitRep {{ r.number }}</a> } @else { <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ snapshot: r.id }">SitRep {{ r.number }}</a> }<span>{{ short(r.created_at) }}</span></li>
+                      }</ol>
+                    } @else { <p class="bempty">No SitRep is filed for this disaster yet.</p> }
+                    @if (sitrepError()) { <p class="note bad" role="alert">{{ sitrepError() }}</p> }
+                    @if (canGenerate() && it.disaster.state !== 'completed') { <p class="bnote">A SitRep saves this disaster’s own figures now. For a fuller report, <a routerLink="/sakuna/reports-and-executive/situation" [queryParams]="{ event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">build a situation report</a>.</p> }
+                  </section>
+                } @else { <p class="bempty">SitReps need Reports &amp; executive access.</p> }
+              </div>
+            </div>
+          }
+          @case ('affected') {
             <section class="bcard rise d1" aria-labelledby="dz-dmg-h">
-              <div class="bhead"><div><h2 id="dz-dmg-h">Affected families by barangay</h2><p class="bnote">From validated damage assessments</p></div></div>
+              <div class="bhead"><div><h2 id="dz-dmg-h">Affected families by barangay</h2><p class="bnote">From validated damage assessments</p></div>
+                @if (opens('damage-and-needs')) { <a class="btn small" [routerLink]="[base, it.disaster.id, 'affected']">Affected people by sector</a> }</div>
               @if (it.figures.damage; as d) {
                 @if (d.by_barangay.length) {
                   <ul class="bars">@for (b of d.by_barangay; track b.barangay) {
@@ -195,39 +316,19 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
                 } @else { <p class="bempty">No validated damage assessments for this disaster yet.</p> }
               } @else { <p class="bempty">Damage figures need Damage &amp; needs access.</p> }
             </section>
-            <section class="bcard rise d2" aria-labelledby="dz-inc-h">
-              <div class="bhead"><div><h2 id="dz-inc-h">Incidents linked to this disaster</h2><p class="bnote">By barangay; open ones are not closed yet</p></div></div>
-              @if (it.figures.incidents; as inc) {
-                @if (inc.by_barangay.length) {
-                  <ul class="rows">@for (b of inc.by_barangay; track b.barangay) {
-                    <li><span class="bn">{{ b.barangay }}</span><span class="bv">{{ b.open }} open · {{ b.total }} in all</span></li>
-                  }</ul>
-                } @else { <p class="bempty">No incident reports are linked to this disaster yet.</p> }
-              } @else { <p class="bempty">Incident figures need Incident reports access.</p> }
+          }
+          @case ('evacuation') {
+            <section class="bcard rise d1" aria-labelledby="dz-ev-h">
+              <h2 id="dz-ev-h">People in evacuation centres</h2>
+              <p class="bnote">People in centres are counted for the whole municipality, not per disaster.</p>
+              @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centres</a> }
+              @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
+                <h2 class="sub">Evacuees on record</h2>
+                <p class="recorded"><a [routerLink]="[base, it.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a><span class="bnote"> on imported evacuee lists</span></p>
+              } }
             </section>
-          </div>
-          <aside class="bcard bpanel rise d3" aria-labelledby="dz-state-h">
-            <h2 id="dz-state-h">Signal level and state</h2>
-            <p class="tags"><span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span><span [class]="'tag ' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
-            <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}}@if (it.disaster.source) { · source: {{ it.disaster.source }}}</p>
-            @if (canManage()) {
-              <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label>
-              <div class="acts">
-                @if (it.disaster.state !== 'active') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'active' })">Mark as active</button> }
-                @if (it.disaster.state !== 'monitoring') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'monitoring' })">Mark as monitoring</button> }
-                @if (it.disaster.state !== 'completed') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'completed' })">Mark as completed</button> }
-              </div>
-              @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
-            }
-            <h2 class="sub">People in evacuation centres</h2>
-            <p class="bnote">People in centres are counted for the whole municipality, not per disaster.</p>
-            @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centres</a> }
-            @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
-              <h2 class="sub">Evacuees on record</h2>
-              <p class="recorded"><a [routerLink]="[base, it.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a><span class="bnote"> on imported evacuee lists</span></p>
-            } }
-          </aside>
-        </div>
+          }
+        }
       } @else {
         <app-page-frame [tab]="tab" active="disasters" title="Disaster" [board]="true" [live]="true" icon="alert" desc="" />
         <app-list-state [loading]="busy()" [error]="error()" [count]="0" what="disaster" empty="This disaster can’t be found." (retry)="load()" />
@@ -261,7 +362,27 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     .rows li { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
     .tags { display: flex; gap: var(--s-1); flex-wrap: wrap; margin: 0; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    .bpanel h2.sub { margin-top: var(--s-3); font-size: var(--fs-md); }
+    .bpanel h2.sub, .bcard h2.sub { margin-top: var(--s-3); font-size: var(--fs-md); }
+    .ptabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .ptabs a { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--text); font-size: var(--fs-md); display: inline-flex; align-items: center; text-decoration: none; }
+    .ptabs a:hover { background: var(--brand-wash); border-color: var(--brand-200); }
+    .ptabs a.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); }
+    .cards4 { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-3); }
+    .rgrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+    @media (max-width: 1000px) { .rgrid { grid-template-columns: minmax(0, 1fr); } }
+    .chk { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); font-size: var(--fs-sm); color: var(--text); cursor: pointer; } .chk input { margin: 0; accent-color: var(--brand); }
+    .state { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2) var(--s-4); align-items: start; }
+    .state > h2, .state > .tags, .state > .bnote { grid-column: 1; } .state > .field, .state > .acts, .state > .note { grid-column: 2; }
+    .state > .field { grid-row: 1 / 3; align-self: end; } .state > .acts { grid-row: 3; }
+    .bcard > .btn.small { align-self: flex-start; }
+    @media (max-width: 800px) { .state { grid-template-columns: minmax(0, 1fr); } .state > * { grid-column: 1 !important; } }
+    .q td { white-space: nowrap; } .q .r { text-align: right; } .q a { color: var(--ink); font-weight: 500; }
+    .bybrgy summary { cursor: pointer; font-size: var(--fs-sm); color: var(--brand-700); min-height: var(--ctl-sm); display: flex; align-items: center; }
+    .more { font-size: var(--fs-sm); font-weight: 500; align-self: flex-start; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
+    .advs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .advs li { padding: var(--s-2) 0; border-top: 1px solid var(--line); } .advs li:first-child { border-top: 0; }
+    .advs a { display: flex; flex-direction: column; gap: var(--s-0); color: inherit; text-decoration: none; } .advs a:hover .t { text-decoration: underline; }
+    .advs .t { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); } .advs .s { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .recorded { margin: 0; font-size: var(--fs-sm); } .recorded a { font-weight: 600; font-variant-numeric: tabular-nums; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .due { margin: 0; font-size: var(--fs-xs); color: var(--gold-800); background: var(--gold-50); border-radius: var(--r-md); padding: var(--s-1) var(--s-2); }
@@ -450,6 +571,216 @@ export class Disasters {
     return Math.round(((v ?? 0) / max) * 100);
   }
 
+  // ------------------------------------------------------------ board 6 (owner, 30 Nov 2026): the Overview in tabs
+  private readonly tabParam = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((q) => q.get('tab'))), { initialValue: null });
+  /** SitReps shows for those who see them (the server sends a disaster's SitReps only to them). */
+  protected readonly tabsShown = computed(() => PARTS.filter((p) => p.key !== 'sitreps' || !!this.item()?.sitrep));
+  protected readonly part = computed<Part>(() => this.tabsShown().find((p) => p.key === this.tabParam())?.key ?? 'response');
+  private readonly registerApi = inject(IncidentRegisterApi);
+  private readonly analyticsApi = inject(SakunaAnalyticsApi);
+  protected readonly canIncidents = computed(() => this.opens('incident-reports') || this.opens('command-and-response'));
+  protected readonly canAdvisories = computed(() => this.opens('advisories-and-alerts'));
+  /** Linking happens on the case itself (Command & response, Edit): the list opens on the reports not linked yet. */
+  protected readonly canLink = computed(
+    () => this.opens('command-and-response') && can(this.access.current(), 'sakuna', 'Command & response', 'Edit'),
+  );
+  protected readonly canPublish = computed(
+    () => this.canAdvisories() && can(this.access.current(), 'sakuna', 'Advisories & alerts', 'Edit advisory'),
+  );
+  /** The newest linked reports (null until read), from the register filtered by this disaster (`event_id`). */
+  protected readonly incRows = signal<RegisterItem[] | null>(null);
+  protected readonly incMore = signal(false);
+  protected readonly incError = signal('');
+  protected readonly showClosed = signal(false);
+  private readonly advReply = signal<object | null>(null);
+  protected readonly advError = signal('');
+  private incEpoch = 0;
+  private advEpoch = 0;
+  protected readonly route = recordRoute;
+  protected readonly ago = (iso: string) => waited(iso);
+  protected typeWords(t: string) {
+    return typeLabel(t);
+  }
+  protected phaseOf(x: RegisterItem) {
+    return phaseWords(x.kind === 'command' ? x.phase : x.legacy_status);
+  }
+  protected phasePill(x: RegisterItem) {
+    return phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
+  }
+  private phaseKey(x: RegisterItem) {
+    return (x.kind === 'command' ? x.phase : x.legacy_status) ?? '';
+  }
+  protected readonly linked = computed(() => (this.incRows() ?? []).slice(0, 5));
+  protected readonly mapPins = computed<MapPin[]>(() =>
+    (this.incRows() ?? [])
+      .filter((x) => this.showClosed() || !isClosed(this.phaseKey(x)))
+      .map((x) => ({
+        id: x.kind + x.id,
+        ref: x.ref,
+        type: typeLabel(x.type),
+        barangay: x.barangay,
+        phase: this.phaseKey(x),
+        lat: x.location?.lat ?? null,
+        lng: x.location?.lng ?? null,
+        updated_at: x.updated_at,
+        sos: x.type === 'sos',
+        link: recordRoute(x),
+      })),
+  );
+  protected readonly mapLine = computed(() => {
+    const rows = this.incRows();
+    if (!rows) return '';
+    const total = this.item()?.figures.incidents?.total ?? rows.length,
+      placed = rows.filter((x) => x.location?.lat !== null && x.location?.lat !== undefined && x.location?.lng !== null).length;
+    return (
+      total +
+      (total === 1 ? ' incident linked to this disaster · ' : ' incidents linked to this disaster · ') +
+      placed +
+      (placed === 1 ? ' has a location' : ' have a location') +
+      (this.incMore() ? ' among the newest ' + rows.length : '')
+    );
+  });
+  protected readonly sosCount = computed(
+    () => (this.incRows() ?? []).filter((x) => x.type === 'sos' && !isClosed(this.phaseKey(x))).length,
+  );
+  protected readonly pipeline = computed(() => {
+    const rows = this.incRows() ?? [];
+    const n = (k: string) => rows.filter((x) => (k === 'closed' ? isClosed(this.phaseKey(x)) : this.phaseKey(x) === k)).length;
+    const counts = PIPE.map(([key, label, tone]) => ({ key, label, tone, value: n(key) }));
+    const max = Math.max(1, ...counts.map((c) => c.value));
+    return counts.map((c) => ({ ...c, pct: c.value ? Math.max(3, Math.round((c.value / max) * 100)) : 0 }));
+  });
+  /** Advisories in effect linked to this disaster, from the advisories in effect now (each carries its disaster). */
+  private readonly advSrc = computed(() => newField<AdvisoryInEffect[]>(this.advReply(), 'in_effect_items', ['managed']));
+  protected readonly advState = computed<'loading' | 'ok' | 'latest' | 'error'>(() =>
+    this.advError() ? 'error' : !this.advReply() ? 'loading' : needsLatest(this.advSrc()) ? 'latest' : this.advSrc()?.data ? 'ok' : 'error',
+  );
+  /**
+   * Advisories carry no disaster link yet (the server accepts event_id but does not apply it, and every event_id is null):
+   * until one does, the block lists every advisory in effect now and says so; once they are linked, only this disaster's.
+   */
+  protected readonly advLinked = computed(() => (this.advSrc()?.data ?? []).some((a) => !!a.event_id));
+  protected readonly advList = computed(() =>
+    (this.advSrc()?.data ?? [])
+      .filter((a) => !this.advLinked() || a.event_id === this.id())
+      .map((a) => ({ ...a, level: LEVEL_WORD[a.level] ?? a.level, tone: LEVEL_TAG[a.level] ?? 'tone-slate' })),
+  );
+  /** The four cards for this disaster: open incidents (its own figure), then what waits and what a team is on, and its advisories. */
+  protected readonly respCards = computed<
+    {
+      label: string;
+      icon: string;
+      tone: string;
+      value: string;
+      say: string;
+      note: string;
+      link: string | null;
+      query: Record<string, string> | null;
+    }[]
+  >(() => {
+    const it = this.item(),
+      id = this.id() ?? '',
+      rows = this.incRows(),
+      inc = it?.figures.incidents;
+    const list = this.canIncidents() ? '/sakuna/incident-reports' : null;
+    const count = (k: string) => (rows ? String(rows.filter((x) => this.phaseKey(x) === k).length) + (this.incMore() ? '+' : '') : '');
+    const wait = !this.canIncidents() ? 'Not in your access' : this.incError() ? 'Could not load' : rows ? '' : 'Loading…';
+    const adv = this.advState();
+    const q = (extra: Record<string, string> = {}): Record<string, string> => ({ event: id, ...extra });
+    return [
+      {
+        label: 'Active incidents',
+        icon: 'alert',
+        tone: 'tone-rose',
+        value: inc ? String(inc.open) : '',
+        say: inc ? '' : 'Not in your access',
+        note: 'Linked to this disaster, not yet closed',
+        link: list,
+        query: q(),
+      },
+      {
+        label: 'Awaiting validation',
+        icon: 'clock',
+        tone: 'tone-gold',
+        value: count('received'),
+        say: wait,
+        note: 'Received, not yet validated',
+        link: list,
+        query: q({ phase: 'received' }),
+      },
+      {
+        label: 'Responding',
+        icon: 'send',
+        tone: 'tone-blue',
+        value: count('responding'),
+        say: wait,
+        note: 'A team is on the way or on site',
+        link: list,
+        query: q({ phase: 'responding' }),
+      },
+      {
+        label: 'Advisories in effect',
+        icon: 'megaphone',
+        tone: 'tone-brand-soft',
+        value: adv === 'ok' ? String(this.advList().length) : '',
+        say: !this.canAdvisories()
+          ? 'Not in your access'
+          : adv === 'latest'
+            ? 'Not available'
+            : adv === 'error'
+              ? 'Could not load'
+              : adv === 'loading'
+                ? 'Loading…'
+                : '',
+        note:
+          adv === 'latest'
+            ? 'This needs the latest server'
+            : this.advLinked()
+              ? 'Linked to this disaster'
+              : 'All in effect now, not by disaster',
+        link: this.canAdvisories() ? '/sakuna/advisories-and-alerts' : null,
+        query: null,
+      },
+    ];
+  });
+  async loadIncidents() {
+    const it = this.item(),
+      epoch = ++this.incEpoch;
+    this.incError.set('');
+    if (!it || !this.canIncidents()) {
+      this.incRows.set(null);
+      return;
+    }
+    try {
+      const page = await this.registerApi.list(
+        { event_id: it.disaster.id, from: it.disaster.started_on, to: it.disaster.ended_on ?? this.today },
+        null,
+        LINKED_MAX,
+      );
+      if (epoch !== this.incEpoch) return;
+      this.incRows.set(page.items);
+      this.incMore.set(!!page.next_cursor);
+    } catch (e) {
+      if (epoch === this.incEpoch) {
+        this.incRows.set(null);
+        this.incError.set(describeError(e));
+      }
+    }
+  }
+  async loadAdvisories() {
+    const id = this.id(),
+      epoch = ++this.advEpoch;
+    this.advError.set('');
+    this.advReply.set(null);
+    if (!id || !this.canAdvisories()) return;
+    try {
+      const r = await this.analyticsApi.advisories({ ...last90(), event_id: id });
+      if (epoch === this.advEpoch) this.advReply.set(r);
+    } catch (e) {
+      if (epoch === this.advEpoch) this.advError.set(describeError(e));
+    }
+  }
+
   /** `?then=evacuees`: the form was opened from the evacuee list import, which it returns to after the start. */
   private then: string | null = null;
 
@@ -458,6 +789,17 @@ export class Disasters {
     route.paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => {
       this.id.set(p.get('id'));
       void this.load();
+    });
+    // The Response tab's own reads follow the disaster shown (and the person, for what they may open).
+    const shownId = computed(() => this.item()?.disaster.id);
+    effect(() => {
+      const d = shownId();
+      this.access.current();
+      untracked(() => {
+        if (!d) return;
+        void this.loadIncidents();
+        void this.loadAdvisories();
+      });
     });
     // `?start=1` (the import's "Start a disaster record") opens the start form on the list.
     const q = route.snapshot.queryParamMap;
