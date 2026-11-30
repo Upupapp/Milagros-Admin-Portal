@@ -12,23 +12,34 @@ export function projectPoint(lat: number, lng: number, zoom: number) {
 export function mapPoint(lat: number | null, lng: number | null) {
   return completePoint(lat, lng) && Math.abs(lat!) <= MERCATOR_LIMIT;
 }
-export function relativePoint(lat: number, lng: number, centre: { lat: number; lng: number }, zoom: number) {
+/** The point at web-map pixel (x, y) at this zoom: the inverse of `projectPoint`. */
+export function unprojectPoint(x: number, y: number, zoom: number) {
+  const n = 256 * 2 ** zoom;
+  return { lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI, lng: (x / n) * 360 - 180 };
+}
+/** A viewport's size in pixels; the centre map's is MAP_WIDTH × MAP_HEIGHT. */
+export interface MapSize {
+  w: number;
+  h: number;
+}
+const CENTRE_MAP: MapSize = { w: MAP_WIDTH, h: MAP_HEIGHT };
+export function relativePoint(lat: number, lng: number, centre: { lat: number; lng: number }, zoom: number, size: MapSize = CENTRE_MAP) {
   const p = projectPoint(lat, lng, zoom),
     c = projectPoint(centre.lat, centre.lng, zoom),
     world = 256 * 2 ** zoom;
   let dx = p.x - c.x;
   if (dx > world / 2) dx -= world;
   else if (dx < -world / 2) dx += world;
-  return { x: MAP_WIDTH / 2 + dx, y: MAP_HEIGHT / 2 + p.y - c.y };
+  return { x: size.w / 2 + dx, y: size.h / 2 + p.y - c.y };
 }
-export function viewportTiles(centre: { lat: number; lng: number }, zoom: number) {
+export function viewportTiles(centre: { lat: number; lng: number }, zoom: number, size: MapSize = CENTRE_MAP) {
   const c = projectPoint(centre.lat, centre.lng, zoom),
-    left = c.x - MAP_WIDTH / 2,
-    top = c.y - MAP_HEIGHT / 2,
+    left = c.x - size.w / 2,
+    top = c.y - size.h / 2,
     n = 2 ** zoom,
     tiles: { key: string; url: string; x: number; y: number }[] = [];
-  for (let x = Math.floor(left / 256); x <= Math.floor((left + MAP_WIDTH - 1) / 256); x++)
-    for (let y = Math.floor(top / 256); y <= Math.floor((top + MAP_HEIGHT - 1) / 256); y++) {
+  for (let x = Math.floor(left / 256); x <= Math.floor((left + size.w - 1) / 256); x++)
+    for (let y = Math.floor(top / 256); y <= Math.floor((top + size.h - 1) / 256); y++) {
       if (y < 0 || y >= n) continue;
       const wrapped = ((x % n) + n) % n;
       tiles.push({
@@ -39,6 +50,26 @@ export function viewportTiles(centre: { lat: number; lng: number }, zoom: number
       });
     }
   return tiles;
+}
+/**
+ * The closest zoom (at most `maxZoom`) at which every point fits inside the viewport with `pad` pixels to spare, and the
+ * centre of their bounds: the incident map frames its pins with it. Null when no point can be drawn.
+ */
+export function fitPoints(points: { lat: number; lng: number }[], size: MapSize, pad: number, maxZoom = 16) {
+  const ok = points.filter((p) => mapPoint(p.lat, p.lng));
+  if (!ok.length) return null;
+  for (let zoom = maxZoom; zoom >= 2; zoom--) {
+    const px = ok.map((p) => projectPoint(p.lat, p.lng, zoom));
+    const xs = px.map((p) => p.x),
+      ys = px.map((p) => p.y);
+    const minX = Math.min(...xs),
+      maxX = Math.max(...xs),
+      minY = Math.min(...ys),
+      maxY = Math.max(...ys);
+    if ((maxX - minX <= size.w - 2 * pad && maxY - minY <= size.h - 2 * pad) || zoom === 2)
+      return { zoom, centre: unprojectPoint((minX + maxX) / 2, (minY + maxY) / 2, zoom) };
+  }
+  return null;
 }
 export function destinationUrl(lat: number | null, lng: number | null, directions = false) {
   if (!completePoint(lat, lng)) return null;

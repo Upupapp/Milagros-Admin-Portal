@@ -63,6 +63,8 @@ export interface IncidentAnalytics {
     excluded_by_filter?: boolean;
   }>;
   not_available: NotAvailable[];
+  /** 30 Nov 2026: command cases active now (received to closure review), newest first, at most 200; null when command is not readable. */
+  active?: ActiveIncidents | null;
 }
 
 export interface CentreAnalytics {
@@ -130,6 +132,11 @@ export interface CentreAnalytics {
     totals?: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number };
   }>;
   not_available: NotAvailable[];
+  /** 30 Nov 2026 (null when their source block is not readable). */
+  open_centres?: number | null;
+  families_sheltered?: number | null;
+  support_needs?: SupportNeeds | null;
+  support_needs_reason?: SupportNeedsReason;
 }
 
 export interface AdvisoryAnalytics {
@@ -157,6 +164,8 @@ export interface AdvisoryAnalytics {
     published_trend: Trend;
   }>;
   not_available: NotAvailable[];
+  /** 30 Nov 2026: advisories in effect now, newest first, at most 20 (advisories carry no disaster link yet: event_id is null). */
+  in_effect_items?: AdvisoryInEffect[] | null;
 }
 
 export interface AnalyticsFilters {
@@ -294,8 +303,11 @@ export interface SakunaSummary extends AnalyticsHead {
     authority: 'test_only';
     releases_in_range: number;
     pending_review?: number | null;
-    pending_review_reason?: 'ANALYTICS_LOCAL_LIMIT' | 'NOT_BY_BARANGAY' | null;
+    pending_review_reason?: 'ANALYTICS_LOCAL_LIMIT' | 'NOT_BY_BARANGAY' | 'NOT_BY_EVENT' | null;
     by_warehouse: { warehouse_id: string; warehouse: string; releases: number }[];
+    /** 30 Nov 2026: barangays with a release in the range, most first, and what was released (one row per item and unit). */
+    relief_by_barangay?: ReliefByBarangay[];
+    relief_by_item?: ReliefByItem[];
   }>;
   not_available: NotAvailable[];
 }
@@ -322,3 +334,92 @@ export class SakunaOverviewApi {
     return this.api.get<SakunaSummary>('/staff/sakuna-analytics/summary', { query: rest, signal });
   }
 }
+
+// ---------------------------------------------------------------- Sakuna dashboard additions (owner, 30 Nov 2026), additive
+
+/** An active incident on the map and in the queue (`GET …/incidents`, field `active`). Newest update first, at most 200. */
+export interface ActiveIncident {
+  id: string;
+  reference_no: string;
+  type: string;
+  barangay: string;
+  phase: string;
+  lat: number | null;
+  lng: number | null;
+  updated_at: string;
+  sos: boolean;
+  /** Command cases only today (received to closure review); a `legacy` row would open its older-app record. */
+  source?: 'command' | 'legacy';
+}
+export interface ActiveIncidents {
+  total: number;
+  with_location: number;
+  items: ActiveIncident[];
+}
+/** An advisory in effect now (`GET …/advisories`, field `in_effect_items`), newest first, at most 20. */
+export interface AdvisoryInEffect {
+  id: string;
+  title: string;
+  level: 'danger' | 'warning' | 'info';
+  area_label: string;
+  published_at: string;
+  event_id: string | null;
+}
+/** Recorded needs of the families checked in now (`GET …/evacuation-centres`, field `support_needs`). */
+export interface SupportNeeds {
+  families_sheltered: number;
+  families_with_record: number;
+  needs: { key: string; label: string; families: number }[];
+  by_centre: { centre_id: string; needs: Record<string, number> }[];
+}
+export interface ReliefByBarangay {
+  barangay_id: string;
+  barangay: string;
+  releases: number;
+  families: number;
+}
+export interface ReliefByItem {
+  item: string;
+  /** An exact decimal, as stock's `available` ("12.500"). */
+  quantity: string;
+  unit: string;
+}
+/** Why `support_needs` is null: no roster to read, or no "View evacuee needs" (then the needs are not shown at all). */
+export type SupportNeedsReason = 'ROSTER_NOT_AVAILABLE' | 'NEEDS_NOT_GRANTED' | null;
+
+/** The reason a block shows when the server is older than these fields. */
+export const NEEDS_LATEST_SERVER = 'NEEDS_LATEST_SERVER';
+const isSource = (v: unknown): v is RegisterSource<unknown> =>
+  !!v && typeof v === 'object' && 'status' in v && 'data' in v && typeof (v as { status: unknown }).status === 'string';
+
+/**
+ * One of the 30 Nov 2026 fields as a source the blocks read. The server sends `active`, `in_effect_items`,
+ * `open_centres`, `families_sheltered` and `support_needs` at the top of the reply, null when the block they come from is
+ * denied or unavailable; `relief_by_barangay` and `relief_by_item` sit inside the relief block's data. A null field takes
+ * the state of its source block (the first of `blocks` the person can't read), so it reads "not in your access" or "not
+ * available", never 0. A reply without the field at all is from an older server: `unavailable` with
+ * NEEDS_LATEST_SERVER, so the block says so calmly and the rest of the page works. Null while there is no reply.
+ */
+export function newField<T>(
+  reply: object | null | undefined,
+  key: string,
+  blocks: string[],
+  reason?: string | null,
+): RegisterSource<T> | null {
+  if (!reply) return null;
+  const r = reply as Record<string, unknown>;
+  const top = r[key];
+  if (isSource(top)) return top as RegisterSource<T>;
+  if (top !== undefined && top !== null) return { status: 'available', reasons: [], complete: true, checked_at: '', data: top as T };
+  const srcs = blocks.map((b) => r[b]).filter(isSource);
+  for (const src of srcs) {
+    const d = src.data as Record<string, unknown> | null;
+    if (d && d[key] !== undefined && d[key] !== null) return { ...src, data: d[key] as T };
+  }
+  const closed = srcs.find((src) => !src.data && (src.status === 'denied' || src.status === 'unavailable'));
+  if (closed) return { ...closed, data: null };
+  if (top === null || srcs.some((src) => src.data && (src.data as Record<string, unknown>)[key] === null))
+    return { status: 'unavailable', reasons: reason ? [reason] : [], complete: false, checked_at: '', data: null };
+  return { status: 'unavailable', reasons: [NEEDS_LATEST_SERVER], complete: false, checked_at: '', data: null };
+}
+export const needsLatest = (s: RegisterSource<unknown> | null | undefined) => !!s?.reasons?.includes(NEEDS_LATEST_SERVER);

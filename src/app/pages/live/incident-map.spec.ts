@@ -1,0 +1,171 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AccessService } from '../../core/access';
+import { fitPoints, projectPoint, unprojectPoint } from '../../core/centre-map';
+import { IncidentMap, MapPin } from './incident-map';
+
+/** The shared incident map (owner-approved boards 1, 3 and 6, 30 Nov 2026). Synthetic points near 0°, 0° only. */
+const pin = (id: string, phase: string, lat: number | null, lng: number | null, over: Partial<MapPin> = {}): MapPin => ({
+  id,
+  ref: 'IR-' + id,
+  type: 'Flooding',
+  barangay: 'Tawad',
+  phase,
+  lat,
+  lng,
+  updated_at: null,
+  link: ['/sakuna/command-and-response/incident', id],
+  ...over,
+});
+
+@Component({
+  imports: [IncidentMap],
+  template: `<app-incident-map name="Map of test incidents" [pins]="pins()" [(selected)]="picked"><span class="line">extra line</span></app-incident-map>`,
+})
+class Host {
+  readonly pins = signal<MapPin[]>([
+    pin('a', 'received', 0.01, 0.02),
+    pin('b', 'responding', 0.02, 0.01, { sos: true }),
+    pin('c', 'closed', 0.015, 0.015),
+    pin('d', 'validated', null, null),
+  ]);
+  readonly picked = signal('');
+}
+
+function render() {
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: AccessService, useValue: { current: signal({ id: 'p1' }) } }],
+  });
+  const f = TestBed.createComponent(Host);
+  f.detectChanges();
+  const el = f.nativeElement as HTMLElement;
+  const pins = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.pin'));
+  const button = (t: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === t)!;
+  return { f, el, pins, button };
+}
+
+describe('Incident map', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('pins only the incidents with a place, each a labelled button in reading order, with a legend of the colours shown', () => {
+    const { el, pins } = render();
+    expect(pins().map((p) => p.getAttribute('aria-label'))).toEqual([
+      'IR-a, Flooding, Brgy. Tawad, Received',
+      'IR-b, Flooding (SOS), Brgy. Tawad, Responding',
+      'IR-c, Flooding, Brgy. Tawad, Closed',
+    ]);
+    expect(pins().every((p) => p.tagName === 'BUTTON' && p.type === 'button')).toBe(true);
+    expect(el.querySelector('.map')!.getAttribute('role')).toBe('group');
+    expect(el.querySelector('.map')!.getAttribute('aria-label')).toBe('Map of test incidents');
+    expect(Array.from(el.querySelectorAll('.legend li')).map((l) => l.textContent!.trim())).toEqual([
+      'Received',
+      'Dispatched or responding',
+      'Closed',
+    ]);
+    // Every pin is inside the frame, with room to spare.
+    for (const p of pins()) {
+      const x = parseFloat(p.style.left),
+        y = parseFloat(p.style.top);
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(100);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(100);
+    }
+    expect(el.querySelector('.line')?.textContent).toBe('extra line');
+  });
+
+  it('a pin selects its incident and shows a small card that opens the report; Escape or × closes it', () => {
+    const { f, el, pins } = render();
+    pins()[1].click();
+    f.detectChanges();
+    expect(f.componentInstance.picked()).toBe('b');
+    expect(pins()[1].getAttribute('aria-pressed')).toBe('true');
+    const card = el.querySelector('.card')!;
+    expect(card.textContent!.replace(/\s+/g, ' ')).toContain('IR-b · Flooding');
+    expect(card.textContent).toContain('Brgy. Tawad · Responding');
+    expect(card.querySelector('a')!.getAttribute('href')).toBe('/sakuna/command-and-response/incident/b');
+    el.querySelector('.map')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    f.detectChanges();
+    expect(el.querySelector('.card')).toBeNull();
+    // The page can select a pin too (a row picked in a list).
+    f.componentInstance.picked.set('a');
+    f.detectChanges();
+    expect(el.querySelector('.card')!.textContent).toContain('IR-a');
+    (el.querySelector('.card .x') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(f.componentInstance.picked()).toBe('');
+  });
+
+  it('a pin the person cannot open shows no link in its card', () => {
+    const { f, el, pins } = render();
+    f.componentInstance.pins.set([pin('z', 'received', 0.01, 0.01, { link: null })]);
+    f.detectChanges();
+    pins()[0].click();
+    f.detectChanges();
+    expect(el.querySelector('.card')).not.toBeNull();
+    expect(el.querySelector('.card a')).toBeNull();
+  });
+
+  it('says so when no incident has a place, and offers the same incidents as a text list', () => {
+    const { f, el, pins, button } = render();
+    button('Show as a list').click();
+    f.detectChanges();
+    expect(
+      Array.from(el.querySelectorAll('.plist li')).map((l) =>
+        Array.from(l.children)
+          .map((c) => c.textContent!.trim())
+          .join(' '),
+      ),
+    ).toEqual(['IR-a Flooding · Tawad Received', 'IR-b Flooding · Tawad Responding', 'IR-c Flooding · Tawad Closed']);
+    (el.querySelector('.plist button') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(f.componentInstance.picked()).toBe('a');
+    f.componentInstance.pins.set([pin('d', 'validated', null, null)]);
+    f.detectChanges();
+    expect(pins().length).toBe(0);
+    expect(el.querySelector('.none')!.textContent).toContain('No incident with a location to show.');
+    expect(el.querySelector('.plist')!.textContent).toContain('No incident on the map.');
+  });
+
+  it('loads the street map only when asked, from the centre map’s tile source, and remembers it for the person', () => {
+    const { f, el, button } = render();
+    expect(el.querySelectorAll('svg image').length).toBe(0);
+    button('Street map').click();
+    f.detectChanges();
+    const tiles = Array.from(el.querySelectorAll('svg image')).map((i) => i.getAttribute('href'));
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(tiles.every((u) => /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(u!))).toBe(true);
+    expect(el.textContent).toContain('OpenStreetMap contributors');
+    expect(localStorage.getItem('milagros-admin.incident-map.street.p1')).toBe('true');
+    TestBed.resetTestingModule();
+    const again = render();
+    expect(again.el.querySelectorAll('svg image').length).toBeGreaterThan(0);
+  });
+});
+
+describe('Incident map framing (core/centre-map.ts)', () => {
+  it('unprojects what it projects', () => {
+    const p = projectPoint(12.3, 123.5, 12),
+      back = unprojectPoint(p.x, p.y, 12);
+    expect(back.lat).toBeCloseTo(12.3, 6);
+    expect(back.lng).toBeCloseTo(123.5, 6);
+  });
+  it('frames the points at the closest zoom that keeps them inside the padding, and nothing for no point', () => {
+    const pts = [
+      { lat: 0.01, lng: 0.02 },
+      { lat: 0.02, lng: 0.01 },
+    ];
+    const v = fitPoints(pts, { w: 768, h: 320 }, 28)!;
+    expect(v.zoom).toBeGreaterThan(10);
+    const at = (z: number) => pts.map((p) => projectPoint(p.lat, p.lng, z));
+    const span = (z: number) => Math.max(...at(z).map((p) => p.y)) - Math.min(...at(z).map((p) => p.y));
+    expect(span(v.zoom)).toBeLessThanOrEqual(320 - 56);
+    expect(span(v.zoom + 1)).toBeGreaterThan(320 - 56);
+    expect(v.centre.lat).toBeCloseTo(0.015, 3);
+    expect(fitPoints([], { w: 768, h: 320 }, 28)).toBeNull();
+    expect(fitPoints([{ lat: 89, lng: 0 }], { w: 768, h: 320 }, 28)).toBeNull();
+    // One point: the closest zoom allowed.
+    expect(fitPoints([pts[0]], { w: 768, h: 320 }, 28)!.zoom).toBe(16);
+  });
+});

@@ -257,6 +257,8 @@ export function reasonText(code: string): string {
     SOME_LOTS_UNKNOWN: 'some stock lots have no opening count, so their low-stock state is unknown',
     RELIEF_OFFICE_UNASSIGNED: 'no relief office is assigned to you; ask the person who manages Access control',
     AGES_NEED_SERVER: 'ages need the latest server',
+    NEEDS_LATEST_SERVER: 'this needs the latest server',
+    ROSTER_NOT_AVAILABLE: 'the centre roster could not be read',
   };
   return own[code] ?? sourceReason(code);
 }

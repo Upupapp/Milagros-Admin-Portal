@@ -116,6 +116,7 @@ Use these instead of writing a new one.
 | More rows than one scroll | `<app-pager [total]="rows().length" [(page)]="page" />` and `pageOf(rows, page)` (`pages/pager.ts`) |
 | Filter chips above a list | `FILTER_CSS` from `core/ui.ts`, class `filter` |
 | One filter row above a list (search pill, labelled dropdowns, checkboxes; wraps on a narrow screen, no option cut off) | `ROW_FILTER_CSS` from `core/ui.ts`: `.filters`, `.srch`, `.fl`, `.chk` (My notifications, the bell) |
+| Incidents on a map (pins by phase, a legend, the same incidents as a text list, the street map only when asked) | `<app-incident-map>` (`pages/live/incident-map.ts`), on the centre map's projection and tiles (`core/centre-map.ts`) |
 | Month names and dates | `core/dates.ts` |
 | Anything saved in the browser | `load` and `save` from `core/persist.ts` |
 | Confirming a request decision (Approve, Reject, Flag a requirement, an appeal decision) with remarks the resident reads | `<app-action-dialog>` (`pages/action-dialog.ts`); its wording, limits and suggested remarks are in `core/action-remarks.ts` |
