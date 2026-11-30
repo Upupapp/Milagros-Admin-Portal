@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { serverSummary } from '../../core/overview';
+import { AGES_NEED_SERVER, Shape, serverSummary } from '../../core/overview';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
 import {
@@ -15,7 +15,7 @@ import {
   plural,
   rangeText,
 } from '../../core/overview';
-import { ServiceAnalyticsApi, waitDays } from '../../core/service-analytics-api';
+import { AgeBand, ServiceAnalytics, ServiceAnalyticsApi, waitDays } from '../../core/service-analytics-api';
 import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { RouterLink } from '@angular/router';
@@ -40,6 +40,31 @@ const OUTCOMES: [string, string][] = [
   ['Rejected', 'var(--rose)'],
 ];
 const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent', '4Ps Beneficiary'];
+/** People served by age (owner, 30 Nov 2026): the server's bands, the words and the board's tones. */
+const AGE_BANDS: [AgeBand, string, string][] = [
+  ['0-17', '0–17', 'var(--brand-300)'],
+  ['18-59', '18–59', 'var(--brand)'],
+  ['60+', '60 and over', 'var(--brand-700)'],
+  ['not_recorded', 'Not recorded', 'var(--slate)'],
+];
+/**
+ * The age fields are checked only when the server sends them: an older server has none, and the block then says
+ * "Ages need the latest server." (`ageSrc`). Sent, they must have the form of the server's contract (BE, 30 Nov 2026).
+ */
+function ageShape(d: ServiceAnalytics): Shape {
+  const by = d?.classes?.data?.by_age;
+  if (by === undefined) return {};
+  const cells: Shape = {};
+  (Array.isArray(by) ? by : []).forEach((_, i) =>
+    Object.assign(cells, {
+      ['by_age.' + i + '.band']: 'string',
+      ['by_age.' + i + '.count']: 'number?',
+      ['by_age.' + i + '.display']: 'string',
+    }),
+  );
+  return { by_age: 'array', by_age_hidden_table: 'boolean', by_age_sentence: 'string?', ...cells };
+}
+const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
 
 /**
  * Tulong overview (DB-23, OVERVIEW-SPEC §7.2) from `service-analytics?kind=tulong`. The queue leads. Only cash payouts
@@ -53,6 +78,29 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
     <app-overview-frame section="tulong" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
 
       @if (rows()[0].show) {
+      <!-- Owner, 30 Nov 2026: what each program released in the range, largest first, and the people served by age. -->
+      <app-overview-block heading="Assistance by program" span="two" subject="Program figures" [state]="programState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
+        [aside]="programAside()" caption="Applications released in this range, by program" emptyText="No applications were released in this range." [link]="programLink()">
+        <ul class="hb" aria-label="Applications released in this range, by program">@for (p of programBars(); track p.key) {
+          <li><span class="hn">{{ p.label }}</span><span class="ht" aria-hidden="true"><span [style.width.%]="p.pct"></span></span><b class="hv">{{ formatCount(p.value) }}</b></li>
+        }</ul>
+      </app-overview-block>
+
+      <app-overview-block heading="People served by age" span="one" subject="Age figures" [state]="ageState()" [source]="ageSrc()" [error]="r.error()" (retry)="r.retry()"
+        [aside]="ageAside()" caption="Approved applicants in this range, by their age today" emptyText="No approved applications in this range.">
+        @if (ages(); as a) {
+          @if (a.hidden) { <p class="line" role="status">{{ a.hidden }}</p> }
+          @else {
+            <ul class="hb ages" aria-label="Approved applicants in this range, by their age today">@for (b of a.bars; track b.key) {
+              <li><span class="hn">{{ b.label }}</span><span class="ht" aria-hidden="true">@if (b.few) { <span class="hm" [style.background]="b.tone"></span> } @else { <span [style.width.%]="b.pct" [style.background]="b.tone"></span> }@if (b.extra) { <span class="hx" [style.width.%]="b.extra"></span> }</span><b class="hv">{{ b.text }}</b></li>
+            }</ul>
+            @if (a.protectedLine) { <p class="muted">{{ a.protectedLine }}</p> }
+          }
+        }
+      </app-overview-block>
+      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
+
+      @if (rows()[1].show) {
       <!-- GF-08 (T-1), Kim-approved substitute 4: the board's rows and released bars; no set-aside segment, no year marker (Q-49). -->
       <app-overview-block heading="Budget by program" span="two" subject="Budget figures" [state]="budgetState()" [source]="budgetsSrc()" [error]="r.error()" (retry)="r.retry()"
         [aside]="budgetAside()" caption="Budgets entered by program staff · each counts within its own budget period, not the dates above" [emptyText]="budgetEmpty()">
@@ -71,10 +119,11 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
         [caption]="statusCaption()" [emptyText]="statusEmpty()">
         <app-waffle name="Applications by status, out of every 100" [parts]="outcome()" [cell]="phone() ? 22 : 18" />
         @if (decided(); as dd) { <p class="muted">Decided in this range: {{ dd.approved }} Approved · {{ dd.rejected }} Rejected.</p> }
+        @if (decideLine()) { <p class="muted">{{ decideLine() }}</p> }
       </app-overview-block>
-      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
+      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
 
-      @if (rows()[1].show) {
+      @if (rows()[2].show) {
       <!-- GF-32 (T-3): the board's cumulative released line with its area and end dot; no even-pace line (Q-49). -->
       <app-overview-block [heading]="relTitle()" span="two" subject="Cash released figures" [state]="relState()" [source]="cash()" [error]="r.error()" (retry)="r.retry()" [caption]="relCaption()"
         emptyText="No cash was released in this period.">
@@ -91,9 +140,17 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
         <app-pictogram name="Who received assistance" [rows]="pictoRows()" />
         @if (approvedN(); as n) { <p class="muted">{{ plural(n, 'approved applicant', 'approved applicants') }} in this range. A person can be in more than one class, so the rows add up to more than {{ formatCount(n) }}.</p> }
       </app-overview-block>
-      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
+      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
 
-      @if (rows()[2].show) {
+      <!-- The board's order (owner, 30 Nov 2026): where open applications are, then what waits for release. -->
+      @if (rows()[3].show) {
+      <app-overview-block heading="Where open applications are" subject="Application figures" [state]="openState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
+        caption="Open applications now, by stored status, in workflow order" emptyText="No open applications." [notes]="scopeNote()">
+        @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Open applications by stage" /> }
+      </app-overview-block>
+      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
+
+      @if (rows()[4].show) {
       <!-- GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68). -->
       <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Approved or Mark to Release, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()">
@@ -104,14 +161,7 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
         }</ul>
         @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
       </app-overview-block>
-      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
-      <!-- Not on the board: after the board's blocks (coordinator, 11 Nov 2026). -->
-      @if (rows()[3].show) {
-      <app-overview-block heading="Where open applications are" subject="Application figures" [state]="openState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Open applications now, by stored status, in workflow order" emptyText="No open applications." [notes]="scopeNote()">
-        @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Open applications by stage" /> }
-      </app-overview-block>
-      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
+      } @else if (rows()[4].note) { <p class="muted rowfold">{{ rows()[4].note }}</p> }
     </app-overview-frame>
   `,
   styles: `
@@ -132,6 +182,13 @@ const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent'
     .budgets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
     .budgets li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-sm); }
     .budgets b { font-weight: 500; } .budgets a { font-size: var(--fs-sm); }
+    .hb { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+    .hb li { display: grid; grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr) minmax(var(--s-8), max-content); align-items: center; gap: var(--s-3); font-size: var(--fs-sm); }
+    .hb.ages li { grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr) minmax(var(--s-8), max-content); }
+    .hn { min-width: 0; overflow-wrap: anywhere; } .hv { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+    .ht { display: flex; height: var(--s-4); border-radius: var(--r-sm); background: var(--slate-50); overflow: hidden; }
+    .ht span { display: block; height: 100%; background: var(--brand); } .ht .hx { background: var(--brand-100); } .ht .hm { width: var(--s-1); }
+    @media (max-width: 480px) { .hb li, .hb.ages li { grid-template-columns: 1fr auto; } .hb .ht { grid-column: 1 / -1; grid-row: 2; } }
   `,
 })
 export class TulongOverview {
@@ -140,26 +197,29 @@ export class TulongOverview {
   private readonly known = signal<{ value: string; label: string }[]>([]);
   readonly ctl = new OverviewController('tulong', { apiSectionKey: 'service_key' });
   // QA2-04: a reply without the figures the page reads is the blocks' error state.
-  readonly r = this.ctl.reader((q, s) => this.api.get('tulong', q, s), {
-    queue: {
-      open: 'number',
-      total: 'number',
-      by_status: 'object',
-      stages: 'array',
-      services: 'array',
-      filed_in_range: 'number',
-      'filed_trend.points': 'array',
-      'decided_in_range.total': 'number',
-      'time_to_decide.n': 'number',
-      released_in_range: 'number',
-      'turnaround.n': 'number',
-      'turnaround.distribution_working_days': 'array',
-    },
-    pickup: { waiting: 'number', oldest: 'array' },
-    cash: { cash_released_centavos: 'number', cash_payouts_without_amount: 'number' },
-    classes: { approved_applicants: 'number', by_class: 'object', with_none_of_these: 'number' },
-    budgets: { programmes: 'array' },
-  });
+  readonly r = this.ctl.reader(
+    (q, s) => this.api.get('tulong', q, s),
+    (d) => ({
+      queue: {
+        open: 'number',
+        total: 'number',
+        by_status: 'object',
+        stages: 'array',
+        services: 'array',
+        filed_in_range: 'number',
+        'filed_trend.points': 'array',
+        'decided_in_range.total': 'number',
+        'time_to_decide.n': 'number',
+        released_in_range: 'number',
+        'turnaround.n': 'number',
+        'turnaround.distribution_working_days': 'array',
+      },
+      pickup: { waiting: 'number', oldest: 'array' },
+      cash: { cash_released_centavos: 'number', cash_payouts_without_amount: 'number' },
+      classes: { approved_applicants: 'number', by_class: 'object', with_none_of_these: 'number', ...ageShape(d) },
+      budgets: { programmes: 'array' },
+    }),
+  );
   protected readonly phone = phoneWidth();
   protected d = (n: number) => waitDays(n);
 
@@ -256,26 +316,31 @@ export class TulongOverview {
     };
   });
 
+  /**
+   * Owner, 30 Nov 2026: four cards in one row: applications filed, people served, cash released and waiting for release.
+   * Open, decided, budget used and the median days to decide are read in the blocks below. Each change is on the previous
+   * period of the same length, as the server compares it.
+   */
   readonly kpis = computed<Kpi[]>(() => {
     const w = this.ctl.words(),
       a = this.r.data(),
       e = this.r.error() ? 'x' : '',
       l = this.list(),
       q = this.q();
-    const open = kpi('open', 'Open applications', this.queue(), {
+    const filed = kpi('filed', 'Applications filed', this.queue(), {
       error: e,
-      value: (d) => d.open,
-      sub: () => 'All open statuses',
+      value: (d) => d.filed_in_range,
+      // "any program" is said only when no Program is chosen above.
+      sub: () => (this.ctl.filters().section ? 'Filed in this range, this program' : 'Filed in this range, any program'),
+      change: q ? changeInWords(q.filed_in_range, previous(a, 'queue', 'filed_in_range'), { kind: 'count', words: w }) : null,
       link: l.apps?.() ?? null,
     });
-    const decided = kpi('decided', 'Decided', this.queue(), {
+    const k = figuresOf(this.classesSrc());
+    const people = kpi('people', 'People served', this.classesSrc(), {
       error: e,
-      value: (d) => d.decided_in_range.total,
-      sub: () => 'Approved or Rejected in range',
-      change: q
-        ? changeInWords(q.decided_in_range.total, previous(a, 'queue', 'decided_in_range.total'), { kind: 'count', words: w })
-        : null,
-      link: l.apps?.() ?? null,
+      value: (d) => d.approved_applicants,
+      sub: () => 'Different people with an approved application',
+      change: k ? changeInWords(k.approved_applicants, previous(a, 'classes', 'approved_applicants'), { kind: 'count', words: w }) : null,
     });
     const c = figuresOf(this.cash());
     const cash = kpi('cash', 'Cash released', this.cash(), {
@@ -290,81 +355,22 @@ export class TulongOverview {
       change: c ? changeInWords(c.cash_released_centavos, previous(a, 'cash', 'cash_released_centavos'), { kind: 'peso', words: w }) : null,
       link: l.payouts,
     });
-    const decide = kpi('decide', 'Median days to decide', this.queue(), { error: e, value: (d) => d.time_to_decide.n });
-    if (q && (decide.state === 'ok' || decide.state === 'partial')) {
-      const t = q.time_to_decide;
-      decide.sub = 'Application to first decision · n=' + t.n;
-      if (t.n < MIN_N || t.median_days === null) decide.say = 'Too few cases to measure';
-      else decide.value = medianDays(t.median_days);
-      // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
-      decide.change =
-        decide.state === 'ok' && !decide.say
-          ? changeInWords(t.median_days, previous(a, 'queue', 'time_to_decide.median_days'), {
-              kind: 'median',
-              unit: 'days',
-              words: w,
-              n: [t.n, previous(a, 'queue', 'time_to_decide.n')],
-            })
-          : null;
-    }
     const waiting = kpi('waiting', 'Waiting for release', this.queue(), {
       error: e,
       value: (d) => (d.by_status['Approved'] ?? 0) + (d.by_status['Mark to Release'] ?? 0),
       sub: () => 'Approved or Mark to Release',
       link: l.payouts,
     });
-    const u = this.budgetUse(),
-      bs = this.budgetState();
-    let budget: Kpi;
-    if (!u)
-      budget = {
-        key: 'budget',
-        label: 'Budget used',
-        state:
-          bs === 'empty'
-            ? 'not_recorded'
-            : bs === 'loading'
-              ? 'loading'
-              : bs === 'error'
-                ? 'error'
-                : bs === 'denied'
-                  ? 'denied'
-                  : 'unavailable',
-        sub: bs === 'empty' ? 'No budget entered' : undefined,
-      };
-    else if (!u.set.length) budget = { key: 'budget', label: 'Budget used', state: 'not_recorded', sub: 'No budget entered' };
-    else if (u.scoped)
-      budget = {
-        key: 'budget',
-        label: 'Budget used',
-        state: 'unavailable',
-        sub: 'Shown to LGU-wide staff only; your figures cover your barangays',
-      };
-    else {
-      const amount = u.set.reduce((n, p) => n + p.budget!.amount_centavos, 0),
-        released = u.set.reduce((n, p) => n + p.budget!.cash_released_centavos, 0);
-      budget = {
-        key: 'budget',
-        label: 'Budget used',
-        state: bs === 'partial' ? 'partial' : 'ok',
-        value: amount ? Math.round((released / amount) * 100) + '%' : '0%',
-        sub: pesoWhole(released) + ' of ' + pesoWhole(amount) + ' · ' + u.set.length + ' of ' + u.total + ' programs have a budget',
-      };
-    }
-    // GF-30: the board's order (open, decided, cash, budget used, median to decide, waiting) and each card's daily series.
     const s = seriesOf(a),
-      live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';
-    if (live(open)) {
-      withSpark(open, s, 'open');
-      open.change ??= weekAgoChange(s, ['open'], q?.open);
+      live = (x: Kpi) => x.state === 'ok' || x.state === 'partial';
+    // The queue's own daily filed counts draw the line when the range is counted by day; the server sends no other.
+    const ft = q?.filed_trend;
+    if (live(filed) && ft?.bucket === 'day' && ft.points.length > 1) {
+      filed.spark = ft.points.map((p) => p.count);
+      filed.sparkUnit = 'applications';
+      filed.sparkDates = ft.points.map((p) => p.start);
     }
-    if (live(decided)) withSpark(decided, s, 'decided');
     if (live(cash)) withSpark(cash, s, 'cash');
-    if (live(budget)) {
-      withSpark(budget, s, 'budget_used');
-      budget.change ??= weekAgoChange(s, ['budget_used'], budget.value ? parseFloat(budget.value) : null, 'share');
-    }
-    if (live(decide) && !decide.say) withSpark(decide, s, 'median_to_decide');
     // QA5-02: the line and the change are on the card's own measure, Approved + Mark to Release (the series' last point
     // equals queue.awaiting_release.total).
     if (live(waiting)) {
@@ -375,7 +381,104 @@ export class TulongOverview {
         q ? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0) : null,
       );
     }
-    return [open, decided, cash, budget, decide, waiting];
+    return [filed, people, cash, waiting];
+  });
+  /** The median days to decide, in the "Out of every 100" block: the same figure and n ≥ 5 rule its card had. */
+  protected readonly decideLine = computed(() => {
+    const t = this.q()?.time_to_decide;
+    if (!t) return '';
+    if (t.n < MIN_N || t.median_days === null) return 'Median days to decide: too few decisions to measure (n=' + t.n + ').';
+    return 'Median ' + medianDays(t.median_days) + ' to decide · application to first decision, weekends included · n=' + t.n;
+  });
+
+  // ------------------------------------------------------------ Assistance by program (owner, 30 Nov 2026)
+  /** Each program's applications released in range, largest first; only those above 0, and only the Program chosen above. */
+  protected readonly programBars = computed(() => {
+    const f = this.ctl.filters().section;
+    const rows = (this.q()?.services ?? [])
+      .filter((x) => x.released_in_range > 0 && (!f || x.service_key === f))
+      .sort((x, y) => y.released_in_range - x.released_in_range || x.item.localeCompare(y.item));
+    const top = Math.max(1, ...rows.map((x) => x.released_in_range));
+    return rows.map((x) => ({
+      key: x.service_key,
+      label: x.item,
+      value: x.released_in_range,
+      pct: Math.max(2, (x.released_in_range / top) * 100),
+    }));
+  });
+  readonly programState = computed(() => {
+    const base = stateFrom(this.r, this.queue());
+    return (base === 'ok' || base === 'partial') && !this.programBars().length ? 'empty' : base;
+  });
+  protected readonly programAside = computed(() => {
+    const n = this.programBars().reduce((t, x) => t + x.value, 0);
+    return n ? formatCount(n) + ' released in this range' : '';
+  });
+  protected readonly programLink = computed(() => {
+    const apps = this.list().apps;
+    return apps ? { label: 'Open applications', ...apps() } : null;
+  });
+
+  // ------------------------------------------------------------ People served by age (owner, 30 Nov 2026)
+  /** An older server sends no `by_age`: the block says so in plain words instead of drawing empty bars. */
+  readonly ageSrc = computed(() => {
+    const src = this.classesSrc(),
+      d = figuresOf(src);
+    return d && !Array.isArray(d.by_age) ? { ...src!, status: 'unavailable' as const, reasons: [AGES_NEED_SERVER], data: null } : src;
+  });
+  readonly ageState = computed(() => stateFrom(this.r, this.ageSrc(), (d) => d.approved_applicants === 0));
+  protected readonly ageAside = computed(() => {
+    const d = figuresOf(this.ageSrc());
+    return d && d.approved_applicants ? plural(d.approved_applicants, 'person', 'people') : '';
+  });
+  /**
+   * The bands as the server sends them, under the same small-number rule as the other people figures: a count it
+   * cannot show exactly comes as "<5" or a range (drawn solid to its least, pale to its most); a table it hides is said
+   * in its own words.
+   */
+  protected readonly ages = computed(() => {
+    const d = figuresOf(this.ageSrc());
+    if (!d?.by_age) return null;
+    const cells = AGE_BANDS.map(([band, label, tone]) => {
+      const c = d.by_age!.find((x) => x.band === band);
+      if (!c) return { key: band, label, tone, min: 0, max: 0, few: false, text: '0' };
+      // Owner, 30 Nov 2026: a band of 1 to 4 people is "fewer than 5" (as the server words it), never a 0 and never a length.
+      const few = c.count === null && c.suppressed === 'under_5';
+      return {
+        key: band,
+        label,
+        tone,
+        min: few ? null : (c.count ?? c.range?.min ?? null),
+        max: few ? null : (c.count ?? c.range?.max ?? null),
+        few,
+        text: c.count !== null ? formatCount(c.count) : c.display,
+      };
+    });
+    // The whole chart is hidden only when the server says so (fewer than 5 people served), or sends no band at all.
+    const hidden =
+      d.by_age_hidden_table || cells.every((x) => x.min === null && !x.few)
+        ? sentenceOf(d.by_age_sentence || 'Too few people in this selection to show safely')
+        : '';
+    const top = Math.max(1, ...cells.map((x) => x.max ?? 0));
+    const few = cells.find((x) => x.few);
+    return {
+      hidden,
+      bars: cells.map((x) => {
+        const lo = x.min ?? 0,
+          hi = x.max ?? lo;
+        return {
+          ...x,
+          pct: lo > 0 ? Math.max(2, (lo / top) * 100) : 0,
+          extra: hi > lo ? ((hi - lo) / top) * 100 : 0,
+        };
+      }),
+      protectedLine: [
+        few ? 'So no one can be singled out, an age band with 1 to 4 people shows as "' + few.text + '".' : '',
+        cells.some((x) => !x.few && x.min !== x.max) ? "A count that can't be shown exactly shows as a range." : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    };
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
@@ -464,12 +567,16 @@ export class TulongOverview {
   protected readonly rows = computed(() =>
     rowRuns([
       [
+        rowBlock(this.programState(), 'Assistance by program', this.queue()),
+        rowBlock(this.ageState(), 'People served by age', this.ageSrc()),
+      ],
+      [
         rowBlock(this.budgetState(), 'Budget by program', this.budgetsSrc()),
         rowBlock(this.decisionState(), 'Out of every 100 applications', this.queue()),
       ],
       [rowBlock(this.relState(), this.relTitle(), this.cash()), rowBlock(this.classState(), 'Who received assistance', this.classesSrc())],
-      [rowBlock(this.waitState(), 'Approved, waiting for release', this.queue())],
       [rowBlock(this.openState(), 'Where open applications are', this.queue())],
+      [rowBlock(this.waitState(), 'Approved, waiting for release', this.queue())],
     ]),
   );
   protected readonly plural = plural;

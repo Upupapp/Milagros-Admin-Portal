@@ -43,11 +43,9 @@ const LOOK: Record<string, { icon: string; tone: string }> = {
   'sakuna:capacity': { icon: 'home', tone: 'tone-gold' },
   'sakuna:adv': { icon: 'megaphone', tone: 'tone-gold' },
   'sakuna:dispatch': { icon: 'clock', tone: 'tone-brand-soft' },
-  'tulong:open': { icon: 'heart', tone: 'tone-brand-soft' },
-  'tulong:decided': { icon: 'check', tone: 'tone-green' },
+  'tulong:filed': { icon: 'heart', tone: 'tone-brand-soft' },
+  'tulong:people': { icon: 'users', tone: 'tone-green' },
   'tulong:cash': { icon: 'box', tone: 'tone-green' },
-  'tulong:budget': { icon: 'peso', tone: 'tone-brand-soft' },
-  'tulong:decide': { icon: 'clock', tone: 'tone-brand-soft' },
   'tulong:waiting': { icon: 'box', tone: 'tone-gold' },
   'dokyu:open': { icon: 'doc', tone: 'tone-brand-soft' },
   'dokyu:released': { icon: 'box', tone: 'tone-green' },
@@ -79,9 +77,9 @@ const WORSE_WHEN: Record<string, 'up' | 'down'> = {
   'dokyu:released': 'down',
   'dokyu:within': 'down',
   'dokyu:fees': 'down',
-  'tulong:decided': 'down',
+  'tulong:filed': 'down',
+  'tulong:people': 'down',
   'tulong:cash': 'down',
-  'tulong:budget': 'down',
   'residents:registered': 'down',
   'residents:verified': 'down',
   'residents:issued': 'down',
@@ -164,7 +162,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
 
     @if (kpis().length) {
       <!-- Option B (owner, 24 Nov 2026): the shared key-figure card, at the height these cards had before. -->
-      <section class="kpis" aria-label="Key figures" [style.--cols]="kpiCols()" [style.--kpi-h]="kpiHeight()">
+      <section class="kpis" [class.four]="shownKpis().length === 4" aria-label="Key figures" [style.--cols]="kpiCols()" [style.--kpi-h]="kpiHeight()">
         @for (k of shownKpis(); track k.key) {
           <app-kpi-card class="tile" [label]="k.label" [icon]="look(k)?.icon ?? 'dash'" [tone]="look(k)?.tone ?? 'tone-brand-soft'"
             [value]="k.value ?? ''" [unit]="k.unit ?? ''" [words]="inWords(k)" [say]="say(k)" [note]="k.state === 'error' ? '' : (k.sub ?? '')"
@@ -203,6 +201,9 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .kpis { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (min-width: 768px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 1280px) { .kpis { grid-template-columns: repeat(min(6, var(--cols)), minmax(0, 1fr)); } }
+    /* Four cards (Tulong, owner 30 Nov 2026) are one row on a desktop and two by two below it, never three and one. */
+    @media (min-width: 768px) { .kpis.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1100px) { .kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     .blocks { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); }
     @media (min-width: 1000px) { .blocks { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
     @media (max-width: 480px) { .filters { flex-direction: column; align-items: stretch; } .fp { min-height: var(--ctl-lg); } .fp select { flex: 1; width: 100%; } .datepill { flex: 1 1 100%; } }

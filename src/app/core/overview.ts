@@ -256,6 +256,7 @@ export function reasonText(code: string): string {
     SOME_PROGRAMMES_UNAVAILABLE: 'some programs have too many records to count',
     SOME_LOTS_UNKNOWN: 'some stock lots have no opening count, so their low-stock state is unknown',
     RELIEF_OFFICE_UNASSIGNED: 'no relief office is assigned to you; ask the person who manages Access control',
+    AGES_NEED_SERVER: 'ages need the latest server',
   };
   return own[code] ?? sourceReason(code);
 }
@@ -597,7 +598,7 @@ export function seriesLine(
 // ---------------------------------------------------------------- QA2-04: replies in an unexpected form
 
 /** The type each path of a block's data must have: a malformed reply becomes the block's error, never "Loading…". */
-export type Shape = Record<string, 'number' | 'number?' | 'string' | 'string?' | 'array' | 'object'>;
+export type Shape = Record<string, 'number' | 'number?' | 'string' | 'string?' | 'boolean' | 'array' | 'object'>;
 const STATUSES = ['available', 'partial', 'denied', 'unavailable'];
 const typeOk = (v: unknown, t: Shape[string]) =>
   t === 'array'
@@ -635,6 +636,8 @@ function shapeProblem(reply: unknown, blocks: Record<string, Shape>): string {
   return '';
 }
 export const BAD_SHAPE = 'BAD_SHAPE';
+/** The Tulong classes block from a server that sends no `by_age` yet (owner, 30 Nov 2026). */
+export const AGES_NEED_SERVER = 'AGES_NEED_SERVER';
 
 /** QA2-21: the person can view every built-in service of the tab (then "Covers the N … in your access" adds nothing). */
 export function seesAllItems(p: Person, tab: 'dokyu' | 'tulong'): boolean {

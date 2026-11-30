@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
@@ -152,7 +152,11 @@ const TULONG = (scope: 'whole_lgu' | 'your_barangays' = 'whole_lgu') => ({
       { service_key: 'tulong_burial', item: 'Burial AICS', reason: 'NO_BUDGET_ENTERED', budget: null },
     ],
   }),
-  compare: cmp({ queue: { 'decided_in_range.total': 16 }, cash: { cash_released_centavos: 0 } }),
+  compare: cmp({
+    queue: { 'decided_in_range.total': 16, filed_in_range: 20 },
+    cash: { cash_released_centavos: 0 },
+    classes: { approved_applicants: 12 },
+  }),
 });
 
 function words(el: Node) {
@@ -161,7 +165,7 @@ function words(el: Node) {
   for (let n = w.nextNode(); n; n = w.nextNode()) out.push(n.textContent ?? '');
   return out.join(' ').replace(/\s+/g, ' ').trim();
 }
-async function render(page: typeof DokyuOverview | typeof TulongOverview, reply: unknown, me: Partial<Person> = {}) {
+async function render(page: typeof DokyuOverview | typeof TulongOverview, reply: unknown, me: Partial<Person> = {}, url = '') {
   const person: Person = { id: 'p', name: 'Synthetic staff', role: 'x', superAdmin: true, scope: 'lgu', tabs: {}, ...me };
   const get = vi.fn((_kind: string, ..._rest: unknown[]) => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply)));
   TestBed.configureTestingModule({
@@ -175,6 +179,7 @@ async function render(page: typeof DokyuOverview | typeof TulongOverview, reply:
       { provide: BarangayIds, useValue: { byName: async () => new Map([['Tawad', 'b-tawad']]) } },
     ],
   });
+  if (url) await TestBed.inject(Router).navigateByUrl(url);
   const f = TestBed.createComponent(page as typeof DokyuOverview);
   f.detectChanges();
   await until(
@@ -421,19 +426,223 @@ describe('QA5-02 Tulong waiting for release', () => {
 describe('DB-23 Tulong overview', () => {
   it('leads with the queue; only cash carries pesos; budget used counts budgets only', async () => {
     const { tile, text, block } = await render(TulongOverview, TULONG());
-    expect(text).not.toMatch(/Q-d|programme|Export permission/i);
+    expect(text).not.toMatch(/Q-d|programme|Export permission/i);
     // UX-14b
     expect(block('Out of every 100 applications')).toContain(
       'All applications in your access, by status now; not filtered by the dates above.',
     );
-    expect(tile('Open applications')).toBe('Open applications 18 All open statuses');
-    expect(tile('Decided')).toBe('Decided 20 ↑ 4 Up 4 on the previous 30 days Approved or Rejected in range');
     expect(tile('Cash released')).toBe(
       'Cash released ₱71,500 ↑ ₱71,500 Up ₱71,500 on the previous 30 days Cash payouts in range; goods and services have no peso value',
     );
-    expect(tile('Median days to decide')).toBe('Median days to decide 1.2 days Application to first decision · n=20');
     expect(tile('Waiting for release')).toBe('Waiting for release 6 Approved or Mark to Release');
-    expect(tile('Budget used')).toBe('Budget used 25% ₱250,000 of ₱1,000,000 · 1 of 2 programs have a budget');
+    // Budget used is read in Budget by program; open applications in Where open applications are.
+    expect(block('Budget by program')).toContain('25% used');
+    expect(block('Where open applications are')).toContain('2 · Under Verification Largest 9');
+  });
+
+  it('owner, 30 Nov 2026: four cards in one row, filed, people served, cash released and waiting for release', async () => {
+    const { el, tile } = await render(TulongOverview, TULONG());
+    const cards = Array.from(el.querySelectorAll('section.kpis .tile'));
+    expect(cards.map((c) => c.querySelector('.lab')?.textContent?.trim())).toEqual([
+      'Applications filed',
+      'People served',
+      'Cash released',
+      'Waiting for release',
+    ]);
+    expect(el.querySelector('section.kpis')?.classList.contains('four')).toBe(true);
+    // The queue's filed_in_range and the classes' approved_applicants, each against the previous period.
+    expect(tile('Applications filed')).toBe('Applications filed 25 ↑ 25% Up 25% on the previous 30 days Filed in this range, any program');
+    expect(tile('People served')).toBe('People served 17 ↑ 5 Up 5 on the previous 30 days Different people with an approved application');
+    for (const gone of ['Open applications', 'Decided', 'Budget used', 'Median days to decide'])
+      expect(cards.some((c) => c.querySelector('.lab')?.textContent?.trim() === gone)).toBe(false);
+    // Filed opens Applications for the same dates; cash and waiting open where releases are; people served is no link.
+    const href = (label: string) =>
+      cards
+        .find((c) => c.querySelector('.lab')?.textContent?.trim() === label)!
+        .querySelector('a')
+        ?.getAttribute('href') ?? null;
+    expect(href('Applications filed')).toMatch(/^\/tulong\/applications\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$/);
+    expect(href('Cash released')).toBe('/tulong/payouts');
+    expect(href('Waiting for release')).toBe('/tulong/payouts');
+    expect(href('People served')).toBeNull();
+    // The filed line is the queue's own daily counts.
+    const filed = cards[0].querySelector('app-kpi-chart svg')?.getAttribute('aria-label');
+    expect(filed).toBe('Applications filed, day by day: 10 on 9 Nov to 15 on 10 Nov, highest 15');
+  });
+
+  it('a new card with no previous figure shows no change, and a card links only where the person may go', async () => {
+    const t = TULONG();
+    const { tile, el } = await render(
+      TulongOverview,
+      { ...t, compare: cmp({ cash: { cash_released_centavos: 0 } }) },
+      { superAdmin: false, tabs: { tulong: { subs: ['programs'], items: { 'Medical AICS': ['View'] } } } },
+    );
+    expect(tile('Applications filed')).toBe('Applications filed 25 Filed in this range, any program');
+    expect(tile('People served')).toBe('People served 17 Different people with an approved application');
+    expect(el.querySelector('section.kpis a[href^="/tulong/applications"]')).toBeNull();
+  });
+
+  it('says the median days to decide in Out of every 100, with the n ≥ 5 rule the card had', async () => {
+    const t = TULONG();
+    const { block } = await render(TulongOverview, t);
+    expect(block('Out of every 100 applications')).toContain(
+      'Median 1.2 days to decide · application to first decision, weekends included · n=20',
+    );
+    TestBed.resetTestingModule();
+    const few = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, time_to_decide: spread(4, 2) }) });
+    expect(few.block('Out of every 100 applications')).toContain('Median days to decide: too few decisions to measure (n=4).');
+    expect(few.block('Out of every 100 applications')).not.toContain('Median 2 days');
+  });
+
+  it('Assistance by program: released in range per program, largest first, only above 0, with the total and a link', async () => {
+    const t = TULONG();
+    const services = [
+      svc('tulong_burial', 1, 18, 1, null, null),
+      svc('tulong_medical', 6, 72, 1, null, null),
+      svc('tulong_solo', 2, 0, null, null, null),
+      svc('tulong_edu', 3, 54, 2, null, null),
+    ].map((x) => ({ ...x, item: x.service_key.replace('tulong_', 'Sample ') }));
+    const { el, block } = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, services }) });
+    const b = block('Assistance by program');
+    expect(b).toBe(
+      'Assistance by program 144 released in this range Applications released in this range, by program Sample medical 72 Sample edu 54 Sample burial 18 Open applications',
+    );
+    const blk = Array.from(el.querySelectorAll('app-overview-block')).find(
+      (x) => x.querySelector('h2')?.textContent === 'Assistance by program',
+    )!;
+    expect(Array.from(blk.querySelectorAll<HTMLElement>('.ht > span')).map((x) => x.style.width)).toEqual(['100%', '75%', '25%']);
+    expect(blk.querySelector('a.open')?.getAttribute('href')).toMatch(/^\/tulong\/applications\?from=/);
+    // The block sits first after the key figures, beside People served by age.
+    expect(Array.from(el.querySelectorAll('app-overview-block h2')).map((h) => h.textContent)).toEqual([
+      'Assistance by program',
+      'People served by age',
+      'Budget by program',
+      'Out of every 100 applications',
+      'Cash released in this range',
+      'Who received assistance',
+      'Where open applications are',
+      'Approved, waiting for release',
+    ]);
+  });
+
+  it('Assistance by program follows the Program filter, says when nothing was released, and has no link without Applications', async () => {
+    const t = TULONG();
+    const services = [svc('tulong_medical', 6, 7, 1, null, null), svc('tulong_burial', 1, 3, 1, null, null)].map((x) => ({
+      ...x,
+      item: x.service_key.replace('tulong_', 'Sample '),
+    }));
+    const one = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, services }) }, {}, '/?service=tulong_burial');
+    // The server already narrows the queue to the Program chosen; the page draws only that program either way.
+    expect(one.get.mock.calls.at(-1)?.[1]).toMatchObject({ service_key: 'tulong_burial' });
+    expect(one.block('Assistance by program')).toContain('3 released in this range');
+    expect(one.block('Assistance by program')).toContain('Sample burial 3');
+    expect(one.block('Assistance by program')).not.toContain('medical');
+    expect(one.tile('Applications filed')).toContain('Filed in this range, this program');
+    TestBed.resetTestingModule();
+    const none = await render(
+      TulongOverview,
+      { ...t, queue: ok({ ...t.queue.data, services: [svc('tulong_medical', 6, 0, 1, null, null)] }) },
+      { superAdmin: false, tabs: { tulong: { subs: ['programs'], items: { 'Medical AICS': ['View'] } } } },
+    );
+    const b = none.block('Assistance by program');
+    expect(b).toContain('No applications were released in this range.');
+    expect(b).not.toContain('released in this range Applications');
+    expect(b).not.toContain('Open applications');
+  });
+
+  it('People served by age: the four bands from classes.by_age, with protected counts drawn as ranges', async () => {
+    const t = TULONG();
+    const shown = (band: string, count: number) => ({ band, count, display: String(count), suppressed: null, range: null });
+    const by_age = [
+      shown('0-17', 3),
+      shown('18-59', 8),
+      { band: '60+', count: null, display: '5–6', suppressed: 'range', range: { min: 5, max: 6 } },
+      shown('not_recorded', 0),
+    ];
+    const { el, block } = await render(TulongOverview, {
+      ...t,
+      classes: ok({ ...t.classes.data, by_age, by_age_hidden_table: false, by_age_sentence: null }),
+    });
+    expect(block('People served by age')).toBe(
+      "People served by age 17 people Approved applicants in this range, by their age today 0–17 3 18–59 8 60 and over 5–6 Not recorded 0 A count that can't be shown exactly shows as a range.",
+    );
+    const blk = Array.from(el.querySelectorAll('app-overview-block')).find(
+      (x) => x.querySelector('h2')?.textContent === 'People served by age',
+    )!;
+    const bars = Array.from(blk.querySelectorAll('.ht')).map((x) =>
+      Array.from(x.querySelectorAll<HTMLElement>('span')).map((y) => y.style.width),
+    );
+    expect(bars).toEqual([['37.5%'], ['100%'], ['62.5%', '12.5%'], ['0%']]);
+  });
+
+  it('People served by age: a band of 1 to 4 people reads as the server words it, with a marker and no length, never 0', async () => {
+    const t = TULONG();
+    const shown = (band: string, count: number) => ({ band, count, display: String(count), suppressed: null, range: null });
+    const few = { count: null, display: 'fewer than 5', suppressed: 'under_5', range: null };
+    const by_age = [{ band: '0-17', ...few }, shown('18-59', 9), shown('60+', 6), { band: 'not_recorded', ...few }];
+    const { el, block } = await render(TulongOverview, {
+      ...t,
+      classes: ok({ ...t.classes.data, by_age, by_age_hidden_table: false, by_age_sentence: null }),
+    });
+    expect(block('People served by age')).toBe(
+      'People served by age 17 people Approved applicants in this range, by their age today 0–17 fewer than 5 18–59 9 60 and over 6 Not recorded fewer than 5 So no one can be singled out, an age band with 1 to 4 people shows as "fewer than 5".',
+    );
+    const blk = Array.from(el.querySelectorAll('app-overview-block')).find(
+      (x) => x.querySelector('h2')?.textContent === 'People served by age',
+    )!;
+    const rows = Array.from(blk.querySelectorAll('.ht')).map((x) =>
+      Array.from(x.querySelectorAll<HTMLElement>('span')).map((y) => y.className + ':' + y.style.width),
+    );
+    expect(rows).toEqual([['hm:'], [':100%'], [':' + (6 / 9) * 100 + '%'], ['hm:']]);
+  });
+
+  it('People served by age: too few to show safely, and an older server with no by_age', async () => {
+    const t = TULONG();
+    const hidden = (
+      await render(TulongOverview, {
+        ...t,
+        classes: ok({
+          ...t.classes.data,
+          by_age: ['0-17', '18-59', '60+', 'not_recorded'].map((band) => ({
+            band,
+            count: null,
+            display: 'hidden',
+            suppressed: 'hidden',
+            range: null,
+          })),
+          by_age_hidden_table: true,
+          by_age_sentence: 'Too few residents in this selection to show safely',
+        }),
+      })
+    ).block('People served by age');
+    expect(hidden).toContain('Too few residents in this selection to show safely.');
+    expect(hidden).not.toMatch(/0–17|60 and over/);
+    TestBed.resetTestingModule();
+    const old = await render(TulongOverview, t);
+    expect(old.block('People served by age')).toBe('People served by age Age figures are not available: ages need the latest server.');
+    // The classes themselves still show, and the People served card still counts.
+    expect(old.block('Who received assistance')).toContain('Senior Citizen 9');
+    expect(old.tile('People served')).toContain('People served 17');
+    TestBed.resetTestingModule();
+    const zero = ['0-17', '18-59', '60+', 'not_recorded'].map((band) => ({ band, count: 0, display: '0', suppressed: null, range: null }));
+    const empty = await render(TulongOverview, {
+      ...t,
+      classes: ok({ ...t.classes.data, approved_applicants: 0, by_age: zero, by_age_hidden_table: false, by_age_sentence: null }),
+    });
+    expect(empty.block('People served by age')).toContain('No approved applications in this range.');
+    TestBed.resetTestingModule();
+    // Sent, the age fields must have the contract's form; a malformed one is the classes block's "not available".
+    const bad = await render(TulongOverview, {
+      ...t,
+      classes: ok({
+        ...t.classes.data,
+        by_age: zero.map((z) => ({ ...z, count: '0' })),
+        by_age_hidden_table: false,
+        by_age_sentence: null,
+      }),
+    });
+    expect(bad.block('People served by age')).toContain('Age figures are not available: the figures arrived in an unexpected form');
+    expect(bad.block('Who received assistance')).toContain('Class figures are not available');
   });
 
   it('shows each programme\'s budget, "Not recorded" for set aside, and "No budget entered" with Enter a budget for managers', async () => {
@@ -460,7 +669,7 @@ describe('DB-23 Tulong overview', () => {
     expect(block('Budget by program')).toContain('Share used: shown to LGU-wide staff only ₱250,000 (your barangays) released');
     expect(block('Budget by program')).not.toContain('25% used');
     expect(block('Budget by program')).not.toContain('Enter a budget');
-    expect(tile('Budget used')).toBe('Budget used Not available Shown to LGU-wide staff only; your figures cover your barangays');
+    expect(tile('Cash released')).toContain('Cash released ₱71,500');
   });
 
   it('lists who received assistance by class, saying a person may be in more than one', async () => {

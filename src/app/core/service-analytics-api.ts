@@ -74,6 +74,14 @@ export interface QueueFigures {
   oldest_open: WaitingItem | null;
   working_days_note: string;
 }
+export type AgeBand = '0-17' | '18-59' | '60+' | 'not_recorded';
+export interface AgeCount {
+  band: AgeBand;
+  count: number | null;
+  display: string;
+  suppressed: 'under_5' | 'hidden' | 'range' | null;
+  range: { min: number; max: number } | null;
+}
 export interface BudgetFigures {
   id: string;
   version: number;
@@ -118,6 +126,16 @@ export interface ServiceAnalytics extends AnalyticsHead {
     with_none_of_these: number;
     profile_not_found: number;
     note: string;
+    /**
+     * Owner, 30 Nov 2026: the same approved applicants by their age today, always the four bands in this order, adding
+     * up to `approved_applicants`. Absent from an older server. The owner's lighter small-number rule (30 Nov 2026): a
+     * band of 1 to 4 people is count null, `suppressed: 'under_5'`, with `display` "fewer than 5" (a `range`, if ever
+     * sent, is drawn as one); with fewer than 5 people served in all, `by_age_hidden_table` is true and `by_age_sentence`
+     * says why.
+     */
+    by_age?: AgeCount[];
+    by_age_hidden_table?: boolean;
+    by_age_sentence?: string | null;
   }>;
   budgets?: RegisterSource<{
     incomplete?: boolean;
