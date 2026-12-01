@@ -557,6 +557,9 @@ describe('Import wizard (historical imports)', () => {
       () => !!el.querySelector('#iw-3'),
       () => f.detectChanges(),
     );
+    // QA (1 Dec 2026): past incidents link to no resident, so an empty "Will link" chip is not shown.
+    const chips = Array.from(el.querySelectorAll('[aria-label="Show rows"] .filter')).map((b) => b.textContent!.trim());
+    expect(chips.some((c) => c.startsWith('Will link'))).toBe(false);
     importButton(el)!.click();
     await until(
       () => !!el.querySelector('#is-open'),

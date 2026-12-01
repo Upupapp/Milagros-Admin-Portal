@@ -15,8 +15,11 @@ import {
   ServicesApi,
   Step,
   Transition,
+  hasSampleNote,
   isConflict,
   requestTone,
+  sampleOnce,
+  withoutSampleNote,
 } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
@@ -45,7 +48,7 @@ function requestChanges(a: RequestDetail | null, b: RequestDetail | null): { key
   if (a.status !== b.status) out.push({ key: 'status', text: 'Status is now ' + b.status });
   if (a.claimed_by_name !== b.claimed_by_name)
     out.push({ key: 'claimed', text: b.claimed_by_name ? 'Now handled by ' + b.claimed_by_name : 'No one is working on it now' });
-  if (a.payment?.fee !== b.payment?.fee) out.push({ key: 'fee', text: 'Fee is now ' + (b.payment?.fee || 'not set') });
+  if (a.payment?.fee !== b.payment?.fee) out.push({ key: 'fee', text: 'Fee is now ' + (sampleOnce(b.payment?.fee) || 'not set') });
   if (a.paid !== b.paid) out.push({ key: 'paid', text: b.paid ? 'Payment recorded' : 'Payment no longer recorded' });
   if (a.open_flags !== b.open_flags)
     out.push({ key: 'flags', text: b.open_flags + ' open requirement flag' + (b.open_flags === 1 ? '' : 's') });
@@ -77,6 +80,9 @@ function requestAccessText(e: ApiError): string {
     ' Requests for it are handled by its own office. If you should handle them, ask the person who manages Access control.'
   );
 }
+
+/** Release refusals that are about the claim code or ID typed in the release form. */
+const RELEASE_FIELD_CODES = new Set(['CLAIM_CODE_MISMATCH', 'CLAIM_CODE_EXPIRED', 'CLAIM_CODE_REQUIRED', 'FULL_ID_NOT_ALLOWED']);
 
 export function requestError(e: unknown): string {
   if (e instanceof ApiError && REQUEST_COPY[e.code]) return REQUEST_COPY[e.code];
@@ -153,7 +159,7 @@ export function requestError(e: unknown): string {
             }
             @case ('payment') {
               <dl class="facts">
-                <div><dt>Fee</dt><dd>{{ d.payment.fee }}{{ d.payment.needs_fee ? ' · not set yet' : '' }}</dd></div>
+                <div><dt>Fee</dt><dd>{{ sampleOnce(d.payment.fee) }}{{ d.payment.needs_fee ? ' · not set yet' : '' }}</dd></div>
                 <div><dt>Status</dt><dd>{{ payStatus() }}</dd></div>
               </dl>
               @if (d.payment.needs_fee) {
@@ -168,8 +174,9 @@ export function requestError(e: unknown): string {
                     <label class="field" style="flex: 0 1 220px">How was it paid?
                       <select (change)="method.set($any($event.target).value)">@for (m of methods; track m) { <option [selected]="m === method()">{{ m }}</option> }</select>
                     </label>
-                    <button type="button" class="btn primary" [disabled]="busy() || uncertain()" (click)="pay()">Record {{ d.payment.fee }}</button>
+                    <button type="button" class="btn primary" [disabled]="busy() || uncertain()" (click)="pay()">Record {{ withoutSampleNote(d.payment.fee) }}</button>
                   </div>
+                  @if (hasSampleNote(d.payment.fee)) { <p class="muted">Sample fee: confirm the amount with the office before you record it.</p> }
                   <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Test payments only. Nothing is charged.' }}</p>
               } @else if (!d.payment.paid && !CLOSED.has(d.status)) {
                 <p class="muted">{{ cashierText() }}</p>
@@ -229,7 +236,7 @@ export function requestError(e: unknown): string {
                 <label class="field">Released to<input type="text" [value]="releasedTo()" (input)="releasedTo.set($any($event.target).value)" placeholder="Full name of the person picking it up" /></label>
                 <fieldset class="how"><legend>How did you check them?</legend>
                   <label class="opt"><input type="radio" name="how" [checked]="!idChecked()" (change)="idChecked.set(false)" />The resident showed the claim code from the app</label>
-                  @if (!idChecked()) { <label class="field">Claim code<input type="text" [value]="code()" (input)="code.set($any($event.target).value)" placeholder="XXXX-XXXX" autocomplete="off" /></label> }
+                  @if (!idChecked()) { <label class="field">Claim code<input type="text" [value]="code()" (input)="code.set($any($event.target).value); releaseProblem.set('')" placeholder="XXXX-XXXX" autocomplete="off" [attr.aria-invalid]="releaseProblem() ? 'true' : null" [attr.aria-describedby]="releaseProblem() ? 'rel-problem' : null" /></label> }
                   <label class="opt"><input type="radio" name="how" [checked]="idChecked()" (change)="idChecked.set(true)" />I checked a valid ID instead</label>
                   @if (idChecked()) {
                     <div class="wrap" style="gap: var(--s-2)">
@@ -238,7 +245,20 @@ export function requestError(e: unknown): string {
                       @if (last4Trimmed()) { <p class="muted" role="status">Only the last 4 digits were kept. The full ID number is never saved.</p> }
                     </div>
                   }
+                  @if (releaseProblem()) { <p class="note bad" id="rel-problem" role="alert">{{ releaseProblem() }}</p> }
                 </fieldset>
+                @if (d.kind === 'tulong') {
+                  <!-- QA (1 Dec 2026): the payout's form and the amount released, so the resident's record shows the amount. -->
+                  <div class="wrap" style="gap: var(--s-2)">
+                    <label class="field" style="flex: 1 1 160px">Given as<select (change)="payForm.set($any($event.target).value)">
+                      <option value="" [selected]="!payForm()">As the programme gives it</option>
+                      @for (f of payForms; track f) { <option [value]="f" [selected]="payForm() === f">{{ f }}</option> }
+                    </select></label>
+                    <label class="field" style="flex: 1 1 160px">Amount released (₱, optional)<input type="number" min="0.01" step="0.01" inputmode="decimal" [value]="payAmount()" (input)="payAmount.set($any($event.target).value)" placeholder="5000.00" [attr.aria-invalid]="payAmountBad() ? 'true' : null" /></label>
+                  </div>
+                  @if (payAmountBad()) { <p class="note bad" role="alert">Enter the amount in pesos, more than zero (for example 5000 or 5000.50), or leave it blank.</p> }
+                  @if (payForm() === 'Goods' || payForm() === 'Service') { <label class="field">What was given (optional)<input type="text" maxlength="500" [value]="payWhat()" (input)="payWhat.set($any($event.target).value)" /></label> }
+                }
               }
               @default {
                 <label class="field">Remarks (optional)<textarea class="remarks" rows="4" [value]="text()" (input)="text.set($any($event.target).value)"></textarea></label>
@@ -339,10 +359,30 @@ export class LiveRequestPage {
   protected readonly idType = signal('');
   protected readonly last4 = signal('');
   protected readonly idTypes = RELEASE_ID_TYPES;
+  /** QA (1 Dec 2026): a wrong or expired claim code (or a full ID number) is said beside the field, not only at the top. */
+  protected readonly releaseProblem = signal('');
+  /** QA (1 Dec 2026): a Tulong payout's form (the programme's own when blank), amount in pesos and what was given. */
+  protected readonly payForms = ['Cash', 'Goods', 'Service'] as const;
+  protected readonly payForm = signal<'' | 'Cash' | 'Goods' | 'Service'>('');
+  protected readonly payAmount = signal('');
+  protected readonly payWhat = signal('');
+  /** The amount in centavos, null when blank, NaN when it is not a positive peso amount. */
+  protected readonly payCentavos = computed(() => {
+    const t = String(this.payAmount() ?? '').trim();
+    if (!t) return null;
+    if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
+    const c = Math.round(Number(t) * 100);
+    return c > 0 && c <= 100_000_000 ? c : NaN;
+  });
+  protected readonly payAmountBad = computed(() => Number.isNaN(this.payCentavos()));
   protected readonly amount = signal('');
   protected readonly method = signal<'Onsite' | 'GCash' | 'Maya'>('Onsite');
   protected readonly methods = ['Onsite', 'GCash', 'Maya'] as const;
   protected readonly CLOSED = CLOSED;
+  /** QA (1 Dec): the catalogue's sample mark stays beside the fee, never inside the button label. */
+  protected readonly sampleOnce = sampleOnce;
+  protected readonly withoutSampleNote = withoutSampleNote;
+  protected readonly hasSampleNote = hasSampleNote;
 
   constructor() {
     void this.svc.load();
@@ -548,7 +588,10 @@ export class LiveRequestPage {
       case 'release':
         return (
           this.releasedTo().trim().length >= 3 &&
-          (this.idChecked() ? !!this.idType() && /^\d{4}$/.test(this.last4().trim()) : this.code().replace(/[^a-z0-9]/gi, '').length >= 8)
+          (this.idChecked()
+            ? !!this.idType() && /^\d{4}$/.test(this.last4().trim())
+            : this.code().replace(/[^a-z0-9]/gi, '').length >= 8) &&
+          !this.payAmountBad()
         );
       default:
         return true;
@@ -566,6 +609,10 @@ export class LiveRequestPage {
     this.idType.set('');
     this.last4.set('');
     this.last4Trimmed.set(false);
+    this.releaseProblem.set('');
+    this.payForm.set('');
+    this.payAmount.set('');
+    this.payWhat.set('');
     this.releasedTo.set(this.r()?.applicant_name ?? '');
     this.step.set(s);
   }
@@ -598,11 +645,28 @@ export class LiveRequestPage {
           body.id_type = this.idType();
           body.last4 = this.last4().trim();
         } else body.claim_code = this.code().trim();
+        if (d.kind === 'tulong') {
+          const form = this.payForm(),
+            amount = this.payCentavos(),
+            what = this.payWhat().trim();
+          if (form || amount !== null || what)
+            body.payout = {
+              ...(form ? { form } : {}),
+              ...(amount !== null ? { amount_centavos: amount } : {}),
+              ...(what && form !== 'Cash' ? { description: what } : {}),
+            };
+        }
         break;
       default:
         if (t) body.remarks = t;
     }
-    await this.write(() => this.api.transition(d.id, body, current), stepDone(s.label, s.to), false, true);
+    this.releaseProblem.set('');
+    const out = await this.write(() => this.api.transition(d.id, body, current), stepDone(s.label, s.to), false, true);
+    // QA (1 Dec 2026): a refused claim code or ID is said beside the field (the release form stays open), once.
+    if (out && !out.ok && this.form() === 'release' && out.error instanceof ApiError && RELEASE_FIELD_CODES.has(out.error.code)) {
+      this.releaseProblem.set(this.problem());
+      this.problem.set('');
+    }
   }
 
   protected tick(label: string, received: boolean) {

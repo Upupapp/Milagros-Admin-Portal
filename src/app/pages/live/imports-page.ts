@@ -25,13 +25,13 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="title()" [desc]="area.desc" [live]="true" />
     @if (view() !== 'list') { <p><a class="link" [routerLink]="area.base">← All imports</a></p> } @else if (backOpens()) { <p><a class="link" [routerLink]="area.back.link">← {{ area.back.label }}</a></p> }
     @switch (view()) {
-      @case ('new') { <app-import-wizard [kinds]="area.kinds" [start]="kindParam()" [event]="eventParam()" /> }
+      @case ('new') { <app-import-wizard [kinds]="area.kinds" [start]="kindParam()" [event]="eventParam()" (finished)="done($event)" /> }
       @case ('summary') { <app-import-summary [id]="id()" (again)="again($event)" /> }
       @default {
         <div class="toolbar">
           @if (area.kinds.length > 1) {
             <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="What was imported">
-              @for (k of area.kinds; track k) { <button type="button" class="filter" [class.on]="kind() === k" [attr.aria-pressed]="kind() === k" (click)="kind.set(k)">{{ kinds[k].title }}</button> }
+              @for (k of area.kinds; track k) { <button type="button" class="filter" [class.on]="kind() === k" [attr.aria-pressed]="kind() === k" (click)="kind.set(k)">{{ kinds[k].title }}@if (tabCounts()[k]; as n) { <span class="n"> ({{ n }})</span> }</button> }
             </div>
           }
           <a class="btn primary small" style="margin-left: auto" [routerLink]="[area.base, 'new']" [queryParams]="area.kinds.length > 1 ? { kind: kind() } : null">New import</a>
@@ -95,11 +95,38 @@ export class ImportsPage {
     return { items: r.items, next_cursor: r.next_cursor };
   });
 
+  /**
+   * QA (1 Dec 2026): how many imports each kind has, on its button, so the other kinds' imports are not hidden behind
+   * the one that opens first ("50+" past one page). Empty while unknown.
+   */
+  protected readonly tabCounts = signal<Partial<Record<ImportKind, string>>>({});
+
   constructor() {
     effect(() => {
       this.kind();
       if (this.view() === 'list') untracked(() => void this.list.reload());
     });
+    if (this.view() === 'list' && this.area.kinds.length > 1) void this.countTabs();
+  }
+
+  private async countTabs() {
+    const out: Partial<Record<ImportKind, string>> = {};
+    await Promise.all(
+      this.area.kinds.map(async (k) => {
+        try {
+          const r = await this.api.list({ kind: k, limit: 50 });
+          out[k] = r.items.length + (r.next_cursor ? '+' : '');
+        } catch {
+          /* the button shows no count */
+        }
+      }),
+    );
+    this.tabCounts.set(out);
+  }
+
+  /** QA (1 Dec 2026): a finished import's summary at its own address, so Back does not start the wizard again. */
+  protected done(i: Import) {
+    void this.router.navigate([this.area.base, i.id], { replaceUrl: true });
   }
 
   protected again(kind: string) {

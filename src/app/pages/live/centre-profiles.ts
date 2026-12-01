@@ -246,6 +246,10 @@ export class LiveCentreProfiles {
   canEdit() {
     return this.actual() && this.can('Edit centre profiles') && this.can('View centre private');
   }
+  /** QA (1 Dec 2026): the upload page's rule, so its link shows only to people who can use it. */
+  canUpload() {
+    return this.actual() && ['View', 'Import centre profiles', 'Edit centre profiles', 'View centre private'].every((a) => this.can(a));
+  }
   canShare() {
     return this.actual() && this.can('Share centre profiles') && this.can('View centre private');
   }

@@ -49,8 +49,9 @@ export const OPS_BOARD_STYLES = `
   .bar i.done { background: var(--brand); } .bar i.now { background: var(--processing); } .bar i.end { background: var(--green); }
   .bpanel .ref { font-weight: 500; }
   .bpanel .wrap { gap: var(--s-2); align-items: center; }
-  .stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-1); }
-  .stages li { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; font-size: var(--fs-2xs); color: var(--muted); }
+  /* QA (1 Dec 2026): in a narrow panel the six labels wrap to more rows instead of running together ("DispatchedResponding"). */
+  .stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr)); gap: var(--s-2) var(--s-2); }
+  .stages li { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); min-width: 0; text-align: center; font-size: var(--fs-2xs); line-height: 1.25; color: var(--muted); overflow-wrap: anywhere; }
   .dotc { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brand-200); background: var(--white); }
   .stages .done .dotc { border-color: var(--brand); background: var(--brand); }
   .stages .now .dotc { border-color: var(--gold-600); background: var(--gold); }

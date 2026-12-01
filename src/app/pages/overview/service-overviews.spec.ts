@@ -440,6 +440,30 @@ describe('DB-23 Tulong overview', () => {
     expect(block('Where open applications are')).toContain('2 · Under Verification Largest 9');
   });
 
+  it('owner, 1 Dec 2026: the stage strip ends with the applications released in the range, linked to Released', async () => {
+    const { el, block } = await render(TulongOverview, TULONG());
+    const strip = el.querySelector('app-stage-strip ol')!;
+    const last = strip.querySelector('li:last-child')!;
+    expect(last.classList.contains('done')).toBe(true);
+    expect(words(last)).toBe('Released 12 Released in this range View released applications');
+    expect(last.querySelector('a')?.getAttribute('href')).toMatch(
+      /^\/tulong\/applications\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d&status=Released$/,
+    );
+    expect(block('Where open applications are')).toContain('then those released in this range');
+    // No open stage is marked done, and nothing released reads "None", not 0; without Applications there is no link.
+    expect(strip.querySelectorAll('li.done').length).toBe(1);
+    TestBed.resetTestingModule();
+    const t = TULONG();
+    const none = await render(
+      TulongOverview,
+      { ...t, queue: ok({ ...t.queue.data, released_in_range: 0 }) },
+      { superAdmin: false, tabs: { tulong: { subs: ['programs'], items: { 'Medical AICS': ['View'] } } } },
+    );
+    const done = none.el.querySelector('app-stage-strip li.done')!;
+    expect(words(done)).toBe('Released None Released in this range');
+    expect(done.querySelector('a')).toBeNull();
+  });
+
   it('owner, 30 Nov 2026: four cards in one row, filed, people served, cash released and waiting for release', async () => {
     const { el, tile } = await render(TulongOverview, TULONG());
     const cards = Array.from(el.querySelectorAll('section.kpis .tile'));

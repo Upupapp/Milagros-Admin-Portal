@@ -34,7 +34,7 @@ import { Icon } from '../../core/ui';
     .screen.lock { background: linear-gradient(var(--brand-800), var(--brand-900)); color: var(--white); }
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 84px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); }
     .abar { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-3) var(--s-2); }
-    .abar b { flex: 1; min-width: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .abar b { flex: 1; min-width: 0; font-size: var(--fs-md); font-weight: 600; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; }
     .abar.center b { text-align: center; }
     .back { flex: none; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; display: grid; place-items: center; background: var(--white); color: var(--ink); box-shadow: var(--shadow-sm); }
     .back.ghost { visibility: hidden; }

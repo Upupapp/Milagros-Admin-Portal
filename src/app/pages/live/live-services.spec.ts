@@ -201,6 +201,51 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).toContain('after checking their PhilSys National ID ending 9012'); // release.id_check.label
   });
 
+  it('QA (1 Dec 2026): a sample fee reads once beside the fee, and the record button names the amount only', async () => {
+    const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
+    r.payment = { ...r.payment, fee: '₱155.00 · Sample: confirm with the office · Sample: confirm with the office' };
+    const { settle, text, click, find, body } = await open('sa', '/requests/dokyu/req-tawad');
+    await settle(() => text().includes('DR-2026-0002'));
+    click('Payment');
+    expect(find(/^Record ₱155\.00$/)).toBeTruthy();
+    expect(body.querySelector('.facts')!.textContent!.split('Sample: confirm with the office').length - 1).toBe(1);
+    expect(text()).toContain('Sample fee: confirm the amount with the office before you record it.');
+  });
+
+  it('QA (1 Dec 2026): a Tulong release says a wrong claim code beside the field, and sends the amount released', async () => {
+    const r = svc.db.requests.find((x) => x.id === 'tul-1')!;
+    r.status = 'Mark to Release';
+    r.release = {
+      expires_at: '2026-11-03T08:00:00.000Z',
+      marked_at: '2026-10-01T01:00:00.000Z',
+      released_at: null,
+      released_by: null,
+      released_to: null,
+      pickup: 'MSWDO office',
+      method: null,
+    } as typeof r.release;
+    const { settle, text, click, find, field, type, body } = await open('sa', '/requests/tulong/tul-1');
+    await settle(() => text().includes('TA-2026-0001'));
+    click('Release');
+    type(field('Claim code'), 'ZZZZ-9999');
+    type(field('Amount released'), '-5');
+    expect(text()).toContain('Enter the amount in pesos, more than zero');
+    expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true);
+    type(field('Amount released'), '2500.50');
+    click('Release', 'button.btn.primary');
+    await settle(() => !!body.querySelector('#rel-problem'));
+    expect(body.querySelector('#rel-problem')!.textContent).toContain(
+      "That claim code doesn't match. Check the code in the resident's app, or check a valid ID instead.",
+    );
+    expect(field('Claim code')!.getAttribute('aria-invalid')).toBe('true');
+    type(field('Claim code'), 'ABCD-2345');
+    expect(body.querySelector('#rel-problem')).toBeNull();
+    click('Release', 'button.btn.primary');
+    await settle(() => calls('/staff/requests/tul-1/transition', 'POST').length === 2 && !text().includes('Saving…'));
+    const rel = calls('/staff/requests/tul-1/transition', 'POST').pop()!.body as Record<string, unknown>;
+    expect(rel).toMatchObject({ to: 'Released', claim_code: 'ABCD-2345', payout: { amount_centavos: 250050 } });
+  });
+
   it('records an appeal with the grounds, and the decision needs a reason', async () => {
     const { settle, text, find, click, field, type, body } = await open('sa', '/requests/dokyu/req-rej');
     await settle(() => text().includes('DR-2026-0003'));

@@ -26,7 +26,7 @@ import { SectionCard } from './section-cards';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
-import { StageStrip } from './stage-strip';
+import { StageDone, StageStrip } from './stage-strip';
 import { toneOf } from '../../core/ui';
 
 const MIN_N = 5;
@@ -145,8 +145,8 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
       <!-- The board's order (owner, 30 Nov 2026): where open applications are, then what waits for release. -->
       @if (rows()[3].show) {
       <app-overview-block heading="Where open applications are" subject="Application figures" [state]="openState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Open applications now, by stored status, in workflow order" emptyText="No open applications." [notes]="scopeNote()">
-        @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Open applications by stage" /> }
+        caption="Open applications now, by stored status, in workflow order · then those released in this range" emptyText="No open applications, and none released in this range." [notes]="scopeNote()">
+        @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Applications by stage: open now, then released in this range" [done]="releasedTile()" /> }
       </app-overview-block>
       } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
 
@@ -246,7 +246,7 @@ export class TulongOverview {
   readonly classesSrc = computed(() => sourceFrom(this.r, (d) => d.classes));
   readonly budgetsSrc = computed(() => sourceFrom(this.r, (d) => d.budgets));
   protected readonly q = computed(() => figuresOf(this.queue()));
-  readonly openState = computed(() => stateFrom(this.r, this.queue(), (d) => d.open === 0));
+  readonly openState = computed(() => stateFrom(this.r, this.queue(), (d) => d.open === 0 && !d.released_in_range));
   readonly decisionState = computed(() =>
     stateFrom(
       this.r,
@@ -297,6 +297,21 @@ export class TulongOverview {
         : canOpenSub(me, 'tulong', 'applications')
           ? { path: '/tulong/applications', query: base }
           : null,
+    };
+  });
+  /**
+   * Owner, 1 Dec 2026: the strip ends with the applications released in the range (the server's `released_in_range`,
+   * under the same barangay and program filters as the rest of the page), linked to Applications filtered to Released.
+   */
+  protected readonly releasedTile = computed<StageDone | null>(() => {
+    const d = this.q();
+    if (!d) return null;
+    const apps = this.list().apps;
+    return {
+      status: 'Released',
+      count: d.released_in_range,
+      caption: 'Released in this range',
+      link: apps ? { label: 'View released applications', ...apps('Released') } : null,
     };
   });
   protected readonly payoutsLink = computed(() => {

@@ -173,7 +173,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
           }
           <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show rows">
             <button type="button" class="filter" [class.on]="show() === 'all'" [attr.aria-pressed]="show() === 'all'" (click)="filter('all')">All ({{ checked().length }})</button>
-            @for (o of order; track o) { <button type="button" class="filter" [class.on]="show() === o" [attr.aria-pressed]="show() === o" (click)="filter(o)">{{ label[o] }} ({{ counts()[o] }})</button> }
+            @for (o of shownOrder(); track o) { <button type="button" class="filter" [class.on]="show() === o" [attr.aria-pressed]="show() === o" (click)="filter(o)">{{ label[o] }} ({{ counts()[o] }})</button> }
           </div>
           @if (counts().possible) { <p class="note warn" role="status">{{ counts().possible }} {{ counts().possible === 1 ? 'row matches' : 'rows match' }} more than one resident. Choose the resident for each, or None of these. Rows left unchosen are saved with the name in the file and can be linked later.</p> }
           <div class="scroll-x">
@@ -213,9 +213,9 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
             @if (counts().error) { <button type="button" class="btn" (click)="downloadProblems()">Download rows that need fixing</button> }
             <button type="button" class="btn" [disabled]="busy()" (click)="runCheck()">Check again</button>
             @if (checked().length && !importable()) {
-              <span class="muted">Nothing can be imported yet: fix the rows that need fixing, then check again.</span>
+              <span class="muted">{{ counts().error ? 'Nothing can be imported yet: fix the rows that need fixing, then check again.' : 'Every row is already in the system or left out.' }}</span>
             }
-            <button type="button" class="btn primary" [disabled]="busy() || !importable()" (click)="runImport()">Import {{ importable() }} {{ importable() === 1 ? 'row' : 'rows' }}</button>
+            <button type="button" class="btn primary" [disabled]="busy() || !importable()" (click)="runImport()">{{ importable() ? 'Import ' + importable() + (importable() === 1 ? ' row' : ' rows') : 'Nothing new to import' }}</button>
           </div>
         </section>
       }
@@ -284,6 +284,12 @@ export class ImportWizard {
   protected readonly label = CHECK_LABEL;
   protected readonly tone = CHECK_TONE;
   protected readonly order = CHECK_ORDER;
+  /** QA (1 Dec 2026): "Will link" and "Choose the resident" are about residents; past disasters and incidents link to none. */
+  protected readonly shownOrder = computed(() =>
+    this.kind() === 'disasters' || this.kind() === 'incidents'
+      ? CHECK_ORDER.filter((o) => (o !== 'linked' && o !== 'possible') || this.counts()[o] > 0)
+      : CHECK_ORDER,
+  );
   protected readonly date = fmtDate;
   protected readonly step = signal(1);
   protected readonly busy = signal(false);
@@ -604,7 +610,9 @@ export class ImportWizard {
       this.toasts.success(
         'Imported ' + n.toLocaleString('en-PH') + (n === 1 ? ' row' : ' rows') + ' from ' + done.filename + ' (' + countsText(done) + ').',
       );
-      this.finished.emit(done);
+      // QA (1 Dec 2026): the summary gets its own address (the page replaces …/imports/new), unless the past disasters
+      // lead on to the evacuee list here.
+      if (!(this.thenEvacuees() && k === 'disasters')) this.finished.emit(done);
     } catch (e) {
       this.error.set(describeError(e));
     }

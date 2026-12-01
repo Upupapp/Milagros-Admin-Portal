@@ -461,17 +461,23 @@ export class LiveCentreImports {
     if (g === this.generation) {
       this.confirmed.set(false);
       this.notice.set('Done: ' + this.savedLine() + '.');
-      // Owner, 26 Nov 2026: a toast with the rows the server answered for.
-      const answered = this.rows().filter((r) => r.result).length;
-      this.toasts.success(
-        'Imported ' +
-          answered +
-          (answered === 1 ? ' row' : ' rows') +
-          (this.fileName() ? ' from ' + this.fileName() : '') +
-          ' (' +
-          this.savedLine() +
-          ').',
-      );
+      // Owner, 26 Nov 2026, worded per QA (1 Dec 2026): "Saved 2 centres, 1 not saved." A batch with nothing saved is an
+      // error toast, so it is not read as done.
+      const sent = new Set(keys);
+      const mine = this.rows().filter((r) => sent.has(r.preview.key));
+      const saved = mine.filter((r) => r.result?.status === 'Saved').length;
+      const notSaved = mine.filter((r) => r.result?.status === 'Failed' || r.refused).length;
+      const skipped = mine.filter((r) => r.result?.status === 'Skipped').length;
+      const text =
+        'Saved ' +
+        saved +
+        (saved === 1 ? ' centre' : ' centres') +
+        (skipped ? ', ' + skipped + ' skipped' : '') +
+        (notSaved ? ', ' + notSaved + ' not saved' : '') +
+        (this.fileName() ? ' from ' + this.fileName() : '') +
+        '.';
+      if (saved || !notSaved) this.toasts.success(text);
+      else this.toasts.error(text);
     }
   }
   /** Sends the rows that got no answer again, with the same details: rows the server already saved answer with their result. */

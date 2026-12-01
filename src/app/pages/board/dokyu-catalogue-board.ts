@@ -4,7 +4,7 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { switchedOff } from '../../core/dokyu-scope';
 import { tabByKey } from '../../core/nav';
-import { CatalogItem, ServiceRow, ServicesApi, isConflict } from '../../core/services-api';
+import { CatalogItem, ServiceRow, ServicesApi, isConflict, sampleOnce } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { ConfirmDialog, ListState } from '../live/live-bits';
 import { publishProblem } from '../live/service-page';
@@ -75,8 +75,8 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
             <tbody>@for (s of inApp(); track s.key) {
               <tr [class.on]="s.key === picked()?.key" (click)="selected.set(s.key)">
                 <td><button type="button" class="rowpick" [attr.aria-pressed]="s.key === picked()?.key" (click)="selected.set(s.key); $event.stopPropagation()"><span class="t">{{ s.name }}</span><span class="s">{{ s.office }}</span></button></td>
-                <td>{{ s.days || 'Not recorded' }}</td>
-                <td>{{ s.fee || 'Not recorded' }}</td>
+                <td>{{ once(s.days) || 'Not recorded' }}</td>
+                <td>{{ once(s.fee) || 'Not recorded' }}</td>
                 @if (counting()) { <td><span class="meter"><span class="bar" aria-hidden="true"><span [style.width.%]="share(s)"></span></span>{{ open(s) }}</span></td> }
                 <td><span [class]="'tag dot tone-' + label(s)[1]">{{ label(s)[0] }}</span>@if (s.has_draft && s.status !== 'Draft') { <span class="tag tone-slate">Draft changes</span> }</td>
               </tr>
@@ -92,8 +92,8 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
           <p class="bnote">{{ s.group }} · {{ s.office }}</p>
           @if (pub()?.description) { <p class="desc">{{ pub()!.description }}</p> }
           <dl class="kvs">
-            <div><dt>Processing time</dt><dd>{{ s.days || 'Not recorded' }}</dd></div>
-            <div><dt>Fee</dt><dd>{{ s.fee || 'Not recorded' }}</dd></div>
+            <div><dt>Processing time</dt><dd>{{ once(s.days) || 'Not recorded' }}</dd></div>
+            <div><dt>Fee</dt><dd>{{ once(s.fee) || 'Not recorded' }}</dd></div>
             <div><dt>Claim at</dt><dd>{{ claimAt() }}</dd></div>
             @if (counting()) { <div><dt>Open requests</dt><dd>{{ open(s) }}</dd></div> }
           </dl>
@@ -161,6 +161,7 @@ export class DokyuCatalogueBoard {
   private readonly api = inject(ServicesApi);
   protected readonly tab = tabByKey('dokyu')!;
   protected readonly statuses = STATUSES;
+  protected readonly once = sampleOnce;
   protected readonly moves = MOVES;
   protected readonly items = signal<Row[]>([]);
   private readonly catalogue = signal<Public[]>([]);
@@ -311,7 +312,12 @@ export class DokyuCatalogueBoard {
         query: { service: s.key },
       });
     if (canOpenSub(me, 'dokyu', 'fees'))
-      out.push({ label: 'Fee and payment methods', value: s.fee || 'Not recorded', link: '/dokyu/fees', query: { service: s.key } });
+      out.push({
+        label: 'Fee and payment methods',
+        value: sampleOnce(s.fee) || 'Not recorded',
+        link: '/dokyu/fees',
+        query: { service: s.key },
+      });
     if (canOpenSub(me, 'dokyu', 'request-queue'))
       out.push({
         label: 'Open requests for this service',

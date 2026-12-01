@@ -96,6 +96,8 @@ export interface CentreAnalytics {
   }>;
   /** Approved readiness and counters (Centre readiness). */
   managed: RegisterSource<{
+    /** `lgu_wide`: every managed centre (Super Admin or a whole-LGU scope); `assigned`: the caller's assigned centres. */
+    basis?: 'assigned' | 'lgu_wide';
     assigned_centres: number;
     evaluated_centres: number;
     reported_open_centres: number;
@@ -115,6 +117,8 @@ export interface CentreAnalytics {
       reserved: number | null;
       capacity: number | null;
       residual: number | null;
+      /** Families present, as the server sends it; `families_present` is the older name. */
+      present_families?: number | null;
       families_present?: number | null;
     }[];
     excluded: { centre_id: string; label: string; reasons: string[] }[];

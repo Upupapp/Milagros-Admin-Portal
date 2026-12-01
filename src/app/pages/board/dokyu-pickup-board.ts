@@ -4,7 +4,7 @@ import { AccessService } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { manilaDate } from '../../core/residents-api';
-import { RequestDetail, ServicesApi } from '../../core/services-api';
+import { RequestDetail, ServicesApi, sampleOnce } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import type { PickupRow } from '../live/dokyu-pickup';
 import { CursorPager, ListState, noAccessText } from '../live/live-bits';
@@ -282,7 +282,7 @@ export class DokyuPickupBoard {
     const p = this.detail()?.payment;
     if (!p) return this.detailLoading() ? 'Loading…' : 'Not available';
     if (!p.required) return 'No fee';
-    return (p.paid ? 'Paid' : 'To pay') + (p.method ? ' · ' + p.method : '') + (p.fee && !p.paid ? ' · ' + p.fee : '');
+    return (p.paid ? 'Paid' : 'To pay') + (p.method ? ' · ' + p.method : '') + (p.fee && !p.paid ? ' · ' + sampleOnce(p.fee) : '');
   });
 
   protected days(iso: string) {

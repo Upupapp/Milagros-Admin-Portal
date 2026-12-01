@@ -30,6 +30,19 @@ import { ComposeStash } from '../../core/audiences';
 import { PageParts } from '../page-parts';
 import { manilaDateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+
+/** QA (1 Dec 2026): what a saved action means and what comes next, in place of "Reload before another action". */
+const NEXT_STEP: Record<string, string> = {
+  save: 'Draft saved. Next, review and publish it in Review & publication.',
+  review: 'Review recorded. Next, someone who can approve advisories approves it.',
+  approve: 'Approved. You can publish it now.',
+  publish: 'Published in the app. Residents in its audience have it in their inbox.',
+  withdraw: 'Withdrawn. Residents no longer see it as current.',
+  supersede: 'Replaced by the newer advisory.',
+  outreach: 'Outreach recorded.',
+  followup: 'Follow-up created.',
+};
+
 @Component({
   selector: 'app-live-alerts',
   imports: [PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary],
@@ -70,6 +83,8 @@ export class LiveAlertsPage {
   readonly writing = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  /** QA (1 Dec 2026): the draft just saved on Compose, for the "Go to Review & publication" next step. */
+  readonly savedDraft = signal('');
   readonly supportingError = signal('');
   readonly history = signal<AlertHistory[]>([]);
   readonly historyCursor = signal<string | null>(null);
@@ -169,7 +184,11 @@ export class LiveAlertsPage {
         ? 'text messages go out through Semaphore; push goes out when the advisory is published'
         : provider === 'firebase-twilio'
           ? 'text messages go out through Firebase and Twilio; push goes out when the advisory is published'
-          : 'not connected yet';
+          : 'text messages are not connected yet; push to phones goes out at publication only if advisory push is switched on';
+  }
+  /** A withdrawn or superseded advisory: its text is history, never current instructions. */
+  isEnded(stage: string) {
+    return stage === 'Withdrawn' || stage === 'Superseded';
   }
   readonly isSmsProvider = isSmsProvider;
   stageLabel(stage: string) {
@@ -238,6 +257,7 @@ export class LiveAlertsPage {
     this.completionSource.set('');
     this.error.set('');
     this.notice.set('');
+    this.savedDraft.set('');
     this.supportingError.set('');
     this.writing.set(false);
     this.busy.set(false);
@@ -437,16 +457,23 @@ export class LiveAlertsPage {
         ]);
     this.writing.set(true);
     this.error.set('');
+    let saved = false;
     try {
       const r = await task(key, guard);
       if (epoch !== this.epoch || actor !== this.actor()) return;
-      this.apply(r);
-      this.requiresReload.set(true);
-      this.notice.set('Saved. Reload before another action; this may show an earlier saved copy.');
       const title = r.advisory.content.title || 'Advisory';
       this.toasts.success(
-        b && b.advisory.state !== r.advisory.state ? title + ' moved to ' + this.stageLabel(r.advisory.state) + '.' : title + ' saved.',
+        !b
+          ? title + ' saved as a draft.'
+          : b.advisory.state !== r.advisory.state
+            ? title + ' moved to ' + this.stageLabel(r.advisory.state) + '.'
+            : title + ' saved.',
       );
+      this.apply(r);
+      this.requiresReload.set(true);
+      this.notice.set(NEXT_STEP[kind] ?? 'Saved.');
+      if (kind === 'save' && this.view === 'compose') this.savedDraft.set(r.advisory.id);
+      saved = true;
     } catch (e) {
       if (epoch === this.epoch) {
         this.handle(e);
@@ -455,6 +482,9 @@ export class LiveAlertsPage {
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }
+    // QA (1 Dec 2026): read the advisory again on its own after a saved action, so the next step is ready without a
+    // manual reload. The saved copy stays on screen if that read fails, with the Reload button.
+    if (saved && epoch === this.epoch) await this.reload();
   }
   review(approve = false) {
     const b = this.bundle();

@@ -646,6 +646,19 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.setFields(page.fields());
     expect(TRIAGE_CHECKS.map(([key]) => page.triage()[key])).toEqual([false, false, false, false]);
   });
+  it('QA (1 Dec 2026): each screen opens on its own step; a resource without a current readiness check opens on the check', () => {
+    expect(setup('incident').page.openStep()).toBe('Report as received');
+    TestBed.resetTestingModule();
+    expect(setup('dispatch').page.openStep()).toBe('Dispatch');
+    TestBed.resetTestingModule();
+    const { page } = setup('resource-edit');
+    expect(page.openStep()).toBe('Resource details');
+    page.resource.set({ id: 'r1' } as never);
+    page.resourceStatus.set({ readiness_current: false } as never);
+    expect(page.openStep()).toBe('Check the resource');
+    page.resourceStatus.set({ readiness_current: true } as never);
+    expect(page.openStep()).toBe('Resource details');
+  });
   it('names every missing triage item by its label in one message, sends nothing and keeps the entries', () => {
     const { page, current, fixture } = setup('validate');
     current.set(person(['View', 'Verify']));
@@ -657,12 +670,19 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.verify();
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Duplicates checked: tick this box. Source checked: tick this box. Needs reviewed: tick this box. Reviewed severity: choose a severity other than unknown. Required capability: add at least one capability requirement.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Reviewed severity: choose a severity other than unknown. Triage source: say who or what confirmed the report. Private triage notes: add your notes. Capabilities needed: add at least one. Duplicates checked: tick this box. Source checked: tick this box. Needs reviewed: tick this box.',
     );
     expect(page.triage().location_reviewed).toBe(true);
     ticked(page);
     page.setTriage('severity', 'high');
     page.addNeed('triage');
+    page.verify();
+    expect(execute).not.toHaveBeenCalled(); // QA (1 Dec 2026): source and notes are required too, named in the same message
+    expect(page.error()).toBe(
+      'Some details need fixing. Nothing was sent; your entries are kept. Triage source: say who or what confirmed the report. Private triage notes: add your notes.',
+    );
+    page.setTriage('source', 'Barangay focal person by phone');
+    page.setTriage('notes', 'Sample note: road blocked near the bridge.');
     page.verify();
     expect(execute).toHaveBeenCalledTimes(1);
   });

@@ -12,7 +12,7 @@ let nextId = 0;
 @Component({
   selector: 'app-overview-block',
   imports: [RouterLink],
-  host: { '[class]': 'spanClass()' },
+  host: { '[class]': 'spanClass()', '[class.tight]': 'tight()' },
   template: `
     <section class="card blk" [attr.aria-labelledby]="id" [attr.aria-busy]="state() === 'loading' ? 'true' : null">
       <div class="head">
@@ -65,6 +65,8 @@ let nextId = 0;
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
     .open { align-self: flex-start; font-size: var(--fs-sm); margin-top: auto; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
+    /* QA (1 Dec 2026): a tight block is as tall as its content, with its link right under it, not at the foot of a taller row. */
+    :host(.tight) { align-self: start; } :host(.tight) .blk { height: auto; min-height: 0; } :host(.tight) .open { margin-top: 0; }
     button { align-self: flex-start; }
   `,
 })
@@ -95,6 +97,8 @@ export class OverviewBlock {
   readonly wide = input(false);
   /** Its width in the desktop row (UX-08): half (default), two (two thirds), one (one third) or full. */
   readonly span = input<'half' | 'two' | 'one' | 'full'>('half');
+  /** As tall as its content, with the link right under it (QA, 1 Dec 2026: the Sakuna incident map). */
+  readonly tight = input(false);
   protected readonly spanClass = computed(() => 'span-' + (this.wide() ? 'full' : this.span()));
   readonly retry = output<void>();
   protected readonly lower = computed(() => this.heading().toLowerCase());

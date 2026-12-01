@@ -5,7 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { manilaDate } from '../../core/residents-api';
-import { SAMPLE_SUFFIX, ServiceDefinition, ServiceDetail, ServicesApi, isConflict } from '../../core/services-api';
+import { SAMPLE_SUFFIX, ServiceDefinition, ServiceDetail, ServicesApi, isConflict, sampleOnce } from '../../core/services-api';
 import { placeholderDate } from '../../core/dates';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
@@ -337,7 +337,7 @@ export class LiveServicePage {
    */
   protected asSample(text: string) {
     const d = this.s();
-    return d?.kind === 'dokyu' && d.sample_values && text && !/sample/i.test(text) ? text + SAMPLE_SUFFIX : text;
+    return d?.kind === 'dokyu' && d.sample_values && text && !/sample/i.test(text) ? text + SAMPLE_SUFFIX : sampleOnce(text);
   }
   /** "Published 12 Nov 2026 by …"; a version from the starting catalogue has no real date, so it reads "Seeded". */
   protected versionLine(v: ServiceDetail['versions'][number]) {

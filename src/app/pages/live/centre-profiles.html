@@ -1,5 +1,5 @@
 <header class="page-head"><div><h1>{{view==='registry'?'Evacuation-centre profiles':view==='profile'?'Centre profile and public sharing':view==='map'?'Centre locations':'Centre capability pending'}}</h1></div></header>
-<nav class="row wrap" aria-label="Centre actions"><a class="btn" routerLink="/sakuna/centre-profiles/profile/new">Add centre individually</a></nav>
+<nav class="row wrap" aria-label="Centre actions"><a class="btn" routerLink="/sakuna/centre-profiles/profile/new">Add centre individually</a>@if(canUpload()){<a class="btn" routerLink="/sakuna/evacuation-centres/intake/bulk">Upload centre profiles</a>}</nav>
 @if(busy()){<p role="status">Loading…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}
 @if(view==='unavailable'){<section class="card stack"><h2>Not available in this view</h2><p>Use the dedicated configuration and readiness screens for rooms, services and operational authority.</p><p>Nothing is saved from this view.</p></section>}
 @if(view==='map'){

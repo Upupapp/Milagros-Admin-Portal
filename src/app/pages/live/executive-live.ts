@@ -111,6 +111,7 @@ export class LiveExecutivePage {
     ['vulnerability', 'Vulnerability & preparedness'],
     ['evacuation', 'Evacuation & relief'],
     ['damage', 'Damage & needs'],
+    ['relief', 'Relief distribution'],
     ['afteraction', 'After-action improvements'],
   ];
   readonly currentScoped = computed(() => this.params().source_basis === 'current_scoped');

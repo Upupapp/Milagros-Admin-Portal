@@ -32,6 +32,10 @@ export class CommandFieldsEditor {
 }
 
 const URGENCY: Record<string, string> = { critical: 'Critical', high: 'High', moderate: 'Moderate', low: 'Low', unknown: 'Not sure' };
+/** QA (1 Dec 2026): a reported urgency in one word everywhere (the app's "Not sure", never "Unknown" beside it). */
+export function urgencyWord(u: string | null | undefined): string {
+  return u ? (URGENCY[u] ?? u) : '';
+}
 const LOCATION: Record<string, string> = {
   manual: 'typed by the reporter, not confirmed',
   device_approximate: 'approximate phone location',

@@ -623,6 +623,30 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Evacuation centre occupancy')).toContain('Sample centre A (test only) 99% 982 / 1,000 10 240');
   });
 
+  it('LGU-wide occupancy (Super Admin, no assignment): the bars come from the server’s own families field', async () => {
+    const lguWide = ok({
+      ...CENTRES.managed.data,
+      basis: 'lgu_wide',
+      by_centre: [
+        {
+          centre_id: 'c2',
+          name: 'Sample centre B (test only)',
+          barangay: 'Tawad',
+          present: 40,
+          present_families: 12,
+          reserved: 0,
+          capacity: 200,
+          residual: 160,
+        },
+      ],
+      excluded: [{ centre_id: 'c3', label: 'Sample centre C (test only)', reasons: ['READINESS_SOURCE_UNAVAILABLE'] }],
+    });
+    const { block } = await render({ centres: { ...CENTRES, managed: lguWide, roster: denied() } }, {}, [], 'evacuation');
+    expect(block('Evacuation centre occupancy')).toContain('Sample centre B (test only) Brgy. Tawad · 12 families 40 / 200');
+    expect(block('Evacuation centre occupancy')).toContain('Excludes 1 centre: Sample centre C (test only).');
+    expect(block('Evacuation centre occupancy')).not.toContain('assigned');
+  });
+
   it('board 2: family support needs, most first, with the families that have no record said', async () => {
     const { block } = await render({}, {}, [], 'evacuation');
     expect(block('Family support needs')).toContain('240 families sheltered');
@@ -670,7 +694,10 @@ describe('DB-13 Sakuna overview', () => {
       '/sakuna/reports-and-executive/situation',
       '/sakuna/reports-and-executive/evacuation',
       '/sakuna/reports-and-executive/damage',
+      '/sakuna/reports-and-executive/relief',
     ]);
+    // Owner, 1 Dec 2026: Relief distribution has its report page now.
+    expect(block('Operational reports')).toContain('Relief distribution Releases by barangay and item View');
     TestBed.resetTestingModule();
     const { relief_by_barangay: _r, relief_by_item: _i, ...olderRelief } = SUMMARY.relief.data;
     const old = await render({ summary: { ...SUMMARY, relief: ok(olderRelief) } }, {}, [], 'evacuation');

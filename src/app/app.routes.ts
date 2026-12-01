@@ -115,6 +115,16 @@ export const routes: Routes = [
         title: 'Reports · Milagros Admin',
         loadComponent: () => import('./pages/board/reports-board').then((m) => m.ReportsBoard),
       },
+      // Owner, 1 Dec 2026: the Relief distribution report (relief releases by barangay and item), API builds only.
+      {
+        path: 'sakuna/reports-and-executive/relief',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'reports-and-executive' },
+        title: 'Relief distribution · Milagros Admin',
+        loadComponent: () => import('./pages/live/relief-distribution').then((m) => m.ReliefDistributionPage),
+      },
       ...[
         ['/executive', 'executive'],
         ['/library', 'library'],

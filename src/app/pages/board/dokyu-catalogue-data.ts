@@ -1,6 +1,7 @@
 import { DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ApiClient, describeError } from '../../core/api-client';
+import { sampleOnce } from '../../core/services-api';
 import type { CatalogService } from '../live/dokyu-catalogue-reference';
 
 /**
@@ -29,7 +30,10 @@ export function dokyuCatalogue() {
         anonymous: true,
         signal: mine.signal,
       });
-      if (r?.dokyu) items.set([...r.dokyu].sort((a, b) => a.name.localeCompare(b.name)));
+      if (r?.dokyu)
+        items.set(
+          r.dokyu.map((s) => ({ ...s, fee: sampleOnce(s.fee), days: sampleOnce(s.days) })).sort((a, b) => a.name.localeCompare(b.name)),
+        );
     } catch (e) {
       if (mine.signal.aborted) return;
       items.set([]);

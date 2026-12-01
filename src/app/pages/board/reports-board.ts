@@ -120,6 +120,7 @@ export class ReportsBoard {
     { label: 'Executive brief', link: BASE, value: 'board' },
     { label: 'Report library', link: BASE + '/library' },
     ...(this.canGenerate() ? [{ label: 'Build a report', link: BASE + '/situation' }] : []),
+    { label: 'Relief distribution', link: BASE + '/relief' },
     { label: 'After-action', link: BASE + '/afteraction' },
   ]);
 

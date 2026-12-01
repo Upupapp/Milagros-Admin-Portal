@@ -113,15 +113,16 @@ describe('Historical imports: entry points, guard and labels', () => {
     await h.navigateByUrl('/sakuna/imports');
     const s = h.routeNativeElement as HTMLElement;
     await until(
-      () => list.mock.calls.some((c) => c[0].kind === 'disasters'),
+      () => list.mock.calls.some((c) => c[0].kind === 'disasters') && !!s.querySelector('button.filter .n'),
       () => h.detectChanges(),
     );
+    // QA (1 Dec 2026): each kind's button says how many imports it has, so the other kinds are not hidden.
     expect(Array.from(s.querySelectorAll('button.filter')).map((b) => b.textContent!.trim())).toEqual([
-      'Past disasters',
-      'Past incident reports',
-      'Evacuee list from the Pre-Disaster Profile form',
+      'Past disasters (1)',
+      'Past incident reports (1)',
+      'Evacuee list from the Pre-Disaster Profile form (1)',
     ]);
-    filter(s, 'Evacuee list from the Pre-Disaster Profile form')!.click();
+    filter(s, 'Evacuee list from the Pre-Disaster Profile form (1)')!.click();
     await until(
       () => list.mock.calls.some((c) => c[0].kind === 'evacuees'),
       () => h.detectChanges(),

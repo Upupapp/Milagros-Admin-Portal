@@ -133,6 +133,8 @@ export interface Transition {
   id_type?: string;
   last4?: string;
   grounds?: string;
+  /** QA (1 Dec 2026): a Tulong release's payout (form and the amount released); the server's form when left out. */
+  payout?: { form?: 'Cash' | 'Goods' | 'Service'; amount_centavos?: number | null; description?: string };
 }
 
 export interface ServiceRow {
@@ -193,6 +195,22 @@ export interface ServiceDetail {
 
 /** The catalogue's mark on a fee or time the office has not confirmed (backend `SAMPLE_SUFFIX`, the app's `kSampleConfirmLine`). */
 export const SAMPLE_SUFFIX = ' · Sample: confirm with the office';
+
+/** A fee or time without the catalogue's sample mark, for a button label ("Record ₱155.00"). */
+export function withoutSampleNote(text: string | null | undefined): string {
+  return (text ?? '').split(SAMPLE_SUFFIX).join('').trim();
+}
+
+/** True when a fee or time carries the catalogue's sample mark. */
+export function hasSampleNote(text: string | null | undefined): boolean {
+  return !!text && text.includes(SAMPLE_SUFFIX);
+}
+
+/** A fee or time with the sample mark at most once, at the end (QA: it showed twice in one line). */
+export function sampleOnce(text: string | null | undefined): string {
+  const t = text ?? '';
+  return t.split(SAMPLE_SUFFIX).length > 2 ? withoutSampleNote(t) + SAMPLE_SUFFIX : t;
+}
 
 export interface Payment {
   id: string;
@@ -308,7 +326,7 @@ export const REQUEST_COPY: Record<string, string> = {
   STEP_BLOCKED: 'That step is blocked for now.',
   WRONG_LEVEL: 'This request is handled at another level (barangay or LGU office).',
   ALREADY_CLAIMED: 'Someone else is already working on this request.',
-  CLAIM_CODE_MISMATCH: 'That claim code is not right. Ask the resident to show the code in their app.',
+  CLAIM_CODE_MISMATCH: "That claim code doesn't match. Check the code in the resident's app, or check a valid ID instead.",
   FULL_ID_NOT_ALLOWED: 'Do not enter the full ID number. Choose the ID type and type only its last 4 digits.',
   CLAIM_CODE_REQUIRED: "Enter the claim code from the resident's app, or record the ID check.",
   CLAIM_CODE_EXPIRED: 'That claim code has expired. Issue a new one; it goes to the resident.',

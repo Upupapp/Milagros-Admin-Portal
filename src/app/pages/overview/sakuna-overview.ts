@@ -112,7 +112,7 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (part() === 'response') {
       @if (rows()[0].show) {
-      <app-overview-block heading="Incident map" span="two" subject="Incident locations" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
+      <app-overview-block heading="Incident map" span="two" [tight]="true" subject="Incident locations" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
         emptyText="No incidents are active now." [link]="incidentsLink()">
         <app-incident-map name="Map of active incidents" [pins]="mapPins()" emptyText="No active incident has a location.">
           <span>{{ locationLine() }}</span>
@@ -671,13 +671,14 @@ export class SakunaOverview {
         note: plural(r.families, 'family', 'families'),
       })),
   );
-  /** Board 2's operational reports: each opens the report page it names, for someone who can open it. Relief distribution has no report page yet, so it is left out. */
+  /** Board 2's operational reports: each opens the report page it names, for someone who can open it (owner, 1 Dec 2026: Relief distribution has its page). */
   protected readonly opReports = computed(() =>
     canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive')
       ? [
           { name: 'SitRep', sub: 'A situation report from the latest figures', path: '/sakuna/reports-and-executive/situation' },
           { name: 'Evacuation summary', sub: 'Centres, families and people now', path: '/sakuna/reports-and-executive/evacuation' },
           { name: 'Damage & needs', sub: 'Assessments and requests', path: '/sakuna/reports-and-executive/damage' },
+          { name: 'Relief distribution', sub: 'Releases by barangay and item', path: '/sakuna/reports-and-executive/relief' },
         ]
       : [],
   );
@@ -926,17 +927,18 @@ export class SakunaOverview {
           present: show(r.present),
           capacity: show(r.capacity),
           reserved: show(r.reserved),
-          families: show(r.families_present ?? fam.get(r.centre_id)),
+          families: show(r.present_families ?? r.families_present ?? fam.get(r.centre_id)),
         };
       })
       .sort((a, b) => b.usedN - a.usedN || a.name.localeCompare(b.name))
       .slice(0, this.listMax());
   });
   protected readonly excludedLine = computed(() => {
-    const ex = figuresOf(this.managed())?.excluded ?? [];
-    return ex.length
-      ? 'Excludes ' + plural(ex.length, 'assigned centre', 'assigned centres') + ': ' + ex.map((e) => e.label).join(', ') + '.'
-      : '';
+    const m = figuresOf(this.managed()),
+      ex = m?.excluded ?? [];
+    // Owner, 1 Dec 2026: a Super Admin or a whole-LGU scope reads every managed centre, so they are not "assigned".
+    const [one, many] = m?.basis === 'lgu_wide' ? ['centre', 'centres'] : ['assigned centre', 'assigned centres'];
+    return ex.length ? 'Excludes ' + plural(ex.length, one, many) + ': ' + ex.map((e) => e.label).join(', ') + '.' : '';
   });
   private totalsOf(
     points: { arrived_people: number; checked_out_people: number; transfer_departed_people: number; transfer_received_people: number }[],

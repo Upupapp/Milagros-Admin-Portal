@@ -1,5 +1,7 @@
 import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { medianDays } from '../../core/overview';
+import { Icon } from '../../core/ui';
 import { StageRow, waitDays } from '../../core/service-analytics-api';
 
 /**
@@ -7,7 +9,16 @@ import { StageRow, waitDays } from '../../core/service-analytics-api';
  * in workflow order, with its count, the median time in that stage and the oldest request. "Largest" (most open) and
  * "Slowest" (highest median time in the stage, n ≥ 5; GF-07) are plain pills beside the stage, with the board's top accents. Every value is printed, so the strip is its own table. A vertical list
  * on a phone.
+ *
+ * `done` (Tulong, owner 1 Dec 2026) adds one final tile after the open stages: the closing status (Released) and how many
+ * reached it in the range, in the green done tone, with a link to that list when the person can open it.
  */
+export interface StageDone {
+  status: string;
+  count: number;
+  caption: string;
+  link: { label: string; path: string; query?: Record<string, string> } | null;
+}
 const ORDER = [
   'Submitted',
   'Pending Review',
@@ -22,6 +33,7 @@ const MIN_N = 5;
 
 @Component({
   selector: 'app-stage-strip',
+  imports: [RouterLink, Icon],
   template: `
     <ol class="strip" [attr.aria-label]="label()">
       @for (s of rows(); track s.status; let i = $index) {
@@ -36,12 +48,23 @@ const MIN_N = 5;
           }
         </li>
       }
+      @if (done(); as x) {
+        <li class="done">
+          <span class="st"><span class="nm"><app-icon name="check" [size]="14" /> {{ x.status }}</span></span>
+          @if (x.count) { <b class="n">{{ x.count }}</b> } @else { <span class="none">None</span> }
+          <span class="md">{{ x.caption }}</span>
+          @if (x.link; as l) { <a class="link" [routerLink]="l.path" [queryParams]="l.query ?? {}">{{ l.label }}</a> }
+        </li>
+      }
     </ol>
   `,
   styles: `
     .strip { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
     li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); background: var(--white); border: 1px solid var(--line); border-top: 3px solid var(--line); min-width: 0; }
     li.big { border-top-color: var(--brand); } li.slow { border-top-color: var(--gold); }
+    li.done { background: var(--green-50); border-top-color: var(--green); }
+    li.done .nm { color: var(--green); font-weight: 500; display: inline-flex; align-items: center; gap: var(--s-1); }
+    li.done .link { font-size: var(--fs-sm); margin-top: auto; }
     .n { font-size: calc(var(--fs-3xl) + var(--s-1)) !important; }
     .old { margin-top: var(--s-1); padding: var(--s-2) calc(var(--s-2) + var(--s-0)); border-radius: var(--r-sm); background: var(--brand-wash); }
     .st { font-size: var(--fs-sm); color: var(--slate); display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; }
@@ -55,6 +78,7 @@ const MIN_N = 5;
 export class StageStrip {
   readonly stages = input<StageRow[]>([]);
   readonly label = input('Open requests by stage');
+  readonly done = input<StageDone | null>(null);
   /** The stored statuses the server lists, in workflow order; any other open status goes after them, as stored. */
   protected readonly rows = computed(() => [...this.stages()].sort((a, b) => rank(a.status) - rank(b.status)));
   protected readonly largest = computed(() => top(this.stages(), (s) => s.open));

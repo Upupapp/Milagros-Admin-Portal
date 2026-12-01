@@ -41,7 +41,7 @@ import { CommandAdmissionPanel } from './command-admission';
 import { AdmissionCommand, AdmissionReviewState } from '../../core/command-admission-api';
 import { OfficeAssignmentHint } from './office-access';
 import { PageParts } from '../page-parts';
-import { CommandClosureSummary, CommandFieldsSummary } from './command-fields';
+import { CommandClosureSummary, CommandFieldsSummary, urgencyWord } from './command-fields';
 import { revealAlert } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -104,7 +104,7 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/notes': 'Private response evidence / notes',
     '/public_message': 'Citizen-safe response message (optional)',
     '/destination_office_id': 'Receiving destination office',
-    '/receiver_person_id': 'Registered receiver person ID',
+    '/receiver_person_id': 'Receiving staff member’s ID',
     '/summary': 'Private handoff summary',
     '/reference': 'Receiving coordination reference',
     '/acknowledgement': 'Receiving acknowledgement evidence',
@@ -203,16 +203,17 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
 export class LiveCommandPage {
   /** QA9-02: server keys in plain words. */
   readonly w = plainKey;
+  readonly u = urgencyWord;
   readonly when = manilaDateTime;
   /** Says "differs" only when the reported urgency and staff triage really differ, in plain words (audit 12 Nov). */
   triageNote(i: { intake: { reported_urgency: string }; triage?: { severity?: string | null } | null; receiving_status: string }) {
     const r = i.intake.reported_urgency,
       t = i.triage?.severity;
     const a = !t
-      ? `Reported urgency ${this.w(r)}; staff triage not reviewed yet.`
+      ? `Reported urgency ${urgencyWord(r)}; staff triage not reviewed yet.`
       : t.toLowerCase() === r.toLowerCase()
-        ? `Reported urgency and staff triage agree: ${this.w(t)}.`
-        : `Reported urgency ${this.w(r)} differs from staff triage ${this.w(t)}.`;
+        ? `Reported urgency and staff triage agree: ${urgencyWord(r)}.`
+        : `Reported urgency ${urgencyWord(r)} differs from staff triage ${this.w(t)}.`;
     return `${a} Office coordination: ${this.w(i.receiving_status)}.`;
   }
   readonly api = inject(CommandApi);
@@ -317,7 +318,7 @@ export class LiveCommandPage {
     if (this.caseView && b)
       return [
         { label: 'Phase', value: this.w(b.incident.phase) },
-        { label: 'Reported urgency', value: this.w(b.incident.intake.reported_urgency) },
+        { label: 'Reported urgency', value: urgencyWord(b.incident.intake.reported_urgency) },
         {
           label: 'Staff triage',
           value: this.w(b.incident.triage?.severity) || 'Not reviewed',
@@ -630,6 +631,40 @@ export class LiveCommandPage {
     'closure-review': 'Independent closure review',
     chat: 'Chat',
   };
+  /** QA (1 Dec 2026): the resource screens say what they hold, not the incident screens' "One record per incident". */
+  readonly desc =
+    this.view === 'resources'
+      ? 'Your offices’ response teams, vehicles and equipment, and whether each is ready to send.'
+      : this.view === 'resource-edit'
+        ? 'One team or asset: its details, who is on it and its readiness check.'
+        : 'One record per incident, with its original evidence.';
+  /**
+   * QA (1 Dec 2026): the step each screen opens on, by the start of its heading: the screen's own task, never the first
+   * part drawn (the incident screen opened on the folded staff assessment). A resource with no current readiness check
+   * opens on "Check the resource", since it cannot be dispatched until it is checked.
+   */
+  readonly openStep = computed(() => {
+    switch (this.view) {
+      case 'incident':
+        return 'Report as received';
+      case 'validate':
+        return 'Validate the report';
+      case 'dispatch':
+        return 'Dispatch';
+      case 'response':
+        return 'Record the response';
+      case 'closure':
+        return 'Propose closure';
+      case 'closure-review':
+        return this.bundle()?.incident.evacuees_transported ? 'MDRRMO closure review' : 'Closure review';
+      case 'resource-edit':
+        return this.resource() && this.resourceStatus() && !this.resourceStatus()!.readiness_current
+          ? 'Check the resource'
+          : 'Resource details';
+      default:
+        return '';
+    }
+  });
   readonly relevantOriginals = computed(() => {
     const b = this.bundle();
     if (!b) return [];
@@ -1144,11 +1179,12 @@ export class LiveCommandPage {
         this.api.events(undefined, this.controller?.signal),
       ]);
       if (epoch !== this.epoch) return;
-      this.context.set(context);
+      // QA (1 Dec 2026): barangay pickers and ticks read A to Z.
+      this.context.set({ ...context, barangays: [...context.barangays].sort((a, b) => a.name.localeCompare(b.name)) });
       this.events.set(events.items);
       this.eventCursor.set(events.next_cursor);
       this.officeId.set(context.offices[0]?.id || '');
-      this.barangayId.set(context.barangays[0]?.id || '');
+      this.barangayId.set(this.context()!.barangays[0]?.id || '');
       this.resourceFields.update((r) => ({ ...r, office_id: this.officeId(), barangay_ids: this.barangayId() ? [this.barangayId()] : [] }));
       if (this.id()) {
         if (this.view === 'resource-edit') {
@@ -1172,7 +1208,7 @@ export class LiveCommandPage {
       } else if (this.view === 'queue') {
         void this.phaseTotals();
         await this.loadCases();
-      } else if (this.view === 'resources') await this.loadResources();
+      } else if (this.view === 'resources') await this.openOnResources(epoch);
     } catch (e) {
       if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') this.handle(e);
     } finally {
@@ -1323,6 +1359,28 @@ export class LiveCommandPage {
       if (epoch === this.epoch && sequence === this.resourceSequence) this.busy.set(false);
     }
   }
+  /**
+   * QA (1 Dec 2026): the resources screen opens on the first barangay (A to Z) that has resources, not on an empty one.
+   * The server lists resources one service barangay at a time, so the barangays are read a few at a time until one has
+   * some; with none anywhere it stays on the first barangay and says so.
+   */
+  private async openOnResources(epoch: number) {
+    const all = this.context()?.barangays ?? [];
+    for (let i = 0; i < all.length; i += 6) {
+      const batch = all.slice(i, i + 6);
+      const pages = await Promise.all(batch.map((b) => this.api.resources(b.id, undefined, this.controller?.signal).catch(() => null)));
+      if (epoch !== this.epoch) return;
+      const at = pages.findIndex((p) => !!p?.items.length);
+      if (at >= 0) {
+        this.resourceSequence++;
+        this.barangayId.set(batch[at].id);
+        this.resources.set(pages[at]!.items);
+        this.resourceCursor.set(pages[at]!.next_cursor);
+        return;
+      }
+    }
+    await this.loadResources();
+  }
   changeResourceBarangay(id: string) {
     this.barangayId.set(id);
     this.resources.set([]);
@@ -1395,16 +1453,19 @@ export class LiveCommandPage {
       key.client_uuid,
       () => task(key),
       async (result) => {
+        // QA (1 Dec 2026): the toast first, so a page that fails to redraw afterwards still says the action was saved.
+        const phase = result.incident.phase;
+        this.toasts.success(
+          kind === 'dispatch'
+            ? 'Incident report ' + result.incident.ref + ' dispatched.'
+            : phase === b.incident.phase
+              ? 'Incident report ' + result.incident.ref + ' saved.'
+              : 'Incident report ' + result.incident.ref + ' moved to ' + (PHASE_LABELS[phase] ?? phase) + '.',
+        );
         this.applyCase(result);
         this.requiresReload.set(true);
         this.overview.set(null);
-        this.notice.set('Action saved. Reload before another change; repeating the same action can show the earlier result.');
-        const phase = result.incident.phase;
-        this.toasts.success(
-          phase === b.incident.phase
-            ? 'Incident report ' + result.incident.ref + ' saved.'
-            : 'Incident report ' + result.incident.ref + ' moved to ' + (PHASE_LABELS[phase] ?? phase) + '.',
-        );
+        this.notice.set('Saved. Reload the incident to see where it stands now before the next step.');
         await this.loadHistory();
       },
       () => this.conflict.set(true),
@@ -1515,12 +1576,15 @@ export class LiveCommandPage {
   triageProblems() {
     const t = this.triage(),
       out: string[] = [];
+    // QA (1 Dec 2026): every missing required field at once, in the form's order, not one per try.
+    if (t.decision === 'validate' && t.severity === 'unknown') out.push('Reviewed severity: choose a severity other than unknown.');
+    if (!t.source?.trim()) out.push('Triage source: say who or what confirmed the report.');
+    if (!t.notes?.trim()) out.push('Private triage notes: add your notes.');
+    if (t.decision === 'duplicate' && !t.duplicate_of) out.push('Duplicate of incident: give the incident this report repeats.');
+    if (t.decision === 'validate' && !t.requirements.length) out.push('Capabilities needed: add at least one.');
     if (!t.duplicates_checked) out.push('Duplicates checked: tick this box.');
-    if (t.decision === 'validate') {
+    if (t.decision === 'validate')
       for (const [key, label] of TRIAGE_CHECKS) if (key !== 'duplicates_checked' && !t[key]) out.push(label + ': tick this box.');
-      if (t.severity === 'unknown') out.push('Reviewed severity: choose a severity other than unknown.');
-      if (!t.requirements.length) out.push('Required capability: add at least one capability requirement.');
-    }
     return out;
   }
   verify() {
@@ -1599,7 +1663,7 @@ export class LiveCommandPage {
     const b = this.bundle();
     if (!b) return;
     if (!this.suitability()) {
-      this.error.set('Explicitly attest suitability of the selected current resource versions.');
+      this.error.set('Tick the box to confirm the selected teams suit this incident.');
       return;
     }
     const payload = {
@@ -2012,11 +2076,7 @@ export class LiveCommandPage {
         this.applyResource(saved, null);
         this.resourceRequiresReload.set(true);
         this.toasts.success('Resource saved.');
-        this.notice.set(
-          'Returned resource command snapshot v' +
-            saved.version +
-            '. Reload the resource before editing it, checking readiness or relying on its availability; repeating an action can show an earlier result.',
-        );
+        this.notice.set('Saved. Reload the resource before you change it again or check its readiness.');
         this.error.set('');
         await this.loadResourceHistory();
       },

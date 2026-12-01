@@ -273,3 +273,34 @@ describe('Final-QA MDR-3 and L-6: disabled advisory actions say why', () => {
     expect(page.stageLabel('Published')).toBe('Published');
   });
 });
+
+describe('QA (1 Dec 2026): after a saved advisory action', () => {
+  it('says what comes next and reads the advisory again on its own, so the next step is ready', async () => {
+    const { page, current, api, fixture } = setup();
+    current.set(actor(['View', 'Review advisory']));
+    fixture.detectChanges();
+    await until(() => !page.busy());
+    const saved = { ...bundle(), advisory: { ...bundle().advisory, state: 'In_review' as const, version: 3 } } as AlertBundle;
+    Object.assign(api, {
+      review: vi.fn().mockResolvedValue(saved),
+      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null, withheld: false }),
+      tasks: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      deliveries: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    api.get.mockResolvedValue(saved);
+    page.bundle.set(bundle());
+    page.checks.set({ audience: true, action: true, equivalence: true });
+    page.review();
+    await until(() => api.get.mock.calls.length > 0 && !page.busy());
+    expect(page.notice()).toBe('Review recorded. Next, someone who can approve advisories approves it.');
+    expect(page.requiresReload()).toBe(false);
+    expect(page.bundle()!.advisory.version).toBe(3);
+  });
+
+  it('shows a draft’s protective action with a Draft note, and the provider in plain words', () => {
+    const { page } = setup();
+    expect(page.providerNote('unavailable')).toContain('text messages are not connected yet');
+    expect(page.isEnded('Draft')).toBe(false);
+    expect(page.isEnded('Withdrawn')).toBe(true);
+  });
+});

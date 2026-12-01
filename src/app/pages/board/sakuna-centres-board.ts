@@ -43,6 +43,7 @@ interface Card {
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState],
   template: `
     <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centres" [board]="true" [live]="true" icon="building" [desc]="desc()">
+      @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload centre profiles</a> }
       @if (canCheckIn()) { <a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="qr" [size]="16" />Check in a family</a> }
       @if (!loading() && !error()) { <button inBanner type="button" class="btn light" [disabled]="counting()" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
       <div bannerAside class="meter" role="group" aria-label="Places used">
@@ -140,6 +141,15 @@ export class SakunaCentresBoard {
       canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') &&
       can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Check in'),
   );
+  /** QA (1 Dec 2026): the centre profile upload, for people who may import centre profiles (the upload page's own rule). */
+  protected readonly canUpload = computed(() => {
+    const p = this.access.current();
+    return (
+      !this.access.viewingAs() &&
+      canOpenSub(p, 'sakuna', 'centre-profiles') &&
+      ['View', 'Import centre profiles', 'Edit centre profiles', 'View centre private'].every((a) => can(p, 'sakuna', 'Centre profiles', a))
+    );
+  });
   private readonly canCount = computed(
     () =>
       canOpenSub(this.access.current(), 'sakuna', 'centre-readiness') && can(this.access.current(), 'sakuna', 'Centre readiness', 'View'),
