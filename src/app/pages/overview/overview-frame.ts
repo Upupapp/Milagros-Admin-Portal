@@ -188,8 +188,14 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     @if (foldedKpis()) { <p class="muted">{{ foldedKpis() }}</p> }
 
     <!-- GF-03: "Open a section" as the boards' section cards, each with its figure and mini chart, only for pages the person can open. -->
-    @if (sections().length) { <app-section-cards [cards]="sections()" [look]="sectionLook()" /> }
+    @if (sections().length && !sectionsFolded()) { <app-section-cards [cards]="sections()" [look]="sectionLook()" /> }
     <div class="blocks"><ng-content /></div>
+    <!-- Sakuna (owner, 1 Dec 2026): the section cards fold into one row under the blocks, so the page stays about one scroll. -->
+    @if (sections().length && sectionsFolded()) {
+      <details class="secs"><summary>Open a section <span class="n">{{ sections().length }}</span></summary>
+        <app-section-cards [cards]="sections()" [look]="sectionLook()" [heading]="false" />
+      </details>
+    }
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
@@ -212,6 +218,11 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .fixed { flex-direction: row; align-items: center; min-height: var(--ctl); } .fixed b { color: var(--ink); font-weight: 500; }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .secs { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); }
+    .secs > summary { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-lg); padding: 0 var(--s-4); cursor: pointer; font-size: var(--fs-md); font-weight: 500; color: var(--ink); }
+    .secs > summary .n { min-width: var(--s-6); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); text-align: center; }
+    .secs[open] > summary { border-bottom: 1px solid var(--line); }
+    .secs > app-section-cards { display: block; padding: var(--s-4); }
     .parts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .parts button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--text); font-size: var(--fs-md); cursor: pointer; }
     .parts button:hover { background: var(--brand-wash); border-color: var(--brand-200); }
@@ -344,6 +355,8 @@ export class OverviewFrame {
   readonly sections = input<SectionCard[]>([]);
   /** `kpi`: the section cards in the key-figure look, chart along the bottom (Residents board, owner 24 Nov 2026). */
   readonly sectionLook = input<'mini' | 'kpi'>('mini');
+  /** The section cards as one "Open a section" row under the blocks, opened on demand. */
+  readonly sectionsFolded = input(false);
   /** A page in parts (the Sakuna overview's Response and Evacuation and relief): the buttons above the figures. */
   readonly parts = input<{ key: string; label: string }[]>([]);
   readonly part = input('');

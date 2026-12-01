@@ -60,7 +60,7 @@ export interface SectionCard {
   imports: [RouterLink, Icon, KpiChart, MiniColumns, ProgressBar, SegmentBar, RingGauge, Sparkline],
   template: `
     <section class="sc" aria-labelledby="ov-links-h">
-      <h2 id="ov-links-h">Open a section</h2>
+      <h2 id="ov-links-h" [class.sr-only]="!heading()">Open a section</h2>
       @if (look() === 'kpi') {
         <div class="kcards">
           @for (c of cards(); track c.key) {
@@ -168,6 +168,8 @@ export class SectionCards {
   readonly cards = input<SectionCard[]>([]);
   /** `kpi`: the key-figure look with the chart along the bottom (Residents); `mini`: the figure beside a small chart. */
   readonly look = input<'mini' | 'kpi'>('mini');
+  /** The visible "Open a section" heading; off when a disclosure's summary already says it (the h2 stays for screen readers). */
+  readonly heading = input(true);
   /** A waiting bar's height, as a share of the tallest (a bar of 0 keeps a sliver, in the pale line colour). */
   protected barHeight(bars: { value: number }[], v: number): number {
     const max = Math.max(1, ...bars.map((b) => b.value));

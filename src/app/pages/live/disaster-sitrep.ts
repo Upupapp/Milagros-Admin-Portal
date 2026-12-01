@@ -40,7 +40,7 @@ const fmt = (v: number | string | null | undefined) =>
       @if (s()) { <button inBanner type="button" class="btn light" [disabled]="!!exporting()" (click)="download('xlsx')"><app-icon name="download" [size]="16" />{{ exporting() === 'xlsx' ? 'Preparing Excel…' : 'Download Excel' }}</button> }
       @if (s()) { <button inBanner type="button" class="btn light" [disabled]="!!exporting()" (click)="download('csv')"><app-icon name="download" [size]="16" />{{ exporting() === 'csv' ? 'Preparing CSV…' : 'Download CSV' }}</button> }
     </app-page-frame>
-    <app-board-tabs label="Disaster views" [tabs]="views()" selected="overview" />
+    <app-board-tabs label="Disaster views" [tabs]="views()" selected="sitreps" />
     @if (note()) { <p class="note" role="status">{{ note() }}</p> }
     <app-list-state [loading]="busy()" [error]="error()" [count]="s() ? 1 : 0" what="SitRep" empty="" (retry)="load()" />
     @if (s(); as r) {

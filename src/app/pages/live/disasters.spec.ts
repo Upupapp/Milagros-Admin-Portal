@@ -278,9 +278,14 @@ describe('Sakuna step 2: Disasters', () => {
     const t = s.text();
     expect(s.api.get).toHaveBeenCalledWith('d1');
     expect(t).toContain('Typhoon · Signal no. 3 · Active · started 24 Sep 2026');
-    expect(t).toContain('2 open · 2 in all');
-    await s.go('/sakuna/disasters/d1?tab=affected');
-    expect(Array.from(s.el().querySelectorAll('.bars .bn')).map((b) => b.textContent!.trim())).toEqual(['Jamorawon', 'Bangad']);
+    // Incidents by barangay are a labelled button that shows them, not a stray link.
+    expect(t).not.toContain('2 open · 2 in all');
+    const brgy = Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent!.trim() === 'Show incidents by barangay')!;
+    expect(brgy.getAttribute('aria-expanded')).toBe('false');
+    brgy.click();
+    expect(s.text()).toContain('2 open · 2 in all');
+    expect(brgy.getAttribute('aria-expanded')).toBe('true');
+    expect(brgy.textContent!.trim()).toBe('Hide incidents by barangay');
     await s.go('/sakuna/disasters/d1?tab=evacuation');
     expect(s.text()).toContain('People in centres are counted for the whole municipality, not per disaster.');
     await s.go('/sakuna/disasters/d1');
@@ -331,7 +336,13 @@ describe('Sakuna step 2: Disasters', () => {
 
   it('shows the Evacuee lists tab after Affected people to those who open Evacuee monitoring, Damage & needs or Reports & executive', () => {
     const labels = (opens: string[]) => disasterViews('d1', (s) => opens.includes(s)).map((t) => t.label);
-    expect(labels(['damage-and-needs']).slice(0, 4)).toEqual(['Overview', 'Affected people', 'Evacuee lists', 'Centre teams']);
+    expect(labels(['damage-and-needs']).slice(0, 5)).toEqual([
+      'Response',
+      'Affected people',
+      'Evacuation',
+      'Evacuee lists',
+      'Centre teams',
+    ]);
     for (const sub of ['evacuee-monitoring', 'reports-and-executive']) expect(labels([sub])).toContain('Evacuee lists');
     expect(labels(['incident-reports'])).not.toContain('Evacuee lists');
     expect(disasterViews('d1', () => true).find((t) => t.label === 'Evacuee lists')).toEqual({
@@ -375,8 +386,10 @@ describe('Sakuna step 2: Disasters', () => {
     // Without the list in access nothing is read, and no card links to it.
     expect(s.register.list).not.toHaveBeenCalled();
     expect(s.el().querySelector('.cards4 a')).toBeNull();
+    // Without Damage & needs there is no Affected people tab, and the old ?tab=affected opens Response.
+    expect(Array.from(s.el().querySelectorAll('.btabs a')).map((a) => a.textContent!.trim())).not.toContain('Affected people');
     await s.go('/sakuna/disasters/d1?tab=affected');
-    expect(s.text()).toContain('Damage figures need Damage & needs access.');
+    expect(s.text()).toContain('Incidents during this disaster');
   });
 
   it('says when the next SitRep of each open disaster is due, and when it is overdue', async () => {
@@ -442,17 +455,60 @@ describe('Sakuna step 2: Disasters', () => {
     expect(none.text()).not.toContain('SitReps');
   });
 
-  it('board 6: the Overview is in tabs, Response first, and the address keeps the tab so links still work', async () => {
-    const s = await setup({ url: '/sakuna/disasters/d1' });
-    const tabs = () => Array.from(s.el().querySelectorAll<HTMLAnchorElement>('nav.ptabs a'));
-    expect(tabs().map((a) => a.textContent!.trim())).toEqual(['Response', 'SitReps', 'Affected families', 'Evacuation']);
+  it('board 6: one row of tabs, Response first, no duplicates; the address keeps the tab so links still work', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      who: person({
+        'Reports & executive': ['View'],
+        'Damage & needs': ['View'],
+        'Evacuee monitoring': ['View'],
+        'Relief & logistics': ['View'],
+        'Incident reports': ['View'],
+      }),
+    });
+    const tabs = () => Array.from(s.el().querySelectorAll<HTMLAnchorElement>('.btabs a'));
+    expect(s.el().querySelectorAll('nav').length).toBe(1);
+    const labels = tabs().map((a) => a.textContent!.replace(/\s+/g, ' ').trim());
+    expect(labels).toEqual([
+      'Response',
+      'SitReps',
+      'Affected people',
+      'Evacuation',
+      'Evacuee lists',
+      'Centre teams',
+      'Relief',
+      'Damage & needs',
+      'Incidents3',
+      'Reports',
+    ]);
+    expect(new Set(labels).size).toBe(labels.length);
     expect(tabs()[0].getAttribute('aria-current')).toBe('page');
-    expect(tabs().map((a) => a.getAttribute('href'))).toEqual([
+    expect(
+      tabs()
+        .map((a) => a.getAttribute('href'))
+        .slice(0, 6),
+    ).toEqual([
       '/sakuna/disasters/d1',
       '/sakuna/disasters/d1?tab=sitreps',
-      '/sakuna/disasters/d1?tab=affected',
+      '/sakuna/disasters/d1/affected',
       '/sakuna/disasters/d1?tab=evacuation',
+      '/sakuna/disasters/d1/evacuee-lists',
+      '/sakuna/disasters/d1/teams',
     ]);
+    // Evacuation is this page's tab, and still opens Evacuee monitoring (the row's old Evacuation link).
+    await s.go('/sakuna/disasters/d1?tab=evacuation');
+    expect(tabs()[3].getAttribute('aria-current')).toBe('page');
+    expect(
+      Array.from(s.el().querySelectorAll('a'))
+        .find((a) => a.textContent!.trim() === 'Open Evacuee monitoring')!
+        .getAttribute('href'),
+    ).toBe('/sakuna/evacuee-monitoring');
+    // The old "Affected families" tab (?tab=affected) opens the Affected people page.
+    const router = TestBed.inject(Router);
+    const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    await s.go('/sakuna/disasters/d1?tab=affected');
+    expect(go).toHaveBeenCalledWith(['/sakuna/disasters', 'd1', 'affected'], { replaceUrl: true });
+    go.mockRestore();
     await s.go('/sakuna/disasters/d1?tab=sitreps');
     expect(tabs()[1].getAttribute('aria-current')).toBe('page');
     expect(s.text()).toContain('SitRep 2');

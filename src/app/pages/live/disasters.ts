@@ -43,14 +43,8 @@ import { KpiCard } from '../kpi-card';
 import { waited } from '../board/board-kit';
 import { IncidentMap, MapPin, isClosed, phaseTone, phaseWords } from './incident-map';
 
-/** Board 6's tabs, Response first. */
-const PARTS = [
-  { key: 'response', label: 'Response' },
-  { key: 'sitreps', label: 'SitReps' },
-  { key: 'affected', label: 'Affected families' },
-  { key: 'evacuation', label: 'Evacuation' },
-] as const;
-type Part = (typeof PARTS)[number]['key'];
+/** The disaster page's own tabs (`?tab=`), Response first; the other tabs of the row are pages of their own. */
+type Part = 'response' | 'sitreps' | 'evacuation';
 /** The newest linked reports read for the Response tab (the register's largest page). */
 const LINKED_MAX = 100;
 const PIPE: [string, string, string][] = [
@@ -74,13 +68,24 @@ export const day = (iso: string | null) => {
 };
 /** Who sees a disaster's imported evacuee lists (the server also wants View there, for the whole municipality). */
 const EVACUEE_LIST_SUBS = ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'];
-/** A disaster's tabs: its Overview and Centre teams, then today's pages the person can open (Sakuna steps 2 and 4). Incidents opens the reports linked to it (step 6). */
-export function disasterViews(id: string, opens: (slug: string) => boolean, incidents: number | null = null): BoardTab[] {
-  const v: BoardTab[] = [{ label: 'Overview', link: BASE + '/' + id, value: 'overview' }];
-  if (opens('damage-and-needs')) v.push({ label: 'Affected people', link: BASE + '/' + id + '/affected', value: 'affected' });
-  if (EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: BASE + '/' + id + '/evacuee-lists', value: 'evacuee-lists' });
-  v.push({ label: 'Centre teams', link: BASE + '/' + id + '/teams', value: 'teams' });
-  if (opens('evacuee-monitoring')) v.push({ label: 'Evacuation', link: '/sakuna/evacuee-monitoring' });
+/**
+ * A disaster's one row of tabs (owner, 1 Dec 2026): Response first, then SitReps and Evacuation (the disaster page's own
+ * tabs, `?tab=`), its Affected people, Evacuee lists and Centre teams pages, then today's pages the person can open
+ * (Sakuna steps 2 and 4). Incidents opens the reports linked to it (step 6). SitReps shows for those who see them.
+ */
+export function disasterViews(
+  id: string,
+  opens: (slug: string) => boolean,
+  incidents: number | null = null,
+  sitreps = opens('reports-and-executive'),
+): BoardTab[] {
+  const page = BASE + '/' + id;
+  const v: BoardTab[] = [{ label: 'Response', link: page, value: 'response' }];
+  if (sitreps) v.push({ label: 'SitReps', link: page, query: { tab: 'sitreps' }, value: 'sitreps' });
+  if (opens('damage-and-needs')) v.push({ label: 'Affected people', link: page + '/affected', value: 'affected' });
+  v.push({ label: 'Evacuation', link: page, query: { tab: 'evacuation' }, value: 'evacuation' });
+  if (EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: page + '/evacuee-lists', value: 'evacuee-lists' });
+  v.push({ label: 'Centre teams', link: page + '/teams', value: 'teams' });
   if (opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
   if (opens('damage-and-needs')) v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs' });
   if (opens('incident-reports') || opens('command-and-response'))
@@ -193,13 +198,8 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     } @else {
       @if (item(); as it) {
         <app-page-frame [tab]="tab" active="disasters" [title]="it.disaster.name" [board]="true" [live]="true" icon="alert" [figures]="figures()" [desc]="desc()" />
-        <app-board-tabs label="Disaster views" [tabs]="views()" selected="overview" />
-        <!-- Board 6 (owner, 30 Nov 2026): the Overview in tabs, Response first; ?tab= keeps the tab in the address. -->
-        <nav class="ptabs" aria-label="This disaster">
-          @for (p of tabsShown(); track p.key) {
-            <a [routerLink]="[]" [queryParams]="{ tab: p.key === 'response' ? null : p.key }" queryParamsHandling="merge" [class.on]="part() === p.key" [attr.aria-current]="part() === p.key ? 'page' : null">{{ p.label }}</a>
-          }
-        </nav>
+        <!-- Board 6 (owner, 30 Nov and 1 Dec 2026): one row of tabs, Response first; ?tab= keeps this page's own tab. -->
+        <app-board-tabs label="Disaster views" [tabs]="views()" [selected]="part()" />
         @switch (part()) {
           @case ('response') {
             <section class="cards4" aria-label="Key figures for this disaster">
@@ -244,11 +244,12 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
                     </table></div>
                   } @else if (incRows()) { <p class="bempty">No incident reports are linked to this disaster yet.</p> }
                   @if (inc.by_barangay.length) {
-                    <details class="bybrgy"><summary>By barangay</summary>
-                      <ul class="rows">@for (b of inc.by_barangay; track b.barangay) {
+                    <button type="button" class="btn small" aria-controls="dz-brgy" [attr.aria-expanded]="byBarangay()" (click)="byBarangay.set(!byBarangay())">{{ byBarangay() ? 'Hide incidents by barangay' : 'Show incidents by barangay' }}</button>
+                    @if (byBarangay()) {
+                      <ul id="dz-brgy" class="rows" aria-label="Incidents by barangay">@for (b of inc.by_barangay; track b.barangay) {
                         <li><span class="bn">{{ b.barangay }}</span><span class="bv">{{ b.open }} open · {{ b.total }} in all</span></li>
                       }</ul>
-                    </details>
+                    }
                   }
                   @if (canIncidents()) { <a class="more" routerLink="/sakuna/incident-reports" [queryParams]="{ event: it.disaster.id }">See all {{ inc.total }} in Incident reports</a> }
                 } @else { <p class="bempty">Incident figures need Incident reports access.</p> }
@@ -304,24 +305,12 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
               </div>
             </div>
           }
-          @case ('affected') {
-            <section class="bcard rise d1" aria-labelledby="dz-dmg-h">
-              <div class="bhead"><div><h2 id="dz-dmg-h">Affected families by barangay</h2><p class="bnote">From validated damage assessments</p></div>
-                @if (opens('damage-and-needs')) { <a class="btn small" [routerLink]="[base, it.disaster.id, 'affected']">Affected people by sector</a> }</div>
-              @if (it.figures.damage; as d) {
-                @if (d.by_barangay.length) {
-                  <ul class="bars">@for (b of d.by_barangay; track b.barangay) {
-                    <li><span class="bn">{{ b.barangay }}</span><span class="track" aria-hidden="true"><i [style.width.%]="share(b.families)"></i></span><span class="bv">{{ shown(b.families) }}</span></li>
-                  }</ul>
-                } @else { <p class="bempty">No validated damage assessments for this disaster yet.</p> }
-              } @else { <p class="bempty">Damage figures need Damage &amp; needs access.</p> }
-            </section>
-          }
           @case ('evacuation') {
             <section class="bcard rise d1" aria-labelledby="dz-ev-h">
               <h2 id="dz-ev-h">People in evacuation centres</h2>
               <p class="bnote">People in centres are counted for the whole municipality, not per disaster.</p>
               @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centres</a> }
+              @if (opens('evacuee-monitoring')) { <a routerLink="/sakuna/evacuee-monitoring">Open Evacuee monitoring</a> }
               @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
                 <h2 class="sub">Evacuees on record</h2>
                 <p class="recorded"><a [routerLink]="[base, it.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a><span class="bnote"> on imported evacuee lists</span></p>
@@ -363,10 +352,6 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     .tags { display: flex; gap: var(--s-1); flex-wrap: wrap; margin: 0; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .bpanel h2.sub, .bcard h2.sub { margin-top: var(--s-3); font-size: var(--fs-md); }
-    .ptabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    .ptabs a { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--text); font-size: var(--fs-md); display: inline-flex; align-items: center; text-decoration: none; }
-    .ptabs a:hover { background: var(--brand-wash); border-color: var(--brand-200); }
-    .ptabs a.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); }
     .cards4 { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-3); }
     .rgrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
     @media (max-width: 1000px) { .rgrid { grid-template-columns: minmax(0, 1fr); } }
@@ -377,7 +362,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     .bcard > .btn.small { align-self: flex-start; }
     @media (max-width: 800px) { .state { grid-template-columns: minmax(0, 1fr); } .state > * { grid-column: 1 !important; } }
     .q td { white-space: nowrap; } .q .r { text-align: right; } .q a { color: var(--ink); font-weight: 500; }
-    .bybrgy summary { cursor: pointer; font-size: var(--fs-sm); color: var(--brand-700); min-height: var(--ctl-sm); display: flex; align-items: center; }
+
     .more { font-size: var(--fs-sm); font-weight: 500; align-self: flex-start; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
     .advs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .advs li { padding: var(--s-2) 0; border-top: 1px solid var(--line); } .advs li:first-child { border-top: 0; }
@@ -564,18 +549,17 @@ export class Disasters {
     return shown(n) + (n === 1 ? ' person' : ' people');
   }
   protected readonly views = computed<BoardTab[]>(() =>
-    disasterViews(this.id() ?? '', (slug) => this.opens(slug), this.item()?.figures.incidents?.total ?? null),
+    disasterViews(this.id() ?? '', (slug) => this.opens(slug), this.item()?.figures.incidents?.total ?? null, !!this.item()?.sitrep),
   );
-  protected share(v: number | null) {
-    const max = Math.max(1, ...(this.item()?.figures.damage?.by_barangay ?? []).map((b) => b.families ?? 0));
-    return Math.round(((v ?? 0) / max) * 100);
-  }
 
   // ------------------------------------------------------------ board 6 (owner, 30 Nov 2026): the Overview in tabs
   private readonly tabParam = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((q) => q.get('tab'))), { initialValue: null });
-  /** SitReps shows for those who see them (the server sends a disaster's SitReps only to them). */
-  protected readonly tabsShown = computed(() => PARTS.filter((p) => p.key !== 'sitreps' || !!this.item()?.sitrep));
-  protected readonly part = computed<Part>(() => this.tabsShown().find((p) => p.key === this.tabParam())?.key ?? 'response');
+  /** This page's tab: SitReps only for those who see them (the server sends a disaster's SitReps only to them). */
+  protected readonly part = computed<Part>(() => {
+    const t = this.tabParam();
+    return t === 'evacuation' || (t === 'sitreps' && !!this.item()?.sitrep) ? t : 'response';
+  });
+  protected readonly byBarangay = signal(false);
   private readonly registerApi = inject(IncidentRegisterApi);
   private readonly analyticsApi = inject(SakunaAnalyticsApi);
   protected readonly canIncidents = computed(() => this.opens('incident-reports') || this.opens('command-and-response'));
@@ -800,6 +784,12 @@ export class Disasters {
         void this.loadIncidents();
         void this.loadAdvisories();
       });
+    });
+    // The Overview's old "Affected families" tab (`?tab=affected`) is the disaster's Affected people page now.
+    route.queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((q) => {
+      const id = route.snapshot.paramMap.get('id');
+      if (id && q.get('tab') === 'affected' && this.opens('damage-and-needs'))
+        void this.router.navigate([BASE, id, 'affected'], { replaceUrl: true });
     });
     // `?start=1` (the import's "Start a disaster record") opens the start form on the list.
     const q = route.snapshot.queryParamMap;

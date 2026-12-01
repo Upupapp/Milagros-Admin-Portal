@@ -108,7 +108,7 @@ const SECTION_ICON: Record<string, string> = {
   imports: [OverviewFrame, OverviewBlock, RouterLink, IncidentMap, Icon, ...CHARTS],
   template: `
     <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="partKpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()"
-      [parts]="parts" [part]="part()" (partChange)="setPart($event)">
+      [parts]="parts" [part]="part()" (partChange)="setPart($event)" [sectionsFolded]="true">
 
       @if (part() === 'response') {
       @if (rows()[0].show) {
@@ -156,6 +156,7 @@ const SECTION_ICON: Record<string, string> = {
         @if (al(); as o) { @if (o.in_effect_now) { <p class="muted">Plus {{ plural(o.in_effect_now, 'older-app advisory', 'older-app advisories') }} in effect, counted separately.</p> } }
       </app-overview-block>
       } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
+      } @else if (part() === 'trends') {
 
       @if (rows()[2].show) {
       <app-overview-block heading="Incident trend" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" span="two"
@@ -496,23 +497,28 @@ export class SakunaOverview {
   private readonly router = inject(Router);
   protected readonly parts = [
     { key: 'response', label: 'Response' },
+    { key: 'trends', label: 'Trends and response times' },
     { key: 'evacuation', label: 'Evacuation and relief' },
   ];
   private readonly partParam = toSignal(this.route.queryParamMap.pipe(map((m) => m.get('part'))), {
     initialValue: this.route.snapshot?.queryParamMap?.get('part') ?? null,
   });
-  /** Response first; `?part=evacuation` keeps the other half in the address, so Back and links return to it. */
-  readonly part = computed<'response' | 'evacuation'>(() => (this.partParam() === 'evacuation' ? 'evacuation' : 'response'));
+  /** Response first; `?part=trends` or `?part=evacuation` keeps the part in the address, so Back and links return to it. */
+  readonly part = computed<'response' | 'trends' | 'evacuation'>(() => {
+    const p = this.partParam();
+    return p === 'evacuation' || p === 'trends' ? p : 'response';
+  });
   protected setPart(p: string) {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { part: p === 'evacuation' ? 'evacuation' : null },
+      queryParams: { part: p === 'evacuation' || p === 'trends' ? p : null },
       queryParamsHandling: 'merge',
       state: { ovOwn: true },
     });
   }
   /** Four key figures per part: response (active, awaiting validation, responding, advisories), then evacuation and relief. */
-  readonly partKpis = computed(() => (this.part() === 'response' ? this.kpis().slice(0, 4) : this.kpis().slice(4)));
+  /** The trends part keeps the response figures; each page stays about one scroll (owner, 1 Dec 2026). */
+  readonly partKpis = computed(() => (this.part() === 'evacuation' ? this.kpis().slice(4) : this.kpis().slice(0, 4)));
 
   // ------------------------------------------------------------ fields added 30 Nov 2026 (older servers: "needs the latest server")
   readonly activeSrc = computed(() => sourceFrom(this.inc, (d) => newField<ActiveIncidents>(d, 'active', ['command'])));

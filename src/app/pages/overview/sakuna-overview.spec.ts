@@ -282,7 +282,7 @@ async function render(
   over: Partial<Record<'incidents' | 'centres' | 'advisories' | 'summary', unknown>> = {},
   me: Partial<Person> = {},
   extra: unknown[] = [],
-  part: 'response' | 'evacuation' = 'response',
+  part: 'response' | 'trends' | 'evacuation' = 'response',
 ) {
   const person: Person = { id: 'p', name: 'Synthetic staff', role: 'x', superAdmin: true, scope: 'lgu', tabs: {}, ...me };
   const reply = (k: keyof typeof over, d: unknown) =>
@@ -313,20 +313,23 @@ async function render(
   );
   f.detectChanges();
   const el = f.nativeElement as HTMLElement;
-  if (part === 'evacuation') {
-    (Array.from(el.querySelectorAll('.parts button')) as HTMLButtonElement[]).find((b) => b.textContent?.includes('Evacuation'))!.click();
+  /** Opens a part of the overview by its button, as a person does. */
+  const show = async (p: 'response' | 'trends' | 'evacuation') => {
+    const label = { response: 'Response', trends: 'Trends and response times', evacuation: 'Evacuation and relief' }[p];
+    (Array.from(el.querySelectorAll('.parts button')) as HTMLButtonElement[]).find((b) => b.textContent?.trim() === label)!.click();
     await until(
-      () => !!el.querySelector('.parts button.on')?.textContent?.includes('Evacuation'),
+      () => el.querySelector('.parts button.on')?.textContent?.trim() === label,
       () => f.detectChanges(),
     );
     f.detectChanges();
-  }
+  };
+  if (part !== 'response') await show(part);
   const tile = (label: string) =>
     words(Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.startsWith(label))!);
   const block = (h: string) =>
     words(Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!);
   const kpiLabels = () => Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent?.trim());
-  return { f, el, api, tile, block, kpiLabels, text: words(el) };
+  return { f, el, api, tile, block, kpiLabels, show, text: words(el) };
 }
 
 describe('DB-13 Sakuna overview', () => {
@@ -358,6 +361,15 @@ describe('DB-13 Sakuna overview', () => {
       'Incident pipeline',
       'Incident queue',
       'Advisories in effect',
+    ]);
+    // Owner, 1 Dec 2026: each part about one scroll. The trends and response times are a part of their own, with the
+    // response figures, and the section cards fold into one "Open a section" row under the blocks.
+    expect(r.el.querySelector('details.secs summary')?.textContent).toContain('Open a section');
+    expect(r.el.querySelector('details.secs')?.hasAttribute('open')).toBe(false);
+    expect(r.el.querySelectorAll('details.secs .card-s').length).toBeGreaterThan(0);
+    await r.show('trends');
+    expect(r.kpiLabels()).toEqual(['Active incidents', 'Awaiting validation', 'Responding', 'Advisories in effect']);
+    expect(Array.from(r.el.querySelectorAll('app-overview-block h2')).map((h) => h.textContent)).toEqual([
       'Incident trend',
       'By type and source',
       'Where it is happening',
@@ -475,7 +487,7 @@ describe('DB-13 Sakuna overview', () => {
       ...INCIDENTS.command,
       data: { ...INCIDENTS.command.data, timings: { to_first_dispatch: timing(12, 28), to_first_responding: timing(9, 41) } },
     };
-    const { el, block } = await render({
+    const { el, block, show } = await render({
       incidents: { ...INCIDENTS, series, command: cmd, legacy: { ...INCIDENTS.legacy, data: { ...INCIDENTS.legacy.data, open_now: 0 } } },
     });
     const tile = (l: string) => Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes(l))!;
@@ -483,6 +495,7 @@ describe('DB-13 Sakuna overview', () => {
     // No series: the empty dashed line at the same height, so the charts in the row line up.
     expect(tile('Awaiting validation').querySelector('app-kpi-chart .line')).toBeNull();
     expect(tile('Awaiting validation').querySelector('app-kpi-chart svg.empty .none')).not.toBeNull();
+    await show('trends');
     expect(block('Response times')).toContain('Report to responding, median 41 min');
     TestBed.resetTestingModule();
     // The null day is a gap; each known day on its own is a dot (QA5-03), never joined across the gap.
@@ -545,9 +558,10 @@ describe('DB-13 Sakuna overview', () => {
   });
 
   it('uses one dispatch definition, with n: the median is a line under the pipeline, and Response times keeps its figures', async () => {
-    const { block, kpiLabels } = await render();
+    const { block, kpiLabels, show } = await render();
     expect(kpiLabels()).not.toContain('Median time to dispatch');
     expect(block('Incident pipeline')).toContain('Median 28 min from report to dispatch (n=12).');
+    await show('trends');
     expect(block('Response times')).toContain('Report to dispatch, median 28 min');
     // GF-06 (S-10): a dumbbell per step, each on its own scale.
     expect(block('Response times')).toContain('Received → Validated 40 min · p90 3 h 10 min n=12');
@@ -668,6 +682,8 @@ describe('DB-13 Sakuna overview', () => {
     const { block } = await render(
       {},
       { superAdmin: false, scope: ['Tawad'], tabs: { sakuna: { subs: ['incident-reports', 'command-and-response'], items: {} } } },
+      [],
+      'trends',
     );
     expect(block('Where it is happening')).toContain('Your barangay: Tawad · 8 reports');
     expect(block('Where it is happening')).not.toContain('Bacolod');
@@ -706,9 +722,10 @@ describe('DB-13 Sakuna overview', () => {
       complete: false,
       data: { ...INCIDENTS.command.data, timings: { to_first_dispatch: timing(3, 12) } },
     };
-    const { block } = await render({ incidents: { ...INCIDENTS, command: partialCmd } });
+    const { block, show } = await render({ incidents: { ...INCIDENTS, command: partialCmd } });
     expect(block('Incident pipeline')).toContain('Too few cases to measure the median time to dispatch (n=3).');
     expect(block('Incident pipeline')).toContain('Partial data');
+    await show('trends');
     expect(block('Response times')).toContain('Report to dispatch, median Too few cases');
   });
 
@@ -783,6 +800,8 @@ describe('DB-13 Sakuna overview', () => {
     const { api, block } = await render(
       {},
       { superAdmin: false, tabs: { sakuna: { subs: ['incident-reports', 'hotlines', 'advisories-and-alerts'], items: {} } } },
+      [],
+      'trends',
     );
     expect(api.summary).not.toHaveBeenCalled();
     expect(api.incidents).toHaveBeenCalled();
@@ -866,7 +885,7 @@ describe('DB-13 Sakuna overview', () => {
         },
       }),
     };
-    const { block, el, f } = await render({ incidents: monthly });
+    const { block, el, f } = await render({ incidents: monthly }, {}, [], 'trends');
     (Array.from(el.querySelectorAll('button')) as HTMLButtonElement[]).find((x) => x.textContent?.includes('View as table'))!.click();
     f.detectChanges();
     const b = block('Incident trend');
