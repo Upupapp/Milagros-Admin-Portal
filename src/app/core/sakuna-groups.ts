@@ -16,6 +16,8 @@ export interface GroupTab {
   label: string;
   /** Where it goes. */
   path: string;
+  /** A practice tool's one-line description in Training and drills (owner-approved mock-up, 3 Dec 2026). */
+  note?: string;
   /** Shown when the person can open any of these subs (the subs the route's guard checks). */
   subs: string[];
   /** Only in this mode (the page exists only there). */
@@ -178,6 +180,7 @@ export const SAKUNA_GROUPS: Group[] = [
       {
         label: 'Sample arrival',
         path: '/sakuna/synthetic-arrival',
+        note: 'Rehearse checking a family into a centre with sample data.',
         subs: ['synthetic-arrival'],
         mode: 'api',
         match: /^\/sakuna\/synthetic-arrival(\/|$)/,
@@ -185,6 +188,7 @@ export const SAKUNA_GROUPS: Group[] = [
       {
         label: 'Sample checkout',
         path: '/sakuna/synthetic-checkout',
+        note: 'Rehearse checking a family out of a centre with sample data.',
         subs: ['synthetic-checkout'],
         mode: 'api',
         match: /^\/sakuna\/synthetic-checkout(\/|$)/,
@@ -192,6 +196,7 @@ export const SAKUNA_GROUPS: Group[] = [
       {
         label: 'Evacuation planning',
         path: '/sakuna/evacuation-planning',
+        note: 'Rehearse planning centre capacity with sample figures.',
         subs: ['evacuation-planning'],
         mode: 'api',
         match: /^\/sakuna\/evacuation-planning(\/|$)/,

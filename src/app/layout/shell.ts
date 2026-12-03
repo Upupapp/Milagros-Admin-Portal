@@ -129,13 +129,22 @@ import { ToastHost } from './toasts';
               }
             </nav>
             }
-            @if (row.tools.length) {
-              <p class="tools"><span>Practice tools:</span>
-                @for (t of row.tools; track t.path) { <a [routerLink]="t.path" [class.active]="t === row.current">{{ t.label }}</a> }
-              </p>
-            }
           }
           <router-outlet />
+          <!-- Owner, 3 Dec 2026 (approved mock-up): the practice tools sit at the bottom in Training and drills, not above the page. -->
+          @if (groupRow(); as row) {
+            @if (row.tools.length) {
+              <details class="drills" open>
+                <summary><span class="chev" aria-hidden="true">▸</span><span class="dt">Training and drills</span><span class="dsub">For staff practice · {{ row.tools.length }} {{ row.tools.length === 1 ? 'tool' : 'tools' }}</span></summary>
+                <p class="dnote">Practice only: nothing here changes real records, centres or families.</p>
+                <ul>
+                  @for (t of row.tools; track t.path) {
+                    <li [class.active]="t === row.current"><span class="dpill">Practice only</span><b>{{ t.label }}</b>@if (t.note) {<span class="dd">{{ t.note }}</span>}<a [routerLink]="t.path">Open {{ t.label }}</a></li>
+                  }
+                </ul>
+              </details>
+            }
+          }
         </main>
       </div>
     </div>
@@ -209,8 +218,22 @@ import { ToastHost } from './toasts';
     .grouptabs a { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); display: flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); background: var(--white); color: var(--slate); border: 1px solid var(--line); }
     .grouptabs a:hover { background: var(--brand-wash); border-color: var(--brand-200); color: var(--ink); }
     .grouptabs a.active { background: var(--brand); color: var(--white); border-color: var(--brand); font-weight: 500; box-shadow: var(--shadow-brand); }
-    .tools { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--muted); }
-    .tools a { color: var(--brand-700); } .tools a.active { font-weight: 600; }
+    .drills { margin: var(--s-6) 0 var(--s-4); background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s-4) var(--s-5); }
+    .drills summary { display: flex; align-items: center; gap: var(--s-2); cursor: pointer; list-style: none; }
+    .drills summary::-webkit-details-marker { display: none; }
+    .drills .chev { color: var(--muted); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .drills[open] .chev { transform: rotate(90deg); }
+    .drills .dt { font-weight: 600; font-size: var(--fs-md); color: var(--text); }
+    .drills .dsub { margin-left: auto; font-size: var(--fs-sm); color: var(--muted); }
+    .drills .dnote { margin: var(--s-3) 0 var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
+    .drills ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--s-3); }
+    .drills li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) var(--s-4); border: 1px dashed var(--line); border-radius: var(--r-md); background: var(--brand-50); }
+    .drills li.active { border-style: solid; border-color: var(--brand-300); }
+    .drills li b { font-size: var(--fs-sm); color: var(--text); }
+    .drills .dd { font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
+    .drills .dpill { align-self: flex-start; font-size: var(--fs-2xs); font-weight: 600; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--gold-50); color: var(--gold-800); }
+    .drills li a { margin-top: var(--s-1); font-size: var(--fs-sm); font-weight: 600; color: var(--brand-700); }
+    @media (prefers-reduced-motion: reduce) { .drills .chev { transition: none; } }
   `,
 })
 export class Shell {

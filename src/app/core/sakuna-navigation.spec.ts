@@ -283,12 +283,23 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     harness.detectChanges();
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Evacuation centres');
     expect(body.querySelector('main nav.grouptabs a.active')?.textContent?.trim()).toBe('Centres');
-    expect(body.querySelector('main .tools span')?.textContent).toBe('Practice tools:');
-    expect(Array.from(body.querySelectorAll('main .tools a')).map((x) => x.textContent!.trim())).toEqual([
+    // Owner, 3 Dec 2026: no practice row above the page; the tools sit at the bottom in Training and drills.
+    expect(body.querySelector('main p.tools')).toBeNull();
+    const drills = body.querySelector('main details.drills') as HTMLDetailsElement;
+    expect(drills.open).toBe(true);
+    expect(drills.querySelector('summary')?.textContent).toContain('Training and drills');
+    expect(drills.textContent).toContain('Practice only: nothing here changes real records, centres or families.');
+    expect(Array.from(drills.querySelectorAll('li b')).map((x) => x.textContent!.trim())).toEqual([
       'Sample arrival',
       'Sample checkout',
       'Evacuation planning',
     ]);
+    expect(Array.from(drills.querySelectorAll('li a')).map((x) => x.getAttribute('href'))).toEqual([
+      '/sakuna/synthetic-arrival',
+      '/sakuna/synthetic-checkout',
+      '/sakuna/evacuation-planning',
+    ]);
+    expect(drills.compareDocumentPosition(body.querySelector('main router-outlet')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     // A page that already had the row of all Sakuna sub-pills no longer repeats it.
     await harness.navigateByUrl('/sakuna/hotlines');
     harness.detectChanges();
