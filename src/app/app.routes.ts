@@ -934,7 +934,8 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'tulong', sub: 'applications' },
         title: 'Applications · Milagros Admin',
-        loadComponent: () => import('./pages/live/request-queue').then((m) => m.LiveRequestQueue),
+        // UI review FE-18 (owner-approved, 3 Dec 2026): the same board as Dokyu's Request queue.
+        loadComponent: () => import('./pages/board/dokyu-queue-board').then((m) => m.DokyuQueueBoard),
       },
       {
         path: 'dokyu/services-catalogue',

@@ -18,7 +18,9 @@ import {
 import { AgeBand, ServiceAnalytics, ServiceAnalyticsApi, waitDays } from '../../core/service-analytics-api';
 import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { Legend, LegendItem, LineChart, LineSeries, Pictogram, Waffle, dayShort } from './charts';
 import { BudgetMonths, readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { pickupBand } from './bands';
@@ -75,9 +77,13 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
   selector: 'app-tulong-overview',
   imports: [OverviewFrame, OverviewBlock, StageStrip, Waffle, Pictogram, Legend, RouterLink, LineChart],
   template: `
-    <app-overview-frame section="tulong" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
+    <!-- UI review FE-17 (owner-approved, 3 Dec 2026): the overview in three parts, as on the Sakuna overview, so each fits
+         about one scroll. The four key figures stay at the top of every part; ?part=money or ?part=people keeps the part. -->
+    <app-overview-frame section="tulong" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()"
+      [parts]="parts" [part]="part()" (partChange)="setPart($event)">
 
-      @if (rows()[0].show) {
+      @if (part() === 'applications') {
+      @if (rows().applications[0].show) {
       <!-- Owner, 30 Nov 2026: what each program released in the range, largest first, and the people served by age. -->
       <app-overview-block heading="Assistance by program" span="two" subject="Program figures" [state]="programState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
         [aside]="programAside()" caption="Applications released in this range, by program" emptyText="No applications were released in this range." [link]="programLink()">
@@ -98,58 +104,17 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
           }
         }
       </app-overview-block>
-      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
-
-      @if (rows()[1].show) {
-      <!-- GF-08 (T-1), Kim-approved substitute 4: the board's rows and released bars; no set-aside segment, no year marker (Q-49). -->
-      <app-overview-block heading="Budget by program" span="two" subject="Budget figures" [state]="budgetState()" [source]="budgetsSrc()" [error]="r.error()" (retry)="r.retry()"
-        [aside]="budgetAside()" caption="Budgets entered by program staff · each counts within its own budget period, not the dates above" [emptyText]="budgetEmpty()">
-        <ul class="brows">@for (b of budgetedRows(); track b.key) {
-          <li><span class="bn"><b>{{ b.name }}</b><span class="muted">{{ b.x.amount }} budget</span></span>
-            @if (b.x.scoped) { <span class="btr" aria-hidden="true"></span> } @else { <span class="btr" role="img" [attr.aria-label]="b.name + ': ' + b.x.used + ' used, ' + b.x.released + ' released of ' + b.x.amount"><span [style.width.%]="b.x.pct"></span></span> }
-            <span class="bv">@if (b.x.scoped) { <span class="muted">Share used: shown to LGU-wide staff only</span> } @else { <b>{{ b.x.used }} used</b> }<span class="muted">{{ b.x.released }} released</span><span class="muted" title="Set-aside amounts aren't recorded, so &quot;used&quot; counts cash released only.">Set aside: {{ b.x.setAsideWord }}</span></span></li>
-        }</ul>
-        @if (unbudgeted().length) { <p class="line">No budget entered for {{ plural(unbudgeted().length, 'program', 'programs') }}: {{ unbudgeted().join(', ') }}.@if (budgetLink(); as l) {&nbsp;<a [routerLink]="l.path">{{ l.label }}</a> }</p> }
-        <app-legend [items]="budgetLegend" />
-      </app-overview-block>
-
-      <!-- GF-08 (T-2): the board's 10 × 10 waffle; squares rounded to 100 by largest remainder, the legend prints the real counts. -->
-      <app-overview-block heading="Out of every 100 applications" span="one" subject="Application figures" [state]="decisionState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
-        [caption]="statusCaption()" [emptyText]="statusEmpty()">
-        <app-waffle name="Applications by status, out of every 100" [parts]="outcome()" [cell]="phone() ? 22 : 18" />
-        @if (decided(); as dd) { <p class="muted">Decided in this range: {{ dd.approved }} Approved · {{ dd.rejected }} Rejected.</p> }
-        @if (decideLine()) { <p class="muted">{{ decideLine() }}</p> }
-      </app-overview-block>
-      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
-
-      @if (rows()[2].show) {
-      <!-- GF-32 (T-3): the board's cumulative released line with its area and end dot; no even-pace line (Q-49). -->
-      <app-overview-block [heading]="relTitle()" span="two" subject="Cash released figures" [state]="relState()" [source]="cash()" [error]="r.error()" (retry)="r.retry()" [caption]="relCaption()"
-        emptyText="No cash was released in this period." [bareEmpty]="true">
-        @if (rel(); as x) { <span head><app-legend [items]="relLegend" /></span> }
-        @if (rel(); as x) {
-          <app-line-chart [name]="relTitle()" [series]="x.series" [labels]="x.labels" [height]="230" [yFormat]="pesoAxis" [bucket]="x.bucket" [emptyMax]="300000" />
-          <dl class="kv rtiles">@for (t of x.tiles; track t.label) { <div><dt>{{ t.label }}</dt><dd>{{ t.value }}</dd></div> }</dl>
-        }
-      </app-overview-block>
-
-      <!-- GF-08 (T-4), Kim-approved substitute 5: the board's pictogram with the classes the profile records, "of N approved". -->
-      <app-overview-block heading="Who received assistance" span="one" subject="Class figures" [state]="classState()" [source]="classesSrc()" [error]="r.error()" (retry)="r.retry()" aside="In this range"
-        caption="Approved applicants in this range, by the classes on their resident profile" emptyText="No approved applications in this range.">
-        <app-pictogram name="Who received assistance" [rows]="pictoRows()" />
-        @if (approvedN(); as n) { <p class="muted">{{ plural(n, 'approved applicant', 'approved applicants') }} in this range. A person can be in more than one class, so the rows add up to more than {{ formatCount(n) }}.</p> }
-      </app-overview-block>
-      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
+      } @else if (rows().applications[0].note) { <p class="muted rowfold">{{ rows().applications[0].note }}</p> }
 
       <!-- The board's order (owner, 30 Nov 2026): where open applications are, then what waits for release. -->
-      @if (rows()[3].show) {
+      @if (rows().applications[1].show) {
       <app-overview-block heading="Where open applications are" subject="Application figures" [state]="openState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Open applications now, by step · then those released in this range" emptyText="No open applications, and none released in this range." [notes]="scopeNote()">
         @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Applications by stage: open now, then released in this range" [done]="releasedTile()" /> }
       </app-overview-block>
-      } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
+      } @else if (rows().applications[1].note) { <p class="muted rowfold">{{ rows().applications[1].note }}</p> }
 
-      @if (rows()[4].show) {
+      @if (rows().applications[2].show) {
       <!-- GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68). -->
       <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Approved or Mark to Release, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()">
@@ -160,7 +125,53 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
         }</ul>
         @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
       </app-overview-block>
-      } @else if (rows()[4].note) { <p class="muted rowfold">{{ rows()[4].note }}</p> }
+      } @else if (rows().applications[2].note) { <p class="muted rowfold">{{ rows().applications[2].note }}</p> }
+      } @else if (part() === 'money') {
+
+      @if (rows().money[0].show) {
+      <!-- GF-08 (T-1), Kim-approved substitute 4: the board's rows and released bars; no set-aside segment, no year marker (Q-49). -->
+      <app-overview-block heading="Budget by program" [wide]="true" subject="Budget figures" [state]="budgetState()" [source]="budgetsSrc()" [error]="r.error()" (retry)="r.retry()"
+        [aside]="budgetAside()" caption="Budgets entered by program staff · each counts within its own budget period, not the dates above" [emptyText]="budgetEmpty()">
+        <ul class="brows">@for (b of budgetedRows(); track b.key) {
+          <li><span class="bn"><b>{{ b.name }}</b><span class="muted">{{ b.x.amount }} budget</span></span>
+            @if (b.x.scoped) { <span class="btr" aria-hidden="true"></span> } @else { <span class="btr" role="img" [attr.aria-label]="b.name + ': ' + b.x.used + ' used, ' + b.x.released + ' released of ' + b.x.amount"><span [style.width.%]="b.x.pct"></span></span> }
+            <span class="bv">@if (b.x.scoped) { <span class="muted">Share used: shown to LGU-wide staff only</span> } @else { <b>{{ b.x.used }} used</b> }<span class="muted">{{ b.x.released }} released</span><span class="muted" title="Set-aside amounts aren't recorded, so &quot;used&quot; counts cash released only.">Set aside: {{ b.x.setAsideWord }}</span></span></li>
+        }</ul>
+        @if (unbudgeted().length) { <p class="line">No budget entered for {{ plural(unbudgeted().length, 'program', 'programs') }}: {{ unbudgeted().join(', ') }}.@if (budgetLink(); as l) {&nbsp;<a [routerLink]="l.path">{{ l.label }}</a> }</p> }
+        <app-legend [items]="budgetLegend" />
+      </app-overview-block>
+      } @else if (rows().money[0].note) { <p class="muted rowfold">{{ rows().money[0].note }}</p> }
+
+      @if (rows().money[1].show) {
+      <!-- GF-32 (T-3): the board's cumulative released line with its area and end dot; no even-pace line (Q-49). -->
+      <app-overview-block [heading]="relTitle()" [wide]="true" subject="Cash released figures" [state]="relState()" [source]="cash()" [error]="r.error()" (retry)="r.retry()" [caption]="relCaption()"
+        emptyText="No cash was released in this period." [bareEmpty]="true">
+        @if (rel(); as x) { <span head><app-legend [items]="relLegend" /></span> }
+        @if (rel(); as x) {
+          <app-line-chart [name]="relTitle()" [series]="x.series" [labels]="x.labels" [height]="230" [yFormat]="pesoAxis" [bucket]="x.bucket" [emptyMax]="300000" />
+          <dl class="kv rtiles">@for (t of x.tiles; track t.label) { <div><dt>{{ t.label }}</dt><dd>{{ t.value }}</dd></div> }</dl>
+        }
+      </app-overview-block>
+      } @else if (rows().money[1].note) { <p class="muted rowfold">{{ rows().money[1].note }}</p> }
+      } @else {
+
+      @if (rows().people[0].show) {
+      <!-- GF-08 (T-4), Kim-approved substitute 5: the board's pictogram with the classes the profile records, "of N approved". -->
+      <app-overview-block heading="Who received assistance" span="half" subject="Class figures" [state]="classState()" [source]="classesSrc()" [error]="r.error()" (retry)="r.retry()" aside="In this range"
+        caption="Approved applicants in this range, by the classes on their resident profile" emptyText="No approved applications in this range.">
+        <app-pictogram name="Who received assistance" [rows]="pictoRows()" />
+        @if (approvedN(); as n) { <p class="muted">{{ plural(n, 'approved applicant', 'approved applicants') }} in this range. A person can be in more than one class, so the rows add up to more than {{ formatCount(n) }}.</p> }
+      </app-overview-block>
+
+      <!-- GF-08 (T-2): the board's 10 × 10 waffle; squares rounded to 100 by largest remainder, the legend prints the real counts. -->
+      <app-overview-block heading="Out of every 100 applications" span="half" subject="Application figures" [state]="decisionState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
+        [caption]="statusCaption()" [emptyText]="statusEmpty()">
+        <app-waffle name="Applications by status, out of every 100" [parts]="outcome()" [cell]="phone() ? 22 : 18" />
+        @if (decided(); as dd) { <p class="muted">Decided in this range: {{ dd.approved }} Approved · {{ dd.rejected }} Rejected.</p> }
+        @if (decideLine()) { <p class="muted">{{ decideLine() }}</p> }
+      </app-overview-block>
+      } @else if (rows().people[0].note) { <p class="muted rowfold">{{ rows().people[0].note }}</p> }
+      }
     </app-overview-frame>
   `,
   styles: `
@@ -587,21 +598,55 @@ export class TulongOverview {
       : null,
   );
   /** UX-20: desktop rows. */
-  protected readonly rows = computed(() =>
-    rowRuns([
+  /** UI review FE-17: each part folds its own out-of-access rows, so a note never lands in another part. */
+  protected readonly rows = computed(() => ({
+    applications: rowRuns([
       [
         rowBlock(this.programState(), 'Assistance by program', this.queue()),
         rowBlock(this.ageState(), 'People served by age', this.ageSrc()),
       ],
-      [
-        rowBlock(this.budgetState(), 'Budget by program', this.budgetsSrc()),
-        rowBlock(this.decisionState(), 'Out of every 100 applications', this.queue()),
-      ],
-      [rowBlock(this.relState(), this.relTitle(), this.cash()), rowBlock(this.classState(), 'Who received assistance', this.classesSrc())],
       [rowBlock(this.openState(), 'Where open applications are', this.queue())],
       [rowBlock(this.waitState(), 'Approved, waiting for release', this.queue())],
     ]),
-  );
+    money: rowRuns([
+      [rowBlock(this.budgetState(), 'Budget by program', this.budgetsSrc())],
+      [rowBlock(this.relState(), this.relTitle(), this.cash())],
+    ]),
+    people: rowRuns([
+      [
+        rowBlock(this.classState(), 'Who received assistance', this.classesSrc()),
+        rowBlock(this.decisionState(), 'Out of every 100 applications', this.queue()),
+      ],
+    ]),
+  }));
+
+  // ------------------------------------------------------------ the three parts (UI review FE-17, owner-approved 3 Dec 2026)
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly parts = [
+    { key: 'applications', label: 'Applications' },
+    { key: 'money', label: 'Money and budget' },
+    { key: 'people', label: 'Who we helped' },
+  ];
+  private readonly partParam = toSignal(this.route.queryParamMap.pipe(map((m) => m.get('part'))), {
+    initialValue: this.route.snapshot?.queryParamMap?.get('part') ?? null,
+  });
+  /** The part chosen on this page, shown at once while the address catches up. */
+  private readonly chosen = signal<string | null>(null);
+  /** Applications first; `?part=money` or `?part=people` keeps the part in the address, so Back and links return to it. */
+  readonly part = computed<'applications' | 'money' | 'people'>(() => {
+    const p = this.chosen() ?? this.partParam();
+    return p === 'money' || p === 'people' ? p : 'applications';
+  });
+  protected setPart(p: string) {
+    this.chosen.set(p);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { part: p === 'money' || p === 'people' ? p : null },
+      queryParamsHandling: 'merge',
+      state: { ovOwn: true },
+    });
+  }
   protected readonly plural = plural;
   // ------------------------------------------------------------ GF-32 (T-3)
   protected readonly relLegend: LegendItem[] = [{ label: 'Released so far', tone: 'var(--brand-700)', kind: 'line' }];

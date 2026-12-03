@@ -190,12 +190,24 @@ async function render(page: typeof DokyuOverview | typeof TulongOverview, reply:
   const el = f.nativeElement as HTMLElement;
   return {
     el,
+    f,
     get,
     text: words(el),
     tile: (label: string) =>
       words(Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.startsWith(label))!),
-    block: (h: string) =>
-      words(Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h)!),
+    // UI review FE-17: the Tulong overview is in parts; a block that is not in the part on screen is looked for in the others.
+    block: (h: string) => {
+      const find = () => Array.from(el.querySelectorAll('app-overview-block')).find((b) => b.querySelector('h2')?.textContent === h);
+      for (const b of [null, ...Array.from(el.querySelectorAll<HTMLButtonElement>('.parts button'))]) {
+        if (b) {
+          b.click();
+          f.detectChanges();
+        }
+        const found = find();
+        if (found) return words(found);
+      }
+      return words(find()!);
+    },
     card: (t: string) => words(Array.from(el.querySelectorAll('.card-s')).find((c) => c.querySelector('.t')?.textContent?.trim() === t)!),
   };
 }
@@ -531,7 +543,7 @@ describe('DB-23 Tulong overview', () => {
       svc('tulong_solo', 2, 0, null, null, null),
       svc('tulong_edu', 3, 54, 2, null, null),
     ].map((x) => ({ ...x, item: x.service_key.replace('tulong_', 'Sample ') }));
-    const { el, block } = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, services }) });
+    const { el, block, f } = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, services }) });
     const b = block('Assistance by program');
     expect(b).toBe(
       'Assistance by program 144 released in this range Applications released in this range, by program Sample medical 72 Sample edu 54 Sample burial 18 Open applications',
@@ -542,16 +554,41 @@ describe('DB-23 Tulong overview', () => {
     expect(Array.from(blk.querySelectorAll<HTMLElement>('.ht > span')).map((x) => x.style.width)).toEqual(['100%', '75%', '25%']);
     expect(blk.querySelector('a.open')?.getAttribute('href')).toMatch(/^\/tulong\/applications\?from=/);
     // The block sits first after the key figures, beside People served by age.
-    expect(Array.from(el.querySelectorAll('app-overview-block h2')).map((h) => h.textContent)).toEqual([
+    // UI review FE-17: the overview is in three parts, each with the four key figures on top.
+    const headings = () => Array.from(el.querySelectorAll('app-overview-block h2')).map((h) => h.textContent);
+    const show = (label: string) => {
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.parts button'))
+        .find((b) => b.textContent!.trim() === label)!
+        .click();
+      f.detectChanges();
+    };
+    expect(Array.from(el.querySelectorAll('.parts button')).map((b) => b.textContent!.trim())).toEqual([
+      'Applications',
+      'Money and budget',
+      'Who we helped',
+    ]);
+    show('Applications');
+    expect(headings()).toEqual([
       'Assistance by program',
       'People served by age',
-      'Budget by program',
-      'Out of every 100 applications',
-      'Cash released in this range',
-      'Who received assistance',
       'Where open applications are',
       'Approved, waiting for release',
     ]);
+    show('Money and budget');
+    expect(headings()).toEqual(['Budget by program', 'Cash released in this range']);
+    expect(el.querySelectorAll('.kpis .tile')).toHaveLength(4);
+    show('Who we helped');
+    expect(headings()).toEqual(['Who received assistance', 'Out of every 100 applications']);
+    expect(el.querySelectorAll('.kpis .tile')).toHaveLength(4);
+  });
+
+  it('UI review FE-17: opens the part named in the address', async () => {
+    const { el } = await render(TulongOverview, TULONG(), {}, '/?part=money');
+    expect(Array.from(el.querySelectorAll('app-overview-block h2')).map((h) => h.textContent)).toEqual([
+      'Budget by program',
+      'Cash released in this range',
+    ]);
+    expect(el.querySelector('.parts button.on')!.textContent!.trim()).toBe('Money and budget');
   });
 
   it('Assistance by program follows the Program filter, says when nothing was released, and has no link without Applications', async () => {

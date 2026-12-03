@@ -7,7 +7,9 @@ import { DokyuServiceState } from '../../core/dokyu-scope';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
 import { manilaDate } from '../../core/residents-api';
-import { CatalogItem, RequestDetail, RequestRow, ServicesApi, requestTone } from '../../core/services-api';
+import { CatalogItem, RequestDetail, RequestRow, SAMPLE_SUFFIX, ServicesApi, requestTone } from '../../core/services-api';
+import { canImportTulong } from '../../core/imports-api';
+import { pageFor } from '../../core/pages';
 import { Icon } from '../../core/ui';
 import { CursorPager, ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
@@ -19,27 +21,75 @@ const STAGES = ['Submitted', 'Under Verification', 'Approved', 'Mark to Release'
 const STATUSES = ['Submitted', 'Under Verification', 'Under Review', 'Approved', 'Mark to Release'];
 /** Statuses that end a request (the backend's DONE_STATUSES). */
 const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed', 'Archived']);
+/** Dokyu requests read late after this many days; Tulong uses this when its programme publishes no time. */
+const LATE_DAYS = 3;
+/**
+ * A service's published processing time in days, from the catalogue's words ("3 working days", "1 to 5 days",
+ * "Same day"): the largest number, or 1 for the same day or hours. Null when no time is published.
+ */
+/** Monday to Friday days that have passed since `iso`, counted on Manila calendar dates (holidays are not known). */
+export function workingDaysSince(iso: string, now = Date.now()): number {
+  const MNL = 8 * 3_600_000;
+  const day = (t: number) => Math.floor((t + MNL) / 86_400_000);
+  const from = day(Date.parse(iso));
+  const to = day(now);
+  let n = 0;
+  for (let d = from + 1; d <= to; d++) {
+    const wd = new Date(d * 86_400_000).getUTCDay();
+    if (wd !== 0 && wd !== 6) n++;
+  }
+  return n;
+}
+
+/**
+ * Whether a request's Waiting reads red (owner, 3 Dec 2026). Dokyu keeps its rule: red after 3 days. Tulong: red after
+ * the programme's published processing time ("3-5 working days" counts Monday to Friday; other times count every
+ * day), or after 3 days when no time is published.
+ */
+export function isLate(kind: 'dokyu' | 'tulong', submittedIso: string, publishedWords: unknown, now = Date.now()): boolean {
+  const calendar = (now - Date.parse(submittedIso)) / 86_400_000;
+  if (kind !== 'tulong') return calendar >= LATE_DAYS;
+  const limit = publishedDays(publishedWords);
+  if (limit === null) return calendar >= LATE_DAYS;
+  const working = typeof publishedWords === 'string' && /working|business/i.test(publishedWords);
+  return (working ? workingDaysSince(submittedIso, now) : calendar) >= limit;
+}
+
+export function publishedDays(words: unknown): number | null {
+  if (typeof words !== 'string') return null;
+  const t = words.replace(SAMPLE_SUFFIX, '').trim().toLowerCase();
+  const n = (t.match(/\d+(?:\.\d+)?/g) ?? []).map(Number).filter((x) => x > 0);
+  if (/\bweeks?\b/.test(t) && n.length) return Math.max(...n) * 7;
+  if (/\bdays?\b/.test(t) && n.length) return Math.max(...n);
+  if (/same day|\bhours?\b|\bminutes?\b/.test(t)) return 1;
+  return null;
+}
 
 /**
  * FE-01 Dokyu › Request queue board (API builds). Banner figures and chip counts are the server's totals
  * (`GET /staff/requests?status=…`, scoped to the person's barangays and items). The panel shows the selected request;
  * every step (claim, requirements, approve, flag, reject) stays on the request's own page, which the panel opens.
+ *
+ * UI review FE-18 (owner-approved, 3 Dec 2026): Tulong › Applications uses this same board (route data `tab: 'tulong'`),
+ * so the two queues work alike. Tulong keeps Import past records in the banner and the Imported filter.
  */
 @Component({
   selector: 'app-dokyu-queue-board',
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager],
   template: `
-    <app-page-frame [tab]="tab" active="request-queue" title="Request queue" [board]="true" [live]="true" [figures]="figures()"
-      desc="Every document request from the app and the counter. Open one to move it along; the resident sees each status change." />
+    <app-page-frame [tab]="tab" [active]="sub" [title]="title" [board]="true" [live]="true" [figures]="figures()" [desc]="desc">
+      @if (canImport()) { <a inBanner class="btn light" routerLink="/tulong/imports">Import past records</a> }
+    </app-page-frame>
     <app-board-tabs label="Filter by status" [tabs]="chips()" [(selected)]="status" />
     @if (undated) { <p class="bnote">{{ undated }}</p> }
     <div class="bsplit">
       <section class="bcard rise d2" aria-labelledby="rq-h" [attr.aria-busy]="list.loading()">
-        <h2 id="rq-h" class="sr-only">Requests</h2>
+        <h2 id="rq-h" class="sr-only">{{ title }}</h2>
         <div class="bhead">
-          <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search requests</span>
-            <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Search reference, resident or service" /></label>
+          <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ noun }}s</span>
+            <input type="search" [value]="typed()" (input)="type($any($event.target).value)" [placeholder]="'Search reference, resident or ' + (kind === 'tulong' ? 'program' : 'service')" /></label>
           <button type="button" class="filter" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">Claimed by me</button>
+          @if (kind === 'tulong') { <button type="button" class="filter" [class.on]="imported()" [attr.aria-pressed]="imported()" (click)="toggleImported()">Imported</button> }
           @if (item()) { <button type="button" class="filter on" aria-pressed="true" (click)="item.set('')">Service: {{ item() }} <span aria-hidden="true">×</span><span class="sr-only">, remove this filter</span></button> }
           <span class="bnote">{{ shown() }}</span>
         </div>
@@ -50,25 +100,25 @@ const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed', 'Archi
             <button type="button" class="btn small primary" [disabled]="!pick()" (click)="startWalkIn()">Start</button>
           </div>
         }
-        <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="requests" [empty]="emptyText()" (retry)="list.retry()" />
+        <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" [what]="noun + 's'" [empty]="emptyText()" (retry)="list.retry()" />
         @if (list.items().length) {
-          <div class="scroll-x"><table class="blist" style="min-width: 620px"><caption class="sr-only">Requests</caption>
-            <thead><tr><th>Request</th><th>Resident · barangay</th><th>Waiting</th><th>Status</th></tr></thead>
+          <div class="scroll-x"><table class="blist" style="min-width: 620px"><caption class="sr-only">{{ title }}</caption>
+            <thead><tr><th>{{ kind === 'tulong' ? 'Application' : 'Request' }}</th><th>Resident · barangay</th><th>Waiting</th><th>Status</th></tr></thead>
             <tbody>@for (r of list.items(); track r.id) {
               <tr [class.on]="r.id === picked()?.id" (click)="choose(r)">
                 <td><button type="button" class="rowpick" [attr.aria-pressed]="r.id === picked()?.id" (click)="choose(r); $event.stopPropagation()"><span class="t">{{ r.type_name }}</span>
-                  <span class="s">{{ r.reference_no }} · {{ payLine(r) }}@if (svc.isOff(r)) { · Service switched off }</span></button></td>
+                  <span class="s">{{ r.reference_no }} · {{ kind === 'tulong' ? (r.source && r.source !== 'Imported' ? r.source : 'Past record') : payLine(r) }}@if (svc.isOff(r)) { · Service switched off }</span></button></td>
                 <td><span class="t sm">{{ r.applicant_name }}</span><span class="s">{{ r.barangay }}</span></td>
                 @if (closed(r)) { <td>@if (closedOn(r); as c) { {{ c }} } @else { <span aria-hidden="true">—</span><span class="sr-only">Not waiting</span> }</td> }
-                @else { <td [class.late]="days(r.submitted_at) >= 3">{{ waited(r.submitted_at) }}</td> }
-                <td><span [class]="'tag dot tone-' + tone(r.status)">{{ r.status }}</span>@if (r.open_flags) { <span class="tag tone-gold">{{ r.open_flags }} flagged</span> }</td>
+                @else { <td [class.late]="late(r)" [attr.title]="lateTitle(r)">{{ waited(r.submitted_at) }}</td> }
+                <td><span [class]="'tag dot tone-' + tone(r.status)">{{ r.status }}</span>@if (r.open_flags) { <span class="tag tone-gold">{{ r.open_flags }} flagged</span> }@if (r.appeal_state === 'open') { <span class="tag tone-blue">Appeal</span> }@if (r.source === 'Imported') { <span class="tag tone-slate" title="Brought in from a file">Imported</span> }</td>
               </tr>
             }</tbody>
           </table></div>
         }
         <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of requests" (prev)="list.prev()" (next)="list.next()" />
       </section>
-      <aside class="bcard bpanel rise d3" aria-label="Selected request" [attr.aria-busy]="detailLoading()">
+      <aside class="bcard bpanel rise d3" [attr.aria-label]="'Selected ' + noun" [attr.aria-busy]="detailLoading()">
         @if (picked(); as r) {
           <div class="wrap" style="gap: var(--s-2); align-items: center"><span class="ref">{{ r.reference_no }}</span><span [class]="'tag dot tone-' + tone(r.status)">{{ r.status }}</span></div>
           <h2>{{ r.type_name }}</h2>
@@ -95,11 +145,11 @@ const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed', 'Archi
             }
           }
           <div class="bfoot">
-            <a class="btn primary" [routerLink]="['/requests', 'dokyu', r.id]">{{ r.can_work ? 'Open request' : 'View request' }}</a>
+            <a class="btn primary" [routerLink]="['/requests', kind, r.id]">{{ r.can_work ? 'Open request' : 'View request' }}</a>
             @if (next()) { <span class="bnote">{{ next() }}</span> }
           </div>
         } @else {
-          <p class="bempty">Select a request to see its fee, payment and requirements.</p>
+          <p class="bempty">Select {{ kind === 'tulong' ? 'an application' : 'a request' }} to see its fee, payment and requirements.</p>
         }
       </aside>
     </div>
@@ -132,13 +182,30 @@ export class DokyuQueueBoard {
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   private readonly router = inject(Router);
-  protected readonly tab = tabByKey('dokyu')!;
-  protected readonly stages = STAGES;
   private readonly route = inject(ActivatedRoute);
+  /** Dokyu's Request queue, or Tulong's Applications (route data `tab: 'tulong'`, UI review FE-18). */
+  protected readonly kind: 'dokyu' | 'tulong' = this.route.snapshot?.data?.['tab'] === 'tulong' ? 'tulong' : 'dokyu';
+  protected readonly tab = tabByKey(this.kind)!;
+  protected readonly sub = this.kind === 'tulong' ? 'applications' : 'request-queue';
+  protected readonly title = this.kind === 'tulong' ? 'Applications' : 'Request queue';
+  protected readonly noun = this.kind === 'tulong' ? 'application' : 'request';
+  protected readonly desc =
+    this.kind === 'tulong'
+      ? (pageFor('tulong', 'applications')?.desc ?? 'Every assistance application from the app and the counter.')
+      : 'Every document request from the app and the counter. Open one to move it along; the resident sees each status change.';
+  protected readonly stages = STAGES;
   /** §9: arriving from an overview tile, the list takes its status, service and barangay from the address. */
-  private readonly fromOverview = readOverviewQuery(this.route, this.access, 'dokyu');
+  private readonly fromOverview = readOverviewQuery(this.route, this.access, this.kind);
   protected readonly undated = undatedNote(this.fromOverview);
   protected readonly status = signal(this.fromOverview.status || 'open');
+  /** Historical imports (Tulong): only past records imported from a file (`?source=Imported` from an import's summary). They are closed, so all statuses show. */
+  protected readonly imported = signal(this.kind === 'tulong' && this.route.snapshot?.queryParamMap?.get('source') === 'Imported');
+  protected readonly canImport = computed(() => this.kind === 'tulong' && canImportTulong(this.access.current()));
+  protected toggleImported() {
+    const on = !this.imported();
+    this.imported.set(on);
+    if (on && this.status() === 'open') this.status.set('all');
+  }
   protected readonly mine = signal(false);
   /** One service, by its catalogue item (the overview links by service key). */
   protected readonly item = signal('');
@@ -164,22 +231,23 @@ export class DokyuQueueBoard {
     const c = this.counts(),
       n = (k: string) => (typeof c[k] === 'number' ? String(c[k]) : '–');
     return [
-      { value: n('open'), label: 'open requests' },
+      { value: n('open'), label: 'open ' + this.noun + 's' },
       { value: n('Submitted'), label: 'waiting to be opened' },
       { value: n('Under Review'), label: 'need the resident' },
-      { value: n('Mark to Release'), label: 'ready for pickup' },
+      { value: n('Mark to Release'), label: this.kind === 'tulong' ? 'ready for release' : 'ready for pickup' },
     ];
   });
 
   protected readonly list = new RemoteList<RequestRow>(async (cursor) => {
     const actor = this.access.signedIn(),
       person = this.access.current();
-    if (!actor || !canOpenSub(person, 'dokyu', 'request-queue')) throw new ApiError(403, 'NO_ACCESS', 'Request queue access is required');
+    if (!actor || !canOpenSub(person, this.kind, this.sub)) throw new ApiError(403, 'NO_ACCESS', 'Request queue access is required');
     const page = await this.api.requests({
-      kind: 'dokyu',
+      kind: this.kind,
       status: this.status(),
       q: this.query() || undefined,
       mine: this.mine() ? true : undefined,
+      source: this.imported() ? 'Imported' : undefined,
       item: this.item() || undefined,
       barangay: this.barangay(),
       cursor,
@@ -202,20 +270,22 @@ export class DokyuQueueBoard {
   protected readonly fileable = computed(() => {
     const me = this.access.current();
     return me
-      ? this.catalogue().filter((c) => c.status === 'Published' && c.accepting_requests !== false && can(me, 'dokyu', c.item, 'Process'))
+      ? this.catalogue().filter((c) => c.status === 'Published' && c.accepting_requests !== false && can(me, this.kind, c.item, 'Process'))
       : [];
   });
 
   constructor() {
     void this.svc.load();
+    if (this.imported() && this.status() === 'open') this.status.set('all');
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       clearTimeout(this.timer);
     });
     this.api.catalogue().then(
       (c) => {
-        this.catalogue.set(c.dokyu);
-        const svc = this.fromOverview.service && c.dokyu.find((x) => x.key === this.fromOverview.service);
+        const list = (this.kind === 'tulong' ? c.tulong : c.dokyu) ?? [];
+        this.catalogue.set(list);
+        const svc = this.fromOverview.service && list.find((x) => x.key === this.fromOverview.service);
         if (svc) this.item.set(svc.item);
       },
       () => this.catalogue.set([]),
@@ -225,14 +295,32 @@ export class DokyuQueueBoard {
       this.access.current();
       untracked(() => void this.loadCounts());
     });
+    // A new person signed in, or a new view-as: the old rows and search go first, so nothing of theirs shows meanwhile.
+    let lastActor = this.access.signedIn(),
+      lastPerson = this.access.current();
     effect(() => {
+      const actor = this.access.signedIn(),
+        person = this.access.current();
       this.query();
       this.status();
       this.mine();
+      this.imported();
       this.item();
       this.access.scopeFilter();
-      this.access.current();
-      untracked(() => void this.list.reload());
+      untracked(() => {
+        if (actor !== lastActor || person !== lastPerson) {
+          clearTimeout(this.timer);
+          this.typed.set('');
+          this.query.set('');
+          this.list.items.set([]);
+          this.list.total.set(null);
+          this.list.hasNext.set(false);
+          this.list.loaded.set(false);
+          lastActor = actor;
+          lastPerson = person;
+        }
+        void this.list.reload();
+      });
     });
     // The first row is shown in the panel, as on the board; a row that left the list is dropped.
     effect(() => {
@@ -256,12 +344,17 @@ export class DokyuQueueBoard {
   }
 
   private async loadCounts() {
+    // No queue read at all without the queue grant (the counts are queue reads too).
+    if (!this.access.signedIn() || !canOpenSub(this.access.current(), this.kind, this.sub)) {
+      this.counts.set({});
+      return;
+    }
     const keys = ['open', ...STATUSES, ...this.extra, 'all'];
     const out: Record<string, number | null> = {};
     await Promise.all(
       keys.map(async (s) => {
         try {
-          const p = await this.api.requests({ kind: 'dokyu', status: s, barangay: this.barangay(), limit: 1 });
+          const p = await this.api.requests({ kind: this.kind, status: s, barangay: this.barangay(), limit: 1 });
           out[s] = typeof p.total === 'number' ? p.total : null;
         } catch {
           out[s] = null;
@@ -310,10 +403,23 @@ export class DokyuQueueBoard {
     return t === null ? '' : 'Showing ' + n + ' of ' + t + ' · oldest first';
   });
   protected readonly emptyText = computed(() =>
-    this.query() || this.mine() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL'
-      ? 'No request matches these filters.'
-      : 'No open requests. New ones from the app and the counter show up here.',
+    this.query() || this.mine() || this.imported() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL'
+      ? 'No ' + this.noun + ' matches these filters.'
+      : 'No open ' + this.noun + 's. New ones from the app and the counter show up here.',
   );
+  /** Each service's published processing time in words, from the catalogue (by catalogue item). */
+  private readonly limits = computed(() => new Map(this.catalogue().map((c) => [c.item, c['days']] as const)));
+  /** Waiting reads red: Dokyu after 3 days (unchanged); Tulong after the programme's published time (see isLate). */
+  protected late(r: RequestRow) {
+    return isLate(this.kind === 'tulong' ? 'tulong' : 'dokyu', r.submitted_at, this.limits().get(r.item));
+  }
+  protected lateTitle(r: RequestRow) {
+    return !this.late(r)
+      ? null
+      : this.kind === 'tulong' && publishedDays(this.limits().get(r.item)) !== null
+        ? 'Past the published processing time'
+        : 'Waiting 3 days or more';
+  }
   protected payLine(r: RequestRow) {
     return !r.requires_payment ? 'No fee' : r.paid ? 'Paid' : CLOSED.has(r.status) ? 'Not paid' : 'To pay';
   }

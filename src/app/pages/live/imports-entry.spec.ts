@@ -12,7 +12,7 @@ import { RequestDetail, ServicesApi } from '../../core/services-api';
 import { importGuard } from './import-kinds';
 import { ImportedRecord } from './imported-record';
 import { ImportsPage } from './imports-page';
-import { LiveRequestQueue } from './request-queue';
+import { DokyuQueueBoard } from '../board/dokyu-queue-board';
 import { LiveResidentRegistry } from './resident-registry';
 
 /** Synthetic people and records only. */
@@ -255,7 +255,7 @@ describe('Historical imports: entry points, guard and labels', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [
-          provideRouter([{ path: 'tulong/applications', component: LiveRequestQueue, data: { tab: 'tulong' } }]),
+          provideRouter([{ path: 'tulong/applications', component: DokyuQueueBoard, data: { tab: 'tulong' } }]),
           access(p),
           { provide: ServicesApi, useValue: { catalogue: vi.fn().mockResolvedValue({ tulong: [], dokyu: [] }), requests } },
         ],
@@ -270,7 +270,7 @@ describe('Historical imports: entry points, guard and labels', () => {
     };
     const { h, el } = await setup(importer);
     expect(el.querySelector('a[href="/tulong/imports"]')!.textContent!.trim()).toBe('Import past records');
-    const chip = (r: Element) => Array.from(r.querySelectorAll('.pill')).some((p) => p.textContent!.trim() === 'Imported');
+    const chip = (r: Element) => Array.from(r.querySelectorAll('.pill, .tag')).some((p) => p.textContent!.trim() === 'Imported');
     expect(Array.from(el.querySelectorAll('tbody tr')).map(chip)).toEqual([true, false]);
     const before = requests.mock.calls.length;
     filter(el, 'Imported')!.click();
