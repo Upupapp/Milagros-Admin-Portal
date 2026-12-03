@@ -232,7 +232,7 @@ import { ToastHost } from './toasts';
     .drills li b { font-size: var(--fs-sm); color: var(--text); }
     .drills .dd { font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
     .drills .dpill { align-self: flex-start; font-size: var(--fs-2xs); font-weight: 600; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--gold-50); color: var(--gold-800); }
-    .drills li a { margin-top: var(--s-1); font-size: var(--fs-sm); font-weight: 600; color: var(--brand-700); }
+    .drills li a { align-self: flex-start; margin: var(--s-1) 0 0; padding: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--brand-700); }
     @media (prefers-reduced-motion: reduce) { .drills .chev { transition: none; } }
   `,
 })
