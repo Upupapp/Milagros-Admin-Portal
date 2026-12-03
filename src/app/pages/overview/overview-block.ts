@@ -20,11 +20,11 @@ let nextId = 0;
         @if (state() === 'partial') { <span class="pill tone-gold">Partial data</span> }
         @if (state() === 'ok' || state() === 'partial') { @for (c of chips(); track c) { <span class="pill plain tone-slate">{{ c }}</span> } }
         <!-- GF-12: the boards' header extras (a legend, "View as table", a short caption at the right), only with figures. -->
-        @if (aside() && (state() === 'ok' || state() === 'partial' || state() === 'empty')) { <span class="aside">{{ aside() }}</span> }
-        @if (state() === 'ok' || state() === 'partial' || state() === 'empty') { <ng-content select="[head]" /> }
+        @if (aside() && (state() === 'ok' || state() === 'partial' || (state() === 'empty' && !bareEmpty()))) { <span class="aside">{{ aside() }}</span> }
+        @if (state() === 'ok' || state() === 'partial' || (state() === 'empty' && !bareEmpty())) { <ng-content select="[head]" /> }
       </div>
       <!-- UX-22: the caption describes figures, so it shows only with them (or with the empty sentence). -->
-      @if (caption() && (state() === 'ok' || state() === 'partial' || state() === 'empty')) { <p class="muted">{{ caption() }}</p> }
+      @if (caption() && (state() === 'ok' || state() === 'partial' || (state() === 'empty' && !bareEmpty()))) { <p class="muted">{{ caption() }}</p> }
       @switch (state()) {
         @case ('loading') { <p class="muted" role="status">Loading {{ lower() }}…</p> }
         @case ('error') {
@@ -35,13 +35,16 @@ let nextId = 0;
         @case ('unavailable') { <p class="say" role="status">{{ sentence() }}</p> }
       }
       <!-- GF-12 (§8, decided 11 Nov 2026): an empty block draws the board's chart frame (axes, gridlines, zero marks) with its sentence inside it. -->
-      @if (state() === 'ok' || state() === 'partial' || state() === 'empty') {
+      <!-- UI review FE-10 (3 Dec 2026): a bare empty card says its empty sentence once, with its link, and no zero tiles or bars. -->
+      @if (state() === 'empty' && bareEmpty()) {
+        <p class="say" role="status">{{ filteredOut() ? 'Your filters leave these out.' : emptyText() }}</p>
+      } @else if (state() === 'ok' || state() === 'partial' || state() === 'empty') {
         <div class="body" [class.empty]="state() === 'empty'"><ng-content />
           @if (state() === 'empty') { <p class="say over" role="status">{{ filteredOut() ? 'Your filters leave these out.' : emptyText() }}</p> }
         </div>
         @if (state() === 'partial') { <p class="note warn" role="status">{{ sentence() }}</p> }
       }
-      @if (state() === 'ok' || state() === 'partial' || state() === 'empty') {
+      @if (state() === 'ok' || state() === 'partial' || (state() === 'empty' && !bareEmpty())) {
         @for (n of notes(); track n) { <p class="muted">{{ n }}</p> }
         @if (footnote()) { <p class="muted">{{ footnote() }}</p> }
       }
@@ -97,6 +100,11 @@ export class OverviewBlock {
   readonly wide = input(false);
   /** Its width in the desktop row (UX-08): half (default), two (two thirds), one (one third) or full. */
   readonly span = input<'half' | 'two' | 'one' | 'full'>('half');
+  /**
+   * UI review FE-10: when there is nothing to count, show only the heading, the empty sentence and the link (no zero
+   * tiles, bars or chart frame). Cards whose empty chart frame is the owner-approved look (GF-12) leave it off.
+   */
+  readonly bareEmpty = input(false);
   /** As tall as its content, with the link right under it (QA, 1 Dec 2026: the Sakuna incident map). */
   readonly tight = input(false);
   protected readonly spanClass = computed(() => 'span-' + (this.wide() ? 'full' : this.span()));

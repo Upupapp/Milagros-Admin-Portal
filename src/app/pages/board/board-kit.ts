@@ -1,5 +1,6 @@
 import { Component, input, model } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ChipRow } from '../../core/ui';
 
 /** One chip of a board's tab row: a link to another view, or a filter value on this one. */
 export interface BoardTab {
@@ -17,9 +18,10 @@ export interface BoardTab {
  */
 @Component({
   selector: 'app-board-tabs',
-  imports: [RouterLink],
+  imports: [RouterLink, ChipRow],
   template: `
-    <nav class="btabs" [attr.aria-label]="label()">
+    <!-- UI review FE-11: one line that scrolls sideways on a phone, and always with more than 8 tabs. -->
+    <nav class="btabs" appChipRow [many]="tabs().length > 8" [attr.aria-label]="label()">
       @for (t of tabs(); track t.label) {
         @if (t.link) {
           <a [routerLink]="t.link" [queryParams]="t.query ?? null" [class.on]="t.value !== undefined && t.value === selected()" [attr.aria-current]="t.value !== undefined && t.value === selected() ? 'page' : null">{{ t.label }}@if (t.count !== undefined && t.count !== null) { <span class="n">{{ t.count }}</span> }</a>
@@ -32,8 +34,11 @@ export interface BoardTab {
   styles: `
     .btabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     a, button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md);
-      display: inline-flex; align-items: center; gap: var(--s-2); text-decoration: none; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
-    a:hover, button:hover { background: var(--brand-wash); border-color: var(--brand-200); }
+      display: inline-flex; align-items: center; gap: var(--s-2); text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease, transform 120ms ease-out; }
+    @media (hover: hover) and (pointer: fine) { a:hover, button:hover { background: var(--brand-wash); border-color: var(--brand-200); } }
+    /* UI review FE-16: a chip answers the press. */
+    a:active, button:active { transform: scale(0.97); }
+    @media (prefers-reduced-motion: reduce) { a:active, button:active { transform: none; } }
     .on, .on:hover { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); }
     .n { min-width: var(--s-6); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); text-align: center; font-weight: 500; }
     .on .n { background: var(--on-brand-soft); color: var(--white); }

@@ -78,9 +78,14 @@ interface Card {
           </div>
           <span class="cbar" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>
           <p class="facts">
-            <span><b>{{ c.counts && c.capacity ? pct(c) + '%' : '–' }}</b> used</span>
-            <span><b>{{ c.counts ? fmt(c.counts.present) : '–' }}</b> / {{ c.capacity ? fmt(c.capacity) : 'Unknown' }} people</span>
-            <span><b>{{ c.counts ? fmt(c.counts.present_families) : '–' }}</b> families</span>
+            <!-- UI review FE-07 (3 Dec 2026): a centre with no count says so once, not as a row of dashes. -->
+            @if (c.counts) {
+              <span><b>{{ c.capacity ? pct(c) + '%' : '–' }}</b> used</span>
+              <span><b>{{ fmt(c.counts.present) }}</b> / {{ c.capacity ? fmt(c.capacity) : 'Unknown' }} people</span>
+              <span><b>{{ fmt(c.counts.present_families) }}</b> families</span>
+            } @else {
+              <span class="muted">No count reported yet</span>
+            }
             <span><b>{{ c.services }}</b>/9 services</span>
           </p>
         </article>

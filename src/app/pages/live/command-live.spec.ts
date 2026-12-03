@@ -5,7 +5,8 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview } from '../../core/command-api';
 import { ApiError } from '../../core/api-client';
-import { LiveCommandPage, TRIAGE_CHECKS } from './command-live';
+import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal } from './command-live';
+import { Toasts } from '../../core/toast';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
 
@@ -926,5 +927,211 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(el.querySelector('#cl-disaster')).toBeNull();
     expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Save disaster')).toBe(false);
     expect(el.textContent).not.toContain('e-unlisted');
+  });
+});
+
+describe('UI review FE-02: an unconfirmed command can be settled', () => {
+  const files = { count: 1, per_file_bytes: 1, total_bytes: 1, mimes: ['image/jpeg'] };
+  const context = {
+    person_id: 'staff',
+    offices: [],
+    barangays: [],
+    event_ids: null,
+    server_time: '2026-11-09T00:00:00Z',
+    media: {
+      citizen: files,
+      staff: files,
+      video: { max_seconds: 1, max_pixels: 1, codec: 'h264', decoder: 'sample' },
+      originals: 'private',
+      malware_scan: 'sample',
+    },
+  };
+  async function render(lookup: () => Promise<unknown>) {
+    const current = signal(person(['View', 'Edit', 'Close']));
+    const api = {
+      context: vi.fn().mockResolvedValue(context),
+      events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      legacy: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      overview: vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'offline')),
+      commandResult: vi.fn().mockImplementation(lookup),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveCommandPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: CommandApi, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'queue' } }, paramMap: of(convertToParamMap({})) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveCommandPage);
+    const page = fixture.componentInstance;
+    await until(
+      () => api.list.mock.calls.length > 0 && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    // A reference left by an earlier visit: a closure review the page could not confirm on 1 Dec.
+    localStorage.setItem(
+      page['pendingKey'](),
+      JSON.stringify({
+        action: 'review',
+        target: 'case',
+        client_uuid: 'kept-reference',
+        started_at: '2026-12-01T09:23:31Z',
+        ref: 'IR-2026-0004',
+      }),
+    );
+    page['readPending']();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const toasts = TestBed.inject(Toasts);
+    const check = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.includes('Check whether it was saved'));
+    return { fixture, page, api, el, toasts, check };
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('says the action and time in words, and keeps the reference in a details for support', async () => {
+    const { el } = await render(() => Promise.resolve({ found: false }));
+    const card = el.querySelector('[aria-labelledby="pending-command-title"]')!;
+    expect(card.textContent).toContain('Your closure review of IR-2026-0004, sent 1 Dec 2026, 5:23 PM');
+    expect(card.textContent).not.toContain('PHT');
+    expect(card.querySelector('details summary')!.textContent).toBe('Reference for support');
+    expect(card.querySelector('details')!.textContent).toContain('kept-reference');
+    expect(card.textContent).not.toContain('You can’t retry it from here');
+  });
+  it('clears the reference, says it was saved and reloads when the server kept the command', async () => {
+    const { page, api, toasts, check, fixture } = await render(() =>
+      Promise.resolve({ found: true, result_kind: 'incident', result_id: 'case', incident_id: 'case', created_at: '2026-12-01T09:23:32Z' }),
+    );
+    const success = vi.spyOn(toasts, 'success');
+    const loads = api.context.mock.calls.length;
+    check()!.click();
+    await until(
+      () => page.pending() === null && !page.busy() && api.context.mock.calls.length > loads,
+      () => fixture.detectChanges(),
+    );
+    expect(api.commandResult).toHaveBeenCalledWith('kept-reference');
+    expect(success).toHaveBeenCalledWith('Your closure review of IR-2026-0004 was saved.');
+    expect(localStorage.getItem(page['pendingKey']())).toBeNull();
+  });
+  it('keeps the reference when the server has no record yet, and Discard clears it', async () => {
+    const { page, el, toasts, check, fixture } = await render(() => Promise.resolve({ found: false }));
+    const info = vi.spyOn(toasts, 'info');
+    check()!.click();
+    await until(
+      () => page.notSavedYet(),
+      () => fixture.detectChanges(),
+    );
+    // BE-01: not found can mean the server is still working on it, so nothing is cleared by the check itself.
+    expect(page.pending()?.client_uuid).toBe('kept-reference');
+    const card = el.querySelector('[aria-labelledby="pending-command-title"]')!;
+    expect(card.textContent).toContain('Not saved yet.');
+    const buttons = () => Array.from(card.querySelectorAll('button')).map((b) => b.textContent!.trim());
+    // After a reload the submitted body is gone, so there is no Try again; Check again and Discard remain.
+    expect(buttons()).toEqual(['Check again', 'Discard']);
+    Array.from(card.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Discard')!
+      .click();
+    fixture.detectChanges();
+    expect(page.pending()).toBeNull();
+    expect(info).toHaveBeenCalledWith('Your closure review of IR-2026-0004 was discarded. You can do it again.');
+    expect(localStorage.getItem(page['pendingKey']())).toBeNull();
+  });
+  it('offers Try again with the same reference when the action is still in memory', async () => {
+    const { page, current, fixture } = setup();
+    current.set(person(['View', 'Edit']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.busy.set(false);
+    Object.assign(TestBed.inject(CommandApi), { commandResult: vi.fn().mockResolvedValue({ found: false }) });
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'))
+      .mockResolvedValue({ id: 'resource', version: 1 });
+    await page['command']('resource-create', null, 'same-reference', send, () => {});
+    await page.checkPending();
+    expect(page.notSavedYet()).toBe(true);
+    expect(page.pending()?.client_uuid).toBe('same-reference');
+    expect(page.retryAvailable()).toBe(true);
+    await page.retryPending();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(page.pending()).toBeNull();
+    expect(page.notSavedYet()).toBe(false);
+  });
+  it('keeps the reference when the check itself fails', async () => {
+    const { page, check, fixture } = await render(() => Promise.reject(new ApiError(0, 'NETWORK', 'offline')));
+    check()!.click();
+    await until(
+      () => !page.checking() && !!page.error(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.pending()?.client_uuid).toBe('kept-reference');
+    expect(page.error()).toContain("Couldn't check whether it was saved.");
+  });
+});
+
+describe('UI review FE-02: a definite refusal never leaves a pending card', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const refusals: [number, string][] = [
+    [403, 'INDEPENDENT_CLOSURE_REVIEW_REQUIRED'],
+    [409, 'EVIDENCE_REVIEW_CHANGED'],
+    [422, 'VALIDATION_FAILED'],
+    [404, 'NOT_FOUND'],
+  ];
+  for (const [status, code] of refusals) {
+    it(`clears the reference on a first ${status} ${code}`, async () => {
+      const { page, current, fixture } = setup();
+      current.set(person(['View', 'Close']));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      page.busy.set(false);
+      await page['command'](
+        'review',
+        'case',
+        'refused',
+        () => Promise.reject(new ApiError(status, code, 'Refused by the server')),
+        () => {},
+      );
+      expect(page.pending()).toBeNull();
+      expect(page.retryAvailable()).toBe(false);
+      expect(page.error()).not.toBe('');
+    });
+  }
+  const unknowns: [string, ApiError][] = [
+    ['a network failure', new ApiError(0, 'NETWORK', 'offline')],
+    ['a timeout', new ApiError(408, 'TIMEOUT', 'slow')],
+    ['a 503', new ApiError(503, 'UNAVAILABLE', 'down')],
+  ];
+  for (const [what, e] of unknowns) {
+    it(`keeps the reference after ${what}`, async () => {
+      const { page, current, fixture } = setup();
+      current.set(person(['View', 'Close']));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      page.busy.set(false);
+      await page['command'](
+        'review',
+        'case',
+        'unknown',
+        () => Promise.reject(e),
+        () => {},
+      );
+      expect(page.pending()?.client_uuid).toBe('unknown');
+      expect(page.retryAvailable()).toBe(true);
+    });
+  }
+  it('counts only coded 4xx replies as definite', () => {
+    expect(definiteRefusal(new ApiError(403, 'INDEPENDENT_CLOSURE_REVIEW_REQUIRED', ''))).toBe(true);
+    expect(definiteRefusal(new ApiError(409, '', ''))).toBe(false);
+    expect(definiteRefusal(new ApiError(500, 'INTERNAL', ''))).toBe(false);
+    expect(definiteRefusal(new Error('offline'))).toBe(false);
   });
 });

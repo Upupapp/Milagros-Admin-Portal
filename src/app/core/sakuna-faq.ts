@@ -93,6 +93,25 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         ],
         where: 'Sakuna overview',
       },
+      // UI review FE-07 (3 Dec 2026): the two notes moved here from the Sakuna overview's Incident pipeline.
+      {
+        id: 'older-app-counted-apart',
+        q: 'Why are older-app incident reports counted apart?',
+        a: [
+          'Reports filed in the older app keep their own statuses (New, Acknowledged, Closed). They are not command cases, so they are never added to the command phases. The overview names them on their own line, and only when there are any.',
+          'An older-app report that staff adopt into Command & response becomes a command case under the same incident number and is counted with the command phases from then on.',
+        ],
+        where: 'Sakuna overview, Incident reports',
+      },
+      {
+        id: 'pipeline-open-now',
+        q: 'Why does the Incident pipeline count open cases now but Closed only in the date range?',
+        a: [
+          'Received, Validated, Dispatched, Responding and Closure review are the incidents open now, whatever the dates. They are the same incidents as the Incident queue, the map and the "active now" figure, so the numbers agree.',
+          'Closed counts the cases from the dates chosen above that are closed now, so it changes when you change the range.',
+        ],
+        where: 'Sakuna overview',
+      },
       {
         id: 'overview-filters',
         q: 'Which Sakuna overview blocks ignore the filters?',

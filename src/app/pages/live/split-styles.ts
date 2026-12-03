@@ -26,7 +26,8 @@ export const SPLIT_STYLES = `
   .pick .top { display: flex; align-items: center; gap: var(--s-2); }
   .pick .name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 500; overflow-wrap: anywhere; }
   .pick small, .pick .meta { color: var(--muted); font-size: var(--fs-xs); }
-  .pick .ref { font-variant-numeric: tabular-nums; }
+  /* UI review FE-14: a reference keeps its normal hyphens. */
+  .pick .ref { font-variant-numeric: normal; }
   .panel { position: sticky; top: var(--s-3); max-height: calc(100vh - var(--s-6)); overflow-y: auto; border: 1px solid var(--brand-200); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow); }
   .panel-head { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); background: var(--brand-wash); }
   .panel-head .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }

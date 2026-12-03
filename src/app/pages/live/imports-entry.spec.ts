@@ -105,10 +105,13 @@ describe('Historical imports: entry points, guard and labels', () => {
     expect(list).toHaveBeenLastCalledWith({ kind: 'residents', cursor: null, limit: 20 });
     expect(text(el.querySelector('tbody tr')!)).toContain('IMP-2026-0001');
     expect(text(el.querySelector('tbody tr')!)).toContain('12 added · 3 already in the system · 1 needs fixing');
-    expect(text(el.querySelector('tbody tr')!)).toContain('Finished on 20 Nov 2026');
+    // UI review FE-15: State is a pill, then when and by whom.
+    expect(el.querySelector('tbody tr .pill')!.textContent).toBe('Finished');
+    expect(text(el.querySelector('tbody tr')!)).toContain('20 Nov 2026');
     expect(el.querySelector('a[href="/residents/imports/imp-1"]')).toBeTruthy();
-    expect(el.querySelector('a[href="/residents/imports/new"]')!.textContent!.trim()).toBe('New import');
-    expect(el.querySelector('a[href="/residents/resident-registry"]')).toBeTruthy();
+    // New import is a banner action, and the back link sits above the banner as on a request page.
+    expect(el.querySelector('.banner a[href="/residents/imports/new"]')!.textContent!.trim()).toBe('New import');
+    expect(el.querySelector('a.back[href="/residents/resident-registry"]')).toBeTruthy();
 
     await h.navigateByUrl('/sakuna/imports');
     const s = h.routeNativeElement as HTMLElement;

@@ -8,7 +8,7 @@ import { ApiClient, ApiError } from '../core/api-client';
 import { PageData } from '../core/page-data';
 import { NOTICE_CATEGORIES, StaffNotice } from '../core/staff-notices-api';
 import type { StaffWorkItem, StaffWorkQueue } from '../pages/live/work-queue';
-import { NotificationBell, ago } from './notification-bell';
+import { NotificationBell, ago, groupImportNotices } from './notification-bell';
 
 // The top bar's bell (Kim, 25 Nov 2026; filters and system notices, owner, 27 Nov 2026): a panel of what waits for me
 // and my system notices, and a red count of what I have not seen or read. Synthetic data.
@@ -146,7 +146,7 @@ function choose(f: { detectChanges: () => void }, el: HTMLElement, value: string
 describe('the notification bell', () => {
   afterEach(() => localStorage.clear());
 
-  it('counts what I have not seen, lists it newest first, and clears the count when opened', async () => {
+  it('counts what I have not seen, lists it newest first, and clears the count when closed', async () => {
     const api = server([
       work({}),
       work({
@@ -168,6 +168,11 @@ describe('the notification bell', () => {
     expect(lines[0].textContent).toContain('Flooded road: Synthetic Resident');
     expect(lines[1].textContent).toContain('Verification');
     expect(el.querySelectorAll('#bell-panel .dot')).toHaveLength(2);
+    // UI review FE-08: while the panel is open, the badge and the header say the same number.
+    expect(el.querySelector('.count')!.textContent).toBe('2');
+    expect(text(el.querySelector('#bell-panel header'))).toContain('2 new');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    f.detectChanges();
     expect(el.querySelector('.count')).toBeNull();
     expect(JSON.parse(localStorage.getItem('milagros.bell.seen.staff-bell')!)).toEqual(['command_incident:c-1', 'verification:v-1']);
   });
@@ -190,7 +195,11 @@ describe('the notification bell', () => {
     const { f, el } = await render(server([work({})], NOTICES));
     expect(text(el.querySelector('.count'))).toBe('3'); // one record not seen, two notices not read
     openPanel(f, el);
+    // UI review FE-08: one number on the badge and in the header; the panel opens on Needs action when work waits.
     expect(text(el.querySelector('#bell-panel header'))).toContain('3 new');
+    expect(text(el.querySelector('.count'))).toBe('3');
+    expect(el.querySelector('#bell-panel .seg button.on')!.textContent!.trim()).toBe('Needs action');
+    pickView(f, el, 'All');
     expect(Array.from(el.querySelectorAll('#bell-panel h3')).map(text)).toEqual(['Today', 'Earlier']);
     const all = rows(el);
     expect(all).toHaveLength(4);
@@ -200,7 +209,9 @@ describe('the notification bell', () => {
       '/dashboard/my-work-queue?tab=system',
       '/dashboard/my-work-queue',
     ]);
-    // After opening, only the unread notices are left on the bell.
+    // After closing, only the unread notices are left on the bell.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    f.detectChanges();
     expect(text(el.querySelector('.count'))).toBe('2');
   });
 
@@ -311,6 +322,7 @@ describe('the notification bell', () => {
     const api = server([work({})], NOTICES);
     const { f, el } = await render(api);
     openPanel(f, el);
+    pickView(f, el, 'All');
     Array.from(el.querySelectorAll<HTMLButtonElement>('#bell-panel header button'))
       .find((b) => text(b) === 'Mark all as read')!
       .click();
@@ -342,5 +354,26 @@ describe('the notification bell', () => {
     expect(ago('2026-11-25T11:30:00Z', now)).toBe('30 min ago');
     expect(ago('2026-11-25T09:00:00Z', now)).toBe('3 h ago');
     expect(ago('2026-11-22T12:00:00Z', now)).toBe('3 d ago');
+  });
+});
+
+describe('UI review FE-08: one row per import', () => {
+  it('joins notices about one import that follow each other, oldest step first', () => {
+    const undone = notice({ id: 'u', title: 'Import IMP-2026-0009 was undone', created_at: '2026-12-01T09:40:00Z', read_at: null });
+    const done = notice({
+      id: 'f',
+      title: 'Import IMP-2026-0009 finished',
+      created_at: '2026-12-01T09:34:00Z',
+      read_at: '2026-12-01T09:35:00Z',
+    });
+    const other = notice({ id: 'o', title: 'Import IMP-2026-0008 finished', created_at: '2026-12-01T08:00:00Z' });
+    const rows = groupImportNotices([undone, done, other]);
+    expect(rows.map((r) => r.notice.title)).toEqual(['IMP-2026-0009 finished, then undone', 'Import IMP-2026-0008 finished']);
+    expect(rows[0].all.map((n) => n.id)).toEqual(['u', 'f']);
+    expect(rows[0].notice.read_at).toBeNull();
+  });
+  it('leaves other notices as they are', () => {
+    const a = notice({ id: 'a', category: 'access', title: 'Your access changed' });
+    expect(groupImportNotices([a])).toEqual([{ notice: a, all: [a] }]);
   });
 });

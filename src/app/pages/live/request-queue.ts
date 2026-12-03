@@ -10,7 +10,7 @@ import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
 import { manilaDate } from '../../core/residents-api';
 import { CatalogItem, RequestRow, ServicesApi, requestTone } from '../../core/services-api';
-import { Icon } from '../../core/ui';
+import { ChipRow, Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 
@@ -20,7 +20,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
  */
 @Component({
   selector: 'app-live-request-queue',
-  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager],
+  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager, ChipRow],
   template: `
     <app-page-frame [tab]="tab()" [active]="sub()" [title]="title()" [desc]="desc()" [live]="true">
       @if (canImport()) { <a inBanner class="btn light" routerLink="/tulong/imports">Import past records</a> }
@@ -31,7 +31,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
         <app-icon name="search" [size]="16" />
         <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Reference, name or service" />
       </label>
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
+      <div class="wrap" appChipRow style="gap: var(--s-1)" role="group" aria-label="Filter by status">
         @for (s of statuses; track s[0]) {
           <button type="button" class="filter" [class.on]="status() === s[0]" [attr.aria-pressed]="status() === s[0]" (click)="status.set(s[0])">{{ s[1] }}</button>
         }

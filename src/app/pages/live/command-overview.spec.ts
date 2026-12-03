@@ -115,10 +115,18 @@ describe('staff operational overview semantics', () => {
   it('preserves exact ledger strings and distinct denominators without inventing issuable or resident coverage', async () => {
     const { f, section } = await setup();
     expect(section('stock-title').textContent).toContain('7.000');
-    expect(section('stock-title').textContent).toContain('Known-opening subset: 1 of 1');
-    expect(section('stock-title').textContent).toContain('Ledger unheld,');
-    expect(section('stock-title').textContent).not.toContain('Ledger unheld is not issuable stock');
-    expect(section('centres-title').textContent).toContain('1 comparable centres');
+    expect(section('stock-title').textContent).toContain('opening stock known for 1 of 1 batches');
+    expect(section('stock-title').textContent).toContain('Free to release,');
+    // UI review FE-06: none of the developer words are left.
+    for (const old of [
+      'Ledger unheld',
+      'Known-opening subset',
+      'Comparable capacity sources',
+      'Capacity residual',
+      'Without community-targeted',
+    ])
+      expect(f.nativeElement.textContent).not.toContain(old);
+    expect(section('centres-title').textContent).toContain('1 centre has figures that can be added together');
     expect(section('advisories-title').textContent).toContain('Municipality-public advisories');
     expect(section('advisories-title').textContent).not.toContain('does not mark every community as covered');
     expect(f.nativeElement.textContent).not.toContain('%');
@@ -144,7 +152,9 @@ describe('staff operational overview semantics', () => {
     expect(p.countsCurrent()).toBe(true);
     expect(p.value(0)).toBe('0');
     expect(section('centres-title').textContent).toContain('0 of 0 centres checked');
-    expect(section('centres-title').textContent).toContain('Unavailable');
+    // UI review FE-06: an unknown figure is a dash with "Not reported yet", never "Unavailable" in display type.
+    expect(section('centres-title').querySelector('.metrics dd.nr')!.textContent).toBe('—Not reported yet');
+    expect(section('centres-title').querySelector('.metrics')!.textContent).not.toContain('Unavailable');
   });
   it('clears earlier source data and drill-down when that source becomes denied', async () => {
     const { f, p, section } = await setup();
@@ -162,7 +172,7 @@ describe('staff operational overview semantics', () => {
     f.detectChanges();
     expect(p.centres()?.data).toBeNull();
     expect(section('centres-title').textContent).toContain('Access required');
-    expect(section('centres-title').textContent).not.toContain('Recorded present people');
+    expect(section('centres-title').textContent).not.toContain('People checked in');
     expect(section('centres-title').querySelector('a')).toBeNull();
     expect(p.stock()?.data?.groups[0].ledger_unheld).toBe('7.000');
   });
@@ -208,7 +218,7 @@ describe('staff operational overview semantics', () => {
     o.stock!.data!.groups = [null] as unknown as Stock['groups'];
     const { f, p, section } = await setup(o);
     expect(p.stock()).toBeNull();
-    expect(section('centres-title').textContent).toContain('Recorded present people');
+    expect(section('centres-title').textContent).toContain('People checked in');
     expect(section('advisories-title').textContent).toContain('Current communities targeted');
     const badLot = overview();
     badLot.stock!.data!.groups[0].lots = [null] as unknown as Stock['groups'][number]['lots'];

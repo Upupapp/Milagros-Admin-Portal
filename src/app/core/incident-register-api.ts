@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
+import { toneOf } from './ui';
 
 /**
  * Sakuna v2 §2: the Incident reports register (`GET /staff/incident-register`, API-CONTRACT §1). One read-only list
@@ -157,11 +158,19 @@ export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_sta
   if (x.kind === 'command') return x.phase ? (PHASE_LABELS[x.phase] ?? x.phase) : 'Not recorded';
   return x.legacy_status ?? 'Not recorded';
 }
+/**
+ * UI review FE-03 (3 Dec 2026): a phase or older-app status takes the portal's one tone for its words (`toneOf`), so
+ * Closed is slate here as on the legend and the Dashboard: Received slate, Validated gold, Dispatched and Responding
+ * blue, Closure review gold, Closed slate.
+ */
 export function statusTone(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
-  const s = x.kind === 'command' ? x.phase : x.legacy_status;
-  if (s === 'closed' || s === 'legacy_closed' || s === 'Closed') return 'green';
-  if (s === 'received' || s === 'New') return 'gold';
-  return 'blue';
+  if (x.kind === 'command') return phaseTone(x.phase);
+  return x.legacy_status ? toneOf(x.legacy_status) : 'slate';
+}
+/** One incident phase's tone ("closure_review" → gold); an older case closed before this system reads as Closed. */
+export function phaseTone(phase: string | null | undefined): string {
+  if (!phase) return 'slate';
+  return toneOf(PHASE_LABELS[phase === 'legacy_closed' ? 'closed' : phase] ?? phase);
 }
 
 /**

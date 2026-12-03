@@ -3,7 +3,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CommandOverview } from '../../core/command-api';
 import type { Source, SourceTimes, Centres, Stock, AdvisoryCoverage, Quantities } from '../../core/command-overview';
-import { formatPHT } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0;
@@ -151,14 +151,22 @@ export class CommandOverviewPanel {
     ['legacy_closed', 'Closed (older app)'],
   ];
   readonly kinds = ['team', 'vehicle', 'equipment'];
-  readonly time = formatPHT;
+  /** UI review FE-06: times as the rest of the portal writes them, without the time zone. */
+  readonly time = dateTime;
   readonly reasonText = commandOverviewReason;
   reasonList(reasons: string[]) {
     return reasons.map(commandOverviewReason).join(' ');
   }
   readonly labels = { available: 'Up to date', partial: 'Partly available', denied: 'Access required', unavailable: 'Unavailable' };
   value(v: number | string | null | undefined) {
-    return v === null || v === undefined ? 'Unavailable' : String(v);
+    return v === null || v === undefined ? 'Not reported yet' : String(v);
+  }
+  /** UI review FE-06: a figure, or "—" when nobody has reported it (with "Not reported yet" under it). */
+  fig(v: number | string | null | undefined) {
+    return v === null || v === undefined ? '—' : String(v);
+  }
+  known(v: number | string | null | undefined) {
+    return v !== null && v !== undefined;
   }
   state(s: Source<unknown> | null) {
     return s ? this.labels[s.status] : 'Unavailable';

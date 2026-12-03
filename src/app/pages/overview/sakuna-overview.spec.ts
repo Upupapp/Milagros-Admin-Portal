@@ -345,7 +345,7 @@ describe('DB-13 Sakuna overview', () => {
   it('v0.8: active incidents are now (active_now + open_now), whatever the dates, added only where both are readable', async () => {
     const { tile } = await render();
     // Not resolution.active (5, cases received in the range) nor New + Acknowledged in range (2); no change line.
-    expect(tile('Active incidents')).toBe('Active incidents 7 Now · 4 command · 3 from the older app');
+    expect(tile('Active incidents')).toBe('Active incidents 7 7 open now · 3 from the older app');
   });
 
   it('boards 1 and 2 (owner, 30 Nov 2026): two parts, each with a row of four key figures', async () => {
@@ -434,7 +434,7 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Incident queue')).toContain('this needs the latest server');
     expect(block('Advisories in effect')).toContain('this needs the latest server');
     expect(tile('Awaiting validation')).toBe('Awaiting validation Not available This needs the latest server');
-    expect(tile('Active incidents')).toBe('Active incidents 7 Now · 4 command · 3 from the older app');
+    expect(tile('Active incidents')).toBe('Active incidents 7 7 open now · 3 from the older app');
     expect(block('Incident pipeline')).toContain('Received');
   });
 
@@ -560,7 +560,11 @@ describe('DB-13 Sakuna overview', () => {
   it('uses one dispatch definition, with n: the median is a line under the pipeline, and Response times keeps its figures', async () => {
     const { block, kpiLabels, show } = await render();
     expect(kpiLabels()).not.toContain('Median time to dispatch');
-    expect(block('Incident pipeline')).toContain('Median 28 min from report to dispatch (n=12).');
+    expect(block('Incident pipeline')).toContain('Typical time to dispatch: 28 min (12 incidents).');
+    // UI review FE-04: the open phases are the incidents active now (the queue's list); Closed is the date range.
+    expect(block('Incident pipeline')).toContain('Open now, by phase');
+    expect(block('Incident pipeline')).toContain('Closed in this range');
+    expect(block('Incident pipeline')).not.toContain('(0 + ');
     await show('trends');
     expect(block('Response times')).toContain('Report to dispatch, median 28 min');
     // GF-06 (S-10): a dumbbell per step, each on its own scale.
@@ -738,7 +742,7 @@ describe('DB-13 Sakuna overview', () => {
     expect(tile('Active incidents')).toBe(
       'Active incidents Not available Too many active cases to count here now; 3 older-app reports are open now',
     );
-    expect(block('Incident pipeline')).toContain('Command phases');
+    expect(block('Incident pipeline')).toContain('Open now, by phase');
   });
 
   it('QA2-06: a partial median with fewer than 5 cases says so; n is never drawn as the median', async () => {
@@ -750,7 +754,8 @@ describe('DB-13 Sakuna overview', () => {
       data: { ...INCIDENTS.command.data, timings: { to_first_dispatch: timing(3, 12) } },
     };
     const { block, show } = await render({ incidents: { ...INCIDENTS, command: partialCmd } });
-    expect(block('Incident pipeline')).toContain('Too few cases to measure the median time to dispatch (n=3).');
+    expect(block('Incident pipeline')).toContain('Not enough cases yet to show a typical time to dispatch.');
+    expect(block('Incident pipeline')).not.toContain('n=3');
     expect(block('Incident pipeline')).toContain('Partial data');
     await show('trends');
     expect(block('Response times')).toContain('Report to dispatch, median Too few cases');

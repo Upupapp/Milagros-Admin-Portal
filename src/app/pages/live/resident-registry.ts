@@ -228,8 +228,9 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .pb { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); font-size: var(--fs-xs); }
      .ptags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .ptags:empty { display: none; }
      .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
-     .facts div { display: flex; justify-content: space-between; gap: calc(var(--s-2) + var(--s-0)); }
-     .facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: right; color: var(--ink); }
+     /* UI review FE-15 (3 Dec 2026): label and value side by side, the value starting 11rem in, as on the resident page's Details. */
+     .facts div { display: grid; grid-template-columns: 11rem 1fr; column-gap: var(--s-3); }
+     .facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: left; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
      .rq { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); margin-top: var(--s-1); padding-top: calc(var(--s-2) + var(--s-0)); border-top: 1px solid var(--line); }
      .rql { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; }
      .rql li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-bottom: 1px solid var(--line); }

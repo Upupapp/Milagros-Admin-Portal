@@ -23,6 +23,13 @@
     flex-basis: 100%;
   }
 }
+/* UI review FE-13 (3 Dec 2026): on a phone or small tablet the Next step card (Claim it, Approve, Release, Reject) comes
+   first, right under the step bar, not after the tabs and details. The desktop two columns are unchanged. */
+@media (max-width: 900px) {
+  .body > .next {
+    order: -1;
+  }
+}
 .tabs {
   display: flex;
   flex-wrap: wrap;

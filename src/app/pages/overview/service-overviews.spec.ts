@@ -213,7 +213,7 @@ describe('DB-22 Dokyu overview', () => {
     expect(tile('Open requests')).toBe('Open requests 18 2 document services');
     expect(tile('Released')).toBe('Released 12 ↑ 2 Up 2 on the previous 7 days In range');
     expect(tile('Mark to Release')).toBe('Mark to Release 4 Longest waiting 3 days');
-    expect(tile('Median turnaround')).toBe('Median turnaround 2 working days Request to Released · n=12');
+    expect(tile('Median turnaround')).toBe('Median turnaround 2 working days Request to Released · 12 requests');
     // UX-48: "1 service of 2 has …"
     // GF-30: the board's D-k5 is "Waiting requirements"; the share within published time (Q-48) is on the Document services card.
     expect(tile('Waiting requirements')).toContain('Residents asked for missing papers');
@@ -282,13 +282,13 @@ describe('DB-22 Dokyu overview', () => {
   it('v0.8 (UX-48): each tile names its end point from the server’s basis', async () => {
     const q = { ...QUEUE, to_ready: { basis: 'submitted_to_mark_to_release', n: 9, median_working_days: 1, p90_working_days: 2 } };
     const { tile } = await render(DokyuOverview, { ...DOKYU, queue: ok(q) });
-    expect(tile('Median turnaround')).toContain('Request to Mark to Release · n=9');
+    expect(tile('Median turnaround')).toContain('Request to Mark to Release · 9 requests');
     TestBed.resetTestingModule();
     const r = await render(DokyuOverview, {
       ...DOKYU,
       queue: ok({ ...QUEUE, turnaround: { ...QUEUE.turnaround, basis: 'submitted_to_released' } }),
     });
-    expect(r.tile('Median turnaround')).toContain('Request to Released · n=');
+    expect(r.tile('Median turnaround')).toContain('Request to Released · ');
   });
 
   it('v0.7: uses the server summary, measures published time to Mark to Release, and shows the median change with n in both periods', async () => {
@@ -425,15 +425,22 @@ describe('QA5-02 Tulong waiting for release', () => {
 
 describe('DB-23 Tulong overview', () => {
   it('leads with the queue; only cash carries pesos; budget used counts budgets only', async () => {
-    const { tile, text, block } = await render(TulongOverview, TULONG());
+    const { tile, text, block, el } = await render(TulongOverview, TULONG());
     expect(text).not.toMatch(/Q-d|programme|Export permission/i);
     // UX-14b
     expect(block('Out of every 100 applications')).toContain(
       'All applications in your access, by status now; not filtered by the dates above.',
     );
     expect(tile('Cash released')).toBe(
-      'Cash released ₱71,500 ↑ ₱71,500 Up ₱71,500 on the previous 30 days Cash payouts in range; goods and services have no peso value',
+      'Cash released ₱71,500 ↑ ₱71,500 Up ₱71,500 on the previous 30 days Cash payouts released in this range',
     );
+    // UI review FE-09: the short line fits the card; the whole sentence is its tooltip.
+    expect(
+      Array.from(el.querySelectorAll('.tile'))
+        .find((t) => t.querySelector('.lab')?.textContent?.startsWith('Cash released'))!
+        .querySelector('.sub')!
+        .getAttribute('title'),
+    ).toBe('Cash payouts in range; goods and services have no peso value');
     expect(tile('Waiting for release')).toBe('Waiting for release 6 Approved or Mark to Release');
     // Budget used is read in Budget by program; open applications in Where open applications are.
     expect(block('Budget by program')).toContain('25% used');
@@ -509,12 +516,10 @@ describe('DB-23 Tulong overview', () => {
   it('says the median days to decide in Out of every 100, with the n ≥ 5 rule the card had', async () => {
     const t = TULONG();
     const { block } = await render(TulongOverview, t);
-    expect(block('Out of every 100 applications')).toContain(
-      'Median 1.2 days to decide · application to first decision, weekends included · n=20',
-    );
+    expect(block('Out of every 100 applications')).toContain('Typical time to decide: 1.2 days (20 applications).');
     TestBed.resetTestingModule();
     const few = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, time_to_decide: spread(4, 2) }) });
-    expect(few.block('Out of every 100 applications')).toContain('Median days to decide: too few decisions to measure (n=4).');
+    expect(few.block('Out of every 100 applications')).toContain('Not enough cases yet to show a typical time to decide.');
     expect(few.block('Out of every 100 applications')).not.toContain('Median 2 days');
   });
 
@@ -680,7 +685,8 @@ describe('DB-23 Tulong overview', () => {
     expect(b).toContain('Enter a budget');
     expect(b).toContain('Budgets entered by program staff · each counts within its own budget period, not the dates above');
     expect(b).not.toMatch(/programme|Q-\d/);
-    expect(b).toContain('Set-aside amounts aren\'t recorded, so "used" counts cash released only.');
+    // UI review FE-07: the set-aside note is the hint on "Set aside", not a line on the card.
+    expect(b).not.toContain('Set-aside amounts');
     expect(b).not.toMatch(/pace|projection|at risk/i);
   });
 
@@ -711,7 +717,7 @@ describe('DB-23 Tulong overview', () => {
   it('QA2-07: cash payouts with no stored amount are said beside the peso figure', async () => {
     const t = TULONG();
     const { tile } = await render(TulongOverview, { ...t, cash: ok({ ...t.cash.data, cash_payouts_without_amount: 2 }) });
-    expect(tile('Cash released')).toContain('2 cash payouts have no amount recorded');
+    expect(tile('Cash released')).toContain('2 payouts with no amount');
   });
 
   it('UX-15 (v0.7): lists every application waiting for release, oldest approval first, with no amount invented', async () => {

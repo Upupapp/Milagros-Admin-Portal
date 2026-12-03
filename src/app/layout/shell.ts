@@ -104,8 +104,9 @@ import { ToastHost } from './toasts';
             <label class="field viewas">
               <span class="sr-only">View the portal as</span>
               <span class="avatar tone-brand">{{ myInitials() }}</span>
-              <select [value]="access.current().id" (change)="viewAs($any($event.target).value, $any($event.target))" [title]="access.current().name + ' · ' + access.current().role">
-                @for (p of access.all(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+              <!-- UI review FE-01 (3 Dec 2026): each option says whether it is selected. A [value] on the select was set before its options existed, so the browser showed the first person. -->
+              <select (change)="viewAs($any($event.target).value, $any($event.target))" [title]="access.current().name + ' · ' + access.current().role">
+                @for (p of access.all(); track p.id) { <option [value]="p.id" [selected]="p.id === access.current().id">{{ p.name }}</option> }
               </select>
             </label>
           } @else {

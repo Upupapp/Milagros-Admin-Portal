@@ -80,7 +80,7 @@ const SUPPRESSION =
       </app-overview-block>
 
       <app-overview-block heading="Waiting for verification" span="two" subject="Residents waiting for verification" [state]="verState()" [source]="ver()" [error]="r.error()" (retry)="r.retry()"
-        caption="Pending Review and Resubmitted now, by how long they have waited" emptyText="No one is waiting for verification." [link]="queueLink()">
+        caption="Pending Review and Resubmitted now, by how long they have waited" emptyText="No one is waiting for verification." [link]="queueLink()" [bareEmpty]="true">
         @if (v(); as d) {
           <p class="big"><b>{{ formatCount(d.waiting) }}</b> {{ d.waiting === 1 ? 'resident' : 'residents' }}@if (d.oldest_waiting_days !== null) {, oldest waiting {{ wait(d.oldest_waiting_days) }}}</p>
           <!-- GF-10, GF-31 (R-4): age tiles over one stacked bar in the board's bands (Today / 1 day / 2 days or more, Q-68). -->
@@ -149,7 +149,7 @@ const SUPPRESSION =
     </app-overview-frame>
   `,
   styles: `
-    :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } table.age td:not(:first-child), table.age th:not(:first-child) { text-align: right; } td.num { white-space: nowrap; }
+    :host { display: block; } /* UI review FE-14: figures only. */ td:not(:first-child) { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } table.age td:not(:first-child), table.age th:not(:first-child) { text-align: right; } td.num { white-space: nowrap; }
     .line { font-size: var(--fs-sm); color: var(--text); } .line b { font-weight: 500; color: var(--ink); }
     .ref { white-space: nowrap; } .funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
     .funnel li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); }

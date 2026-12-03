@@ -33,8 +33,34 @@ export interface BellItem {
   query?: Record<string, string>;
 }
 
-/** A line of the panel: a record waiting for me, or a system notice. */
-type Row = { key: string; since: string | null } & ({ type: 'work'; item: BellItem } | { type: 'notice'; notice: StaffNotice });
+/** A line of the panel: a record waiting for me, or a system notice (with the notices it stands for, UI review FE-08). */
+type Row = { key: string; since: string | null } & (
+  { type: 'work'; item: BellItem } | { type: 'notice'; notice: StaffNotice; all: StaffNotice[] }
+);
+
+const IMPORT_TITLE = /^Import (IMP-\d{4}-\d+) (finished|was undone)$/;
+/**
+ * UI review FE-08 (3 Dec 2026): notices about one import that follow each other (newest first) are one row,
+ * "IMP-2026-0009 finished, then undone". The row is unread while any of them is, and opening it reads them all.
+ */
+export function groupImportNotices(notices: StaffNotice[]): { notice: StaffNotice; all: StaffNotice[] }[] {
+  const out: { notice: StaffNotice; all: StaffNotice[] }[] = [];
+  for (const n of notices) {
+    const m = n.category === 'imports' ? IMPORT_TITLE.exec(n.title) : null;
+    const last = out[out.length - 1];
+    const lastRef = last && last.notice.category === 'imports' ? IMPORT_TITLE.exec(last.all[0].title)?.[1] : undefined;
+    if (m && last && lastRef === m[1]) last.all.push(n);
+    else out.push({ notice: n, all: [n] });
+  }
+  return out.map((g) => {
+    if (g.all.length < 2) return g;
+    // Oldest first in words: "finished, then undone".
+    const steps = [...g.all].reverse().map((x) => (IMPORT_TITLE.exec(x.title)![2] === 'was undone' ? 'undone' : 'finished'));
+    const ref = IMPORT_TITLE.exec(g.all[0].title)![1];
+    const unread = g.all.some((x) => !x.read_at);
+    return { notice: { ...g.all[0], title: ref + ' ' + steps.join(', then '), read_at: unread ? null : g.all[0].read_at }, all: g.all };
+  });
+}
 
 export type BellView = 'all' | 'action' | 'system';
 const VIEWS: { key: BellView; label: string }[] = [
@@ -90,9 +116,9 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
       <app-icon name="bell" />@if (count()) { <span class="count">{{ count() > 99 ? '99+' : count() }}</span> }
     </button>
     @if (open()) {
-      <section class="panel" id="bell-panel" aria-label="Notifications">
+      <section class="panel" id="bell-panel" aria-label="Notifications" animate.enter="opening" animate.leave="closing">
         <header>
-          <h2>Notifications</h2>@if (newCount()) { <span class="muted">{{ newCount() }} new</span> <button type="button" class="linkish" (click)="markAll()">Mark all as read</button> }
+          <h2>Notifications</h2>@if (count()) { <span class="muted">{{ count() }} new</span> <button type="button" class="linkish" (click)="markAll()">Mark all as read</button> }
         </header>
         <div class="filters" role="group" aria-label="Filter notifications">
           <div class="seg" role="group" aria-label="Show">
@@ -133,7 +159,7 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
                   } @else {
                     <li>
                       @if (target(r.notice) || !r.notice.read_at) {
-                        <button type="button" class="row" [class.new]="!r.notice.read_at" (click)="openNotice(r.notice)">
+                        <button type="button" class="row" [class.new]="!r.notice.read_at" (click)="openNotice(r.notice, r.all)">
                           <ng-container [ngTemplateOutlet]="noticeBody" [ngTemplateOutletContext]="{ $implicit: r.notice }" />
                         </button>
                       } @else {
@@ -166,7 +192,18 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
     :host { position: relative; display: block; }
     .bell { position: relative; width: var(--ctl); height: var(--ctl); border-radius: 50%; border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow-sm); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; }
     .count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--rose); color: var(--white); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--white); }
-    .panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 480px; max-width: calc(100vw - 32px); max-height: min(78vh, 640px); display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; }
+    .panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 480px; max-width: calc(100vw - 32px); max-height: min(78vh, 640px); display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; transform-origin: top right; }
+    /* UI review FE-16 (3 Dec 2026): the panel grows from the bell (160ms) and leaves a little faster (120ms). */
+    .panel.opening { animation: bell-in 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .panel.closing { animation: bell-out 120ms cubic-bezier(0.23, 1, 0.32, 1) forwards; pointer-events: none; }
+    @keyframes bell-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+    @keyframes bell-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.97); } }
+    @keyframes bell-fade-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes bell-fade-out { from { opacity: 1; } to { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .panel.opening { animation-name: bell-fade-in; }
+      .panel.closing { animation-name: bell-fade-out; }
+    }
     header { display: flex; align-items: baseline; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-2); }
     h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
     .linkish { margin-left: auto; border: 0; background: none; padding: 0; color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
@@ -253,8 +290,11 @@ export class NotificationBell {
   });
   private readonly unreadNotices = computed(() => (this.notices.missing() ? 0 : (this.notices.summary()?.unread ?? 0)));
   /** The red count: records not seen, and notices not read. */
+  /**
+   * The red count and the panel's "N new" (UI review FE-08: one number for both). Records are marked seen when the
+   * panel closes, so the number stays the same while it is open, and falls only as the person reads.
+   */
   protected readonly count = computed(() => this.fresh() + this.unreadNotices());
-  protected readonly newCount = computed(() => this.newAtOpen().size + this.unreadNotices());
 
   protected readonly kinds = computed(() => kindCounts(this.items()));
   protected readonly groups = computed(() => {
@@ -286,10 +326,13 @@ export class NotificationBell {
     const notes: Row[] =
       view === 'action' || (view === 'all' && kind) || this.notices.missing()
         ? []
-        : this.feed
-            .items()
-            .filter((n) => !unread || !n.read_at)
-            .map((notice) => ({ type: 'notice', key: 'n:' + notice.id, since: notice.created_at, notice }));
+        : groupImportNotices(this.feed.items().filter((n) => !unread || !n.read_at)).map(({ notice, all }) => ({
+            type: 'notice',
+            key: 'n:' + notice.id,
+            since: notice.created_at,
+            notice,
+            all,
+          }));
     return [...work, ...notes].sort((a, b) => (b.since ?? '').localeCompare(a.since ?? ''));
   });
   protected readonly sections = computed(() => {
@@ -379,13 +422,17 @@ export class NotificationBell {
           .map((n) => n.key),
       ),
     );
+    // UI review FE-08: open on Needs action when something waits for me, otherwise on All.
+    this.view.set(this.items().length ? 'action' : 'all');
     this.open.set(true);
-    this.markSeen(this.items());
     if (this.access.mode === 'api') void this.load(true);
     else this.loaded.set(true);
   }
   close() {
+    if (!this.open()) return;
     this.open.set(false);
+    // What was listed has now been seen; the count keeps only the notices still unread.
+    this.markSeen(this.items());
   }
   protected outside(e: Event) {
     if (this.open() && !this.host.nativeElement.contains(e.target as Node)) this.close();
@@ -399,13 +446,14 @@ export class NotificationBell {
     return noticeLinkOpens(this.access.current(), n.link, this.notices.sample ? 'local' : 'api') ? n.link : null;
   }
   /** A notice is read when opened; it opens its link only when the person can open it. */
-  protected openNotice(n: StaffNotice) {
+  protected openNotice(n: StaffNotice, all: StaffNotice[] = [n]) {
     const to = this.target(n);
-    if (!n.read_at)
-      this.notices.markRead(n).then(
-        (x) => this.feed.patch(x),
-        () => undefined,
-      );
+    for (const x of all)
+      if (!x.read_at)
+        this.notices.markRead(x).then(
+          (y) => this.feed.patch(y),
+          () => undefined,
+        );
     if (to) {
       this.close();
       void this.router.navigateByUrl(to);
@@ -413,6 +461,7 @@ export class NotificationBell {
   }
   protected async markAll() {
     this.newAtOpen.set(new Set());
+    this.markSeen(this.items());
     if (this.notices.missing() || !this.unreadNotices()) return;
     try {
       await this.notices.markAllRead();

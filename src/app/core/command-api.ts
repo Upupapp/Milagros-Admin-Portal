@@ -258,6 +258,12 @@ export const emptyCommandTriage = (): CommandTriage => ({
   duplicate_of: null,
   requirements: [],
 });
+/**
+ * UI review FE-02 / backend BE-01: what the server kept for one of the signed-in person's own commands, looked up by its
+ * client_uuid. Not found is an ordinary 200 reply, so it is never confused with a missing route.
+ */
+export type CommandResultLookup =
+  { found: true; result_kind: 'case' | 'resource'; result_id: string; incident_id: string | null; created_at: string } | { found: false };
 @Injectable({ providedIn: 'root' })
 export class CommandApi {
   private api = inject(ApiClient);
@@ -428,6 +434,10 @@ export class CommandApi {
   }
   overview(signal?: AbortSignal) {
     return this.api.get<CommandOverview>('/staff/command-overview', { signal });
+  }
+  /** Whether an unconfirmed command was saved (BE-01). The server reads only the signed-in person's own commands. */
+  commandResult(client_uuid: string, signal?: AbortSignal) {
+    return this.api.get<CommandResultLookup>('/staff/command-commands/' + encodeURIComponent(client_uuid), { signal });
   }
   reporter(id: string) {
     return this.api.get<{ name: string; mobile: string | null }>('/staff/command-incidents/' + encodeURIComponent(id) + '/reporter');

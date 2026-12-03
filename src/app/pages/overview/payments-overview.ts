@@ -108,7 +108,7 @@ const time = (iso: string | null) =>
     </app-overview-frame>
   `,
   styles: `
-    :host { display: block; } td { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; }
+    :host { display: block; } /* UI review FE-14: times and amounts only; references keep normal hyphens. */ td:first-child, td[data-label="Amount"] { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; }
     .probs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
     .probs li { display: flex; border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-sm); }
     .prob { flex: 1; display: flex; flex-direction: column; gap: var(--s-0); min-height: var(--ctl-lg); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); color: var(--ink); text-decoration: none; } a.prob span { color: var(--brand-700); text-decoration: underline; } a.prob:hover { background: var(--brand-wash); }

@@ -107,11 +107,10 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
         <ul class="brows">@for (b of budgetedRows(); track b.key) {
           <li><span class="bn"><b>{{ b.name }}</b><span class="muted">{{ b.x.amount }} budget</span></span>
             @if (b.x.scoped) { <span class="btr" aria-hidden="true"></span> } @else { <span class="btr" role="img" [attr.aria-label]="b.name + ': ' + b.x.used + ' used, ' + b.x.released + ' released of ' + b.x.amount"><span [style.width.%]="b.x.pct"></span></span> }
-            <span class="bv">@if (b.x.scoped) { <span class="muted">Share used: shown to LGU-wide staff only</span> } @else { <b>{{ b.x.used }} used</b> }<span class="muted">{{ b.x.released }} released</span><span class="muted">Set aside: {{ b.x.setAsideWord }}</span></span></li>
+            <span class="bv">@if (b.x.scoped) { <span class="muted">Share used: shown to LGU-wide staff only</span> } @else { <b>{{ b.x.used }} used</b> }<span class="muted">{{ b.x.released }} released</span><span class="muted" title="Set-aside amounts aren't recorded, so &quot;used&quot; counts cash released only.">Set aside: {{ b.x.setAsideWord }}</span></span></li>
         }</ul>
         @if (unbudgeted().length) { <p class="line">No budget entered for {{ plural(unbudgeted().length, 'program', 'programs') }}: {{ unbudgeted().join(', ') }}.@if (budgetLink(); as l) {&nbsp;<a [routerLink]="l.path">{{ l.label }}</a> }</p> }
         <app-legend [items]="budgetLegend" />
-        <p class="muted">Set-aside amounts aren't recorded, so "used" counts cash released only.</p>
       </app-overview-block>
 
       <!-- GF-08 (T-2): the board's 10 × 10 waffle; squares rounded to 100 by largest remainder, the legend prints the real counts. -->
@@ -126,7 +125,7 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
       @if (rows()[2].show) {
       <!-- GF-32 (T-3): the board's cumulative released line with its area and end dot; no even-pace line (Q-49). -->
       <app-overview-block [heading]="relTitle()" span="two" subject="Cash released figures" [state]="relState()" [source]="cash()" [error]="r.error()" (retry)="r.retry()" [caption]="relCaption()"
-        emptyText="No cash was released in this period.">
+        emptyText="No cash was released in this period." [bareEmpty]="true">
         @if (rel(); as x) { <span head><app-legend [items]="relLegend" /></span> }
         @if (rel(); as x) {
           <app-line-chart [name]="relTitle()" [series]="x.series" [labels]="x.labels" [height]="230" [yFormat]="pesoAxis" [bucket]="x.bucket" [emptyMax]="300000" />
@@ -145,7 +144,7 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
       <!-- The board's order (owner, 30 Nov 2026): where open applications are, then what waits for release. -->
       @if (rows()[3].show) {
       <app-overview-block heading="Where open applications are" subject="Application figures" [state]="openState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Open applications now, by stored status, in workflow order · then those released in this range" emptyText="No open applications, and none released in this range." [notes]="scopeNote()">
+        caption="Open applications now, by step · then those released in this range" emptyText="No open applications, and none released in this range." [notes]="scopeNote()">
         @if (q(); as d) { <app-stage-strip [stages]="d.stages" label="Applications by stage: open now, then released in this range" [done]="releasedTile()" /> }
       </app-overview-block>
       } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
@@ -362,14 +361,21 @@ export class TulongOverview {
       error: e,
       value: (d) => d.cash_released_centavos,
       format: (n) => pesoWhole(n),
-      sub: (d) =>
-        'Cash payouts in range; goods and services have no peso value' +
-        (d.cash_payouts_without_amount
-          ? ' · ' + plural(d.cash_payouts_without_amount, 'cash payout has', 'cash payouts have') + ' no amount recorded'
-          : ''),
+      // UI review FE-09 (3 Dec 2026): a short line that fits two lines of the card; the whole sentence is its tooltip.
+      sub: () => 'Cash payouts released in this range',
       change: c ? changeInWords(c.cash_released_centavos, previous(a, 'cash', 'cash_released_centavos'), { kind: 'peso', words: w }) : null,
       link: l.payouts,
     });
+    if (c && (cash.state === 'ok' || cash.state === 'partial')) {
+      cash.subFull =
+        'Cash payouts in range; goods and services have no peso value' +
+        (c.cash_payouts_without_amount
+          ? ' · ' + plural(c.cash_payouts_without_amount, 'cash payout has', 'cash payouts have') + ' no amount recorded'
+          : '');
+      // QA2-07: payouts with no amount stay in view beside the figure, as a small label under it.
+      if (c.cash_payouts_without_amount)
+        cash.chips = [...(cash.chips ?? []), plural(c.cash_payouts_without_amount, 'payout', 'payouts') + ' with no amount'];
+    }
     const waiting = kpi('waiting', 'Waiting for release', this.queue(), {
       error: e,
       value: (d) => (d.by_status['Approved'] ?? 0) + (d.by_status['Mark to Release'] ?? 0),
@@ -402,8 +408,10 @@ export class TulongOverview {
   protected readonly decideLine = computed(() => {
     const t = this.q()?.time_to_decide;
     if (!t) return '';
-    if (t.n < MIN_N || t.median_days === null) return 'Median days to decide: too few decisions to measure (n=' + t.n + ').';
-    return 'Median ' + medianDays(t.median_days) + ' to decide · application to first decision, weekends included · n=' + t.n;
+    // UI review FE-07 (3 Dec 2026): plain words for the median and its count.
+    if (t.n < MIN_N || t.median_days === null) return 'Not enough cases yet to show a typical time to decide.';
+    const d = medianDays(t.median_days);
+    return 'Typical time to decide: ' + d.charAt(0).toLowerCase() + d.slice(1) + ' (' + plural(t.n, 'application', 'applications') + ').';
   });
 
   // ------------------------------------------------------------ Assistance by program (owner, 30 Nov 2026)

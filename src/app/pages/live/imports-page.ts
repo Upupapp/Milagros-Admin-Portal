@@ -8,7 +8,8 @@ import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
 import { PageFrame } from '../page-frame';
 import { IMPORT_AREAS, IMPORT_KINDS, ImportArea } from './import-kinds';
-import { ImportSummary, countsText, importState } from './import-summary';
+import { ImportSummary, countsText, importPill } from './import-summary';
+import { Icon } from '../../core/ui';
 import { ImportWizard } from './import-wizard';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 
@@ -20,22 +21,24 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
  */
 @Component({
   selector: 'app-imports-page',
-  imports: [PageFrame, RouterLink, ListState, CursorPager, ImportWizard, ImportSummary],
+  imports: [PageFrame, RouterLink, ListState, CursorPager, ImportWizard, ImportSummary, Icon],
   template: `
-    <app-page-frame [tab]="tab" [active]="area.sub" [title]="title()" [desc]="area.desc" [live]="true" />
-    @if (view() !== 'list') { <p><a class="link" [routerLink]="area.base">← All imports</a></p> } @else if (backOpens()) { <p><a class="link" [routerLink]="area.back.link">← {{ area.back.label }}</a></p> }
+    <!-- UI review FE-15 (3 Dec 2026): the back link sits above the banner, as on a request page, and New import is a banner action. -->
+    @if (view() !== 'list') { <a class="back" [routerLink]="area.base"><app-icon name="back" [size]="16" />All imports</a> } @else if (backOpens()) { <a class="back" [routerLink]="area.back.link"><app-icon name="back" [size]="16" />{{ area.back.label }}</a> }
+    <app-page-frame [tab]="tab" [active]="area.sub" [title]="title()" [desc]="area.desc" [live]="true">
+      @if (view() === 'list') { <a inBanner class="btn light" [routerLink]="[area.base, 'new']" [queryParams]="area.kinds.length > 1 ? { kind: kind() } : null">New import</a> }
+    </app-page-frame>
     @switch (view()) {
       @case ('new') { <app-import-wizard [kinds]="area.kinds" [start]="kindParam()" [event]="eventParam()" (finished)="done($event)" /> }
       @case ('summary') { <app-import-summary [id]="id()" (again)="again($event)" /> }
       @default {
-        <div class="toolbar">
-          @if (area.kinds.length > 1) {
+        @if (area.kinds.length > 1) {
+          <div class="toolbar">
             <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="What was imported">
               @for (k of area.kinds; track k) { <button type="button" class="filter" [class.on]="kind() === k" [attr.aria-pressed]="kind() === k" (click)="kind.set(k)">{{ kinds[k].title }}@if (tabCounts()[k]; as n) { <span class="n"> ({{ n }})</span> }</button> }
             </div>
-          }
-          <a class="btn primary small" style="margin-left: auto" [routerLink]="[area.base, 'new']" [queryParams]="area.kinds.length > 1 ? { kind: kind() } : null">New import</a>
-        </div>
+          </div>
+        }
         <section class="card stack" style="gap: var(--s-2)" aria-labelledby="im-h" [attr.aria-busy]="list.loading()">
           <h2 id="im-h">Past imports</h2>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="imports" empty="No imports yet. Start one with New import." (retry)="list.retry()" />
@@ -48,8 +51,8 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
                     <td><a class="link" [routerLink]="[area.base, i.id]">{{ i.ref }}</a><br /><span class="muted">{{ i.kind_label }}</span></td>
                     <td>{{ i.filename }}</td>
                     <td>{{ when(i.created_at) }}<br /><span class="muted">by {{ i.created_by }}</span></td>
-                    <td>{{ counts(i) }}</td>
-                    <td>{{ state(i) }}</td>
+                    <td>{{ counts(i) }}@if (i.status === 'undone') { · undone }</td>
+                    <td>@let s = pill(i); <span [class]="'pill tone-' + s.tone">{{ s.word }}</span><br /><span class="muted">{{ s.when }}</span></td>
                   </tr>
                 }
               </tbody>
@@ -88,7 +91,7 @@ export class ImportsPage {
   protected readonly backOpens = computed(() => this.area.back.opens(this.access.current()));
   protected readonly when = dateTime;
   protected readonly counts = countsText;
-  protected readonly state = importState;
+  protected readonly pill = importPill;
 
   protected readonly list = new RemoteList<Import>(async (cursor) => {
     const r = await this.api.list({ kind: this.kind(), cursor, limit: 20 });

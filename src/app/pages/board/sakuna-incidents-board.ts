@@ -134,7 +134,8 @@ const TYPE_ICON: Record<string, string> = {
                 [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
             }
             @if (rows().length) {
-              <table class="blist compact"><caption class="sr-only">Reports</caption>
+              <!-- UI review FE-12: a wide table scrolls inside its card, so the page never scrolls sideways on a phone. -->
+              <div class="table-wrap"><table class="blist compact"><caption class="sr-only">Reports</caption>
                 <thead><tr><th>Reference</th><th>Type · barangay</th><th>Phase</th><th class="r">Updated</th></tr></thead>
                 <tbody>@for (x of rows(); track x.kind + x.id) {
                   <tr [class.on]="isPicked(x)" (click)="pick(x)">
@@ -144,7 +145,7 @@ const TYPE_ICON: Record<string, string> = {
                     <td class="r"><a [routerLink]="route(x)" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + x.ref">{{ waited(x.updated_at) }} ago</a></td>
                   </tr>
                 }</tbody>
-              </table>
+              </table></div>
             }
             <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
           </section>

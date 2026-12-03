@@ -28,6 +28,7 @@ import {
   canSetSitrepSchedule,
   opensReports,
   untilText,
+  lateText,
 } from '../../core/disasters-api';
 import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
@@ -149,16 +150,17 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
                 <span [class]="'tag ' + levelTone(i.disaster.level)">{{ levelLabel[i.disaster.level] }}</span><span [class]="'tag ' + stateTone[i.disaster.state]">{{ stateLabel[i.disaster.state] }}</span></div>
               <p class="bnote">{{ hazardLabel[i.disaster.hazard] }} · started {{ day(i.disaster.started_on) }}</p>
               <dl class="mini">
-                <div><dt>Families affected</dt><dd>{{ shown(i.figures.damage?.families) }}</dd></div>
-                <div><dt>People affected</dt><dd>{{ shown(i.figures.damage?.people) }}</dd></div>
-                <div><dt>Open incidents</dt><dd>{{ shown(i.figures.incidents?.open) }}</dd></div>
-                <div><dt>Damage reports</dt><dd>{{ i.figures.damage ? i.figures.damage.validated + ' of ' + i.figures.damage.assessments : '–' }}</dd></div>
+                <!-- UI review FE-07 (3 Dec 2026): a figure nobody has counted says so in words, not as a dash. -->
+                <div><dt>Families affected</dt><dd [class.nc]="i.figures.damage?.families == null">{{ counted(i.figures.damage?.families) }}</dd></div>
+                <div><dt>People affected</dt><dd [class.nc]="i.figures.damage?.people == null">{{ counted(i.figures.damage?.people) }}</dd></div>
+                <div><dt>Open incidents</dt><dd [class.nc]="i.figures.incidents?.open == null">{{ counted(i.figures.incidents?.open) }}</dd></div>
+                <div><dt>Damage reports</dt><dd [class.nc]="!i.figures.damage">{{ i.figures.damage ? i.figures.damage.validated + ' of ' + i.figures.damage.assessments : 'Not counted yet' }}</dd></div>
               </dl>
               @if (onLists(i); as ev) {
                 <p class="recorded"><a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a><span class="bnote"> on imported evacuee lists</span></p>
               }
               @if (i.sitrep?.next_due_at; as due) {
-                <p [class]="'due ' + (i.sitrep!.overdue ? 'late' : '')">{{ i.sitrep!.overdue ? 'SitRep overdue, due ' + until(due) : 'Next SitRep ' + until(due) + ', at ' + short(due) }} · every {{ hours(i.sitrep!.every_hours) }}</p>
+                <p [class]="'due ' + (i.sitrep!.overdue ? 'late' : '')">{{ i.sitrep!.overdue ? 'SitRep ' + lateLine(due) : 'Next SitRep ' + until(due) + ', at ' + short(due) }} · every {{ hours(i.sitrep!.every_hours) }}</p>
               }
               <div class="bfoot"><a class="btn primary" [routerLink]="[base, i.disaster.id]">Open</a></div>
             </article>
@@ -291,7 +293,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
                     <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Every {{ hours(sr.every_hours) }} at {{ levelLabel[it.disaster.level] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else { None due: this disaster is completed }</p></div>
                       @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">Generate SitRep</button> }</div>
                     @if (sr.next_due_at; as due) {
-                      <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' was due ' + until(due) + ', at ' + short(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
+                      <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' ' + lateSentence(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
                     }
                     @if (sr.reports.length) {
                       <ol class="timeline">@for (r of sr.reports; track r.id) {
@@ -335,6 +337,7 @@ const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slic
     .mini { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }
     .mini div { background: var(--paper); border-radius: var(--r-md); padding: var(--s-2); min-width: 0; }
     .mini dt { font-size: var(--fs-2xs); color: var(--muted); } .mini dd { margin: 0; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .mini dd.nc { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
     .form .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--s-3); }
     .form .wide { grid-column: 1 / -1; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); min-width: 0; }
@@ -445,6 +448,16 @@ export class Disasters {
   protected readonly tiers = ['highest', 'middle', 'monitoring'] as const;
   protected readonly tierLabel = TIER_LABEL;
   protected readonly until = (iso: string) => untilText(iso);
+  /** UI review FE-07: "overdue, due 5 h ago" up to 48 hours, then "overdue by 9 days". */
+  protected lateLine(iso: string) {
+    const t = lateText(iso);
+    return t.startsWith('due') ? 'overdue, ' + t : t;
+  }
+  /** "was due 5 h ago, at 1 Dec, 5:00 PM", then "is overdue by 9 days (due 24 Nov, 5:00 PM)". */
+  protected lateSentence(iso: string) {
+    const t = lateText(iso);
+    return t.startsWith('due') ? 'was ' + t + ', at ' + this.short(iso) : 'is ' + t + ' (due ' + this.short(iso) + ')';
+  }
   protected readonly short = manilaShort;
   protected hours(h: number | null) {
     return h === 1 ? '1 hour' : `${h} hours`;
@@ -510,12 +523,22 @@ export class Disasters {
     const v = this.current()
       .map(pick)
       .filter((x): x is number => typeof x === 'number');
-    return v.length ? v.reduce((a, b) => a + b, 0).toLocaleString('en-PH') : '–';
+    return v.length ? v.reduce((a, b) => a + b, 0).toLocaleString('en-PH') : null;
+  }
+  /** A banner figure, or "Not counted yet" in small muted words (UI review FE-07). */
+  private fig(value: string | null, label: string): BannerFigure {
+    return value === null ? { value: 'Not counted yet', label, missing: true } : { value, label };
   }
   protected readonly dashFigures = computed<BannerFigure[]>(() => [
     { value: String(this.activeCount()), label: this.activeCount() === 1 ? 'active disaster' : 'active disasters', tone: 'danger' },
-    { value: this.total((i) => i.figures.damage?.families), label: 'families affected' },
-    { value: this.total((i) => i.figures.incidents?.open), label: 'open incidents' },
+    this.fig(
+      this.total((i) => i.figures.damage?.families),
+      'families affected',
+    ),
+    this.fig(
+      this.total((i) => i.figures.incidents?.open),
+      'open incidents',
+    ),
   ]);
   protected readonly desc = computed(() => {
     const d = this.item()?.disaster;
@@ -526,10 +549,10 @@ export class Disasters {
     const f = this.item()?.figures;
     if (!f) return [];
     return [
-      { value: shown(f.damage?.families), label: 'families affected' },
-      { value: shown(f.damage?.people), label: 'people affected' },
-      { value: f.incidents ? `${f.incidents.open}` : '–', label: 'open incidents' },
-      { value: f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : '–', label: 'damage reports validated' },
+      this.fig(f.damage?.families == null ? null : shown(f.damage.families), 'families affected'),
+      this.fig(f.damage?.people == null ? null : shown(f.damage.people), 'people affected'),
+      this.fig(f.incidents ? `${f.incidents.open}` : null, 'open incidents'),
+      this.fig(f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : null, 'damage reports validated'),
       ...(f.evacuees_recorded && f.evacuees_recorded.families > 0
         ? [{ value: shown(f.evacuees_recorded.families), label: 'families on imported evacuee lists' }]
         : []),
@@ -544,6 +567,10 @@ export class Disasters {
   protected readonly listsShown = computed(() => this.done().some((i) => !!i.figures.evacuees_recorded));
   protected familiesText(n: number) {
     return shown(n) + (n === 1 ? ' family' : ' families');
+  }
+  /** UI review FE-07: a figure, or "Not counted yet" when nobody has reported it. */
+  protected counted(v: number | null | undefined) {
+    return v === null || v === undefined ? 'Not counted yet' : shown(v);
   }
   protected peopleText(n: number) {
     return shown(n) + (n === 1 ? ' person' : ' people');

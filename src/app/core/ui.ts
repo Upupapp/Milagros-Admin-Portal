@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, Directive, ElementRef, afterNextRender, inject, input } from '@angular/core';
 import { ICONS } from './icons';
 
 /** An inline stroke icon by name. */
@@ -64,8 +64,25 @@ const STATUS_TONE: Record<string, string> = {
   'In the app': 'green',
   'Possible duplicate': 'gold',
   'No staff': 'gold',
+  // UI review FE-03 (3 Dec 2026): incident phases, in the words Sakuna shows (PHASE_LABELS), so a phase has one colour everywhere.
+  Received: 'slate',
+  Validated: 'gold',
+  Dispatched: 'blue',
+  Responding: 'blue',
+  'Closure review': 'gold',
 };
 export const toneOf = (status: string) => STATUS_TONE[status] ?? 'slate';
+/**
+ * UI review FE-03: the status label a text starts with ("Under Verification", or "Approved · 2 days" → "Approved"), if it
+ * is one of the labels above; otherwise null. The longest label wins, and it must end at a word break ("Opening" is not "Open").
+ */
+export function statusLabelIn(text: string): string | null {
+  if (text in STATUS_TONE) return text;
+  let best: string | null = null;
+  for (const label of Object.keys(STATUS_TONE))
+    if (text.startsWith(label) && !/[A-Za-z]/.test(text.charAt(label.length)) && (!best || label.length > best.length)) best = label;
+  return best;
+}
 export const initials = (name: string) =>
   name
     .replace('Brgy. ', '')
@@ -75,6 +92,31 @@ export const initials = (name: string) =>
     .map((w) => w[0])
     .join('')
     .toUpperCase();
+
+/**
+ * UI review FE-11 (3 Dec 2026): a row of chips or tabs (`.chiprow` in styles.css) is one line that scrolls sideways on a
+ * phone, and always with more than 8 (`many`). On load the chip that is on is scrolled into view, sideways only, so the
+ * page itself never jumps.
+ */
+@Directive({ selector: '[appChipRow]', host: { class: 'chiprow', '[class.many]': 'many()' } })
+export class ChipRow {
+  readonly many = input(false);
+  constructor() {
+    const row = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    afterNextRender(() => revealActiveChip(row));
+  }
+}
+/** Scrolls a chip row sideways so its active chip is in view (with room for the fade at the right edge). */
+export function revealActiveChip(row: HTMLElement) {
+  if (row.scrollWidth <= row.clientWidth) return;
+  const on = row.querySelector<HTMLElement>('.on, [aria-pressed="true"], [aria-current="page"]');
+  if (!on) return;
+  const r = on.getBoundingClientRect(),
+    b = row.getBoundingClientRect(),
+    fade = 24;
+  if (r.left < b.left) row.scrollLeft += r.left - b.left;
+  else if (r.right > b.right - fade) row.scrollLeft += r.right - b.right + fade;
+}
 
 /** Filter chips above a list: one is on at a time. */
 /**
@@ -95,6 +137,8 @@ export const ROW_FILTER_CSS = `
 `;
 
 export const FILTER_CSS = `
-  .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
+  .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; transition: transform 120ms ease-out; }
+  .filter:active { transform: scale(0.97); }
+  @media (prefers-reduced-motion: reduce) { .filter { transition: none; } .filter:active { transform: none; } }
   .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
 `;

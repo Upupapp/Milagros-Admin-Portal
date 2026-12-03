@@ -59,7 +59,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
     <app-overview-frame section="dokyu" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="serviceFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()">
       @if (rows()[0].show) {
       <app-overview-block heading="Where open requests are" subject="Request figures" [state]="queueState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Open requests now, by stored status, in workflow order" [aside]="queueAside()" [notes]="scopeNote()">
+        caption="Open requests now, by step" [aside]="queueAside()" [notes]="scopeNote()">
         @if (q(); as d) { <app-stage-strip [stages]="d.stages" /> }
       </app-overview-block>
       } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
@@ -78,7 +78,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
       </app-overview-block>
 
       <app-overview-block heading="Mark to Release, waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
-        caption="Longest waiting first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()">
+        caption="Longest waiting first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()" [bareEmpty]="true">
         @if (pk(); as p) { <p class="big"><b>{{ p.waiting }}</b> {{ p.waiting === 1 ? 'document' : 'documents' }}, longest waiting first</p> }
         <ul class="wl">@for (w of pickupRows(); track w.id) {
           <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }}</span></span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }} waiting</span></li>
@@ -112,7 +112,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
   `,
-  styles: `:host { display: block; } td { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } td .pill.sw { margin: 0 0 0 var(--s-1); } .ref { white-space: nowrap; } .rowfold { grid-column: 1 / -1; }
+  styles: `:host { display: block; } /* UI review FE-14: figures only; the service names and references keep normal hyphens. */ td:not(:first-child) { font-variant-numeric: tabular-nums; } td .pill { margin-right: var(--s-1); } td .pill.sw { margin: 0 0 0 var(--s-1); } .ref { white-space: nowrap; } .rowfold { grid-column: 1 / -1; }
     .ob { display: flex; align-items: center; gap: var(--s-2); } .ob b { font-weight: 500; min-width: 2rem; } .obt { flex: 1; min-width: 3rem; max-width: 6rem; height: 6px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; } .obt span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--brand-300); }
     .wc { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-2); } .bw { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--text); } .dot { width: 8px; height: 8px; border-radius: 50%; }
     .big { margin: 0; font-size: var(--fs-sm); color: var(--text); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); margin-right: var(--s-1); }
@@ -245,7 +245,9 @@ export class DokyuOverview {
     });
     if (q && (turn.state === 'ok' || turn.state === 'partial')) {
       const t = q.to_ready ?? q.turnaround;
-      turn.sub = endPoint(t.basis, ready ? 'Request to Mark to Release' : 'Request to Released') + ' · n=' + t.n;
+      // UI review FE-07 (3 Dec 2026): the count in words, not "n=".
+      turn.sub =
+        endPoint(t.basis, ready ? 'Request to Mark to Release' : 'Request to Released') + ' · ' + plural(t.n, 'request', 'requests');
       if (t.n < MIN_N || t.median_working_days === null) turn.say = 'Too few cases to measure';
       else turn.value = medianWorkingDays(t.median_working_days);
       // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).

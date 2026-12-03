@@ -8,6 +8,8 @@ export interface BannerFigure {
   value: string;
   label: string;
   tone?: 'danger' | 'warning' | 'info';
+  /** UI review FE-07: the value is words for a figure nobody has reported ("Not counted yet"), set small and muted. */
+  missing?: boolean;
 }
 
 /** The top of every sub function page: banner and four figures. */
@@ -39,7 +41,7 @@ export interface BannerFigure {
       </div>
       @if (figures().length) {
         <dl class="bfigs" aria-label="Key figures">
-          @for (f of figures(); track f.label) { <div class="bfig" [class]="'bfig ' + (f.tone || '')"><dt>{{ f.label }}</dt><dd>{{ f.value }}</dd></div> }
+          @for (f of figures(); track f.label) { <div class="bfig" [class]="'bfig ' + (f.tone || '')"><dt>{{ f.label }}</dt><dd [class.nc]="f.missing">{{ f.value }}</dd></div> }
         </dl>
       }
       <ng-content select="[bannerAside]" />
@@ -97,11 +99,20 @@ export interface BannerFigure {
     .bfig { min-width: 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: var(--shadow-card-on-brand); display: flex; flex-direction: column-reverse; }
     .bfig dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
     .bfig dt { font-size: var(--fs-xs); color: var(--muted); }
+    .bfig dd.nc { font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--muted); }
     .bfig.danger { background: var(--rose-50); } .bfig.danger dd, .bfig.danger dt { color: var(--rose); }
     .bfig.warning { background: var(--gold-50); } .bfig.warning dd, .bfig.warning dt { color: var(--gold-800); }
     .bfig.info { background: var(--processing-50); } .bfig.info dd, .bfig.info dt { color: var(--processing-700); }
     @media (max-width: 480px) { .bfigs { width: 100%; } .bfig { flex: 1 1 40%; min-width: 0; } }
-    @media (max-width: 480px) { :host(.ov) .banner > .wrap { flex: 1 1 100%; } :host(.ov) .banner .btn.gold { flex: 1 1 100%; justify-content: center; } }`,
+    @media (max-width: 480px) { :host(.ov) .banner > .wrap { flex: 1 1 100%; } :host(.ov) .banner .btn.gold { flex: 1 1 100%; justify-content: center; } }
+    /* UI review FE-12 (3 Dec 2026): on a phone the banner keeps its title and buttons; the description goes, and the
+       figures are one row of compact tiles that scrolls sideways, so the list starts on the first screen. */
+    @media (max-width: 600px) {
+      .board .btext p, .banner .stack > p { display: none; }
+      .bfigs { width: 100%; flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: var(--s-1); }
+      .bfig { flex: none; min-width: 0; min-height: calc(var(--s-8) + var(--s-4)); justify-content: center; scroll-snap-align: start; }
+      .bfig dd { font-size: var(--fs-lg); }
+    }`,
   host: { '[class.ov]': 'actionExpanded() !== null' },
 })
 export class PageFrame {

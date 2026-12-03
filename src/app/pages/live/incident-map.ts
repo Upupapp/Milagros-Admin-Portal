@@ -4,6 +4,8 @@ import { AccessService } from '../../core/access';
 import { fitPoints, mapPoint, relativePoint, viewportTiles } from '../../core/centre-map';
 import { load, save } from '../../core/persist';
 import { waited } from '../board/board-kit';
+import { phaseTone as incidentPhaseTone } from '../../core/incident-register-api';
+import { toneOf } from '../../core/ui';
 
 /** One incident on the map: where it is (or null), its phase and where "Open the report" goes (null: not openable). */
 export interface MapPin {
@@ -53,20 +55,13 @@ export const PHASE_WORDS: Record<string, string> = {
 };
 /** A phase in words: the command phase words Command & response shows, or the older-app status as stored. */
 export const phaseWords = (p: string | null | undefined) => (p ? (PHASE_WORDS[p] ?? p) : 'Not recorded');
-/** The pill tone of a phase (the boards' phase pills): received green-soft, validated gold, moving blue, closed green. */
+/**
+ * The pill tone class of a phase (the boards' phase pills). UI review FE-03 (3 Dec 2026): the portal's one tone per
+ * phase or status (`toneOf`), so a phase reads the same here as on Incident reports, the Dashboard and Command & response.
+ */
 export function phaseTone(p: string | null | undefined): string {
-  switch (GROUP_OF[p ?? '']) {
-    case 'received':
-      return 'tone-brand-soft';
-    case 'validated':
-      return 'tone-gold';
-    case 'moving':
-      return p === 'dispatched' ? 'tone-slate' : 'tone-blue';
-    case 'closed':
-      return 'tone-green';
-    default:
-      return 'tone-slate';
-  }
+  if (!p) return 'tone-slate';
+  return 'tone-' + (p in PHASE_WORDS ? incidentPhaseTone(p) : toneOf(p));
 }
 /** Closed (or closed before this system): left off the map unless "Show closed" asks for it. */
 export const isClosed = (p: string | null | undefined) => GROUP_OF[p ?? ''] === 'closed';

@@ -30,6 +30,14 @@ export function importState(i: Import): string {
   if (i.status === 'finished') return 'Finished on ' + dateTime(i.finished_at) + (i.finished_by ? ' by ' + i.finished_by : '') + '.';
   return 'Started on ' + dateTime(i.created_at) + ' by ' + i.created_by + ' and not finished yet.';
 }
+/** UI review FE-15: an import's state as a pill word and tone, with when and by whom ("1 Dec 2026, 5:34 PM by Super Admin"). */
+export function importPill(i: Import): { word: string; tone: string; when: string } {
+  if (i.status === 'undone')
+    return { word: 'Undone', tone: 'slate', when: dateTime(i.undone_at) + (i.undone_by ? ' by ' + i.undone_by : '') };
+  if (i.status === 'finished')
+    return { word: 'Finished', tone: 'green', when: dateTime(i.finished_at) + (i.finished_by ? ' by ' + i.finished_by : '') };
+  return { word: 'Not finished', tone: 'gold', when: 'Started ' + dateTime(i.created_at) + ' by ' + i.created_by };
+}
 /** Rows the import saved an outcome for (every outcome counts: a row that failed was still sent). */
 export const sentRows = (i: Import) => Object.values(i.counts).reduce((a, b) => a + b, 0);
 /** An open import that stopped before the whole file was sent: how many rows were never sent (0 when unknown or none). */

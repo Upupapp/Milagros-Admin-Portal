@@ -303,6 +303,8 @@ export interface Kpi {
   value?: string;
   unit?: string;
   sub?: string;
+  /** UI review FE-09: the whole explanation, for the tooltip, when `sub` is a shorter form that fits the card. */
+  subFull?: string;
   change?: Change | null;
   chips?: string[];
   /** Shown in the value slot as plain text instead of a figure, e.g. "Too few cases to measure". */

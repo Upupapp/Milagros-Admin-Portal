@@ -111,6 +111,28 @@ describe('the portal shell', () => {
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.every((b) => b.disabled)).toBe(true);
   });
+
+  it('shows the person in view on the account pill, and the selected option is always the person in view (UI review FE-01)', async () => {
+    const { harness, access } = await open('/');
+    harness.detectChanges();
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const pill = () => body.querySelector<HTMLSelectElement>('.viewas select')!;
+    expect(pill().value).toBe(access.current().id);
+    expect(pill().selectedOptions[0].textContent).toBe('Super Admin');
+    await access.viewAs('mswdo2');
+    harness.detectChanges();
+    expect(pill().value).toBe('mswdo2');
+    expect(
+      Array.from(pill().options)
+        .filter((o) => o.selected)
+        .map((o) => o.value),
+    ).toEqual([access.current().id]);
+    expect(body.querySelector('.viewing')!.textContent).toContain('You are viewing the portal as');
+    await access.viewAs('sa');
+    harness.detectChanges();
+    expect(pill().value).toBe('sa');
+    expect(pill().selectedOptions[0].textContent).toBe('Super Admin');
+  });
 });
 
 describe('working a request', () => {

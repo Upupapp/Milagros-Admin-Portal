@@ -93,3 +93,33 @@ describe('DB-02 OverviewBlock: the seven states', () => {
     expect(el.querySelector('.figure')).toBeNull();
   });
 });
+
+@Component({
+  imports: [OverviewBlock],
+  template: `<app-overview-block heading="Waiting for verification" subject="Residents waiting" [state]="state()" emptyText="No one is waiting for verification."
+    caption="By how long they have waited" aside="Now" [bareEmpty]="true" [link]="{ label: 'Open the verification queue', path: '/residents/verification-queue' }"><p class="figure">0 residents</p></app-overview-block>`,
+})
+class BareHost {
+  readonly state = input<BlockState>('empty');
+}
+
+describe('UI review FE-10: a bare empty card', () => {
+  const show = (state: BlockState) => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const f = TestBed.createComponent(BareHost);
+    f.componentRef.setInput('state', state);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    return { el, text: el.textContent!.replace(/\s+/g, ' ').trim() };
+  };
+  it('says its empty sentence once, with its heading and link, and no zero figures', () => {
+    const { el, text } = show('empty');
+    expect(text).toBe('Waiting for verificationNo one is waiting for verification.Open the verification queue');
+    expect(el.querySelector('.figure')).toBeNull();
+  });
+  it('shows its figures as before when there is something to count', () => {
+    const { el, text } = show('ok');
+    expect(el.querySelector('.figure')).not.toBeNull();
+    expect(text).toContain('By how long they have waited');
+  });
+});

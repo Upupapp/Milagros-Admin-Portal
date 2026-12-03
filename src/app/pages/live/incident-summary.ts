@@ -64,7 +64,8 @@ export function blockNote(b: RegisterSource<unknown> | null | undefined, what: s
     .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s-4); }
     .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
-    td { font-variant-numeric: tabular-nums; }
+    /* UI review FE-14: figures only; labels keep normal hyphens. */
+    td:not(:first-child) { font-variant-numeric: tabular-nums; }
   `,
 })
 export class IncidentSummary {

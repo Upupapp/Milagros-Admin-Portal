@@ -194,9 +194,17 @@ select:focus-visible {
 .banner :focus-visible {
   outline-color: var(--white);
 }
-table,
+/* UI review FE-14 (3 Dec 2026): figures line up in columns, but references and file names keep Inter's own hyphens
+   ("IR-2026-0001", not "IR - 2026 - 0001"), so only number cells and figures take tabular figures, not whole tables. */
 .stat b,
-.kpi b {
+.kpi b,
+td.num,
+th.num,
+td.r,
+th.r,
+.num,
+.fig,
+.amount {
   font-variant-numeric: tabular-nums;
 }
 .sr-only {
@@ -288,10 +296,55 @@ table,
   overflow: hidden;
 }
 .zoom img {
-  transition: transform 0.5s ease;
+  transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.zoom:hover img {
-  transform: scale(1.05);
+/* UI review FE-16 (3 Dec 2026): hover effects only for a mouse, so they do not stick after a tap on a tablet. */
+@media (hover: hover) and (pointer: fine) {
+  .zoom:hover img {
+    transform: scale(1.05);
+  }
+}
+/* UI review FE-16: filter chips and tabs answer a press, as buttons do. */
+.filter,
+.detail .tabs button {
+  transition: transform 120ms ease-out;
+}
+.filter:active,
+.detail .tabs button:active {
+  transform: scale(0.97);
+}
+/* UI review FE-11 (3 Dec 2026): a row of chips or tabs is one line that scrolls sideways on a phone (and always when it
+   has more than 8), with a short fade at the right edge; the chips keep their touch height. */
+@media (max-width: 720px) {
+  .chiprow {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    gap: var(--s-2) !important;
+    padding-bottom: var(--s-1);
+    mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s-6)), transparent);
+  }
+  .chiprow > * {
+    flex: none;
+    scroll-snap-align: start;
+  }
+}
+.chiprow.many {
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  gap: var(--s-2) !important;
+  padding-bottom: var(--s-1);
+  mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s-6)), transparent);
+}
+.chiprow.many > * {
+  flex: none;
+  scroll-snap-align: start;
+}
+/* UI review FE-12: a wide table scrolls inside its card, never the page. */
+.table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
 }
 @media (prefers-reduced-motion: reduce) {
   .rise,
@@ -303,8 +356,15 @@ table,
   .lift,
   .zoom img,
   .btn,
-  .row {
+  .row,
+  .filter,
+  .detail .tabs button {
     transition: none;
+  }
+  .filter:active,
+  .detail .tabs button:active,
+  .zoom:hover img {
+    transform: none;
   }
 }
 
@@ -394,10 +454,13 @@ table,
     background-color 0.15s ease,
     border-color 0.15s ease;
 }
-.btn:hover {
-  border-color: var(--brand-200);
-  background: var(--brand-wash);
-  box-shadow: var(--shadow-sm);
+/* UI review FE-16: the hover look only for a mouse; on a touch screen it would stay after the tap. */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    border-color: var(--brand-200);
+    background: var(--brand-wash);
+    box-shadow: var(--shadow-sm);
+  }
 }
 .btn:active {
   transform: scale(0.98);
@@ -408,10 +471,12 @@ table,
   color: var(--white);
   font-weight: 500;
 }
-.btn.primary:hover {
-  border-color: var(--brand-600);
-  background: var(--brand-600);
-  box-shadow: var(--shadow-brand);
+@media (hover: hover) and (pointer: fine) {
+  .btn.primary:hover {
+    border-color: var(--brand-600);
+    background: var(--brand-600);
+    box-shadow: var(--shadow-brand);
+  }
 }
 .btn.gold {
   border-color: var(--gold);
@@ -419,9 +484,11 @@ table,
   color: var(--ink);
   font-weight: 500;
 }
-.btn.gold:hover {
-  border-color: var(--gold);
-  background: var(--gold-300);
+@media (hover: hover) and (pointer: fine) {
+  .btn.gold:hover {
+    border-color: var(--gold);
+    background: var(--gold-300);
+  }
 }
 /* The banner's main action is a white pill on the green, like the app's "Explore Tulong" button. */
 .btn.light,
@@ -431,11 +498,13 @@ table,
   color: var(--brand-700);
   font-weight: 500;
 }
-.btn.light:hover,
-.banner .btn.gold:hover {
-  border-color: var(--brand-50);
-  background: var(--brand-50);
-  box-shadow: var(--shadow-feature);
+@media (hover: hover) and (pointer: fine) {
+  .btn.light:hover,
+  .banner .btn.gold:hover {
+    border-color: var(--brand-50);
+    background: var(--brand-50);
+    box-shadow: var(--shadow-feature);
+  }
 }
 /* FE-01 board banners: the second action is an outline on the green ("Export", "Receive stock"). */
 .banner .btn.ghost {
@@ -444,10 +513,12 @@ table,
   color: var(--white);
   font-weight: 500;
 }
-.banner .btn.ghost:hover {
-  border-color: var(--on-brand-edge);
-  background: var(--on-brand-chip);
-  box-shadow: none;
+@media (hover: hover) and (pointer: fine) {
+  .banner .btn.ghost:hover {
+    border-color: var(--on-brand-edge);
+    background: var(--on-brand-chip);
+    box-shadow: none;
+  }
 }
 .btn.small {
   min-height: var(--ctl);

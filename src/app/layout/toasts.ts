@@ -15,20 +15,20 @@ import { Icon } from '../core/ui';
   template: `
     <div class="stack" role="status" aria-live="polite">
       @for (t of polite(); track t.id) {
-        <div [class]="'toast ' + t.tone" (mouseenter)="hold('hover', true)" (mouseleave)="hold('hover', false)" (focusin)="hold('focus', true)" (focusout)="hold('focus', false)">
+        <div class="tw" animate.leave="leaving"><div [class]="'toast ' + t.tone" (mouseenter)="hold('hover', true)" (mouseleave)="hold('hover', false)" (focusin)="hold('focus', true)" (focusout)="hold('focus', false)">
           <span class="ic" aria-hidden="true"><app-icon [name]="icon(t)" [size]="16" /></span>
           <p>{{ t.text }}</p>
           <button type="button" class="x" aria-label="Close this message" (click)="close(t)"><app-icon name="close" [size]="16" /></button>
-        </div>
+        </div></div>
       }
     </div>
     <div class="stack" role="alert">
       @for (t of alerts(); track t.id) {
-        <div [class]="'toast ' + t.tone" (mouseenter)="hold('hover', true)" (mouseleave)="hold('hover', false)" (focusin)="hold('focus', true)" (focusout)="hold('focus', false)">
+        <div class="tw" animate.leave="leaving"><div [class]="'toast ' + t.tone" (mouseenter)="hold('hover', true)" (mouseleave)="hold('hover', false)" (focusin)="hold('focus', true)" (focusout)="hold('focus', false)">
           <span class="ic" aria-hidden="true"><app-icon [name]="icon(t)" [size]="16" /></span>
           <p>{{ t.text }}</p>
           <button type="button" class="x" aria-label="Close this message" (click)="close(t)"><app-icon name="close" [size]="16" /></button>
-        </div>
+        </div></div>
       }
     </div>
   `,
@@ -44,12 +44,17 @@ import { Icon } from '../core/ui';
       pointer-events: none;
     }
     .stack { display: flex; flex-direction: column; }
+    /* UI review FE-16 (3 Dec 2026): a toast leaves the way it came (fades and drops 8px), and its row closes, so the
+       others glide into place instead of jumping. Angular keeps it on the page until the transition ends. */
+    .tw { display: grid; grid-template-rows: 1fr; margin-top: var(--s-2); transition: grid-template-rows 200ms cubic-bezier(0.23, 1, 0.32, 1), margin-top 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .tw > .toast { min-height: 0; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .tw.leaving { grid-template-rows: 0fr; margin-top: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+    .tw.leaving > .toast { transform: translateY(var(--s-2)); }
     .toast {
       pointer-events: auto;
       display: flex;
       align-items: flex-start;
       gap: var(--s-2);
-      margin-top: var(--s-2);
       padding: var(--s-2) var(--s-1) var(--s-2) var(--s-3);
       border-radius: var(--r-lg);
       border: 1px solid var(--line);
@@ -71,8 +76,13 @@ import { Icon } from '../core/ui';
       to { opacity: 1; transform: none; }
     }
     :host(.still) .toast { animation: none; }
+    /* Reduced motion: no slide and no collapse, only the fade. */
+    :host(.still) .tw { transition: opacity 160ms ease-out; }
+    :host(.still) .tw.leaving > .toast { transform: none; }
     @media (prefers-reduced-motion: reduce) {
       .toast { animation: none; }
+      .tw { transition: opacity 160ms ease-out; }
+      .tw.leaving > .toast { transform: none; }
     }
     /* Phones: along the bottom, inside the page gutter. */
     @media (max-width: 600px) {

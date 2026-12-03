@@ -183,7 +183,7 @@ export class KpiChart {
           }
         </span>
         <span class="notes">
-          <span class="sub" [class.one]="tags().length" [attr.title]="note() || null">{{ note() }}</span>
+          <span class="sub" [class.one]="tags().length" [attr.title]="noteTitle() || note() || null">{{ note() }}</span>
           @if (tags().length) { <span class="tags">@for (t of tags(); track t.text) { <span [class]="'tg ' + t.tone" [attr.title]="t.text">{{ t.text }}</span> }</span> }
         </span>
       </span>
@@ -202,7 +202,8 @@ export class KpiChart {
       box-shadow: inset 0 3px 0 var(--kpi-tone), var(--shadow); color: var(--ink); text-decoration: none; min-width: 0; }
     .kt { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) calc(var(--s-3) + var(--s-0)) 0; min-width: 0; }
     .nochart .kt { padding-bottom: var(--s-3); }
-    .lab { display: flex; align-items: center; gap: calc(var(--s-1) + var(--s-0)); min-width: 0; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); line-height: 1.3; }
+    /* UI review FE-09 (3 Dec 2026): room for two lines of the label on every card, so the figures in a row share one line even when one label wraps. */
+    .lab { display: flex; align-items: center; gap: calc(var(--s-1) + var(--s-0)); min-width: 0; min-height: calc(2 * 1.3 * var(--fs-xs)); font-size: var(--fs-xs); font-weight: 500; color: var(--muted); line-height: 1.3; }
     .lab .name { flex: 1 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
     .ico { flex: none; width: var(--s-5); height: var(--s-5); border-radius: calc(var(--r-sm) - var(--s-0)); display: inline-flex; align-items: center; justify-content: center; background: var(--kpi-tone); color: var(--white); }
     .num { display: flex; align-items: center; gap: calc(var(--s-1) + var(--s-0)); height: var(--s-7); margin-top: var(--s-0); min-width: 0; }
@@ -235,6 +236,8 @@ export class KpiCard {
   readonly say = input('');
   /** The explanation under the figure: two lines at most on screen, all of it for screen readers and in the tooltip. */
   readonly note = input('');
+  /** UI review FE-09: a longer form of the explanation for the tooltip, when the card shows a shorter one. */
+  readonly noteTitle = input('');
   readonly delta = input<KpiDelta | null>(null);
   /** Small labels on the line under the explanation ("Partial data", "Test payments"), in a pill tone (`tone-gold`, `tone-slate`). */
   readonly tags = input<readonly { text: string; tone: string }[]>([]);

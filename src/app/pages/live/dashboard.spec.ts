@@ -90,7 +90,7 @@ describe('server dashboard totals', () => {
     expect(el.querySelector('a[href="/sakuna/incident-reports"]')?.textContent).toContain('Open incident reports');
     expect(s.page.cardLink(sakuna.cards[0])).toBeNull();
     // v0.8: the cards count what is active now, and the tile says so.
-    expect(s.page.kpis().find((k) => k.label === 'Active incidents')?.sub).toBe('Now · 7 command');
+    expect(s.page.kpis().find((k) => k.label === 'Active incidents')?.sub).toBe('7 open now');
     // Without Command & response the figures stay, with no link to a page the person cannot open.
     s.current.set({ ...person, tabs: { ...person.tabs, sakuna: { subs: ['incident-reports'], items: { 'Incident reports': ['View'] } } } });
     s.fixture.detectChanges();

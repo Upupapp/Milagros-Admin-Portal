@@ -119,17 +119,19 @@ const SECTION_ICON: Record<string, string> = {
         </app-incident-map>
       </app-overview-block>
 
+      <!-- UI review FE-04 (3 Dec 2026): the open phases count the incidents active now, as the queue and banner do; Closed counts this range. -->
       <app-overview-block heading="Incident pipeline" span="one" subject="Incident figures" [state]="pipeState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()"
-        aside="Command phases" emptyText="No command cases in this range.">
+        [caption]="pipelineCaption()" emptyText="No incidents are open now, and none closed in this range.">
         @if (sosChip(); as s) {
           <span head>@if (s.link) { <a class="pill tone-rose chipl" [routerLink]="s.link.path" [queryParams]="s.link.query ?? null">{{ s.text }}</a> } @else { <span class="pill tone-rose">{{ s.text }}</span> }</span>
         }
         @if (c(); as d) {
-          <app-label-bars name="Command cases by phase" [rows]="phaseBars()" [height]="8" />
+          <app-label-bars name="Incidents by phase" [rows]="phaseBars()" [height]="8" />
           <p class="muted">{{ pipelineLine() }}</p>
           <p class="line">{{ medianLine() }}</p>
         }
-        @if (l(); as d) { <p class="line"><b>Older app:</b> {{ legacyLine() }}, counted separately.</p> }
+        <!-- UI review FE-07: why the older app is counted apart is in the Sakuna FAQ; the line shows only when it has reports. -->
+        @if (legacyShown()) { <p class="line"><b>Older app:</b> {{ legacyLine() }}</p> }
       </app-overview-block>
       } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
@@ -410,13 +412,16 @@ export class SakunaOverview {
   private readonly legState = computed(() => stateFrom(this.inc, this.leg(), (d) => d.total === 0));
   readonly incState = computed(() => combineStates([this.cmdState(), this.legState()]));
   /** The pipeline's empty sentence is about command cases: with command unreadable, the older-app line is the body. */
-  readonly pipeState = computed(() =>
-    !readable(this.cmdState()) && readable(this.legState())
-      ? this.legState() === 'partial'
-        ? 'partial'
-        : 'ok'
-      : combineStates([this.cmdState(), this.legState()]),
-  );
+  readonly pipeState = computed(() => {
+    const s: BlockState =
+      !readable(this.cmdState()) && readable(this.legState())
+        ? this.legState() === 'partial'
+          ? 'partial'
+          : 'ok'
+        : combineStates([this.cmdState(), this.legState()]);
+    // UI review FE-04: nothing reported in the range is not "empty" while incidents are open now.
+    return s === 'empty' && (this.activeNow()?.total ?? 0) > 0 ? 'ok' : s;
+  });
   readonly whereState = this.incState;
   readonly centreState = computed(() => stateFrom(this.cen, this.managed(), (d) => !d.by_centre.some((c) => (c.present ?? 0) > 0)));
   readonly flowState = computed(() => stateFrom(this.cen, this.flows(), (d) => this.totalsOf(d.points).moved === 0));
@@ -602,9 +607,10 @@ export class SakunaOverview {
   });
   protected readonly medianLine = computed(() => {
     const t = this.dispatchT();
-    if (!t) return 'Median time to dispatch: not available.';
-    if (t.n < 5 || t.median_minutes === null) return 'Too few cases to measure the median time to dispatch (n=' + t.n + ').';
-    return 'Median ' + duration(t.median_minutes) + ' from report to dispatch (n=' + t.n + ').';
+    // UI review FE-07: plain words for the median and its count.
+    if (!t) return 'Typical time to dispatch: not available.';
+    if (t.n < 5 || t.median_minutes === null) return 'Not enough cases yet to show a typical time to dispatch.';
+    return 'Typical time to dispatch: ' + duration(t.median_minutes) + ' (' + plural(t.n, 'incident', 'incidents') + ').';
   });
   protected readonly phaseBars = computed(() =>
     this.phaseSteps().map((s) => ({ key: s.key, label: s.label, value: s.value, tone: PHASE_BAR[s.key] ?? 'var(--slate)' })),
@@ -717,7 +723,8 @@ export class SakunaOverview {
               value: formatCount(n),
               sub: part
                 ? 'At least ' + formatCount(n) + ' now; some records could not be read'
-                : 'Now · ' + formatCount(cNow) + ' command · ' + formatCount(lNow ?? 0) + ' from the older app',
+                : // UI review FE-07 (3 Dec 2026): "2 open now"; the older app is named only when it has open reports.
+                  formatCount(n) + ' open now' + (lNow ? ' · ' + formatCount(lNow) + ' from the older app' : ''),
               link: this.links().incidents,
             };
     } else if (cs === 'ok' || cs === 'partial') {
@@ -1024,27 +1031,41 @@ export class SakunaOverview {
       parts: this.trendPaired() ? [p.count, b.get(p.start) ?? 0] : [p.count],
     }));
   });
-  /** S-2: the command phases in order; Closed is the end of the line. */
+  /** The incidents active now (command cases, received to closure review), the list the queue, map and banner read. */
+  protected readonly activeNow = computed(() => figuresOf(this.activeSrc()));
+  /**
+   * S-2: the command phases in order; Closed is the end of the line. UI review FE-04 (3 Dec 2026): the open phases
+   * count the incidents active now, the same list as the queue and the banner; Closed counts the date range. A server
+   * without the active list still counts the range, and the caption says so.
+   */
   protected readonly phaseSteps = computed(() => {
-    const p = this.c()?.by_phase ?? {};
-    const steps = PHASES.map((k) => ({ key: k, label: PHASE_LABELS[k], value: p[k] ?? 0, done: k === 'closed' }));
+    const p = this.c()?.by_phase ?? {},
+      act = this.activeNow();
+    const open = (k: string) => (act ? act.items.filter((x) => x.source !== 'legacy' && x.phase === k).length : (p[k] ?? 0));
+    const steps = PHASES.map((k) =>
+      k === 'closed'
+        ? { key: k, label: 'Closed in this range', value: p[k] ?? 0, done: true }
+        : { key: k, label: PHASE_LABELS[k], value: open(k), done: false },
+    );
     return (p['legacy_closed'] ?? 0) > 0
       ? [...steps, { key: 'legacy_closed', label: PHASE_LABELS['legacy_closed'], value: p['legacy_closed'], done: true }]
       : steps;
   });
+  protected readonly pipelineCaption = computed(() => (this.activeNow() ? 'Open now, by phase' : 'Reported in this range, by phase'));
+  /** UI review FE-07: "2 open now, 1 closed in this range." without the sum written out. */
   protected readonly pipelineLine = computed(() => {
     const s = this.phaseSteps(),
-      open = s.filter((x) => !x.done),
+      act = this.activeNow(),
       closed = s.filter((x) => x.done).reduce((n, x) => n + x.value, 0);
-    const n = open.reduce((m, x) => m + x.value, 0);
-    return (
-      plural(n, 'command case', 'command cases') +
-      ' open (' +
-      open.map((x) => x.value).join(' + ') +
-      '), ' +
-      formatCount(closed) +
-      ' closed.'
-    );
+    const n = s.filter((x) => !x.done).reduce((m, x) => m + x.value, 0);
+    const open = act && act.items.length < act.total ? 'At least ' + formatCount(n) + ' open now' : formatCount(n) + ' open now';
+    return open + ', ' + formatCount(closed) + ' closed in this range.';
+  });
+  /** The older-app line shows only with older-app reports to count (or as the block's only figures). */
+  protected readonly legacyShown = computed(() => {
+    const l = this.l();
+    if (!l) return false;
+    return !this.c() || Object.values(l.by_status ?? {}).some((n) => (n ?? 0) > 0);
   });
   protected readonly heatKey = HEAT_WORDS;
   protected readonly whereAside = computed(() =>

@@ -1,4 +1,5 @@
 import type { Work } from './page-data';
+import { PHASE_LABELS } from './incident-register-api';
 
 /**
  * My notifications › Waiting for action, and the bell (owner, 27 Nov 2026): one shape for a record waiting for an
@@ -110,6 +111,14 @@ export function workDestination(item: StaffWorkItem): (WorkTarget & { commands: 
 
 export const workKey = (item: { kind: string; id: string }) => item.kind + ':' + item.id;
 
+/**
+ * UI review FE-05 (3 Dec 2026): a record's status in the words its own page uses. A command incident's phase comes as
+ * the stored value ("validated"); it reads as Sakuna shows it ("Validated", "Closure review"). Other statuses are kept.
+ */
+export function workStatus(item: { kind: string; status: string }): string {
+  return item.kind === 'command_incident' || item.kind === 'incident' ? (PHASE_LABELS[item.status] ?? item.status) : item.status;
+}
+
 export function cardFromServer(item: StaffWorkItem): WorkCard {
   return {
     key: workKey(item),
@@ -118,7 +127,7 @@ export function cardFromServer(item: StaffWorkItem): WorkCard {
     ref: item.ref,
     who: item.who,
     barangay: item.barangay,
-    status: item.status,
+    status: workStatus(item),
     since: item.since || null,
     action: item.action,
     canAct: true,

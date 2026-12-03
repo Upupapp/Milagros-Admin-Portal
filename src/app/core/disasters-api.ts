@@ -249,6 +249,17 @@ export function untilText(iso: string, now = Date.now()): string {
   const span = h ? (r ? `${h} h ${r} min` : `${h} h`) : `${Math.max(m, 1)} min`;
   return ms >= 0 ? 'in ' + span : span + ' ago';
 }
+/**
+ * UI review FE-07 (3 Dec 2026): how late a due time is, never more than 48 hours in hours: "due 25 min ago",
+ * "due 5 h ago", then "overdue by 9 days".
+ */
+export function lateText(iso: string, now = Date.now()): string {
+  const m = Math.max(1, Math.round((now - Date.parse(iso)) / 60000));
+  if (m < 60) return 'due ' + m + ' min ago';
+  if (m < 48 * 60) return 'due ' + Math.floor(m / 60) + ' h ago';
+  const d = Math.floor(m / 1440);
+  return 'overdue by ' + d + (d === 1 ? ' day' : ' days');
+}
 export const TIER_LABEL: Record<SitrepTier, string> = {
   highest: 'Signal no. 3 to 5',
   middle: 'Signal no. 1 and 2',

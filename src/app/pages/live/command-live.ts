@@ -7,7 +7,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub, canReadIncidentChat } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { CommandPendingReference, commandPendingKey, readCommandPending } from '../../core/command-pending';
+import { CommandPendingReference, commandActionWords, commandPendingKey, readCommandPending } from '../../core/command-pending';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import {
   CommandApi,
@@ -51,9 +51,16 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
-import { formatPHT, manilaDateTime } from '../../core/dates';
+import { dateTime, manilaDateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 const CR = '/sakuna/command-and-response';
+/**
+ * UI review FE-02: a reply that says for certain the command was not done. Any 4xx with an error code counts (400, 403,
+ * 404, 409, 422 …); a network failure (status 0), a timeout (408) or a 5xx does not, since the command may have run.
+ */
+export function definiteRefusal(e: unknown): boolean {
+  return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && !!e.code;
+}
 /** FE-06: the incident's own screens, in order (the chips above a selected incident). Chat: the report's chat with its resident (23 Nov 2026). */
 const CASE_VIEWS = ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review', 'chat'];
 type ResponseDraft = Omit<Parameters<CommandApi['response']>[1], keyof CommandKey>;
@@ -107,7 +114,7 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/receiver_person_id': 'Receiving staff member’s ID',
     '/summary': 'Private handoff summary',
     '/reference': 'Receiving coordination reference',
-    '/acknowledgement': 'Receiving acknowledgement evidence',
+    '/acknowledgement': 'Note for the receiving record',
   },
   closure: {
     '/closure/outcome': 'Proposed outcome',
@@ -329,7 +336,9 @@ export class LiveCommandPage {
     if (!o || !['command', 'queue'].includes(this.view)) return [];
     const current = o.command_counts_complete === true && Number.isSafeInteger(o.active_incidents);
     return [
-      { label: 'Active incidents', value: current ? String(o.active_incidents) : 'Unavailable' },
+      current
+        ? { label: 'Active incidents', value: String(o.active_incidents) }
+        : { label: 'Active incidents', value: 'Not reported yet', missing: true },
       { label: 'Received', value: String(o.phases?.['received'] ?? 0), tone: 'warning' },
       { label: 'Responding', value: String(o.phases?.['responding'] ?? 0), tone: 'info' },
       { label: 'Closure review', value: String(o.phases?.['closure_review'] ?? 0) },
@@ -411,6 +420,7 @@ export class LiveCommandPage {
     if (readCommandPending(this.pendingKey())?.client_uuid !== client_uuid) throw new Error('Pending reference changed');
     localStorage.removeItem(this.pendingKey());
     this.pending.set(null);
+    this.notSavedYet.set(false);
     this.retryTask = null;
     this.retryAvailable.set(false);
   }
@@ -428,7 +438,19 @@ export class LiveCommandPage {
       this.error.set('An earlier command needs recovery. No replacement command was sent.');
       return;
     }
-    const reference: CommandPendingReference = { action, target, client_uuid, started_at: new Date().toISOString() },
+    // UI review FE-02: the incident number goes with the reference, so the card can name the action in words.
+    const ref = target
+      ? this.bundle()?.incident.id === target
+        ? this.bundle()?.incident.ref
+        : this.cases().find((c) => c.id === target)?.ref
+      : undefined;
+    const reference: CommandPendingReference = {
+        action,
+        target,
+        client_uuid,
+        started_at: new Date().toISOString(),
+        ...(ref ? { ref } : {}),
+      },
       storageKey = this.pendingKey(),
       epoch = this.epoch;
     try {
@@ -440,6 +462,7 @@ export class LiveCommandPage {
       return;
     }
     this.pending.set(reference);
+    this.notSavedYet.set(false);
     let uncertain = false;
     const run = async () => {
       if (epoch !== this.epoch || storageKey !== this.pendingKey() || this.writing() || this.busy()) return;
@@ -472,9 +495,10 @@ export class LiveCommandPage {
         if (!valid) throw new Error('Command result unavailable');
       } catch (e) {
         if (epoch !== this.epoch) return;
-        // Only a first, definite validation/version rejection releases this reference.
+        // Only a first, definite refusal releases this reference: any 4xx reply that carries an error code (UI review
+        // FE-02: 403 included, e.g. a closure that needs a different reviewer). A network failure, a timeout or a 5xx keeps it.
         // After an unknown outcome, a later error cannot establish non-commit.
-        const rejected = e instanceof ApiError && [400, 409, 413, 415, 422, 429].includes(e.status);
+        const rejected = definiteRefusal(e);
         if (!uncertain && rejected) {
           try {
             this.dropPending(client_uuid);
@@ -515,8 +539,73 @@ export class LiveCommandPage {
     this.retryTask = run;
     await run();
   }
+  /** UI review FE-02: the pending card says the action in words, never the raw kind. */
+  readonly pendingWords = commandActionWords;
+  readonly checking = signal(false);
+  /**
+   * UI review FE-02 / backend BE-01: asks the server whether the unconfirmed action was saved, by its reference. Saved:
+   * the reference is cleared and the page reloads. Not saved yet: it stays, with Try again (same reference) and Discard.
+   * A failed check keeps it.
+   */
+  async checkPending() {
+    const p = this.pending();
+    if (!p || this.checking() || this.writing() || this.busy()) return;
+    const epoch = this.epoch;
+    this.checking.set(true);
+    this.error.set('');
+    let reply: Awaited<ReturnType<CommandApi['commandResult']>>;
+    try {
+      reply = await this.api.commandResult(p.client_uuid);
+    } catch (e) {
+      if (epoch !== this.epoch) return;
+      this.checking.set(false);
+      if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      else
+        this.error.set(
+          "Couldn't check whether it was saved. " + describeError(e) + ' Try again, or give the reference to an administrator.',
+        );
+      this.reveal();
+      return;
+    }
+    if (epoch !== this.epoch) return;
+    this.checking.set(false);
+    if (reply?.found !== true && reply?.found !== false) {
+      this.error.set("Couldn't check whether it was saved. Try again, or give the reference to an administrator.");
+      this.reveal();
+      return;
+    }
+    // BE-01: "not found" can also mean the server is still working on it, so the reference stays until the person
+    // either sends the same action again (same client_uuid, which the server runs at most once) or discards it.
+    if (!reply.found) {
+      this.notSavedYet.set(true);
+      return;
+    }
+    try {
+      this.dropPending(p.client_uuid);
+    } catch {
+      this.pendingStorageError.set(true);
+      return;
+    }
+    this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
+    await this.load();
+  }
+  /** The server had no record of the action when asked (UI review FE-02 / BE-01). */
+  readonly notSavedYet = signal(false);
+  /** Clears an unconfirmed action the server said it has not saved, so other actions open again. */
+  discardPending() {
+    const p = this.pending();
+    if (!p || this.writing() || this.checking()) return;
+    try {
+      this.dropPending(p.client_uuid);
+    } catch {
+      this.pendingStorageError.set(true);
+      return;
+    }
+    this.toasts.info('Your ' + commandActionWords(p) + ' was discarded. You can do it again.');
+  }
   async retryPending() {
-    if (!this.retryAvailable() || !this.retryTask || this.busy() || this.writing() || !this.canView()) return;
+    if (!this.retryAvailable() || !this.retryTask || this.busy() || this.writing() || this.checking() || !this.canView()) return;
+    this.notSavedYet.set(false);
     await this.retryTask();
   }
   readonly actor = computed(() =>
@@ -536,7 +625,8 @@ export class LiveCommandPage {
   readonly filteredCases = computed(() =>
     this.cases().filter((c) => `${c.ref} ${c.assessment.title} ${c.barangay}`.toLowerCase().includes(this.search().toLowerCase())),
   );
-  readonly time = formatPHT;
+  /** UI review FE-06: times as the rest of the portal writes them ("3 Dec 2026, 4:15 PM"), without the time zone. */
+  readonly time = dateTime;
   /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */
   readonly typeLabel = typeLabel;
   /** Sakuna v2 (contract v1.1): a resident reporter's name and mobile, read only on request and refused while the LGU decides (Q-17). */
@@ -637,7 +727,10 @@ export class LiveCommandPage {
       ? 'Your offices’ response teams, vehicles and equipment, and whether each is ready to send.'
       : this.view === 'resource-edit'
         ? 'One team or asset: its details, who is on it and its readiness check.'
-        : 'One record per incident, with its original evidence.';
+        : this.view === 'command'
+          ? // UI review FE-06 (3 Dec 2026): the Command overview says what it holds.
+            'Incidents, teams, centres, stock and advisories in your area.'
+          : 'One record per incident, with its original evidence.';
   /**
    * QA (1 Dec 2026): the step each screen opens on, by the start of its heading: the screen's own task, never the first
    * part drawn (the incident screen opened on the folded staff assessment). A resource with no current readiness check

@@ -30,6 +30,16 @@
   margin: var(--s-1) 0;
   overflow-wrap: anywhere;
 }
+/* UI review FE-06: an unreported figure is a muted dash with a small caption, not a word in display type. */
+.metrics dd.nr {
+  font-size: var(--fs-xl);
+  color: var(--muted);
+}
+.metrics dd small {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
 .source-meta {
   color: var(--muted);
   font-size: var(--fs-sm);

@@ -179,7 +179,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
       <section class="kpis" [class.four]="shownKpis().length === 4" aria-label="Key figures" [style.--cols]="kpiCols()" [style.--kpi-h]="kpiHeight()">
         @for (k of shownKpis(); track k.key) {
           <app-kpi-card class="tile" [label]="k.label" [icon]="look(k)?.icon ?? 'dash'" [tone]="look(k)?.tone ?? 'tone-brand-soft'"
-            [value]="k.value ?? ''" [unit]="k.unit ?? ''" [words]="inWords(k)" [say]="say(k)" [note]="k.state === 'error' ? '' : (k.sub ?? '')"
+            [value]="k.value ?? ''" [unit]="k.unit ?? ''" [words]="inWords(k)" [say]="say(k)" [note]="k.state === 'error' ? '' : (k.sub ?? '')" [noteTitle]="k.state === 'error' ? '' : (k.subFull ?? '')"
             [delta]="delta(k)" [series]="k.state === 'ok' || k.state === 'partial' ? k.spark : []" [chartLabel]="sparkLabel(k)"
             [link]="k.link && (k.state === 'ok' || k.state === 'partial') ? k.link.path : null" [query]="k.link?.query ?? null" [tags]="tags(k)" />
         }

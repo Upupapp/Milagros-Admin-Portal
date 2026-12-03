@@ -8,6 +8,7 @@ const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
 import { AutoRefresh } from '../live/live-refresh';
 import { LabelBars, LegendItem, LineChart, LineSeries, Legend } from './charts';
 import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-queue';
+import { workStatus } from '../../core/work-items';
 import { OverviewBlock } from './overview-block';
 import { toneOf } from '../../core/ui';
 
@@ -32,7 +33,7 @@ const waited = (iso: string) => {
         <thead><tr><th>Record</th><th>Barangay</th><th>Waiting</th><th>Status</th></tr></thead>
         <tbody>@for (i of rows(); track i.kind + ':' + i.id) {
           <tr><td>@if (dest(i); as d) { <a [routerLink]="d.commands" [queryParams]="d.query ?? null">{{ i.title }} · {{ i.ref }}</a> } @else { {{ i.title }} · {{ i.ref }} }</td>
-            <td data-label="Barangay">{{ i.barangay || 'Not recorded' }}</td><td data-label="Waiting">{{ wait(i.since) }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(i.status)">{{ i.status }}</span></td></tr>
+            <td data-label="Barangay">{{ i.barangay || 'Not recorded' }}</td><td data-label="Waiting">{{ wait(i.since) }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(status(i))">{{ status(i) }}</span></td></tr>
         }</tbody>
       </table></div>
     </app-overview-block>
@@ -45,6 +46,8 @@ export class NeedsAction {
   private readonly loaded = signal(false);
   protected readonly wait = waited;
   protected readonly tone = toneOf;
+  /** UI review FE-05: incident phases in the words Sakuna shows ("Validated", not "validated"). */
+  protected readonly status = workStatus;
   protected readonly dest = (i: StaffWorkItem) => workDestination(i);
   readonly state = computed<BlockState>(() => {
     if (this.error()) return this.error() instanceof ApiError && (this.error() as ApiError).status === 403 ? 'denied' : 'error';
@@ -119,7 +122,7 @@ const WEEKDAY = (d: string) => new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleD
     <!-- Kim's Merged board: Open work and Needs action sit between the two request charts (its row order). -->
     <ng-content select="[between]" />
     <app-overview-block heading="Request pipeline" [aside]="title()" span="one" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
-      caption="Open now, by stored status; then the requests released this week" emptyText="No requests are open.">
+      caption="Open now, by step; then the requests released this week" emptyText="No requests are open.">
       <app-label-bars name="Request pipeline" [rows]="pipelineBars()" />
     </app-overview-block>
   `,
