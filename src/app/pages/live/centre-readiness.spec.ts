@@ -1,3 +1,4 @@
+import { inZone } from '../../../testing/in-zone';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
@@ -281,7 +282,7 @@ describe('normal centre readiness boundaries', () => {
     expect(readinessNumber('')).toBeNull();
     expect(readinessNumber('0')).toBe(0);
     for (const value of ['01', '-1', '1.5', '1e3', ' 0', '9007199254740992']) expect(() => readinessNumber(value)).toThrow();
-    expect(localReadinessDate('2026-10-17T12:00')).toBe(new Date('2026-10-17T12:00').toISOString());
+    expect(localReadinessDate('2026-10-17T12:00')).toBe('2026-10-17T04:00:00.000Z');
     for (const value of ['', 'not a date', '2026-02-30T12:00', '2026-10-17T25:00']) expect(() => localReadinessDate(value)).toThrow();
   });
   it('separates local review, material save, fresh saved review and submission', async () => {
@@ -447,5 +448,37 @@ describe('normal centre readiness boundaries', () => {
     expect(page.detail()?.basis).toBeNull();
     expect(page.detail()?.capabilities.view_private).toBe(false);
     expect(page.step()).toBe('history');
+  });
+  it('reads typed times as Manila time in a browser set to New York, sends that instant and echoes it in Manila words', async () => {
+    await inZone('America/New_York', async () => {
+      // The browser really is in New York: its own local noon is 4 PM UTC.
+      expect(new Date(2026, 9, 17, 12).toISOString()).toBe('2026-10-17T16:00:00.000Z');
+      expect(localReadinessDate('2026-10-17T12:00')).toBe('2026-10-17T04:00:00.000Z');
+      expect(localReadinessDate('2026-10-17T00:00:05.250')).toBe('2026-10-16T16:00:05.250Z');
+      await mount();
+      complete();
+      page.update('expires', '2026-10-18T08:30');
+      page.review();
+      api.save.mockImplementation((_id, body) => Promise.resolve(outcome(body.client_uuid, 'material', saved(body.material))));
+      await page.save();
+      expect(api.save).toHaveBeenCalledTimes(1);
+      expect(api.save.mock.calls[0][1].material).toMatchObject({
+        effective: '2026-10-17T04:00:00.000Z',
+        expires: '2026-10-18T00:30:00.000Z',
+      });
+      await settle();
+      const text = fixture.nativeElement.textContent as string;
+      expect(text).not.toContain('Time entry zone');
+      expect(text).not.toContain('America/New_York');
+      expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+    });
+  });
+  it('fills the time fields from a saved declaration in Manila wall time, whatever the browser zone', async () => {
+    await inZone('Europe/London', async () => {
+      api.get.mockResolvedValue(saved({ ...material(), effective: '2026-10-17T04:00:00.000Z', expires: '2026-10-18T00:30:00.000Z' }));
+      await mount();
+      expect(page.draft().effective).toBe('2026-10-17T12:00');
+      expect(page.draft().expires).toBe('2026-10-18T08:30');
+    });
   });
 });

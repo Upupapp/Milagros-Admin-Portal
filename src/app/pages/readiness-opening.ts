@@ -30,7 +30,6 @@ export class ReadinessOpeningPage {
   readonly reviewed = signal<{ form: ReadinessForm; versions: string } | null>(null);
   readonly latest = signal<ReturnType<typeof previewReadinessBasis> | null>(null);
   readonly recovery = signal<'unknown' | 'denied'>('unknown');
-  readonly timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   readonly facts: { value: Fact; label: string }[] = [
     { value: 'unknown', label: 'Unknown' },
     { value: 'yes', label: 'Yes' },

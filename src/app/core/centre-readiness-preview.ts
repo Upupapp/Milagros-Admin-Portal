@@ -1,4 +1,5 @@
 import { CONFIG_CENTRE } from './centre-configuration';
+import { fromManilaInput } from './dates';
 
 export type Fact = 'unknown' | 'yes' | 'no';
 export interface ReadinessRoom {
@@ -138,8 +139,11 @@ export function readinessErrors(form: ReadinessForm): string[] {
     if (!form[key].trim()) errors.push(label + ' is required.');
     else if (form[key].length > 2000) errors.push(label + ' must be at most 2,000 characters.');
   }
-  if (!form.effective || !Number.isFinite(Date.parse(form.effective))) errors.push('Enter the source applicability start.');
-  if (form.expires && (!Number.isFinite(Date.parse(form.expires)) || Date.parse(form.expires) <= Date.parse(form.effective)))
+  // Typed times are Manila time whatever the browser's zone.
+  const from = fromManilaInput(form.effective),
+    until = form.expires ? fromManilaInput(form.expires) : null;
+  if (!from) errors.push('Enter the source applicability start.');
+  if (form.expires && (!until || !from || Date.parse(until) <= Date.parse(from)))
     errors.push('A sourced applicability end must be valid and after its start.');
   for (const [text, label] of [
     [form.centre_limit, 'Centre person limit'],

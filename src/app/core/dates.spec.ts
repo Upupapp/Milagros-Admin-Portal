@@ -1,3 +1,4 @@
+import { inZone } from '../../testing/in-zone';
 import {
   ago,
   dateLong,
@@ -8,8 +9,10 @@ import {
   exactDateTime,
   fileDateTime,
   fmtDate,
+  fromManilaInput,
   instant,
   manilaDay,
+  manilaInput,
   manilaMidnight,
   monthIn,
   monthYear,
@@ -103,5 +106,20 @@ describe('dates: the one date helper', () => {
     expect(dateTime(undefined)).toBe('');
     expect(fmtDate('')).toBe('');
     expect(fmtDate('2026-02-31')).toBe('2026-02-31');
+  });
+
+  it('reads a typed date and time as Manila time, even in a browser elsewhere, and fills fields back in Manila time', async () => {
+    await inZone('America/New_York', () => {
+      expect(new Date(2026, 9, 17, 12).toISOString()).toBe('2026-10-17T16:00:00.000Z');
+      expect(fromManilaInput('2026-10-17T12:00')).toBe('2026-10-17T04:00:00.000Z');
+      expect(fromManilaInput('2026-10-17T00:00:05.25')).toBe('2026-10-16T16:00:05.250Z');
+      // 2:30 AM on 8 Mar 2026 does not exist in New York; in Manila it does.
+      expect(fromManilaInput('2026-03-08T02:30')).toBe('2026-03-07T18:30:00.000Z');
+      for (const bad of ['', '2026-02-30T12:00', '2026-10-17T25:00', '2026-10-17 12:00', 'not a date'])
+        expect(fromManilaInput(bad)).toBeNull();
+      expect(manilaInput('2026-10-17T04:00:00.000Z')).toBe('2026-10-17T12:00');
+      expect(manilaInput('2026-10-16T16:00:05.250Z')).toBe('2026-10-17T00:00:05.250');
+      expect(manilaInput(null)).toBe('');
+    });
   });
 });

@@ -160,6 +160,30 @@ export function fileDateTime(v: When): string {
   return manilaDay(t) + ' ' + two(p.h) + ':' + two(p.mi);
 }
 
+/**
+ * A date and time typed in a field ("2026-10-17T12:00", seconds and milliseconds optional) always means Manila time,
+ * whatever the browser's zone: the instant it names, as an ISO string, or null when it is not a real date and time.
+ */
+export function fromManilaInput(s: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(s ?? '');
+  if (!m) return null;
+  const [y, mo, d, h, mi, sec] = m.slice(1, 7).map((x) => Number(x ?? 0)),
+    ms = Number((m[7] ?? '').padEnd(3, '0'));
+  const t = Date.UTC(y, mo - 1, d, h, mi, sec, ms) - MANILA,
+    p = parts(t);
+  return p.y === y && p.mo === mo - 1 && p.d === d && p.h === h && p.mi === mi && p.s === sec ? new Date(t).toISOString() : null;
+}
+/** An instant as the Manila value of a date-and-time field: "2026-10-17T12:00", with seconds and milliseconds when set. */
+export function manilaInput(v: When): string {
+  const t = instant(v);
+  if (t === null) return '';
+  const p = parts(t),
+    ms = (((t % 1000) + 1000) % 1000) as number;
+  return (
+    manilaDay(t) + 'T' + two(p.h) + ':' + two(p.mi) + (p.s || ms ? ':' + two(p.s) : '') + (ms ? '.' + String(ms).padStart(3, '0') : '')
+  );
+}
+
 /** "just now", "5 min ago", "3 h ago", "Yesterday", then "24 Nov" (or "24 Nov 2025" in another year). */
 export function ago(v: When, now: When = Date.now()): string {
   const t = instant(v);

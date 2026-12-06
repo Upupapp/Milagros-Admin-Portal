@@ -1,4 +1,6 @@
+import { inZone } from '../../testing/in-zone';
 import { TestBed } from '@angular/core/testing';
+import { readinessErrors } from '../core/centre-readiness-preview';
 import { ReadinessOpeningPage } from './readiness-opening';
 
 function completed(page: ReadinessOpeningPage) {
@@ -97,5 +99,33 @@ describe('readiness approval preview boundaries', () => {
     fixture.componentInstance.chooseScenario('denied');
     fixture.detectChanges();
     expect(root.textContent).not.toContain('Generated member A');
+  });
+  it('reads typed times as Manila time in a New York browser and echoes them in Manila words, with no zone line', async () => {
+    await inZone('America/New_York', async () => {
+      expect(new Date(2026, 9, 17, 12).toISOString()).toBe('2026-10-17T16:00:00.000Z');
+      const fixture = TestBed.createComponent(ReadinessOpeningPage),
+        page = fixture.componentInstance;
+      fixture.detectChanges();
+      completed(page);
+      page.form.update((f) => ({ ...f, expires: '2026-10-18T08:30' }));
+      expect(readinessErrors(page.form()).filter((e) => /applicability/.test(e))).toEqual([]);
+      page.review();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const text = fixture.nativeElement.textContent as string;
+      expect(text).toContain('Applies 17 Oct 2026, 12:00 PM to 18 Oct 2026, 8:30 AM');
+      expect(text).not.toContain('Time entry zone');
+      expect(text).not.toContain('America/New_York');
+      expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+    });
+  });
+  it('checks a sourced end against its start as Manila times', () => {
+    const f = { effective: '2026-10-17T12:00', expires: '2026-10-17T11:59' };
+    expect(readinessErrors({ ...structuredClone(new ReadinessOpeningPage().form()), ...f })).toContain(
+      'A sourced applicability end must be valid and after its start.',
+    );
+    expect(readinessErrors({ ...structuredClone(new ReadinessOpeningPage().form()), effective: '2026-02-30T12:00' })).toContain(
+      'Enter the source applicability start.',
+    );
   });
 });

@@ -18,7 +18,7 @@ import {
   RReceipt,
   ROutcome,
 } from '../../core/centre-readiness-api';
-import { dateTime } from '../../core/dates';
+import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
 type Step = 'declaration' | 'opening' | 'review' | 'decision' | 'history';
@@ -69,33 +69,18 @@ export function readinessNumber(s: string): number | null {
     throw Error('Enter whole nonnegative people counts, or leave unknown values blank.');
   return Number(s);
 }
+/** A typed applicability time, always Manila time whatever the browser's zone, as the ISO instant the API takes. */
 export function localReadinessDate(s: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(s),
-    d = new Date(s);
-  if (
-    !m ||
-    !Number.isFinite(d.getTime()) ||
-    d.getFullYear() !== Number(m[1]) ||
-    d.getMonth() + 1 !== Number(m[2]) ||
-    d.getDate() !== Number(m[3]) ||
-    d.getHours() !== Number(m[4]) ||
-    d.getMinutes() !== Number(m[5]) ||
-    d.getSeconds() !== Number(m[6] ?? 0) ||
-    d.getMilliseconds() !== Number((m[7] ?? '').padEnd(3, '0'))
-  )
-    throw Error('Enter a valid source applicability date.');
-  return d.toISOString();
+  const iso = fromManilaInput(s);
+  if (!iso) throw Error('Enter a valid source applicability date.');
+  return iso;
 }
 export function readinessExecutionCopy(value: RPhysicalExecution): string {
   return value === 'arrival_only'
     ? 'Arrival-only operation support is available. Staff must separately recheck access, current source, selected people, capacity and physical attestation in the arrival workflow. Transfers and checkout remain unavailable.'
     : 'Arrival authority is unavailable for this centre. Transfers and checkout remain unavailable.';
 }
-const localDate = (s: string | null) => {
-  if (!s) return '';
-  const d = new Date(s);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 23);
-};
+const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({
   selector: 'app-live-centre-readiness',
   imports: [FormsModule, RouterLink],
@@ -146,7 +131,6 @@ export class LiveCentreReadiness {
   readonly stateLabel = readinessStateLabel;
   readonly actionLabel = readinessActionLabel;
   readonly reasonLabel = readinessReasonLabel;
-  readonly timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   readonly facts: Fact[] = ['unknown', 'yes', 'no'];
   readonly steps: Step[] = ['declaration', 'opening', 'review', 'decision', 'history'];
   readonly locked = computed(
