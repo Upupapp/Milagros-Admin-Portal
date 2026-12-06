@@ -8,6 +8,7 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
+import { num } from '../../core/money';
 
 /**
  * Residents › Resident registry › Reports (API mode): Esperanza's registry reports, tailored to Milagros (Kim, 24 Nov
@@ -174,5 +175,5 @@ export class RegistryReports {
     }
   }
   protected isNum = (v: unknown) => typeof v === 'number';
-  protected fmt = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('en-PH') : String(v));
+  protected fmt = (v: unknown) => (typeof v === 'number' ? num(v) : String(v));
 }

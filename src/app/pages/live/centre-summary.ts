@@ -3,12 +3,12 @@ import { AccessService } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import { CentreAnalytics, SakunaAnalyticsApi, barRows, last90, usable } from '../../core/sakuna-analytics-api';
-import { manilaDate } from '../../core/residents-api';
 import { readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { blockNote } from './incident-summary';
 import { BarList, Donut, TrendColumns } from './sakuna-charts';
 import { ExportButtons } from './export-buttons';
 import { can } from '../../core/access';
+import { fmtDate } from '../../core/dates';
 
 /** Why a centre is left out of the readiness counts, from the server's reason codes. */
 function excludedReason(code: string): string {
@@ -233,9 +233,9 @@ export class CentreSummary {
     const r = this.data()?.range;
     return r
       ? 'Arrivals and departures ' +
-          manilaDate(r.from) +
+          fmtDate(r.from) +
           ' to ' +
-          manilaDate(r.to) +
+          fmtDate(r.to) +
           ' (Manila), from server-recorded history. Present counts are as of now.'
       : '';
   });

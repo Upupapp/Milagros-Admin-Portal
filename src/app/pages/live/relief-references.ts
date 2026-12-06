@@ -20,6 +20,7 @@ import type {
   ReliefWarehouseData,
 } from '../../core/relief-api';
 import { Toasts } from '../../core/toast';
+import { dateTime } from '../../core/dates';
 
 /** Everything the three forms can hold. Each kind sends only its own fields. */
 export interface ReferenceDraft {
@@ -289,6 +290,7 @@ export class ReliefReferencesPanel {
   readonly kinds: ReliefReferenceKind[] = ['warehouse', 'item', 'cycle'];
   readonly precisions = ['0', '1', '2', '3', '4', '5', '6'];
   readonly localTime = reliefLocalTime;
+  readonly shownTime = dateTime;
   readonly fieldName = (f: DraftField) => referenceFieldLabel[f];
   readonly kind = signal<ReliefReferenceKind>('warehouse');
   readonly draft = signal<ReferenceDraft>(blankReferenceDraft());
@@ -802,7 +804,7 @@ export class ReliefReferencesPanel {
     if (typeof v === 'boolean') return v ? 'Active' : 'Inactive';
     if (f === 'office_id') return this.officeLabel(v);
     if (f === 'barangay_id') return this.barangayName(v);
-    if (['opens_at', 'closes_at', 'checked_at', 'expires_at'].includes(f)) return reliefLocalTime(v) + ' PHT';
+    if (['opens_at', 'closes_at', 'checked_at', 'expires_at'].includes(f)) return dateTime(v);
     return v || '(empty)';
   }
   async lookup() {

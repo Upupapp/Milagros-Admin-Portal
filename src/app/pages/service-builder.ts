@@ -21,6 +21,7 @@ import { Icon } from '../core/ui';
 import { FormPreview } from './form-preview';
 import { SampleNotice } from './sample-notice';
 import { Toasts } from '../core/toast';
+import { pesoAmount } from '../core/money';
 
 const OFFICES = [
   'Barangay hall',
@@ -617,13 +618,13 @@ export class ServiceBuilder {
   protected setFee(kind: 'free' | 'fixed' | 'assessed') {
     this.def.update((d) => ({
       ...d,
-      fee: kind === 'free' ? 'Free' : kind === 'assessed' ? 'Assessed by the office' : d.payment.amount ? '₱' + d.payment.amount : '',
+      fee: kind === 'free' ? 'Free' : kind === 'assessed' ? 'Assessed by the office' : d.payment.amount ? pesoAmount(d.payment.amount) : '',
       payment: { ...d.payment, required: kind !== 'free', amount: kind === 'fixed' ? (d.payment.amount ?? 0) : null },
     }));
   }
   protected setAmount(v: string) {
     const amount = Math.max(0, Math.round(Number(v) || 0));
-    this.def.update((d) => ({ ...d, fee: amount ? '₱' + amount.toLocaleString('en-PH') : '', payment: { ...d.payment, amount } }));
+    this.def.update((d) => ({ ...d, fee: amount ? pesoAmount(amount) : '', payment: { ...d.payment, amount } }));
   }
   protected toggleMethod(m: string) {
     this.def.update((d) => ({

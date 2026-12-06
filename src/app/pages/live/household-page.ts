@@ -18,7 +18,6 @@ import {
   ResidentsApi,
   SEX,
   ageFrom,
-  manilaDate,
   registryNo,
 } from '../../core/residents-api';
 import { ConfirmDialog } from './live-bits';
@@ -26,6 +25,7 @@ import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
 
 const INFO: [string, string][] = [
   ['housing_ownership', 'Housing'],
@@ -535,7 +535,7 @@ export class LiveHouseholdPage {
     if (typeof v === 'boolean') return v ? 'Yes' : 'No';
     return String(v);
   }
-  protected date = manilaDate;
+  protected date = fmtDate;
 }
 
 /** What differs between the household the person had open and the one reloaded after a conflict. */

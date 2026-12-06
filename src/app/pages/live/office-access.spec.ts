@@ -302,7 +302,7 @@ describe('office assignments page (API mode)', () => {
     await settle(() => text().includes('Sees 1 office'));
     expect(text()).toContain('Sample office A');
     // When it last changed, in Manila time (never the raw timestamp).
-    expect(text()).toContain('Last changed Nov 9, 2026, 08:07:32 PHT (UTC+8).');
+    expect(text()).toContain('Last changed 9 Nov 2026, 8:07:32 AM.');
     expect(text()).not.toContain('2026-11-09T00:07:32');
     // Revoke: take every office away, with the version the read reports.
     click('Take away every office');

@@ -8,7 +8,6 @@ import {
   changeInWords,
   daysIn,
   medianWorkingDays,
-  pesoWhole,
   rowRuns,
   rowBlock,
   seriesLine,
@@ -33,6 +32,7 @@ import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
 import { StageStrip } from './stage-strip';
+import { peso } from '../../core/money';
 
 const MIN_N = 5;
 const STAGE_ORDER = [
@@ -264,7 +264,7 @@ export class DokyuOverview {
     const fees = kpi('fees', 'Fees collected', this.fees(), {
       error: e,
       value: (d) => d.net_centavos,
-      format: (n) => pesoWhole(n),
+      format: (n) => peso(n),
       sub: () => 'Paid, net of refunds',
       chips: (figuresOf(this.fees()) as { authority?: string } | null)?.authority === 'test_payments' ? ['Test payments'] : [],
       change: figuresOf(this.fees())

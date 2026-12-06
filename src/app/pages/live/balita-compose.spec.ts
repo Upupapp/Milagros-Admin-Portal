@@ -259,7 +259,7 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
   it('a live post: Save changes asks first and sends the version; a conflict reloads with the message', async () => {
     const o = await open('sa', '/balita/balita-posts/p1');
     await o.settle(() => (o.body.querySelector<HTMLInputElement>('#bl-title')?.value ?? '') === 'Coastal cleanup this Saturday');
-    expect(o.text()).toContain('Published 20 Sept · live in the app');
+    expect(o.text()).toContain('Published 20 Sep · live in the app');
     expect(o.text()).toContain('This post is live. Saving changes updates it in the app at once.');
     o.type('#bl-title', 'Coastal cleanup this Sunday');
     fc.touch('posts', 'p1', { body: 'Someone else changed it.' });

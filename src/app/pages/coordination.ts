@@ -24,7 +24,7 @@ import {
   operationalPermission,
   reportedAvailability,
 } from '../core/directory-review';
-import { formatPHT } from '../core/dates';
+import { exactDateTime, ManilaPipe } from '../core/dates';
 import { Toasts } from '../core/toast';
 
 const emptyRule = (): OperationRule => ({
@@ -34,7 +34,7 @@ const emptyRule = (): OperationRule => ({
 });
 @Component({
   selector: 'app-coordination',
-  imports: [FormsModule, RouterLink],
+  imports: [ManilaPipe, FormsModule, RouterLink],
   templateUrl: './coordination.html',
   styleUrls: ['./vulnerability.css', './centres.css'],
   styles: ['pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width:100%; }'],
@@ -82,7 +82,7 @@ export class CoordinationPage {
   readonly actions = OPERATION_ACTIONS;
   readonly objects = EXERCISE_OBJECTS;
   readonly boundaryKeys = ['barangays', 'centres', 'offices', 'events'] as const;
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly json = (v: unknown) => JSON.stringify(v, null, 2);
   readonly current = contactCurrent;
   readonly published = contactPublished;

@@ -6,7 +6,6 @@ import { canImportResidents } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
 import { ResidentsApi, statusTone } from '../../core/residents-api';
-import { peso } from '../../core/services-api';
 import {
   AGE_OPTIONS,
   RegistryApi,
@@ -23,6 +22,8 @@ import { PageFrame } from '../page-frame';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { peso } from '../../core/money';
+import { fmtDate } from '../../core/dates';
 
 /** A registry query without its record kind or page: the filters the kind counts belong to. */
 type Rest = Omit<RegistryQuery, 'kind'>;
@@ -472,8 +473,7 @@ export class LiveResidentRegistry {
     return p.kind === 'resident' && !!p.account_id && (canOpenTab(me, 'dokyu') || canOpenTab(me, 'tulong'));
   }
   protected readonly FEW_REQUESTS = 5;
-  protected day = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleDateString('en-PH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Manila' }) : '';
+  protected day = (iso: string | null) => fmtDate(iso);
   protected async loadRequests(p: RegistryPerson) {
     const id = p.account_id;
     if (!id) return;

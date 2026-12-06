@@ -6,7 +6,7 @@ import { BARANGAYS } from '../core/barangays';
 import { CentreReviewStore, canReadCentre, centrePermission } from '../core/centre-review';
 import { CentreIntakeStore, blankIntake } from '../core/centre-intake';
 import { MAP_WIDTH, MAP_HEIGHT, completePoint, destinationUrl, mapPoint, relativePoint, viewportTiles } from '../core/centre-map';
-import { formatPHT } from '../core/dates';
+import { exactDateTime } from '../core/dates';
 
 @Component({
   selector: 'app-centre-map',
@@ -36,7 +36,7 @@ export class CentreMap {
   readonly notice = signal('');
   private timer: ReturnType<typeof setTimeout> | null = null;
   private models = viewChildren(NgModel);
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly canView = computed(() => this.local && centrePermission(this.access.current()));
   readonly canWrite = computed(
     () => this.canView() && this.serviceState() === 'ready' && centrePermission(this.access.current(), 'Publish'),

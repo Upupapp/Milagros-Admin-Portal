@@ -7,8 +7,9 @@ import { reasonText } from '../../core/overview';
 import { CentreAnalytics, SakunaAnalyticsApi, SupportNeeds, last90, newField, usable } from '../../core/sakuna-analytics-api';
 import { KpiCard } from '../kpi-card';
 import { BOARD_STYLES } from '../board/board-kit';
+import { num } from '../../core/money';
 
-const fmt = (n: number) => n.toLocaleString('en-PH');
+const fmt = (n: number) => num(n);
 const VULNERABILITY = '/residents/household-vulnerability';
 
 /**

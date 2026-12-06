@@ -21,8 +21,9 @@ import {
   consolidateAssessments,
   emptyAssessment,
 } from '../core/assessment-review';
-import { formatPHT } from '../core/dates';
+import { exactDateTime } from '../core/dates';
 import { Toasts } from '../core/toast';
+import { peso } from '../core/money';
 @Component({
   selector: 'app-assessments',
   imports: [FormsModule, RouterLink, AssessmentEvidenceView],
@@ -75,7 +76,7 @@ export class AssessmentsPage {
     review: 'Validate barangay assessment',
     summary: 'Municipal damage consolidation',
   };
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly localTime = reliefLocalTime;
   readonly cents = assessmentCents;
   constructor() {
@@ -103,11 +104,7 @@ export class AssessmentsPage {
     return this.events.find((e) => e.id === id)?.name ?? 'Unknown event';
   }
   money(cents: number | null) {
-    return cents === null
-      ? 'Unknown'
-      : Number.isFinite(cents)
-        ? new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(cents / 100)
-        : 'Invalid PHP estimate';
+    return cents === null ? 'Unknown' : Number.isFinite(cents) ? peso(cents) : 'Invalid PHP estimate';
   }
   load() {
     const r = this.id() ? this.store.byId(this.id()!) : null;

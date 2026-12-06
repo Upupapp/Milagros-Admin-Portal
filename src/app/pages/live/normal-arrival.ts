@@ -8,7 +8,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
 import { NormalArrivalApi } from '../../core/normal-arrival-api';
 import { NormalArrivalModel } from '../../core/normal-arrival-model';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 
 @Component({
   selector: 'app-normal-arrival',
@@ -152,7 +152,7 @@ export class NormalArrivalPage {
     }
   }
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   clearAttestation() {
     this.manualSource.set('');
     this.physicallyPresent.set(false);

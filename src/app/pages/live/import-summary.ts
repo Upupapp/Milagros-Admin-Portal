@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { dateTime } from '../../core/dates';
+import { dateTime, manilaDay } from '../../core/dates';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { Import, ImportKind, ImportsApi, RowOutcome, StoredRow } from '../../core/imports-api';
 import { RemoteList } from '../../core/remote-list';
@@ -10,14 +10,13 @@ import { fileNameOf, saveBlob } from './export-buttons';
 import { IMPORT_KINDS, ROW_LABEL, ROW_ORDER, ROW_TONE } from './import-kinds';
 import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { num } from '../../core/money';
 
 /** The register and the Sakuna figures take ranges of up to 3660 days: the incident link covers the last 10 years. */
 const IMPORTED_SPAN_DAYS = 3660;
-const manilaDay = (d: Date) =>
-  d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
 /** The incident register's dates for imported reports: the 3660 days ending today (the default 90 days hide them). */
 function importedIncidentRange(now = new Date()): { from: string; to: string } {
-  return { from: manilaDay(new Date(now.getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000)), to: manilaDay(now) };
+  return { from: manilaDay(now.getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000), to: manilaDay(now) };
 }
 /** Who opens a disaster's Evacuee lists tab and reads the lists there (municipal staff; the server's canReadEvacueeRecords). */
 const opensEvacueeLists = (p: ReturnType<AccessService['current']>) =>
@@ -59,7 +58,7 @@ export function countsText(i: Import): string {
     [c.skipped, 'left out'],
   ]
     .filter(([n]) => (n as number) > 0)
-    .map(([n, w]) => (n as number).toLocaleString('en-PH') + ' ' + w);
+    .map(([n, w]) => num(n as number) + ' ' + w);
   return parts.join(' · ') || 'No rows saved';
 }
 
@@ -89,17 +88,17 @@ export function countsText(i: Import): string {
             <ul>@for (k of i.undo_kept; track k.row_no) { <li>Row {{ k.row_no }}: {{ k.reason }}</li> }</ul></div>
         }
         @if (removed(); as r) {
-          <p class="note ok" role="status">Undo removed {{ r.toLocaleString('en-PH') }} {{ r === 1 ? 'record' : 'records' }} this import had added@if (i.undo_kept.length) {; {{ i.undo_kept.length }} kept}. The figures below count what is still in the system.</p>
+          <p class="note ok" role="status">Undo removed {{ num(r) }} {{ r === 1 ? 'record' : 'records' }} this import had added@if (i.undo_kept.length) {; {{ i.undo_kept.length }} kept}. The figures below count what is still in the system.</p>
         }
         @if (unsent(); as n) {
-          <div class="note warn" role="status">This import stopped before the whole file was sent: {{ sent().toLocaleString('en-PH') }} of {{ i.total_rows!.toLocaleString('en-PH') }} rows were saved, and {{ n.toLocaleString('en-PH') }} {{ n === 1 ? 'row was' : 'rows were' }} never sent. To add them, finish this import, then import the same file again: rows already saved are found and skipped, so nothing is added twice.</div>
+          <div class="note warn" role="status">This import stopped before the whole file was sent: {{ num(sent()) }} of {{ num(i.total_rows!) }} rows were saved, and {{ num(n) }} {{ n === 1 ? 'row was' : 'rows were' }} never sent. To add them, finish this import, then import the same file again: rows already saved are found and skipped, so nothing is added twice.</div>
         } @else if (i.status === 'open') {
           <p class="muted">This import is not finished. Finish it, or import the file again: rows already saved are skipped.</p>
         }
         <dl class="figs" aria-label="Rows">
-          @for (o of order; track o) { <div><dt>{{ label[o] }}</dt><dd>{{ shown(i, o).toLocaleString('en-PH') }}</dd></div> }
-          @if (removed()) { <div><dt>Removed by undo</dt><dd>{{ removed().toLocaleString('en-PH') }}</dd></div> }
-          @if (blankLines()) { <div><dt>Blank lines skipped</dt><dd>{{ blankLines().toLocaleString('en-PH') }}</dd></div> }
+          @for (o of order; track o) { <div><dt>{{ label[o] }}</dt><dd>{{ num(shown(i, o)) }}</dd></div> }
+          @if (removed()) { <div><dt>Removed by undo</dt><dd>{{ num(removed()) }}</dd></div> }
+          @if (blankLines()) { <div><dt>Blank lines skipped</dt><dd>{{ num(blankLines()) }}</dd></div> }
         </dl>
         @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
         @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
@@ -164,6 +163,7 @@ export class ImportSummary {
   private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
   private readonly disasters = inject(DisastersApi);
+  protected readonly num = num;
   readonly id = input.required<string>();
   /** Blank lines the wizard saw skipped in this file (known only in the wizard that ran it). */
   readonly blankLines = input(0);

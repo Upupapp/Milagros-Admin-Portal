@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Icon } from '../../core/ui';
 import { ContentThumb } from './content-thumb';
 import { sourceLine } from './balita-data';
+import { dateLong, weekday } from '../../core/dates';
 
 /** What the phone preview shows: the post as it is being written (BALITA-SPEC §5). */
 export interface PreviewPost {
@@ -206,9 +207,8 @@ export class BalitaPhone {
   );
   /** Today's Manila date on the lock screen: "Wednesday, 11 November". */
   protected readonly lockDate = computed(() => {
-    const d = new Date();
-    const w = d.toLocaleDateString('en-GB', { timeZone: 'Asia/Manila', weekday: 'long' });
-    return w + ', ' + d.toLocaleDateString('en-GB', { timeZone: 'Asia/Manila', day: 'numeric', month: 'long' });
+    const d = Date.now();
+    return weekday(d, true) + ', ' + dateLong(d).replace(/ \d{4}$/, '');
   });
   protected clip(t: string, n: number) {
     const s = t.replace(/\s+/g, ' ').trim();

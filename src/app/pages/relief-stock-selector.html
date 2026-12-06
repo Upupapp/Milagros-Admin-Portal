@@ -3,7 +3,7 @@
 @if(error()){<p role="alert">{{error()}}</p>}
 @if(changed()){<section class="notice"><h3>Stock or approval changed</h3><p>Nothing was sent. Review with the current stock keeps your reference, and keeps the warehouse and batch{{previousSelection()?' ('+previousSelection()+')':''}} while they are still offered. Then tick the review box again.</p><button type="button" class="btn" [disabled]="busy()||!!uncertain()||conflict()" (click)="adopt()">Review with the current stock</button></section>}@if(dropped()){<p class="notice" role="status">{{dropped()}}</p>}
 @if(uncertain()){<p class="notice" role="status">The original action is unconfirmed. Resolve its saved reference before another reservation.</p>}
-<p><strong>Approved quantity: {{c.claim.quantity}} {{c.claim.unit.unit_code}}</strong></p><p>Source: {{c.source_label??'Not established'}} · checked {{c.checked_at|date:'medium'}}. {{c.options.length}} lot choices loaded; no total stock is inferred from this page.</p>
+<p><strong>Approved quantity: {{c.claim.quantity}} {{c.claim.unit.unit_code}}</strong></p><p>Source: {{c.source_label??'Not established'}} · checked {{c.checked_at|manila}}. {{c.options.length}} lot choices loaded; no total stock is inferred from this page.</p>
 @for(reason of c.reserve.reasons;track $index){<p class="notice">{{reason.detail}}</p>}
 <fieldset class="stack" [disabled]="locked()"><legend>Explicit warehouse and lot selection</legend>
 <label class="field">Warehouse in loaded stock results<select [ngModel]="warehouse()" (ngModelChange)="chooseWarehouse($event)"><option value="">Choose a warehouse</option>@for(row of warehouses();track row.id){<option [value]="row.id">{{row.label}}</option>}</select></label>

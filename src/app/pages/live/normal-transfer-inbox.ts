@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../../core/dates';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -13,7 +13,7 @@ import { OfficeAssignmentHint } from './office-access';
 
 @Component({
   selector: 'app-normal-transfer-inbox',
-  imports: [DatePipe, FormsModule, RouterLink, OfficeAssignmentHint],
+  imports: [ManilaPipe, FormsModule, RouterLink, OfficeAssignmentHint],
   templateUrl: './normal-transfer-inbox.html',
   styleUrl: './normal-transfer.css',
 })

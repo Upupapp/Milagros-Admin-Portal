@@ -1,10 +1,10 @@
 import { Component, computed, input } from '@angular/core';
 import { INCIDENT_TYPE_LABELS, PHASE_LABELS, sourceReason } from '../../core/incident-register-api';
 import { IncidentAnalytics, Timing, barRows, duration, usable } from '../../core/sakuna-analytics-api';
-import { manilaDate } from '../../core/residents-api';
 import { RegisterSource } from '../../core/incident-register-api';
 import { BarList, Donut, TrendColumns } from './sakuna-charts';
 import { blockState } from '../../core/sakuna-analytics-api';
+import { fmtDate } from '../../core/dates';
 
 /** Why a block shows no figures: denied, unavailable or partial, in plain words. */
 export function blockNote(b: RegisterSource<unknown> | null | undefined, what: string): string {
@@ -78,7 +78,7 @@ export class IncidentSummary {
   private readonly leg = computed(() => usable(this.data()?.legacy));
   readonly rangeText = computed(() => {
     const r = this.data()?.range;
-    return r ? manilaDate(r.from) + ' to ' + manilaDate(r.to) + ' (Manila), by the time the server received each report' : '';
+    return r ? fmtDate(r.from) + ' to ' + fmtDate(r.to) + ' (Manila), by the time the server received each report' : '';
   });
   readonly notes = computed(() => {
     const a = this.data();

@@ -11,10 +11,11 @@ import {
   readinessBlockers,
   readinessErrors,
 } from '../core/centre-readiness-preview';
+import { ManilaPipe } from '../core/dates';
 
 @Component({
   selector: 'app-readiness-opening',
-  imports: [FormsModule],
+  imports: [ManilaPipe, FormsModule],
   templateUrl: './readiness-opening.html',
   styleUrl: './readiness-opening.css',
 })

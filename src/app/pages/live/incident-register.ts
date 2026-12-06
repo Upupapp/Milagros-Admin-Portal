@@ -24,7 +24,6 @@ import {
   typeLabel,
 } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
-import { manilaDate } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
@@ -32,6 +31,7 @@ import { IncidentAnalytics, SakunaAnalyticsApi, blockState, last90, usable } fro
 import { IncidentSummary } from './incident-summary';
 import { ExportButtons } from './export-buttons';
 import { readOverviewQuery } from '../../core/list-filters';
+import { fmtDate } from '../../core/dates';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
 const REGISTER_PAGE = 10;
@@ -248,7 +248,7 @@ export class LiveIncidentRegister {
   readonly statusLabel = statusLabel;
   readonly statusTone = statusTone;
   readonly route = recordRoute;
-  readonly date = manilaDate;
+  readonly date = fmtDate;
 
   /** Command & response holders see the merged list too: each store is still filtered by the server. */
   readonly allowed = computed(() => {
@@ -350,11 +350,11 @@ export class LiveIncidentRegister {
     if (!r) return '';
     const span =
       r.from && r.to
-        ? manilaDate(r.from) + ' to ' + manilaDate(r.to)
+        ? fmtDate(r.from) + ' to ' + fmtDate(r.to)
         : r.from
-          ? 'from ' + manilaDate(r.from)
+          ? 'from ' + fmtDate(r.from)
           : r.to
-            ? 'up to ' + manilaDate(r.to)
+            ? 'up to ' + fmtDate(r.to)
             : 'all dates';
     return 'Reports received ' + span + (r.defaulted ? ' (the last 90 days; choose dates to see older reports)' : '') + '.';
   });

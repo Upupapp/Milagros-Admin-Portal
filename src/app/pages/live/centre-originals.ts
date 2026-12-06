@@ -19,7 +19,7 @@ import {
   Originals,
   originalDigest,
 } from '../../core/centre-originals-api';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 export type OriginalReference = OriginalTarget & { uuid: string; kind: 'upload' | 'attach' | 'unlink'; centre_id: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Component({
@@ -30,7 +30,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 })
 export class LiveCentreOriginals {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly access = inject(AccessService);
   readonly api = inject(CentreOriginalsApi);
   readonly configs = inject(CentreConfigurationApi);

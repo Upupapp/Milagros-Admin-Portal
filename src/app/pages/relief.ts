@@ -14,7 +14,7 @@ import {
   inReliefScope,
   reliefPermission,
 } from '../core/relief-review';
-import { formatPHT } from '../core/dates';
+import { exactDateTime } from '../core/dates';
 const now = () => new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
 const initial = () => ({
   item: 'WATER-EX',
@@ -58,7 +58,7 @@ export class ReliefPage {
   readonly error = signal('');
   readonly notice = signal('');
   private key = crypto.randomUUID();
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly views = [
     ['overview', 'Relief overview'],
     ['inventory', 'Stock inventory'],
@@ -121,7 +121,7 @@ export class ReliefPage {
   setTime(value: string) {
     const at = reliefTimeFromPHT(value);
     this.set('at', at);
-    this.error.set(at ? '' : 'Enter a complete valid occurred time in PHT before recording this action.');
+    this.error.set(at ? '' : 'Enter a complete valid occurred time before recording this action.');
   }
   set<K extends keyof ReturnType<typeof initial>>(key: K, value: ReturnType<typeof initial>[K]) {
     this.draft.update((d) => ({ ...d, [key]: value }));
@@ -162,7 +162,7 @@ export class ReliefPage {
     }
     const d = this.draft();
     if (!Number.isFinite(Date.parse(d.at))) {
-      this.error.set('Enter a complete valid occurred time in PHT before recording this action.');
+      this.error.set('Enter a complete valid occurred time before recording this action.');
       return;
     }
     const p = this.access.current(),

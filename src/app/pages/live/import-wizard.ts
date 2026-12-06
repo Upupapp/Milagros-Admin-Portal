@@ -25,6 +25,7 @@ import { CHECK_LABEL, CHECK_ORDER, CHECK_TONE, IMPORT_KINDS, ImportKindConfig, s
 import { ImportSummary, countsText } from './import-summary';
 import { FIELD_STYLES } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { num } from '../../core/money';
 
 const STEPS = ['Choose the file', 'Match the columns', 'Check the rows', 'Import', 'Summary'];
 const PAGE = 50;
@@ -607,9 +608,7 @@ export class ImportWizard {
       this.step.set(5);
       // Owner, 26 Nov 2026: the rows the server reports it saved (added or linked), and what it did with the rest.
       const n = done.counts.created + done.counts.linked;
-      this.toasts.success(
-        'Imported ' + n.toLocaleString('en-PH') + (n === 1 ? ' row' : ' rows') + ' from ' + done.filename + ' (' + countsText(done) + ').',
-      );
+      this.toasts.success('Imported ' + num(n) + (n === 1 ? ' row' : ' rows') + ' from ' + done.filename + ' (' + countsText(done) + ').');
       // QA (1 Dec 2026): the summary gets its own address (the page replaces …/imports/new), unless the past disasters
       // lead on to the evacuee list here.
       if (!(this.thenEvacuees() && k === 'disasters')) this.finished.emit(done);
@@ -620,14 +619,12 @@ export class ImportWizard {
   /** After a failed batch: how many rows of the file were not sent yet. */
   protected readonly unsentText = computed(() => {
     const n = this.total() - this.sent();
-    return n > 0
-      ? n.toLocaleString('en-PH') + ' of ' + this.total().toLocaleString('en-PH') + (n === 1 ? ' row was' : ' rows were') + ' not sent yet.'
-      : '';
+    return n > 0 ? num(n) + ' of ' + num(this.total()) + (n === 1 ? ' row was' : ' rows were') + ' not sent yet.' : '';
   });
   protected readonly progressText = computed(() =>
     this.sent() >= this.total() && !this.error()
       ? 'All rows sent. Finishing the import…'
-      : 'Saving rows: ' + this.sent().toLocaleString('en-PH') + ' of ' + this.total().toLocaleString('en-PH') + '.',
+      : 'Saving rows: ' + num(this.sent()) + ' of ' + num(this.total()) + '.',
   );
 
   /** "Import a corrected file": back to step 1 with the same kind (and disaster). */

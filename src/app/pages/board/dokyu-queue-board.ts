@@ -6,7 +6,6 @@ import { ApiError, describeError } from '../../core/api-client';
 import { DokyuServiceState } from '../../core/dokyu-scope';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
-import { manilaDate } from '../../core/residents-api';
 import { CatalogItem, RequestDetail, RequestRow, SAMPLE_SUFFIX, ServicesApi, requestTone } from '../../core/services-api';
 import { canImportTulong } from '../../core/imports-api';
 import { pageFor } from '../../core/pages';
@@ -14,6 +13,7 @@ import { Icon } from '../../core/ui';
 import { CursorPager, ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
+import { fmtDate } from '../../core/dates';
 
 /** The request's path through the office, as the resident sees it in the app (mobile request_milestones.dart). */
 const STAGES = ['Submitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released'];
@@ -439,6 +439,6 @@ export class DokyuQueueBoard {
     return (Date.now() - Date.parse(iso)) / 86_400_000;
   }
   protected readonly waited = waited;
-  protected readonly date = manilaDate;
+  protected readonly date = fmtDate;
   protected readonly tone = requestTone;
 }

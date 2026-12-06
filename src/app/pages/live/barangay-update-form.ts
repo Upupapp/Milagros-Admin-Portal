@@ -18,13 +18,13 @@ import {
 } from '../../core/barangay-updates-api';
 import { fileSize } from '../../core/files-api';
 import { BarangayIds } from '../../core/incident-register-api';
-import { manilaDate } from '../../core/residents-api';
 import { FIELD_STYLES } from './live-bits';
+import { fmtDate, manilaDay } from '../../core/dates';
 
 const MAX_FILES = 5;
 const RELATIONSHIPS: ChildRelationship[] = ['Son', 'Daughter', 'Grandchild', 'Other Relative', 'Non-Relative'];
 /** Today in Manila, YYYY-MM-DD: the latest date an update can name. */
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
+const today = () => manilaDay(Date.now());
 const uuid = () => crypto.randomUUID();
 
 /** "Send an update": one birth, death or move for one of the person's barangays, with its proof. */
@@ -341,6 +341,6 @@ export class BarangayUpdateForm {
     return id;
   }
 
-  protected date = manilaDate;
+  protected date = fmtDate;
   protected size = fileSize;
 }

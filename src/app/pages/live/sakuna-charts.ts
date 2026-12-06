@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
-import { manilaDate } from '../../core/residents-api';
 import { monthShort } from '../overview/charts';
+import { fmtDate } from '../../core/dates';
+import { num } from '../../core/money';
 
 /**
  * Sakuna v2 §3: the two small chart pieces the analytics use. One series each, in the portal's brand green, with the
@@ -52,7 +53,7 @@ export class BarList {
   readonly note = input('');
   protected readonly shown = computed(() => this.rows().slice(0, this.limit()));
   protected fmt(v: number) {
-    return v.toLocaleString('en-PH');
+    return num(v);
   }
   protected readonly rest = computed(() => {
     const r = this.rows().slice(this.limit());
@@ -158,7 +159,7 @@ export class TrendColumns {
     return ((this.height - 4) * v) / Math.max(1, this.top());
   }
   protected label(d: string) {
-    return this.bucket() === 'month' ? monthShort(d) : manilaDate(d);
+    return this.bucket() === 'month' ? monthShort(d) : fmtDate(d);
   }
 }
 

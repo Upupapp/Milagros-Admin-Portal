@@ -3,13 +3,13 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
-import { manilaDate } from '../../core/residents-api';
 import { RequestDetail, ServicesApi, sampleOnce } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import type { PickupRow } from '../live/dokyu-pickup';
 import { CursorPager, ListState, noAccessText } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
+import { fmtDate } from '../../core/dates';
 
 type Status = 'waiting' | 'released' | 'all';
 type Reply = { items: PickupRow[]; next_cursor: string | null; total?: number };
@@ -100,7 +100,7 @@ export class DokyuPickupBoard {
   private readonly access = inject(AccessService);
   protected readonly tab = tabByKey('dokyu')!;
   protected readonly pageSize = PAGE;
-  protected readonly date = manilaDate;
+  protected readonly date = fmtDate;
   protected readonly waited = waited;
   protected readonly status = signal<Status>('waiting');
   protected readonly q = signal('');

@@ -1,10 +1,10 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { describeError } from '../../core/api-client';
-import { manilaDate } from '../../core/residents-api';
 import { BudgetChange, ProcessingDays, ProgrammeBudget, ServiceAnalyticsApi } from '../../core/service-analytics-api';
-import { peso } from '../../core/services-api';
 import { ConfirmDialog } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
+import { peso } from '../../core/money';
 
 /** The server's limit, in centavos (₱10,000,000,000). */
 const MAX_CENTAVOS = 1_000_000_000_000;
@@ -98,9 +98,9 @@ export class ServiceTargets {
   readonly pdError = signal('');
   readonly bdError = signal('');
   readonly done = signal('');
-  protected readonly date = (iso: string | null) => manilaDate(iso);
+  protected readonly date = (iso: string | null) => fmtDate(iso);
   protected readonly money = peso;
-  protected readonly range = (b: { period: { from: string; to: string } }) => manilaDate(b.period.from) + ' to ' + manilaDate(b.period.to);
+  protected readonly range = (b: { period: { from: string; to: string } }) => fmtDate(b.period.from) + ' to ' + fmtDate(b.period.to);
   private readonly current = computed(() => this.key() + '|' + this.kind());
 
   constructor() {
@@ -175,19 +175,19 @@ export class ServiceTargets {
     const raw = this.amount().trim();
     const pesos = Number(raw);
     if (Number.isFinite(pesos) && Math.round(pesos * 100) > MAX_CENTAVOS) {
-      this.bdError.set('Enter ₱10,000,000,000 or less.');
+      this.bdError.set('Enter ₱10,000,000,000.00 or less.');
       return;
     }
     if (!/^\d+(\.\d{1,2})?$/.test(raw) || !(pesos > 0)) {
       this.bdError.set(
         raw && /^\d+\.\d{3,}$/.test(raw)
           ? 'Enter the amount in pesos and centavos, with at most two decimals.'
-          : 'Enter an amount above ₱0.',
+          : 'Enter an amount above ₱0.00.',
       );
       return;
     }
     if (Math.round(pesos * 100) > MAX_CENTAVOS) {
-      this.bdError.set('Enter ₱10,000,000,000 or less.');
+      this.bdError.set('Enter ₱10,000,000,000.00 or less.');
       return;
     }
     if (!this.from() || !this.to() || this.from() > this.to()) {
@@ -208,7 +208,7 @@ export class ServiceTargets {
         ...(same ? { expected_version: same.version } : {}),
       });
       await this.readBudgets();
-      this.done.set('Budget saved for ' + manilaDate(this.from()) + ' to ' + manilaDate(this.to()) + '.');
+      this.done.set('Budget saved for ' + fmtDate(this.from()) + ' to ' + fmtDate(this.to()) + '.');
       this.toasts.success(this.done());
     } catch (e) {
       const code = (e as { code?: string }).code;

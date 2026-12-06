@@ -3,10 +3,10 @@ import { RouterLink } from '@angular/router';
 import { describeError } from '../../core/api-client';
 import { RegistryApi, type ResidentRequest, type ResidentRequests } from '../../core/registry-api';
 import { statusTone } from '../../core/residents-api';
+import { peso } from '../../core/money';
+import { fmtDate } from '../../core/dates';
 
-const peso = (c: number) => '₱' + (c / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const day = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString('en-PH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Manila' }) : '';
+const day = (iso: string | null) => fmtDate(iso);
 
 /**
  * On a resident's page: their Dokyu requests and Tulong applications, past records imported from the offices' logbooks

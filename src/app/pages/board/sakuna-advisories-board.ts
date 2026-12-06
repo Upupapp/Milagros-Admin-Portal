@@ -4,7 +4,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { AlertBundle, AlertsApi, CanonicalAlert } from '../../core/alerts-api';
 import { tabByKey } from '../../core/nav';
-import { dateTime, manilaDateTime } from '../../core/dates';
+import { dateTime, fmtDate, timeOfDay, weekday } from '../../core/dates';
 import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
@@ -13,6 +13,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { PhoneFrame } from './phone-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { SAKUNA_BOARD_STYLES } from './sakuna-chips';
+import { num } from '../../core/money';
 
 const LEVEL: Record<string, string> = { danger: 'Danger', warning: 'Warning', info: 'Information' };
 const LEVEL_TONE: Record<string, string> = { danger: 'rose', warning: 'gold', info: 'blue' };
@@ -179,7 +180,7 @@ export class SakunaAdvisoriesBoard {
   private readonly api = inject(AlertsApi);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
-  protected readonly when = manilaDateTime;
+  protected readonly when = dateTime;
 
   protected readonly rows = signal<CanonicalAlert[]>([]);
   /**
@@ -447,7 +448,7 @@ export class SakunaAdvisoriesBoard {
   protected ends(a: CanonicalAlert) {
     const left = Date.parse(a.content.expires_at) - this.now();
     if (!Number.isFinite(left)) return 'No end time';
-    if (left <= 0) return 'ended ' + manilaDateTime(a.content.expires_at);
+    if (left <= 0) return 'ended ' + dateTime(a.content.expires_at);
     const m = Math.round(left / 60_000),
       h = Math.floor(m / 60);
     return 'ends in ' + (h ? h + ' h ' + (m % 60) + ' m' : m + ' m');
@@ -458,14 +459,12 @@ export class SakunaAdvisoriesBoard {
     return Number.isFinite(s) && Number.isFinite(e) && e > s ? Math.max(0, Math.min(100, ((this.now() - s) / (e - s)) * 100)) : 0;
   }
   protected clock() {
-    return new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', hour12: false, timeZone: 'Asia/Manila' }).format(
-      this.now(),
-    );
+    return timeOfDay(this.now());
   }
   protected today() {
-    return new Intl.DateTimeFormat('en-PH', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Manila' }).format(this.now());
+    return weekday(this.now(), true) + ', ' + fmtDate(this.now());
   }
   protected fmt(n: number) {
-    return n.toLocaleString('en-PH');
+    return num(n);
   }
 }

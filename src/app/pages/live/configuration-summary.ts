@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import { OView, OEvidence, configurationReason } from '../../core/centre-configuration-api';
 import { plainKey } from '../../core/plain-words';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 @Component({
   selector: 'app-live-configuration-summary',
   template: `
@@ -19,7 +19,7 @@ import { manilaDateTime } from '../../core/dates';
 })
 export class LiveConfigurationSummary {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   reasons(values: string[]) {
     return values.map(configurationReason).join('; ');
   }

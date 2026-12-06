@@ -353,7 +353,9 @@ describe('the notification bell', () => {
     expect(ago('2026-11-25T11:59:40Z', now)).toBe('just now');
     expect(ago('2026-11-25T11:30:00Z', now)).toBe('30 min ago');
     expect(ago('2026-11-25T09:00:00Z', now)).toBe('3 h ago');
-    expect(ago('2026-11-22T12:00:00Z', now)).toBe('3 d ago');
+    expect(ago('2026-11-24T12:00:00Z', now)).toBe('Yesterday');
+    expect(ago('2026-11-22T12:00:00Z', now)).toBe('22 Nov');
+    expect(ago('2025-11-22T12:00:00Z', now)).toBe('22 Nov 2025');
   });
 });
 

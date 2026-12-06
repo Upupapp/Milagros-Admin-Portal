@@ -28,7 +28,7 @@ import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { OfficeAssignmentHint } from './office-access';
 import { ComposeStash } from '../../core/audiences';
 import { PageParts } from '../page-parts';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
 /** QA (1 Dec 2026): what a saved action means and what comes next, in place of "Reload before another action". */
@@ -45,14 +45,14 @@ const NEXT_STEP: Record<string, string> = {
 
 @Component({
   selector: 'app-live-alerts',
-  imports: [PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary],
+  imports: [ManilaPipe, PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary],
   templateUrl: './alerts-live.html',
   styleUrls: ['../vulnerability.css', '../alerts.css', './alerts-live.css'],
 })
 export class LiveAlertsPage {
   /** QA9-02: server keys in plain words, times in Manila. */
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   /** The server's scope note in staff words (QA9-02); the server keeps its own wording for other clients. */
   readonly api = inject(AlertsApi);
   private readonly toasts = inject(Toasts);

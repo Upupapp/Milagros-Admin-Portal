@@ -22,9 +22,9 @@ import {
 import { RequestChats } from '../core/chat-api';
 import { SAMPLE_PHOTO } from '../core/chat-sample';
 import { ContentImages } from '../core/content-image';
-import { manilaDate } from '../core/residents-api';
 import { FilesApi, fileProblem } from '../core/files-api';
 import { Icon } from '../core/ui';
+import { fmtDate } from '../core/dates';
 
 /** A message the person typed that is on its way, or that did not get through (sent again with the same key). */
 interface Pending {
@@ -489,5 +489,5 @@ export class RequestChat {
   }
 
   protected time = chatTime;
-  protected date = manilaDate;
+  protected date = fmtDate;
 }

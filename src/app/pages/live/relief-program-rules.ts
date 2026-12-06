@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ViewChild, computed, effect, inject, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../../core/dates';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -12,7 +12,7 @@ import { ReliefRuleEditor } from '../relief-rule-editor';
 import type { RuleEditorIntent } from '../relief-rule-editor';
 @Component({
   selector: 'app-live-relief-program-rules',
-  imports: [DatePipe, RouterLink, ReliefRuleEditor],
+  imports: [ManilaPipe, RouterLink, ReliefRuleEditor],
   template: `
  <nav aria-label="Relief configuration navigation"><a [routerLink]="['/sakuna/relief-and-logistics/needs']">Submitted relief needs</a> · <a [routerLink]="['/sakuna/relief-and-logistics/program-rules']">Accessible programs</a></nav>
  @if(!canView()||!enabled){<p role="status">Viewing program settings requires current relief access on the live system.</p>}
@@ -27,7 +27,7 @@ import type { RuleEditorIntent } from '../relief-rule-editor';
    @if(model.programs();as page){@for(row of page.items;track row.program.key){<article class="card stack"><h2>{{row.program.label}}</h2>@if(row.can_open.allowed){<a [routerLink]="['/sakuna/relief-and-logistics/program-rules',row.program.key]">Configure program rules</a>}@if(!row.can_open.allowed){@for(reason of row.can_open.reasons;track $index){<p class="note warn" role="status">Not open for rules: {{reason.detail}}</p>}@empty{<p class="note warn" role="status">Not open for rules with your current access.</p>}}</article>}@empty{<p>No programs are accessible in this checked page.</p>}@if(page.next_cursor){<button type="button" class="btn" [disabled]="model.busy()" (click)="model.next()">Next program page</button>}}
   }
   @if(view();as context){<app-relief-rule-editor [context]="context" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" (action)="dispatch($event)"/>@if(model.context()?.history_complete===false){<p class="notice">The loaded accountability history is incomplete. Missing entries are not inferred.</p>}}
-  @if(model.original();as original){<section class="card stack"><h2>Original recorded rule change</h2><p>{{original.kind}} recorded {{original.recorded_at|date:'medium'}} · record version {{original.record_version}}.</p><p>This is the result of the original action. Current rules above are a separate authorized read.</p><details><summary>Recorded action reference</summary><code>{{original.client_uuid}}</code></details></section>}
+  @if(model.original();as original){<section class="card stack"><h2>Original recorded rule change</h2><p>{{original.kind}} recorded {{original.recorded_at|manila:'exact'}} · record version {{original.record_version}}.</p><p>This is the result of the original action. Current rules above are a separate authorized read.</p><details><summary>Recorded action reference</summary><code>{{original.client_uuid}}</code></details></section>}
  }
  `,
   styleUrl: '../relief-rule-editor.css',

@@ -4,6 +4,8 @@ import { load as read, save } from './persist';
 import { pageFor } from './pages';
 import { todayIso } from './service-def';
 import { WorkflowStore } from './workflow';
+import { dayTime } from './dates';
+import { pesoAmount } from './money';
 
 /** `replaced`: the resident sent a new file after it was flagged (it then counts as received again). */
 export interface RequirementState {
@@ -79,7 +81,7 @@ export const SAMPLE_PAYMENT: Record<string, string> = { 'DOK-1188': 'PAY-3120', 
 
 export const QUEUE_SLUG = { dokyu: 'request-queue', tulong: 'applications' } as const;
 const KEY = 'requests.v1';
-const now = () => new Date().toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const now = () => dayTime(Date.now());
 
 /** Request records and what staff did to them. Kept in the browser until there is a backend. */
 @Injectable({ providedIn: 'root' })
@@ -268,7 +270,7 @@ export class RequestStore {
   setFee(rec: RequestRecord, amount: number, actor: string) {
     // Whole pesos, at least one, and not once it is paid.
     if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000 || rec.payment.reference) return rec;
-    const fee = '₱' + amount.toLocaleString('en-PH');
+    const fee = pesoAmount(amount);
     this.flow.note(actor, 'assessed the fee for ' + rec.id + ' at ' + fee + '.');
     return this.note(
       rec,

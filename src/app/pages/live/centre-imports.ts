@@ -16,7 +16,7 @@ import {
 } from '../../core/centre-imports-api';
 import { parseCentreCsv, IntakeFields, centreTemplateCsv } from '../../core/centre-intake';
 import { download } from '../../core/csv';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Pager } from '../pager';
 import { Toasts } from '../../core/toast';
 interface ReviewRow {
@@ -80,7 +80,7 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 })
 export class LiveCentreImports {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private api = inject(CentreImportsApi);

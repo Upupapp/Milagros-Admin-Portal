@@ -7,7 +7,7 @@ import { AccessService } from '../../core/access';
 import { SyntheticArrivalApi } from '../../core/synthetic-arrival-api';
 import { ConnectedArrival } from '../../core/connected-arrival';
 import { plainKey } from '../../core/plain-words';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 @Component({
   selector: 'app-live-synthetic-arrival',
   imports: [FormsModule, RouterLink],
@@ -16,7 +16,7 @@ import { manilaDateTime } from '../../core/dates';
 })
 export class LiveSyntheticArrival implements OnDestroy {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly access = inject(AccessService);
   readonly model = new ConnectedArrival(inject(SyntheticArrivalApi), {
     getItem: (k) => sessionStorage.getItem(k),

@@ -1,32 +1,107 @@
-import { formatPHT, manilaDateTime, manilaShort } from './dates';
+import {
+  ago,
+  dateLong,
+  dateShort,
+  dateTime,
+  dayLabel,
+  dayTime,
+  exactDateTime,
+  fileDateTime,
+  fmtDate,
+  instant,
+  manilaDay,
+  manilaMidnight,
+  monthIn,
+  monthYear,
+  timeOfDay,
+  today,
+  weekday,
+} from './dates';
 
 /**
- * The three Manila formats that used to live in plain-words.ts, disasters-api.ts and command-review.ts. They moved to
- * dates.ts unchanged: these are the strings they gave before the move.
+ * Standards batch 1 (owner, 6 Dec 2026): day first, 12-hour, always Manila time, whatever the browser's zone; no
+ * month-first dates, no 24-hour clock and no "PHT" label on screen. Files and spreadsheet cells use YYYY-MM-DD.
  */
-describe('Manila date formats moved to dates.ts', () => {
-  it('manilaDateTime: date, year and 12-hour time; a bare date or anything else as it is', () => {
-    expect(manilaDateTime('2026-10-14T16:05:00.000Z')).toBe('Oct 15, 2026, 12:05 AM');
-    expect(manilaDateTime('2026-09-20T04:30:00Z')).toBe('Sep 20, 2026, 12:30 PM');
-    expect(manilaDateTime('2026-12-31T16:30:00Z')).toBe('Jan 1, 2027, 12:30 AM');
-    expect(manilaDateTime('2026-10-14')).toBe('2026-10-14');
-    expect(manilaDateTime('not a date')).toBe('not a date');
-    expect(manilaDateTime('')).toBe('');
-    expect(manilaDateTime(null)).toBe('');
-    expect(manilaDateTime(undefined)).toBe('');
+describe('dates: the one date helper', () => {
+  // 2026-11-24 15:42:05 in Manila is 07:42:05 UTC.
+  const at = '2026-11-24T07:42:05.000Z';
+
+  it('reads every date in Manila time: a UTC instant past 4 PM is the next Manila day', () => {
+    expect(fmtDate('2026-10-14T16:05:00.000Z')).toBe('15 Oct 2026');
+    expect(dateTime('2026-10-14T16:05:00.000Z')).toBe('15 Oct 2026, 12:05 AM');
+    expect(dateTime('2026-12-31T16:30:00Z')).toBe('1 Jan 2027, 12:30 AM');
+    expect(manilaDay('2026-10-14T16:05:00.000Z')).toBe('2026-10-15');
+    // A timestamp without a zone is Manila wall time, not the browser's.
+    expect(dateTime('2026-11-24T15:42')).toBe('24 Nov 2026, 3:42 PM');
+    expect(instant('2026-11-24')).toBe(Date.parse('2026-11-24T00:00:00+08:00'));
   });
 
-  it('manilaShort: day and time without the year, a bare date at Manila midnight', () => {
-    expect(manilaShort('2026-10-14T16:05:00.000Z')).toBe('Oct 15, 12:05 AM');
-    expect(manilaShort('2026-12-31T16:30:00Z')).toBe('Jan 1, 12:30 AM');
-    expect(manilaShort('2026-10-14')).toBe('Oct 14, 8:00 AM');
-    expect(() => manilaShort('not a date')).toThrow(RangeError);
+  it('writes dates day first', () => {
+    expect(fmtDate('2027-05-17')).toBe('17 May 2027');
+    expect(fmtDate(at)).toBe('24 Nov 2026');
+    expect(dateShort(at, '2026-12-06T00:00:00Z')).toBe('24 Nov');
+    expect(dateShort('2025-11-24T07:42:05Z', '2026-12-06T00:00:00Z')).toBe('24 Nov 2025');
+    expect(dateLong(at)).toBe('24 November 2026');
+    expect(monthYear('2026-11-01')).toBe('Nov 2026');
+    expect(weekday(at)).toBe('Tue');
+    expect(weekday(at, true)).toBe('Tuesday');
+    expect(today('2026-10-02T17:00:00Z')).toBe('3 Oct 2026');
+    expect(monthIn(3, '2026-10-02T17:00:00Z')).toBe('Oct 2029');
+    for (const s of [fmtDate(at), dateTime(at), dateShort(at), dayTime(at), exactDateTime(at)])
+      expect(s).not.toMatch(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/);
   });
 
-  it('formatPHT: seconds, 24-hour time and the zone in full; "Not recorded" otherwise', () => {
-    expect(formatPHT('2026-10-14T16:05:00.000Z')).toBe('Oct 15, 2026, 00:05:00 PHT (UTC+8)');
-    expect(formatPHT('2026-09-20T04:30:00Z')).toBe('Sep 20, 2026, 12:30:00 PHT (UTC+8)');
-    expect(formatPHT('not a date')).toBe('Not recorded');
-    expect(formatPHT('')).toBe('Not recorded');
+  it('writes times on the 12-hour clock with AM and PM', () => {
+    expect(timeOfDay(at)).toBe('3:42 PM');
+    expect(timeOfDay('2026-11-23T16:05:00Z')).toBe('12:05 AM');
+    expect(timeOfDay('2026-11-24T04:00:00Z')).toBe('12:00 PM');
+    expect(dateTime(at)).toBe('24 Nov 2026, 3:42 PM');
+    expect(dayTime(at, '2026-12-06T00:00:00Z')).toBe('24 Nov, 3:42 PM');
+    expect(dayTime('2025-11-24T07:42:05Z', '2026-12-06T00:00:00Z')).toBe('24 Nov 2025, 3:42 PM');
+  });
+
+  it('keeps seconds for audit records, day first, with no zone label', () => {
+    expect(exactDateTime('2026-10-14T16:05:00.000Z')).toBe('15 Oct 2026, 12:05:00 AM');
+    expect(exactDateTime(at)).toBe('24 Nov 2026, 3:42:05 PM');
+    expect(exactDateTime(at)).not.toMatch(/PHT|UTC/);
+    expect(exactDateTime('not a date')).toBe('Not recorded');
+    expect(exactDateTime('')).toBe('Not recorded');
+  });
+
+  it('writes file and spreadsheet dates as YYYY-MM-DD and a 24-hour Manila time', () => {
+    expect(manilaDay(at)).toBe('2026-11-24');
+    expect(fileDateTime(at)).toBe('2026-11-24 15:42');
+    expect(manilaMidnight('2026-11-24T20:00:00Z')).toBe('2026-11-24T16:00:00.000Z');
+  });
+
+  it('says relative times: just now, min, h, Yesterday, then the date (with the year in another year)', () => {
+    const now = Date.parse(at);
+    expect(ago(now - 20_000, now)).toBe('just now');
+    expect(ago(now - 5 * 60_000, now)).toBe('5 min ago');
+    expect(ago(now - 3 * 3_600_000, now)).toBe('3 h ago');
+    expect(ago('2026-11-23T02:00:00Z', now)).toBe('Yesterday');
+    expect(ago('2026-11-20T02:00:00Z', now)).toBe('20 Nov');
+    expect(ago('2025-11-20T02:00:00Z', now)).toBe('20 Nov 2025');
+    // Just after Manila midnight, an hour earlier is already Yesterday.
+    expect(ago('2026-11-23T15:30:00Z', '2026-11-23T16:10:00Z')).toBe('40 min ago');
+    expect(ago('2026-11-23T14:30:00Z', '2026-11-23T16:10:00Z')).toBe('Yesterday');
+  });
+
+  it('labels days: Today, Yesterday, then the weekday and date', () => {
+    const now = Date.parse(at);
+    expect(dayLabel('2026-11-24T00:30:00Z', now)).toBe('Today');
+    expect(dayLabel('2026-11-23T00:30:00Z', now)).toBe('Yesterday');
+    expect(dayLabel('2026-11-17T00:30:00Z', now)).toBe('Tue 17 Nov');
+    expect(dayLabel('2025-11-17T00:30:00Z', now)).toBe('Mon 17 Nov 2025');
+  });
+
+  it('returns text that is not a date as it is, and nothing for a missing value', () => {
+    expect(fmtDate('Not recorded')).toBe('Not recorded');
+    expect(dateTime('Pending')).toBe('Pending');
+    expect(dateTime('2026-10-14')).toBe('14 Oct 2026');
+    expect(dateTime(null)).toBe('');
+    expect(dateTime(undefined)).toBe('');
+    expect(fmtDate('')).toBe('');
+    expect(fmtDate('2026-02-31')).toBe('2026-02-31');
   });
 });

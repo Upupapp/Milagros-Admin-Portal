@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Person, can, canOpenSub } from './access';
+import { manilaDay } from './dates';
 export const CONTACT_GROUPS = ['MDRRMO', 'Responder', 'PNP', 'BFP', 'Hospital', 'Agency'] as const;
 export interface CoordinationData {
   name: string;
@@ -77,7 +78,7 @@ export interface CoordinationAudit {
 }
 export type DirectoryResult<T> = { ok: true; value: T } | { ok: false; code: 'denied' | 'invalid' | 'conflict'; errors: string[] };
 const fail = <T>(code: 'denied' | 'invalid' | 'conflict', ...errors: string[]): DirectoryResult<T> => ({ ok: false, code, errors });
-const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+const day = () => manilaDay(Date.now());
 const validDay = (value: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   Number.isFinite(Date.parse(value + 'T00:00:00Z')) &&
@@ -272,7 +273,7 @@ export class DirectoryReviewStore {
       data.availability !== 'unknown' &&
       (!data.availabilitySource.trim() || !validDay(data.availabilityUntil) || data.availabilityUntil < day())
     )
-      errors.push('Reported availability needs its own source and nonexpired PHT review day.');
+      errors.push('Reported availability needs its own source and nonexpired review day.');
     if (errors.length) return fail('invalid', ...errors);
     if (old && JSON.stringify(old.data) === JSON.stringify(data)) return this.copy(old);
     const c: CoordinationContact = {

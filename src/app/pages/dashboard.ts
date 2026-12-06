@@ -6,8 +6,9 @@ import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
 import { Icon, toneOf } from '../core/ui';
 import { KpiCard } from './kpi-card';
+import { num } from '../core/money';
 
-const fmt = (n: number) => n.toLocaleString('en-PH');
+const fmt = (n: number) => num(n);
 /** Sample activity derived from a barangay's population, so the layout has plausible numbers. */
 const sample = (pop: number) => ({
   residents: Math.round(pop * 0.18),

@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import type { Unit } from '../core/relief-stock-api';
@@ -45,7 +45,7 @@ export type AssessmentEditorIntent =
   | { kind: 'evaluate' | 'refresh' | 'compare' | 'recover' };
 @Component({
   selector: 'app-relief-assessment-editor',
-  imports: [DatePipe, FormsModule],
+  imports: [ManilaPipe, FormsModule],
   templateUrl: './relief-assessment-editor.html',
   styleUrl: './relief-rule-editor.css',
 })

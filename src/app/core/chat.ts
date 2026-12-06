@@ -1,5 +1,5 @@
 import { ApiError, describeError, FieldLabels } from './api-client';
-import { MONTHS } from './dates';
+import { dateShort, dayLabel as dateDayLabel, fmtDate, instant, manilaDay, timeOfDay, weekday } from './dates';
 
 /**
  * Request chat (FE-12), the staff side: one conversation per Dokyu request or Tulong application, between the
@@ -172,44 +172,21 @@ export function looksLikeFullId(text: string): boolean {
   return /\d{5,}/.test(noDates.replace(/(\d)[\s-]+(?=\d)/g, '$1'));
 }
 
-/** Manila calendar parts of a timestamp, the same on every device. */
-function manila(iso: string): { y: number; m: number; d: number; time: string } | null {
-  const t = new Date(iso);
-  if (Number.isNaN(t.getTime())) return null;
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Manila',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).formatToParts(t);
-  const g = (k: string) => parts.find((p) => p.type === k)?.value ?? '';
-  return { y: +g('year'), m: +g('month'), d: +g('day'), time: g('hour') + ':' + g('minute') + ' ' + g('dayPeriod') };
-}
-
 /** "9:12 AM", Manila time. */
 export function chatTime(iso: string): string {
-  return manila(iso)?.time ?? '';
+  return instant(iso) === null ? '' : timeOfDay(iso);
 }
 
 /** The Manila calendar day of a timestamp, as YYYY-MM-DD, for grouping messages by day. */
 export function chatDay(iso: string): string {
-  const p = manila(iso);
-  return p ? p.y + '-' + String(p.m).padStart(2, '0') + '-' + String(p.d).padStart(2, '0') : '';
+  return manilaDay(iso);
 }
 
 /** "Today", "Yesterday", or "Mon 9 Nov 2026": the separator above each day's messages. */
 export function dayLabel(day: string, now = new Date()): string {
-  const today = chatDay(now.toISOString());
-  const yesterday = chatDay(new Date(now.getTime() - 86_400_000).toISOString());
-  if (day === today) return 'Today';
-  if (day === yesterday) return 'Yesterday';
-  const [y, m, d] = day.split('-').map(Number);
-  if (!y) return '';
-  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][wd] + ' ' + d + ' ' + MONTHS[m - 1] + ' ' + y;
+  if (instant(day) === null) return '';
+  const label = dateDayLabel(day, now);
+  return label === 'Today' || label === 'Yesterday' ? label : weekday(day) + ' ' + fmtDate(day);
 }
 
 /** The time on an inbox row: "9:12 AM" today, "Yesterday", or "9 Nov". */
@@ -219,8 +196,7 @@ export function rowTime(iso: string, now = new Date()): string {
   const label = dayLabel(day, now);
   if (label === 'Today') return chatTime(iso);
   if (label === 'Yesterday') return label;
-  const [, m, d] = day.split('-').map(Number);
-  return d + ' ' + MONTHS[m - 1];
+  return dateShort(day, now);
 }
 
 /** The messages grouped by their Manila day, oldest first. */
@@ -309,10 +285,7 @@ export function previewOf(last: ChatLast | null): string {
 export function hoursLine(days: OpenDay[]): string {
   if (!days.length) return 'No open days';
   const short = (d: number) => DAY_NAMES[d - 1]?.slice(0, 3) ?? '';
-  const t = (hhmm: string) => {
-    const [h, m] = hhmm.split(':').map(Number);
-    return ((h + 11) % 12) + 1 + ':' + String(m).padStart(2, '0') + ' ' + (h < 12 ? 'AM' : 'PM');
-  };
+  const t = (hhmm: string) => timeOfDay('2000-01-01T' + hhmm);
   const same = days.every((d) => d.open === days[0].open && d.close === days[0].close);
   const sorted = [...days].sort((a, b) => a.day - b.day);
   const run = sorted.every((d, i) => i === 0 || d.day === sorted[i - 1].day + 1);

@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { stockChoiceReservable } from '../core/relief-stock-selection';
 import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
@@ -24,7 +24,7 @@ export type StockSelectionIntent =
 /** Explicit UI selection only. No API, local reservation, stock decrement or handover. */
 @Component({
   selector: 'app-relief-stock-selector',
-  imports: [DatePipe, FormsModule],
+  imports: [ManilaPipe, FormsModule],
   templateUrl: './relief-stock-selector.html',
   styleUrl: './relief-rule-editor.css',
 })

@@ -42,11 +42,11 @@ const initialParams = (): ExecutiveParams => {
   };
 };
 import { PageParts } from '../page-parts';
-import { formatPHT, manilaDateTime } from '../../core/dates';
+import { dateTime, exactDateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-live-executive',
-  imports: [PageParts, FormsModule, RouterLink, OfficeAssignmentHint],
+  imports: [ManilaPipe, PageParts, FormsModule, RouterLink, OfficeAssignmentHint],
   templateUrl: './executive-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
@@ -117,7 +117,7 @@ export class LiveExecutivePage {
   readonly currentScoped = computed(() => this.params().source_basis === 'current_scoped');
   readonly supportsCurrentScoped = computed(() => ['situation', 'vulnerability', 'evacuation'].includes(this.params().kind));
   readonly title = computed(() => this.views.find((v) => v[0] === this.view)?.[1] || 'Reports');
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly localTime = reliefLocalTime;
   readonly json = (v: unknown) => JSON.stringify(v, null, 2);
   readonly selectedRoles = computed(
@@ -159,7 +159,7 @@ export class LiveExecutivePage {
     return r.manifest.schema_version === 'S09-2' ? r.manifest.provenance : [];
   }
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   officeName(id: string) {
     return this.context()?.offices.find((o) => o.id === id)?.name || 'Office not in your list';
   }
@@ -350,7 +350,7 @@ export class LiveExecutivePage {
     }
     if (this.knowledgeMode() === 'historical' && (!params.cutoff || !Number.isFinite(Date.parse(params.cutoff)))) {
       this.error.set(
-        'A past cutoff time is needed. Enter a valid PHT date and time, or choose What the system knows now. The saved report and your other input are kept.',
+        'A past cutoff time is needed. Enter a valid date and time, or choose What the system knows now. The saved report and your other input are kept.',
       );
       return;
     }

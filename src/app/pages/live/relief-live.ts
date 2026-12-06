@@ -21,7 +21,7 @@ import {
   reliefFieldsOf,
 } from '../../core/relief-api';
 import { plainKey } from '../../core/plain-words';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-live-relief',
@@ -34,7 +34,7 @@ import { Toasts } from '../../core/toast';
 })
 export class LiveReliefPage {
   readonly plain = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly api = inject(ReliefApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);

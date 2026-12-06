@@ -3,10 +3,10 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
-import { manilaDate } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
+import { fmtDate } from '../../core/dates';
 
 /** One row of `GET /staff/pickup` (Release & pickup). */
 export interface PickupRow {
@@ -89,7 +89,7 @@ export class LiveDokyuPickup {
   private readonly access = inject(AccessService);
   readonly tab = tabByKey('dokyu')!;
   readonly pageSize = PAGE;
-  readonly date = manilaDate;
+  readonly date = fmtDate;
   readonly statuses: ['waiting' | 'released' | 'all', string][] = [
     ['waiting', 'Waiting'],
     ['released', 'Released'],

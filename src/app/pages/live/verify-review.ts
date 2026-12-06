@@ -5,10 +5,11 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ContentImages } from '../../core/content-image';
-import { ResidentsApi, VerificationDetail, manilaDate, statusTone, verificationLabel } from '../../core/residents-api';
+import { ResidentsApi, VerificationDetail, statusTone, verificationLabel } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
 
 /**
  * One verification from the server (API mode): the resident's details and ID, the server's six checks, and
@@ -265,7 +266,7 @@ export class LiveVerifyReview {
     }
   }
   protected initialsOf = initials;
-  protected date = manilaDate;
+  protected date = fmtDate;
   protected tone = statusTone;
   protected label = verificationLabel;
 }

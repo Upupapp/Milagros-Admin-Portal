@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -14,7 +14,7 @@ import { plainKey } from '../../core/plain-words';
 
 @Component({
   selector: 'app-normal-transfer',
-  imports: [FormsModule, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, ManilaPipe],
   templateUrl: './normal-transfer.html',
   styleUrl: './normal-transfer.css',
 })

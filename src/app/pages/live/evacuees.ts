@@ -43,7 +43,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { OPS_BOARD_STYLES } from '../board/ops-board';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 type Kind = 'registration' | 'assistance' | 'complete' | 'preparation';
 interface PendingRef {
@@ -79,7 +79,7 @@ const blankPreparation = (): EvacPreparationFields => ({
 })
 export class LiveEvacuees {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private api = inject(EvacuationApi);

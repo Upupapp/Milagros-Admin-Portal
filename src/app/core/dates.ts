@@ -1,57 +1,199 @@
+import { Pipe, PipeTransform } from '@angular/core';
+
+/**
+ * The portal's one date helper (standards batch 1, owner, 6 Dec 2026). Every date or time a person sees goes through
+ * here: day first ("24 Nov 2026"), 12-hour clock ("3:42 PM"), always Manila time (Asia/Manila, UTC+8 all year, no
+ * daylight saving), whatever the browser's zone. Files and spreadsheet cells use "2026-11-24" and "2026-11-24 15:42".
+ *
+ * Every function takes an ISO timestamp (one without a zone is Manila wall time), a bare "YYYY-MM-DD" date (that day in
+ * Manila), epoch milliseconds or a Date.
+ * Text that is not a date is returned as it is (so a server's "Not recorded" stays); a missing value gives "".
+ */
+
 /** Month names as the portal writes them: "8 Jun 1990", "Dec 2027". */
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Month names in full, for printed documents: "24 November 2026". */
+export const MONTHS_LONG = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-/** 2027-05-17 becomes 17 May 2027, the same on every device. Anything else is returned as it is. */
-export function fmtDate(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  return m ? Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1] + ' ' + m[1] : iso;
+export type When = string | number | Date | null | undefined;
+
+const MANILA = 8 * 3_600_000;
+const DAY = 86_400_000;
+const BARE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const STAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+/** A timestamp that names its zone; one that does not is Manila wall time. */
+const ZONE = /(Z|[+-]\d{2}:?\d{2})$/i;
+
+/** The instant of a value in epoch milliseconds, or null when it is not a date. A bare date is Manila midnight. */
+export function instant(v: When): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  if (v instanceof Date) return Number.isFinite(v.getTime()) ? v.getTime() : null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const s = v.trim();
+  const b = BARE.exec(s);
+  if (b) {
+    const t = Date.UTC(+b[1], +b[2] - 1, +b[3]) - MANILA;
+    const back = new Date(t + MANILA);
+    return back.getUTCDate() === +b[3] && back.getUTCMonth() === +b[2] - 1 ? t : null;
+  }
+  if (!STAMP.test(s)) return null;
+  const t = Date.parse(s.replace(' ', 'T') + (ZONE.test(s) ? '' : '+08:00'));
+  return Number.isFinite(t) ? t : null;
 }
 
-/** Today as "3 Oct 2026". */
-export function today(d = new Date()): string {
-  return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+/** Manila calendar and clock parts of an instant. */
+function parts(t: number) {
+  const x = new Date(t + MANILA);
+  return {
+    y: x.getUTCFullYear(),
+    mo: x.getUTCMonth(),
+    d: x.getUTCDate(),
+    h: x.getUTCHours(),
+    mi: x.getUTCMinutes(),
+    s: x.getUTCSeconds(),
+    wd: x.getUTCDay(),
+  };
+}
+const two = (n: number) => String(n).padStart(2, '0');
+const clock = (p: ReturnType<typeof parts>, seconds = false) =>
+  ((p.h + 11) % 12) + 1 + ':' + two(p.mi) + (seconds ? ':' + two(p.s) : '') + (p.h < 12 ? ' AM' : ' PM');
+/** The value as it was given when it is text but not a date; "" when it is missing. */
+const asIs = (v: When) => (typeof v === 'string' ? v : '');
+
+/** "24 Nov 2026": a date in a sentence or a table. */
+export function fmtDate(v: When): string {
+  const t = instant(v);
+  if (t === null) return asIs(v);
+  const p = parts(t);
+  return p.d + ' ' + MONTHS[p.mo] + ' ' + p.y;
 }
 
-/** The month a given number of years from now, as "Oct 2029". */
-export function monthIn(years: number, d = new Date()): string {
-  return MONTHS[d.getMonth()] + ' ' + (d.getFullYear() + years);
+/** "24 Nov": a date of this year where space is tight. Another year keeps its year ("24 Nov 2025"). */
+export function dateShort(v: When, now: When = Date.now()): string {
+  const t = instant(v);
+  if (t === null) return asIs(v);
+  const p = parts(t);
+  return p.d + ' ' + MONTHS[p.mo] + (p.y === parts(instant(now) ?? Date.now()).y ? '' : ' ' + p.y);
+}
+
+/** "24 November 2026": printed documents and certificates. */
+export function dateLong(v: When): string {
+  const t = instant(v);
+  if (t === null) return asIs(v);
+  const p = parts(t);
+  return p.d + ' ' + MONTHS_LONG[p.mo] + ' ' + p.y;
+}
+
+/** "Nov 2026": a month on a chart or a card's validity. */
+export function monthYear(v: When): string {
+  const t = instant(v);
+  if (t === null) return asIs(v);
+  const p = parts(t);
+  return MONTHS[p.mo] + ' ' + p.y;
+}
+
+/** "Tue", or "Tuesday" when `long`. */
+export function weekday(v: When, long = false): string {
+  const t = instant(v);
+  if (t === null) return asIs(v);
+  return (long ? WEEKDAYS_LONG : WEEKDAYS)[parts(t).wd];
+}
+
+/** "3:42 PM". */
+export function timeOfDay(v: When): string {
+  const t = instant(v);
+  return t === null ? asIs(v) : clock(parts(t));
+}
+
+/** "24 Nov 2026, 3:42 PM". A bare date keeps its date only. */
+export function dateTime(v: When): string {
+  const t = instant(v);
+  if (t === null) return asIs(v);
+  if (typeof v === 'string' && BARE.test(v.trim())) return fmtDate(t);
+  return fmtDate(t) + ', ' + clock(parts(t));
+}
+
+/** "24 Nov, 3:42 PM" this year, "24 Nov 2025, 3:42 PM" another year: a date and time where space is tight. */
+export function dayTime(v: When, now: When = Date.now()): string {
+  const t = instant(v);
+  return t === null ? asIs(v) : dateShort(t, now) + ', ' + clock(parts(t));
 }
 
 /**
- * An ISO timestamp as a Manila date and time, "17 Nov 2026, 3:42 PM", the same on every device. A bare date keeps its
- * date only; anything that is not a date is returned as it is.
+ * "15 Oct 2026, 12:05:05 AM": the exact instant, with seconds, for audit and legal records (incident command, relief,
+ * damage, centre and access records). "Not recorded" when there is none.
  */
-export function dateTime(iso: string | null | undefined): string {
-  if (!iso) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return fmtDate(iso);
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return iso;
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Manila',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    })
-      .formatToParts(new Date(t))
-      .map((x) => [x.type, x.value]),
-  );
-  return (
-    p['day'] +
-    ' ' +
-    MONTHS[Number(p['month']) - 1] +
-    ' ' +
-    p['year'] +
-    ', ' +
-    p['hour'] +
-    ':' +
-    p['minute'] +
-    ' ' +
-    String(p['dayPeriod']).toUpperCase()
-  );
+export function exactDateTime(v: When): string {
+  const t = instant(v);
+  return t === null ? 'Not recorded' : fmtDate(t) + ', ' + clock(parts(t), true);
+}
+
+/** "2026-11-24": file names, spreadsheet cells, date inputs and grouping keys (Manila day). */
+export function manilaDay(v: When = Date.now()): string {
+  const t = instant(v);
+  if (t === null) return '';
+  const p = parts(t);
+  return p.y + '-' + two(p.mo + 1) + '-' + two(p.d);
+}
+/** The Manila date of an instant for a file or a spreadsheet cell, "2026-11-24" (same as `manilaDay`). */
+export const fileDate = manilaDay;
+/** "2026-11-24 15:42": a Manila date and time in a spreadsheet cell or an export. */
+export function fileDateTime(v: When): string {
+  const t = instant(v);
+  if (t === null) return asIs(v);
+  const p = parts(t);
+  return manilaDay(t) + ' ' + two(p.h) + ':' + two(p.mi);
+}
+
+/** "just now", "5 min ago", "3 h ago", "Yesterday", then "24 Nov" (or "24 Nov 2025" in another year). */
+export function ago(v: When, now: When = Date.now()): string {
+  const t = instant(v);
+  if (t === null) return asIs(v);
+  const n = instant(now) ?? Date.now();
+  const min = Math.floor((n - t) / 60_000);
+  if (min < -1) return dayTime(t, n);
+  if (min < 1) return 'just now';
+  if (min < 60) return min + ' min ago';
+  if (manilaDay(t) === manilaDay(n)) return Math.floor(min / 60) + ' h ago';
+  if (manilaDay(t) === manilaDay(n - DAY)) return 'Yesterday';
+  return dateShort(t, n);
+}
+
+/** "Today", "Yesterday", or "Tue 24 Nov" (with the year in another year), in Milagros time. */
+export function dayLabel(v: When, now: When = Date.now()): string {
+  const t = instant(v);
+  if (t === null) return asIs(v);
+  const n = instant(now) ?? Date.now();
+  const d = manilaDay(t);
+  if (d === manilaDay(n)) return 'Today';
+  if (d === manilaDay(n - DAY)) return 'Yesterday';
+  return weekday(t) + ' ' + dateShort(t, n);
+}
+
+/** Today as "3 Oct 2026" (Manila). */
+export function today(d: When = Date.now()): string {
+  return fmtDate(instant(d) ?? Date.now());
+}
+
+/** The month a given number of years from now, as "Oct 2029" (Manila). */
+export function monthIn(years: number, d: When = Date.now()): string {
+  const p = parts(instant(d) ?? Date.now());
+  return MONTHS[p.mo] + ' ' + (p.y + years);
 }
 
 /** True for a timestamp that is missing or at (or before) 1 Jan 1970: a placeholder, not a real date. */
@@ -61,51 +203,17 @@ export function placeholderDate(iso: string | null | undefined): boolean {
   return !Number.isFinite(t) || t <= 0;
 }
 
-/**
- * An ISO timestamp as a Manila date and time in the browser's words for en-PH ("Nov 11, 2026, 4:09 PM"). A bare date or
- * anything else is returned as it is. (Moved here from `plain-words.ts`.)
- */
-export function manilaDateTime(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const t = Date.parse(iso);
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(iso) || !Number.isFinite(t)) return iso;
-  return new Intl.DateTimeFormat('en-PH', {
-    timeZone: 'Asia/Manila',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(new Date(t));
-}
-
-/** Manila day and time without the year ("Nov 19, 2:05 PM"). (Moved here from `disasters-api.ts`.) */
-export const manilaShort = (iso: string) =>
-  new Intl.DateTimeFormat('en-PH', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }).format(
-    new Date(iso),
-  );
-
-/**
- * A timestamp with seconds, 24-hour, and the zone said in full ("Oct 15, 2026, 00:05:00 PHT (UTC+8)"), for records where
- * the exact moment matters; "Not recorded" when there is none. (Moved here from `command-review.ts`.)
- */
-export function formatPHT(value: string): string {
-  const d = new Date(value);
-  return Number.isFinite(d.getTime())
-    ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Manila', hourCycle: 'h23' }).format(d) +
-        ' PHT (UTC+8)'
-    : 'Not recorded';
-}
-
-/** The day a time falls on in Milagros (Asia/Manila), as YYYY-MM-DD. */
-export const manilaDay = (t: number | string) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
 /** Midnight of today in Milagros, as an ISO time. */
-export const manilaMidnight = (now = Date.now()) => new Date(manilaDay(now) + 'T00:00:00+08:00').toISOString();
-/** "Today", "Yesterday", or "Tue 24 Nov", in Milagros time. */
-export function dayLabel(iso: string, now = Date.now()): string {
-  const d = manilaDay(iso);
-  if (d === manilaDay(now)) return 'Today';
-  if (d === manilaDay(now - 86_400_000)) return 'Yesterday';
-  return new Date(iso).toLocaleDateString('en-PH', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Manila' });
+export const manilaMidnight = (now: When = Date.now()) => new Date(instant(manilaDay(now))!).toISOString();
+
+/**
+ * Dates in templates, through this file (never Angular's `date` pipe, which writes month first in the browser's zone):
+ * `{{ at | manila }}` "24 Nov 2026, 3:42 PM"; `'exact'` keeps the seconds for audit records ("24 Nov 2026, 3:42:05 PM");
+ * `'time'` "3:42 PM".
+ */
+@Pipe({ name: 'manila' })
+export class ManilaPipe implements PipeTransform {
+  transform(v: When, style: 'dateTime' | 'exact' | 'time' = 'dateTime'): string {
+    return style === 'exact' ? exactDateTime(v) : style === 'time' ? timeOfDay(v) : dateTime(v);
+  }
 }

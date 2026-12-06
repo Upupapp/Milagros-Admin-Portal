@@ -30,7 +30,7 @@ import {
 import { PageParts } from '../page-parts';
 import { printSheet } from '../../core/print';
 import { localPhone } from '../../core/phone';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-coordination-live',
@@ -42,7 +42,7 @@ import { Toasts } from '../../core/toast';
 export class LiveCoordinationPage {
   /** QA9-02: tab names, sub-function names and keys in plain words. */
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   tabLabel(k: string) {
     return tabByKey(k)?.label ?? plainKey(k);
   }

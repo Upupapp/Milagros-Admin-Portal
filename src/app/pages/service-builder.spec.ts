@@ -320,7 +320,7 @@ describe('adding a Dokyu service with a fee', () => {
     t.next();
     t.next();
     t.next();
-    expect(text(t.q('.facts')[0])).toContain('₱75 by GCash, Maya, Onsite');
+    expect(text(t.q('.facts')[0])).toContain('₱75.00 by GCash, Maya, Onsite');
     expect(t.q('.phone .chips button').map(text)).toContain('4. Payment');
 
     // A draft is not open for requests.
@@ -357,7 +357,7 @@ describe('adding a Dokyu service with a fee', () => {
     expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('Record the payment first.');
     t.click(t.button('Payment'));
     t.click(t.button('Record a payment'));
-    t.click(t.button('Record ₱75'));
+    t.click(t.button('Record ₱75.00'));
     expect(text(t.q('.facts')[0])).toContain('Paid · GCash · WALKIN-PAY-0001'); // the first way this service takes payment
     expect(t.button('Mark to release').disabled).toBe(false);
     await t.go('/payments/transactions');
@@ -411,9 +411,9 @@ describe('adding a Dokyu service with a fee', () => {
     expect(side('Set the fee').disabled).toBe(true);
     t.type(t.q('[aria-labelledby="n-h"] input[type=number]')[0], '350');
     t.click(side('Set the fee'));
-    expect(text(t.q('.facts')[0])).toContain('₱350');
+    expect(text(t.q('.facts')[0])).toContain('₱350.00');
     t.click(t.button('Record a payment'));
-    t.click(t.button('Record ₱350'));
+    t.click(t.button('Record ₱350.00'));
     t.click(t.button('Mark to release'));
     expect(text(t.q('.banner .pill.state')[0])).toBe('Mark to Release');
 
@@ -432,14 +432,14 @@ describe('adding a Dokyu service with a fee', () => {
     await t.go('/requests/dokyu/WALKIN-DOK-0001');
     t.click(t.button('Payment'));
     t.click(t.button('Record a payment'));
-    t.click(t.button('Record ₱350'));
+    t.click(t.button('Record ₱350.00'));
     expect(text(t.q('.facts')[0])).toContain('WALKIN-PAY-0002');
     expect(
       t.requests
         .all()[0]
         .history.map((h) => h.remarks)
         .filter((r) => /Fee|reversed/.test(r)),
-    ).toEqual(['Fee assessed at ₱350.', 'Payment WALKIN-PAY-0001 reversed: Recorded on the wrong request.']);
+    ).toEqual(['Fee assessed at ₱350.00.', 'Payment WALKIN-PAY-0001 reversed: Recorded on the wrong request.']);
     t.store.remove(def.key);
   });
 

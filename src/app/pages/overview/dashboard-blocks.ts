@@ -11,6 +11,7 @@ import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-que
 import { workStatus } from '../../core/work-items';
 import { OverviewBlock } from './overview-block';
 import { toneOf } from '../../core/ui';
+import { weekday } from '../../core/dates';
 
 const validQueue = (q: unknown): q is StaffWorkQueue =>
   !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
@@ -106,7 +107,7 @@ const BAR_TONE: Record<string, string> = {
   green: 'var(--green)',
   rose: 'var(--rose)',
 };
-const WEEKDAY = (d: string) => new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+const WEEKDAY = (d: string) => weekday(d.slice(0, 10));
 @Component({
   selector: 'app-request-charts',
   imports: [OverviewBlock, LineChart, LabelBars, Legend],

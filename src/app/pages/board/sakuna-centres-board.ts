@@ -11,6 +11,7 @@ import { ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from './board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
+import { num } from '../../core/money';
 
 /** The server's centre statuses, in the order the filter shows them. */
 const STATUSES = ['Open', 'Standby', 'Full', 'Closed'] as const;
@@ -379,6 +380,6 @@ export class SakunaCentresBoard {
     return this.cards().filter((c) => c.status === s).length;
   }
   protected fmt(n: number) {
-    return n.toLocaleString('en-PH');
+    return num(n);
   }
 }

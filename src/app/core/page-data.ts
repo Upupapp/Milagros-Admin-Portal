@@ -9,6 +9,7 @@ import { RECORD_SPECS, RecordStore } from './records';
 import { DUPLICATE_PAIRS, ResidentStore, secondOf } from './resident-store';
 import { ServiceStore } from './service-store';
 import { WorkflowStore, nextSteps } from './workflow';
+import { num } from './money';
 
 type Row = (string | number)[];
 export interface DataRow {
@@ -112,7 +113,7 @@ export class PageData {
       const max = Math.max(...BARANGAYS.map((b) => b.population));
       source = BARANGAYS.map((b) => {
         const n = people.filter((x) => (x.scope as string[]).includes(b.name)).length;
-        return [b.name, b.population.toLocaleString('en-PH'), n, n ? 'Active' : 'No staff', Math.round((b.population / max) * 100)];
+        return [b.name, num(b.population), n, n ? 'Active' : 'No staff', Math.round((b.population / max) * 100)];
       });
     }
 

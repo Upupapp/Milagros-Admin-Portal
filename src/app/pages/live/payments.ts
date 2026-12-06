@@ -5,11 +5,12 @@ import { AccessService, can, canOpenRequest, canRecordPayment } from '../../core
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
-import { manilaDate } from '../../core/residents-api';
-import { CLOSED_REQUEST, Payment, ServicesApi, isConflict, isVoided, peso, requestTone } from '../../core/services-api';
+import { CLOSED_REQUEST, Payment, ServicesApi, isConflict, isVoided, requestTone } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, LIST_STYLES, ListState, noAccessText } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
+import { peso } from '../../core/money';
 
 /** Payments › Transactions from the server (API mode). Amounts are the server's integer centavos. */
 /** Payments per page (v1.1.2 paging). */
@@ -284,7 +285,7 @@ export class LivePayments {
     }
   }
 
-  protected date = manilaDate;
+  protected date = fmtDate;
   protected tone = requestTone;
   protected cash = peso;
   protected label(s: string) {

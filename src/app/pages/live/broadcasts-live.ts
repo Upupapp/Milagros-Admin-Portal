@@ -4,7 +4,7 @@ import { AccessService, can } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
-import { manilaDate } from '../../core/residents-api';
+import { dateTime } from '../../core/dates';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
@@ -104,14 +104,6 @@ export function phoneText(d: Delivery): string {
     .filter(([, n]) => n)
     .map(([k, n]) => n + ' ' + (REACHED_WORDS[k] ?? k))
     .join(', ');
-}
-
-/** "4 Oct 2026, 9:05 PM" in Manila time. */
-export function manilaDateTime(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return manilaDate(iso) + ', ' + d.toLocaleTimeString('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
 }
 
 /**
@@ -364,9 +356,9 @@ export class LiveBroadcasts {
   protected category = (b: Broadcast) => CATEGORY_LABELS[b.category] ?? b.category;
   protected audienceText = (b: Broadcast) => (b.audience_barangays.length ? 'Brgy. ' + b.audience_barangays.join(', ') : 'Whole LGU');
   protected whenText(b: Broadcast) {
-    if (b.status === 'Sent') return 'Sent ' + manilaDateTime(b.sent_at);
-    if (b.status === 'Cancelled') return 'Was set for ' + manilaDateTime(b.scheduled_at);
-    return (phaseOf(b) === 'Sending' ? 'Started ' : 'Goes out ') + manilaDateTime(b.scheduled_at);
+    if (b.status === 'Sent') return 'Sent ' + dateTime(b.sent_at);
+    if (b.status === 'Cancelled') return 'Was set for ' + dateTime(b.scheduled_at);
+    return (phaseOf(b) === 'Sending' ? 'Started ' : 'Goes out ') + dateTime(b.scheduled_at);
   }
   protected reached(b: Broadcast) {
     if (b.status === 'Cancelled' && !b.recipients) return 'Nobody';
@@ -376,7 +368,7 @@ export class LiveBroadcasts {
   protected phones(b: Broadcast) {
     return phaseOf(b) === 'Scheduled' ? '' : phoneText(b.delivery);
   }
-  protected atText = () => (this.at() ? manilaDateTime(manilaToIso(this.at())) : '');
+  protected atText = () => (this.at() ? dateTime(manilaToIso(this.at())) : '');
   protected flip(b: string) {
     this.chosen.update((all) => (all.includes(b) ? all.filter((x) => x !== b) : [...all, b]));
   }
@@ -548,6 +540,6 @@ export class LiveDeliveryLog {
   }
   protected label = (k: string) => DELIVERY_LABELS[k] ?? k;
   protected tone = (k: string) => ({ sent: 'green', failed: 'rose', no_device: 'slate', muted: 'slate', paused: 'gold' })[k] ?? 'slate';
-  protected when = manilaDateTime;
+  protected when = dateTime;
   protected kindText = (k: string) => k.replace(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }

@@ -9,7 +9,7 @@ import { ConnectedCheckout } from '../../core/connected-checkout';
 import { checkoutWarning } from '../../core/checkout-warning';
 import { CheckoutReceipt } from './checkout-receipt';
 import { plainKey } from '../../core/plain-words';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 @Component({
   selector: 'app-live-synthetic-checkout',
   imports: [FormsModule, RouterLink, CheckoutReceipt],
@@ -27,7 +27,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
     initialValue: 'checkout',
   });
   readonly plain = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly armed = signal(false);
   readonly profileKeys = signal<'not_observed' | 'none' | 'present' | 'unavailable'>('not_observed');
   private key = '';

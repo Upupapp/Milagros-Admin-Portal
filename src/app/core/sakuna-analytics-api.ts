@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
 import { RegisterSource, filterQuery } from './incident-register-api';
+import { manilaDay } from './dates';
 
 /**
  * Sakuna v2 §3 (API-CONTRACT §2): compact analytics from the server. Every block is one data source with its own
@@ -213,8 +214,7 @@ export function blockState(b: RegisterSource<unknown> | null | undefined): 'ok' 
 
 /** Today and 89 days before it, as Manila calendar dates: the register's default range, so figures and list match. */
 export function last90(now = new Date()): { from: string; to: string } {
-  const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
-  return { from: day(new Date(now.getTime() - 89 * 86400_000)), to: day(now) };
+  return { from: manilaDay(now.getTime() - 89 * 86400_000), to: manilaDay(now) };
 }
 
 /** Minutes as "42 min", "3 h 5 min", "2 d 4 h". */

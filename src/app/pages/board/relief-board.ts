@@ -10,11 +10,12 @@ import { PinnedDisasters } from '../../core/disasters-api';
 import { Icon } from '../../core/ui';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
+import { manilaDay } from '../../core/dates';
 
 const BASE = '/sakuna/relief-and-logistics';
 /** Warehouses read for the stock block (each is one inventory read). */
 const MAX_WAREHOUSES = 3;
-const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
+const day = (d: Date) => manilaDay(d);
 
 /**
  * FE-01 Sakuna › Relief & logistics board (API builds). Figures come from the Sakuna summary for the last seven days

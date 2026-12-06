@@ -34,6 +34,7 @@ import {
   shortDate,
   whenText,
 } from './balita-data';
+import { num } from '../../core/money';
 
 type Load = 'loading' | 'ok' | 'error' | 'denied' | 'unavailable';
 interface Figure {
@@ -114,7 +115,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     <!-- Option B (owner, 24 Nov 2026): the shared key-figure card, at the height these cards had before. -->
     <section class="figs" aria-label="Key figures">
       @for (k of figures(); track k.key) {
-        <app-kpi-card class="fig" [label]="k.label" [icon]="k.icon" [tone]="k.tone" [value]="k.value.toLocaleString('en-PH')" [say]="figSay(k)"
+        <app-kpi-card class="fig" [label]="k.label" [icon]="k.icon" [tone]="k.tone" [value]="num(k.value)" [say]="figSay(k)"
           [note]="k.state === 'ok' ? k.sub : ''" [delta]="figDelta(k)" [series]="k.state === 'ok' ? k.daily : []"
           [link]="k.link && k.state === 'ok' ? k.link.path : null" [query]="k.link?.query ?? null" [queryHandling]="k.link?.query ? 'merge' : null" />
       }
@@ -296,6 +297,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
   `,
 })
 export class BalitaPosts {
+  protected readonly num = num;
   private readonly access = inject(AccessService);
   private readonly api = inject(ContentApi);
   private readonly route = inject(ActivatedRoute);
@@ -572,7 +574,7 @@ export class BalitaPosts {
     if (k.state !== 'ok' || !c) return null;
     if (c.n === 0 && flatDays(k.daily)) return { text: 'No change', tone: 'slate' };
     return {
-      text: c.arrow + ' ' + c.n.toLocaleString('en-PH'),
+      text: c.arrow + ' ' + num(c.n),
       words: c.words,
       tone: c.tone === 'good' ? 'green' : c.tone === 'bad' ? 'rose' : 'slate',
     };

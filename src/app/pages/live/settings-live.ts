@@ -6,6 +6,7 @@ import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { timeOfDay } from '../../core/dates';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export interface HoursDay {
@@ -136,7 +137,9 @@ export class LiveHours {
   }
 
   protected label(d: HoursDay) {
-    return d.label ?? (d.open && d.close ? d.open + ' – ' + d.close : 'No office hours');
+    return (
+      d.label ?? (d.open && d.close ? timeOfDay('2000-01-01T' + d.open) + ' – ' + timeOfDay('2000-01-01T' + d.close) : 'No office hours')
+    );
   }
   protected open(key: Schedule) {
     this.clear();

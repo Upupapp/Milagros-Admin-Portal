@@ -7,6 +7,7 @@ import { tabByKey } from './nav';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
 import { WorkflowStore } from './workflow';
+import { pesoAmount } from './money';
 
 /**
  * One record per resident, put together from the sample rows of the Residents and Digital ID pages,
@@ -225,14 +226,14 @@ export const DUPLICATE_PAIRS: DuplicatePair[] = [
     ref: 'DUP-0019',
     barangay: 'Matanglad',
     name: 'Perlita Quiambao',
-    when: '1 day ago',
+    when: 'Yesterday',
     second: { mobile: '09XX XXX 8830', idType: 'None yet' },
   },
   {
     ref: 'DUP-0020',
     barangay: 'Tawad',
     name: 'Sample Resident 08',
-    when: '3 hours ago',
+    when: '3 h ago',
     second: { mobile: '09XX XXX 5521', idType: 'PhilHealth', purok: 'Purok 5' },
   },
 ];
@@ -354,7 +355,7 @@ function sampleHousehold(n: string, last: string, members: number, baseAge: numb
     toilet: pick(OPTIONS.toilet, n, 31),
     electricity: pick(OPTIONS.electricity, n, 32),
     internet: hash(n, 33) % 2 === 0,
-    income: '₱' + (6 + (hash(n, 34) % 20)) + ',000',
+    income: pesoAmount((6 + (hash(n, 34) % 20)) * 1000),
   };
 }
 

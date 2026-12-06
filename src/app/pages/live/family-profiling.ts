@@ -15,11 +15,11 @@ import {
   ProfilingSummary,
 } from '../../core/evacuee-profiling-api';
 import { tabByKey } from '../../core/nav';
-import { manilaDate } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
 
 const reason = (code: string) => PROFILING_REASON[code] ?? code;
 
@@ -160,7 +160,7 @@ export class FamilyProfiling {
   private readonly refs = inject(CentreProfilesApi);
   readonly tab = tabByKey('sakuna')!;
   readonly bands = BANDS;
-  readonly date = manilaDate;
+  readonly date = fmtDate;
   readonly centres = signal<ProfilingCentre[]>([]);
   readonly loadingCentres = signal(false);
   readonly centresError = signal('');

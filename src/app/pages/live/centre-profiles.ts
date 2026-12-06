@@ -25,7 +25,7 @@ import {
 import { SavedCentreLocationView } from './saved-centre-location';
 
 import { PageParts } from '../page-parts';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-live-centre-profiles',
@@ -38,7 +38,7 @@ import { Toasts } from '../../core/toast';
 })
 export class LiveCentreProfiles {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private api = inject(CentreProfilesApi);

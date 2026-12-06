@@ -138,7 +138,7 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     ]);
     expect(calls('/staff/posts')[0].search).toContain('sort=created');
     expect(calls('/staff/posts')[0].search).toContain('limit=20');
-    expect(text()).toContain('Published 20 Sept by Seed · 2 comments');
+    expect(text()).toContain('Published 20 Sep by Seed · 2 comments');
     expect(text()).toContain('Not published · last edited');
     expect(text()).toContain('Showing 2 of 2 · newest first');
     // New comments: the three newest visible ones, from the server.
@@ -327,9 +327,9 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     const now = new Date('2026-11-11T08:00:00.000Z');
     expect(shortDate('2026-11-06T01:00:00.000Z', now)).toBe('6 Nov');
     expect(shortDate('2025-11-06T01:00:00.000Z', now)).toBe('6 Nov 2025');
-    expect(edited('2026-11-11T06:00:00.000Z', now)).toBe('2 hours ago');
+    expect(edited('2026-11-11T06:00:00.000Z', now)).toBe('2 h ago');
     expect(edited('2026-11-10T02:00:00.000Z', now)).toBe('yesterday');
-    expect(age('2026-11-11T03:00:00.000Z', now)).toEqual({ short: '5h', words: '5 hours ago' });
+    expect(age('2026-11-11T03:00:00.000Z', now)).toEqual({ short: '5 h ago', words: '5 h ago' });
     expect([dots(3, 3), dots(2, 3), dots(1, 3), dots(0, 3)]).toEqual([3, 2, 1, 0]);
     expect(change(12, 9, true, '30 days ago')).toEqual({ arrow: '↑', n: 3, tone: 'good', words: 'Up 3 on 30 days ago' });
     expect(change(1, 2, false, '30 days ago')).toEqual({ arrow: '↓', n: 1, tone: 'good', words: 'Down 1 on 30 days ago' });

@@ -1,7 +1,8 @@
 import type { ContentItem } from '../../core/content-api';
-import { manilaDate } from '../../core/residents-api';
 import { tabByKey } from '../../core/nav';
 import { Area, lines, nullIfBlank, orNot, s, when } from './content-areas';
+import { fmtDate } from '../../core/dates';
+import { num } from '../../core/money';
 
 /**
  * A5 lists from the backend (API mode), on the same board as A4 content: Directory (offices, officials, barangay
@@ -21,7 +22,7 @@ const KIND_LABELS: Record<string, string> = {
   ex_officio: 'Ex officio member',
 };
 const ACTION_LABELS: Record<string, string> = { archive: 'Archive', delete: 'Delete', keep: 'Keep' };
-const num = (v: unknown) => (s(v).trim() === '' ? undefined : Number(v));
+const toNum = (v: unknown) => (s(v).trim() === '' ? undefined : Number(v));
 /** "Residents (2 lists), Dokyu (5 lists)…" from a role's grant tree. */
 function grantSummary(g: unknown): string {
   if (!g || typeof g !== 'object' || !Object.keys(g).length) return 'No access yet';
@@ -77,11 +78,7 @@ export const A5_AREAS: Record<string, Area> = {
         label: 'Kind',
         keys: ['built_in', 'customized_at'],
         value: (x) =>
-          x['built_in']
-            ? x['customized_at']
-              ? 'Built-in, changed here on ' + manilaDate(s(x['customized_at']))
-              : 'Built-in'
-            : 'Added here',
+          x['built_in'] ? (x['customized_at'] ? 'Built-in, changed here on ' + fmtDate(s(x['customized_at'])) : 'Built-in') : 'Added here',
       },
       { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
     ],
@@ -207,7 +204,7 @@ export const A5_AREAS: Record<string, Area> = {
       handles: lines(v['handles']),
       five_days: !!v['five_days'],
       shown: !!v['shown'],
-      ...(num(v['sort']) !== undefined ? { sort: num(v['sort']) } : {}),
+      ...(toNum(v['sort']) !== undefined ? { sort: toNum(v['sort']) } : {}),
     }),
     actions: [del('office', 'Edit')],
     empty: 'No offices are listed yet.',
@@ -277,7 +274,7 @@ export const A5_AREAS: Record<string, Area> = {
       term: nullIfBlank(v['term']),
       source: s(v['source']).trim(),
       shown: !!v['shown'],
-      ...(num(v['sort']) !== undefined ? { sort: num(v['sort']) } : {}),
+      ...(toNum(v['sort']) !== undefined ? { sort: toNum(v['sort']) } : {}),
     }),
     actions: [del('official', 'Edit')],
     empty: 'No elected officials are listed yet.',
@@ -390,7 +387,7 @@ export const A5_AREAS: Record<string, Area> = {
       question: s(v['question']).trim(),
       answer: s(v['answer']).trim(),
       status: v['status'] || 'Published',
-      ...(num(v['sort']) !== undefined ? { sort: num(v['sort']) } : {}),
+      ...(toNum(v['sort']) !== undefined ? { sort: toNum(v['sort']) } : {}),
     }),
     actions: [del('question', 'Reply')],
     empty: 'No questions yet.',
@@ -419,7 +416,7 @@ export const A5_AREAS: Record<string, Area> = {
       {
         label: 'Last edit',
         keys: ['edited_by', 'updated_at'],
-        value: (x) => manilaDate(s(x['updated_at'])) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : ''),
+        value: (x) => fmtDate(s(x['updated_at'])) + (x['edited_by'] ? ' by ' + s(x['edited_by']) : ''),
       },
     ],
     fields: [
@@ -537,12 +534,12 @@ export const A5_AREAS: Record<string, Area> = {
       { label: 'Request', keys: ['ref'], value: (x) => s(x['ref']) },
       { label: 'Type', keys: ['type'], value: (x) => s(x['type_label'] || x['type']) },
       { label: 'From', keys: ['name', 'barangay'], value: (x) => s(x['name']) + (x['barangay'] ? ' · ' + s(x['barangay']) : '') },
-      { label: 'Due', keys: ['due_at'], value: (x) => manilaDate(s(x['due_at'])) + (x['overdue'] ? ' (overdue)' : ''), nowrap: true },
+      { label: 'Due', keys: ['due_at'], value: (x) => fmtDate(s(x['due_at'])) + (x['overdue'] ? ' (overdue)' : ''), nowrap: true },
     ],
     facts: [
       { label: 'Type', keys: ['type'], value: (x) => s(x['type_label'] || x['type']) },
       { label: 'Details', keys: ['details'], value: (x) => orNot(x['details']) },
-      { label: 'Due', keys: ['due_at'], value: (x) => manilaDate(s(x['due_at'])) + (x['overdue'] ? ' (overdue)' : '') },
+      { label: 'Due', keys: ['due_at'], value: (x) => fmtDate(s(x['due_at'])) + (x['overdue'] ? ' (overdue)' : '') },
       { label: 'Handled by', keys: ['handled_by'], value: (x) => orNot(x['handled_by']) },
     ],
     createNeed: null,
@@ -606,7 +603,7 @@ export const A5_AREAS: Record<string, Area> = {
       {
         label: 'Set',
         keys: ['set_at', 'set_by'],
-        value: (x) => (x['set_at'] ? manilaDate(s(x['set_at'])) + (x['set_by'] ? ' by ' + s(x['set_by']) : '') : 'Default'),
+        value: (x) => (x['set_at'] ? fmtDate(s(x['set_at'])) + (x['set_by'] ? ' by ' + s(x['set_by']) : '') : 'Default'),
         nowrap: true,
       },
     ],
@@ -622,7 +619,7 @@ export const A5_AREAS: Record<string, Area> = {
     createNeed: null,
     editNeed: 'Edit',
     values: (x) => ({ keep_days: x['keep_days'] ?? '', action: x['action'] ?? 'archive', basis: x['basis'] ?? '' }),
-    body: (v) => ({ keep_days: num(v['keep_days']) ?? null, action: v['action'] || 'archive', basis: nullIfBlank(v['basis']) }),
+    body: (v) => ({ keep_days: toNum(v['keep_days']) ?? null, action: v['action'] || 'archive', basis: nullIfBlank(v['basis']) }),
     actions: [],
     empty: 'No retention rules.',
   },
@@ -641,7 +638,7 @@ export const A5_AREAS: Record<string, Area> = {
       {
         label: 'Population (2020)',
         keys: ['population_2020'],
-        value: (x) => Number(x['population_2020'] ?? 0).toLocaleString('en-PH'),
+        value: (x) => num(Number(x['population_2020'] ?? 0)),
         nowrap: true,
       },
       { label: 'Residents in the app', keys: ['residents'], value: (x) => s(x['residents'] ?? 0), nowrap: true },

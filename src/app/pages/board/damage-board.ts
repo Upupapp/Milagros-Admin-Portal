@@ -7,7 +7,7 @@ import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 
 const BASE = '/sakuna/damage-and-needs';
 /** The damage page's own words for the server's statuses (damage-live statusLabels; "validated" in short). */
@@ -167,7 +167,7 @@ export class DamageBoard {
   private readonly api = inject(DamageApi);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
-  protected readonly when = manilaDateTime;
+  protected readonly when = dateTime;
 
   protected readonly canView = computed(
     () => canOpenSub(this.access.current(), 'sakuna', 'damage-and-needs') && can(this.access.current(), 'sakuna', 'Damage & needs', 'View'),

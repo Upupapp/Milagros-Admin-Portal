@@ -24,8 +24,9 @@ import { load, save } from '../../core/persist';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog } from './live-bits';
-import { formatPHT } from '../../core/dates';
+import { exactDateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { num } from '../../core/money';
 
 /** Where the assignment screen lives (the one route lane A adds). */
 const OFFICE_ACCESS_PATH = '/access/permissions/office-access';
@@ -85,8 +86,8 @@ export class OfficeAccessPage {
   protected readonly domains = DOMAINS;
   protected readonly filters = FILTERS;
   protected readonly live = this.access.mode === 'api';
-  protected readonly formatPHT = formatPHT;
-  protected readonly refLimit = REF_LIMIT.toLocaleString('en-PH');
+  protected readonly exactDateTime = exactDateTime;
+  protected readonly refLimit = num(REF_LIMIT);
 
   protected readonly domain = signal<DomainSpec>(DOMAINS[0]);
   protected readonly staff = signal<StaffRow[]>([]);

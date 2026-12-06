@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError, describeError } from './api-client';
+import { pesoText } from './money';
 export const DAMAGE_KINDS = ['housing', 'infrastructure', 'agriculture', 'livelihood'] as const;
 export const DAMAGE_LABELS = { housing: 'Housing', infrastructure: 'Infrastructure', agriculture: 'Agriculture', livelihood: 'Livelihood' };
 export interface DamageContext {
@@ -142,8 +143,7 @@ export const emptyDamageContent = (): DamageContent => ({
 export function damageMoney(value: string | null) {
   if (value === null) return 'Unknown';
   if (!/^\d+(\.\d{1,2})?$/.test(value)) return 'Invalid PHP';
-  const [whole, part = ''] = value.split('.');
-  return '₱' + BigInt(whole).toLocaleString('en-PH') + '.' + part.padEnd(2, '0');
+  return pesoText(value);
 }
 export function damageContentEntries(d: DamageContent) {
   return [

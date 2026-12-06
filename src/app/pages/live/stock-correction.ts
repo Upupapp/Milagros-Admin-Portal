@@ -15,7 +15,7 @@ import {
 } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount } from '../../core/stock-correction-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
 type Input = { count: string; occurred: string; source: string; reason: string };
@@ -68,7 +68,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
   ],
 })
 export class StockCorrectionPage {
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly stock = inject(ReliefStockApi);
   private readonly toasts = inject(Toasts);
   readonly api = inject(StockCorrectionApi);

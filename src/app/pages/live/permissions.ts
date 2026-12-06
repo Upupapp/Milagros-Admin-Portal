@@ -22,7 +22,7 @@ import {
 } from '../../core/permission-draft';
 import { plainKey } from '../../core/plain-words';
 import { sidebarPlace } from '../../core/resident-groups';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
 type Pending = { schema: 1; actor: string; target_id: string; person_id: string; body: SavePermissionGrants };
@@ -65,7 +65,7 @@ const empty = (): GrantDraft => ({ scope: [], tabs: {} });
 })
 export class LivePermissionsPage {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly api = inject(AdminPermissionsApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);

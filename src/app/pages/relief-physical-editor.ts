@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ReliefStockSelector } from './relief-stock-selector';
 import type { StockSelectionIntent } from './relief-stock-selector';
@@ -39,7 +39,7 @@ const ref = (value: { id: string; version: number }) => ({ id: value.id, version
 /** Coded normal B2 presentation. Emitted intents require the separately guarded transport/model. */
 @Component({
   selector: 'app-relief-physical-editor',
-  imports: [DatePipe, FormsModule, ReliefStockSelector],
+  imports: [ManilaPipe, FormsModule, ReliefStockSelector],
   templateUrl: './relief-physical-editor.html',
   styleUrl: './relief-rule-editor.css',
 })

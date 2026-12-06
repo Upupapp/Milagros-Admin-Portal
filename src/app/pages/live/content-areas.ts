@@ -1,8 +1,9 @@
 import { BARANGAYS } from '../../core/barangays';
 import { ContentItem } from '../../core/content-api';
 import { ImageSpec } from '../../core/content-image';
-import { manilaDate } from '../../core/residents-api';
 import { LGU_SOURCE } from './balita-data';
+import { fmtDate } from '../../core/dates';
+import { num } from '../../core/money';
 
 /**
  * The A4 content pages (API mode) as data: what each list shows, what the editor asks, and which actions it offers,
@@ -113,7 +114,7 @@ const shown = (x: ContentItem) => (x['draft'] ?? x['live'] ?? {}) as Record<stri
 const live = (x: ContentItem) => (x['live'] ?? {}) as Record<string, unknown>;
 export const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
 export const lines = (v: unknown) => (Array.isArray(v) ? v : s(v).split('\n')).map((l) => s(l).trim()).filter(Boolean);
-export const when = (iso: unknown) => manilaDate(s(iso)) || 'Not yet';
+export const when = (iso: unknown) => fmtDate(s(iso)) || 'Not yet';
 /** The backend's advisory levels, in words. */
 const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', warning: 'Warning', danger: 'Danger alert' };
 const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);
@@ -121,7 +122,7 @@ const audienceOf = (x: ContentItem) =>
   Array.isArray(x['audience_barangays']) && x['audience_barangays'].length
     ? 'Brgy. ' + (x['audience_barangays'] as string[]).join(', ')
     : 'the Whole LGU';
-const nf = (n: unknown) => Number(n ?? 0).toLocaleString('en-PH');
+const nf = (n: unknown) => num(Number(n ?? 0));
 /** "Send a Warning to 1,234 residents in Brgy. Tawad?" from GET /staff/advisories/audience-count. */
 function advisoryAudienceText(x: ContentItem, d: Record<string, unknown>): string {
   const n = Number(d['residents'] ?? 0);
@@ -387,7 +388,7 @@ export const AREAS: Record<string, Area> = {
       {
         label: 'Date',
         keys: ['starts_on', 'ends_on'],
-        value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : ''),
+        value: (x) => fmtDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + fmtDate(s(x['ends_on'])) : ''),
         nowrap: true,
       },
       { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
@@ -397,7 +398,7 @@ export const AREAS: Record<string, Area> = {
       {
         label: 'Date',
         keys: ['starts_on', 'ends_on'],
-        value: (x) => manilaDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + manilaDate(s(x['ends_on'])) : ''),
+        value: (x) => fmtDate(s(x['starts_on'])) + (x['ends_on'] ? ' to ' + fmtDate(s(x['ends_on'])) : ''),
       },
       { label: 'Time', keys: ['time_label'], value: (x) => orNot(x['time_label']) },
       { label: 'Venue', keys: ['venue'], value: (x) => s(x['venue']) },
@@ -841,7 +842,7 @@ export const AREAS: Record<string, Area> = {
       {
         label: 'Until',
         keys: ['expires_at'],
-        value: (x) => (x['expires_at'] ? manilaDate(s(x['expires_at'])) : 'No end date'),
+        value: (x) => (x['expires_at'] ? fmtDate(s(x['expires_at'])) : 'No end date'),
         nowrap: true,
       },
     ],
@@ -915,11 +916,11 @@ export const AREAS: Record<string, Area> = {
       { label: 'ID number', keys: ['number'], value: (x) => s(x['number']) },
       { label: 'Holder', keys: ['holder_name'], value: (x) => s(x['holder_name']) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
-      { label: 'Valid until', keys: ['valid_until'], value: (x) => manilaDate(s(x['valid_until'])), nowrap: true },
+      { label: 'Valid until', keys: ['valid_until'], value: (x) => fmtDate(s(x['valid_until'])), nowrap: true },
     ],
     facts: [
       { label: 'Issued', keys: ['issued_at'], value: (x) => when(x['issued_at']) },
-      { label: 'Valid until', keys: ['valid_until'], value: (x) => manilaDate(s(x['valid_until'])) },
+      { label: 'Valid until', keys: ['valid_until'], value: (x) => fmtDate(s(x['valid_until'])) },
       {
         label: 'Card',
         keys: ['generation'],

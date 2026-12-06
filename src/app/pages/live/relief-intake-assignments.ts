@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -10,7 +10,7 @@ import { ReliefIntakeAssignmentModel, scopeLabel } from '../../core/relief-intak
 
 @Component({
   selector: 'app-relief-intake-assignments',
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [ManilaPipe, FormsModule, RouterLink],
   templateUrl: './relief-intake-assignments.html',
   styleUrl: './relief-intakes.css',
 })

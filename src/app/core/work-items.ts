@@ -173,16 +173,8 @@ export function cardFromLocal(w: Work, now = Date.now()): WorkCard {
   };
 }
 
-export function ago(iso: string | null, now = Date.now()): string {
-  if (!iso) return '';
-  const min = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  const h = Math.round(min / 60);
-  if (h < 24) return `${h} h ago`;
-  const d = Math.round(h / 24);
-  return d < 30 ? `${d} d ago` : new Date(iso).toLocaleDateString('en-PH', { day: 'numeric', month: 'short', timeZone: 'Asia/Manila' });
-}
+/** How long ago, in the portal's words (`dates.ts`): "5 min ago", "3 h ago", "Yesterday", "24 Nov". */
+export { ago } from './dates';
 
 export function waitedFor(iso: string | null, now = Date.now()): string {
   if (!iso) return '';

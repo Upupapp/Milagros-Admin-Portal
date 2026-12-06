@@ -22,7 +22,7 @@ import {
 import { OfficeAssignmentHint } from './office-access';
 import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
 type Input = { quantity: string; source: string; provider: string; reason: string; occurred_at: string; confirmed: boolean };
@@ -78,7 +78,7 @@ function validStockPending(value: unknown, actor: string): value is Pending {
 /** The form's labels by the server's field path, so a refused save names the field (Final-QA L-3). */
 const STOCK_LABELS: FieldLabels = {
   '/fields/quantity': 'Quantity',
-  '/fields/occurred_at': 'Count or receipt time (PHT)',
+  '/fields/occurred_at': 'Count or receipt time',
   '/fields/source': 'Count / delivery source and evidence',
   '/fields/provider': 'Provider / supplier',
   '/fields/reason': 'Reason',
@@ -145,7 +145,7 @@ export class ReliefStockPage {
   private keepConfirmed = false;
   readonly localTime = reliefLocalTime;
   readonly plain = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   constructor() {
     effect(() => {
       this.actor();
@@ -347,9 +347,8 @@ export class ReliefStockPage {
       out.push(
         `${opening ? 'Opening count' : 'Quantity received'} (${lot.unit.unit_code}): enter ${lot.unit.precision ? `a number with up to ${lot.unit.precision} decimal places` : 'a whole number'}${opening ? '; zero is allowed' : ', more than zero'}.`,
       );
-    if (!d.occurred_at || !Number.isFinite(time))
-      out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'} (PHT): fill this in.`);
-    else if (time > Date.now()) out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'} (PHT): it cannot be in the future.`);
+    if (!d.occurred_at || !Number.isFinite(time)) out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'}: fill this in.`);
+    else if (time > Date.now()) out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'}: it cannot be in the future.`);
     if (!d.source.trim()) out.push('Count / delivery source and evidence: fill this in.');
     if (!opening && !d.provider.trim()) out.push('Provider / supplier: fill this in.');
     if (opening && !d.reason.trim()) out.push('Reason for opening declaration: fill this in.');

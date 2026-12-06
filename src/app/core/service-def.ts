@@ -34,7 +34,7 @@ export interface ServiceDefinition {
   group: string;
   office: string;
   description: string;
-  /** "Free", an amount such as "₱50", or "Assessed by the office". */
+  /** "Free", an amount such as "₱50.00", or "Assessed by the office". */
   fee: string;
   payment: { required: boolean; amount: number | null; methods: string[] };
   days: string;

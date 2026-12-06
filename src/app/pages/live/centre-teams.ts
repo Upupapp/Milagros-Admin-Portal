@@ -11,7 +11,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { disasterViews } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
-import { manilaShort } from '../../core/dates';
+import { dayTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
 type Row = CentreTeams['centres'][number];
@@ -117,7 +117,7 @@ export class CentreTeamsPage {
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly max = MAX_TEAM;
   protected readonly slots = Array.from({ length: MAX_TEAM }, (_, i) => i);
-  protected readonly short = manilaShort;
+  protected readonly short = dayTime;
   protected readonly id = signal('');
   protected readonly data = signal<CentreTeams | null>(null);
   protected readonly busy = signal(false);

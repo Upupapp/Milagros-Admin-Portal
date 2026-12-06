@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../core/dates';
 import type { ReliefQrResolution } from '../core/relief-qr';
 import { reliefQrReason } from '../core/relief-qr-copy';
 const qrResultLabels: Record<ReliefQrResolution['result'], string> = {
@@ -11,11 +11,11 @@ const qrResultLabels: Record<ReliefQrResolution['result'], string> = {
 };
 @Component({
   selector: 'app-relief-qr-result',
-  imports: [DatePipe],
+  imports: [ManilaPipe],
   template: `
  <section class="card stack" aria-labelledby="qr-result-title">
   <h2 id="qr-result-title">{{labels[result().result]}}</h2>
-  <p>Lookup checked {{result().server_time|date:'medium':'+0800'}} PHT.</p>
+  <p>Lookup checked {{result().server_time|manila}}.</p>
   <dl class="facts"><div><dt>Program</dt><dd>{{result().program.label}}</dd></div><div><dt>Cycle</dt><dd>{{result().cycle.label}}</dd></div><div><dt>Current request stage</dt><dd>{{result().intake.stage}}</dd></div><div><dt>Approval source</dt><dd>{{result().approval_source}}</dd></div><div><dt>Original allocation stage</dt><dd>{{result().claim.state}}</dd></div></dl>
   @if(result().recipient;as recipient){<h3>Recipient linked to this own-account reference</h3><p>{{recipient.label}}</p><p>The account owner is linked to this request. Verify the actual recipient before recording a handover.</p>}
   @else{<p>No recipient match is established. Use the current authorized assessment and identity-review workflow.</p>}

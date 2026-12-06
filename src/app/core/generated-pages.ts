@@ -1,6 +1,11 @@
 // Generated once from the design canvas page specs (docs/admin-portal in Milagros-Mobile), then kept by hand.
 import { PageConfig } from './page-config';
 import { BARANGAYS } from './barangays';
+import { num } from './money';
+import { dateShort } from './dates';
+
+/** A sample date some days back, as the portal writes it ("22 Nov"). */
+const daysAgo = (days: number) => dateShort(Date.now() - days * 86_400_000);
 
 const BRGY: [string, number][] = BARANGAYS.map((b) => [b.name, b.population]);
 
@@ -106,11 +111,11 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Anacleto Dimaculangan', 'Bacolod', 'Address could not be confirmed', '2 days ago', 'Rejected'],
-      ['Sample Resident 10', 'Tigbao', 'ID photo is unreadable', '3 days ago', 'Resubmitted'],
-      ['Sample Resident 11', 'Paraiso', 'Not a resident of the barangay', '5 days ago', 'Rejected'],
-      ['Sample Resident 12', 'Bangad', 'ID photo is unreadable', '1 week ago', 'Resubmitted'],
-      ['Sample Resident 13', 'Cayabon', 'Duplicate of a verified account', '1 week ago', 'Rejected'],
+      ['Anacleto Dimaculangan', 'Bacolod', 'Address could not be confirmed', daysAgo(2), 'Rejected'],
+      ['Sample Resident 10', 'Tigbao', 'ID photo is unreadable', daysAgo(3), 'Resubmitted'],
+      ['Sample Resident 11', 'Paraiso', 'Not a resident of the barangay', daysAgo(5), 'Rejected'],
+      ['Sample Resident 12', 'Bangad', 'ID photo is unreadable', daysAgo(7), 'Resubmitted'],
+      ['Sample Resident 13', 'Cayabon', 'Duplicate of a verified account', daysAgo(7), 'Rejected'],
     ],
     note: '',
     action: '',
@@ -176,12 +181,12 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Perlita Quiambao', 'MM-RES-2024-9002', 'MSWDO counter', '10:41', 'Valid'],
-      ['Sample Resident 04', 'MM-RES-2025-0117', 'Brgy. Poblacion East hall', '10:12', 'Valid'],
-      ['Sample Resident 08', 'MM-RES-2025-0412', 'Civil Registrar', '09:50', 'Suspended'],
-      ['Sample Resident 07', 'MM-RES-2025-0388', 'Brgy. Jamorawon hall', '09:22', 'Valid'],
-      ['Sample Resident 14', 'MM-RES-2023-0041', "Treasurer's Office", '08:47', 'Expired'],
-      ['Sample Resident 05', 'MM-RES-2025-0241', 'Brgy. Jamorawon hall', '08:15', 'Valid'],
+      ['Perlita Quiambao', 'MM-RES-2024-9002', 'MSWDO counter', '10:41 AM', 'Valid'],
+      ['Sample Resident 04', 'MM-RES-2025-0117', 'Brgy. Poblacion East hall', '10:12 AM', 'Valid'],
+      ['Sample Resident 08', 'MM-RES-2025-0412', 'Civil Registrar', '9:50 AM', 'Suspended'],
+      ['Sample Resident 07', 'MM-RES-2025-0388', 'Brgy. Jamorawon hall', '9:22 AM', 'Valid'],
+      ['Sample Resident 14', 'MM-RES-2023-0041', "Treasurer's Office", '8:47 AM', 'Expired'],
+      ['Sample Resident 05', 'MM-RES-2025-0241', 'Brgy. Jamorawon hall', '8:15 AM', 'Valid'],
     ],
     note: '',
     action: '',
@@ -210,8 +215,8 @@ export const GENERATED_PAGES: PageConfig[] = [
     rows: [
       ['Live Birth copy', 'Civil registry', 'Sample', 'Sample', 'Open'],
       ['Death Certificate copy', 'Civil registry', 'Sample', 'Sample', 'Open'],
-      ['Barangay Clearance', 'Barangay', '₱50', 'Same day', 'Switched off'],
-      ['Residency', 'Barangay', '₱50', 'Same day', 'Switched off'],
+      ['Barangay Clearance', 'Barangay', '₱50.00', 'Same day', 'Switched off'],
+      ['Residency', 'Barangay', '₱50.00', 'Same day', 'Switched off'],
       ['Indigency', 'Barangay', 'Free', 'Same day', 'Switched off'],
       ['Brgy Business Clearance', 'Barangay', 'Sample', 'Sample', 'Switched off'],
       ['Brgy Certification', 'Barangay', 'Sample', 'Sample', 'Switched off'],
@@ -313,8 +318,8 @@ export const GENERATED_PAGES: PageConfig[] = [
       ['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'],
       ['Sample Resident 07', 'Death Certificate copy · DOK-1169', 'Civil Registrar', '2 days', 'Mark to Release'],
       ['Sample Resident 09', 'Live Birth copy · DOK-1160', 'Civil Registrar', '8 days', 'Mark to Release'],
-      ['Sample Resident 05', 'Death Certificate copy · DOK-1158', 'Civil Registrar', 'Today 09:30', 'Released'],
-      ['Sample Resident 08', 'Live Birth copy · DOK-1151', 'Civil Registrar', 'Today 08:40', 'Released'],
+      ['Sample Resident 05', 'Death Certificate copy · DOK-1158', 'Civil Registrar', 'Today, 9:30 AM', 'Released'],
+      ['Sample Resident 08', 'Live Birth copy · DOK-1151', 'Civil Registrar', 'Today, 8:40 AM', 'Released'],
     ],
     note: '',
     action: '',
@@ -555,7 +560,7 @@ export const GENERATED_PAGES: PageConfig[] = [
       ['Days reconciled', '28', 'check', 'green'],
       ['Unmatched payments', '2', 'alert', 'rose'],
       ['Refunds this month', '2', 'x', 'slate'],
-      ['Last run', 'Today 06:00', 'clock', 'blue'],
+      ['Last run', 'Today, 6:00 AM', 'clock', 'blue'],
     ],
     title: 'Daily runs',
     hint: '',
@@ -752,11 +757,11 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: true,
     rows: [
-      ['Fiesta Bazaar is now open', 'Whole LGU', 'Today 08:00', '98%', 'Delivered', 98],
+      ['Fiesta Bazaar is now open', 'Whole LGU', 'Today, 8:00 AM', '98%', 'Delivered', 98],
       ['Coastal Cleanup this Saturday', 'Magsalangi, Tawad', 'Yesterday', '96%', 'Delivered', 96],
       ['Mark to Release', '11 residents', 'Yesterday', '100%', 'Delivered', 100],
       ['Palit Basura schedule', 'Whole LGU', '1 Oct', '97%', 'Delivered', 97],
-      ['Eye and Hearing Screening', 'Whole LGU', 'Tomorrow 07:00', 'Not sent yet', 'Scheduled', 0],
+      ['Eye and Hearing Screening', 'Whole LGU', 'Tomorrow, 7:00 AM', 'Not sent yet', 'Scheduled', 0],
     ],
     note: 'Notifications here are samples.',
     action: '',
@@ -822,14 +827,7 @@ export const GENERATED_PAGES: PageConfig[] = [
       { head: 'Status', key: 'status', type: 'pill' },
     ],
     hasPct: true,
-    rows: BRGY.map(([n, p]) => [
-      'Barangay ' + n + ' hall',
-      n,
-      p.toLocaleString('en-PH'),
-      p > 3000 ? 2 : 1,
-      'In the app',
-      Math.round(p / 50.33),
-    ]),
+    rows: BRGY.map(([n, p]) => ['Barangay ' + n + ' hall', n, num(p), p > 3000 ? 2 : 1, 'In the app', Math.round(p / 50.33)]),
     note: 'Staff counts are samples.',
     action: '',
     rowAction: 'Edit',
@@ -886,10 +884,10 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Sample Resident 16', 'Delete my account and data', '2 days ago', 'Unassigned', 'Pending Review'],
-      ['Sample Resident 17', 'Copy of my data', '1 week ago', 'Super Admin', 'Released'],
-      ['Sample Resident 18', 'Correct my birthday', '2 weeks ago', 'MCR Staff 1', 'Released'],
-      ['Sample Resident 14', 'Delete my account and data', '3 weeks ago', 'Super Admin', 'Released'],
+      ['Sample Resident 16', 'Delete my account and data', daysAgo(2), 'Unassigned', 'Pending Review'],
+      ['Sample Resident 17', 'Copy of my data', daysAgo(7), 'Super Admin', 'Released'],
+      ['Sample Resident 18', 'Correct my birthday', daysAgo(14), 'MCR Staff 1', 'Released'],
+      ['Sample Resident 14', 'Delete my account and data', daysAgo(21), 'Super Admin', 'Released'],
     ],
     note: '',
     action: '',
@@ -952,7 +950,7 @@ export const GENERATED_PAGES: PageConfig[] = [
       { head: 'Coverage', key: 'status', type: 'pill' },
     ],
     hasPct: true,
-    rows: BRGY.map(([n, p]) => [n, p.toLocaleString('en-PH'), p > 3000 ? 2 : 1, 'Active', Math.round(p / 50.33)]),
+    rows: BRGY.map(([n, p]) => [n, num(p), p > 3000 ? 2 : 1, 'Active', Math.round(p / 50.33)]),
     side: {
       title: 'LGU-wide tabs',
       items: [
@@ -987,10 +985,10 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Super Admin', 'Gave MSWDO Staff 2 Tulong › Medical AICS (approve) for Tawad and Bacolod', 'Access control', '10:42'],
-      ['Content Editor 1', 'Replaced Home banner 3 and published it', 'App content', '09:15'],
-      ['MSWDO Staff 1', 'Moved DOK-1171 Live Birth copy to Mark to Release', 'Dokyu', '08:58'],
-      ['MDRRMO Staff 1', 'Acknowledged SAMPLE-INC-0005 Medical emergency', 'Sakuna', '08:20'],
+      ['Super Admin', 'Gave MSWDO Staff 2 Tulong › Medical AICS (approve) for Tawad and Bacolod', 'Access control', '10:42 AM'],
+      ['Content Editor 1', 'Replaced Home banner 3 and published it', 'App content', '9:15 AM'],
+      ['MSWDO Staff 1', 'Moved DOK-1171 Live Birth copy to Mark to Release', 'Dokyu', '8:58 AM'],
+      ['MDRRMO Staff 1', 'Acknowledged SAMPLE-INC-0005 Medical emergency', 'Sakuna', '8:20 AM'],
       ['Brgy. Tawad Staff 1', 'Verified 6 residents', 'Residents', 'Yesterday'],
       ['Super Admin', 'Invited Brgy. Bangad Staff 2', 'Access control', 'Yesterday'],
     ],
@@ -1110,7 +1108,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     desc: "Monthly counts for the Mayor's office and each department, ready to download.",
     stats: [
       ['Reports', '6', 'doc', 'blue'],
-      ['Last export', 'Today 07:30', 'clock', 'green'],
+      ['Last export', 'Today, 7:30 AM', 'clock', 'green'],
       ['Format', 'CSV', 'copy', 'gold'],
       ['Scheduled', '2', 'calendar', 'slate'],
     ],

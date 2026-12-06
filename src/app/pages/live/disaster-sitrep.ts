@@ -20,11 +20,12 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BASE, disasterViews } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
-import { manilaShort } from '../../core/dates';
+import { dayTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { num } from '../../core/money';
 
 const fmt = (v: number | string | null | undefined) =>
-  v === null || v === undefined ? 'Not available' : typeof v === 'number' ? v.toLocaleString('en-PH') : v;
+  v === null || v === undefined ? 'Not available' : typeof v === 'number' ? num(v) : v;
 
 /**
  * Sakuna step 5b (Kim, 19 Nov 2026): one saved SitRep of a disaster (`/sakuna/disasters/:id/sitreps/:sitrep`). Its
@@ -88,7 +89,7 @@ export class DisasterSitrepPage {
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
   protected readonly fmt = fmt;
-  protected readonly short = manilaShort;
+  protected readonly short = dayTime;
   protected readonly hazard = HAZARD_LABEL;
   protected readonly level = LEVEL_LABEL;
   protected readonly state = STATE_LABEL;
@@ -105,7 +106,7 @@ export class DisasterSitrepPage {
 
   protected readonly views = computed(() => disasterViews(this.eventId(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
   protected readonly desc = computed(() =>
-    this.s() ? this.s()!.content.disaster.name + ' · its own figures at ' + manilaShort(this.s()!.cutoff_at) : '',
+    this.s() ? this.s()!.content.disaster.name + ' · its own figures at ' + dayTime(this.s()!.cutoff_at) : '',
   );
   protected readonly figures = computed<BannerFigure[]>(() => {
     const c = this.s()?.content;

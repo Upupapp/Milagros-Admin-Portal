@@ -21,8 +21,9 @@ import {
   reportScope,
   snapshotCsv,
 } from '../core/report-review';
-import { formatPHT } from '../core/dates';
+import { exactDateTime } from '../core/dates';
 import { Toasts } from '../core/toast';
+import { peso } from '../core/money';
 const initialPeriod = () => {
   const end = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
   return { from: new Date(Date.parse(end) - 24 * 3600000).toISOString(), through: end, cutoff: end };
@@ -72,7 +73,7 @@ export class DisasterReportsPage {
   readonly completionSource = signal('');
   readonly completionAt = signal('');
   readonly completionReviewed = signal(false);
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly localTime = reliefLocalTime;
   readonly events = REPORT_EVENTS;
   readonly views = [
@@ -152,11 +153,7 @@ export class DisasterReportsPage {
     this.period.update((p) => ({ ...p, [key]: reliefTimeFromPHT(value) }));
   }
   value(value: number | null, unit: string) {
-    return value === null
-      ? 'Unknown'
-      : unit === 'PHP cents'
-        ? new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value / 100)
-        : String(value);
+    return value === null ? 'Unknown' : unit === 'PHP cents' ? peso(value) : String(value);
   }
   generate() {
     if (!this.canView() || this.view === 'library' || (this.state() !== 'ready' && this.state() !== 'empty')) {

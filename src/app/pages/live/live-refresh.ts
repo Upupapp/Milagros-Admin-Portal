@@ -1,4 +1,5 @@
 import { Component, ElementRef, computed, input, output, viewChild } from '@angular/core';
+import { timeOfDay } from '../../core/dates';
 
 /**
  * Staff work pages re-read themselves so new work shows up without a reload (P1-PRE-05, IG-40): the Command &
@@ -170,7 +171,7 @@ export class LiveUpdates {
   readonly seen = output<void>();
   readonly status = computed(() => {
     const at = this.checkedAt();
-    const when = at ? new Intl.DateTimeFormat('en-PH', { timeStyle: 'short', timeZone: 'Asia/Manila' }).format(new Date(at)) : '';
+    const when = at ? timeOfDay(at) : '';
     if (this.failing())
       return 'Could not update automatically' + (when ? '; showing what was read at ' + when : '') + '. Trying again shortly.';
     // FE-16 (owner): no timing note while updates work; only a failed update is said.

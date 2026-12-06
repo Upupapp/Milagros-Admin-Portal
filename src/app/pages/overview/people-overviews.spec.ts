@@ -348,7 +348,7 @@ describe('DB-33 Payments overview', () => {
 
   it('collected is net of refunds; pending means a checkout started; problems name failed, expired and refunded', async () => {
     const { tile, block } = await render(PaymentsOverview, PAYMENTS);
-    expect(tile('Collected')).toBe('Collected ₱100 ↑ ₱100 Up ₱100 on the previous 7 days Paid, net of refunds, in range');
+    expect(tile('Collected')).toBe('Collected ₱100.00 ↑ ₱100.00 Up ₱100.00 on the previous 7 days Paid, net of refunds, in range');
     expect(tile('Pending')).toBe('Pending 1 Checkout started, not yet paid');
     // GF-30: the board's "Failed or expired" card names both stored states; P-k5 is the e-wallet share.
     expect(tile('Failed or expired')).toBe('Failed or expired 2 ↓ 1 Down 1 on the previous 7 days 1 failed · 1 expired, started in range');

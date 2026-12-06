@@ -2,11 +2,10 @@ import { Component, computed, inject } from '@angular/core';
 import { serverSummary } from '../../core/overview';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
-import { Kpi, changeInWords, pesoWhole, rowRuns, rowBlock, kpi, figuresOf, formatCount, plural } from '../../core/overview';
+import { Kpi, changeInWords, rowRuns, rowBlock, kpi, figuresOf, formatCount, plural } from '../../core/overview';
 import { PaymentRow, PeopleAnalyticsApi, paymentWord } from '../../core/people-analytics-api';
-import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
-import { peso, requestTone } from '../../core/services-api';
+import { requestTone } from '../../core/services-api';
 import { Legend, LegendItem, PairedBars, SemiGauge, StackedArea, dayShort } from './charts';
 import { readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { SectionCard } from './section-cards';
@@ -14,12 +13,11 @@ import { daysIn, shiftDay, rangeText } from '../../core/overview';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame } from './overview-frame';
+import { fmtDate, dateTime } from '../../core/dates';
+import { peso, pesoCompact } from '../../core/money';
 
 const METHODS = ['GCash', 'Maya', 'Onsite'];
-const time = (iso: string | null) =>
-  iso
-    ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }).format(new Date(iso))
-    : 'Not recorded';
+const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
 
 /**
  * Payments overview (DB-33, OVERVIEW-SPEC §7.5) from `payment-analytics`, with the "Test payments only" bar (Q-20).
@@ -37,7 +35,7 @@ const time = (iso: string | null) =>
       <app-overview-block heading="Collections by method" span="two" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
         caption="Paid in this range, net of refunds" emptyText="No payments in this range.">
         <span head><app-legend [items]="methodLegend()" /></span>
-        @if (methodArea(); as m) { <app-stacked-area name="Collected per day by method" [layers]="m.layers" [labels]="m.labels" [yFormat]="pesoAxis" [valueFormat]="pesoShort" /> }
+        @if (methodArea(); as m) { <app-stacked-area name="Collected per day by method" [layers]="m.layers" [labels]="m.labels" [yFormat]="pesoAxis" [valueFormat]="pesoFull" /> }
         <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Collections by method table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Collections by method</caption>
           <thead><tr><th>Method</th><th>This range</th><th>Share</th><th>Payments</th><th>Change</th></tr></thead>
           <tbody>@for (m of methodTable(); track m.method) {
@@ -252,7 +250,7 @@ export class PaymentsOverview {
       kpi('collected', 'Collected', this.coll(), {
         error: e,
         value: (d) => d.net_centavos,
-        format: pesoWhole,
+        format: peso,
         sub: () => 'Paid, net of refunds, in range',
         change: ch(c?.net_centavos, 'collections', 'net_centavos', 'peso'),
         link: l.tx?.('paid') ?? null,
@@ -336,13 +334,12 @@ export class PaymentsOverview {
   });
   protected readonly recent = computed(() => (figuresOf(this.coll())?.recent ?? []).slice(0, this.phone() ? 5 : 10));
   protected readonly pendingRows = computed((): PaymentRow[] => (figuresOf(this.pend())?.oldest ?? []).slice(0, this.phone() ? 5 : 10));
-  protected date = manilaDate;
+  protected date = fmtDate;
   protected readonly formatCount = formatCount;
   // ------------------------------------------------------------ GF-32 (P-1)
   private readonly METHOD_TONE: Record<string, string> = { GCash: 'var(--brand-700)', Maya: 'var(--brand-300)', Onsite: 'var(--gold)' };
-  protected readonly pesoAxis = (c: number) =>
-    c >= 100_000 ? '₱' + (c / 100_000).toLocaleString('en-PH', { maximumFractionDigits: 1 }) + 'k' : '₱' + Math.round(c / 100);
-  protected readonly pesoShort = this.pesoAxis;
+  protected readonly pesoAxis = pesoCompact;
+  protected readonly pesoFull = peso;
   protected readonly methodArea = computed(() => {
     const m = readableData(seriesOf(this.r.data())?.net_by_method_by_day);
     if (!m) return null;
@@ -539,7 +536,7 @@ export class PaymentsOverview {
         icon: 'peso',
         path: '/payments/transactions',
         query: { status: 'paid' },
-        value: c ? pesoWhole(c.net_centavos) : '',
+        value: c ? peso(c.net_centavos) : '',
         sub: c ? 'Collected' + (by[0] ? ' · most from ' + by[0].item : '') : '',
         mini: c && c.net_centavos > 0 ? { kind: 'segments', parts } : null,
       });

@@ -1,7 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Shape, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
-import { manilaDate } from '../../core/residents-api';
 import { daysIn, rowRuns, rowBlock, seriesLine, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
 import { QueueRow, ResidentsApi } from '../../core/residents-api';
@@ -28,6 +27,7 @@ import { Cell } from '../../core/people-analytics-api';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame } from './overview-frame';
+import { fmtDate } from '../../core/dates';
 
 const AGE_BANDS: Record<string, string> = {
   under_1_day: 'Under 1 day',
@@ -263,7 +263,7 @@ export class ResidentsOverview {
   protected readonly steps = computed(() => {
     const f = figuresOf(this.fun());
     if (!f) return [];
-    const since = f.id_claimed_recorded_since ? manilaDate(f.id_claimed_recorded_since) : '';
+    const since = f.id_claimed_recorded_since ? fmtDate(f.id_claimed_recorded_since) : '';
     const sinceDay = f.id_claimed_recorded_since ? f.id_claimed_recorded_since.slice(0, 10) : '';
     const shareOf = (n: number | null, prev: number | null) =>
       n === null || prev === null || prev === 0 ? '' : Math.round((n / prev) * 100) + '% of the step before';
@@ -296,7 +296,7 @@ export class ResidentsOverview {
   protected readonly claimNote = computed(() => {
     const f = figuresOf(this.fun());
     if (!f?.id_claimed_recorded_since) return '';
-    const day = manilaDate(f.id_claimed_recorded_since);
+    const day = fmtDate(f.id_claimed_recorded_since);
     return this.ctl.filters().from < f.id_claimed_recorded_since.slice(0, 10)
       ? 'Claimed: recorded since ' + day + ', so no share is shown.'
       : 'Claimed: recorded since ' + day + '.';
@@ -315,7 +315,7 @@ export class ResidentsOverview {
     if (!c) return [];
     return c.groups.map((g) => {
       const caption =
-        g.label + (g.key === 'staff_entered_people' && g.recorded_since ? ' · recorded since ' + manilaDate(g.recorded_since) : '');
+        g.label + (g.key === 'staff_entered_people' && g.recorded_since ? ' · recorded since ' + fmtDate(g.recorded_since) : '');
       const unknown = g.rows.some((r) => r.count === null);
       const reason = g.key === 'staff_entered_people' ? c.staff_entered_people.reason : null;
       return {

@@ -4,18 +4,17 @@ import { AccessService } from '../../core/access';
 import { AlertCandidate, AlertCommunity, AlertContext, AlertMember } from '../../core/alerts-api';
 import { ApiError, describeError } from '../../core/api-client';
 import { AUDIENCE_LABELS, audienceSource, canManageAudiences } from '../../core/audiences';
-import { manilaDate } from '../../core/residents-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { fmtDate, manilaDay } from '../../core/dates';
 
 const BASE = '/sakuna/advisories-and-alerts';
 const DAY = 86400000;
 /** "2026-11-18" for a Manila calendar day, `days` from now. */
-const manilaDay = (ms: number) => new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
 /** The end of a Manila calendar day as an instant: what "Valid until" means. */
 const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString();
 
@@ -268,7 +267,7 @@ export class AdvisoryAudiences {
     return Date.now() + this.offset;
   }
   protected day(iso: string) {
-    return manilaDate(iso);
+    return fmtDate(iso);
   }
   protected expired(c: AlertCommunity) {
     return Date.parse(c.provenance.expires_at) <= this.now();

@@ -435,13 +435,13 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
     );
     expect(t.requests.setFee(rec, 0.4, 'Super Admin').payment.fee).toBe('Assessed by the office');
     const set = t.requests.setFee(rec, 5000, 'Super Admin');
-    expect(t.requests.setFee(set, 500, 'Super Admin').payment.fee).toBe('₱500');
+    expect(t.requests.setFee(set, 500, 'Super Admin').payment.fee).toBe('₱500.00');
     expect(
       t.requests
         .find('dokyu', rec.id)!
         .history.map((h) => h.remarks)
         .slice(-2),
-    ).toEqual(['Fee assessed at ₱5,000.', 'Fee corrected to ₱500.']);
+    ).toEqual(['Fee assessed at ₱5,000.00.', 'Fee corrected to ₱500.00.']);
   });
 });
 

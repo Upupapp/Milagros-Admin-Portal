@@ -237,7 +237,7 @@ describe('DB-22 Dokyu overview', () => {
       'Waiting requirements',
       'Fees collected',
     ]);
-    expect(tile('Fees collected')).toBe('Fees collected ₱1,200 ↑ 20% Up 20% on the previous 7 days Paid, net of refunds Test payments');
+    expect(tile('Fees collected')).toBe('Fees collected ₱1,200.00 ↑ 20% Up 20% on the previous 7 days Paid, net of refunds Test payments');
   });
 
   it('Q-56: follows the server’s can_export exactly when it sends one, else the portal rule (the Super Admin)', async () => {
@@ -444,7 +444,7 @@ describe('DB-23 Tulong overview', () => {
       'All applications in your access, by status now; not filtered by the dates above.',
     );
     expect(tile('Cash released')).toBe(
-      'Cash released ₱71,500 ↑ ₱71,500 Up ₱71,500 on the previous 30 days Cash payouts released in this range',
+      'Cash released ₱71,500.00 ↑ ₱71,500.00 Up ₱71,500.00 on the previous 30 days Cash payouts released in this range',
     );
     // UI review FE-09: the short line fits the card; the whole sentence is its tooltip.
     expect(
@@ -716,8 +716,8 @@ describe('DB-23 Tulong overview', () => {
     const b = block('Budget by program');
     // UX-14a: budgeted programs as rows, the rest in one line, one Enter a budget link for managers.
     // GF-08 (T-1), Kim-approved substitute 4: rows with the released bar, no set-aside segment and no year marker.
-    expect(b).toContain('Budget period 1 Jan to 31 Dec 2026 · ₱1,000,000 entered');
-    expect(b).toContain('Medical AICS ₱1,000,000 budget 25% used ₱250,000 released Set aside: not recorded');
+    expect(b).toContain('Budget period 1 Jan to 31 Dec 2026 · ₱1,000,000.00 entered');
+    expect(b).toContain('Medical AICS ₱1,000,000.00 budget 25% used ₱250,000.00 released Set aside: not recorded');
     expect(b).toContain('No budget entered for 1 program: Burial AICS.');
     expect(b).toContain('Enter a budget');
     expect(b).toContain('Budgets entered by program staff · each counts within its own budget period, not the dates above');
@@ -733,10 +733,10 @@ describe('DB-23 Tulong overview', () => {
       scope: ['Tawad'],
       tabs: { tulong: { subs: ['programs'], items: { 'Medical AICS': ['View'] } } },
     });
-    expect(block('Budget by program')).toContain('Share used: shown to LGU-wide staff only ₱250,000 (your barangays) released');
+    expect(block('Budget by program')).toContain('Share used: shown to LGU-wide staff only ₱250,000.00 (your barangays) released');
     expect(block('Budget by program')).not.toContain('25% used');
     expect(block('Budget by program')).not.toContain('Enter a budget');
-    expect(tile('Cash released')).toContain('Cash released ₱71,500');
+    expect(tile('Cash released')).toContain('Cash released ₱71,500.00');
   });
 
   it('lists who received assistance by class, saying a person may be in more than one', async () => {
@@ -826,7 +826,7 @@ describe('Q-58 / Q-49 staff inputs on a program page', () => {
     );
     f.componentInstance.amount.set('0');
     await f.componentInstance.saveBudget();
-    expect(f.componentInstance.bdError()).toBe('Enter an amount above ₱0.');
+    expect(f.componentInstance.bdError()).toBe('Enter an amount above ₱0.00.');
     f.componentInstance.amount.set('1250.50');
     f.componentInstance.from.set('2026-01-01');
     f.componentInstance.to.set('2026-12-31');
@@ -854,10 +854,10 @@ describe('Q-58 / Q-49 staff inputs on a program page', () => {
     expect(f.componentInstance.bdError()).toBe('Enter the amount in pesos and centavos, with at most two decimals.');
     f.componentInstance.amount.set('1e15');
     await f.componentInstance.saveBudget();
-    expect(f.componentInstance.bdError()).toBe('Enter ₱10,000,000,000 or less.');
+    expect(f.componentInstance.bdError()).toBe('Enter ₱10,000,000,000.00 or less.');
     f.componentInstance.amount.set('20000000000');
     await f.componentInstance.saveBudget();
-    expect(f.componentInstance.bdError()).toBe('Enter ₱10,000,000,000 or less.');
+    expect(f.componentInstance.bdError()).toBe('Enter ₱10,000,000,000.00 or less.');
     expect(api.setBudget).not.toHaveBeenCalled();
   });
   it('QA2-18 (v0.7): sends the note and lists the change history', async () => {

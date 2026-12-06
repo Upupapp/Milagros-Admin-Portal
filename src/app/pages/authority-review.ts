@@ -19,6 +19,7 @@ import {
   EXERCISE_POLICY,
   exerciseActor,
 } from '../core/authority-review-exercise';
+import { ManilaPipe } from '../core/dates';
 interface Pending {
   uuid: string;
   kind: ExerciseCommand;
@@ -29,7 +30,7 @@ interface Pending {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Component({
   selector: 'app-authority-review-exercise',
-  imports: [FormsModule, RouterLink],
+  imports: [ManilaPipe, FormsModule, RouterLink],
   templateUrl: './authority-review.html',
   styleUrls: ['./original-evidence.css', './authority-review.css'],
 })

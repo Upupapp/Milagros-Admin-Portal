@@ -108,7 +108,7 @@ function reportParamsErrors(p: Person, x: ReportParams) {
     e.push('Choose a nonempty authorized barangay scope.');
   const dates = [x.from, x.through, x.cutoff].map(Date.parse);
   if (dates.some((t) => !Number.isFinite(t)) || dates[0] > dates[1] || dates[1] > dates[2] || dates[2] > Date.now())
-    e.push('Use complete nonfuture PHT times with period start ≤ period end ≤ knowledge cutoff.');
+    e.push('Use complete nonfuture times with period start ≤ period end ≤ knowledge cutoff.');
   return e;
 }
 const domainsFor = (kind: ReportKind): ReportDomain[] =>

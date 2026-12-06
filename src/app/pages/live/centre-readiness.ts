@@ -18,7 +18,7 @@ import {
   RReceipt,
   ROutcome,
 } from '../../core/centre-readiness-api';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
 type Step = 'declaration' | 'opening' | 'review' | 'decision' | 'history';
@@ -398,7 +398,7 @@ export class LiveCentreReadiness {
     );
   }
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   roomName(id: string) {
     return this.detail()?.basis?.rooms.find((r) => r.room_id === id)?.name ?? 'Unnamed room';
   }

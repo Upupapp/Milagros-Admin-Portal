@@ -26,7 +26,7 @@ import {
   configurationReason,
 } from '../../core/centre-configuration-api';
 import { LiveConfigurationSummary } from './configuration-summary';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 type CommandKind = 'create' | 'inventory' | 'policy' | 'evidence' | 'submit' | 'withdraw' | 'rebind';
 type Pending = { uuid: string; kind: CommandKind | 'lookup'; centre_id: string };
 @Component({
@@ -38,7 +38,7 @@ type Pending = { uuid: string; kind: CommandKind | 'lookup'; centre_id: string }
 export class LiveCentreConfiguration {
   readonly reasonLabel = configurationReason;
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   centreName(id: string) {
     return this.centres().find((c) => c.id === id)?.name ?? 'not in your current list';
   }

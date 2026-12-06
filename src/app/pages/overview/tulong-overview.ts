@@ -2,21 +2,8 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { AGES_NEED_SERVER, Shape, serverSummary } from '../../core/overview';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
-import {
-  Kpi,
-  changeInWords,
-  medianDays,
-  pesoWhole,
-  rowRuns,
-  rowBlock,
-  kpi,
-  figuresOf,
-  formatCount,
-  plural,
-  rangeText,
-} from '../../core/overview';
+import { Kpi, changeInWords, medianDays, rowRuns, rowBlock, kpi, figuresOf, formatCount, plural, rangeText } from '../../core/overview';
 import { AgeBand, ServiceAnalytics, ServiceAnalyticsApi, waitDays } from '../../core/service-analytics-api';
-import { manilaDate } from '../../core/residents-api';
 import { previous } from '../../core/sakuna-analytics-api';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -30,6 +17,8 @@ import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overvie
 import { OverviewFrame, SectionFilter } from './overview-frame';
 import { StageDone, StageStrip } from './stage-strip';
 import { toneOf } from '../../core/ui';
+import { fmtDate, MONTHS, MONTHS_LONG } from '../../core/dates';
+import { pesoCompact, peso } from '../../core/money';
 
 const MIN_N = 5;
 /** QA5-02 (BE 9cd38c6, API-DASHBOARDS §6.2): `waiting` is now the card's own measure, Approved + Mark to Release. */
@@ -148,7 +137,7 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
         emptyText="No cash was released in this period." [bareEmpty]="true">
         @if (rel(); as x) { <span head><app-legend [items]="relLegend" /></span> }
         @if (rel(); as x) {
-          <app-line-chart [name]="relTitle()" [series]="x.series" [labels]="x.labels" [height]="230" [yFormat]="pesoAxis" [bucket]="x.bucket" [emptyMax]="300000" />
+          <app-line-chart [name]="relTitle()" [series]="x.series" [labels]="x.labels" [height]="230" [yFormat]="pesoAxis" [valueFormat]="pesoFull" [bucket]="x.bucket" [emptyMax]="300000" />
           <dl class="kv rtiles">@for (t of x.tiles; track t.label) { <div><dt>{{ t.label }}</dt><dd>{{ t.value }}</dd></div> }</dl>
         }
       </app-overview-block>
@@ -371,7 +360,7 @@ export class TulongOverview {
     const cash = kpi('cash', 'Cash released', this.cash(), {
       error: e,
       value: (d) => d.cash_released_centavos,
-      format: (n) => pesoWhole(n),
+      format: (n) => peso(n),
       // UI review FE-09 (3 Dec 2026): a short line that fits two lines of the card; the whole sentence is its tooltip.
       sub: () => 'Cash payouts released in this range',
       change: c ? changeInWords(c.cash_released_centavos, previous(a, 'cash', 'cash_released_centavos'), { kind: 'peso', words: w }) : null,
@@ -553,23 +542,23 @@ export class TulongOverview {
         budget: b
           ? {
               period: rangeText(b.period.from, b.period.to),
-              amount: pesoWhole(b.amount_centavos),
+              amount: peso(b.amount_centavos),
               released:
-                pesoWhole(b.cash_released_centavos) +
+                peso(b.cash_released_centavos) +
                 (b.cash_released_scope === 'your_barangays' ? ' (your barangays)' : '') +
                 (b.cash_payouts_without_amount
                   ? ' · ' + plural(b.cash_payouts_without_amount, 'payout', 'payouts') + ' with no amount'
                   : ''),
-              setAside: b.set_aside_centavos === null ? 'Not recorded' : pesoWhole(b.set_aside_centavos),
+              setAside: b.set_aside_centavos === null ? 'Not recorded' : peso(b.set_aside_centavos),
               remaining:
                 b.remaining_centavos === null
                   ? b.remaining_reason === 'SCOPED_TO_BARANGAYS'
                     ? 'Shown to LGU-wide staff only'
                     : 'Not recorded'
-                  : pesoWhole(b.remaining_centavos),
+                  : peso(b.remaining_centavos),
               pct: b.amount_centavos ? Math.min(100, (b.cash_released_centavos / b.amount_centavos) * 100) : 0,
               used: b.amount_centavos ? Math.round((b.cash_released_centavos / b.amount_centavos) * 100) + '%' : '0%',
-              setAsideWord: b.set_aside_centavos === null ? 'not recorded' : pesoWhole(b.set_aside_centavos),
+              setAsideWord: b.set_aside_centavos === null ? 'not recorded' : peso(b.set_aside_centavos),
               periodKey: b.period.from + '/' + b.period.to,
               // A barangay-scoped viewer's released covers only their barangays, so a share of the LGU budget would mislead.
               scoped: b.cash_released_scope !== 'whole_lgu',
@@ -590,7 +579,7 @@ export class TulongOverview {
       .map((b) => b.name),
   );
   protected readonly budgetEmpty = computed(
-    () => 'No program has a budget for a period that includes ' + manilaDate(this.ctl.filters().to) + '.',
+    () => 'No program has a budget for a period that includes ' + fmtDate(this.ctl.filters().to) + '.',
   );
   protected readonly budgetLink = computed(() =>
     this.budgetRows().some((b) => b.manage) && canOpenSub(this.access.current(), 'tulong', 'programs')
@@ -650,12 +639,8 @@ export class TulongOverview {
   protected readonly plural = plural;
   // ------------------------------------------------------------ GF-32 (T-3)
   protected readonly relLegend: LegendItem[] = [{ label: 'Released so far', tone: 'var(--brand-700)', kind: 'line' }];
-  protected readonly pesoAxis = (c: number) =>
-    c >= 100_000_000
-      ? '₱' + (c / 100_000_000).toLocaleString('en-PH', { maximumFractionDigits: 1 }) + 'M'
-      : c >= 100_000
-        ? '₱' + Math.round(c / 100_000) + 'k'
-        : '₱' + Math.round(c / 100);
+  protected readonly pesoAxis = pesoCompact;
+  protected readonly pesoFull = peso;
   private readonly months = computed<BudgetMonths | null>(() => {
     const m = readableData(seriesOf(this.r.data())?.budget_cash_by_month);
     return m && m.programmes.length ? m : null;
@@ -682,7 +667,7 @@ export class TulongOverview {
   });
   protected readonly rel = computed(() => {
     const m = this.months(),
-      mon = (k: string) => new Date(k + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+      mon = (k: string) => MONTHS[Number(k.slice(5, 7)) - 1];
     if (m) {
       const upto = m.range_to.slice(0, 7),
         keys = [...new Set(m.programmes.flatMap((p) => p.months.map((x) => x.month)))].sort();
@@ -710,13 +695,11 @@ export class TulongOverview {
         total: run,
         tiles: [
           {
-            label: last
-              ? 'Released in ' + new Date(last + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
-              : 'Released this month',
-            value: pesoWhole(lastMonth),
+            label: last ? 'Released in ' + MONTHS_LONG[Number(last.slice(5, 7)) - 1] : 'Released this month',
+            value: peso(lastMonth),
           },
-          { label: 'Monthly average so far', value: pesoWhole(done.length ? Math.round(run / done.length) : 0) },
-          { label: 'Left in the budgets', value: left === null ? 'Not shown for your access' : pesoWhole(left) },
+          { label: 'Monthly average so far', value: peso(done.length ? Math.round(run / done.length) : 0) },
+          { label: 'Left in the budgets', value: left === null ? 'Not shown for your access' : peso(left) },
         ],
       };
     }
@@ -731,7 +714,7 @@ export class TulongOverview {
       labels: days.map((d) => dayShort(d.date)),
       bucket: 'Day',
       total: run,
-      tiles: [{ label: 'Released in this range', value: pesoWhole(run) }],
+      tiles: [{ label: 'Released in this range', value: peso(run) }],
     };
   });
   protected readonly formatCount = formatCount;
@@ -742,7 +725,7 @@ export class TulongOverview {
     if (!rows.length) return '';
     const entered = (figuresOf(this.budgetsSrc())?.programmes ?? []).reduce((n, p) => n + (p.budget?.amount_centavos ?? 0), 0);
     const one = new Set(rows.map((b) => b.x.periodKey)).size === 1;
-    return (one ? 'Budget period ' + rows[0].x.period + ' · ' : '') + pesoWhole(entered) + ' entered';
+    return (one ? 'Budget period ' + rows[0].x.period + ' · ' : '') + peso(entered) + ' entered';
   });
   protected readonly approvedN = computed(() => figuresOf(this.classesSrc())?.approved_applicants ?? 0);
   /** Substitute 5: the recorded classes in the board's tones; each row is "of N approved", never a share of 100. */
@@ -793,7 +776,7 @@ export class TulongOverview {
       else
         Object.assign(card, {
           value: amount ? Math.round((released / amount) * 100) + '%' : '0%',
-          sub: 'of ' + pesoWhole(amount) + ' used across ' + plural(u.set.length, 'program', 'programs'),
+          sub: 'of ' + peso(amount) + ' used across ' + plural(u.set.length, 'program', 'programs'),
           mini: { kind: 'progress', share: amount ? released / amount : 0, tone: 'var(--brand)' },
         });
       out.push(card);

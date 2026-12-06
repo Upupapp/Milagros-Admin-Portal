@@ -224,7 +224,8 @@ describe('S09 protected actor boundary', () => {
     page.setTime('cutoff', '');
     fixture.detectChanges();
     expect(page.knowledgeMode()).toBe('historical');
-    expect(fixture.nativeElement.textContent).toContain('Historical knowledge cutoff (PHT)');
+    expect(fixture.nativeElement.textContent).toContain('Historical knowledge cutoff');
+    expect(fixture.nativeElement.textContent).not.toContain('PHT');
     await page.generate();
     expect(generate).not.toHaveBeenCalled();
     expect(page.report()).toBe(saved);

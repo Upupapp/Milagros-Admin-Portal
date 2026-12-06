@@ -8,7 +8,7 @@ import { describeError } from '../../core/api-client';
 import { NormalCheckoutApi } from '../../core/normal-checkout-api';
 import { NormalCheckoutModel } from '../../core/normal-checkout-model';
 import { plainKey } from '../../core/plain-words';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 @Component({
   selector: 'app-normal-checkout',
   imports: [FormsModule, RouterLink],
@@ -17,7 +17,7 @@ import { manilaDateTime } from '../../core/dates';
 })
 export class NormalCheckoutPage {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly access = inject(AccessService);
   readonly api = inject(NormalCheckoutApi);
   private config = inject(API_CONFIG);

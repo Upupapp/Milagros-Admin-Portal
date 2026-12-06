@@ -27,6 +27,7 @@ import { ContentThumb } from './content-thumb';
 import { ConfirmDialog } from './live-bits';
 import { PostComments } from './post-comments';
 import { Toasts } from '../../core/toast';
+import { num } from '../../core/money';
 
 const KIND_HINT: Record<string, string> = { Abiso: 'Notice or advisory', Programa: 'Program or event', Barangay: 'Barangay update' };
 const TITLE_MAX = 200,
@@ -148,7 +149,7 @@ interface Form {
           <label class="field" for="bl-title"><span class="lrow"><span>Title <span class="sr-only">(required)</span></span><span class="cnt" id="bl-title-c">{{ f().title.length }} / {{ titleMax }}</span></span></label>
           <input id="bl-title" #titleEl type="text" [maxLength]="titleMax" [readOnly]="readOnly()" [value]="f().title" placeholder="What residents will read first" aria-required="true" [attr.aria-invalid]="showErr() && !titleOk() ? 'true' : null" [attr.aria-describedby]="'bl-title-c' + (showErr() && !titleOk() ? ' bl-title-e' : '')" [class.bad]="showErr() && !titleOk()" (input)="set({ title: $any($event.target).value })" />
           @if (showErr() && !titleOk()) { <p class="err" id="bl-title-e">At least 3 characters.</p> }
-          <label class="field" for="bl-text"><span class="lrow"><span>Text <span class="sr-only">(required)</span></span><span class="cnt" id="bl-text-c">{{ f().body.length.toLocaleString('en-PH') }} / 10,000</span></span></label>
+          <label class="field" for="bl-text"><span class="lrow"><span>Text <span class="sr-only">(required)</span></span><span class="cnt" id="bl-text-c">{{ num(f().body.length) }} / 10,000</span></span></label>
           <textarea id="bl-text" #textEl rows="7" [maxLength]="textMax" [readOnly]="readOnly()" [value]="f().body" placeholder="Write the notice, program or barangay update in full" aria-required="true" [attr.aria-invalid]="showErr() && !textOk() ? 'true' : null" [attr.aria-describedby]="'bl-text-c' + (showErr() && !textOk() ? ' bl-text-e' : '')" [class.bad]="showErr() && !textOk()" (input)="set({ body: $any($event.target).value })"></textarea>
           @if (showErr() && !textOk()) { <p class="err" id="bl-text-e">Write the text residents will read.</p> }
           <p class="sr-only" aria-live="polite">{{ nearLimit() }}</p>
@@ -177,7 +178,7 @@ interface Form {
             @if (sched()) {
               <div class="two">
                 <label class="field">Date<input #dateEl type="date" [min]="today()" [value]="sDate()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sDate.set($any($event.target).value)" /></label>
-                <label class="field">Time (PHT)<input type="time" [value]="sTime()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sTime.set($any($event.target).value)" /></label>
+                <label class="field">Time<input type="time" [value]="sTime()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sTime.set($any($event.target).value)" /></label>
               </div>
               @if (showSchedErr()) { <p class="note warn" id="bl-sc-e" role="alert">{{ schedErr() }}</p> }
             }
@@ -318,6 +319,7 @@ export class BalitaCompose {
   private readonly http = inject(ApiClient);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  protected readonly num = num;
   protected readonly kinds = KINDS;
   protected readonly barangays = BARANGAY_NAMES;
   protected readonly titleMax = TITLE_MAX;
@@ -537,7 +539,7 @@ export class BalitaCompose {
     const t = this.f().title.length,
       b = this.f().body.length;
     if (t >= TITLE_MAX * 0.9) return t + ' of ' + TITLE_MAX + ' characters';
-    if (b >= TEXT_MAX * 0.9) return b.toLocaleString('en-PH') + ' of 10,000 characters';
+    if (b >= TEXT_MAX * 0.9) return num(b) + ' of 10,000 characters';
     return '';
   });
   /** The action bar's help line (spec §4.6). */
@@ -636,7 +638,7 @@ export class BalitaCompose {
       {
         label: 'Text',
         mark: this.textOk() ? 'ok' : 'need',
-        detail: this.textOk() ? f.body.length.toLocaleString('en-PH') + ' characters' : 'Write what residents need to know',
+        detail: this.textOk() ? num(f.body.length) + ' characters' : 'Write what residents need to know',
       },
       {
         label: 'Category',
@@ -660,7 +662,7 @@ export class BalitaCompose {
   private readonly whoDetail = computed(() => {
     const b = this.f().barangay,
       a = this.aud(),
-      n = (x: number) => x.toLocaleString('en-PH');
+      n = (x: number) => num(x);
     if (this.audState() === 'loading') return 'Counting residents…';
     if (this.audState() === 'ok' && a)
       return (
@@ -681,7 +683,7 @@ export class BalitaCompose {
       return 'Residents see it in the Balita tab now. Residents who turned on Balita notifications get one.';
     return (
       'Residents see it in the Balita tab now. ' +
-      (a.notify_on === 1 ? '1 resident gets a notification.' : a.notify_on.toLocaleString('en-PH') + ' residents get a notification.')
+      (a.notify_on === 1 ? '1 resident gets a notification.' : num(a.notify_on) + ' residents get a notification.')
     );
   });
   protected readonly history = computed(() => {

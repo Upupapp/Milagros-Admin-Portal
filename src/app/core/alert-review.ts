@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Person, can, canOpenSub } from './access';
+import { dateTime } from './dates';
 export interface AffectedCommunity {
   id: string;
   barangay: string;
@@ -52,9 +53,7 @@ export function canReadAlert(p: Person, a: AlertDraft, all: AffectedCommunity[] 
 }
 export function alertTime(iso: string) {
   const d = new Date(iso);
-  return Number.isFinite(d.getTime())
-    ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(d) + ' PHT'
-    : 'Not supplied';
+  return Number.isFinite(d.getTime()) ? dateTime(d) : 'Not supplied';
 }
 export function alertCurrent(a: AlertDraft, now = Date.now()) {
   return Date.parse(a.expires_at) <= now ? 'Expired' : Date.parse(a.issued_at) > now ? 'Not issued' : 'Current';

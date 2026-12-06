@@ -1,8 +1,8 @@
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { describeError } from '../../core/api-client';
 import { ContentApi } from '../../core/content-api';
-import { manilaDate } from '../../core/residents-api';
 import { ConfirmDialog } from './live-bits';
+import { fmtDate } from '../../core/dates';
 
 /** One resident comment as staff see it (`GET /staff/comments`). */
 export interface StaffComment {
@@ -81,7 +81,7 @@ export class PostComments {
   protected readonly busy = signal(false);
   protected readonly hiding = signal<StaffComment | null>(null);
   protected readonly reason = signal('');
-  protected readonly date = manilaDate;
+  protected readonly date = fmtDate;
   private generation = 0;
 
   constructor() {

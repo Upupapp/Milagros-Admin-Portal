@@ -12,9 +12,9 @@ import { disasterViews } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { num } from '../../core/money';
 
-const fmt = (v: SectorCell | number | null | undefined) =>
-  v === null || v === undefined ? '–' : typeof v === 'number' ? v.toLocaleString('en-PH') : v;
+const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === undefined ? '–' : typeof v === 'number' ? num(v) : v);
 
 /**
  * Sakuna step 5b (Kim, 19 Nov 2026; Sakuna restructure Option A, mockup A3): who a disaster affected, by barangay and

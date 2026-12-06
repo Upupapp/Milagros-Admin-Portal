@@ -112,10 +112,10 @@ describe('KpiCard: the explanation', () => {
   });
 
   it('leaves one line for the tags under it, and the tags stay in the page', () => {
-    const { el, text } = render({ value: '₱155', note: 'Paid, net of refunds', tags: [{ text: 'Test payments', tone: 'tone-slate' }] });
+    const { el, text } = render({ value: '₱155.00', note: 'Paid, net of refunds', tags: [{ text: 'Test payments', tone: 'tone-slate' }] });
     expect(el.querySelector('.sub')!.classList.contains('one')).toBe(true);
     expect(el.querySelector('.tags .tg.tone-slate')!.textContent).toBe('Test payments');
-    expect(text).toBe('Waiting for verification ₱155 Paid, net of refunds Test payments');
+    expect(text).toBe('Waiting for verification ₱155.00 Paid, net of refunds Test payments');
   });
 });
 

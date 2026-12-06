@@ -12,6 +12,7 @@ import { Entry, Hit, ResultType, didYouMean, index, search } from './search';
 import { canOpenSakunaFaq } from './sakuna-groups';
 import { FAQ_ITEMS } from './sakuna-faq';
 import { sidebarPlace } from './resident-groups';
+import { num } from './money';
 
 const RECENT_KEY = 'searches.v2';
 export const TYPE_LABEL: Record<ResultType, string> = {
@@ -172,7 +173,7 @@ export class SearchService {
       out.push({
         type: 'barangay',
         title: 'Brgy. ' + b.name,
-        subtitle: b.population.toLocaleString('en-PH') + ' people (2020) · filter the portal to this barangay',
+        subtitle: num(b.population) + ' people (2020) · filter the portal to this barangay',
         text: 'barangay',
         icon: 'pin',
         link: ['/'],

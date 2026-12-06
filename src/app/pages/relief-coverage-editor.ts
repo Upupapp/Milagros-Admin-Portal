@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { coverageHasKnownRecords } from '../core/relief-coverage-records';
 import { exactDecimalValid } from '../core/relief-stock-api';
@@ -53,7 +53,7 @@ function coverageLocalTime(value: string): string | null {
 }
 @Component({
   selector: 'app-relief-coverage-editor',
-  imports: [DatePipe, FormsModule],
+  imports: [ManilaPipe, FormsModule],
   templateUrl: './relief-coverage-editor.html',
   styleUrl: './relief-rule-editor.css',
 })

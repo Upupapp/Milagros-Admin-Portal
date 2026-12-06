@@ -68,7 +68,7 @@
               @if (mayOpenPermissions()) { <a [routerLink]="['/access/permissions']" [queryParams]="{ person: p.staff.id }">Review {{ p.staff.name }}'s permissions</a> }
             </p>
           }
-          @if (p.holding.at) { <p class="muted small">Last changed {{ formatPHT(p.holding.at) }}.</p> }
+          @if (p.holding.at) { <p class="muted small">Last changed {{ exactDateTime(p.holding.at) }}.</p> }
         }
         @if (lockReason(); as why) { <p class="muted">{{ why }}</p> }
         @else {

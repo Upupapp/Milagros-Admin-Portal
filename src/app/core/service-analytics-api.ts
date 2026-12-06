@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
 import { RegisterSource } from './incident-register-api';
 import { AnalyticsHead, AnalyticsRange, NotAvailable, Trend } from './sakuna-analytics-api';
+import { num } from './money';
 
 /**
  * Dashboard redesign DB-20, DB-21 (API-DASHBOARDS §2): `GET /staff/service-analytics?kind=dokyu|tulong`, one reply per
@@ -220,7 +221,7 @@ export function releaseBuckets(dist: { working_days: string; count: number }[]):
 export function days(n: number | null | undefined, unit: 'days' | 'working days' = 'days'): string {
   if (n === null || n === undefined) return 'Not available';
   const v = Math.round(n * 10) / 10;
-  return v.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + ' ' + (v === 1 ? unit.replace(/s$/, '') : unit);
+  return num(v, 1) + ' ' + (v === 1 ? unit.replace(/s$/, '') : unit);
 }
 /** A wait in words: "under 1 day" below one day (a whole number of days would read "0 days"), otherwise days. */
 export function waitDays(n: number): string {

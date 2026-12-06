@@ -6,8 +6,8 @@ import { map, of } from 'rxjs';
 import { AccessService, can, canOpenSub, canReadChat, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
-import { dateTime } from '../../core/dates';
-import { humanDates, manilaDate } from '../../core/residents-api';
+import { dateTime, fmtDate } from '../../core/dates';
+import { humanDates } from '../../core/residents-api';
 import {
   RELEASE_ID_TYPES,
   REQUEST_COPY,
@@ -905,7 +905,7 @@ export class LiveRequestPage {
     return !!p && (d?.answers ?? []).some((a) => this.answer(a.value).trim().toLowerCase() === p);
   });
 
-  protected date = manilaDate;
+  protected date = fmtDate;
   protected when = dateTime;
   protected human = humanDates;
   protected tone = requestTone;
@@ -914,6 +914,6 @@ export class LiveRequestPage {
     if (Array.isArray(v)) return v.join(', ');
     if (typeof v === 'boolean') return v ? 'Yes' : 'No';
     const s = String(v);
-    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? manilaDate(s) : s;
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? fmtDate(s) : s;
   }
 }

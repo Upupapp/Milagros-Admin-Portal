@@ -3,11 +3,11 @@ import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
-import { manilaDate } from '../../core/residents-api';
 import { Program, ServicesApi, WindowChange, isConflict, requestTone } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
 
 type Edit = { key: string; kind: 'window' | 'close' };
 
@@ -208,7 +208,7 @@ export class LiveWindows {
   protected tone = requestTone;
   protected windowText(p: Program) {
     if (p.window.mode === 'always') return 'Always open';
-    return manilaDate(p.window.from) + ' to ' + manilaDate(p.window.to);
+    return fmtDate(p.window.from) + ' to ' + fmtDate(p.window.to);
   }
   protected whoText(p: Program) {
     const e = p.eligibility;

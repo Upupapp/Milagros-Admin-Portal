@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ViewChild, computed, effect, inject, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../../core/dates';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -11,7 +11,7 @@ import { ReliefAssessmentEditor } from '../relief-assessment-editor';
 import type { AssessmentEditorIntent } from '../relief-assessment-editor';
 @Component({
   selector: 'app-live-relief-operation',
-  imports: [DatePipe, RouterLink, ReliefAssessmentEditor],
+  imports: [ManilaPipe, RouterLink, ReliefAssessmentEditor],
   template: `
  <nav aria-label="Relief assessment navigation"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Submitted need</a> · <a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Recover an earlier mapping</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'coverage']">Coverage register</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'decision']">Decision</a> · <a [routerLink]="['/sakuna/relief-and-logistics/program-rules']">Program rules</a></nav>
  @if(!canView()||!enabled){<p role="status">Assessing this need requires current relief access on the live system.</p>}
@@ -22,7 +22,7 @@ import type { AssessmentEditorIntent } from '../relief-assessment-editor';
   @if(pendingElsewhere()){<section class="card stack"><h2>Another mapping action is unconfirmed</h2><p>Resolve its original result before another mapping.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',model.pending()!.intake_id,'assessment']">Open pending assessment</a></section>}
   @if(!view()&&model.pending()&&!pendingElsewhere()){<section class="card stack"><h2>Mapping outcome unconfirmed</h2><p>Private assessment details are unavailable. This original reference remains pending and blocks another write.</p><code>{{model.pending()!.uuid}}</code><button type="button" class="btn" [disabled]="model.busy()" (click)="recoverMapping()">Check original mapping result</button></section>}
   @if(view();as context){<app-relief-assessment-editor [context]="context" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" (action)="dispatch($event)"/>}
-  @if(model.original();as original){<section class="card stack"><h2>Original recorded mapping</h2><p>Mapping version {{original.mapping_version}} recorded {{original.recorded_at|date:'medium'}} · operation version {{original.operation_version}}.</p><p>This original records assessment mapping only. Current evaluation is a separate read; no manual approval or stock movement occurred.</p><details><summary>Recorded action reference</summary><code>{{original.client_uuid}}</code></details></section>}
+  @if(model.original();as original){<section class="card stack"><h2>Original recorded mapping</h2><p>Mapping version {{original.mapping_version}} recorded {{original.recorded_at|manila:'exact'}} · operation version {{original.operation_version}}.</p><p>This original records assessment mapping only. Current evaluation is a separate read; no manual approval or stock movement occurred.</p><details><summary>Recorded action reference</summary><code>{{original.client_uuid}}</code></details></section>}
  }
  `,
   styleUrl: '../relief-rule-editor.css',

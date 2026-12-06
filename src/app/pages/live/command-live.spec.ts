@@ -887,8 +887,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const select = el.querySelector<HTMLSelectElement>('#cl-disaster')!;
     expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual([
       'Not linked to a disaster',
-      'Sample flood (test) · 2026-09-24',
-      'Sample typhoon (test) · 2026-11-01',
+      'Sample flood (test) · 24 Sep 2026',
+      'Sample typhoon (test) · 1 Nov 2026',
     ]);
     // Nothing to save until a different disaster is chosen.
     expect(save()!.disabled).toBe(true);

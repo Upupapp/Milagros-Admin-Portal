@@ -6,6 +6,7 @@ import { fmtDate } from '../../core/dates';
 import { ImportsApi, canImportTulong, canLinkImported } from '../../core/imports-api';
 import { ResidentRow, ResidentsApi } from '../../core/residents-api';
 import { RequestDetail } from '../../core/services-api';
+import { peso } from '../../core/money';
 
 /**
  * Historical imports: on an imported past Tulong record, where it came from ("Imported from <file>, row N"), what the
@@ -73,9 +74,7 @@ export class ImportedRecord {
   protected readonly date = fmtDate;
   protected readonly canLink = computed(() => canLinkImported(this.access.current(), this.d().item));
   protected readonly canOpenImport = computed(() => canImportTulong(this.access.current()));
-  protected peso(c: number) {
-    return '₱' + (c / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
+  protected readonly peso = peso;
 
   protected async search() {
     const q = this.q().trim();

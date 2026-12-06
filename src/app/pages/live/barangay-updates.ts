@@ -15,13 +15,14 @@ import {
 import { BarangayIds } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
-import { manilaDate, statusTone } from '../../core/residents-api';
+import { statusTone } from '../../core/residents-api';
 import { PageFrame } from '../page-frame';
 import { LiveBarangayUpdatePage } from './barangay-update-page';
 import { BarangayUpdateForm } from './barangay-update-form';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { SPLIT_CSS, showPanel } from './split-css';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
 
 const LIMIT = 20;
 /** How many waiting updates the decision strip reads; the rest are behind "Show all pending". */
@@ -279,7 +280,7 @@ export class LiveBarangayUpdates {
   protected readonly days = computed(() => {
     const out: { day: string; items: BarangayUpdate[] }[] = [];
     for (const u of this.list.items()) {
-      const day = manilaDate(u.submitted_at);
+      const day = fmtDate(u.submitted_at);
       const last = out[out.length - 1];
       if (last?.day === day) last.items.push(u);
       else out.push({ day, items: [u] });
@@ -304,7 +305,7 @@ export class LiveBarangayUpdates {
   protected label = kindLabel;
   protected subject = subjectOf;
   protected tone = statusTone;
-  protected date = manilaDate;
+  protected date = fmtDate;
 }
 
 /** The sample build has no server, so there are no barangay updates to list; the page says so. */

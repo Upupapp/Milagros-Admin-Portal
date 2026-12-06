@@ -101,8 +101,7 @@ export function assessmentErrors(d: AssessmentData, p: Person, complete = false)
   const errors: string[] = [];
   if (!ASSESSMENT_EVENTS.some((e) => e.id === d.event) || !BARANGAYS.some((b) => b.name === d.barangay) || !assessmentScope(p, d.barangay))
     errors.push('Choose a registered event and barangay within your scope.');
-  if (!Number.isFinite(Date.parse(d.at)) || Date.parse(d.at) > Date.now())
-    errors.push('Enter a complete nonfuture assessment time in PHT.');
+  if (!Number.isFinite(Date.parse(d.at)) || Date.parse(d.at) > Date.now()) errors.push('Enter a complete nonfuture assessment time.');
   for (const [label, value] of [
     ['Families', d.families],
     ['People', d.people],

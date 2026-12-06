@@ -4,9 +4,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { manilaDate } from '../../core/residents-api';
 import { SAMPLE_SUFFIX, ServiceDefinition, ServiceDetail, ServicesApi, isConflict, sampleOnce } from '../../core/services-api';
-import { placeholderDate } from '../../core/dates';
+import { placeholderDate, fmtDate } from '../../core/dates';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
@@ -330,7 +329,7 @@ export class LiveServicePage {
     }
   }
 
-  protected date = manilaDate;
+  protected date = fmtDate;
   /**
    * A switched-back-on Dokyu service (`sample_values`) shows its fee and processing time as samples until it is published
    * again, as the app does ("₱50.00 · Sample: confirm with the office"). Text already marked is shown as it is.

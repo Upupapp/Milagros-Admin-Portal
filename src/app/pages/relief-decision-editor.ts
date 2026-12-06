@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { exactDecimalEquivalent, exactDecimalValid } from '../core/relief-stock-api';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
@@ -15,7 +15,7 @@ type Form = { decision: '' | 'approve' | 'decline'; quantity: string; citizenRea
 const blank = (): Form => ({ decision: '', quantity: '', citizenReason: '', note: '', reference: '' });
 @Component({
   selector: 'app-relief-decision-editor',
-  imports: [DatePipe, FormsModule],
+  imports: [ManilaPipe, FormsModule],
   templateUrl: './relief-decision-editor.html',
   styleUrl: './relief-rule-editor.css',
 })

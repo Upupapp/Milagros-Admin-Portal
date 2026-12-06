@@ -12,7 +12,7 @@ import {
   ResponseAction,
   canReadIncident,
 } from './command-review';
-import { formatPHT } from './dates';
+import { exactDateTime } from './dates';
 const admin: Person = { id: 'exercise', name: 'Exercise reviewer', role: 'Admin', superAdmin: true, scope: 'lgu', tabs: {} };
 const scoped: Person = {
   ...admin,
@@ -73,12 +73,11 @@ describe('command review state and evidence', () => {
     d.reportedRelation.kind = 'None';
     expect(intakeErrors(d)).toContain('Clear the reported reference or choose its household/family kind.');
   });
-  it('formats UTC instants in PHT across day rollover without changing stored chronological values', () => {
+  it('formats UTC instants in Manila time across day rollover without changing stored chronological values', () => {
     const instant = '2026-10-14T16:05:00.000Z';
-    expect(formatPHT(instant)).toContain('00:05:00');
-    expect(formatPHT(instant)).toMatch(/15.*2026/);
-    expect(formatPHT(instant)).toContain('PHT (UTC+8)');
-    expect(formatPHT('not a date')).toBe('Not recorded');
+    expect(exactDateTime(instant)).toBe('15 Oct 2026, 12:05:00 AM');
+    expect(exactDateTime(instant)).not.toMatch(/PHT|UTC/);
+    expect(exactDateTime('not a date')).toBe('Not recorded');
     const s = new CommandReviewStore(),
       d = structuredClone(s.incidents()[2]);
     const at = new Date(Date.now() + 8 * 3600000 - 1000).toISOString().slice(0, -1) + '+08:00';

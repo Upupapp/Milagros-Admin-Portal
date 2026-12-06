@@ -60,13 +60,14 @@ describe('a server list (RemoteList)', () => {
   });
 });
 
-import { ageFrom, fieldLabel, humanDates, manilaDate } from './residents-api';
+import { fmtDate } from './dates';
+import { ageFrom, fieldLabel, humanDates } from './residents-api';
 
 describe('dates and labels on live pages', () => {
   it('writes every date as "8 Jun 1990", in Manila time for timestamps', () => {
-    expect(manilaDate('1990-06-08')).toBe('8 Jun 1990');
-    expect(manilaDate('2026-10-03T17:30:00.000Z')).toBe('4 Oct 2026'); // already the 4th in Manila
-    expect(manilaDate(null)).toBe('');
+    expect(fmtDate('1990-06-08')).toBe('8 Jun 1990');
+    expect(fmtDate('2026-10-03T17:30:00.000Z')).toBe('4 Oct 2026'); // already the 4th in Manila
+    expect(fmtDate(null)).toBe('');
     expect(humanDates('Verified since 2026-10-04')).toBe('Verified since 4 Oct 2026');
     expect(humanDates('Second sign-up, 2026-10-04')).toBe('Second sign-up, 4 Oct 2026');
     expect(fieldLabel('Birthday')).toBe('Birth date');

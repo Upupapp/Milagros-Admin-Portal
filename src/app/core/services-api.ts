@@ -457,8 +457,3 @@ export function requestTone(s: string): string {
   if (/^(Submitted|Under|pending|Opening)/i.test(s)) return 'gold';
   return 'slate';
 }
-
-/** Peso label for integer centavos: 5000 → "₱50.00". */
-export function peso(centavos: number): string {
-  return '₱' + (centavos / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}

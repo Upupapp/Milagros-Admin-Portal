@@ -17,7 +17,6 @@ import {
   ResidentsApi,
   SEX,
   historyLabel,
-  manilaDate,
   mobileSourceLabel,
   phMobile,
   registryNo,
@@ -27,6 +26,7 @@ import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
 
 type Mode = 'view' | 'correct' | 'mobile' | 'unmobile' | 'transfer' | 'revoke';
 /** FE-30: the mobile number form names its one field when the server refuses it. */
@@ -485,6 +485,6 @@ export class LiveResidentPage {
     }
   }
   protected initialsOf = initials;
-  protected date = manilaDate;
+  protected date = fmtDate;
   protected label = historyLabel;
 }

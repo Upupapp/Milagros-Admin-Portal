@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { blankRuleDraft, completeRuleMaterial, ruleDraftProblems } from '../core/relief-rule-editor';
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
@@ -10,7 +10,7 @@ export type RuleEditorIntent =
   | { kind: 'refresh' | 'recover' | 'compare' };
 @Component({
   selector: 'app-relief-rule-editor',
-  imports: [DatePipe, FormsModule],
+  imports: [ManilaPipe, FormsModule],
   templateUrl: './relief-rule-editor.html',
   styleUrl: './relief-rule-editor.css',
 })

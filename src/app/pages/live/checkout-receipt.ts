@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import type { CheckoutOutcome } from '../../core/synthetic-checkout-api';
 import { plainKey } from '../../core/plain-words';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 @Component({
   selector: 'app-checkout-receipt',
   template: ` <section class="receipt" aria-label="Your original checkout record">
@@ -85,7 +85,7 @@ export class CheckoutReceipt {
   readonly outcome = input.required<CheckoutOutcome>();
   readonly members = input<{ member_id: string; label: string }[]>([]);
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   labels(ids: string[]) {
     return ids.map((id) => this.members().find((m) => m.member_id === id)?.label ?? id).join(', ');
   }

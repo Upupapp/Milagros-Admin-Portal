@@ -10,9 +10,10 @@ import { DashboardExtras, UrgentBanner } from '../overview/urgent-banner';
 import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
 import { DonutChart } from '../overview/charts';
 import { waitDays } from '../../core/service-analytics-api';
-import { peso } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { KpiCard } from '../kpi-card';
+import { peso, num } from '../../core/money';
+import { dateTime } from '../../core/dates';
 
 export interface DashboardCard {
   tab: string;
@@ -150,9 +151,7 @@ export class LiveDashboard {
   });
   readonly snapshotTime = computed(() => {
     const value = this.snapshot()?.generated_at;
-    return value
-      ? new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(value))
-      : '';
+    return value ? dateTime(value) : '';
   });
   readonly groups = computed(() => {
     const groups = new Map<string, { key: string; label: string; cards: DashboardCard[] }>();
@@ -162,7 +161,7 @@ export class LiveDashboard {
     }
     return [...groups.values()];
   });
-  readonly number = (value: number) => value.toLocaleString('en-PH');
+  readonly number = (value: number) => num(value);
   /** Card values when the person last looked (a full refresh, or Mark as seen), by `tab:key`. */
   readonly seenValues = signal<Record<string, number>>({});
   /** When the last read finished, and whether the last quiet re-read failed (the totals shown are then older). */

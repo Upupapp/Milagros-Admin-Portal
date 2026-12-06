@@ -1,4 +1,6 @@
 import { Component, DestroyRef, ElementRef, Signal, computed, inject, input, signal } from '@angular/core';
+import { num } from '../../core/money';
+import { fmtDate, monthYear } from '../../core/dates';
 
 /**
  * GF-01 (GRAPH-FIDELITY §10): the chart kit of Kim's six dashboard boards. Inline SVG or plain HTML with the portal's
@@ -27,13 +29,11 @@ function hostWidth(fallback: number): Signal<number> {
   return w;
 }
 
-const fmt = (n: number) => n.toLocaleString('en-PH');
+const fmt = (n: number) => num(n);
 /** "4 Nov" and "4": the board's day labels (dates are Manila calendar days already). */
 /** "Nov 2026": the label of a monthly bucket. */
-export const monthShort = (d: string) =>
-  new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-export const dayShort = (d: string) =>
-  new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+export const monthShort = (d: string) => monthYear(d.slice(0, 10));
+export const dayShort = (d: string) => fmtDate(d.slice(0, 10)).replace(/ \d{4}$/, '');
 export const dayNumber = (d: string) => String(Number(d.slice(8, 10)));
 
 /** Gridline values from 0: a "nice" step so `count` steps reach the largest value (whole steps for counts). */
@@ -806,6 +806,9 @@ export class LineChart {
   readonly zero = input(true);
   readonly ticks = input(3);
   readonly yFormat = input<(n: number) => string>(fmt);
+  /** The values in the sentence and the table, in full ("₱1,234.00"); the axis keeps `yFormat` (compact). */
+  readonly valueFormat = input<((n: number) => string) | null>(null);
+  private readonly full = computed(() => this.valueFormat() ?? this.yFormat());
   readonly name = input('');
   /** How the table's first column is headed ("Day", "Week ending", "Month"). */
   readonly bucket = input('Day');
@@ -870,15 +873,7 @@ export class LineChart {
         .map((s) => {
           const v = s.values.filter((x): x is number => x !== null);
           if (!v.length) return s.name + ' has no figures';
-          return (
-            s.name +
-            ' from ' +
-            this.yFormat()(v[0]) +
-            ' to ' +
-            this.yFormat()(v[v.length - 1]) +
-            ', highest ' +
-            this.yFormat()(Math.max(...v))
-          );
+          return s.name + ' from ' + this.full()(v[0]) + ' to ' + this.full()(v[v.length - 1]) + ', highest ' + this.full()(Math.max(...v));
         })
         .join('; ') +
       '.',
@@ -889,7 +884,7 @@ export class LineChart {
       this.labels()[i] ?? '',
       ...this.series().map((s) => {
         const v = s.values[i];
-        return v === null || v === undefined ? 'Not recorded' : this.yFormat()(v);
+        return v === null || v === undefined ? 'Not recorded' : this.full()(v);
       }),
     ]);
   });
@@ -963,7 +958,7 @@ export class StackedArea {
         label: this.labels()[i] ?? '',
         show: show(i),
         top: y(this.totals()[i] ?? 0),
-        total: this.valueFormat()(this.totals()[i] ?? 0),
+        total: this.yFormat()(this.totals()[i] ?? 0),
         showValue: roomy && (this.totals()[i] ?? 0) > 0,
       })),
     };

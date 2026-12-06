@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Person } from './access';
+import { peso } from './money';
 import {
   barangayChoices,
   deniedTile,
   medianDays,
   medianWorkingDays,
-  pesoWhole,
   rowRuns,
   rowBlock,
   seriesLine,
@@ -77,7 +77,7 @@ describe('DB-05: the change in words', () => {
   it('pesos are percent, or absolute pesos when the previous was ₱0; shares are points', () => {
     expect(changeInWords(112_00, 100_00, { kind: 'peso', words: w7 })!.text).toBe('Up 12% on the previous 7 days');
     // QA3-P06: whole pesos, as on the tile.
-    expect(changeInWords(1_200_00, 0, { kind: 'peso', words: w7 })!.text).toBe('Up ₱1,200 on the previous 7 days');
+    expect(changeInWords(1_200_00, 0, { kind: 'peso', words: w7 })!.text).toBe('Up ₱1,200.00 on the previous 7 days');
     expect(changeInWords(64, 58, { kind: 'share', words: compareWords('30', 30) })!.text).toBe('Up 6 points on the previous 30 days');
   });
   it('time medians say faster in green or slower in rose, and need n of 5 in both periods', () => {
@@ -286,12 +286,12 @@ describe('DB-44 review helpers', () => {
       state: 'denied',
     });
   });
-  it('UX-18 and UX-32: medians under a day in hours, whole pesos on tiles, series lines from figures only', () => {
+  it('UX-18 and UX-32: medians under a day in hours, pesos with centavos on tiles, series lines from figures only', () => {
     expect(medianDays(0.2)).toBe('5 hours');
     expect(medianDays(0.01)).toBe('Under 1 hour');
     expect(medianDays(1.4)).toBe('1.4 days');
     expect(medianWorkingDays(0)).toBe('Same day');
-    expect(pesoWhole(500_000_00)).toBe('₱500,000');
+    expect(peso(500_000_00)).toBe('₱500,000.00');
     expect(
       seriesLine(
         [

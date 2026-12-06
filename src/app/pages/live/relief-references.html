@@ -40,15 +40,15 @@
       }
       @case('cycle'){
        <label class="field">Cycle code<input name="ref-code" maxlength="80" required [disabled]="fixed('code')" [attr.aria-invalid]="bad('code')" [attr.aria-describedby]="described('code')" [ngModel]="d.code" (ngModelChange)="set('code',$event)" /></label>
-       <label class="field">Opens (PHT)<input name="ref-opens" type="datetime-local" step="1" required [attr.aria-invalid]="bad('opens_at')" [attr.aria-describedby]="described('opens_at')" [ngModel]="localTime(d.opens_at)" (ngModelChange)="time('opens_at',$event)" /></label>
-       <label class="field">Closes (PHT)<input name="ref-closes" type="datetime-local" step="1" required [attr.aria-invalid]="bad('closes_at')" [attr.aria-describedby]="described('closes_at')" [ngModel]="localTime(d.closes_at)" (ngModelChange)="time('closes_at',$event)" /></label>
+       <label class="field">Opens<input name="ref-opens" type="datetime-local" step="1" required [attr.aria-invalid]="bad('opens_at')" [attr.aria-describedby]="described('opens_at')" [ngModel]="localTime(d.opens_at)" (ngModelChange)="time('opens_at',$event)" /></label>
+       <label class="field">Closes<input name="ref-closes" type="datetime-local" step="1" required [attr.aria-invalid]="bad('closes_at')" [attr.aria-describedby]="described('closes_at')" [ngModel]="localTime(d.closes_at)" (ngModelChange)="time('closes_at',$event)" /></label>
        <label class="field">Damage event ID (optional)<input name="ref-event" maxlength="36" autocomplete="off" [attr.aria-invalid]="bad('event_id')" [attr.aria-describedby]="described('event_id')" [ngModel]="d.event_id" (ngModelChange)="set('event_id',$event)" /></label>
       }
      }
      <label class="check"><input name="ref-active" type="checkbox" [ngModel]="d.active" (ngModelChange)="set('active',$event)" />Active</label>
      <label class="field">Where these details come from<textarea name="ref-source" maxlength="2000" required [attr.aria-invalid]="bad('source')" [attr.aria-describedby]="described('source')" [ngModel]="d.source" (ngModelChange)="set('source',$event)"></textarea></label>
-     <label class="field">Details checked (PHT)<input name="ref-checked" type="datetime-local" step="1" required [attr.aria-invalid]="bad('checked_at')" [attr.aria-describedby]="described('checked_at')" [ngModel]="localTime(d.checked_at)" (ngModelChange)="time('checked_at',$event)" /></label>
-     <label class="field">Check again by (PHT)<input name="ref-expires" type="datetime-local" step="1" required [attr.aria-invalid]="bad('expires_at')" [attr.aria-describedby]="described('expires_at')" [ngModel]="localTime(d.expires_at)" (ngModelChange)="time('expires_at',$event)" /></label>
+     <label class="field">Details checked<input name="ref-checked" type="datetime-local" step="1" required [attr.aria-invalid]="bad('checked_at')" [attr.aria-describedby]="described('checked_at')" [ngModel]="localTime(d.checked_at)" (ngModelChange)="time('checked_at',$event)" /></label>
+     <label class="field">Check again by<input name="ref-expires" type="datetime-local" step="1" required [attr.aria-invalid]="bad('expires_at')" [attr.aria-describedby]="described('expires_at')" [ngModel]="localTime(d.expires_at)" (ngModelChange)="time('expires_at',$event)" /></label>
      <div class="wrap"><button class="btn primary" type="submit" [disabled]="busy()">{{editing()?'Save changes':'Save '+kindLabel[kind()].toLowerCase()}}</button>@if(editing()){<button class="btn" type="button" (click)="cancelEdit()">Cancel editing</button>}</div>
     </fieldset>
    </form>
@@ -66,7 +66,7 @@
     <ul class="records">@for(i of items();track i.id){<li><span>{{i.name}} <small>{{i.unit_code}} · {{i.precision}} decimal places · {{officeLabel(i.office_id)}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)">Edit</button></li>}@empty{<li>No items in the offices of your warehouses yet.</li>}</ul>
     <h4>Relief cycles</h4>
     <label class="field">Office<select name="ref-cycle-office" [ngModel]="cycleOffice()" (ngModelChange)="cyclesFor($event)" [disabled]="busy()"><option value="">All your relief offices</option>@for(o of offices();track o.id){<option [value]="o.id">{{officeName(o)}}</option>}</select></label>
-    <ul class="records" aria-label="Relief cycles">@for(c of cycles();track c.id){<li><span>{{c.name}} <small>{{c.code}} · {{localTime(c.opens_at)}} to {{localTime(c.closes_at)}} PHT · {{c.active?'Active':'Inactive'}} · {{officeLabel(c.office_id)}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('cycle',c.id)">Edit</button></li>}@empty{<li>{{cyclesRead()?'No relief cycles in this scope yet.':'Relief cycles are not loaded.'}}</li>}</ul>
+    <ul class="records" aria-label="Relief cycles">@for(c of cycles();track c.id){<li><span>{{c.name}} <small>{{c.code}} · {{shownTime(c.opens_at)}} to {{shownTime(c.closes_at)}} · {{c.active?'Active':'Inactive'}} · {{officeLabel(c.office_id)}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('cycle',c.id)">Edit</button></li>}@empty{<li>{{cyclesRead()?'No relief cycles in this scope yet.':'Relief cycles are not loaded.'}}</li>}</ul>
     @if(cycleCursor()){<button type="button" class="btn" [disabled]="busy()" (click)="moreCycles()">Load more cycles</button>}
    </section>
    <form class="stack" (ngSubmit)="lookup()">
@@ -84,7 +84,7 @@
  @switch(r.kind){
   @case('warehouse'){<p>Barangay {{barangayName(asWarehouse(r.record).barangay_id)}}</p>}
   @case('item'){<p>Unit {{asItem(r.record).unit_code}} · {{asItem(r.record).precision}} decimal places · low-stock level {{asItem(r.record).low_buffer}}</p>}
-  @case('cycle'){<p>Code {{asCycle(r.record).code}} · opens {{localTime(asCycle(r.record).opens_at)}} · closes {{localTime(asCycle(r.record).closes_at)}} PHT@if(asCycle(r.record).event_id){ · linked to a damage event}</p>}
+  @case('cycle'){<p>Code {{asCycle(r.record).code}} · opens {{shownTime(asCycle(r.record).opens_at)}} · closes {{shownTime(asCycle(r.record).closes_at)}}@if(asCycle(r.record).event_id){ · linked to a damage event}</p>}
  }
- <p>Source: {{r.record.provenance.source}} · checked {{localTime(r.record.provenance.checked_at)}} · check again by {{localTime(r.record.provenance.expires_at)}} PHT</p>
+ <p>Source: {{r.record.provenance.source}} · checked {{shownTime(r.record.provenance.checked_at)}} · check again by {{shownTime(r.record.provenance.expires_at)}}</p>
 </ng-template>

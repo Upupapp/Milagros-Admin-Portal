@@ -138,7 +138,7 @@
         @if (current(); as c) {
           <p>{{ applicability(c) }}</p>
           <p>
-            Original preparer: {{ c.author_user }} / {{ c.author_person }} · {{ c.created_at }}.
+            Original preparer: {{ c.author_user }} / {{ c.author_person }} · {{ c.created_at | manila:'exact' }}.
             Current case version {{ c.version }}.
           </p>
         }
@@ -152,7 +152,7 @@
           <h2>Original sample receipt</h2>
           <p>
             {{ r.kind }} · {{ r.uuid }} · resource {{ r.resource_id }} · original version
-            {{ r.version }} · user {{ r.actor_user }} · {{ r.recorded_at }}
+            {{ r.version }} · user {{ r.actor_user }} · {{ r.recorded_at | manila:'exact' }}
           </p>
           <p>
             The current case and status above may differ. This is a practice receipt, not a saved
@@ -404,7 +404,7 @@
                       : 'Sample rejection recorded'
                   }}
                   · {{ d.reason }} · {{ d.actor_user }} / {{ d.actor_person }} ·
-                  {{ d.recorded_at }} · original case version {{ d.case_version }}
+                  {{ d.recorded_at | manila:'exact' }} · original case version {{ d.case_version }}
                 </p>
                 <p>Current status: {{ applicability(c) }}</p>
               }
@@ -445,7 +445,7 @@
               <p>{{ applicability(c) }}</p>
               @if (c.decision; as d) {
                 <p>
-                  Original decision version {{ d.case_version }} / {{ d.recorded_at }} /
+                  Original decision version {{ d.case_version }} / {{ d.recorded_at | manila:'exact' }} /
                   {{ d.reason }}. Later changes do not rewrite it.
                 </p>
               }
@@ -511,7 +511,7 @@
                   </div>
                   <div>
                     <dt>Recorded at (test clock)</dt>
-                    <dd>{{ e.recorded_at }}</dd>
+                    <dd>{{ e.recorded_at | manila:'exact' }}</dd>
                   </div>
                 </dl>
                 @if (e.snapshot?.decision; as d) {

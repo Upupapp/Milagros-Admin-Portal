@@ -8,7 +8,7 @@ import { IncidentRegisterApi, LegacyIncident, typeLabel } from '../../core/incid
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
-import { formatPHT } from '../../core/dates';
+import { exactDateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
 /**
@@ -118,7 +118,7 @@ export class LiveIncidentLegacy {
   private readonly router = inject(Router);
   readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   readonly typeLabel = typeLabel;
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   readonly x = signal<LegacyIncident | null>(null);
   readonly loading = signal(false);

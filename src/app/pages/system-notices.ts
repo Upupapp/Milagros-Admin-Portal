@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { Router, RouterLink, UrlTree } from '@angular/router';
 import { AccessService } from '../core/access';
 import { describeError } from '../core/api-client';
-import { dayLabel, manilaMidnight } from '../core/dates';
+import { dayLabel, manilaMidnight, timeOfDay } from '../core/dates';
 import {
   CATEGORY_ICON,
   CATEGORY_LABEL,
@@ -16,7 +16,7 @@ import {
 import { Toasts } from '../core/toast';
 import { Icon, ROW_FILTER_CSS } from '../core/ui';
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
+const clock = (iso: string) => timeOfDay(iso);
 const TONE = { info: 'tone-blue', success: 'tone-green', warning: 'tone-rose' } as const;
 
 type Range = '7d' | 'today' | '30d' | 'all';

@@ -12,7 +12,7 @@ import {
   AdmissionSource,
   CommandAdmissionApi,
 } from '../../core/command-admission-api';
-import { formatPHT, manilaDateTime } from '../../core/dates';
+import { dateTime, exactDateTime } from '../../core/dates';
 
 @Component({
   selector: 'app-command-admission',
@@ -22,7 +22,7 @@ import { formatPHT, manilaDateTime } from '../../core/dates';
 })
 export class CommandAdmissionPanel {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly bundle = input.required<CommandBundle>();
   readonly locked = input(false);
   readonly command = output<AdmissionCommand>();
@@ -40,7 +40,7 @@ export class CommandAdmissionPanel {
   readonly correction = signal('');
   readonly attested = signal(false);
   readonly correcting = signal(false);
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly stateLabel = {
     not_transported: 'No transport recorded',
     pending: 'Admission confirmation pending',

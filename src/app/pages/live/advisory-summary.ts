@@ -2,11 +2,11 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { AccessService } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { AdvisoryAnalytics, SakunaAnalyticsApi, barRows, last90, usable } from '../../core/sakuna-analytics-api';
-import { manilaDate } from '../../core/residents-api';
 import { blockNote } from './incident-summary';
 import { BarList, Donut, TrendColumns } from './sakuna-charts';
 import { ExportButtons } from './export-buttons';
 import { can } from '../../core/access';
+import { fmtDate } from '../../core/dates';
 
 const LEVEL: Record<string, string> = { info: 'Info', warning: 'Warning', danger: 'Danger' };
 const AUDIENCE: Record<string, string> = { communities: 'Chosen communities', municipality_public: 'Whole municipality' };
@@ -138,7 +138,7 @@ export class AdvisorySummary {
   readonly rangeText = computed(() => {
     const r = this.data()?.range;
     return r
-      ? manilaDate(r.from) + ' to ' + manilaDate(r.to) + ' (Manila): created in range by creation date, published by publication date'
+      ? fmtDate(r.from) + ' to ' + fmtDate(r.to) + ' (Manila): created in range by creation date, published by publication date'
       : '';
   });
 

@@ -37,7 +37,7 @@ interface UploadJob {
   fileId?: string;
 }
 import { PageParts } from '../page-parts';
-import { formatPHT, manilaDateTime } from '../../core/dates';
+import { dateTime, exactDateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 /** QA-04 M8: the step each view opens on (its main task). */
 const OPEN_PART: Record<string, string> = {
@@ -48,7 +48,7 @@ const OPEN_PART: Record<string, string> = {
 };
 @Component({
   selector: 'app-live-damage',
-  imports: [FormsModule, RouterLink, DamageOriginal, OfficeAssignmentHint, PageParts],
+  imports: [ManilaPipe, FormsModule, RouterLink, DamageOriginal, OfficeAssignmentHint, PageParts],
   templateUrl: './damage-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
 })
@@ -136,7 +136,7 @@ export class LiveDamagePage {
     );
   });
   readonly money = damageMoney;
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly localTime = reliefLocalTime;
   readonly entries = damageContentEntries;
   readonly categoryLabels = DAMAGE_LABELS;
@@ -174,7 +174,7 @@ export class LiveDamagePage {
     return ['/sakuna/damage-and-needs', view, ...(id ? [id] : [])];
   }
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   reasons(list: string[]) {
     return list.map(plainKey).join(', ');
   }

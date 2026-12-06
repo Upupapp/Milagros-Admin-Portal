@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../core/ui';
 import { segments } from './overview/charts';
+import { num } from '../core/money';
 
 /** The change chip beside a figure: green when the move is good, rose when it is bad, slate for no change, gold for "since you looked". */
 export interface KpiDelta {
@@ -148,9 +149,7 @@ export class KpiChart {
   protected readonly name = computed(() => {
     if (this.label()) return this.label();
     const known = (this.points() ?? []).filter((v): v is number => typeof v === 'number');
-    return known.length > 1
-      ? 'Trend over the range: from ' + known[0].toLocaleString('en-PH') + ' to ' + known[known.length - 1].toLocaleString('en-PH')
-      : '';
+    return known.length > 1 ? 'Trend over the range: from ' + num(known[0]) + ' to ' + num(known[known.length - 1]) : '';
   });
 }
 

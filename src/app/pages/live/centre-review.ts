@@ -20,7 +20,7 @@ import {
   ReviewEvent,
   ReviewKind,
 } from '../../core/centre-review-api';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 export interface ReviewReference {
   uuid: string;
   kind: ReviewKind;
@@ -45,7 +45,7 @@ const ACTION: Record<ReviewKind, string> = {
 })
 export class LiveCentreReview {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   reasons(list: string[]) {
     return list.map(plainKey).join(', ');
   }

@@ -13,7 +13,7 @@ import {
   StaffReliefReview,
 } from '../../core/relief-review-api';
 import { plainKey } from '../../core/plain-words';
-import { manilaDateTime } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
 interface PendingReview {
@@ -29,7 +29,7 @@ interface PendingReview {
 })
 export class ReliefReviewPage {
   readonly w = plainKey;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   readonly api = inject(ReliefReviewApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);

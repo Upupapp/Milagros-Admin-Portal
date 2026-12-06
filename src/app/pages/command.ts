@@ -28,14 +28,14 @@ import {
   prioritizeIncidents,
   resourceAvailable,
 } from '../core/command-review';
-import { formatPHT } from '../core/dates';
+import { exactDateTime, ManilaPipe } from '../core/dates';
 import { Toasts } from '../core/toast';
 
 const localTime = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 23);
 const CR = '/sakuna/command-and-response';
 @Component({
   selector: 'app-command',
-  imports: [FormsModule, RouterLink, PageFrame, BoardTabs, Icon],
+  imports: [ManilaPipe, FormsModule, RouterLink, PageFrame, BoardTabs, Icon],
   templateUrl: './command.html',
   styleUrls: ['./vulnerability.css', './command.css'],
   styles: [BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES],
@@ -80,7 +80,7 @@ export class CommandPage {
   readonly responseActions = RESPONSE_ACTIONS;
   readonly barangays = BARANGAYS.map((b) => b.name);
   readonly resourceAvailable = resourceAvailable;
-  readonly formatPHT = formatPHT;
+  readonly exactDateTime = exactDateTime;
   readonly stages = ['Received', 'Validated', 'Dispatched', 'Responding', 'Closure review', 'Closed'];
   readonly rows = computed(() => this.store.incidents().filter((i) => canReadIncident(this.access.current(), i)));
   readonly shown = computed(() =>

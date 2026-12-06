@@ -3,7 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
-import { ResidentsApi, DuplicatePair as StaffDuplicate, fieldLabel, humanDates, manilaDate } from '../../core/residents-api';
+import { ResidentsApi, DuplicatePair as StaffDuplicate, fieldLabel, humanDates } from '../../core/residents-api';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import { Icon } from '../../core/ui';
@@ -11,6 +11,7 @@ import { PageFrame } from '../page-frame';
 import { ConfirmDialog, CursorPager, FIELD_STYLES } from './live-bits';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
 
 type Decision = 'same' | 'different' | 'reopen';
 interface Pending {
@@ -57,7 +58,7 @@ export class LiveDuplicates {
   protected readonly w = plainKey;
   readonly fieldLabel = fieldLabel;
   readonly human = humanDates;
-  readonly date = manilaDate;
+  readonly date = fmtDate;
   readonly api = inject(ResidentsApi);
   private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);

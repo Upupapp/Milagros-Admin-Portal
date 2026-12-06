@@ -8,6 +8,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
+import { dateTime } from '../../core/dates';
 import {
   Broadcast,
   BroadcastProgress,
@@ -15,7 +16,6 @@ import {
   POLL_MIN,
   confirmText,
   isActive,
-  manilaDateTime,
   manilaToIso,
   nextDelay,
   phaseOf,
@@ -119,7 +119,7 @@ describe('broadcast helpers', () => {
   });
   it('reads and writes Manila time', () => {
     expect(manilaToIso('2026-10-05T08:00')).toBe('2026-10-05T00:00:00.000Z');
-    expect(manilaDateTime('2026-10-05T00:00:00.000Z')).toBe('5 Oct 2026, 8:00 AM');
+    expect(dateTime('2026-10-05T00:00:00.000Z')).toBe('5 Oct 2026, 8:00 AM');
   });
 });
 

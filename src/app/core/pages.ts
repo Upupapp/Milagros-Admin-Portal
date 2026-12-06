@@ -2,6 +2,7 @@ import { BARANGAYS } from './barangays';
 import { GENERATED_PAGES } from './generated-pages';
 import { SPEC_TAB, subSlug } from './nav';
 import { PageConfig } from './page-config';
+import { num } from './money';
 
 /**
  * Every sub function's page content. All counts, references and "Sample Resident" names are samples:
@@ -229,7 +230,7 @@ const MAIN_PAGES: PageConfig[] = [
     sub: 'Transactions',
     desc: 'What residents paid for their requests, by GCash, Maya or at the counter.',
     stats: [
-      ['Collected this month', '₱18,450', 'peso', 'green'],
+      ['Collected this month', '₱18,450.00', 'peso', 'green'],
       ['Paid', '312', 'check', 'blue'],
       ['Pending', '14', 'clock', 'gold'],
       ['Refunded', '2', 'x', 'slate'],
@@ -246,8 +247,8 @@ const MAIN_PAGES: PageConfig[] = [
     rows: [
       ['PAY-3120', 'Death Certificate copy', 'Bacolod', 'GCash', 'Sample fee', 'Paid'],
       ['PAY-3119', 'Death Certificate copy', 'Jamorawon', 'Maya', 'Sample fee', 'Paid'],
-      ['PAY-3118', 'Live Birth copy', 'Bacolod', 'Onsite', '₱155', 'Pending'],
-      ['PAY-3115', 'Live Birth copy', 'Tawad', 'GCash', '₱155', 'Paid'],
+      ['PAY-3118', 'Live Birth copy', 'Bacolod', 'Onsite', '₱155.00', 'Pending'],
+      ['PAY-3115', 'Live Birth copy', 'Tawad', 'GCash', '₱155.00', 'Paid'],
       ['PAY-3111', 'Death Certificate copy', 'Jamorawon', 'GCash', 'Sample fee', 'Refunded'],
     ],
     side: {
@@ -376,7 +377,7 @@ const MAIN_PAGES: PageConfig[] = [
       ['Home banners', '3 live', 'image', 'blue'],
       ['Tab pop-up posters', '5 live', 'layout', 'gold'],
       ['Welcome screens', '3 live', 'home', 'green'],
-      ['Last change', 'Today 09:15', 'clock', 'slate'],
+      ['Last change', 'Today, 9:15 AM', 'clock', 'slate'],
     ],
     cards: [
       {
@@ -422,10 +423,10 @@ const MAIN_PAGES: PageConfig[] = [
       { head: 'Status', key: 'status', type: 'pill' },
     ],
     rows: [
-      ['Fiesta Bazaar is now open', 'Whole LGU', 'Today 08:00', 'Sent'],
+      ['Fiesta Bazaar is now open', 'Whole LGU', 'Today, 8:00 AM', 'Sent'],
       ['Coastal Cleanup this Saturday', 'Magsalangi, Tawad', 'Yesterday', 'Sent'],
       ['Palit Basura schedule', 'Whole LGU', '1 Oct', 'Sent'],
-      ['Eye and Hearing Screening', 'Whole LGU', 'Tomorrow 07:00', 'Scheduled'],
+      ['Eye and Hearing Screening', 'Whole LGU', 'Tomorrow, 7:00 AM', 'Scheduled'],
     ],
     note: 'Emergency advisories are sent from Sakuna and cannot be muted by residents.',
     action: 'New broadcast',
@@ -550,7 +551,7 @@ const MAIN_PAGES: PageConfig[] = [
       { head: 'Status', key: 'status', type: 'pill' },
     ],
     hasPct: true,
-    rows: BARANGAYS.map((b) => [b.name, b.population.toLocaleString('en-PH'), 'Active', Math.round(b.population / 50.33)]),
+    rows: BARANGAYS.map((b) => [b.name, num(b.population), 'Active', Math.round(b.population / 50.33)]),
     rowAction: 'Edit',
   },
   {

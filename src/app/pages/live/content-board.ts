@@ -6,7 +6,6 @@ import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
 import { ContentImages, Fitted, ImageCropper, aspectProblem, imageOf, photoOf, pictureChanged, withImage } from '../../core/content-image';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
-import { manilaDate } from '../../core/residents-api';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { AnnounceNotice } from '../announce-notice';
@@ -17,6 +16,7 @@ import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 import { ContentThumb } from './content-thumb';
 import { PostComments } from './post-comments';
 import { Toasts } from '../../core/toast';
+import { fmtDate } from '../../core/dates';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -739,5 +739,5 @@ export class LiveContentBoard {
       }))
       .reverse();
   }
-  protected date = manilaDate;
+  protected date = fmtDate;
 }

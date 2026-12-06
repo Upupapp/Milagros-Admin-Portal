@@ -1,7 +1,8 @@
 import { BARANGAYS } from '../../core/barangays';
 import type { ContentItem } from '../../core/content-api';
-import { clockTime, manilaToday } from '../../core/overview';
+import { ago, dateShort, dayTime, fileDateTime, instant } from '../../core/dates';
 import { roleByKey } from '../../core/roles';
+import { num } from '../../core/money';
 
 /**
  * Balita redesign (BALITA-SPEC §2, BL-10/BL-11; API-BALITA.md v0.2): the shared words, types and small helpers of the
@@ -63,49 +64,23 @@ export function scopeQuery(f: Pick<BalitaFilters, 'barangay' | 'kind' | 'categor
 
 /** "6 Nov" this year, "6 Nov 2025" otherwise (Manila). */
 export function shortDate(iso: string | null | undefined, now = new Date()): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const y = (x: Date) => x.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric' });
-  return d
-    .toLocaleDateString('en-GB', {
-      timeZone: 'Asia/Manila',
-      day: 'numeric',
-      month: 'short',
-      ...(y(d) === y(now) ? {} : { year: 'numeric' }),
-    })
-    .replace(/\.$/, '');
+  return instant(iso) === null ? '' : dateShort(iso, now);
 }
-/** "2 hours ago", "yesterday", or "6 Nov". */
+/** "2 h ago", "yesterday", or "6 Nov" (`ago` in `dates.ts`, in a sentence: "last edited yesterday"). */
 export function edited(iso: string | null | undefined, now = new Date()): string {
-  if (!iso) return '';
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return '';
-  const mins = Math.max(0, Math.round((now.getTime() - t) / 60000));
-  if (mins < 1) return 'just now';
-  if (mins < 60) return mins === 1 ? '1 minute ago' : mins + ' minutes ago';
-  const today = manilaToday(now),
-    day = manilaToday(new Date(t));
-  if (day === today) {
-    const h = Math.round(mins / 60);
-    return h === 1 ? '1 hour ago' : h + ' hours ago';
-  }
-  const yest = manilaToday(new Date(now.getTime() - 86400000));
-  return day === yest ? 'yesterday' : shortDate(iso, now);
+  if (instant(iso) === null) return '';
+  const a = ago(iso, now);
+  return a === 'Yesterday' ? 'yesterday' : a;
 }
-/** The comment age at the right: "2h", "5h", "1d" (and the words for screen readers). */
+/** The comment age at the right: "2 h ago", "Yesterday" (the same words for screen readers). */
 export function age(iso: string, now = new Date()): { short: string; words: string } {
-  const mins = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 60000));
-  if (mins < 60) return { short: Math.max(1, mins) + 'm', words: mins <= 1 ? '1 minute ago' : mins + ' minutes ago' };
-  const h = Math.round(mins / 60);
-  if (h < 24) return { short: h + 'h', words: h === 1 ? '1 hour ago' : h + ' hours ago' };
-  const d = Math.round(h / 24);
-  return { short: d + 'd', words: d === 1 ? '1 day ago' : d + ' days ago' };
+  const a = ago(iso, now);
+  return { short: a, words: a };
 }
 
 /** "{n} comments" on a live post's meta line. */
 export function commentWords(n: number): string {
-  return n === 0 ? 'No comments' : n === 1 ? '1 comment' : n.toLocaleString('en-PH') + ' comments';
+  return n === 0 ? 'No comments' : n === 1 ? '1 comment' : num(n) + ' comments';
 }
 
 /** Category dots: the count divided by the largest, times 3, rounded up (spec §2.6). */
@@ -156,14 +131,13 @@ export function change(now: number, then: number, upIsGood: boolean, base: '30 d
     arrow: d > 0 ? '↑' : '↓',
     n: Math.abs(d),
     tone: d > 0 === upIsGood ? 'good' : 'bad',
-    words: (d > 0 ? 'Up ' : 'Down ') + Math.abs(d).toLocaleString('en-PH') + ' on ' + base,
+    words: (d > 0 ? 'Up ' : 'Down ') + num(Math.abs(d)) + ' on ' + base,
   };
 }
 
 /** "12 Nov, 8:00 AM" (Manila), as the schedule, the chip and the list meta write it. */
 export function whenText(iso: string | null | undefined, now = new Date()): string {
-  if (!iso || !Number.isFinite(Date.parse(iso))) return '';
-  return shortDate(iso, now) + ', ' + clockTime(iso);
+  return instant(iso) === null ? '' : dayTime(iso, now);
 }
 /** A Manila date and time from the schedule fields, as an instant with the +08:00 offset. */
 export function manilaAt(date: string, time: string): string | null {
@@ -173,9 +147,8 @@ export function manilaAt(date: string, time: string): string | null {
 }
 /** The Manila date and time fields of an instant. */
 export function manilaFields(iso: string): { date: string; time: string } {
-  const d = new Date(iso);
-  const time = d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hour12: false });
-  return { date: manilaToday(d), time: time.startsWith('24') ? '00' + time.slice(2) : time };
+  const [date = '', time = ''] = fileDateTime(iso).split(' ');
+  return { date, time };
 }
 export const TOO_SOON = 'Pick a time at least 10 minutes from now.';
 export const TOO_FAR = 'Pick a date within 90 days.';

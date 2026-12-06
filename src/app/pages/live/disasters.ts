@@ -36,13 +36,14 @@ import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
-import { manilaShort } from '../../core/dates';
+import { dayTime, manilaDay, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { IncidentRegisterApi, RegisterItem, recordRoute, typeLabel } from '../../core/incident-register-api';
 import { AdvisoryInEffect, SakunaAnalyticsApi, last90, needsLatest, newField } from '../../core/sakuna-analytics-api';
 import { KpiCard } from '../kpi-card';
 import { waited } from '../board/board-kit';
 import { IncidentMap, MapPin, isClosed, phaseTone, phaseWords } from './incident-map';
+import { num } from '../../core/money';
 
 /** The disaster page's own tabs (`?tab=`), Response first; the other tabs of the row are pages of their own. */
 type Part = 'response' | 'sitreps' | 'evacuation';
@@ -60,13 +61,8 @@ const LEVEL_WORD: Record<string, string> = { danger: 'Danger', warning: 'Warning
 const LEVEL_TAG: Record<string, string> = { danger: 'tone-rose', warning: 'tone-gold', info: 'tone-blue' };
 
 export const BASE = '/sakuna/disasters';
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "2026-09-24" → "24 Sep 2026". */
-export const day = (iso: string | null) => {
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-');
-  return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`;
-};
+export const day = (iso: string | null) => fmtDate(iso);
 /** Who sees a disaster's imported evacuee lists (the server also wants View there, for the whole municipality). */
 const EVACUEE_LIST_SUBS = ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'];
 /**
@@ -102,8 +98,8 @@ const FORM_LABELS = {
   '/state': 'State',
   '/started_on': 'Started on',
 } as const;
-export const shown = (v: number | null | undefined) => (v === null || v === undefined ? '–' : v.toLocaleString('en-PH'));
-const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+export const shown = (v: number | null | undefined) => (v === null || v === undefined ? '–' : num(v));
+const manilaToday = () => manilaDay(Date.now());
 
 /**
  * Sakuna step 2 (Kim, 19 Nov 2026; Sakuna restructure Option A, mockups A1 and A2):
@@ -458,7 +454,7 @@ export class Disasters {
     const t = lateText(iso);
     return t.startsWith('due') ? 'was ' + t + ', at ' + this.short(iso) : 'is ' + t + ' (due ' + this.short(iso) + ')';
   }
-  protected readonly short = manilaShort;
+  protected readonly short = dayTime;
   protected hours(h: number | null) {
     return h === 1 ? '1 hour' : `${h} hours`;
   }
@@ -523,7 +519,7 @@ export class Disasters {
     const v = this.current()
       .map(pick)
       .filter((x): x is number => typeof x === 'number');
-    return v.length ? v.reduce((a, b) => a + b, 0).toLocaleString('en-PH') : null;
+    return v.length ? num(v.reduce((a, b) => a + b, 0)) : null;
   }
   /** A banner figure, or "Not counted yet" in small muted words (UI review FE-07). */
   private fig(value: string | null, label: string): BannerFigure {

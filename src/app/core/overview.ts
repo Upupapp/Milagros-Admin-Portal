@@ -1,7 +1,8 @@
 import { Person, visibleBarangays } from './access';
 import { describeError } from './api-client';
 import { BARANGAYS } from './barangays';
-import { MONTHS } from './dates';
+import { MONTHS, manilaDay, timeOfDay } from './dates';
+import { num, peso } from './money';
 import { RegisterSource, sourceReason } from './incident-register-api';
 import { TAB_ITEMS, tabByKey } from './nav';
 import { GROUPED_SUBS } from './sakuna-groups';
@@ -67,8 +68,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 /** A real calendar date (2026-02-31 is not). */
 export const realDate = (d: string) => ISO.test(d) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
 /** Today in Manila, as YYYY-MM-DD. */
-export const manilaToday = (now = new Date()) =>
-  now.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const manilaToday = (now = new Date()) => manilaDay(now);
 export const shiftDay = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 export const daysIn = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1;
 
@@ -93,7 +93,7 @@ export function rangeProblem(from: string, to: string, maxDays = MAX_RANGE_DAYS)
   if (daysIn(from, to) > maxDays)
     return maxDays === MAX_RANGE_DAYS
       ? 'Choose 366 days or fewer.'
-      : `Choose ${maxDays.toLocaleString('en-PH')} days (about ${Math.round(maxDays / 366)} years) or fewer.`;
+      : `Choose ${num(maxDays)} days (about ${Math.round(maxDays / 366)} years) or fewer.`;
   return '';
 }
 
@@ -146,11 +146,10 @@ export interface ChangeOptions {
 }
 
 const MEDIAN_MIN_N = 5;
-const num = (n: number) => n.toLocaleString('en-PH');
 const days1 = (n: number, unit: string) => {
   const v = Math.round(n * 10) / 10;
   const word = unit === 'working days' ? (v === 1 ? 'working day' : 'working days') : v === 1 ? 'day' : 'days';
-  return v.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + ' ' + word;
+  return num(v, 1) + ' ' + word;
 };
 
 /**
@@ -203,7 +202,7 @@ export function changeInWords(current: number | null | undefined, previous: numb
     return out(r + (r === 1 ? ' point' : ' points'));
   }
   if (o.kind === 'peso') {
-    if (previous === 0) return out(pesoWhole(Math.abs(d)));
+    if (previous === 0) return out(peso(Math.abs(d)));
     return out(percent(d, previous));
   }
   if (previous < PLAIN_CHANGE_BELOW) return out(num(Math.abs(d)));
@@ -434,11 +433,8 @@ export function queryOf(f: OverviewFilters, section: OverviewSection): Record<st
 
 // ---------------------------------------------------------------- clock times
 
-const clock = (iso: string) =>
-  new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Manila' })
-    .format(new Date(iso))
-    .replace(/\s?([ap])\.?m\.?/i, (_, x: string) => ' ' + x.toUpperCase() + 'M');
-export const clockTime = clock;
+/** "3:42 PM" in Manila (from `dates.ts`). */
+export const clockTime = (iso: string) => timeOfDay(iso);
 
 // ---------------------------------------------------------------- export (Q-50; who may: Q-56)
 
@@ -561,11 +557,6 @@ export interface RowBlock {
 }
 export const rowBlock = (state: BlockState, heading: string, source?: Source<unknown> | null): RowBlock => ({ state, heading, source });
 
-/** Whole pesos for overview tiles and budget rows (UX-32): "₱500,000". Lists and exports keep centavos. */
-export function pesoWhole(centavos: number): string {
-  return '₱' + Math.round(centavos / 100).toLocaleString('en-PH');
-}
-
 /** A day-based median in words (UX-18): under a day it is whole hours, under an hour "Under 1 hour". */
 export function medianDays(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return 'Not available';
@@ -574,13 +565,13 @@ export function medianDays(n: number | null | undefined): string {
     return h < 1 ? 'Under 1 hour' : h + (h === 1 ? ' hour' : ' hours');
   }
   const v = Math.round(n * 10) / 10;
-  return v.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + (v === 1 ? ' day' : ' days');
+  return num(v, 1) + (v === 1 ? ' day' : ' days');
 }
 /** A working-day median: 0 is "Same day". */
 export function medianWorkingDays(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return 'Not available';
   if (n === 0) return 'Same day';
-  return n.toLocaleString('en-PH', { maximumFractionDigits: 1 }) + (n === 1 ? ' working day' : ' working days');
+  return num(n, 1) + (n === 1 ? ' working day' : ' working days');
 }
 /** "{n} reports in this range; the most in one day was {top}, on {date}." from a series (UX-23). */
 export function seriesLine(

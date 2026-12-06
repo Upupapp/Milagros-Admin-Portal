@@ -22,7 +22,7 @@ import { BannerFigure, PageFrame } from './page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './board/sakuna-chips';
 import { OPS_BOARD_STYLES } from './board/ops-board';
-import { formatPHT } from '../core/dates';
+import { exactDateTime } from '../core/dates';
 const occurred = () => new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
 @Component({
   selector: 'app-evacuees',
@@ -53,7 +53,7 @@ export class EvacueesPage {
   readonly saved = signal<EvacRegistration | null>(null);
   readonly latest = signal<EvacRegistration | null>(null);
   readonly conflict = signal(false);
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly phase = registrationState;
   readonly canView = computed(() => registrationPermission(this.access.current()));
   readonly rows = computed(() =>

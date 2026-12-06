@@ -16,7 +16,7 @@ import {
   profileOf,
 } from '../core/centre-review';
 import { CentreIntakeStore } from '../core/centre-intake';
-import { formatPHT } from '../core/dates';
+import { exactDateTime } from '../core/dates';
 import { Toasts } from '../core/toast';
 
 @Component({
@@ -46,7 +46,7 @@ export class CentresPage {
   readonly snapshotPeople = signal<number | null>(null);
   readonly snapshotFamilies = signal<number | null>(null);
   readonly pressure = pressure;
-  readonly time = formatPHT;
+  readonly time = exactDateTime;
   readonly canView = computed(() => centrePermission(this.access.current()));
   readonly canWrite = computed(() => centrePermission(this.access.current(), 'Publish'));
   readonly rows = computed(() =>
@@ -88,7 +88,7 @@ export class CentresPage {
     status: 'Operating status',
     inspection: 'Safety inspection state',
     inspector: 'Inspector',
-    inspection_at: 'Inspection time (PHT)',
+    inspection_at: 'Inspection time',
     inspection_source: 'Inspection evidence',
     restrictions: 'Safety and operating restrictions',
     proposed_lat: 'Proposed latitude',
@@ -142,7 +142,7 @@ export class CentresPage {
   }
   value(c: ExerciseCentre, key: keyof ReturnType<typeof profileOf>) {
     const v = c[key];
-    return v === null || v === '' ? 'Unknown / not recorded' : key === 'inspection_at' ? formatPHT(String(v)) : String(v);
+    return v === null || v === '' ? 'Unknown / not recorded' : key === 'inspection_at' ? exactDateTime(String(v)) : String(v);
   }
   localTime(iso: string) {
     const d = new Date(iso);

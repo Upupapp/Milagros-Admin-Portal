@@ -51,7 +51,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
-import { dateTime, manilaDateTime } from '../../core/dates';
+import { dateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 const CR = '/sakuna/command-and-response';
 /**
@@ -106,7 +106,7 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
   },
   response: {
     '/action': 'Response action',
-    '/occurred_at': 'Response occurred (PHT)',
+    '/occurred_at': 'Response occurred',
     '/people': 'Response people (blank unknown)',
     '/notes': 'Private response evidence / notes',
     '/public_message': 'Citizen-safe response message (optional)',
@@ -187,6 +187,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
 @Component({
   selector: 'app-live-command',
   imports: [
+    ManilaPipe,
     FormsModule,
     RouterLink,
     PageParts,
@@ -211,7 +212,7 @@ export class LiveCommandPage {
   /** QA9-02: server keys in plain words. */
   readonly w = plainKey;
   readonly u = urgencyWord;
-  readonly when = manilaDateTime;
+  readonly when = dateTime;
   /** Says "differs" only when the reported urgency and staff triage really differ, in plain words (audit 12 Nov). */
   triageNote(i: { intake: { reported_urgency: string }; triage?: { severity?: string | null } | null; receiving_status: string }) {
     const r = i.intake.reported_urgency,

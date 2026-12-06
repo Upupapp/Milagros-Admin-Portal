@@ -1,5 +1,5 @@
 import { Component, effect, input, output, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { distributionSteps, distributionPhaseLabel, quantityLabel, stockValue } from '../core/relief-distribution-view';
 import type { DistributionStep, DistributionView } from '../core/relief-distribution-view';
@@ -8,7 +8,7 @@ import { exactDecimalValid } from '../core/relief-stock-api';
 /** Shared presentation, no API adapter or local stock/entitlement mutation. */
 @Component({
   selector: 'app-relief-distribution-view',
-  imports: [DatePipe, FormsModule],
+  imports: [ManilaPipe, FormsModule],
   templateUrl: './relief-distribution-view.html',
   styleUrl: './relief-distribution-view.css',
 })

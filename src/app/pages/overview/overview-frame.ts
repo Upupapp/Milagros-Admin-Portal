@@ -5,7 +5,6 @@ import {
   FIXED_SUMMARY,
   Kpi,
   medianDays,
-  pesoWhole,
   moreDenied,
   plainlyDenied,
   OVERVIEW_TITLE,
@@ -25,6 +24,8 @@ import { duration } from '../../core/sakuna-analytics-api';
 import { SectionCard, SectionCards } from './section-cards';
 import { OverviewController, rangeWords } from './overview-controller';
 import { OverviewExport } from './overview-export';
+import { peso, num } from '../../core/money';
+import { dateShort } from '../../core/dates';
 
 export interface SectionFilter {
   label: string;
@@ -267,16 +268,15 @@ export class OverviewFrame {
     const u = k.sparkUnit ?? '',
       f = (n: number) =>
         u === 'centavos'
-          ? pesoWhole(n)
+          ? peso(n)
           : u === 'percent'
             ? Math.round(n * 10) / 10 + '%'
             : u === 'minutes'
               ? duration(n)
               : u === 'days' || u === 'working_days'
                 ? medianDays(n).replace(/ days?$/, '') + (u === 'working_days' ? ' working days' : ' days')
-                : n.toLocaleString('en-PH');
-    const day = (i: number) =>
-      d[i] ? ' on ' + new Date(d[i] + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
+                : num(n);
+    const day = (i: number) => (d[i] ? ' on ' + dateShort(d[i]) : '');
     const a = known[0],
       b = known[known.length - 1],
       gaps = p.length - known.length;

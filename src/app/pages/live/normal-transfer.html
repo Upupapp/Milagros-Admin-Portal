@@ -18,7 +18,7 @@
       </section>
     }
     @if (model.current(); as current) {
-      <section class="card summary"><div><h2>{{current.display.family_name}}</h2><p>Last checked {{current.server_time|date:'medium'}}</p></div>
+      <section class="card summary"><div><h2>{{current.display.family_name}}</h2><p>Last checked {{current.server_time|manila}}</p></div>
         <button type="button" [disabled]="model.busy()||!!model.pending()" (click)="refresh()">Refresh current records</button>
       </section>
 
@@ -83,7 +83,7 @@
             <label for="transfer-observation">Manual observation source</label><textarea id="transfer-observation" rows="3" maxlength="2000" [ngModel]="manualSource()" (ngModelChange)="source($event)" [disabled]="!model.canAttest()"></textarea>
             <label class="choice"><input type="checkbox" [checked]="physical()" [disabled]="!model.canAttest()" (change)="physicalChanged(checked($event))"/><span>I physically checked this exact selected group for {{model.phase()==='depart'?'departure from the recorded source':'receipt at this destination'}}.</span></label>
             <button type="button" [disabled]="!canAttest()" (click)="attest()">Record this physical attestation</button>
-            @if(model.confirmation();as confirmation){<p class="hint">Attestation valid until {{confirmation.expires_at|date:'mediumTime'}}. Review again if the people, places or current records change.</p>}
+            @if(model.confirmation();as confirmation){<p class="hint">Attestation valid until {{confirmation.expires_at|manila:'time'}}. Review again if the people, places or current records change.</p>}
             @if(model.confirmation()&&!confirmationLive()){<p class="notice" role="status">Physical attestation has expired. Check this group again and record a fresh attestation before recording movement.</p>}
           }
           <label class="choice review"><input type="checkbox" [checked]="finalReviewed()" [disabled]="model.locked()||!model.reviewed()" (change)="finalReviewed.set(checked($event))"/><span>I reviewed the exact selected people, source, destination and current action above.</span></label>
@@ -98,7 +98,7 @@
         @for(read of current.counter_reads;track read.centre_id){@if(read.status==='unavailable'){@for(reason of read.reasons;track $index){<p class="notice">{{reason.detail}}</p>}}}
       </section>
 
-      @if(model.receipt();as receipt){<section class="card"><h2>Original command result</h2>@if(receipt.kind==='receive'){<label>Completed admission reference<input readonly [value]="'TRANSFER:'+receipt.client_uuid" /></label><p>Copy this reference into the incident’s transport section if you’re recording that trip. Its current status is checked again there.</p>}<h3>{{receiptName(receipt.kind)}}</h3><p>Recorded {{receipt.recorded_at|date:'medium'}}</p><p>{{receiptState(receipt.transfer_state)}}</p><p>{{receipt.selection.source.centre_label}} / {{receipt.selection.source.room_label}} → {{receipt.selection.destination.centre_label}} / {{receipt.selection.destination.room_label}}</p><ul>@for(id of receipt.selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul><p class="hint">This is the original result and can't be changed. The current transfer records and counts above may have moved on.</p>
+      @if(model.receipt();as receipt){<section class="card"><h2>Original command result</h2>@if(receipt.kind==='receive'){<label>Completed admission reference<input readonly [value]="'TRANSFER:'+receipt.client_uuid" /></label><p>Copy this reference into the incident’s transport section if you’re recording that trip. Its current status is checked again there.</p>}<h3>{{receiptName(receipt.kind)}}</h3><p>Recorded {{receipt.recorded_at|manila:'exact'}}</p><p>{{receiptState(receipt.transfer_state)}}</p><p>{{receipt.selection.source.centre_label}} / {{receipt.selection.source.room_label}} → {{receipt.selection.destination.centre_label}} / {{receipt.selection.destination.room_label}}</p><ul>@for(id of receipt.selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul><p class="hint">This is the original result and can't be changed. The current transfer records and counts above may have moved on.</p>
         @if(receipt.counter_results.length){<h3>Counts recorded by this original command</h3>@for(counter of receipt.counter_results;track counter.centre_id){<article class="counter"><h4>{{centreName(counter.centre_id)}}</h4><p>Present {{counter.counts.present}} people / {{counter.counts.present_families}} families · Reserved {{counter.counts.reserved}} people / {{counter.counts.reserved_families}} families</p></article>}}@else{<p>This draft or attestation did not change recorded presence or reservations.</p>}
         </section>}
 
