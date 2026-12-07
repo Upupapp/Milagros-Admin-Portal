@@ -27,6 +27,7 @@ import { NotHere } from '../not-here';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
+import { optionLabel } from '../../core/display-text';
 import { peso } from '../../core/money';
 import { barangayName } from '../../core/barangays';
 import { DonutChart, Legend, type LegendItem, Pyramid, RingGauge, SegmentBar } from '../overview/charts';
@@ -186,7 +187,7 @@ import {
               <div class="scroll-x"><table style="min-width: 520px"><caption class="sr-only">{{ f.family_name }} family</caption>
                 <thead><tr><th>Member</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (m of rows; track m.id) {
-                  <tr><td style="font-weight: 500"><span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span>{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</td><td>{{ m.relationship_to_head }}</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}</td> }<td>{{ m.occupation || 'Not given' }}</td>
+                  <tr><td style="font-weight: 500"><span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span>{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</td><td>{{ optionLabel(m.relationship_to_head) }}</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not recorded' }}</td> }<td>{{ m.occupation || 'Not recorded' }}</td>
                     <td style="text-align: right; white-space: nowrap">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
                       @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
                 }</tbody>
@@ -321,10 +322,10 @@ import {
           <label class="field">Purok or sitio<input [value]="home()['sitio_purok']" (input)="setHome('sitio_purok', $any($event.target).value)" /></label>
           <label class="field wide">Address<input [value]="home()['complete_address']" (input)="setHome('complete_address', $any($event.target).value)" /></label>
           @for (o of optionFields; track o[0]) {
-            <label class="field">{{ o[1] }}<select (change)="setHome(o[0], $any($event.target).value)"><option value="">Not given</option>@for (x of options[o[0]]; track x) { <option [value]="x" [selected]="home()[o[0]] === x">{{ x }}</option> }</select></label>
+            <label class="field">{{ o[1] }}<select (change)="setHome(o[0], $any($event.target).value)"><option value="">Not recorded</option>@for (x of options[o[0]]; track x) { <option [value]="x" [selected]="home()[o[0]] === x">{{ optionLabel(x) }}</option> }</select></label>
           }
           <label class="field">Rooms<input type="number" min="0" max="100" [value]="home()['number_of_rooms']" (input)="setHome('number_of_rooms', $any($event.target).value)" /></label>
-          <label class="field">Internet<select (change)="setHome('has_internet_access', $any($event.target).value)"><option value="">Not given</option><option value="yes" [selected]="home()['has_internet_access'] === 'yes'">Yes</option><option value="no" [selected]="home()['has_internet_access'] === 'no'">No</option></select></label>
+          <label class="field">Internet<select (change)="setHome('has_internet_access', $any($event.target).value)"><option value="">Not recorded</option><option value="yes" [selected]="home()['has_internet_access'] === 'yes'">Yes</option><option value="no" [selected]="home()['has_internet_access'] === 'no'">No</option></select></label>
           <label class="field">Monthly income<input [value]="home()['monthly_income']" (input)="setHome('monthly_income', $any($event.target).value)" placeholder="₱10,000 – ₱20,000" /></label>
         </div>
         <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !home()['family_name'].trim()">{{ busy() ? 'Saving…' : 'Save the household' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
@@ -346,10 +347,10 @@ import {
               </fieldset>
             }
           }
-          <label class="field">Relationship to the head<select (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ x }}</option> }</select></label>
-          <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">Not given</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
-          <label class="field">Birth date<input type="date" [value]="mf().birthdate" (input)="setM('birthdate', $any($event.target).value)" /></label>
-          <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)"><option value="">Not given</option>@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ x }}</option> }</select></label>
+          <label class="field">Relationship to the head<select (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ optionLabel(x) }}</option> }</select></label>
+          <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
+          <label class="field">Date of birth<input type="date" [value]="mf().birthdate" (input)="setM('birthdate', $any($event.target).value)" /></label>
+          <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)"><option value="">Not recorded</option>@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ optionLabel(x) }}</option> }</select></label>
           <label class="field">Occupation<input [value]="mf().occupation" (input)="setM('occupation', $any($event.target).value)" /></label>
           @if (editing() === 'member') {
             @if (member()?.linked_account_id) {
@@ -365,7 +366,7 @@ import {
           }
         </div>
         <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
-          <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="mf().classes.includes(c)" (change)="toggleClass(c)" /> {{ c }}</label> }</div>
+          <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="mf().classes.includes(c)" (change)="toggleClass(c)" /> {{ optionLabel(c) }}</label> }</div>
           <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
           @if (shownNumbers().length) {
             <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (optional)<input [name]="'m-' + n.key" maxlength="40" autocomplete="off" [value]="mf()[n.key]" (input)="setM(n.key, $any($event.target).value)" /></label> }</div>
@@ -451,6 +452,7 @@ export class LiveHouseholdPage {
     ['electricity_source', 'Electricity'],
   ];
   protected readonly relationships = RELATIONSHIPS;
+  protected readonly optionLabel = optionLabel;
   protected readonly sexes = SEX;
   protected readonly civil = CIVIL_STATUS;
   protected readonly classes = CLASSES;
@@ -732,7 +734,7 @@ export class LiveHouseholdPage {
   /** "Head · 71 · Female": what is recorded of relationship, age and sex. */
   protected lineOf(m: HouseholdMember) {
     const age = ageOf(m);
-    return [m.relationship_to_head, age === null ? '' : String(age), m.sex ?? ''].filter(Boolean).join(' · ');
+    return [optionLabel(m.relationship_to_head), age === null ? '' : String(age), m.sex ?? ''].filter(Boolean).join(' · ');
   }
   /** After a conflict reload: something of this member changed. */
   protected changedMember(m: HouseholdMember) {
@@ -824,7 +826,7 @@ function otherFamilyRows(f: { family_name: string; head_name: string; members: u
     linked_account_id: null,
   });
   const members = (f.members as { name?: string; full_name?: string; relationship?: string; relationship_to_head?: string }[]).map((m, i) =>
-    row('of-' + key + '-' + i, m.full_name ?? m.name ?? '', m.relationship_to_head ?? m.relationship ?? ''),
+    row('of-' + key + '-' + i, m.full_name ?? m.name ?? '', optionLabel(m.relationship_to_head ?? m.relationship ?? '')),
   );
   return f.head_name ? [row('of-' + key + '-head', f.head_name, 'Family head'), ...members] : members;
 }
@@ -885,7 +887,7 @@ const blankMember = (): MemberForm => ({
 });
 
 const HOUSEHOLD_COPY: Record<string, string> = {
-  MEMBER_EXISTS: 'That person is already listed in this family (same name and birth date).',
+  MEMBER_EXISTS: 'That person is already listed in this family (same name and date of birth).',
   MEMBER_LIMIT: 'A family can list up to 30 members.',
   HEAD_CANNOT_BE_MEMBER: 'The head of the household is not listed as a member of it.',
   ALREADY_LINKED: 'That resident is already a member of a household. Remove them there first.',

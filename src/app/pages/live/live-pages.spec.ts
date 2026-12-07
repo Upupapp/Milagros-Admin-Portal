@@ -654,7 +654,7 @@ describe('residents from the server (API mode, A2)', () => {
     harness.detectChanges();
     expect(body.querySelectorAll('app-household-timeline a.mk')).toHaveLength(4);
     // Education and work: a bar each, with the same numbers in a table.
-    expect(body.querySelector('app-segment-bar .bar')!.getAttribute('aria-label')).toContain('Senior High School 1');
+    expect(body.querySelector('app-segment-bar .bar')!.getAttribute('aria-label')).toContain('Senior high school 1');
     // Members as a list: relationship, age and sex on one line, the sector chips, the occupation.
     const father = Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     expect(father.querySelector('.ln')!.textContent!.trim()).toBe('Father · 68 · Male');

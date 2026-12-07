@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { MONTHS, fmtDate, manilaDay } from '../../core/dates';
 import { EDUCATION, HouseholdApplication, HouseholdMember, ageFrom } from '../../core/residents-api';
 import type { LegendItem, Part, PyramidCell, Segment } from '../overview/charts';
+import { optionLabel } from '../../core/display-text';
 
 /**
  * The household page's figures (owner-approved redesign, 7 Dec 2026), worked out from the household record the server
@@ -113,7 +114,7 @@ const EDUCATION_TONE: Record<string, string> = {
 export function educationOf(people: HouseholdMember[]): Segment[] {
   const known = [...EDUCATION, ...people.map((m) => m.educational_attainment ?? '').filter((e) => e && !EDUCATION.includes(e))];
   const parts = [...new Set(known)].map((e) => ({
-    label: e,
+    label: optionLabel(e),
     value: people.filter((m) => m.educational_attainment === e).length,
     tone: EDUCATION_TONE[e] ?? 'var(--slate)',
   }));
