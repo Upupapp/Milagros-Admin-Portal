@@ -658,7 +658,9 @@ describe('services from the server (API mode, A3)', () => {
     expect(off.textContent).toContain('Community Tax Certificate (Cedula)');
     expect(off.textContent).toContain('Not in the app and closed to new requests.');
     expect(Array.from(off.querySelectorAll('a.btn')).map((a) => a.textContent!.trim())).toEqual(['View']);
-    expect(body.querySelector('[aria-labelledby="sc-h"]')!.textContent).not.toContain('Cedula');
+    // Owner, 7 Dec 2026 (Services): the group is folded away at the foot of the list card, apart from the table.
+    expect(off.closest('[aria-labelledby="sc-h"]')).not.toBeNull();
+    expect(body.querySelector('[aria-labelledby="sc-h"] table.blist:not(.plain)')!.textContent).not.toContain('Cedula');
   });
 
   it('DOKYU-TWO: only the Super Admin sees Switch back on and Copy on a switched-off service; the Auditor sees no actions', async () => {

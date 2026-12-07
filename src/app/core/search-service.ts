@@ -26,6 +26,9 @@ export const TYPE_LABEL: Record<ResultType, string> = {
 };
 export const TYPE_ORDER: ResultType[] = ['page', 'action', 'record', 'service', 'person', 'barangay'];
 
+/** Old names that still find a page: Requirements & forms joined Services (owner, 7 Dec 2026). */
+const ALSO_KNOWN_AS: Record<string, string> = { 'dokyu/services-catalogue': 'Requirements & forms' };
+
 /** Actions on pages that have their own component rather than a PageConfig. */
 const EXTRA_ACTIONS: Record<string, string> = { 'access/admin-users': 'Invite an admin', 'access/permissions': "Edit a person's access" };
 
@@ -64,7 +67,15 @@ export class SearchService {
           type: 'page',
           title: displayLabel(s.label),
           subtitle: where,
-          text: [t.label, s.label, place, p?.desc ?? '', (p?.stats ?? []).map((x) => x[0]).join(' ')].join(' '),
+          text: [
+            t.label,
+            s.label,
+            displayLabel(s.label),
+            ALSO_KNOWN_AS[t.key + '/' + s.slug] ?? '',
+            place,
+            p?.desc ?? '',
+            (p?.stats ?? []).map((x) => x[0]).join(' '),
+          ].join(' '),
           icon: t.icon,
           link,
         });

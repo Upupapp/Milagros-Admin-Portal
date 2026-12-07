@@ -195,7 +195,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dokyu',
     sub: 'Services catalogue',
-    desc: "The document services residents can request in the app: two certified copies from the Municipal Civil Registrar's Office. The others are switched off and kept with their history.",
+    desc: "The documents residents can request in the app, and what each one needs: two certified copies from the Municipal Civil Registrar's Office. The others are switched off and kept with their history.",
     stats: [
       ['In the app', '2', 'doc', 'blue'],
       ['Open', '2', 'check', 'green'],
@@ -235,36 +235,17 @@ export const GENERATED_PAGES: PageConfig[] = [
       ['Senior Citizen ID', 'IDs', 'Free', 'Sample', 'Switched off'],
       ['Pet Registration', 'IDs', 'Sample', 'Sample', 'Switched off'],
     ],
+    // Owner, 7 Dec 2026: what each service in the app needs (Requirements & forms joined this page).
+    side: {
+      title: 'Requirements',
+      items: [
+        ['Certificate of Live Birth (Certified Copy)', '2: valid ID, supporting records'],
+        ['Death Certificate (Certified Copy)', '2: valid ID, supporting records'],
+      ],
+      note: 'What residents must send with each request. Changing a requirement does not affect requests already sent.',
+    },
     note: '',
     action: 'Add a service',
-    rowAction: 'Edit',
-  },
-  {
-    tab: 'dokyu',
-    sub: 'Requirements & forms',
-    desc: 'What each service asks the resident to attach. A document already in their Master File can be reused instead of uploaded again.',
-    stats: [
-      ['Services', '20', 'doc', 'blue'],
-      ['Requirements in total', '48', 'copy', 'gold'],
-      ['Reusable from Master File', 'Yes', 'check', 'green'],
-      ['Forms', '3 wizards', 'layout', 'slate'],
-    ],
-    title: 'Requirements per service',
-    hint: '',
-    cols: [
-      { head: 'Service', key: 'service', type: 'bold' },
-      { head: 'Section', key: 'section', type: 'text' },
-      { head: 'Requirements', key: 'n', type: 'text' },
-      { head: 'Typical documents', key: 'docs', type: 'muted' },
-      { head: 'Upload', key: 'status', type: 'pill' },
-    ],
-    hasPct: false,
-    rows: [
-      ['Live Birth copy', 'Civil registry', 2, 'Valid ID, supporting records', 'Yes'],
-      ['Death Certificate copy', 'Civil registry', 2, 'Valid ID, supporting records', 'Yes'],
-    ],
-    note: 'Delayed Birth, Delayed Death and Fetal Death use their own step-by-step forms in the app.',
-    action: '',
     rowAction: 'Edit',
   },
   {

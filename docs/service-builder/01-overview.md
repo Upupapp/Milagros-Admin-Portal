@@ -1,6 +1,6 @@
 # 1. What the admin does
 
-Open **Dokyu › Services catalogue** and choose **Add a service**, or **Tulong › Programs** and choose
+Open **Dokyu › Services** and choose **Add a service**, or **Tulong › Programs** and choose
 **Add a program**. An eight-step stepper opens. Each step fits one screen.
 
 | Step | The admin | The portal |

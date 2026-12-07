@@ -620,8 +620,11 @@ for (const p of MAIN_PAGES) PAGES.set(key(p.tab, p.sub), p);
 const FORMS: Record<string, PageConfig['form']> = {
   'sakuna/advisories-and-alerts': [{ key: 'body', label: 'Advisory text residents will read', type: 'textarea' }],
   'support/help-and-faq': [{ key: 'body', label: 'Answer', type: 'textarea' }],
-  'dokyu/services-catalogue': [{ key: 'body', label: 'Description shown in the app', type: 'textarea' }],
-  'dokyu/requirements-and-forms': [{ key: 'body', label: 'Requirements, one per line', type: 'textarea' }],
+  // Owner, 7 Dec 2026: a service's requirements are on Services (Requirements & forms joined it).
+  'dokyu/services-catalogue': [
+    { key: 'body', label: 'Description shown in the app', type: 'textarea' },
+    { key: 'reqs', label: 'Requirements, one per line', type: 'textarea' },
+  ],
   'tulong/programs': [{ key: 'body', label: 'Requirements, one per line', type: 'textarea' }],
   'tulong/windows-and-eligibility': [
     { key: 'date', label: 'Window opens', type: 'date' },

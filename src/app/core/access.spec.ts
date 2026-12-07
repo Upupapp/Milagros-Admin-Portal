@@ -26,7 +26,7 @@ describe('access model', () => {
   it('has 14 tabs in 5 clusters and 61 sub functions including household support', () => {
     expect(TABS).toHaveLength(14);
     expect(new Set(TABS.map((t) => t.cluster)).size).toBe(5);
-    expect(TABS.reduce((n, t) => n + t.subs.length, 0)).toBe(62);
+    expect(TABS.reduce((n, t) => n + t.subs.length, 0)).toBe(61);
   });
 
   it('lets the Super Admin open and do everything', () => {

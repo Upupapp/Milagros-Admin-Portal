@@ -26,7 +26,7 @@ const who = (
   roleKey,
   superAdmin: false,
   scope,
-  tabs: { dokyu: { subs: ['request-queue', 'release-and-pickup', 'fees', 'requirements-and-forms'], items } },
+  tabs: { dokyu: { subs: ['request-queue', 'release-and-pickup', 'fees'], items } },
 });
 const detail = (over: Partial<RequestDetail> = {}) =>
   ({
@@ -233,7 +233,7 @@ describe('E2E2-04 Dokyu lists read the server in API mode', () => {
     expect(t.el.querySelector('a.btn[href="/requests/dokyu/req-1"]')?.textContent).toContain('Release');
     expect(t.text()).not.toContain('Sample');
   });
-  it("Fees shows the published catalogue's fees, Requirements & forms its requirements", async () => {
+  it("Fees shows the published catalogue's fees, read-only for someone without Services", async () => {
     const catalog = {
       dokyu: [
         {
@@ -254,14 +254,12 @@ describe('E2E2-04 Dokyu lists read the server in API mode', () => {
         },
       ],
     };
-    let t = listPage(LiveDokyuCatalogueReference, vi.fn().mockResolvedValue(catalog), 'fees');
+    const t = listPage(LiveDokyuCatalogueReference, vi.fn().mockResolvedValue(catalog), 'fees');
     await until(() => t.text().includes('Brgy Business Clearance'), t.tick);
     expect(t.text()).toContain('₱100.00');
     expect(t.text()).toContain('GCash, Onsite');
-    TestBed.resetTestingModule();
-    t = listPage(LiveDokyuCatalogueReference, vi.fn().mockResolvedValue(catalog), 'requirements');
-    await until(() => t.text().includes('DTI registration'), t.tick);
-    expect(t.text()).toContain('Lease contract (optional)');
+    expect(t.text()).toContain('From the published catalog.');
+    expect(t.el.querySelector('a[href="/dokyu/services-catalogue"]')).toBeNull();
   });
 });
 

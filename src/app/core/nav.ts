@@ -65,7 +65,7 @@ export const TABS: Tab[] = [
     'doc',
     'Services',
     ['View', 'Process', 'Approve', 'Release'],
-    ['Request queue', 'Services catalogue', 'Requirements & forms', 'Fees', 'Release & pickup'],
+    ['Request queue', 'Services catalogue', 'Fees', 'Release & pickup'],
   ),
   tab(
     'tulong',

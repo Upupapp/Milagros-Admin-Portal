@@ -40,9 +40,10 @@ export const SERVICE_NAMES: Readonly<Record<string, string>> = {
   TESDA: 'TESDA Skills Training Registration',
 };
 
-/** Access keys whose shown name differs: American spelling, "Resident ID". */
+/** Access keys whose shown name differs: American spelling, "Resident ID", "Services". */
 const KEY_LABELS: Readonly<Record<string, string>> = {
-  'Services catalogue': 'Services catalog',
+  // Owner, 7 Dec 2026: Services catalogue and Requirements & forms are one page, shown as Services.
+  'Services catalogue': 'Services',
   'Evacuation centres': 'Evacuation centers',
   'Centre profiles': 'Center profiles',
   'Centre readiness': 'Center readiness',

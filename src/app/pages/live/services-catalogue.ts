@@ -98,7 +98,7 @@ export class LiveServicesCatalogue {
   protected readonly kind = signal<'dokyu' | 'tulong'>(this.route.snapshot.data['tab'] === 'tulong' ? 'tulong' : 'dokyu');
   protected readonly tab = computed(() => tabByKey(this.kind())!);
   protected readonly sub = computed(() => (this.kind() === 'tulong' ? 'programs' : 'services-catalogue'));
-  protected readonly title = computed(() => (this.kind() === 'tulong' ? 'Programs' : 'Services catalog'));
+  protected readonly title = computed(() => (this.kind() === 'tulong' ? 'Programs' : 'Services'));
   protected readonly desc = computed(() => pageFor(this.kind(), this.sub())?.desc ?? 'What residents can request in the app.');
   protected readonly statuses =
     this.kind() === 'dokyu' ? ['All', 'Open', 'Paused', 'Draft', 'Switched off'] : ['All', 'Open', 'Paused', 'Draft', 'Archived'];

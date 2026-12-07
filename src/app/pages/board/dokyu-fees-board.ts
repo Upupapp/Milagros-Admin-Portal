@@ -67,7 +67,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
           } @else { <p class="bempty">Not recorded.</p> }
           <p class="bnote">Requests already sent keep the fee they started with. A new fee applies to requests sent after the new version is published.</p>
           @if (canEdit()) {
-            <div class="bfoot"><a class="btn primary" [routerLink]="['/services', s.key]">Change in Services catalog</a></div>
+            <div class="bfoot"><a class="btn primary" [routerLink]="['/services', s.key]">Change in Services</a></div>
           }
         } @else {
           <p class="bempty">Select a document to see its fee and how it is paid.</p>

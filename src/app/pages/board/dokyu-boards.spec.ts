@@ -1,6 +1,6 @@
 import { Type, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { ApiClient } from '../../core/api-client';
@@ -9,7 +9,6 @@ import { until } from '../../../testing/until';
 import { DokyuCatalogueBoard } from './dokyu-catalogue-board';
 import { DokyuFeesBoard } from './dokyu-fees-board';
 import { DokyuPickupBoard } from './dokyu-pickup-board';
-import { DokyuRequirementsBoard } from './dokyu-requirements-board';
 
 /** FE-01 Dokyu boards (API builds): what each shows from the server, and the links only where the person can go. */
 const who = (subs: string[], superAdmin = false, extra: Person['tabs'] = {}): Person => ({
@@ -38,6 +37,8 @@ function mount<T>(cmp: Type<T>, person: Person, providers: unknown[], query: Rec
   const hrefs = () => [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'));
   return { fixture, el, tick, text, hrefs };
 }
+
+const tabs = (t: { el: HTMLElement }) => [...t.el.querySelectorAll('[role=tab]')].map((b) => b.textContent!.trim());
 
 const CATALOG = {
   dokyu: [
@@ -72,39 +73,6 @@ const CATALOG = {
     },
   ],
 };
-
-describe('FE-01 Dokyu › Requirements & forms board', () => {
-  it("lists the published services, shows the picked one's requirements and the app preview, and links to the catalog only for its managers", async () => {
-    let t = mount(
-      DokyuRequirementsBoard,
-      who(['requirements-and-forms']),
-      [{ provide: ApiClient, useValue: { get: vi.fn().mockResolvedValue(CATALOG) } }],
-      { service: 'dokyu_live_birth' },
-    );
-    await until(() => t.text().includes('Authorization letter'), t.tick);
-    expect(t.text()).toContain('2 requirements · 1 required');
-    expect(t.el.querySelector('.reqs')!.textContent).toContain('Optional');
-    // FE-02: the app's request form (new_request_screen.dart): Purpose, Requirements, one upload box each, its button.
-    const phone = t.el.querySelector('.phone')!.textContent!;
-    expect(phone).toContain('Live Birth copy');
-    expect(phone).toContain('Attach a document for each requirement below.');
-    expect(phone).toContain('Upload Valid ID');
-    expect(phone).toContain('Upload Authorization letter');
-    expect(phone).toContain('Continue to Payment');
-    expect(phone).not.toContain('Start request');
-    expect(t.el.querySelector('.phone button, .phone a')).toBeNull();
-    expect(t.hrefs()).not.toContain('/services/dokyu_live_birth');
-    expect(t.text()).not.toContain('Downloadable forms');
-    TestBed.resetTestingModule();
-    t = mount(DokyuRequirementsBoard, who(['requirements-and-forms', 'services-catalogue']), [
-      { provide: ApiClient, useValue: { get: vi.fn().mockResolvedValue(CATALOG) } },
-    ]);
-    await until(() => t.text().includes('Certificate of Indigency'), t.tick);
-    // Sorted by name: Indigency first, with no requirements.
-    expect(t.text()).toContain('No requirements listed.');
-    expect(t.hrefs()).toContain('/services/dokyu_indigency');
-  });
-});
 
 describe('FE-01 Dokyu › Fees board', () => {
   it('shows each fee with its ways to pay, a read-only panel, and Open Payments only for someone with Payments', async () => {
@@ -185,7 +153,7 @@ describe('FE-01 Dokyu › Release & pickup board', () => {
   });
 });
 
-describe('FE-01 Dokyu › Services catalog board', () => {
+describe('FE-01 Dokyu › Services board (Services catalogue with Requirements & forms, owner, 7 Dec 2026)', () => {
   const rows = [
     {
       key: 'dokyu_live_birth',
@@ -242,32 +210,96 @@ describe('FE-01 Dokyu › Services catalog board', () => {
     ...over,
   });
 
-  it("shows the services in the app by group, the panel's shortcuts filtered by service, and switched-off services apart", async () => {
-    const t = mount(DokyuCatalogueBoard, who(['services-catalogue', 'requirements-and-forms', 'fees', 'request-queue']), [
-      { provide: ServicesApi, useValue: api() },
-    ]);
+  it("shows the services in the app by group, the panel's links filtered by service, and switched-off services apart", async () => {
+    const t = mount(DokyuCatalogueBoard, who(['services-catalogue', 'fees', 'request-queue']), [{ provide: ServicesApi, useValue: api() }]);
     await until(() => t.text().includes('7 open'), t.tick);
+    expect(t.el.querySelector('h1')!.textContent!.trim()).toBe('Services');
     expect([...t.el.querySelectorAll('app-board-tabs button')].map((b) => b.textContent!.replace(/\s+/g, '').trim())).toEqual([
       'All2',
       'Barangay1',
       'Civilregistry1',
     ]);
-    expect(t.hrefs()).toContain('/dokyu/requirements-and-forms?service=dokyu_live_birth');
+    expect(tabs(t)).toEqual(['Details', 'Requirements · 2', 'What residents see']);
+    expect(t.text()).toContain('Open requests for this service');
+    expect(t.text()).toContain('Fee and payment methods');
+    expect(t.hrefs().filter((h) => h!.includes('requirements-and-forms'))).toEqual([]);
     expect(t.hrefs()).toContain('/dokyu/fees?service=dokyu_live_birth');
     expect(t.hrefs()).toContain('/dokyu/request-queue?service=dokyu_live_birth');
-    expect(t.el.querySelector('[aria-labelledby="sc-off-h"]')!.textContent).toContain('Cedula');
-    expect(t.el.querySelector('[aria-labelledby="sc-h"]')!.textContent).not.toContain('Cedula');
+    // Switched off: folded away inside the list, kept in the page for reading.
+    const off = t.el.querySelector('[aria-labelledby="sc-off-h"]')!;
+    expect(off.textContent).toContain('Cedula');
+    expect(off.querySelector('details')!.open).toBe(false);
+    expect(t.el.querySelector('table.blist:not(.plain)')!.textContent).not.toContain('Cedula');
     // Not the Super Admin: no Add a service.
     expect(t.hrefs()).not.toContain('/dokyu/add-service');
   });
 
-  it('leaves out the shortcuts the person cannot open, and the open counts without the Request queue', async () => {
+  it('leaves out the links the person cannot open, and the open counts without the Request queue', async () => {
     const services = api();
     const t = mount(DokyuCatalogueBoard, who(['services-catalogue']), [{ provide: ServicesApi, useValue: services }]);
     await until(() => t.text().includes('Live Birth copy') && t.text().includes('View service'), t.tick);
-    expect(t.text()).not.toContain('Shortcuts');
+    expect(t.text()).not.toContain('Open requests for this service');
+    expect(t.text()).not.toContain('Fee and payment methods');
     expect(t.text()).not.toContain('Open now');
     expect(services.requests).not.toHaveBeenCalled();
+  });
+
+  it('shows the Requirements tab named in the address, with Required and Optional, and keeps Edit and Pause on it', async () => {
+    const t = mount(DokyuCatalogueBoard, who([], true), [{ provide: ServicesApi, useValue: api() }], {
+      service: 'dokyu_live_birth',
+      tab: 'requirements',
+    });
+    await until(() => t.text().includes('Authorization letter'), t.tick);
+    expect(t.el.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe('Requirements · 2');
+    const pane = t.el.querySelector('[role=tabpanel]')!.textContent!.replace(/\s+/g, ' ');
+    expect(pane).toContain('What residents must send with this request. The app shows this list before they start');
+    expect(pane).toMatch(/Valid ID\s*Required/);
+    expect(pane).toMatch(/Authorization letter\s*Optional/);
+    expect(pane).toContain('Changing a requirement does not affect requests already sent. Only new requests follow the new list.');
+    expect(t.hrefs()).toContain('/services/dokyu_live_birth');
+    expect(t.text()).toContain('Edit service');
+    expect(t.text()).toContain('Pause new requests');
+  });
+
+  it("shows What residents see as the app's request form, and puts the picked tab in the address", async () => {
+    const catalogue = vi.fn().mockResolvedValue({
+      dokyu: [{ ...CATALOG.dokyu[0], process: ['Submit request', 'Records verification', 'Payment', 'Release'] }, CATALOG.dokyu[1]],
+    });
+    const t = mount(DokyuCatalogueBoard, who(['services-catalogue']), [{ provide: ServicesApi, useValue: api({ catalogue }) }], {
+      service: 'dokyu_live_birth',
+    });
+    await until(() => tabs(t).includes('Requirements · 2'), t.tick);
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    [...t.el.querySelectorAll<HTMLButtonElement>('[role=tab]')].find((b) => b.textContent!.trim() === 'What residents see')!.click();
+    t.tick();
+    // FE-02: the app's request form (new_request_screen.dart): Process, Purpose, Requirements, one upload box each, its button.
+    const phone = t.el.querySelector('.phone')!.textContent!;
+    expect(phone).toContain('Live Birth copy');
+    expect(phone).toContain('Records verification');
+    expect(phone).toContain('Attach a document for each requirement below.');
+    expect(phone).toContain('Upload Valid ID');
+    expect(phone).toContain('Upload Authorization letter');
+    expect(phone).toContain('Continue to Payment');
+    expect(t.el.querySelector('.phone button, .phone a')).toBeNull();
+    expect(t.text()).toContain("This is the app's request screen for the selected service");
+    // It manages the service (can_manage), so it reads where a change comes from.
+    expect(t.text()).toContain('A change shows here once you publish it with Edit service.');
+    expect(String(nav.mock.calls.at(-1)![0])).toBe('/?service=dokyu_live_birth&tab=preview');
+    expect(nav.mock.calls.at(-1)![1]).toEqual({ replaceUrl: true });
+    // Back to Details takes the tab out of the address.
+    [...t.el.querySelectorAll<HTMLButtonElement>('[role=tab]')].find((b) => b.textContent!.trim() === 'Details')!.click();
+    t.tick();
+    expect(String(nav.mock.calls.at(-1)![0])).toBe('/?service=dokyu_live_birth');
+  });
+
+  it('says a switched-off service named in the address has no published requirements, and unfolds its group', async () => {
+    const t = mount(DokyuCatalogueBoard, who(['services-catalogue']), [{ provide: ServicesApi, useValue: api() }], {
+      service: 'dokyu_cedula',
+      tab: 'requirements',
+    });
+    await until(() => t.text().includes('Not in the app, so residents see no requirements for it.'), t.tick);
+    expect(tabs(t)).toEqual(['Details', 'Requirements', 'What residents see']);
+    expect(t.el.querySelector<HTMLDetailsElement>('[aria-labelledby="sc-off-h"] details')!.open).toBe(true);
   });
 
   it('gives the Super Admin no Add a service (no server version yet), and pauses only after the confirm dialog, sending the version', async () => {

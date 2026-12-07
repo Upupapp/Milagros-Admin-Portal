@@ -5,7 +5,7 @@ mobile app (`lib/theme/app_status.dart`, `lib/models/service_request.dart`).
 
 ## A. Adding a service or program
 
-Start: Dokyu > Services catalogue > **Add a service**, or Tulong > Programs > **Add a program**.
+Start: Dokyu > Services > **Add a service**, or Tulong > Programs > **Add a program**.
 
 | Step | What the admin does | Cases covered |
 |---|---|---|

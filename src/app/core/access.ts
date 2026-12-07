@@ -243,6 +243,19 @@ export interface StaffMe {
 }
 
 /**
+ * Sub functions merged into another (owner, 7 Dec 2026): Dokyu › Requirements & forms is part of Services catalogue
+ * (shown as Services). A server that still sends the old slug in `GET /staff/me` opens the page it became.
+ */
+const MERGED_SUBS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  dokyu: { 'requirements-and-forms': 'services-catalogue' },
+};
+/** A tab's sub slugs as the portal names them today: a merged one becomes the one it joined, each listed once. */
+function currentSubs(tabKey: string, slugs: readonly string[]): string[] {
+  const to = MERGED_SUBS[tabKey];
+  return to ? [...new Set(slugs.map((s) => to[s] ?? s))] : [...slugs];
+}
+
+/**
  * The person the UI works from, built only from what the server sent. Tabs and sub functions are the
  * sidebar's (a grant the server did not list is dropped); items and actions are the grants tree's.
  */
@@ -251,13 +264,17 @@ export function personFromServer(me: StaffMe): Person {
   const sidebar = new Map(me.sidebar.map((t) => [t.key, t]));
   const tabs: Record<string, TabGrant> = {};
   if (p.superAdmin) {
-    for (const t of me.sidebar) tabs[t.key] = { subs: t.subs.map((s) => s.slug), items: {} };
+    for (const t of me.sidebar) {
+      const slugs = t.subs.map((s) => s.slug);
+      tabs[t.key] = { subs: currentSubs(t.key, slugs), items: {} };
+    }
   } else {
     for (const [key, g] of Object.entries(p.tabs ?? {})) {
       const side = sidebar.get(key);
       if (!side) continue;
-      const allowed = new Set(side.subs.map((s) => s.slug));
-      tabs[key] = { subs: (g.subs ?? []).filter((s) => allowed.has(s)), items: g.items ?? {} };
+      const listed = side.subs.map((s) => s.slug);
+      const allowed = new Set(currentSubs(key, listed));
+      tabs[key] = { subs: currentSubs(key, g.subs ?? []).filter((s) => allowed.has(s)), items: g.items ?? {} };
     }
   }
   for (const [key, g] of Object.entries(tabs)) {

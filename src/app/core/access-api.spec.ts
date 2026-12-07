@@ -95,6 +95,33 @@ describe('access from the server (API mode)', () => {
     expect(tabsFromSidebar(STAFF_ME.sa.sidebar)).toHaveLength(14);
   });
 
+  it('opens Services for a Requirements & forms grant a server still sends (owner, 7 Dec 2026)', () => {
+    const me = structuredClone(STAFF_ME.mswdo2);
+    const dokyu = me.sidebar.find((t) => t.key === 'dokyu')!;
+    dokyu.subs = [
+      { label: 'Request queue', slug: 'request-queue' },
+      { label: 'Requirements & forms', slug: 'requirements-and-forms' },
+    ];
+    me.person.tabs['dokyu'].subs = ['request-queue', 'requirements-and-forms'];
+    const p = personFromServer(me);
+    expect(p.tabs['dokyu'].subs).toEqual(['request-queue', 'services-catalogue']);
+    expect(canOpenSub(p, 'dokyu', 'services-catalogue')).toBe(true);
+    expect(canOpenSub(p, 'dokyu', 'requirements-and-forms')).toBe(false);
+    // Both the old and the new slug: listed once.
+    dokyu.subs.push({ label: 'Services catalogue', slug: 'services-catalogue' });
+    me.person.tabs['dokyu'].subs.push('services-catalogue');
+    expect(personFromServer(me).tabs['dokyu'].subs).toEqual(['request-queue', 'services-catalogue']);
+    // The Super Admin's sidebar too.
+    const sa = structuredClone(STAFF_ME.sa);
+    sa.sidebar.find((t) => t.key === 'dokyu')!.subs.push({ label: 'Requirements & forms', slug: 'requirements-and-forms' });
+    expect(personFromServer(sa).tabs['dokyu'].subs).toEqual(['request-queue', 'services-catalogue', 'fees', 'release-and-pickup']);
+    expect(
+      tabsFromSidebar(sa.sidebar)
+        .find((t) => t.key === 'dokyu')!
+        .subs.map((x) => x.slug),
+    ).toEqual(['request-queue', 'services-catalogue', 'fees', 'release-and-pickup']);
+  });
+
   it('does not show App content › App text & labels in an API build, even when the server lists it (FE-21, QA-03 H3)', () => {
     for (const id of ['sa', 'editor1', 'viewer'] as const) {
       const me = STAFF_ME[id];
@@ -338,6 +365,18 @@ describe('access from the server (API mode)', () => {
     expect(router.url).toBe('/not-found');
     await harness.navigateByUrl('/access/permissions');
     expect(router.url).toBe('/no-access');
+  });
+
+  it('sends the old Requirements & forms address to the Requirements tab of Services, keeping the service (7 Dec 2026)', async () => {
+    const access = setup();
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+    await harness.navigateByUrl('/dokyu/requirements-and-forms?service=dokyu_live_birth');
+    expect(router.url).toBe('/dokyu/services-catalogue?service=dokyu_live_birth&tab=requirements');
+    await harness.navigateByUrl('/dokyu/requirements-and-forms');
+    expect(router.url).toBe('/dokyu/services-catalogue?tab=requirements');
+    expect(document.title).toBe('Services · Milagros Admin');
   });
 });
 

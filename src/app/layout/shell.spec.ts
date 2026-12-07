@@ -68,6 +68,18 @@ describe('the portal shell', () => {
     expect(body.querySelector('main .subtabs')).toBeNull();
   });
 
+  it('shows the sample build one Dokyu Services page and sends Requirements & forms there (owner, 7 Dec 2026)', async () => {
+    const { harness, router, go } = await open('/');
+    await go('/dokyu/requirements-and-forms?service=x');
+    harness.detectChanges();
+    expect(router.url).toBe('/dokyu/services-catalogue?service=x&tab=requirements');
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const dokyu = Array.from(body.querySelectorAll('nav.side a')).find((a) => a.getAttribute('href') === '/dokyu/services-catalogue')!;
+    expect(dokyu.textContent!.trim()).toBe('Services');
+    expect(dokyu.closest('ul')!.textContent).not.toContain('Requirements & forms');
+    expect(body.querySelector('main h1')!.textContent!.trim()).toBe('Services');
+  });
+
   it('blocks a typed address the person was not given', async () => {
     const { router, access, go } = await open('/');
     access.signIn('mswdo2');

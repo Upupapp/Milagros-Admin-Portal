@@ -233,7 +233,7 @@ describe('DB-02 block states and DB-03 access', () => {
     expect(kpi('k', 'Open', ok({ n: 0 }), v)).toMatchObject({ state: 'ok', value: '0' });
   });
   it('opens an overview for anyone with any sub of the section, including the Sakuna subs the backend adds', () => {
-    expect(overviewSubs('dokyu')).toEqual(['request-queue', 'services-catalogue', 'requirements-and-forms', 'fees', 'release-and-pickup']);
+    expect(overviewSubs('dokyu')).toEqual(['request-queue', 'services-catalogue', 'fees', 'release-and-pickup']);
     expect(overviewSubs('sakuna')).toContain('centre-readiness');
     expect(canOpenOverview(person({ sakuna: { subs: ['centre-readiness'], items: {} } }), 'sakuna')).toBe(true);
     expect(canOpenOverview(person({ dokyu: { subs: ['fees'], items: {} } }), 'dokyu')).toBe(true);

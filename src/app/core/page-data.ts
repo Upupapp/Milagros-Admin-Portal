@@ -168,7 +168,6 @@ export class PageData {
       case 'digital-id/resident-ids':
         return { item: 'Milagros Resident ID' };
       case 'dokyu/services-catalogue':
-      case 'dokyu/requirements-and-forms':
       case 'dokyu/fees':
         return { item: g('service') };
       case 'tulong/programs':

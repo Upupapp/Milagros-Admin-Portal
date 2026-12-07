@@ -64,7 +64,7 @@ const AVAILABLE: Record<string, Move[]> = {
     } @else {
       @let d = s()!;
       @let def = shown()!;
-      <a class="back" [routerLink]="listUrl()"><app-icon name="back" [size]="16" />{{ d.kind === 'tulong' ? 'Programs' : 'Services catalog' }}</a>
+      <a class="back" [routerLink]="listUrl()"><app-icon name="back" [size]="16" />{{ d.kind === 'tulong' ? 'Programs' : 'Services' }}</a>
       <section class="banner rise">
         <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">

@@ -4,6 +4,8 @@ import type { StaffMe } from '../app/core/access';
  * `GET /staff/me` for the five demo staff, captured from Milagros-Backend p1/lane-b-access-parity @ 68888c7 (mock auth,
  * memory adapter, seeded data). FE-21: editor1 (Content editor, the MIO staff role) holds no Publish, as the role and the
  * portal's PEOPLE now say; the backend re-vendors PEOPLE to match.
+ * Owner, 7 Dec 2026: Dokyu › Requirements & forms joined Services catalogue, so it is no longer in these sidebars or grants
+ * (the backend maps a stored grant of it to Services catalogue).
  * Contract fixtures for the API-mode specs: if the backend's shape changes, refresh them from a running server.
  */
 export const STAFF_ME: Record<'sa' | 'mswdo2' | 'tawad1' | 'editor1' | 'viewer', StaffMe> = {
@@ -62,7 +64,6 @@ export const STAFF_ME: Record<'sa' | 'mswdo2' | 'tawad1' | 'editor1' | 'viewer',
         subs: [
           { label: 'Request queue', slug: 'request-queue' },
           { label: 'Services catalogue', slug: 'services-catalogue' },
-          { label: 'Requirements & forms', slug: 'requirements-and-forms' },
           { label: 'Fees', slug: 'fees' },
           { label: 'Release & pickup', slug: 'release-and-pickup' },
         ],
@@ -646,7 +647,7 @@ export const STAFF_ME: Record<'sa' | 'mswdo2' | 'tawad1' | 'editor1' | 'viewer',
           items: { 'Home banners': ['View'], 'Tab pop-up posters': ['View'], 'Welcome screens': ['View'], 'App text & labels': ['View'] },
         },
         dokyu: {
-          subs: ['request-queue', 'services-catalogue', 'requirements-and-forms', 'fees', 'release-and-pickup'],
+          subs: ['request-queue', 'services-catalogue', 'fees', 'release-and-pickup'],
           items: {
             'Barangay Clearance': ['View'],
             Residency: ['View'],
@@ -764,7 +765,6 @@ export const STAFF_ME: Record<'sa' | 'mswdo2' | 'tawad1' | 'editor1' | 'viewer',
         subs: [
           { label: 'Request queue', slug: 'request-queue' },
           { label: 'Services catalogue', slug: 'services-catalogue' },
-          { label: 'Requirements & forms', slug: 'requirements-and-forms' },
           { label: 'Fees', slug: 'fees' },
           { label: 'Release & pickup', slug: 'release-and-pickup' },
         ],

@@ -6,8 +6,8 @@ import type { CatalogService } from '../live/dokyu-catalogue-reference';
 
 /**
  * FE-01: the published Dokyu catalogue (`GET /catalog?kind=dokyu`, public, the same one the app shows residents) for the
- * Requirements & forms and Fees boards, sorted by name, with the service the address names (`?service=<key>`, from the
- * Services catalogue's shortcuts) picked first. Call from a component's injection context.
+ * Fees board, sorted by name, with the service the address names (`?service=<key>`, from the link on Services) picked
+ * first. Call from a component's injection context.
  */
 export function dokyuCatalogue() {
   const api = inject(ApiClient);

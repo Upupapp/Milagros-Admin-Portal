@@ -29,6 +29,8 @@ app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoni
   MSWDO every Tulong program, the Senior Citizen ID and the two certified copies Dokyu offers (owner, 17 Nov 2026), the Treasurer payments and the tax documents, the
   MDRRMO all of Sakuna, the PESO the livelihood programs, the PDAO the PWD registration, the barangay its six
   barangay documents and its own residents.
+- Owner, 7 Dec 2026: Dokyu › Requirements & forms became the Requirements tab of Services (the Services catalogue sub
+  function, shown as Services), so the Civil Registrar roles hold Services catalogue in its place and nobody loses a page.
 - **The head of an office decides; its staff do the work up to the decision.** A staff role is the head's role
   without Approve, Refund, Publish, Grant, Revoke, Suspend, Issue and Close, except where an owner ruling lets the
   staff keep one (`staffKeeps` in `roles.ts`; see "Owner rulings of 18 November 2026" below).

@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { API_CONFIG } from './core/api-config';
-import { Routes } from '@angular/router';
+import { Router, Routes } from '@angular/router';
 import { DISASTER_SUBS } from './core/disasters-api';
 import {
   anySubGuard,
@@ -897,7 +897,7 @@ export const routes: Routes = [
         title: 'Household · Milagros Admin',
         loadComponent: () => import('./pages/live/household-page').then((m) => m.LiveHouseholdPage),
       },
-      // E2E2-04, FE-01 boards: Release & pickup reads the server's pickup list; Fees and Requirements & forms read the published catalogue.
+      // E2E2-04, FE-01 boards: Release & pickup reads the server's pickup list; Fees reads the published catalogue.
       {
         path: 'dokyu/release-and-pickup',
         canMatch: [apiMode],
@@ -914,13 +914,12 @@ export const routes: Routes = [
         title: 'Fees · Milagros Admin',
         loadComponent: () => import('./pages/board/dokyu-fees-board').then((m) => m.DokyuFeesBoard),
       },
+      // Owner, 7 Dec 2026: Requirements & forms is the Requirements tab of Services, in both builds. Old links still open it.
       {
         path: 'dokyu/requirements-and-forms',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'dokyu', sub: 'requirements-and-forms', view: 'requirements' },
-        title: 'Requirements & forms · Milagros Admin',
-        loadComponent: () => import('./pages/board/dokyu-requirements-board').then((m) => m.DokyuRequirementsBoard),
+        pathMatch: 'full',
+        redirectTo: ({ queryParams }) =>
+          inject(Router).createUrlTree(['/dokyu/services-catalogue'], { queryParams: { ...queryParams, tab: 'requirements' } }),
       },
       {
         path: 'dokyu/request-queue',
@@ -944,7 +943,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'dokyu', sub: 'services-catalogue' },
-        title: 'Services catalog · Milagros Admin',
+        title: 'Services · Milagros Admin',
         loadComponent: () => import('./pages/board/dokyu-catalogue-board').then((m) => m.DokyuCatalogueBoard),
       },
       {

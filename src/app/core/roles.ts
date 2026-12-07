@@ -324,7 +324,7 @@ const OFFICES: OfficeSpec[] = [
     basis: LGC_A,
     staff: 'Civil Registrar staff',
     lines: [
-      ['dokyu', ['Request queue', 'Requirements & forms', 'Release & pickup'], CIVIL, ['View', 'Process', 'Approve', 'Release']],
+      ['dokyu', ['Request queue', 'Services catalogue', 'Release & pickup'], CIVIL, ['View', 'Process', 'Approve', 'Release']],
       ['residents', ['Resident registry'], '*', ['View']],
       ['dashboard', ['My work queue'], '*', ['View']],
       ['residents', ['Barangay updates'], '*', ['View', 'Approve births and deaths']],
