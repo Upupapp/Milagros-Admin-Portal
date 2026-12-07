@@ -31,6 +31,8 @@ export interface SectionFilter {
   label: string;
   all: string;
   options: { value: string; label: string }[];
+  /** An icon before the choice, as the barangay pill has its pin (the Residents sector). */
+  icon?: string;
 }
 
 /**
@@ -153,7 +155,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
           </label>
         }
         @if (sectionFilter(); as s) {
-          <label class="fp">
+          <label class="fp">@if (s.icon) { <app-icon [name]="s.icon" [size]="15" /> }
             <select [attr.aria-label]="s.label" [value]="ctl().filters().section" (change)="ctl().set({ section: $any($event.target).value })">
               <option value="">{{ s.all }}</option>
               @for (o of s.options; track o.value) { <option [value]="o.value" [selected]="o.value === ctl().filters().section">{{ o.label }}</option> }

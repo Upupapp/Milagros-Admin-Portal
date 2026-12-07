@@ -81,6 +81,7 @@ export class OverviewController {
       barangays: this.choices().names,
       header: this.access.scopeFilter(),
       sectionValues: this.opts.sectionValues?.(),
+      sectionDefault: this.opts.remember?.(),
     }),
   );
   readonly words = computed(() => compareWords(this.filters().preset, daysIn(this.filters().from, this.filters().to)));
@@ -103,7 +104,12 @@ export class OverviewController {
 
   constructor(
     readonly section: OverviewSection,
-    private readonly opts: { apiSectionKey?: string; sectionValues?: () => string[] } = {},
+    private readonly opts: {
+      apiSectionKey?: string;
+      sectionValues?: () => string[];
+      /** The section filter kept for the visit (the Residents sector): used when the address names none, set on every change. */
+      remember?: WritableSignal<string>;
+    } = {},
   ) {
     // D-5 (DB-44): a link that arrives with barangay= opens on that barangay and sets the header selection to it.
     // Changing the page's own Barangay select afterwards never changes the header.
@@ -125,6 +131,13 @@ export class OverviewController {
       }
       untracked(() => this.set({ barangay: h === 'ALL' || !this.choices().names.includes(h) ? '' : h }));
     });
+    // A section filter that arrived in a link is remembered too.
+    const remember = this.opts.remember;
+    if (remember)
+      effect(() => {
+        const s = this.filters().section;
+        untracked(() => remember.set(s));
+      });
     effect(() => {
       const key = JSON.stringify(this.filters()) + '|' + this.access.current().id;
       if (key === this.lastKey) return;
@@ -175,6 +188,8 @@ export class OverviewController {
   /** Changes filters in the web address (a new history entry, so Back returns to the previous filters). */
   set(patch: Partial<OverviewFilters>) {
     const f = { ...this.filters(), ...patch };
+    // Before the address changes: "All" leaves the key out of the address, so the remembered value must already be blank.
+    if (patch.section !== undefined) this.opts.remember?.set(patch.section);
     if (patch.preset && patch.preset !== 'custom') Object.assign(f, presetRange(patch.preset as Exclude<RangePreset, 'custom'>));
     if (rangeProblem(f.from, f.to, MAX_RANGE_DAYS_OF[this.section])) return;
     void this.router.navigate([], {

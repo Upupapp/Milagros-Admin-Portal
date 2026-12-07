@@ -37,6 +37,8 @@ export interface SuppressedTable {
 export interface ResidentAnalytics extends AnalyticsHead {
   contract: 'resident-analytics-v1';
   range: AnalyticsRange;
+  /** The sector every figure counts (the `sector` asked: `core/sectors.ts`); null for every resident. Absent on older replies. */
+  sector?: string | null;
   registrations: RegisterSource<{
     registered: number;
     registered_in_range: number;

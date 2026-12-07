@@ -170,6 +170,8 @@ export interface QueueRow extends Submission {
   blocked: boolean;
   waiting_days: number;
   can_review: boolean;
+  /** Owner, 7 Dec 2026: the resident's sector keys (`core/sectors.ts`) by the registry's rule; [] when none. Absent on older replies. */
+  sectors?: string[];
 }
 
 export interface VerificationDetail {

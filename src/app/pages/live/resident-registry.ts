@@ -78,7 +78,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
         </select><app-icon class="chev" name="down" [size]="12" /></label>
       <label class="cs" [class.on]="!!sector()"><span class="sr-only">Sector</span>
         <select [value]="sector()" (change)="sector.set($any($event.target).value)">
-          <option value="">All sectors</option>@for (s of sectors; track s.key) { <option [value]="s.key">{{ s.label }}</option> }
+          <option value="">All sectors</option>@for (s of sectors; track s.key) { <option [value]="s.key" [selected]="s.key === sector()">{{ s.label }}</option> }
         </select><app-icon class="chev" name="down" [size]="12" /></label>
       <label class="cs" [class.on]="!!sex()"><span class="sr-only">Sex</span>
         <select [value]="sex()" (change)="sex.set($any($event.target).value)">
@@ -249,6 +249,7 @@ export class LiveResidentRegistry {
   private readonly api = inject(RegistryApi);
   private readonly residents = inject(ResidentsApi);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   protected readonly tab = tabByKey('residents')!;
   protected readonly desc =
@@ -261,12 +262,18 @@ export class LiveResidentRegistry {
   protected readonly ages = AGE_OPTIONS;
   protected readonly kind = signal('');
   protected readonly status = signal('');
-  protected readonly sector = signal('');
+  /** A sector from the link that opened the list (the Residents overview's sector filter), else every sector. */
+  protected readonly sector = signal(
+    this.fromLink(
+      'sector',
+      SECTOR_OPTIONS.map((o) => o.key),
+    ),
+  );
   protected readonly sex = signal('');
   protected readonly age = signal('');
   protected readonly life = signal('living');
   /** Historical imports: only what staff imported from a file (`?imported=true` from an import's summary). */
-  protected readonly imported = signal(inject(ActivatedRoute, { optional: true })?.snapshot?.queryParamMap?.get('imported') === 'true');
+  protected readonly imported = signal(this.fromLink('imported', ['true']) === 'true');
   protected readonly canImport = computed(() => canImportResidents(this.access.current()));
   protected readonly canExport = computed(() => canExportRegistry(this.access.current()));
   protected readonly canAdd = computed(() => canAddResident(this.access.current()));
@@ -294,6 +301,12 @@ export class LiveResidentRegistry {
   private seq = 0;
   /** Moves on when the person or the one acting changes, so a late answer for the last one is dropped. */
   private ctx = 0;
+
+  /** A query value from the link that opened the page, kept only when it is one the list knows. */
+  private fromLink(key: string, known: string[]): string {
+    const v = this.route?.snapshot?.queryParamMap?.get(key) ?? '';
+    return known.includes(v) ? v : '';
+  }
 
   private rest(): Rest {
     return {

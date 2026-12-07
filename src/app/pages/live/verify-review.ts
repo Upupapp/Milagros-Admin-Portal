@@ -10,6 +10,8 @@ import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
+import { sectorsOfClasses } from '../../core/sectors';
+import { SectorChips } from '../sector-chips';
 
 /**
  * One verification from the server (API mode): the resident's details and ID, the server's six checks, and
@@ -17,7 +19,7 @@ import { fmtDate } from '../../core/dates';
  */
 @Component({
   selector: 'app-live-verify-review',
-  imports: [RouterLink, NotHere, Icon],
+  imports: [RouterLink, NotHere, Icon, SectorChips],
   template: `
     @if (missing()) {
       <app-not-here what="verification" [why]="missing()" to="/residents/verification-queue" label="Back to the queue" />
@@ -51,7 +53,9 @@ import { fmtDate } from '../../core/dates';
             <div><dt>Address</dt><dd>{{ d.resident.address }}</dd></div>
             <div><dt>Mobile</dt><dd>{{ d.resident.mobile || 'Not given' }}</dd></div>
             <div><dt>ID shown</dt><dd>{{ d.submission.id_type }}</dd></div>
+            <div><dt>Sectors</dt><dd><app-sector-chips [sectors]="sectors()" /></dd></div>
           </dl>
+          <p class="muted">Check the sectors against the ID and papers.</p>
           <div class="wrap" style="gap: var(--s-3)">
             @for (ph of photos(); track ph.label) {
               <figure class="photo"><figcaption class="muted">{{ ph.label }}</figcaption>
@@ -153,6 +157,11 @@ export class LiveVerifyReview {
   protected readonly imagesMissing = computed(() => {
     const s = this.v()?.submission;
     return !!s && (!s.id_scan_file_id || !s.selfie_file_id);
+  });
+  /** The resident's sectors from the server (`sectors`), or worked out from the record's classes on an older reply. */
+  protected readonly sectors = computed(() => {
+    const d = this.v();
+    return d ? (d.submission.sectors ?? sectorsOfClasses(d.resident.classes, d.resident.age)) : [];
   });
   protected readonly canApprove = computed(() => this.allTicked() && !this.imagesMissing());
   /** The steps that need the images: Valid ID and Face check. */

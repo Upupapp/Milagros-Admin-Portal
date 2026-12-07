@@ -8,6 +8,8 @@ import { Icon } from '../core/ui';
 import { NotHere } from './not-here';
 import { SampleNotice } from './sample-notice';
 import { Toasts } from '../core/toast';
+import { sectorsOfClasses } from '../core/sectors';
+import { SectorChips } from './sector-chips';
 
 const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decision'];
 
@@ -18,7 +20,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
 @Component({
   selector: 'app-verify-review',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, SampleNotice],
+  imports: [RouterLink, Icon, NotHere, SampleNotice, SectorChips],
   template: `
     <app-sample-notice />
     @if (rec(); as r) {
@@ -49,7 +51,9 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
                 <div><dt>Mobile</dt><dd>{{ r.mobile }}</dd></div>
                 <div><dt>Email</dt><dd>{{ r.email }}</dd></div>
                 <div><dt>Address / Barangay</dt><dd>{{ r.address }}</dd></div>
+                <div><dt>Sectors</dt><dd><app-sector-chips [sectors]="sectors()" /></dd></div>
               </dl>
+              <p class="muted">Check the sectors against the ID and papers.</p>
               <label class="tick"><input type="checkbox" [checked]="ticks()[0]" (change)="tick(0)" /> The details are complete and read like a real person's</label>
             }
             @case (1) {
@@ -137,6 +141,11 @@ export class VerifyReview {
       ['Pending Review', 'Resubmitted'].includes(this.rec()!.queue) &&
       can(this.access.current(), 'residents', 'Verification queue', 'Verify'),
   );
+  /** The resident's sectors by the registry's rule (the record's classes, senior also by age). */
+  protected readonly sectors = computed(() => {
+    const r = this.rec();
+    return r ? sectorsOfClasses(r.classes, r.age) : [];
+  });
   protected readonly allTicked = computed(() => this.ticks().every(Boolean));
   protected readonly summary = computed(() => {
     const t = this.ticks();

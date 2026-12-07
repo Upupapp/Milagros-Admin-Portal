@@ -28,6 +28,7 @@ import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame } from './overview-frame';
 import { fmtDate } from '../../core/dates';
+import { ALL_RESIDENTS, SECTOR_FILTER, SECTOR_KEYS, SectorMemory, sectorLabel } from '../../core/sectors';
 
 const AGE_BANDS: Record<string, string> = {
   under_1_day: 'Under 1 day',
@@ -49,7 +50,8 @@ const SUPPRESSION =
   selector: 'app-residents-overview',
   imports: [OverviewFrame, OverviewBlock, RouterLink, LineChart, Legend, Funnel, SegmentBar, LabelBars, Pyramid, Lollipop],
   template: `
-    <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [sections]="sections()" sectionLook="kpi">
+    <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="sectorFilter" [generated]="[r.data()?.generated_at]" [sections]="sections()" sectionLook="kpi">
+      @if (sectorNote()) { <p class="note warn rowfold" role="status">{{ sectorNote() }}</p> }
       @if (rows()[0].show) {
       <app-overview-block heading="Registered residents over time" span="two" subject="Registration figures" [state]="growthState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()"
         caption="Resident accounts in your access at the end of each {{ trend()?.bucket ?? 'week' }}" emptyText="No one registered in this range.">
@@ -166,6 +168,7 @@ const SUPPRESSION =
     .cap { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .added { display: flex; flex-direction: column; gap: var(--s-1); } .added .muted { font-size: var(--fs-xs); }
     details > summary { min-height: var(--ctl-sm); display: list-item; line-height: var(--ctl-sm); cursor: pointer; }
+    .note.warn { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
   `,
 })
 export class ResidentsOverview {
@@ -179,7 +182,16 @@ export class ResidentsOverview {
   protected readonly plural = plural;
   protected readonly formatCount = formatCount;
   protected readonly suppression = SUPPRESSION;
-  readonly ctl = new OverviewController('residents');
+  /**
+   * Sectors filter (owner, 7 Dec 2026): beside the barangay, the same pill. Every figure is the server's for that sector
+   * (`sector` on resident-analytics), its sentences name it, and every link carries it, so a filtered overview never opens
+   * an unfiltered list. The choice is kept for the visit, as the header keeps the barangay.
+   */
+  protected readonly sectorFilter = { label: 'Sector', all: ALL_RESIDENTS, icon: 'users', options: SECTOR_FILTER };
+  readonly ctl = new OverviewController('residents', {
+    sectionValues: () => [...SECTOR_KEYS],
+    remember: inject(SectorMemory).residents,
+  });
   // QA2-04: a reply without the figures the page reads is the blocks' error state.
   readonly r = this.ctl.reader(
     (q, s) => this.api.residents(q, s),
@@ -230,13 +242,26 @@ export class ResidentsOverview {
   });
   readonly demoState = computed(() => stateFrom(this.r, this.demo()));
 
+  /** The chosen sector ('' for every resident). */
+  protected readonly sector = computed(() => this.ctl.filters().section);
+  /** The sector as a link's query, so the list it opens is filtered the same way. */
+  private readonly sectorQuery = computed(() => (this.sector() ? { sector: this.sector() } : null));
+  /** A reply that does not say it counted the sector asked (an older server) is said, never shown as that sector's. */
+  protected readonly sectorNote = computed(() => {
+    const s = this.sector(),
+      d = this.r.data();
+    return s && d && d.sector !== s
+      ? 'These figures are for all residents: the server did not apply the ' + sectorLabel(s) + ' filter.'
+      : '';
+  });
+
   protected readonly queueLink = computed(() => {
     const b = this.ctl.filters().barangay;
     return canOpenSub(this.access.current(), 'residents', 'verification-queue')
       ? {
           label: 'Open the verification queue',
           path: '/residents/verification-queue',
-          query: (b ? { barangay: b } : {}) as Record<string, string>,
+          query: { ...(b ? { barangay: b } : {}), ...this.sectorQuery() } as Record<string, string>,
         }
       : null;
   });
@@ -377,6 +402,7 @@ export class ResidentsOverview {
   constructor() {
     effect(() => {
       const b = this.ctl.filters().barangay,
+        s = this.sector(),
         may = canOpenSub(this.access.current(), 'residents', 'verification-queue'),
         n = this.phone() ? 5 : 10;
       untracked(() => {
@@ -384,8 +410,9 @@ export class ResidentsOverview {
           this.oldest.set([]);
           return;
         }
-        this.queueApi.queue({ status: 'open', limit: n, ...(b ? { barangay: b } : {}) }).then(
-          (p) => this.oldest.set(p.items.slice(0, n)),
+        // The queue has no sector filter of its own: with a sector, the oldest of a longer page that are in it.
+        this.queueApi.queue({ status: 'open', limit: s ? 200 : n, ...(b ? { barangay: b } : {}) }).then(
+          (p) => this.oldest.set(p.items.filter((r) => !s || (r.sectors ?? []).includes(s)).slice(0, n)),
           () => this.oldest.set([]),
         );
       });
@@ -540,13 +567,14 @@ export class ResidentsOverview {
         icon: 'users',
         tone: 'var(--brand)',
         path: '/residents/resident-registry',
+        query: this.sectorQuery(),
         value: reg ? formatCount(reg.registered) : '',
         unit: 'registered',
         delta: reg
           ? { text: '+' + formatCount(reg.registered_in_range) + ' in this range', tone: reg.registered_in_range ? 'green' : 'slate' }
           : null,
         say: !reg && this.growthState() === 'denied' ? 'Not in your access' : '',
-        sub: reg ? 'Resident accounts in your access' : '',
+        sub: reg ? (this.sector() ? sectorLabel(this.sector()) : 'Resident accounts') + ' in your access' : '',
         // One week or none: the card's faint dashed line, so the three charts still line up.
         chart: reg ? { kind: 'line', points: this.cumulative() } : null,
         open: 'Open the registry',
@@ -558,6 +586,7 @@ export class ResidentsOverview {
         icon: 'check',
         tone: 'var(--gold)',
         path: '/residents/verification-queue',
+        query: this.sectorQuery(),
         value: v ? formatCount(v.waiting) : '',
         unit: 'waiting',
         delta: v && v.oldest_waiting_days !== null ? { text: 'oldest ' + waitDays(v.oldest_waiting_days), tone: 'gold' } : null,
@@ -566,13 +595,17 @@ export class ResidentsOverview {
         chart: v ? { kind: 'bars', bars: this.waitBars() } : null,
         open: 'Open the queue',
       });
-    if (canOpenSub(me, 'residents', 'households'))
+    // Households has no sector filter: with a sector the card opens that sector's people in the registry, which names
+    // each one's household, so it never opens every household.
+    const bySector = !!this.sector() && canOpenSub(me, 'residents', 'resident-registry');
+    if (canOpenSub(me, 'residents', 'households') && (!this.sector() || bySector))
       out.push({
         key: 'households',
         title: 'Households',
         icon: 'home',
         tone: 'var(--brand)',
-        path: '/residents/households',
+        path: bySector ? '/residents/resident-registry' : '/residents/households',
+        query: bySector ? this.sectorQuery() : null,
         value: hh ? formatCount(hh.households) : '',
         unit: 'households',
         sub:
@@ -583,7 +616,7 @@ export class ResidentsOverview {
           hh && hh.households && hh.with_another_member_on_the_app !== null
             ? { kind: 'share', label: 'Another member on the app', share: hh.with_another_member_on_the_app / hh.households }
             : null,
-        open: 'Open households',
+        open: bySector ? 'Open in the registry' : 'Open households',
       });
     return out;
   });

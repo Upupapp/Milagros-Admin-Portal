@@ -386,7 +386,7 @@ export interface OverviewFilters {
   to: string;
   /** A barangay name, or '' for all of the person's barangays. */
   barangay: string;
-  /** The section filter (incident type, service key, channel, method), or ''. */
+  /** The section filter (incident type, service key, sector, method), or ''. */
   section: string;
 }
 
@@ -395,7 +395,7 @@ export const SECTION_KEY: Record<OverviewSection, string> = {
   sakuna: 'type',
   dokyu: 'service',
   tulong: 'service',
-  residents: 'channel',
+  residents: 'sector',
   payments: 'method',
 };
 
@@ -409,7 +409,7 @@ export function barangayChoices(p: Person, tab: OverviewSection): { all: string;
 /** The filters from a query, falling back to the section's default preset and the header scope. Unknown values are dropped. */
 export function filtersFromQuery(
   q: Record<string, string | undefined>,
-  o: { section: OverviewSection; barangays: string[]; header: string; sectionValues?: string[]; now?: Date },
+  o: { section: OverviewSection; barangays: string[]; header: string; sectionValues?: string[]; sectionDefault?: string; now?: Date },
 ): OverviewFilters {
   const now = o.now ?? new Date();
   let from = q['from'] ?? '',
@@ -422,7 +422,8 @@ export function filtersFromQuery(
   }
   const pick = q['barangay'] !== undefined ? q['barangay'] : o.header === 'ALL' ? '' : o.header;
   const barangay = pick && o.barangays.includes(pick) ? pick : o.barangays.length === 1 ? o.barangays[0] : '';
-  const raw = q[SECTION_KEY[o.section]] ?? '';
+  // A section filter not in the address is the one remembered for the visit (the Residents sector), as the header is for the barangay.
+  const raw = q[SECTION_KEY[o.section]] ?? o.sectionDefault ?? '';
   const section = raw && (!o.sectionValues || o.sectionValues.includes(raw)) ? raw : '';
   return { preset, from, to, barangay, section };
 }
