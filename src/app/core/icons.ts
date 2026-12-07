@@ -47,4 +47,14 @@ export const ICONS: Record<string, string> = {
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   rotate: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5',
   minus: 'M5 12h14',
+  // The household page (owner-approved redesign, 7 Dec 2026): sectors and the Home strip.
+  senior: 'M12 4a2 2 0 1 0 0 .01M10 22l1-7-3-3 3-4h2l2 4v4M15 22v-6M6 22l2-5',
+  parent: 'M9 7a3 3 0 1 0 0 .01M4 21v-2a5 5 0 0 1 10 0v2M17 11a2 2 0 1 0 0 .01M15 21v-1.5a3 3 0 0 1 6 0V21',
+  access: 'M12 4a2 2 0 1 0 0 .01M8 9h7M11 9v5h5l2 5M11 14a5 5 0 1 0 4.5 6',
+  wall: 'M3 21V8l9-5 9 5v13M9 21v-6h6v6',
+  bed: 'M3 18V8M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  drop: 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z',
+  toilet: 'M6 4h6v6H6zM4 10h14a6 6 0 0 1-6 6H9l-1 4',
+  wifi: 'M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01',
 };

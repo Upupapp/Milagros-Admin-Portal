@@ -1,6 +1,7 @@
 /* Replies captured from the Milagros backend (seed data, 2e3bd9a), for the A2 specs. Specs only. */
 import type {
   DuplicatePair,
+  HouseholdApplication,
   HouseholdDetail,
   HouseholdRow,
   QueueRow,
@@ -489,6 +490,25 @@ export const HOUSEHOLD = {
   },
   updated_at: '2026-10-04T05:17:10.960Z',
 } as unknown as HouseholdDetail;
+
+/** The household's applications (GET /staff/households/{id}/applications), synthetic: the head's, as the server lists them. */
+export const HOUSEHOLD_APPLICATIONS: HouseholdApplication[] = [
+  ['ha-1', 'tulong', 'Medical Assistance (AICS)', 'Released', '2026-03-12T02:00:00.000Z', 500000],
+  ['ha-2', 'dokyu', 'Certificate of Live Birth (Certified Copy)', 'Released', '2026-07-03T02:00:00.000Z', null],
+  ['ha-3', 'dokyu', 'Barangay Clearance', 'Pending Review', '2026-11-20T02:00:00.000Z', null],
+  ['ha-4', 'tulong', 'Burial AICS', 'Processing', '2026-11-28T02:00:00.000Z', null],
+].map(([id, kind, service, status, at, amount]) => ({
+  id: id as string,
+  reference_no: 'SYN-' + (id as string).toUpperCase(),
+  kind: kind as 'dokyu' | 'tulong',
+  service: service as string,
+  status: status as string,
+  submitted_at: at as string,
+  closed_at: status === 'Released' ? (at as string) : null,
+  source: 'Mobile App',
+  amount_centavos: amount as number | null,
+  member: { member_id: null, account_id: 'a824a0ef-f27e-446e-a23b-d8eaea101021', name: 'Sample Resident 19', relationship: 'Head' },
+}));
 
 export const DUPLICATES = [
   {

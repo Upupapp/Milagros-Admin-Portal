@@ -1,7 +1,8 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
+import { NgTemplateOutlet } from '@angular/common';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import {
@@ -9,6 +10,7 @@ import {
   CLASSES,
   CLASS_FLAGS,
   HOUSEHOLD_OPTIONS,
+  HouseholdApplications,
   HouseholdDetail,
   HouseholdMember,
   MemberWrite,
@@ -17,34 +19,57 @@ import {
   ResidentDetail,
   ResidentsApi,
   SEX,
-  ageFrom,
   registryNo,
 } from '../../core/residents-api';
 import { ConfirmDialog } from './live-bits';
-import { Icon } from '../../core/ui';
+import { Icon, initials as avatar } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
-
-const INFO: [string, string][] = [
-  ['housing_ownership', 'Housing'],
-  ['housing_type', 'House type'],
-  ['number_of_rooms', 'Rooms'],
-  ['water_source', 'Water'],
-  ['toilet_facility', 'Toilet'],
-  ['electricity_source', 'Electricity'],
-  ['has_internet_access', 'Internet'],
-  ['monthly_income', 'Monthly income'],
-];
+import { peso } from '../../core/money';
+import { barangayName } from '../../core/barangays';
+import { DonutChart, Legend, type LegendItem, Pyramid, RingGauge, SegmentBar } from '../overview/charts';
+import {
+  HouseholdTimeline,
+  ageOf,
+  educationOf,
+  homeTiles,
+  kindWords,
+  legendOf,
+  living,
+  pyramidOf,
+  sectorChips,
+  sectorCounts,
+  statusParts,
+  workOf,
+} from './household-view';
 
 /**
  * One household from the server (API mode): its page, or (with `panel`) the side panel of the households list, which
  * puts Add a member, Edit the household and Open the head of household at its top, then the members.
+ *
+ * The page (owner-approved redesign, 7 Dec 2026): the header with its actions, then two rows of figures worked out from
+ * the record (age and sex, sectors, members on the app; the members' applications of the last 12 months, read from
+ * GET /staff/households/{id}/applications, and their schooling and work), the members as a list, and the home's details
+ * as a strip of tiles. Each chart carries a text alternative (an aria-label sentence and a hidden table, from the chart
+ * kit). The edit forms are the panel's, shown in place.
  */
 @Component({
   selector: 'app-live-household-page',
-  imports: [RouterLink, NotHere, Icon, ConfirmDialog],
+  imports: [
+    RouterLink,
+    NgTemplateOutlet,
+    NotHere,
+    Icon,
+    ConfirmDialog,
+    Pyramid,
+    RingGauge,
+    DonutChart,
+    SegmentBar,
+    Legend,
+    HouseholdTimeline,
+  ],
   styles: [
     SPLIT_STYLES,
     `
@@ -60,6 +85,69 @@ const INFO: [string, string][] = [
     .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     .note.warn { background: var(--gold-50); color: var(--gold-800); } .upd { margin-left: var(--s-1); font-size: var(--fs-xs); vertical-align: middle; }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    /* The page (owner-approved redesign, 7 Dec 2026). */
+    .link { color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; text-decoration: none; }
+    button.link { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
+    .link:hover { text-decoration: underline; }
+    .hhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); }
+    .hchip.big { width: var(--ctl-lg); height: var(--ctl-lg); }
+    .hhead h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; overflow-wrap: anywhere; }
+    .hhead .sub { font-size: var(--fs-sm); }
+    .hhead .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-left: auto; }
+    .hhead .wide { flex-basis: 100%; margin: 0; }
+    .row3 { display: grid; gap: var(--s-3); }
+    .r1 { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.8fr); }
+    .r2 { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr); }
+    .r2.denied { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .box { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+    .box h2, .members h2, .homes h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+    .box.center { align-items: center; } .box.center h2 { align-self: flex-start; }
+    .box p { margin: 0; }
+    .bar-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); }
+    .bar-h > :nth-child(2) { margin-left: auto; } .bar-h.left > :nth-child(2) { margin-left: 0; }
+    .foot { margin-top: auto !important; text-align: center; }
+    .amt { color: var(--ink); font-weight: 600; font-size: var(--fs-sm); }
+    .tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+    .tiles li { display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); }
+    .tiles li.zero { background: var(--paper); color: var(--muted); }
+    .ti { display: flex; align-items: center; justify-content: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-sm); background: var(--white); }
+    .tv { display: flex; flex-direction: column; min-width: 0; } .tv b { font-size: var(--fs-xl); font-weight: 600; line-height: 1.1; } .tv span { font-size: var(--fs-xs); color: var(--muted); }
+    .ring { position: relative; display: inline-flex; }
+    .rt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .rt b { font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); line-height: 1.1; } .rt span { font-size: var(--fs-xs); color: var(--muted); }
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-1); }
+    .end { align-self: flex-end; margin-top: auto; }
+    .stk { display: flex; flex-direction: column; gap: var(--s-1); }
+    .members { gap: var(--s-2); }
+    .fam-h { margin: var(--s-2) 0 0; font-size: var(--fs-sm); font-weight: 600; }
+    .mlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: var(--ctl-sm) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.9fr) auto; column-gap: var(--s-3); }
+    .mrow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-1); border-top: 1px solid var(--line); }
+    .av { display: flex; align-items: center; justify-content: center; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-xs); font-weight: 600; }
+    .av.head { background: var(--brand); color: var(--white); }
+    .nm { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+    .ln { font-size: var(--fs-sm); color: var(--muted); } .job { font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
+    .sx { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+    .act { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); }
+    .homes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+    .htiles { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--s-2); }
+    .htiles li { display: flex; flex-direction: column; align-items: center; gap: var(--s-0); min-width: 0; padding: var(--s-2) var(--s-1); border-radius: var(--r-tile); background: var(--brand-50); color: var(--brand-700); text-align: center; }
+    .htiles li.blank { background: var(--paper); color: var(--muted); }
+    .htiles b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: 500; }
+    .htiles .k { font-size: var(--fs-3xs); color: var(--muted); }
+    .htiles .upd { margin: 0; }
+    @media (max-width: 1100px) {
+      .r1, .r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .htiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (max-width: 900px) {
+      .mlist { grid-template-columns: var(--ctl-sm) minmax(0, 1fr); }
+      .mrow > :not(.av) { grid-column: 2; }
+      .act { justify-content: flex-start; }
+    }
+    @media (max-width: 720px) {
+      .r1, .r2, .r2.denied { grid-template-columns: minmax(0, 1fr); }
+      .hhead .acts { margin-left: 0; }
+    }
   `,
   ],
   template: `
@@ -71,134 +159,229 @@ const INFO: [string, string][] = [
         @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
         @else { <p class="note" role="status" aria-live="polite">Loading the household…</p> }
       </div>
-    } @else {
+    } @else if (panel()) {
       @let d = h()!;
-      @if (panel()) {
-        <div class="panel-head">
-          <div class="row">
-            <span class="hchip" aria-hidden="true"><app-icon name="home" [size]="18" /></span>
-            <div class="ptitle"><h2>{{ d.families[0]?.family_name || d.head?.name }} household</h2><span class="muted" style="font-size: var(--fs-xs)">Brgy. {{ d.barangay }} · {{ d.counts.residents }} {{ d.counts.residents === 1 ? 'person' : 'people' }} · updated {{ date(d.updated_at) }}</span></div>
-          </div>
-          <div class="row">
-            @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
-            @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
-            @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
-            <a class="link" [routerLink]="['/residents/household', d.id]">Open the full household page</a>
-          </div>
-          @if (!canEdit()) { <p class="muted" style="margin: 0; font-size: var(--fs-xs)">Read-only. Correcting these details needs Edit on Households.</p> }
-          @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
-          @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+      <div class="panel-head">
+        <div class="row">
+          <span class="hchip" aria-hidden="true"><app-icon name="home" [size]="18" /></span>
+          <div class="ptitle"><h2>{{ d.families[0]?.family_name || d.head?.name }} household</h2><span class="muted" style="font-size: var(--fs-xs)">Brgy. {{ d.barangay }} · {{ d.counts.residents }} {{ d.counts.residents === 1 ? 'person' : 'people' }} · updated {{ date(d.updated_at) }}</span></div>
         </div>
-      }
-      <div class="detail" [class.rise]="!panel()" [class.panel-body]="panel()">
-        @if (!panel()) {
-        <a class="back" routerLink="/residents/households"><app-icon name="back" [size]="16" />Households</a>
-        <section class="card stack" style="gap: var(--s-2)">
-          <h1 style="font-size: var(--fs-2xl); font-weight: 600">{{ d.families[0]?.family_name || d.head?.name }} household</h1>
-          <span class="muted">{{ d.address }} · {{ d.counts.families }} {{ d.counts.families === 1 ? 'family' : 'families' }} · {{ d.counts.residents }} people · updated {{ date(d.updated_at) }}</span>
-          @if (d.head && canRegistry()) { <a class="btn small" style="align-self: flex-start" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household, {{ d.head.name }}</a> }
-          @if (canEdit()) {
-            <p class="muted">The head keeps these details in the app. Corrections you save here show in their profile history.</p>
-          } @else {
-            <p class="muted">Read-only. The head of household keeps these details in the app; correcting them needs Edit on Households.</p>
-          }
-          @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
-          @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
-        </section>
-        }
-        @if (editing() === 'home') {
-          <form class="stack" [class.card]="!panel()" [class.mform]="panel()" style="gap: var(--s-3)" aria-labelledby="he-h" (submit)="saveHome($event)">
-            <h2 id="he-h">Edit the household</h2>
-            <div class="grid">
-              <label class="field">Family name<input [value]="home()['family_name']" (input)="setHome('family_name', $any($event.target).value)" /></label>
-              <label class="field">Purok or sitio<input [value]="home()['sitio_purok']" (input)="setHome('sitio_purok', $any($event.target).value)" /></label>
-              <label class="field wide">Address<input [value]="home()['complete_address']" (input)="setHome('complete_address', $any($event.target).value)" /></label>
-              @for (o of optionFields; track o[0]) {
-                <label class="field">{{ o[1] }}<select (change)="setHome(o[0], $any($event.target).value)"><option value="">Not given</option>@for (x of options[o[0]]; track x) { <option [value]="x" [selected]="home()[o[0]] === x">{{ x }}</option> }</select></label>
-              }
-              <label class="field">Rooms<input type="number" min="0" max="100" [value]="home()['number_of_rooms']" (input)="setHome('number_of_rooms', $any($event.target).value)" /></label>
-              <label class="field">Internet<select (change)="setHome('has_internet_access', $any($event.target).value)"><option value="">Not given</option><option value="yes" [selected]="home()['has_internet_access'] === 'yes'">Yes</option><option value="no" [selected]="home()['has_internet_access'] === 'no'">No</option></select></label>
-              <label class="field">Monthly income<input [value]="home()['monthly_income']" (input)="setHome('monthly_income', $any($event.target).value)" placeholder="₱10,000 – ₱20,000" /></label>
-            </div>
-            <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !home()['family_name'].trim()">{{ busy() ? 'Saving…' : 'Save the household' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
-          </form>
-        } @else if (!panel()) {
-          <section class="card stack" style="gap: var(--s-3)" aria-labelledby="hi-h">
-            <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="hi-h">Home</h2>@if (canEdit()) { <button type="button" class="btn small" (click)="editHome()">Edit the household</button> }</div>
-            <dl class="facts">@for (i of info; track i[0]) { <div><dt>{{ i[1] }}</dt><dd>{{ show(d.info[i[0]]) }}@if (updated().has('info:' + i[0])) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }</dl>
-          </section>
-        }
-        @for (f of d.families.concat(d.other_families); track f.id; let first = $first) {
-          <section class="stack" [class.card]="!panel()" [class.fam]="panel()" style="gap: var(--s-2)" [attr.aria-label]="f.family_name + ' family'">
-            @if (panel()) { <h3>{{ f.family_name }} family <span class="muted" style="font-weight: 400">· head {{ f.head_name }}</span></h3> }
-            @else { <h2>{{ f.family_name }} family <span class="muted" style="font-weight: 400">· head {{ f.head_name }}</span></h2> }
+        <div class="row">
+          @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
+          @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
+          @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
+          <a class="link" [routerLink]="['/residents/household', d.id]">Open the full household page</a>
+        </div>
+        @if (!canEdit()) { <p class="muted" style="margin: 0; font-size: var(--fs-xs)">Read-only. Correcting these details needs Edit on Households.</p> }
+        @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
+        @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+      </div>
+      <div class="detail panel-body">
+        @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
+        @for (f of d.families.concat(d.other_families); track $index; let first = $first) {
+          <section class="stack fam" style="gap: var(--s-2)" [attr.aria-label]="f.family_name + ' family'">
+            <h3>{{ f.family_name }} family</h3>
             @let rows = rowsOf(f);
             @if (rows.length) {
               <div class="scroll-x"><table style="min-width: 520px"><caption class="sr-only">{{ f.family_name }} family</caption>
-                <thead><tr><th>{{ panel() ? 'Member' : 'Name' }}</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                <thead><tr><th>Member</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (m of rows; track m.id) {
-                  <tr><td style="font-weight: 500">@if (panel()) { <span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span> }{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }@if (!m.linked_account_id && !m.id.startsWith('head-')) { <span class="muted chan"> · {{ channelWord(m.registration_channel) }}</span> }</td><td>{{ m.relationship_to_head }}@if (updated().has(m.id + ':relationship_to_head')) { <span class="pill tone-gold upd">Updated</span> }</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}@if (updated().has(m.id + ':birthdate')) { <span class="pill tone-gold upd">Updated</span> }</td> }<td>{{ m.occupation || 'Not given' }}@if (updated().has(m.id + ':occupation')) { <span class="pill tone-gold upd">Updated</span> }</td>
+                  <tr><td style="font-weight: 500"><span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span>{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</td><td>{{ m.relationship_to_head }}</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not given' }}</td> }<td>{{ m.occupation || 'Not given' }}</td>
                     <td style="text-align: right; white-space: nowrap">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
                       @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
                 }</tbody>
               </table></div>
             } @else { <p class="muted">No members listed besides the head.</p> }
-            @if (canEdit() && first && d.families.length) {
-              @if (editing() === 'member' || editing() === 'add') {
-                <form class="stack mform" style="gap: var(--s-2)" [attr.aria-label]="editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name" (submit)="saveMember($event)">
-                  <h3>{{ editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name }}</h3>
-                  <div class="grid">
-                    @if (editing() === 'add') {
-                      <label class="field">Resident number to link (optional)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
-                      <label class="field">Full name {{ mf().link ? '(from the linked resident)' : '' }}<input [value]="mf().full_name" (input)="setM('full_name', $any($event.target).value)" [disabled]="!!mf().link" /></label>
-                      @if (!mf().link.trim()) {
-                        <fieldset class="choice" aria-describedby="channel-hint"><legend>How did this resident register?</legend>
-                          <label class="tick"><input type="radio" name="reg-channel" value="walk_in" [checked]="mf().channel === 'walk_in'" (change)="setM('channel', 'walk_in')" /> Walk-in</label>
-                          <label class="tick"><input type="radio" name="reg-channel" value="outreach" [checked]="mf().channel === 'outreach'" (change)="setM('channel', 'outreach')" /> Outreach</label>
-                          <span id="channel-hint" class="muted">Outreach: registered by staff away from the office, for example a barangay visit.</span>
-                        </fieldset>
-                      }
-                    }
-                    <label class="field">Relationship to the head<select (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ x }}</option> }</select></label>
-                    <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">Not given</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
-                    <label class="field">Birth date<input type="date" [value]="mf().birthdate" (input)="setM('birthdate', $any($event.target).value)" /></label>
-                    <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)"><option value="">Not given</option>@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ x }}</option> }</select></label>
-                    <label class="field">Occupation<input [value]="mf().occupation" (input)="setM('occupation', $any($event.target).value)" /></label>
-                    @if (editing() === 'member') {
-                      @if (member()?.linked_account_id) {
-                        <label class="tick"><input type="checkbox" [checked]="mf().unlink" (change)="setM('unlink', $any($event.target).checked)" /> Unlink the resident account (the member stays listed)</label>
-                      } @else {
-                        <label class="field">Link a resident account (resident number)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
-                        <fieldset class="choice" aria-describedby="channel-hint-edit"><legend>How did this resident register?</legend>
-                          <label class="tick"><input type="radio" name="reg-channel-edit" value="walk_in" [checked]="mf().channel === 'walk_in'" (change)="setM('channel', 'walk_in')" /> Walk-in</label>
-                          <label class="tick"><input type="radio" name="reg-channel-edit" value="outreach" [checked]="mf().channel === 'outreach'" (change)="setM('channel', 'outreach')" /> Outreach</label>
-                          <span id="channel-hint-edit" class="muted">Outreach: registered by staff away from the office, for example a barangay visit. A correction is kept in the record's history.</span>
-                        </fieldset>
-                      }
-                    }
-                  </div>
-                  <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
-                    <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="mf().classes.includes(c)" (change)="toggleClass(c)" /> {{ c }}</label> }</div>
-                    <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
-                    @if (shownNumbers().length) {
-                      <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (optional)<input [name]="'m-' + n.key" maxlength="40" autocomplete="off" [value]="mf()[n.key]" (input)="setM(n.key, $any($event.target).value)" /></label> }</div>
-                    }
-                  </fieldset>
-                  <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !memberReady()">{{ busy() ? 'Saving…' : editing() === 'add' ? 'Add the member' : 'Save the member' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
-                </form>
-              } @else if (!panel()) {
-                <button type="button" class="btn small" style="align-self: flex-start" (click)="addMember()">Add a member</button>
-              }
-            }
+            @if (canEdit() && first && d.families.length && (editing() === 'member' || editing() === 'add')) { <ng-container [ngTemplateOutlet]="memberForm" /> }
           </section>
         }
-        @if (removing(); as m) {
-          <app-confirm-dialog [title]="'Remove ' + m.full_name + '?'" confirmLabel="Remove from the household" [danger]="true" [busy]="busy()" (confirm)="remove(m)" (cancel)="removing.set(null)">
-            <p>{{ m.full_name }} leaves this household.{{ m.linked_account_id ? ' Their resident account is not touched.' : '' }} The change shows in the head's profile history.</p>
-          </app-confirm-dialog>
-        }
+        <ng-container [ngTemplateOutlet]="removeDialog" />
+      </div>
+    } @else {
+      @let d = h()!;
+      <div class="detail rise hh">
+        <a class="back" routerLink="/residents/households"><app-icon name="back" [size]="16" />Households</a>
+        <section class="card hhead" aria-labelledby="hh-h">
+          <span class="hchip big" aria-hidden="true"><app-icon name="home" [size]="20" /></span>
+          <div class="ptitle"><h1 id="hh-h">{{ d.families[0]?.family_name || d.head?.name }} household</h1><span class="muted sub">{{ subline() }}</span></div>
+          <div class="acts">
+            @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
+            @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
+            @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
+          </div>
+          @if (saved()) { <p class="note ok wide" role="status">{{ saved() }}</p> }
+          @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+        </section>
+        @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
+
+        <div class="row3 r1">
+          <section class="card box" aria-labelledby="as-h">
+            <h2 id="as-h">Age and sex</h2>
+            @let py = pyramid();
+            <app-pyramid name="Living members by age and sex" [bands]="py.bands" [left]="py.left" [right]="py.right" />
+            @if (py.note) { <p class="muted foot">{{ py.note }}</p> }
+          </section>
+          <section class="card box" aria-labelledby="sc-h">
+            <div class="bar-h"><h2 id="sc-h">Sectors</h2>@if (canVulnerability() && d.families[0]) { <a class="link" [routerLink]="['/residents/household-vulnerability/profile', d.families[0].id]">Vulnerability record</a> }</div>
+            @let sc = sectors();
+            <ul class="tiles" aria-label="Living members by sector">
+              @for (t of sc.tiles; track t.cls) {
+                <li [class.zero]="!t.n"><span class="ti" aria-hidden="true"><app-icon [name]="t.icon" [size]="16" /></span><span class="tv"><b>{{ t.n }}</b><span> {{ t.label }}</span></span></li>
+              }
+            </ul>
+            @if (sc.others) { <p class="muted foot">Also {{ sc.others }}</p> }
+          </section>
+          <section class="card box center" aria-labelledby="ap-h">
+            <h2 id="ap-h">On the app</h2>
+            @let o = onApp();
+            <div class="ring"><app-ring-gauge [share]="o.total ? o.linked / o.total : 0" [size]="112" [showText]="false" [label]="o.sentence" /><span class="rt" aria-hidden="true"><b>{{ o.linked }}/{{ o.total }}</b><span>{{ o.total === 1 ? 'member' : 'members' }}</span></span></div>
+            <p class="chips">@if (o.headVerified) { <span class="pill plain tone-green">Head verified</span> }<span class="pill plain tone-slate">{{ o.total - o.linked }} without the app</span></p>
+          </section>
+        </div>
+
+        <div class="row3 r2" [class.denied]="apps()?.withheld?.length === 2">
+          @if (apps()?.withheld?.length === 2) {
+            <section class="card box" aria-labelledby="apl-h">
+              <h2 id="apl-h">Applications</h2>
+              <p class="muted">{{ kindWords(apps()!.withheld) }} are not in your access.</p>
+            </section>
+          } @else {
+            <section class="card box" aria-labelledby="apl-h" [attr.aria-busy]="!apps() && !appsError()">
+              <h2 id="apl-h">Applications</h2>
+              @if (appsError()) { <p class="note bad" role="alert">{{ appsError() }} <button type="button" class="btn small" (click)="loadApps()">Try again</button></p> }
+              @else if (apps(); as a) {
+                <app-donut-chart name="Applications in the last 12 months by status" unit="applications" [parts]="statusParts()" [size]="112" [ring]="14" />
+                @if (!a.items.length) { <p class="muted">No Dokyu requests or Tulong applications in the last 12 months.</p> }
+                @if (a.withheld.length) { <p class="muted">{{ kindWords(a.withheld) }} are not in your access.</p> }
+                @if (a.released_centavos !== null && a.items.length) { <p class="muted foot">Tulong received <b class="amt">{{ peso(a.released_centavos) }}</b></p> }
+              } @else { <p class="muted" role="status">Loading the applications…</p> }
+            </section>
+            <section class="card box" aria-labelledby="tl-h">
+              <div class="bar-h"><h2 id="tl-h">Over the last 12 months</h2><app-legend [items]="timelineLegend" /></div>
+              @if (apps(); as a) {
+                <app-household-timeline [items]="a.items" [from]="a.from" [listing]="listing()" />
+                @if (a.items.length) { <button type="button" class="link end" [attr.aria-expanded]="listing()" (click)="listing.set(!listing())">{{ listing() ? 'Show the timeline' : 'See all ' + a.items.length + (a.items.length === 1 ? ' application' : ' applications') }}</button> }
+              }
+            </section>
+          }
+          <section class="card box" aria-labelledby="ew-h">
+            <h2 id="ew-h">Education and work</h2>
+            <div class="stk"><span class="muted">Highest education</span><app-segment-bar name="Highest education of living members" [segments]="education()" [height]="16" /><app-legend [items]="educationLegend()" /></div>
+            <div class="stk"><span class="muted">Work</span><app-segment-bar name="Living members with an occupation recorded" [segments]="work()" [height]="16" /><app-legend [items]="workLegend()" /></div>
+          </section>
+        </div>
+
+        <section class="card stack members" aria-labelledby="mb-h">
+          <div class="bar-h left"><h2 id="mb-h">Members</h2>@if (d.families[0]; as f) { <span class="muted">{{ f.family_name }} family</span> }</div>
+          @for (f of d.families.concat(d.other_families); track $index; let first = $first) {
+            @if (!first) { <h3 class="fam-h">{{ f.family_name }} family</h3> }
+            @let rows = rowsOf(f);
+            @if (rows.length) {
+              <ul class="mlist" [attr.aria-label]="f.family_name + ' family'">
+                @for (m of rows; track m.id) {
+                  <li class="mrow">
+                    <span class="av" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ avatar(m.full_name) }}</span>
+                    <span class="nm">{{ m.full_name }}@if (updated().has(m.id + ':new') || changedMember(m)) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</span>
+                    <span class="ln">{{ lineOf(m) }}</span>
+                    <span class="sx">@for (c of chips(m); track c) { <span class="pill plain tone-brand-soft">{{ c }}</span> }</span>
+                    <span class="job">{{ m.occupation }}</span>
+                    <span class="act">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
+                      @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button><button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</span>
+                  </li>
+                }
+              </ul>
+            } @else { <p class="muted">No members listed besides the head.</p> }
+          }
+          @if (canEdit() && d.families.length && (editing() === 'member' || editing() === 'add')) { <ng-container [ngTemplateOutlet]="memberForm" /> }
+        </section>
+
+        <section class="card homes" aria-labelledby="hm-h">
+          <h2 id="hm-h">Home</h2>
+          <ul class="htiles">
+            @for (t of homeStrip(); track t.key) {
+              <li [class.blank]="!t.full" [title]="t.label + ': ' + (t.full || 'Not recorded')">
+                <app-icon [name]="t.icon" [size]="16" />
+                <b aria-hidden="true">{{ t.short }}</b><span class="k" aria-hidden="true">{{ t.label }}</span>
+                <span class="sr-only">{{ t.label }}: {{ t.full || 'Not recorded' }}</span>
+                @if (updated().has('info:' + t.key)) { <span class="pill tone-gold upd">Updated</span> }
+              </li>
+            }
+          </ul>
+          @if (canEdit()) { <button type="button" class="link" (click)="editHome()" aria-label="Edit the household's home details">Edit</button> }
+        </section>
+        <ng-container [ngTemplateOutlet]="removeDialog" />
       </div>
     }
+
+    <ng-template #homeForm>
+      <form class="stack" [class.card]="!panel()" [class.mform]="panel()" style="gap: var(--s-3)" aria-labelledby="he-h" (submit)="saveHome($event)">
+        <h2 id="he-h">Edit the household</h2>
+        <div class="grid">
+          <label class="field">Family name<input [value]="home()['family_name']" (input)="setHome('family_name', $any($event.target).value)" /></label>
+          <label class="field">Purok or sitio<input [value]="home()['sitio_purok']" (input)="setHome('sitio_purok', $any($event.target).value)" /></label>
+          <label class="field wide">Address<input [value]="home()['complete_address']" (input)="setHome('complete_address', $any($event.target).value)" /></label>
+          @for (o of optionFields; track o[0]) {
+            <label class="field">{{ o[1] }}<select (change)="setHome(o[0], $any($event.target).value)"><option value="">Not given</option>@for (x of options[o[0]]; track x) { <option [value]="x" [selected]="home()[o[0]] === x">{{ x }}</option> }</select></label>
+          }
+          <label class="field">Rooms<input type="number" min="0" max="100" [value]="home()['number_of_rooms']" (input)="setHome('number_of_rooms', $any($event.target).value)" /></label>
+          <label class="field">Internet<select (change)="setHome('has_internet_access', $any($event.target).value)"><option value="">Not given</option><option value="yes" [selected]="home()['has_internet_access'] === 'yes'">Yes</option><option value="no" [selected]="home()['has_internet_access'] === 'no'">No</option></select></label>
+          <label class="field">Monthly income<input [value]="home()['monthly_income']" (input)="setHome('monthly_income', $any($event.target).value)" placeholder="₱10,000 – ₱20,000" /></label>
+        </div>
+        <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !home()['family_name'].trim()">{{ busy() ? 'Saving…' : 'Save the household' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+      </form>
+    </ng-template>
+
+    <ng-template #memberForm>
+      <form class="stack mform" style="gap: var(--s-2)" [attr.aria-label]="editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name" (submit)="saveMember($event)">
+        <h3 id="mf-h">{{ editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name }}</h3>
+        <div class="grid">
+          @if (editing() === 'add') {
+            <label class="field">Resident number to link (optional)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
+            <label class="field">Full name {{ mf().link ? '(from the linked resident)' : '' }}<input [value]="mf().full_name" (input)="setM('full_name', $any($event.target).value)" [disabled]="!!mf().link" /></label>
+            @if (!mf().link.trim()) {
+              <fieldset class="choice" aria-describedby="channel-hint"><legend>How did this resident register?</legend>
+                <label class="tick"><input type="radio" name="reg-channel" value="walk_in" [checked]="mf().channel === 'walk_in'" (change)="setM('channel', 'walk_in')" /> Walk-in</label>
+                <label class="tick"><input type="radio" name="reg-channel" value="outreach" [checked]="mf().channel === 'outreach'" (change)="setM('channel', 'outreach')" /> Outreach</label>
+                <span id="channel-hint" class="muted">Outreach: registered by staff away from the office, for example a barangay visit.</span>
+              </fieldset>
+            }
+          }
+          <label class="field">Relationship to the head<select (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ x }}</option> }</select></label>
+          <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">Not given</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
+          <label class="field">Birth date<input type="date" [value]="mf().birthdate" (input)="setM('birthdate', $any($event.target).value)" /></label>
+          <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)"><option value="">Not given</option>@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ x }}</option> }</select></label>
+          <label class="field">Occupation<input [value]="mf().occupation" (input)="setM('occupation', $any($event.target).value)" /></label>
+          @if (editing() === 'member') {
+            @if (member()?.linked_account_id) {
+              <label class="tick"><input type="checkbox" [checked]="mf().unlink" (change)="setM('unlink', $any($event.target).checked)" /> Unlink the resident account (the member stays listed)</label>
+            } @else {
+              <label class="field">Link a resident account (resident number)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
+              <fieldset class="choice" aria-describedby="channel-hint-edit"><legend>How did this resident register?</legend>
+                <label class="tick"><input type="radio" name="reg-channel-edit" value="walk_in" [checked]="mf().channel === 'walk_in'" (change)="setM('channel', 'walk_in')" /> Walk-in</label>
+                <label class="tick"><input type="radio" name="reg-channel-edit" value="outreach" [checked]="mf().channel === 'outreach'" (change)="setM('channel', 'outreach')" /> Outreach</label>
+                <span id="channel-hint-edit" class="muted">Outreach: registered by staff away from the office, for example a barangay visit. A correction is kept in the record's history.</span>
+              </fieldset>
+            }
+          }
+        </div>
+        <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
+          <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="mf().classes.includes(c)" (change)="toggleClass(c)" /> {{ c }}</label> }</div>
+          <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
+          @if (shownNumbers().length) {
+            <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (optional)<input [name]="'m-' + n.key" maxlength="40" autocomplete="off" [value]="mf()[n.key]" (input)="setM(n.key, $any($event.target).value)" /></label> }</div>
+          }
+        </fieldset>
+        <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !memberReady()">{{ busy() ? 'Saving…' : editing() === 'add' ? 'Add the member' : 'Save the member' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
+      </form>
+    </ng-template>
+
+    <ng-template #removeDialog>
+      @if (removing(); as m) {
+        <app-confirm-dialog [title]="'Remove ' + m.full_name + '?'" confirmLabel="Remove from the household" [danger]="true" [busy]="busy()" (confirm)="remove(m)" (cancel)="removing.set(null)">
+          <p>{{ m.full_name }} leaves this household.{{ m.linked_account_id ? ' Their resident account is not touched.' : '' }} The change shows in the head's profile history.</p>
+        </app-confirm-dialog>
+      }
+    </ng-template>
   `,
 })
 export class LiveHouseholdPage {
@@ -219,7 +402,21 @@ export class LiveHouseholdPage {
   protected readonly h = signal<HouseholdDetail | null>(null);
   protected readonly error = signal('');
   protected readonly missing = signal('');
-  protected readonly info = INFO;
+  private readonly injector = inject(Injector);
+  /** The Sectors card links to the family's vulnerability record for someone who may open it. */
+  protected readonly canVulnerability = computed(() => canOpenSub(this.access.current(), 'residents', 'household-vulnerability'));
+  /** The members' applications of the last 12 months (the page only; the panel does not show them). */
+  protected readonly apps = signal<HouseholdApplications | null>(null);
+  protected readonly appsError = signal('');
+  /** The timeline card lists the applications instead ("See all"). */
+  protected readonly listing = signal(false);
+  protected readonly timelineLegend: LegendItem[] = [
+    { label: 'Dokyu', tone: 'var(--slate)', kind: 'ring' },
+    { label: 'Tulong', tone: 'var(--slate)', kind: 'square' },
+  ];
+  protected readonly kindWords = kindWords;
+  protected readonly peso = peso;
+  protected readonly chips = sectorChips;
 
   constructor() {
     effect(() => {
@@ -388,10 +585,6 @@ export class LiveHouseholdPage {
       body.registration_channel = f.channel;
     void this.write(() => this.api.editMember(d.id, m.id, body), m.full_name + ' saved.', 'member', m.full_name);
   }
-  /** Q-53: Walk-in, Outreach, or "Channel not recorded" for a person added before it was asked. */
-  protected channelWord(c: string | null | undefined) {
-    return c === 'walk_in' ? 'Walk-in' : c === 'outreach' ? 'Outreach' : 'Channel not recorded';
-  }
   protected remove(m: HouseholdMember) {
     const d = this.h()!;
     void this.write(
@@ -408,6 +601,11 @@ export class LiveHouseholdPage {
     this.conflict.set(false);
     this.updated.set(new Set());
     this.editing.set(mode);
+    // On the page the form opens where the person may not be looking: bring it into view.
+    if (!this.panel())
+      afterNextRender(() => document.getElementById(mode === 'home' ? 'he-h' : 'mf-h')?.scrollIntoView?.({ block: 'nearest' }), {
+        injector: this.injector,
+      });
   }
 
   /** Runs a household write. Its reply is the whole household page; a conflict reloads it and says whose change won. */
@@ -453,6 +651,7 @@ export class LiveHouseholdPage {
   protected rowsOf(f: HouseholdDetail['families'][number]): HouseholdMember[] {
     const d = this.h();
     const head = d?.head;
+    if (!f.id) return otherFamilyRows(f);
     if (!head || f.head_name !== head.name || f.members.some((m) => m.linked_account_id === head.account_id)) return f.members;
     const r = this.headRecord();
     return [
@@ -463,7 +662,10 @@ export class LiveHouseholdPage {
         sex: r?.sex ?? null,
         age: r?.age ?? null,
         birthdate: r?.birthdate ?? null,
+        civil_status: r?.civilStatus ?? null,
         occupation: r?.occupation ?? null,
+        educational_attainment: r?.education ?? null,
+        classes: r?.classes ?? [],
         linked_account_id: head.account_id,
         deceased_on: r?.deceasedOn ?? null,
         moved_out_on: r?.movedOutOn ?? null,
@@ -473,7 +675,7 @@ export class LiveHouseholdPage {
     ];
   }
   protected ageOf(m: HouseholdMember) {
-    return m.age ?? ageFrom(m.birthdate);
+    return ageOf(m);
   }
   /** The Age column shows only when someone in the household has an age or a birth date. */
   protected readonly hasAges = computed(() => {
@@ -482,12 +684,70 @@ export class LiveHouseholdPage {
     return d.families.concat(d.other_families).some((f) => this.rowsOf(f).some((m) => this.ageOf(m) !== null));
   });
 
+  /** Everyone listed in the household who is alive and has not moved out, the head first: the figures count them. */
+  protected readonly people = computed(() => {
+    const d = this.h();
+    return d
+      ? d.families
+          .concat(d.other_families)
+          .flatMap((f) => this.rowsOf(f))
+          .filter(living)
+      : [];
+  });
+  protected readonly pyramid = computed(() => pyramidOf(this.people()));
+  protected readonly sectors = computed(() => sectorCounts(this.people()));
+  protected readonly education = computed(() => educationOf(this.people()));
+  protected readonly work = computed(() => workOf(this.people()));
+  protected readonly educationLegend = computed(() => legendOf(this.education()));
+  protected readonly workLegend = computed(() => legendOf(this.work()));
+  protected readonly homeStrip = computed(() => homeTiles(this.h()?.info ?? {}));
+  protected readonly statusParts = computed(() => statusParts(this.apps()?.counts ?? { dokyu: null, tulong: null }));
+  /** Members with an account in the app (the head always has one), of everyone counted. */
+  protected readonly onApp = computed(() => {
+    const all = this.people();
+    const linked = all.filter((m) => !!m.linked_account_id).length;
+    return {
+      total: all.length,
+      linked,
+      headVerified: this.headRecord()?.status === 'Verified',
+      sentence: linked + ' of ' + all.length + (all.length === 1 ? ' member has' : ' members have') + ' an account in the app',
+    };
+  });
+  /** "Barangay Tawad · Purok 3 · 1 family · 4 people · updated 20 Nov 2026" (without the date when there is none). */
+  protected readonly subline = computed(() => {
+    const d = this.h();
+    if (!d) return '';
+    const n = d.counts.families,
+      p = d.counts.residents;
+    return [
+      barangayName(d.barangay),
+      d.purok?.trim(),
+      n + (n === 1 ? ' family' : ' families'),
+      p + (p === 1 ? ' person' : ' people'),
+      d.updated_at ? 'updated ' + fmtDate(d.updated_at) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  });
+  /** "Head · 71 · Female": what is recorded of relationship, age and sex. */
+  protected lineOf(m: HouseholdMember) {
+    const age = ageOf(m);
+    return [m.relationship_to_head, age === null ? '' : String(age), m.sex ?? ''].filter(Boolean).join(' · ');
+  }
+  /** After a conflict reload: something of this member changed. */
+  protected changedMember(m: HouseholdMember) {
+    return [...this.updated()].some((k) => k.startsWith(m.id + ':') && k !== m.id + ':new');
+  }
+
   /** Another household chosen in the list's panel: nothing of the one before stays on screen. */
   private switchTo(id: string) {
     this.shownId = id;
     this.loads++;
     this.h.set(null);
     this.headRecord.set(null);
+    this.apps.set(null);
+    this.appsError.set('');
+    this.listing.set(false);
     this.editing.set('');
     this.removing.set(null);
     this.member.set(null);
@@ -506,6 +766,7 @@ export class LiveHouseholdPage {
       if (mine !== this.loads) return;
       this.headRecord.set(null);
       this.h.set(d);
+      if (!this.panel()) void this.loadApps();
       if (d.head && this.canRegistry())
         this.api
           .resident(d.head.account_id)
@@ -520,7 +781,19 @@ export class LiveHouseholdPage {
       else this.error.set(describeError(e));
     }
   }
-  /** Up to two initials for a member's dot in the panel. */
+  /** The members' Dokyu requests and Tulong applications for the charts; the server leaves out a kind the person cannot open. */
+  async loadApps() {
+    const mine = this.loads;
+    const id = this.h()?.id ?? this.id();
+    this.appsError.set('');
+    try {
+      const a = await this.api.householdApplications(id);
+      if (mine === this.loads) this.apps.set(a);
+    } catch (e) {
+      if (mine === this.loads) this.appsError.set(describeError(e));
+    }
+  }
+  /** Up to two initials for a member's dot. */
   protected initials(name: string) {
     return name
       .split(/\s+/)
@@ -530,12 +803,30 @@ export class LiveHouseholdPage {
       .join('')
       .toUpperCase();
   }
-  protected show(v: string | number | boolean | null | undefined) {
-    if (v === null || v === undefined || v === '') return 'Not given';
-    if (typeof v === 'boolean') return v ? 'Yes' : 'No';
-    return String(v);
-  }
+  /** Initials from the name's words, so "Sample Member 41-1" reads SM. */
+  protected avatar = avatar;
   protected date = fmtDate;
+}
+
+/**
+ * Another family the head listed (name and relationship only, as the app keeps them): its head and members as rows
+ * with nothing to edit here.
+ */
+function otherFamilyRows(f: { family_name: string; head_name: string; members: unknown[] } & { family_id?: string }): HouseholdMember[] {
+  const key = f.family_id ?? f.family_name;
+  const row = (id: string, name: string, relationship: string): HouseholdMember => ({
+    id,
+    full_name: name,
+    relationship_to_head: relationship,
+    sex: null,
+    age: null,
+    occupation: null,
+    linked_account_id: null,
+  });
+  const members = (f.members as { name?: string; full_name?: string; relationship?: string; relationship_to_head?: string }[]).map((m, i) =>
+    row('of-' + key + '-' + i, m.full_name ?? m.name ?? '', m.relationship_to_head ?? m.relationship ?? ''),
+  );
+  return f.head_name ? [row('of-' + key + '-head', f.head_name, 'Family head'), ...members] : members;
 }
 
 /** What differs between the household the person had open and the one reloaded after a conflict. */

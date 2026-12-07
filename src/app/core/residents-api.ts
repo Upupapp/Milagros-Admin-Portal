@@ -290,6 +290,39 @@ export interface HouseholdDetail {
   version?: number;
 }
 
+/** One of the household members' Dokyu requests or Tulong applications (GET /staff/households/{id}/applications). */
+export interface HouseholdApplication {
+  id: string;
+  reference_no: string;
+  kind: 'dokyu' | 'tulong';
+  service: string;
+  /** The stored request status (the app's labels). */
+  status: string;
+  submitted_at: string;
+  closed_at: string | null;
+  source: string;
+  amount_centavos: number | null;
+  /** Whose it is: `member_id` is null for the head of household. */
+  member: { member_id: string | null; account_id: string; name: string; relationship: string };
+}
+/**
+ * The household page's Applications charts: the applications of the household's people with an account over the last
+ * `months` calendar months. A kind the person cannot open is left out, its count is null and it is named in `withheld`.
+ */
+export interface HouseholdApplications {
+  household_id: string;
+  months: number;
+  /** First Manila date counted (YYYY-MM-DD). */
+  from: string;
+  as_of: string;
+  accounts: number;
+  items: HouseholdApplication[];
+  counts: { dokyu: Record<string, number> | null; tulong: Record<string, number> | null };
+  /** Cash released on the Tulong items counted; null when Tulong is withheld. */
+  released_centavos: number | null;
+  withheld: Array<'dokyu' | 'tulong'>;
+}
+
 export interface DuplicateSide {
   account_id: string;
   resident_no: string;
@@ -363,6 +396,10 @@ export class ResidentsApi {
   }
   household(id: string) {
     return this.api.get<HouseholdDetail>('/staff/households/' + this.id(id));
+  }
+  /** The household members' Dokyu requests and Tulong applications of the last 12 months (household page charts). */
+  householdApplications(id: string) {
+    return this.api.get<HouseholdApplications>('/staff/households/' + this.id(id) + '/applications');
   }
   /** v1.1.1 staff household writes; each answers with the whole household page. */
   editHousehold(id: string, body: HouseholdWrite) {
