@@ -99,7 +99,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
         @if (switchedOffRows().length) {
           <section class="offs" aria-labelledby="sc-off-h">
             <details [open]="offOpen()" (toggle)="offOpen.set($any($event.target).open)">
-              <summary><h2 id="sc-off-h">Switched off</h2><span class="bnote">{{ switchedOffRows().length }} {{ switchedOffRows().length === 1 ? 'service' : 'services' }} residents cannot see yet</span>
+              <summary><h2 id="sc-off-h">Switched off</h2><span class="bnote">{{ switchedOffRows().length }} {{ switchedOffRows().length === 1 ? 'service' : 'services' }} residents cannot see</span>
                 <span class="show" aria-hidden="true">{{ offOpen() ? 'Hide' : 'Show' }}<app-icon name="down" [size]="14" /></span></summary>
               <p class="bnote">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
               <div class="scroll-x"><table class="blist plain" style="min-width: 480px"><caption class="sr-only">Switched off</caption>
