@@ -325,7 +325,7 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
   const c = (id: string, phase = 'received') =>
     ({
       id,
-      ref: 'IR-' + id,
+      ref: 'IR-2026-' + String(parseInt(id, 36)).padStart(4, '0'),
       assessment: {
         title: 'Synthetic ' + id,
         reported_urgency: 'high',
@@ -544,7 +544,7 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
 describe('AC 1.3 office assignment hint on the incident queue', () => {
   const incident = {
     id: 'a',
-    ref: 'IR-a',
+    ref: 'IR-2026-0010',
     assessment: {
       title: 'Synthetic a',
       reported_urgency: 'high',
@@ -597,7 +597,7 @@ describe('AC 1.3 office assignment hint on the incident queue', () => {
       () =>
         api.list.mock.calls.length > 0 &&
         !fixture.componentInstance.busy() &&
-        text().includes(items.length ? 'IR-a' : 'No matching incidents'),
+        text().includes(items.length ? 'IR-2026-0010' : 'No matching incidents'),
       () => fixture.detectChanges(),
     );
     if (!items.length) await settleHint(fixture, hint.asked);
@@ -807,7 +807,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       created_at: '2026-11-09T00:00:00Z',
       updated_at: '2026-11-09T00:00:00Z',
       incident_id: 'a',
-      ref: 'IR-a',
+      ref: 'IR-2026-0010',
       owner_user_id: null,
       office_id: 'office',
       barangay_id: 'b1',

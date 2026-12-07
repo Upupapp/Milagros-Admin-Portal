@@ -2,9 +2,9 @@ import { Component, effect, inject, input, signal, untracked } from '@angular/co
 import { RouterLink } from '@angular/router';
 import { describeError } from '../../core/api-client';
 import { RegistryApi, type ResidentRequest, type ResidentRequests } from '../../core/registry-api';
-import { statusTone } from '../../core/residents-api';
 import { peso } from '../../core/money';
 import { fmtDate } from '../../core/dates';
+import { toneOf } from '../../core/status';
 
 const day = (iso: string | null) => fmtDate(iso);
 
@@ -46,7 +46,7 @@ const day = (iso: string | null) => fmtDate(iso);
           <h3>Past records that may be this resident's</h3>
           <p class="muted">Imported from an office logbook and linked to nobody yet: the name agrees with this resident.</p>
           @for (r of d.possible; track r.id) {
-            <div class="line"><span><b>{{ r.reference_no }}</b> · {{ r.service }} · {{ r.status }} · {{ day(r.closed_at) }}@if (r.amount_centavos !== null) { · {{ peso(r.amount_centavos) }} }<small>Name in the file: {{ r.name_in_file }}</small></span>
+            <div class="line"><span>{{ r.reference_no }} · {{ r.service }} · {{ r.status }} · {{ day(r.closed_at) }}@if (r.amount_centavos !== null) { · {{ peso(r.amount_centavos) }} }<small>Name in the file: {{ r.name_in_file }}</small></span>
               <button type="button" class="btn small" [disabled]="busy() === r.id" (click)="link(r)">{{ busy() === r.id ? 'Linking…' : 'Link to this resident' }}</button></div>
           }
         }
@@ -103,6 +103,6 @@ export class ResidentRequestsCard {
   }
   protected peso = peso;
   protected day = day;
-  protected tone = (s: string) => statusTone(s);
+  protected tone = (s: string) => toneOf(s);
   protected withheldText = (w: string[]) => w.map((k) => (k === 'dokyu' ? 'Dokyu requests' : 'Tulong applications')).join(' and ');
 }

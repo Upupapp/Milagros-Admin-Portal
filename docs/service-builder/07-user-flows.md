@@ -51,7 +51,7 @@ Start: the service page > **New walk-in request**. Needs the Process action.
 2. One step per form step. Conditional questions appear only when their answer is chosen. Required answers are checked.
 3. Requirements: tick what was handed over.
 4. Payment (only if the service has a fee): paid now by a method, or not yet.
-5. Review, then submit. The reference is `WALKIN-DOK-0001` or `WALKIN-TUL-0001`, the source is "Barangay Encoder",
+5. Review, then submit. The reference is the next number of its kind this year (`DOK-2026-1195`, `TUL-2026-0242`; standards batch 4), the source is "Barangay Encoder",
    and it joins the same queue as requests from the app.
 
 ## D. Working a request (`/requests/<tab>/<reference>`)

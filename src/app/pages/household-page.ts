@@ -5,7 +5,8 @@ import { map } from 'rxjs';
 import { AccessService, canOpenSub } from '../core/access';
 import { optionLabel } from '../core/display-text';
 import { ResidentStore } from '../core/resident-store';
-import { Icon, toneOf } from '../core/ui';
+import { Icon } from '../core/ui';
+import { toneOf } from '../core/status';
 import { NotHere } from './not-here';
 
 type View = 'members' | 'residence' | 'families';

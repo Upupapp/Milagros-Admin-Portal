@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiClient, ApiError } from '../../core/api-client';
 import { OverviewExport } from './overview-export';
+import { fileDate } from '../../core/dates';
 
 /** Q-50 (OVERVIEW-SPEC §1.6): PDF, Excel or Word from the server, an optional "Prepared for" of at most 120 characters. */
 function render(download: ReturnType<typeof vi.fn>) {
@@ -10,7 +11,6 @@ function render(download: ReturnType<typeof vi.fn>) {
   f.componentRef.setInput('section', 'sakuna');
   f.componentRef.setInput('filtersLine', 'Last 7 days · 4 to 10 Nov 2026 · All barangays · All incident types');
   f.componentRef.setInput('query', async () => ({ from: '2026-11-04', to: '2026-11-10', compare: 'previous', type: 'sos' }));
-  f.componentRef.setInput('range', { from: '2026-11-04', to: '2026-11-10' });
   document.body.appendChild(f.nativeElement);
   f.detectChanges();
   const el = f.nativeElement as HTMLElement;
@@ -68,7 +68,8 @@ describe('Q-50 overview export panel', () => {
       format: 'docx',
       prepared_for: 'Sample provincial office (test only)',
     });
-    expect(el.querySelector('.note.ok')?.textContent).toBe('Downloaded milagros-sakuna-overview-2026-11-04-to-2026-11-10.docx.');
+    // No file name from the server: the portal's own, `milagros-<what>-<Manila day>.<ext>` (standards batch 4).
+    expect(el.querySelector('.note.ok')?.textContent).toBe('Downloaded milagros-sakuna-overview-' + fileDate() + '.docx.');
   });
 
   it('says why the server refused, and Esc or Cancel closes the panel', async () => {

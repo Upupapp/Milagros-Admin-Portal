@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, input, output, signal,
 import { FILE_COPY, FileMeta, FilesApi, fileKind, fileName, fileProblem, fileSize, fileType, sampleFiles } from '../core/files-api';
 import { Icon } from '../core/ui';
 import { FilePreview, PreviewItem, passing } from './file-preview';
+import { CHECK_CHIP, REQUIREMENT_CHIP } from '../core/status';
 
 /** Where a requirement stands: ticked as received, not yet, flagged back to the resident, or replaced after a flag. */
 export type ReqState = 'received' | 'missing' | 'flagged' | 'replaced';
@@ -16,13 +17,6 @@ export interface ReqRow {
   /** The resident's files for it (API builds); ignored in the sample-data build, which has placeholders. */
   fileIds: string[];
 }
-
-const REQ_CHIP: Record<ReqState, { label: string; tone: string }> = {
-  received: { label: 'Received', tone: 'green' },
-  missing: { label: 'Missing', tone: 'slate' },
-  flagged: { label: 'Flagged', tone: 'gold' },
-  replaced: { label: 'Replaced', tone: 'blue' },
-};
 
 /** An open flag wins; a requirement the resident replaced after a flag says so; otherwise whether it was ticked. */
 export function reqState(received: boolean, flagged: boolean, replaced: boolean): ReqState {
@@ -49,11 +43,6 @@ export function requirementKind(label: string): ReqKind {
   if (/brief interview|case study|case assessment/i.test(label)) return 'office';
   return 'file';
 }
-/** The chip of a requirement with no file: checked by staff, or still to check. */
-const CHECK_CHIP: Record<'received' | 'missing', { label: string; tone: string }> = {
-  received: { label: 'Checked', tone: 'green' },
-  missing: { label: 'To check', tone: 'slate' },
-};
 
 /** Images up to this size get a real thumbnail; bigger ones (and anything else) show a type icon. */
 const THUMB_MAX_BYTES = 1024 * 1024;
@@ -210,7 +199,7 @@ export class RequestRequirements {
         requirement: q.label,
         fileIndex: j,
         fileCount: ids.length,
-        chip: REQ_CHIP[q.state],
+        chip: REQUIREMENT_CHIP[q.state],
       }));
     });
   });
@@ -235,7 +224,7 @@ export class RequestRequirements {
   /** A requirement that is not a file (details in Purpose, or the office's own work) and has none attached. */
   protected noFile = (q: ReqRow, ids: string[]) => !ids.length && requirementKind(q.label) !== 'file';
   protected chipOf(q: ReqRow, ids: string[]) {
-    return this.noFile(q, ids) && (q.state === 'received' || q.state === 'missing') ? CHECK_CHIP[q.state] : REQ_CHIP[q.state];
+    return this.noFile(q, ids) && (q.state === 'received' || q.state === 'missing') ? CHECK_CHIP[q.state] : REQUIREMENT_CHIP[q.state];
   }
   protected readonly shownNote = computed(() =>
     this.note() === TICK_NOTE && this.rows().some((q) => requirementKind(q.label) === 'details') ? TICK_NOTE_DETAILS : this.note(),

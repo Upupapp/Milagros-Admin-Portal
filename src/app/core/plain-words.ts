@@ -1,4 +1,4 @@
-import { PHASE_LABELS } from './incident-register-api';
+import { PHASE_LABELS } from './status';
 
 /**
  * QA9-02: server keys in plain words wherever a page shows one (option labels, reasons, checks). A key the list does not

@@ -179,7 +179,7 @@ describe('residents from the server (API mode, A2)', () => {
     expect(review.textContent!.trim()).toBe('Review');
     expect(review.classList).toContain('primary');
     expect(review.getAttribute('href')).toBe('/residents/verification/' + RESIDENT20_VER);
-    expect(words(card('MM-RES-2024-9002-DUP'))).toContain('Today');
+    expect(words(card('MM-RES-2024-9003'))).toContain('Today');
     // All: the decided one is a receded card with View and its status.
     click('All');
     await settle(() => body.querySelectorAll('.vcard').length === 3);
@@ -370,8 +370,8 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('settles a duplicate pair with its version, then reopens it with a reason', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/duplicate-accounts');
-    await settle(() => text().includes('DUP-0001'));
-    click(/DUP-0001/);
+    await settle(() => text().includes('DUP-2026-0001'));
+    click(/DUP-2026-0001/);
     await settle(() => text().includes('Same person: keep first account'));
     click('Same person: keep first account');
     const dialog = body.querySelector('[role=alertdialog]')!;
@@ -387,7 +387,7 @@ describe('residents from the server (API mode, A2)', () => {
     });
     await settle(() => !text().includes('Saving…'));
     click('Settled');
-    await settle(() => query('/staff/duplicates').get('status') === 'settled' && text().includes('DUP-0001'));
+    await settle(() => query('/staff/duplicates').get('status') === 'settled' && text().includes('DUP-2026-0001'));
     // The first settled pair is selected: Reopen sits at the top of its panel.
     await settle(() => text().includes('Reopen this pair'));
     expect(body.querySelector('.panel-head')!.textContent).toContain('Reopen this pair');
@@ -403,7 +403,7 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('shows the viewer duplicates without the decision buttons', async () => {
     const { settle, text, buttons } = await open('viewer', '/residents/duplicate-accounts');
-    await settle(() => text().includes('DUP-0001'));
+    await settle(() => text().includes('DUP-2026-0001'));
     expect(buttons()).not.toContain('Same person: keep first account');
     expect(buttons()).not.toContain('Different people');
   });
@@ -417,7 +417,7 @@ describe('residents from the server (API mode, A2)', () => {
     const { settle, body } = await open('sa', '/residents/resident-registry');
     await settle(() => body.querySelectorAll('.dup').length > 0);
     const rows = Array.from(body.querySelectorAll('.dup')).map((d) => d.closest('.pc')!.textContent!);
-    expect(rows.some((t) => t.includes('MM-RES-2024-9002-DUP'))).toBe(true); // from the row's has_open_duplicate (v1.1.2)
+    expect(rows.some((t) => t.includes('MM-RES-2024-9003'))).toBe(true); // from the row's has_open_duplicate (v1.1.2)
     expect(api.calls.some((c) => c.path === '/staff/duplicates')).toBe(false); // no separate read any more
   });
 
@@ -426,8 +426,8 @@ describe('residents from the server (API mode, A2)', () => {
     await r.settle(() => r.text().includes('8 Jun 1990'));
     expect(r.text()).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     await r.harness.navigateByUrl('/residents/duplicate-accounts');
-    await r.settle(() => r.text().includes('DUP-0001'));
-    r.click(/DUP-0001/);
+    await r.settle(() => r.text().includes('DUP-2026-0001'));
+    r.click(/DUP-2026-0001/);
     await r.settle(() => r.text().includes('Date of birth'));
     expect(r.text()).toContain('Date of birth');
     expect(r.text()).not.toContain('Birthday');
@@ -451,18 +451,18 @@ describe('residents from the server (API mode, A2)', () => {
   it('pages duplicate pairs with the server cursor and sends the search and barangay filter', async () => {
     const base = db.duplicates[0];
     for (let i = 2; i <= 12; i++)
-      db.duplicates.push({ ...structuredClone(base), id: 'pair-' + i, ref: 'DUP-' + String(i).padStart(4, '0') });
+      db.duplicates.push({ ...structuredClone(base), id: 'pair-' + i, ref: 'DUP-2026-' + String(i).padStart(4, '0') });
     const { access, settle, text, click } = await open('sa', '/residents/duplicate-accounts');
     await settle(() => text().includes('Page 1 of 2'));
     expect(query('/staff/duplicates').get('limit')).toBe('10');
     click('Next');
-    await settle(() => query('/staff/duplicates').get('cursor') === '10' && text().includes('DUP-0012'));
+    await settle(() => query('/staff/duplicates').get('cursor') === '10' && text().includes('DUP-2026-0012'));
     access.scopeFilter.set('Matanglad');
     await settle(() => query('/staff/duplicates').get('barangay') === 'Matanglad');
     const input = document.querySelector<HTMLInputElement>('app-live-duplicates input[type=search]')!;
-    input.value = 'DUP-0003';
+    input.value = 'DUP-2026-0003';
     input.dispatchEvent(new Event('input'));
-    await settle(() => query('/staff/duplicates').get('q') === 'DUP-0003' && !text().includes('DUP-0004'));
+    await settle(() => query('/staff/duplicates').get('q') === 'DUP-2026-0003' && !text().includes('DUP-2026-0004'));
   });
 
   it('uses the history in the save reply instead of reading the resident again', async () => {

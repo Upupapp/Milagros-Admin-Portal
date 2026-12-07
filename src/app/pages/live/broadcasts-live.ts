@@ -9,6 +9,7 @@ import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { DELIVERY_LABELS, toneOf } from '../../core/status';
 
 export type Delivery = Partial<Record<'sent' | 'failed' | 'no_device' | 'muted' | 'paused', number>>;
 export interface Broadcast {
@@ -44,13 +45,6 @@ export interface BroadcastProgress {
 }
 
 const CATEGORY_LABELS: Record<string, string> = { advisories: 'Advisories', events: 'Events', balita: 'Balita' };
-const DELIVERY_LABELS: Record<string, string> = {
-  sent: 'Sent to a phone',
-  failed: 'Failed',
-  no_device: 'No phone',
-  muted: 'Turned off by resident',
-  paused: 'Held (template paused)',
-};
 /** The phone part of Reached: "3 sent to a phone, 3 have no phone". */
 const REACHED_WORDS: Record<string, string> = {
   sent: 'sent to a phone',
@@ -134,7 +128,6 @@ export function progressText(p: BroadcastProgress | undefined): string {
     (p.failed ? ` · ${p.failed} failed` : '')
   );
 }
-const PHASE_TONE: Record<string, string> = { Scheduled: 'blue', Sending: 'gold', Sent: 'green', Cancelled: 'slate' };
 
 /** Polling while something is sending: 2 s, doubling to 30 s; back to 2 s whenever a count moves. */
 export const POLL_MIN = 2000;
@@ -352,7 +345,7 @@ export class LiveBroadcasts {
   }
 
   protected phase = (b: Broadcast) => phaseOf(b);
-  protected tone = (b: Broadcast) => PHASE_TONE[phaseOf(b)];
+  protected tone = (b: Broadcast) => toneOf(phaseOf(b));
   protected category = (b: Broadcast) => CATEGORY_LABELS[b.category] ?? b.category;
   protected audienceText = (b: Broadcast) => (b.audience_barangays.length ? 'Brgy. ' + b.audience_barangays.join(', ') : 'Whole LGU');
   protected whenText(b: Broadcast) {
@@ -539,7 +532,7 @@ export class LiveDeliveryLog {
     void this.load();
   }
   protected label = (k: string) => DELIVERY_LABELS[k] ?? k;
-  protected tone = (k: string) => ({ sent: 'green', failed: 'rose', no_device: 'slate', muted: 'slate', paused: 'gold' })[k] ?? 'slate';
+  protected tone = toneOf;
   protected when = dateTime;
   protected kindText = (k: string) => k.replace(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }

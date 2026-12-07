@@ -20,6 +20,7 @@ import { PageFrame } from '../page-frame';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
+import { exportFileName } from '../../core/file-names';
 
 const reason = (code: string) => PROFILING_REASON[code] ?? code;
 
@@ -385,7 +386,7 @@ export class FamilyProfiling {
     this.downloadError.set('');
     try {
       const r = await this.api.export(id, this.roomId(), partial);
-      const name = fileNameOf(r.headers, 'Pre-DisasterProfile.xlsx');
+      const name = fileNameOf(r.headers, exportFileName('pre-disaster-profile', 'xlsx'));
       saveBlob(r.blob, name);
       const people = r.headers.get('x-export-rows'),
         families = r.headers.get('x-export-families'),

@@ -30,6 +30,7 @@ import {
 } from '../core/command-review';
 import { exactDateTime, ManilaPipe } from '../core/dates';
 import { Toasts } from '../core/toast';
+import { phaseTone } from '../core/status';
 
 const localTime = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 23);
 const CR = '/sakuna/command-and-response';
@@ -175,7 +176,7 @@ export class CommandPage {
     return phaseBar(this.stageAt(stage), this.stages.length);
   }
   stageTone(stage: string) {
-    return stage === 'Closed' ? 'green' : stage === 'Received' ? 'gold' : 'blue';
+    return phaseTone(stage);
   }
   readonly sevTone = severityTone;
   /** The queue's selected row (the first on the page until one is picked). */

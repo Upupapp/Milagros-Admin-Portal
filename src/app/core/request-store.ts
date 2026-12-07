@@ -6,6 +6,7 @@ import { todayIso } from './service-def';
 import { WorkflowStore } from './workflow';
 import { dayTime } from './dates';
 import { pesoAmount } from './money';
+import { nextReference } from './reference';
 
 /** `replaced`: the resident sent a new file after it was flagged (it then counts as received again). */
 export interface RequirementState {
@@ -77,7 +78,11 @@ export interface RequestRecord {
 }
 
 /** The sample payment that belongs to each sample request, so the two pages agree. */
-export const SAMPLE_PAYMENT: Record<string, string> = { 'DOK-1188': 'PAY-3120', 'DOK-1193': 'PAY-3119', 'DOK-1185': 'PAY-3118' };
+export const SAMPLE_PAYMENT: Record<string, string> = {
+  'DOK-2026-1188': 'PAY-2026-3120',
+  'DOK-2026-1193': 'PAY-2026-3119',
+  'DOK-2026-1185': 'PAY-2026-3118',
+};
 
 export const QUEUE_SLUG = { dokyu: 'request-queue', tulong: 'applications' } as const;
 const KEY = 'requests.v1';
@@ -98,6 +103,14 @@ export class RequestStore {
   }
   statusOf(r: RequestRecord) {
     return this.flow.statusOf(this.key(r), r.history[r.history.length - 1]?.status ?? 'Submitted');
+  }
+  /** Every reference number in a queue's sample rows, so a walk-in never takes one of them. */
+  private listed(tab: 'dokyu' | 'tulong') {
+    const page = tab + '/' + QUEUE_SLUG[tab];
+    return this.pages
+      .rows(page, pageFor(tab, QUEUE_SLUG[tab])?.rows ?? [])
+      .flat()
+      .map((c) => String(c));
   }
   /** Requests filed in the portal, newest first, for the queue pages. */
   filed(tab: string) {
@@ -175,11 +188,11 @@ export class RequestStore {
     input: Omit<RequestRecord, 'id' | 'history' | 'adminRemarks' | 'guidance' | 'claimedBy' | 'filedAt' | 'filedIso' | 'source'>,
     actor: string,
   ): RequestRecord {
-    const prefix = input.tab === 'dokyu' ? 'WALKIN-DOK-' : 'WALKIN-TUL-';
-    const n = this.all().filter((r) => r.id.startsWith(prefix)).length + 1;
+    // Standards batch 4: the next number of its kind this year, in the same series as the requests from the app.
+    const id = nextReference(input.tab === 'dokyu' ? 'DOK' : 'TUL', [...this.all().map((r) => r.id), ...this.listed(input.tab)]);
     const rec: RequestRecord = {
       ...input,
-      id: prefix + String(n).padStart(4, '0'),
+      id,
       source: 'Barangay Encoder',
       adminRemarks: '',
       guidance: '',
@@ -214,9 +227,11 @@ export class RequestStore {
   recordPayment(rec: RequestRecord, method: string, actor: string) {
     const page = 'payments/transactions';
     const rows = this.pages.rows(page, pageFor('payments', 'transactions')?.rows ?? []);
-    // Counted from the transactions, so a reversed payment's number is never used again.
-    const n = rows.filter((r) => String(r[0]).startsWith('WALKIN-PAY-')).length + 1;
-    const reference = 'WALKIN-PAY-' + String(n).padStart(4, '0');
+    // The next PAY number after the transactions listed, so a reversed payment's number is never used again.
+    const reference = nextReference(
+      'PAY',
+      rows.map((r) => String(r[0])),
+    );
     this.pages.setRows(page, [[reference, rec.item, rec.barangay, method, rec.payment.fee, 'Paid'], ...rows]);
     this.flow.note(actor, 'recorded payment ' + reference + ' for ' + rec.id + '.');
     return this.change(rec, { payment: { ...rec.payment, method, reference } });

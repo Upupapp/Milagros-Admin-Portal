@@ -7,10 +7,12 @@ import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { Import, ImportKind, ImportsApi, RowOutcome, StoredRow } from '../../core/imports-api';
 import { RemoteList } from '../../core/remote-list';
 import { fileNameOf, saveBlob } from './export-buttons';
-import { IMPORT_KINDS, ROW_LABEL, ROW_ORDER, ROW_TONE } from './import-kinds';
+import { IMPORT_KINDS, ROW_ORDER } from './import-kinds';
 import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
+import { toneOf, IMPORT_ROW } from '../../core/status';
+import { exportFileName } from '../../core/file-names';
 
 /** The register and the Sakuna figures take ranges of up to 3660 days: the incident link covers the last 10 years. */
 const IMPORTED_SPAN_DAYS = 3660;
@@ -32,10 +34,10 @@ export function importState(i: Import): string {
 /** UI review FE-15: an import's state as a pill word and tone, with when and by whom ("1 Dec 2026, 5:34 PM by Super Admin"). */
 export function importPill(i: Import): { word: string; tone: string; when: string } {
   if (i.status === 'undone')
-    return { word: 'Undone', tone: 'slate', when: dateTime(i.undone_at) + (i.undone_by ? ' by ' + i.undone_by : '') };
+    return { word: 'Undone', tone: toneOf('Undone'), when: dateTime(i.undone_at) + (i.undone_by ? ' by ' + i.undone_by : '') };
   if (i.status === 'finished')
-    return { word: 'Finished', tone: 'green', when: dateTime(i.finished_at) + (i.finished_by ? ' by ' + i.finished_by : '') };
-  return { word: 'Not finished', tone: 'gold', when: 'Started ' + dateTime(i.created_at) + ' by ' + i.created_by };
+    return { word: 'Finished', tone: toneOf('Finished'), when: dateTime(i.finished_at) + (i.finished_by ? ' by ' + i.finished_by : '') };
+  return { word: 'Not finished', tone: toneOf('Not finished'), when: 'Started ' + dateTime(i.created_at) + ' by ' + i.created_by };
 }
 /** Rows the import saved an outcome for (every outcome counts: a row that failed was still sent). */
 export const sentRows = (i: Import) => Object.values(i.counts).reduce((a, b) => a + b, 0);
@@ -96,7 +98,7 @@ export function countsText(i: Import): string {
           <p class="muted">This import is not finished. Finish it, or import the file again: rows already saved are skipped.</p>
         }
         <dl class="figs" aria-label="Rows">
-          @for (o of order; track o) { <div><dt>{{ label[o] }}</dt><dd>{{ num(shown(i, o)) }}</dd></div> }
+          @for (o of order; track o) { <div><dt>{{ outcomes[o].label }}</dt><dd>{{ num(shown(i, o)) }}</dd></div> }
           @if (removed()) { <div><dt>Removed by undo</dt><dd>{{ num(removed()) }}</dd></div> }
           @if (blankLines()) { <div><dt>Blank lines skipped</dt><dd>{{ num(blankLines()) }}</dd></div> }
         </dl>
@@ -116,7 +118,7 @@ export function countsText(i: Import): string {
         <h2 id="is-rows">Rows</h2>
         <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show rows">
           <button type="button" class="filter" [class.on]="!outcome()" [attr.aria-pressed]="!outcome()" (click)="outcome.set(null)">All</button>
-          @for (o of order; track o) { <button type="button" class="filter" [class.on]="outcome() === o" [attr.aria-pressed]="outcome() === o" (click)="outcome.set(o)">{{ label[o] }}</button> }
+          @for (o of order; track o) { <button type="button" class="filter" [class.on]="outcome() === o" [attr.aria-pressed]="outcome() === o" (click)="outcome.set(o)">{{ outcomes[o].label }}</button> }
         </div>
         <app-list-state [loading]="rows.loading()" [error]="rows.error()" [count]="rows.items().length" what="rows" empty="No rows here." (retry)="rows.retry()" />
         @if (rows.items().length) {
@@ -126,7 +128,7 @@ export function countsText(i: Import): string {
               @for (r of rows.items(); track r.row_no) {
                 <tr>
                   <td>{{ r.row_no }}</td>
-                  <td><span [class]="'pill ' + tone[r.outcome]">{{ label[r.outcome] }}</span>@if (r.undone) { <span class="muted"> · removed by undo</span> }</td>
+                  <td><span [class]="'pill tone-' + outcomes[r.outcome].tone">{{ outcomes[r.outcome].label }}</span>@if (r.undone) { <span class="muted"> · removed by undo</span> }</td>
                   <td>{{ r.record_ref || 'Not recorded' }}</td>
                   <td>{{ r.message }}</td>
                 </tr>
@@ -171,8 +173,7 @@ export class ImportSummary {
   readonly again = output<string>();
 
   protected readonly order = ROW_ORDER;
-  protected readonly label = ROW_LABEL;
-  protected readonly tone = ROW_TONE;
+  protected readonly outcomes = IMPORT_ROW;
   protected readonly imp = signal<Import | null>(null);
   protected readonly error = signal('');
   protected readonly problem = signal('');
@@ -256,7 +257,7 @@ export class ImportSummary {
     this.done.set('');
     try {
       const r = await this.api.rowsCsv(i.id, 'failed');
-      const name = fileNameOf(r.headers, i.ref + '-failed.csv');
+      const name = fileNameOf(r.headers, exportFileName('import-' + i.ref + '-failed', 'csv'));
       saveBlob(r.blob, name);
       this.done.set('Downloaded ' + name + '.');
       this.toasts.success('Downloaded ' + name + '.');

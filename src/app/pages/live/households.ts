@@ -15,6 +15,7 @@ import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { LiveHouseholdPage } from './household-page';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
+import { exportFileName } from '../../core/file-names';
 
 const LIMIT = 20;
 
@@ -103,7 +104,7 @@ export class LiveHouseholds {
         barangay: f === 'ALL' ? undefined : f,
         sector: this.sector() || undefined,
       });
-      const name = fileNameOf(r.headers, `households.${format}`);
+      const name = fileNameOf(r.headers, exportFileName('households', format));
       saveBlob(r.blob, name);
       this.note.set(`Downloaded ${name}.`);
       this.toasts.success('Downloaded ' + name + '.');

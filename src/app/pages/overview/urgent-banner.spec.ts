@@ -26,13 +26,13 @@ const desk = person({
 const item = (over: Partial<UrgentCandidate>): UrgentCandidate => ({
   kind: 'dokyu',
   id: 'r1',
-  ref: 'SAMPLE-DOK-1',
+  ref: 'DOK-2026-0001',
   title: 'Barangay Clearance',
   barangay: 'Tawad',
   status: 'Approved',
   since: '2026-11-08T06:00:00.000Z',
   days_waiting: 2,
-  link: '/dokyu/request-queue?open=SAMPLE-DOK-1',
+  link: '/dokyu/request-queue?open=DOK-2026-0001',
   rank: 1,
   category: 'oldest_open',
   why: 'x',
@@ -67,7 +67,7 @@ const x = (
 describe('DB-41 urgent-task ranking and words (Q-47)', () => {
   it('safety first: headline, oldest detail, main and second action, up next', () => {
     const v = urgentView(
-      x([sos, item({ category: 'pickup', id: 'r2', ref: 'SAMPLE-DOK-2' }), item({ id: 'r3', ref: 'SAMPLE-DOK-3' })]),
+      x([sos, item({ category: 'pickup', id: 'r2', ref: 'DOK-2026-0002' }), item({ id: 'r3', ref: 'DOK-2026-0003' })]),
       desk,
       { now: NOW },
     );
@@ -80,12 +80,12 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     // UX-12: each Up next item links to its record.
     expect(v.next).toEqual([
       {
-        text: 'Ready for pickup: Barangay Clearance · SAMPLE-DOK-2 · Tawad',
-        link: { label: 'SAMPLE-DOK-2', commands: ['/requests', 'dokyu', 'r2'], query: undefined },
+        text: 'Ready for pickup: Barangay Clearance · DOK-2026-0002 · Tawad',
+        link: { label: 'DOK-2026-0002', commands: ['/requests', 'dokyu', 'r2'], query: undefined },
       },
       {
-        text: 'Oldest open: Barangay Clearance · SAMPLE-DOK-3 · Tawad',
-        link: { label: 'SAMPLE-DOK-3', commands: ['/requests', 'dokyu', 'r3'], query: undefined },
+        text: 'Oldest open: Barangay Clearance · DOK-2026-0003 · Tawad',
+        link: { label: 'DOK-2026-0003', commands: ['/requests', 'dokyu', 'r3'], query: undefined },
       },
     ]);
   });
@@ -108,7 +108,7 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     ]);
     // QA2-09 (v0.7): the overdue detail is in working days with the published time.
     expect(urgentView(x([item({ category: 'overdue', working_days_waiting: 6, target_working_days: 3 })]), desk).detail).toBe(
-      'Oldest: SAMPLE-DOK-1 · Barangay Clearance · 6 working days (published: 3 working days)',
+      'Oldest: DOK-2026-0001 · Barangay Clearance · 6 working days (published: 3 working days)',
     );
     // The safety detail names the report type (incident_type).
     expect(urgentView(x([{ ...sos, title: 'Sample report (test only)', incident_type: 'sos' }]), desk, { now: NOW }).detail).toBe(
@@ -118,7 +118,7 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     // QA2-10: it is the oldest open request of the queue pages, which the work queue's own order may not put first.
     expect([o.headline, o.detail, o.main?.label]).toEqual([
       'The oldest open request',
-      'Barangay Clearance · SAMPLE-DOK-1 · waiting 2 days',
+      'Barangay Clearance · DOK-2026-0001 · waiting 2 days',
       'Open record',
     ]);
   });
@@ -230,7 +230,7 @@ describe('DB-42 the Merged dashboard', () => {
       {
         kind: 'dokyu',
         id: 'r9',
-        ref: 'SAMPLE-DOK-9',
+        ref: 'DOK-2026-0009',
         title: 'Residency',
         who: null,
         barangay: 'Tawad',

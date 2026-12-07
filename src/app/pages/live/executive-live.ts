@@ -44,6 +44,7 @@ const initialParams = (): ExecutiveParams => {
 import { PageParts } from '../page-parts';
 import { dateTime, exactDateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { exportFileName } from '../../core/file-names';
 @Component({
   selector: 'app-live-executive',
   imports: [ManilaPipe, PageParts, FormsModule, RouterLink, OfficeAssignmentHint],
@@ -436,17 +437,18 @@ export class LiveExecutivePage {
           throw new Error('The export differs from the loaded saved report. Reload and review before downloading.');
       }
       if (epoch !== this.epoch) return;
+      const name = exportFileName('disaster-report', format);
       const url = URL.createObjectURL(blob);
       try {
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'milagros-report-' + r.id + '.' + format;
+        a.download = name;
         a.click();
       } finally {
         URL.revokeObjectURL(url);
       }
       this.notice.set('Downloaded the saved report as ' + format.toUpperCase() + '. Private working notes are left out.');
-      this.toasts.success('Downloaded milagros-report-' + r.id + '.' + format + '.');
+      this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {

@@ -3,7 +3,7 @@ import { AccessService, can } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { tabByKey } from '../core/nav';
 import { pageFor } from '../core/pages';
-import { toneOf } from '../core/ui';
+import { toneOf } from '../core/status';
 import { PageStore } from '../core/page-store';
 import { WorkflowStore } from '../core/workflow';
 import { PageFrame } from './page-frame';

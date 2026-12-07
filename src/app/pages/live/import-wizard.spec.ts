@@ -8,6 +8,7 @@ import { DisastersApi } from '../../core/disasters-api';
 import { Import, ImportsApi, ParsedFile, RowIn } from '../../core/imports-api';
 import { ImportWizard, batchesOf } from './import-wizard';
 import { Toasts } from '../../core/toast';
+import { fileDate } from '../../core/dates';
 
 /** Synthetic files and people only. */
 const me: Person = {
@@ -100,7 +101,7 @@ function mockApi() {
             ? {
                 row_no: 3,
                 outcome: 'duplicate',
-                messages: ['Already recorded as AR-2024-0007 (same program, day and person).'],
+                messages: ['Already recorded as TUL-2024-0007 (same program, day and person).'],
                 normalized: {},
               }
             : { row_no: 4, outcome: 'error', messages: ['Date released or decided is missing.'], normalized: {} },
@@ -134,7 +135,7 @@ function mockApi() {
     })),
     rowsCsv: vi.fn().mockResolvedValue({
       blob: new Blob(['x']),
-      headers: new Headers({ 'content-disposition': 'attachment; filename="IMP-2026-0001-failed.csv"' }),
+      headers: new Headers({ 'content-disposition': 'attachment; filename="milagros-import-imp-2026-0001-failed-2026-11-09.csv"' }),
     }),
     undo: vi.fn().mockResolvedValue({
       ...finished,
@@ -313,7 +314,7 @@ describe('Import wizard (historical imports)', () => {
     // Owner, 26 Nov 2026: a toast says the file was imported, with the rows the server reports.
     const toasts = TestBed.inject(Toasts);
     expect(toasts.list().map((x) => x.text)).toEqual([
-      'Downloaded synthetic-needs-fixing.csv.',
+      'Downloaded milagros-synthetic-needs-fixing-' + fileDate() + '.csv.',
       'Imported 1 row from synthetic.csv (1 linked · 1 already in the system · 1 needs fixing).',
     ]);
 
@@ -330,11 +331,11 @@ describe('Import wizard (historical imports)', () => {
     ).toEqual(['Added 0', 'Linked 1', 'Already in the system 1', 'Needs fixing 1', 'Left out 0']);
     button(el, 'Download failed rows')!.click();
     await until(
-      () => text(el).includes('Downloaded IMP-2026-0001-failed.csv.'),
+      () => text(el).includes('Downloaded milagros-import-imp-2026-0001-failed-2026-11-09.csv.'),
       () => f.detectChanges(),
     );
     expect(api.rowsCsv).toHaveBeenCalledWith('imp-1', 'failed');
-    expect(toasts.list().at(-1)?.text).toBe('Downloaded IMP-2026-0001-failed.csv.');
+    expect(toasts.list().at(-1)?.text).toBe('Downloaded milagros-import-imp-2026-0001-failed-2026-11-09.csv.');
     button(el, 'Undo this import')!.click();
     f.detectChanges();
     const dialog = el.querySelector('app-confirm-dialog')!;

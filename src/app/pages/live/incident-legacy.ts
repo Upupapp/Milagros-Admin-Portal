@@ -10,6 +10,7 @@ import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 import { exactDateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { phaseTone } from '../../core/status';
 
 /**
  * One older-app (legacy) incident report, at `/sakuna/incident-reports/<id or ref>` (Sakuna v2 §2). Reads
@@ -36,7 +37,7 @@ import { Toasts } from '../../core/toast';
           <h1 id="leg-h" class="title">{{ r.ref }} · {{ r.title || typeLabel(r.type_key) }}</h1>
           <div class="wrap" style="gap: var(--s-1)">
             <span class="pill plain tone-gold">Resident (older app)</span>
-            <span [class]="'pill tone-' + (r.status === 'Closed' ? 'green' : r.status === 'New' ? 'gold' : 'blue')">{{ r.status }}</span>
+            <span [class]="'pill tone-' + phaseTone(r.status)">{{ r.status }}</span>
           </div>
         </div>
         @if (notice()) { <p class="note ok" role="status">{{ notice() }}</p> }
@@ -118,6 +119,7 @@ export class LiveIncidentLegacy {
   private readonly router = inject(Router);
   readonly id = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   readonly typeLabel = typeLabel;
+  readonly phaseTone = phaseTone;
   readonly time = exactDateTime;
   readonly cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   readonly x = signal<LegacyIncident | null>(null);

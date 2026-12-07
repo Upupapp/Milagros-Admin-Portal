@@ -13,6 +13,7 @@ import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { dayTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { exportFileName } from '../../core/file-names';
 
 type Row = CentreTeams['centres'][number];
 const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
@@ -271,7 +272,7 @@ export class CentreTeamsPage {
     this.note.set('');
     try {
       const r = await this.api.exportTeams(this.id());
-      const name = fileNameOf(r.headers, 'centre-teams.csv');
+      const name = fileNameOf(r.headers, exportFileName('center-teams', 'csv'));
       saveBlob(r.blob, name);
       this.note.set('Downloaded ' + name + '.');
       this.toasts.success('Downloaded ' + name + '.');

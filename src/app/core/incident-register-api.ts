@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
-import { toneOf } from './ui';
+import { PHASE_LABELS, phaseTone } from './status';
 
 /**
  * Sakuna v2 §2: the Incident reports register (`GET /staff/incident-register`, API-CONTRACT §1). One read-only list
@@ -110,22 +110,6 @@ export const INCIDENT_TYPE_LABELS: Record<string, string> = {
 };
 export const typeLabel = (key: string | null | undefined) => (key ? (INCIDENT_TYPE_LABELS[key] ?? key) : 'Not recorded');
 
-/**
- * Command phase wording: the words Command & response already shows (`command-overview.ts`). These are not mobile
- * status labels; final wording is Q-05, so nothing new is introduced here.
- */
-export const PHASE_LABELS: Record<string, string> = {
-  received: 'Received',
-  validated: 'Validated',
-  dispatched: 'Dispatched',
-  responding: 'Responding',
-  closure_review: 'Closure review',
-  closed: 'Closed',
-  legacy_closed: 'Closed before this system',
-};
-/** Legacy statuses keep the Incident reports page's existing words. */
-export const LEGACY_STATUSES = ['New', 'Acknowledged', 'Closed'] as const;
-
 /** Where a report came from, in plain words. Residents and staff are always told apart. */
 export function sourceLabel(x: Pick<RegisterItem, 'source'>): string {
   const staff: Record<string, string> = {
@@ -158,19 +142,9 @@ export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_sta
   if (x.kind === 'command') return x.phase ? (PHASE_LABELS[x.phase] ?? x.phase) : 'Not recorded';
   return x.legacy_status ?? 'Not recorded';
 }
-/**
- * UI review FE-03 (3 Dec 2026): a phase or older-app status takes the portal's one tone for its words (`toneOf`), so
- * Closed is slate here as on the legend and the Dashboard: Received slate, Validated gold, Dispatched and Responding
- * blue, Closure review gold, Closed slate.
- */
+/** A row's tone: its phase, or its older-app status, in that phase's colour (`phaseTone`, core/status.ts). */
 export function statusTone(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
-  if (x.kind === 'command') return phaseTone(x.phase);
-  return x.legacy_status ? toneOf(x.legacy_status) : 'slate';
-}
-/** One incident phase's tone ("closure_review" → gold); an older case closed before this system reads as Closed. */
-export function phaseTone(phase: string | null | undefined): string {
-  if (!phase) return 'slate';
-  return toneOf(PHASE_LABELS[phase === 'legacy_closed' ? 'closed' : phase] ?? phase);
+  return phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
 }
 
 /**

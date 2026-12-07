@@ -225,16 +225,16 @@ describe('a possible duplicate', () => {
     expect(text(t.q('[aria-labelledby="rv-h"]')[0])).toContain('On hold');
 
     await t.go('/residents/duplicate-accounts');
-    t.click(t.q<HTMLButtonElement>('section[aria-label="DUP-0019"] button.btn')[0]); // same person
-    expect(text(t.q('section[aria-label="DUP-0019"] .pill')[0])).toBe('Possible duplicate'); // not yet: it asks first
+    t.click(t.q<HTMLButtonElement>('section[aria-label="DUP-2026-0019"] button.btn')[0]); // same person
+    expect(text(t.q('section[aria-label="DUP-2026-0019"] .pill')[0])).toBe('Possible duplicate'); // not yet: it asks first
     t.click(t.button('Yes, same person'));
-    expect(text(t.q('section[aria-label="DUP-0019"] .pill')[0])).toBe('Same person: verified account kept');
+    expect(text(t.q('section[aria-label="DUP-2026-0019"] .pill')[0])).toBe('Same person: verified account kept');
     const after = t.residents.byName('Sample Resident 19 (second sign-up)')!;
     expect(after).toMatchObject({ status: 'Rejected', blocked: true });
     expect(after.rejection!.reason).toBe('Duplicate of a verified account.');
     // The verified account is untouched, and both histories say what happened.
     expect(t.residents.byName('Sample Resident 19')!.status).toBe('Verified');
-    expect(t.residents.byName('Sample Resident 19')!.history.at(-1)!.what).toContain('DUP-0019 settled');
+    expect(t.residents.byName('Sample Resident 19')!.history.at(-1)!.what).toContain('DUP-2026-0019 settled');
 
     // It is listed with the rejections, and cannot be resubmitted.
     await t.go('/residents/rejected-and-appeals');
@@ -247,9 +247,9 @@ describe('a possible duplicate', () => {
   it('sends the second sign-up on to verification when they are different people', async () => {
     const t = await start();
     await t.go('/residents/duplicate-accounts');
-    t.click(t.q<HTMLButtonElement>('section[aria-label="DUP-0020"] button.btn')[1]); // different people
+    t.click(t.q<HTMLButtonElement>('section[aria-label="DUP-2026-0020"] button.btn')[1]); // different people
     t.click(t.button('Yes, different people'));
-    expect(text(t.q('section[aria-label="DUP-0020"] .pill')[0])).toBe('Different people');
+    expect(text(t.q('section[aria-label="DUP-2026-0020"] .pill')[0])).toBe('Different people');
     const second = t.residents.byName('Sample Resident 08 (second sign-up)')!;
     expect(second.queue).toBe('Pending Review');
     await t.go('/residents/verification-queue');

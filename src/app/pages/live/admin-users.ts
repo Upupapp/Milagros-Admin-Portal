@@ -7,6 +7,7 @@ import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
+import { toneOf } from '../../core/status';
 
 type Scope = 'lgu' | string[];
 export interface AdminUser {
@@ -66,7 +67,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
                   <td>{{ u.role }}@if (upd(u, 'role')) { <span class="pill tone-gold upd">Updated</span> }</td>
                   <td>{{ scope(u.scope) }}@if (upd(u, 'scope')) { <span class="pill tone-gold upd">Updated</span> }</td>
                   <td class="nowrap">{{ u.super_admin ? 'All' : u.tab_count }}</td>
-                  <td class="nowrap"><span [class]="'pill tone-' + (u.disabled_at ? 'slate' : 'green')">{{ u.disabled_at ? 'Turned off' : 'Active' }}</span>@if (upd(u, 'disabled_at')) { <span class="pill tone-gold upd">Updated</span> }</td>
+                  <td class="nowrap"><span [class]="'pill tone-' + tone(u.disabled_at ? 'Turned off' : 'Active')">{{ u.disabled_at ? 'Turned off' : 'Active' }}</span>@if (upd(u, 'disabled_at')) { <span class="pill tone-gold upd">Updated</span> }</td>
                 </tr>
               }
             </tbody>
@@ -145,6 +146,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
   `,
 })
 export class LiveAdminUsers {
+  protected readonly tone = toneOf;
   private readonly api = inject(ApiClient);
   private readonly toasts = inject(Toasts);
   private readonly accessSvc = inject(AccessService);

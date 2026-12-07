@@ -10,7 +10,7 @@ import { LabelBars, LegendItem, LineChart, LineSeries, Legend } from './charts';
 import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-queue';
 import { workStatus } from '../../core/work-items';
 import { OverviewBlock } from './overview-block';
-import { toneOf } from '../../core/ui';
+import { TONE_FILL, toneOf } from '../../core/status';
 import { weekday } from '../../core/dates';
 
 const validQueue = (q: unknown): q is StaffWorkQueue =>
@@ -99,14 +99,6 @@ type Kind = 'dokyu' | 'tulong';
  * pipeline by stored status in the status colours, with "Released this week" as the last bar, as the board draws it.
  * From service-analytics, only for the kinds the person can open; each kind keeps its own state.
  */
-/** The status tones (core/ui STATUS_TONE) as bar colours; Under Review and the other gold statuses use the board's `--gold-600`. */
-const BAR_TONE: Record<string, string> = {
-  slate: 'var(--slate)',
-  blue: 'var(--processing)',
-  gold: 'var(--gold-600)',
-  green: 'var(--green)',
-  rose: 'var(--rose)',
-};
 const WEEKDAY = (d: string) => weekday(d.slice(0, 10));
 @Component({
   selector: 'app-request-charts',
@@ -221,7 +213,7 @@ export class RequestCharts {
   readonly weekdays = computed(() => ((this.q('dokyu') ?? this.q('tulong'))?.filed_trend.points ?? []).map((p) => WEEKDAY(p.start)));
   /** M-3: the open statuses in workflow order, then "Released this week" as the last bar (`--brand`), one scale. */
   readonly pipelineBars = computed(() => {
-    const rows = this.pipeline().map((r) => ({ ...r, tone: BAR_TONE[toneOf(r.label)] ?? 'var(--slate)' }));
+    const rows = this.pipeline().map((r) => ({ ...r, tone: TONE_FILL[toneOf(r.label)] }));
     const readable = this.kinds()
       .map((k) => this.q(k))
       .filter((x) => !!x);

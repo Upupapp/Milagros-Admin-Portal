@@ -47,7 +47,6 @@ export const OPS_BOARD_STYLES = `
   .bar { display: flex; gap: var(--s-0); margin-bottom: var(--s-1); }
   .bar i { width: var(--s-4); height: var(--s-1); border-radius: var(--r-pill); background: var(--line); }
   .bar i.done { background: var(--brand); } .bar i.now { background: var(--processing); } .bar i.end { background: var(--green); }
-  .bpanel .ref { font-weight: 500; }
   .bpanel .wrap { gap: var(--s-2); align-items: center; }
   /* QA (1 Dec 2026): in a narrow panel the six labels wrap to more rows instead of running together ("DispatchedResponding"). */
   .stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr)); gap: var(--s-2) var(--s-2); }

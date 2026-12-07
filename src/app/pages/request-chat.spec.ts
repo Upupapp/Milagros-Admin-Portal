@@ -39,7 +39,7 @@ describe('the Chat tab on a request (sample-data build)', () => {
   });
 
   it('shows the resident on the left, staff on the right with their role, the automatic reply apart, photos and Read', async () => {
-    const t = await local('mswdo2', '/requests/tulong/TUL-0236?panel=chat');
+    const t = await local('mswdo2', '/requests/tulong/TUL-2026-0236?panel=chat');
     const tabs = Array.from(t.body.querySelectorAll('main [role=tab]')).map(text);
     expect(tabs).toContain('Chat');
     expect(t.body.querySelector('main [role=tab][aria-selected=true]')!.textContent).toContain('Chat');
@@ -67,7 +67,7 @@ describe('the Chat tab on a request (sample-data build)', () => {
   });
 
   it("sends a reply under the person's role label and keeps it across a reload", async () => {
-    const t = await local('mswdo2', '/requests/tulong/TUL-0236?panel=chat');
+    const t = await local('mswdo2', '/requests/tulong/TUL-2026-0236?panel=chat');
     const box = t.body.querySelector<HTMLTextAreaElement>('main textarea')!;
     expect(t.button('Send')!.disabled).toBe(true);
     box.value = 'It is usually ready in 3 working days.';
@@ -79,11 +79,11 @@ describe('the Chat tab on a request (sample-data build)', () => {
     expect(text(mine.querySelector('.who'))).toBe('MSWDO Staff 2');
     expect(box.value).toBe('');
     const saved = JSON.parse(localStorage.getItem('milagros-admin.request-chats.v1')!);
-    expect(saved.threads['tulong/TUL-0236'].messages.at(-1).body).toBe('It is usually ready in 3 working days.');
+    expect(saved.threads['tulong/TUL-2026-0236'].messages.at(-1).body).toBe('It is usually ready in 3 working days.');
   });
 
   it('inserts a quick reply into the message box, ready to change before sending', async () => {
-    const t = await local('mswdo2', '/requests/tulong/TUL-0236?panel=chat');
+    const t = await local('mswdo2', '/requests/tulong/TUL-2026-0236?panel=chat');
     t.button('Quick replies')!.click();
     await until(() => text(t.body.querySelector('main .picker')).includes('Bring the original'), t.tick);
     expect(text(t.body.querySelector('main .picker'))).toContain('Municipal Social Welfare and Development Office');
@@ -99,7 +99,7 @@ describe('the Chat tab on a request (sample-data build)', () => {
   });
 
   it('shows a closed chat with its banner and no message box', async () => {
-    const t = await local('mswdo2', '/requests/tulong/TUL-0198?panel=chat');
+    const t = await local('mswdo2', '/requests/tulong/TUL-2026-0198?panel=chat');
     expect(text(t.body.querySelector('main .note.closed'))).toContain('This chat is closed.');
     expect(text(t.log())).toContain('Received po. Thank you very much.');
     expect(t.body.querySelector('main textarea')).toBeNull();
@@ -107,7 +107,7 @@ describe('the Chat tab on a request (sample-data build)', () => {
   });
 
   it('lets a view-only person read the chat but not reply', async () => {
-    const t = await local('viewer', '/requests/tulong/TUL-0236?panel=chat');
+    const t = await local('viewer', '/requests/tulong/TUL-2026-0236?panel=chat');
     expect(text(t.log())).toContain('Salamat po.');
     expect(t.body.querySelector('main textarea')).toBeNull();
     expect(text(t.body.querySelector('main'))).toContain(
@@ -116,7 +116,7 @@ describe('the Chat tab on a request (sample-data build)', () => {
   });
 
   it("is not there for a request outside the person's barangays", async () => {
-    const t = await local('mswdo2', '/requests/tulong/TUL-0231?panel=chat');
+    const t = await local('mswdo2', '/requests/tulong/TUL-2026-0231?panel=chat');
     expect(text(t.body.querySelector('main h1'))).toContain('is not here');
     expect(t.log()).toBeNull();
   });
@@ -146,7 +146,7 @@ describe('the Chat tab against the API (BE-10 contract)', () => {
   const thread = (messages: ChatMessage[], open = true, read: string | null = null, canReply = true): StaffChatThread => ({
     request: {
       request_id: 'req-1',
-      reference: 'AR-2026-0099',
+      reference: 'TUL-2026-0099',
       type_name: 'Burial AICS',
       kind: 'tulong',
       status: 'Under Verification',
@@ -367,7 +367,7 @@ describe('the Chat screen of a Sakuna incident report (API builds, 23 Nov 2026)'
   const thread = (messages: ChatMessage[], opts: { open?: boolean; canReply?: boolean } = {}): StaffChatThread => ({
     request: {
       request_id: 'inc-1',
-      reference: 'SAMPLE-IR-0001',
+      reference: 'IR-2026-0001',
       type_name: 'Flooding',
       kind: 'incident',
       status: 'Submitted',
@@ -520,9 +520,9 @@ describe('the sample chat keeps its Manila days at any hour', () => {
     '2026-11-17T23:59:00Z',
   ];
   for (const iso of CLOCKS) {
-    it('at ' + iso + ': TUL-0236 reads two days ago, Yesterday, Today, in order and never in the future', () => {
+    it('at ' + iso + ': TUL-2026-0236 reads two days ago, Yesterday, Today, in order and never in the future', () => {
       const now = Date.parse(iso);
-      const msgs = sampleChats(now).threads['tulong/TUL-0236'].messages;
+      const msgs = sampleChats(now).threads['tulong/TUL-2026-0236'].messages;
       const labels = [...new Set(msgs.map((m) => dayLabel(chatDay(m.at), new Date(now))))];
       expect(labels).toHaveLength(3);
       expect(labels.slice(1)).toEqual(['Yesterday', 'Today']);
@@ -535,12 +535,12 @@ describe('the sample chat keeps its Manila days at any hour', () => {
       const now = Date.parse(iso) + (iso.endsWith('T16:00:00Z') ? 1000 : 0);
       const last = Object.values(sampleChats(now).threads).map((t) => ({ ref: t.ref, at: Date.parse(t.messages.at(-1)!.at) }));
       expect(last.sort((a, b) => b.at - a.at).map((x) => x.ref)).toEqual([
-        'TUL-0236',
-        'TUL-0241',
-        'DOK-1188',
-        'DOK-1192',
-        'TUL-0231',
-        'TUL-0198',
+        'TUL-2026-0236',
+        'TUL-2026-0241',
+        'DOK-2026-1188',
+        'DOK-2026-1192',
+        'TUL-2026-0231',
+        'TUL-2026-0198',
       ]);
       expect(new Set(last.map((x) => x.at)).size).toBe(last.length);
     });
@@ -553,7 +553,7 @@ describe('the Chat tab groups the sample by Manila day whatever the clock says',
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date(iso));
       try {
-        const t = await local('mswdo2', '/requests/tulong/TUL-0236?panel=chat');
+        const t = await local('mswdo2', '/requests/tulong/TUL-2026-0236?panel=chat');
         const days = Array.from(t.log()!.querySelectorAll('.day')).map(text);
         expect(days.slice(-2)).toEqual(['Yesterday', 'Today']);
         expect(Array.from(t.log()!.querySelectorAll('.meta b')).map(text)).toEqual(['Read']);

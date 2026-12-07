@@ -93,10 +93,10 @@ describe('signing in', () => {
 describe('global search', () => {
   it('finds pages and records, and links a queue record straight to it', async () => {
     const { q, go } = await start('sa');
-    await go('/search?q=DOK-1188');
+    await go('/search?q=DOK-2026-1188');
     const hits = q('main .hit');
     expect(hits.some((h) => text(h).includes('Death Certificate copy') && text(h).includes('Dokyu › Request queue'))).toBe(true);
-    expect(hits.find((h) => text(h).includes('Request queue'))!.getAttribute('href')).toBe('/dokyu/request-queue?open=DOK-1188');
+    expect(hits.find((h) => text(h).includes('Request queue'))!.getAttribute('href')).toBe('/dokyu/request-queue?open=DOK-2026-1188');
     await go('/search?q=fees');
     expect(q('main .hit').some((h) => h.getAttribute('href') === '/dokyu/fees')).toBe(true);
   });
@@ -226,7 +226,7 @@ describe('search, in depth', () => {
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await settle();
-    expect(router.url).toBe('/dokyu/request-queue?open=DOK-1188');
+    expect(router.url).toBe('/dokyu/request-queue?open=DOK-2026-1188');
     box.dispatchEvent(new Event('focus'));
     harness.detectChanges();
     expect(text(q('#gsuggest li')[0])).toContain('dok-1188');

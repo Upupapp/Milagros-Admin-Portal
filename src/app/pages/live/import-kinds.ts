@@ -122,36 +122,8 @@ export const IMPORT_AREAS: Record<ImportArea['key'], ImportArea> = {
 };
 
 /** The check's outcome as staff read it. */
-export const CHECK_LABEL: Record<CheckOutcome, string> = {
-  ok: 'OK',
-  linked: 'Will link',
-  possible: 'Choose the resident',
-  duplicate: 'Already in the system',
-  error: 'Needs fixing',
-};
-export const CHECK_TONE: Record<CheckOutcome, string> = {
-  ok: 'tone-green',
-  linked: 'tone-blue',
-  possible: 'tone-gold',
-  duplicate: 'tone-slate',
-  error: 'tone-rose',
-};
 export const CHECK_ORDER: CheckOutcome[] = ['ok', 'linked', 'possible', 'duplicate', 'error'];
 /** What happened to a saved row. */
-export const ROW_LABEL: Record<RowOutcome, string> = {
-  created: 'Added',
-  linked: 'Linked',
-  duplicate: 'Already in the system',
-  failed: 'Needs fixing',
-  skipped: 'Left out',
-};
-export const ROW_TONE: Record<RowOutcome, string> = {
-  created: 'tone-green',
-  linked: 'tone-blue',
-  duplicate: 'tone-slate',
-  failed: 'tone-rose',
-  skipped: 'tone-slate',
-};
 export const ROW_ORDER: RowOutcome[] = ['created', 'linked', 'duplicate', 'failed', 'skipped'];
 
 /** Lower case, letters and digits only, accents dropped (as the server compares values): "Brgy. Tawad" → "brgytawad". */

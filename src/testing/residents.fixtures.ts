@@ -63,7 +63,7 @@ export const RESIDENTS = [
   },
   {
     id: 'd911e3f9-dd60-44ab-a566-9d5c2a8a6dd6',
-    residentNo: 'MM-RES-2024-9002-DUP',
+    residentNo: 'MM-RES-2024-9003',
     name: 'Sample Resident 19',
     barangay: 'Matanglad',
     barangayId: '20617d35-ee60-5cee-8f44-2f3300ef7e27',
@@ -283,7 +283,7 @@ export const QUEUE = [
     rejection: null,
     source: 'seed',
     resident_id: 'd911e3f9-dd60-44ab-a566-9d5c2a8a6dd6',
-    resident_no: 'MM-RES-2024-9002-DUP',
+    resident_no: 'MM-RES-2024-9003',
     name: 'Sample Resident 19',
     barangay: 'Matanglad',
     barangay_id: '20617d35-ee60-5cee-8f44-2f3300ef7e27',
@@ -513,7 +513,7 @@ export const HOUSEHOLD_APPLICATIONS: HouseholdApplication[] = [
 export const DUPLICATES = [
   {
     id: '1265e250-65a2-4677-bbc6-bf875ef0708e',
-    ref: 'DUP-0001',
+    ref: 'DUP-2026-0001',
     barangay: 'Matanglad',
     status: 'open',
     resolution: null,
@@ -544,7 +544,7 @@ export const DUPLICATES = [
       },
       {
         account_id: 'd911e3f9-dd60-44ab-a566-9d5c2a8a6dd6',
-        resident_no: 'MM-RES-2024-9002-DUP',
+        resident_no: 'MM-RES-2024-9003',
         name: 'Sample Resident 19',
         kind: 'Second sign-up, 2026-10-04',
         verified: false,

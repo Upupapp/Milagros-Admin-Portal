@@ -9,11 +9,11 @@ import { placeholderDate, fmtDate } from '../../core/dates';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
-import { SERVICE_STATUS } from './services-catalogue';
 import { ServiceTargets } from './service-targets';
 import { Router } from '@angular/router';
 import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 import { Toasts } from '../../core/toast';
+import { serviceStatus } from '../../core/status';
 
 type Move = 'publish' | 'pause' | 'resume' | 'archive' | 'restore';
 const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done: string }> = {
@@ -190,11 +190,7 @@ export class LiveServicePage {
     this.key().startsWith('tulong') || this.s()?.kind === 'tulong' ? '/tulong/programs' : '/dokyu/services-catalogue',
   );
   protected readonly shown = computed<ServiceDefinition | null>(() => this.s()?.live ?? this.s()?.draft ?? null);
-  protected readonly status = computed(() =>
-    this.s()?.kind === 'dokyu' && this.off()
-      ? ['Switched off', 'slate']
-      : (SERVICE_STATUS[this.s()?.status ?? ''] ?? [this.s()?.status ?? '', 'slate']),
-  );
+  protected readonly status = computed(() => serviceStatus(this.s()?.status ?? '', this.s()?.kind === 'dokyu' && this.off()));
   protected readonly off = computed(() => switchedOff(this.s()));
   protected readonly isAdmin = computed(() => dokyuAdmin(this.access.current()));
   /** DOKYU-TWO-SERVICES and QA6-02: publishing follows the server's can_publish; switching back on is the Super Admin's. */

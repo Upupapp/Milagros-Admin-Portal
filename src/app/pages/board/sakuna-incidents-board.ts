@@ -11,9 +11,10 @@ import { CursorPager, ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs, waited } from './board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
-import { IncidentMap, MapPin, phaseTone } from '../live/incident-map';
+import { IncidentMap, MapPin } from '../live/incident-map';
 import { load, save } from '../../core/persist';
 import { mapPoint } from '../../core/centre-map';
+import { phaseTone } from '../../core/status';
 
 /** A command case's phases in order (the words Command & response shows). */
 const PHASES = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'];
@@ -255,7 +256,6 @@ const TYPE_ICON: Record<string, string> = {
     .bar { display: flex; gap: var(--s-0); margin-bottom: var(--s-1); }
     .bar i { width: var(--s-4); height: var(--s-1); border-radius: var(--r-pill); background: var(--line); }
     .bar i.done { background: var(--brand); } .bar i.now { background: var(--processing); } .bar i.end { background: var(--green); }
-    .bpanel .ref { font-weight: 500; }
     .stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-1); }
     .stages.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .stages li { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; font-size: var(--fs-2xs); color: var(--muted); }
@@ -299,7 +299,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
     return mapPoint(x.location?.lat ?? null, x.location?.lng ?? null);
   }
   protected phasePill(x: RegisterItem) {
-    return phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
+    return 'tone-' + phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
   }
   /** The reports on this page with a place, as pins; each opens its own record (the row's own address). */
   protected readonly pins = computed<MapPin[]>(() =>

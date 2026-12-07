@@ -1,5 +1,5 @@
 import type { Work } from './page-data';
-import { PHASE_LABELS } from './incident-register-api';
+import { PHASE_LABELS } from './status';
 
 /**
  * My notifications › Waiting for action, and the bell (owner, 27 Nov 2026): one shape for a record waiting for an

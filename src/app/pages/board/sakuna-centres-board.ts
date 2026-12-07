@@ -12,10 +12,10 @@ import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from './board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 import { num } from '../../core/money';
+import { toneOf } from '../../core/status';
 
 /** The server's centre statuses, in the order the filter shows them. */
 const STATUSES = ['Open', 'Standby', 'Full', 'Closed'] as const;
-const STATUS_TONE: Record<string, string> = { Open: 'green', Standby: 'blue', Full: 'rose', Closed: 'slate' };
 /** At most this many centre readiness records are read for the occupancy (one call each). */
 const MAX_COUNTS = 40;
 
@@ -374,7 +374,7 @@ export class SakunaCentresBoard {
     return r > 0.9 ? 'rose' : r >= 0.7 ? 'gold' : 'green';
   }
   protected tone(s: string) {
-    return STATUS_TONE[s] ?? 'slate';
+    return toneOf(s);
   }
   protected countOf(s: string) {
     return this.cards().filter((c) => c.status === s).length;

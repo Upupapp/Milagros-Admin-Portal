@@ -470,13 +470,6 @@ export function phMobile(input: string): string | null {
   return m ? '0' + m[1] : null;
 }
 
-export function statusTone(s: string): string {
-  if (/^(Verified|Approved|Settled)/i.test(s)) return 'green';
-  if (/^(Rejected|Revoked|Blocked)/i.test(s)) return 'rose';
-  if (/^(Pending|Resubmitted|Under|Unverified|Open|Info requested)/i.test(s)) return 'gold';
-  return 'slate';
-}
-
 /** Raw keys whose plain words would read wrong ("rsbsa no", "is farmer"). */
 const KEY_WORDS: Readonly<Record<string, string>> = {
   rsbsa_no: 'RSBSA number',

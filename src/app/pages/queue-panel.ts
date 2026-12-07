@@ -5,7 +5,8 @@ import { TAB_ITEMS, Tab } from '../core/nav';
 import { PageConfig } from '../core/page-config';
 import { RECORD_SPECS } from '../core/records';
 import { CHECKS, ResidentStore } from '../core/resident-store';
-import { Icon, toneOf } from '../core/ui';
+import { Icon } from '../core/ui';
+import { phaseTone, toneOf } from '../core/status';
 import { REQUEST_STAGES, nextSteps, stageOf } from '../core/workflow';
 
 /**
@@ -124,5 +125,6 @@ export class QueuePanel {
     };
   });
 
-  protected tone = (v: string | number) => toneOf(String(v));
+  protected tone = (v: string | number) =>
+    this.tab().key === 'sakuna' && this.slug() === 'incident-reports' ? phaseTone(String(v)) : toneOf(String(v));
 }

@@ -15,7 +15,6 @@ import {
 import { BarangayIds } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
-import { statusTone } from '../../core/residents-api';
 import { PageFrame } from '../page-frame';
 import { LiveBarangayUpdatePage } from './barangay-update-page';
 import { BarangayUpdateForm } from './barangay-update-form';
@@ -24,6 +23,7 @@ import { SPLIT_CSS, showPanel } from './split-css';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { barangayName } from '../../core/barangays';
+import { toneOf } from '../../core/status';
 
 const LIMIT = 20;
 /** How many waiting updates the decision strip reads; the rest are behind "Show all pending". */
@@ -305,7 +305,7 @@ export class LiveBarangayUpdates {
   protected icon = (k: UpdateKind) => KIND_ICON[k];
   protected label = kindLabel;
   protected subject = subjectOf;
-  protected tone = statusTone;
+  protected tone = toneOf;
   protected date = fmtDate;
 }
 

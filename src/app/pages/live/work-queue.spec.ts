@@ -17,14 +17,14 @@ const person: Person = {
 const item: StaffWorkItem = {
   kind: 'dokyu',
   id: 'request-1',
-  ref: 'DEMO-1',
+  ref: 'DOK-2026-0001',
   title: 'Synthetic request',
   who: 'Synthetic citizen',
   barangay: 'Tawad',
   status: 'Under Review',
   since: '2026-10-30T00:00:00Z',
   action: 'Approve',
-  link: '/dokyu/request-queue?open=DEMO-1',
+  link: '/dokyu/request-queue?open=DOK-2026-0001',
 };
 const queue: StaffWorkQueue = { total: 1, counts: { dokyu: 1 }, items: [item] };
 function setup(get = vi.fn().mockResolvedValue(queue)) {

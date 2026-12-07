@@ -223,7 +223,7 @@ export function fakeBalita(api: ReturnType<typeof fakeBackend>, fc: ReturnType<t
         headers: {
           'content-type': 'application/octet-stream',
           'content-disposition':
-            'attachment; filename="milagros-balita-summary-2026-10-13-to-2026-11-11.' + (b.format === 'xlsx' ? 'xlsx' : b.format) + '"',
+            'attachment; filename="milagros-balita-summary-2026-11-11.' + (b.format === 'xlsx' ? 'xlsx' : b.format) + '"',
         },
       };
     }

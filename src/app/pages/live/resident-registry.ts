@@ -5,7 +5,7 @@ import { describeError } from '../../core/api-client';
 import { canImportResidents } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
-import { ResidentsApi, statusTone } from '../../core/residents-api';
+import { ResidentsApi } from '../../core/residents-api';
 import {
   AGE_OPTIONS,
   RegistryApi,
@@ -25,6 +25,8 @@ import { Toasts } from '../../core/toast';
 import { peso } from '../../core/money';
 import { fmtDate } from '../../core/dates';
 import { barangayName } from '../../core/barangays';
+import { toneOf } from '../../core/status';
+import { exportFileName } from '../../core/file-names';
 
 /** A registry query without its record kind or page: the filters the kind counts belong to. */
 type Rest = Omit<RegistryQuery, 'kind'>;
@@ -428,7 +430,7 @@ export class LiveResidentRegistry {
     this.note.set('');
     try {
       const r = await this.api.exportList('people', format, this.filters());
-      const name = fileNameOf(r.headers, `resident-registry.${format}`);
+      const name = fileNameOf(r.headers, exportFileName('resident-registry', format));
       saveBlob(r.blob, name);
       const rows = r.headers.get('x-export-rows');
       this.noteErr.set(false);
@@ -542,7 +544,7 @@ export class LiveResidentRegistry {
   );
   protected initialsOf = initials;
   protected peso = peso;
-  protected tone = (s: string) => statusTone(s);
+  protected tone = (s: string) => toneOf(s);
   protected sexAge(p: RegistryPerson) {
     return (p.sex ?? 'Sex not recorded') + ' · ' + (p.age === null ? 'age not recorded' : p.age);
   }

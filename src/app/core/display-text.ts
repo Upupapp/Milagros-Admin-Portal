@@ -77,7 +77,7 @@ export const displayList = (text: string): string =>
     )
     .join(' · ');
 
-/** A Dokyu or Tulong item as the app names it; "Live Birth copy · DOK-1171" keeps what follows the item. */
+/** A Dokyu or Tulong item as the app names it; "Live Birth copy · DOK-2026-1171" keeps what follows the item. */
 export function serviceName(text: string): string {
   const [head, ...rest] = String(text).split(' · ');
   const name = SERVICE_NAMES[head];

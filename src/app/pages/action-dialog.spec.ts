@@ -19,7 +19,7 @@ const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace
 const key = (k: string, shift = false) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: shift, bubbles: true }));
 
 describe('FE-13 decision remarks (core/action-remarks)', () => {
-  const ctx = { program: 'Medical AICS', reference: 'TUL-0001', noun: 'application' as const, requirement: 'Valid ID', days: 30 };
+  const ctx = { program: 'Medical AICS', reference: 'TUL-2026-0001', noun: 'application' as const, requirement: 'Valid ID', days: 30 };
 
   it('fills a template from the request and leaves the [placeholders] for staff', () => {
     expect(fillRemark(DECISION_COPY.approve.text.suggestions[0].text, ctx)).toBe(
@@ -322,7 +322,7 @@ function live(over: Partial<RequestDetail> = {}) {
   const step = (label: string, action: string, to: string, danger = false) => ({ label, action, to, danger, allowed: true, blocked: '' });
   const d = {
     id: 'tul-9',
-    reference_no: 'TA-2026-0099',
+    reference_no: 'TUL-2026-0099',
     kind: 'tulong',
     service_key: 'tulong_medical',
     item: 'Medical AICS',
@@ -405,7 +405,7 @@ describe('FE-13 confirmation dialog, API build', () => {
     await until(() => !!t.button('Approve'), t.tick);
     t.press('Approve');
     expect(t.dialog()).not.toBeNull();
-    expect(text(t.dialog()!.querySelector('.what'))).toBe('Medical Assistance (AICS) · TA-2026-0099 · Synthetic Resident');
+    expect(text(t.dialog()!.querySelector('.what'))).toBe('Medical Assistance (AICS) · TUL-2026-0099 · Synthetic Resident');
     t.press('Cancel', t.dialog()!);
     t.press('Approve');
     key('Escape');
@@ -572,7 +572,7 @@ describe('FE-13 flag dialog when the list changes under it', () => {
     f.componentRef.setInput('ctx', {
       noun: 'application',
       program: 'Medical Assistance (AICS)',
-      reference: 'AR-2026-0001',
+      reference: 'TUL-2026-0001',
       days: 30,
       requirement: '',
     });

@@ -13,6 +13,7 @@ import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
+import { exportFileName } from '../../core/file-names';
 
 const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === undefined ? '–' : typeof v === 'number' ? num(v) : v);
 
@@ -137,7 +138,7 @@ export class DisasterAffectedPage {
     this.note.set('');
     try {
       const r = await this.api.exportAffected(this.id(), part);
-      const name = fileNameOf(r.headers, part === 'farmers' ? 'farmers-fisherfolk.csv' : 'affected-by-sector.csv');
+      const name = fileNameOf(r.headers, exportFileName(part === 'farmers' ? 'farmers-fisherfolk' : 'affected-by-sector', 'csv'));
       saveBlob(r.blob, name);
       this.note.set('Downloaded ' + name + '.');
       this.toasts.success('Downloaded ' + name + '.');

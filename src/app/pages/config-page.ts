@@ -17,7 +17,9 @@ import { RECORD_SPECS } from '../core/records';
 import { ResidentStore } from '../core/resident-store';
 import { pageFor } from '../core/pages';
 import { ServiceStore } from '../core/service-store';
-import { Icon, initials, toneOf } from '../core/ui';
+import { Icon, initials } from '../core/ui';
+import { phaseTone, toneOf } from '../core/status';
+import { REFERENCE_SHAPE } from '../core/reference';
 import { WorkflowStore } from '../core/workflow';
 import { CardGrid } from './card-grid';
 import { Editor, Field, ListEditor } from './list-editor';
@@ -27,10 +29,11 @@ import { QueuePanel } from './queue-panel';
 import { SampleNotice } from './sample-notice';
 import { AnnounceNotice } from './announce-notice';
 import { Toasts } from '../core/toast';
+import { exportFileName, oneBarangay } from '../core/file-names';
 
 type Row = (string | number)[];
 
-/** Columns that hold a Dokyu or Tulong item ("Live Birth copy" or "Live Birth copy · DOK-1171"). */
+/** Columns that hold a Dokyu or Tulong item ("Live Birth copy" or "Live Birth copy · DOK-2026-1171"). */
 const SERVICE_COLS = new Set(['item', 'service', 'doc', 'program']);
 
 const PHOTOS = [
@@ -112,7 +115,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
                     @for (row of pageRows(); track row.idx) {
                       <tr [class.sel]="p.queue && idOf(row.cells) === selectedId()" [class.pick]="!!p.queue" (click)="p.queue && pick(idOf(row.cells))">
                         @for (c of p.cols; track c.key; let i = $index) {
-                          <td>
+                          <td [class.ref]="isRef(row.cells[i])">
                             @switch (c.type) {
                               @case ('name') {
                                 <span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="avatar tone-blue">{{ initialsOf(row.cells[i]) }}</span>
@@ -384,15 +387,18 @@ export class ConfigPage {
   protected exportCsv() {
     const p = this.page();
     if (!p?.cols) return;
+    const name = exportFileName(this.key().replace('/', '-'), 'csv', {
+      barangay: this.col('barangay') >= 0 ? oneBarangay(this.access.barangaysFor(this.tab())) : null,
+    });
     download(
-      this.key().replace('/', '-') + '.csv',
+      name,
       toCsv(
         p.cols.map((c) => c.head),
         this.rows().map((r) => r.cells.slice(0, p.cols!.length).map((v, i) => this.shown(p.cols![i].key, v))),
       ),
     );
     this.saved.set('Exported ' + this.rows().length + ' rows. The file holds only what you can see here.');
-    this.toasts.success('Downloaded ' + this.key().replace('/', '-') + '.csv.');
+    this.toasts.success('Downloaded ' + name + '.');
   }
 
   // ----- adding and editing
@@ -492,7 +498,9 @@ export class ConfigPage {
       .rows(source[0], source[1])
       .map((r) => r.cells.slice(0, p.cols!.length).map((v, i) => this.shown(p.cols![i].key, v)));
     download(
-      source.join('-') + '.csv',
+      exportFileName(source.join('-'), 'csv', {
+        barangay: p.cols!.some((c) => c.key === 'barangay') ? oneBarangay(this.access.barangaysFor(tabByKey(source[0]))) : null,
+      }),
       toCsv(
         p.cols!.map((c) => c.head),
         rows,
@@ -706,7 +714,9 @@ export class ConfigPage {
     this.page()?.queue ? (this.rows().find((x) => this.idOf(x.cells) === this.selectedId())?.cells ?? null) : null,
   );
 
-  protected tone = (v: string | number) => toneOf(String(v));
+  // An incident's word ("New", "Acknowledged", "Closed") is coloured as its phase, as on the live register.
+  protected tone = (v: string | number) => (this.key() === 'sakuna/incident-reports' ? phaseTone(String(v)) : toneOf(String(v)));
+  protected isRef = (v: string | number) => REFERENCE_SHAPE.test(String(v));
   protected initialsOf = (v: string | number) => initials(String(v));
   /** A cell as shown: a Dokyu or Tulong item reads as the app names the service; the row keeps the item. */
   protected readonly label = displayLabel;

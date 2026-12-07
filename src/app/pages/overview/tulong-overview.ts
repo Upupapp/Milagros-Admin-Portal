@@ -17,7 +17,7 @@ import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
 import { StageDone, StageStrip } from './stage-strip';
-import { toneOf } from '../../core/ui';
+import { toneOf } from '../../core/status';
 import { fmtDate, MONTHS, MONTHS_LONG } from '../../core/dates';
 import { pesoCompact, peso } from '../../core/money';
 

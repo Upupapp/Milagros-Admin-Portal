@@ -2,7 +2,8 @@ import { Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { fmtDate } from '../core/dates';
 import { Card } from '../core/page-config';
-import { Icon, toneOf } from '../core/ui';
+import { Icon } from '../core/ui';
+import { toneOf } from '../core/status';
 
 /**
  * The original photos shipped in public/img must not be shown (Paul, Oct 4 2026): portraits come only from official

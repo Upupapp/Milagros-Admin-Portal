@@ -5,7 +5,8 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { IdTemplateStore } from '../core/id-template-store';
 import { ResidentStore } from '../core/resident-store';
-import { Icon, initials, toneOf } from '../core/ui';
+import { Icon, initials } from '../core/ui';
+import { toneOf } from '../core/status';
 import { NotHere } from './not-here';
 import { SampleNotice } from './sample-notice';
 

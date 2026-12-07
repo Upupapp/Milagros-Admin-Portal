@@ -8,8 +8,6 @@ import {
   BarangayIds,
   INCIDENT_TYPE_LABELS,
   IncidentRegisterApi,
-  LEGACY_STATUSES,
-  PHASE_LABELS,
   RegisterFilters,
   RegisterItem,
   RegisterPage,
@@ -32,6 +30,7 @@ import { IncidentSummary } from './incident-summary';
 import { ExportButtons } from './export-buttons';
 import { readOverviewQuery } from '../../core/list-filters';
 import { fmtDate } from '../../core/dates';
+import { LEGACY_STATUSES, PHASE_LABELS } from '../../core/status';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
 const REGISTER_PAGE = 10;

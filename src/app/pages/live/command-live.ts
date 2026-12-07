@@ -32,7 +32,7 @@ import {
   emptyCommandFields,
   emptyCommandTriage,
 } from '../../core/command-api';
-import { PHASE_LABELS, typeLabel } from '../../core/incident-register-api';
+import { typeLabel } from '../../core/incident-register-api';
 import { plainKey } from '../../core/plain-words';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { CommandFieldsEditor } from './command-fields';
@@ -53,6 +53,7 @@ import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
 import { dateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { PHASE_LABELS } from '../../core/status';
 const CR = '/sakuna/command-and-response';
 /**
  * UI review FE-02: a reply that says for certain the command was not done. Any 4xx with an error code counts (400, 403,

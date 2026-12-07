@@ -18,7 +18,7 @@ suggests as you type.
 **How it matches**
 
 - Every word of the query must match somewhere in a result.
-- Case, accents and punctuation are ignored, so `DOK-1188`, `dok 1188` and `1188` find the same request.
+- Case, accents and punctuation are ignored, so `DOK-2026-1188`, `dok 2026 1188` and `1188` find the same request.
 - A whole word beats the start of a word, which beats a match inside a word. A match in the title counts
   three times a match in the details.
 - Spelling slips are forgiven: one in a 4 to 7 letter word, two in longer words, none in short words or numbers.

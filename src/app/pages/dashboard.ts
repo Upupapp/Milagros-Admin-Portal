@@ -4,7 +4,8 @@ import { AccessService, canOpenSub } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
-import { Icon, toneOf } from '../core/ui';
+import { Icon } from '../core/ui';
+import { toneOf } from '../core/status';
 import { KpiCard } from './kpi-card';
 import { num } from '../core/money';
 

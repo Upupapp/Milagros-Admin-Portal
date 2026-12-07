@@ -109,11 +109,11 @@ describe('API builds: each chat type follows the service, the item and the baran
     last_message: { from: 'resident', body_preview: 'Message about ' + ref, has_photo: false, at: '2026-11-23T01:00:00Z' },
   });
   const rows = [
-    row('DOK-0001', 'dokyu', 'Certificate of Live Birth (Certified Copy)', 'Tawad', 1, 'Office of the Municipal Civil Registrar'),
-    row('DOK-0002', 'dokyu', 'Certificate of Indigency', 'Tawad', 2),
-    row('TUL-0001', 'tulong', 'Burial Assistance (AICS)', 'Tawad', 1),
-    row('TUL-0002', 'tulong', 'Burial Assistance (AICS)', 'Poblacion', 4),
-    row('IR-0001', 'incident', 'Flooding', 'Matanglad', 1, INCIDENT_OFFICE),
+    row('DOK-2026-0001', 'dokyu', 'Certificate of Live Birth (Certified Copy)', 'Tawad', 1, 'Office of the Municipal Civil Registrar'),
+    row('DOK-2026-0002', 'dokyu', 'Certificate of Indigency', 'Tawad', 2),
+    row('TUL-2026-0001', 'tulong', 'Burial Assistance (AICS)', 'Tawad', 1),
+    row('TUL-2026-0002', 'tulong', 'Burial Assistance (AICS)', 'Poblacion', 4),
+    row('IR-2026-0001', 'incident', 'Flooding', 'Matanglad', 1, INCIDENT_OFFICE),
   ];
   const catalogue = {
     dokyu: [
@@ -178,7 +178,7 @@ describe('API builds: each chat type follows the service, the item and the baran
   it('MSWDO staff: their Dokyu and Tulong items in their barangays only, never incident chats, and the counts leave the rest out', async () => {
     const t = setup(mswdo);
     const list = await t.chats.list('all');
-    expect(list.items.map((r) => r.reference)).toEqual(['DOK-0001', 'TUL-0001']);
+    expect(list.items.map((r) => r.reference)).toEqual(['DOK-2026-0001', 'TUL-2026-0001']);
     expect(list.unread_total).toBe(2);
     // The top bar's count is the same list's.
     expect((await t.chats.list('unread')).unread_total).toBe(2);
@@ -208,7 +208,7 @@ describe('API builds: each chat type follows the service, the item and the baran
   it('MDRRMO staff: incident chats only, never Dokyu or Tulong, and no type filter to choose from', async () => {
     const t = setup(mdrrmo, [{ office: INCIDENT_OFFICE, can_edit: true }]);
     const list = await t.chats.list('all');
-    expect(list.items.map((r) => r.reference)).toEqual(['IR-0001']);
+    expect(list.items.map((r) => r.reference)).toEqual(['IR-2026-0001']);
     expect(list.unread_total).toBe(1);
     expect(await t.chats.offices()).toEqual([INCIDENT_OFFICE]);
     const f = TestBed.createComponent(ChatInbox);

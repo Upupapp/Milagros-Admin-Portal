@@ -4,8 +4,7 @@ import { AccessService } from '../../core/access';
 import { fitPoints, mapPoint, relativePoint, viewportTiles } from '../../core/centre-map';
 import { load, save } from '../../core/persist';
 import { waited } from '../board/board-kit';
-import { phaseTone as incidentPhaseTone } from '../../core/incident-register-api';
-import { toneOf } from '../../core/ui';
+import { TONE_FILL, Tone, phaseLabel, phaseTone } from '../../core/status';
 
 /** One incident on the map: where it is (or null), its phase and where "Open the report" goes (null: not openable). */
 export interface MapPin {
@@ -24,47 +23,33 @@ export interface MapPin {
   query?: Record<string, string> | null;
 }
 
-/** The map's colour groups, in pipeline order. Each pin's label and card say its phase in words, so no meaning rests on the colour. */
-export const PIN_GROUPS = [
-  { key: 'received', label: 'Received', tone: 'var(--brand)' },
-  { key: 'validated', label: 'Validated', tone: 'var(--gold)' },
-  { key: 'moving', label: 'Dispatched or responding', tone: 'var(--processing)' },
-  { key: 'review', label: 'Closure review', tone: 'var(--slate)' },
-  { key: 'closed', label: 'Closed', tone: 'var(--muted)' },
-] as const;
-const GROUP_OF: Record<string, (typeof PIN_GROUPS)[number]['key']> = {
-  received: 'received',
-  New: 'received',
-  validated: 'validated',
-  Acknowledged: 'validated',
-  dispatched: 'moving',
-  responding: 'moving',
-  closure_review: 'review',
-  closed: 'closed',
-  legacy_closed: 'closed',
-  Closed: 'closed',
-};
-export const PHASE_WORDS: Record<string, string> = {
-  received: 'Received',
-  validated: 'Validated',
-  dispatched: 'Dispatched',
-  responding: 'Responding',
-  closure_review: 'Closure review',
-  closed: 'Closed',
-  legacy_closed: 'Closed before this system',
-};
-/** A phase in words: the command phase words Command & response shows, or the older-app status as stored. */
-export const phaseWords = (p: string | null | undefined) => (p ? (PHASE_WORDS[p] ?? p) : 'Not recorded');
 /**
- * The pill tone class of a phase (the boards' phase pills). UI review FE-03 (3 Dec 2026): the portal's one tone per
- * phase or status (`toneOf`), so a phase reads the same here as on Incident reports, the Dashboard and Command & response.
+ * The phases in pipeline order, for the legend (an older-app status beside the phase it reads as). Each pin is in its
+ * phase's one colour (`phaseTone`, core/status.ts, the same family as the app); the legend names the phases each colour
+ * stands for, and each pin's label and card say its phase in words, so no meaning rests on the colour.
  */
-export function phaseTone(p: string | null | undefined): string {
-  if (!p) return 'tone-slate';
-  return 'tone-' + (p in PHASE_WORDS ? incidentPhaseTone(p) : toneOf(p));
-}
+const PIPELINE = [
+  'received',
+  'New',
+  'validated',
+  'Acknowledged',
+  'dispatched',
+  'responding',
+  'closure_review',
+  'closed',
+  'Closed',
+  'legacy_closed',
+];
+const OPEN_PHASES = ['received', 'validated', 'dispatched', 'responding', 'closure_review'];
+const CLOSED = new Set(['closed', 'legacy_closed', 'Closed']);
+/** "Received, dispatched, responding or closure review". */
+const wordList = (words: string[]) =>
+  words
+    .map((w, i) => (i ? w.charAt(0).toLowerCase() + w.slice(1) : w))
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' or $1');
 /** Closed (or closed before this system): left off the map unless "Show closed" asks for it. */
-export const isClosed = (p: string | null | undefined) => GROUP_OF[p ?? ''] === 'closed';
+export const isClosed = (p: string | null | undefined) => CLOSED.has(p ?? '');
 
 const W = 768;
 const SHAPE = { wide: 320, tall: 600 } as const;
@@ -195,7 +180,7 @@ export class IncidentMap {
     if (!v) return [];
     return this.located().map((pin) => {
       const r = relativePoint(pin.lat!, pin.lng!, v.centre, v.zoom, size);
-      return { pin, x: (r.x / W) * 100, y: (r.y / this.h()) * 100, tone: this.toneOf(pin.phase) };
+      return { pin, x: (r.x / W) * 100, y: (r.y / this.h()) * 100, tone: TONE_FILL[phaseTone(pin.phase)] };
     });
   });
   protected readonly tiles = computed(() => {
@@ -204,9 +189,15 @@ export class IncidentMap {
   });
   /** The legend lists the colours on the map now (all of them while the map is empty). */
   protected readonly legend = computed(() => {
-    const on = new Set(this.placed().map((p) => GROUP_OF[p.pin.phase]));
-    const shown = PIN_GROUPS.filter((g) => on.has(g.key));
-    return shown.length ? shown : PIN_GROUPS.filter((g) => g.key !== 'closed');
+    const on = new Set(this.placed().map((p) => p.pin.phase));
+    const phases = on.size ? [...PIPELINE.filter((p) => on.has(p)), ...[...on].filter((p) => !PIPELINE.includes(p))] : OPEN_PHASES;
+    const groups = new Map<Tone, string[]>();
+    for (const p of phases) {
+      const words = groups.get(phaseTone(p)) ?? [];
+      if (!words.includes(phaseLabel(p))) words.push(phaseLabel(p));
+      groups.set(phaseTone(p), words);
+    }
+    return [...groups].map(([tone, words]) => ({ key: tone, label: wordList(words), tone: TONE_FILL[tone] }));
   });
   protected readonly picked = computed(() => this.placed().find((p) => p.pin.id === this.selected())?.pin ?? null);
 
@@ -223,14 +214,11 @@ export class IncidentMap {
   protected toggle(id: string) {
     this.selected.set(this.selected() === id ? '' : id);
   }
-  protected toneOf(phase: string) {
-    return PIN_GROUPS.find((g) => g.key === GROUP_OF[phase])?.tone ?? 'var(--slate)';
-  }
   protected phase(p: string) {
-    return phaseWords(p);
+    return phaseLabel(p);
   }
   protected tone(p: string) {
-    return phaseTone(p);
+    return 'tone-' + phaseTone(p);
   }
   protected ago(iso: string) {
     return waited(iso);
@@ -244,7 +232,7 @@ export class IncidentMap {
       ', ' +
       (p.barangay ? 'Brgy. ' + p.barangay : 'barangay not recorded') +
       ', ' +
-      phaseWords(p.phase)
+      phaseLabel(p.phase)
     );
   }
 }

@@ -280,7 +280,7 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
       harness.detectChanges();
       expect(text()).toContain('19 of 120');
       click('Download summary report', '.go');
-      await settle(() => text().includes('Downloaded milagros-balita-summary-2026-10-13-to-2026-11-11.xlsx.'));
+      await settle(() => text().includes('Downloaded milagros-balita-summary-2026-11-11.xlsx.'));
       expect(calls('/staff/balita/export')[0].body).toEqual({
         format: 'xlsx',
         period: 30,

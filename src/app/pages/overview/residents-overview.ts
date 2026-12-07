@@ -4,7 +4,7 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { daysIn, rowRuns, rowBlock, seriesLine, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
 import { QueueRow, ResidentsApi } from '../../core/residents-api';
-import { toneOf } from '../../core/ui';
+import { toneOf } from '../../core/status';
 import { RouterLink } from '@angular/router';
 import { waitDays } from '../../core/service-analytics-api';
 import {

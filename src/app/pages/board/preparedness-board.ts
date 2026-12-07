@@ -10,11 +10,10 @@ import { ListState } from '../live/live-bits';
 import { Pager } from '../pager';
 import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
+import { PREPAREDNESS_CHECK_TONE, PREPAREDNESS_STATE_TONE } from '../../core/status';
 
 const RISK_ORDER = ['high', 'moderate', 'low', 'unassessed'];
 const RISK_TONE: Record<string, string> = { high: 'tone-rose', moderate: 'tone-gold', low: 'tone-green', unassessed: 'tone-slate' };
-const STATE_TONE: Record<string, string> = { draft: 'tone-blue', pending: 'tone-gold', validated: 'tone-green' };
-const CHECK_TONE: Record<string, string> = { unknown: 'tone-slate', open: 'tone-gold', complete: 'tone-green' };
 const BASE = '/sakuna/barangay-preparedness';
 
 /**
@@ -274,10 +273,10 @@ export class PreparednessBoard {
     return RISK_TONE[r] ?? 'tone-slate';
   }
   protected stateTone(s: string) {
-    return STATE_TONE[s] ?? 'tone-slate';
+    return 'tone-' + (PREPAREDNESS_STATE_TONE[s] ?? 'slate');
   }
   protected checkTone(s: string) {
-    return CHECK_TONE[s] ?? 'tone-slate';
+    return 'tone-' + (PREPAREDNESS_CHECK_TONE[s] ?? 'slate');
   }
 }
 

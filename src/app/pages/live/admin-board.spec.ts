@@ -147,8 +147,8 @@ describe('A5 admin lists from the server (API mode)', () => {
 
   it('marks a privacy request verified with a note, then shows it after the reload', async () => {
     const { body, settle, text, click, type } = await open('sa', '/support/privacy-requests');
-    await settle(() => text().includes('PRV-2026-0001'));
-    click('PRV-2026-0001');
+    await settle(() => text().includes('DP-2026-0001'));
+    click('DP-2026-0001');
     click('Identity checked');
     type('How the identity was checked', 'PhilSys ID shown at the counter.');
     body.querySelector<HTMLButtonElement>('[role=alertdialog] .btn.primary, [role=alertdialog] .btn.solid')!.click();

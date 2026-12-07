@@ -19,6 +19,7 @@ import { download } from '../../core/csv';
 import { dateTime } from '../../core/dates';
 import { Pager } from '../pager';
 import { Toasts } from '../../core/toast';
+import { templateFileName } from '../../core/file-names';
 interface ReviewRow {
   preview: ImportPreviewRow;
   fields: IntakeFields;
@@ -259,8 +260,9 @@ export class LiveCentreImports {
     return !!this.preview() && performance.now() - this.elapsedStart < this.previewLifetime;
   }
   template() {
-    download('centre-intake-template.csv', centreTemplateCsv());
-    this.toasts.success('Downloaded centre-intake-template.csv.');
+    const name = templateFileName('centers', 'csv');
+    download(name, centreTemplateCsv());
+    this.toasts.success('Downloaded ' + name + '.');
   }
   async pick(event: Event) {
     const input = event.target as HTMLInputElement,

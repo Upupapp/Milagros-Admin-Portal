@@ -265,7 +265,11 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
               to: 'Matched',
               action: 'Reconcile',
               also: { un: '0', matched: g('n') + ' of ' + g('n') },
-              ask: { label: 'What the unmatched payment was', min: 10, placeholder: 'Paid onsite and encoded a day late under DOK-1160.' },
+              ask: {
+                label: 'What the unmatched payment was',
+                min: 10,
+                placeholder: 'Paid onsite and encoded a day late under DOK-2026-1160.',
+              },
               says: (a) => 'Resolved. ' + a,
             },
           ]

@@ -4,11 +4,12 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
-import { QueueRow, ResidentsApi, statusTone } from '../../core/residents-api';
-import { RequestRow, ServicesApi, requestTone } from '../../core/services-api';
+import { QueueRow, ResidentsApi } from '../../core/residents-api';
+import { RequestRow, ServicesApi } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { LIST_STYLES, ListState } from './live-bits';
 import { fmtDate } from '../../core/dates';
+import { toneOf } from '../../core/status';
 
 /** Rows read per list for the request part (the server filters by appeal since v1.1.2). */
 const SCAN = 200;
@@ -270,8 +271,8 @@ export class LiveAppeals {
     return r.appeal_state === 'open' && r.can_work;
   }
   protected date = fmtDate;
-  protected tone = requestTone;
-  protected vtone = statusTone;
+  protected tone = toneOf;
+  protected vtone = toneOf;
   protected appealLabel(s: string) {
     return s === 'granted' ? 'appeal granted' : s === 'denied' ? 'appeal denied' : 'appeal ' + s;
   }

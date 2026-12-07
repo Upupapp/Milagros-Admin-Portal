@@ -1,60 +1,81 @@
-import { requestTone } from './services-api';
-import { statusLabelIn, toneOf } from './ui';
-import { phaseTone, statusTone } from './incident-register-api';
+import { APP_STATUS_TONE, PHASE_LABELS, TONE_FILL, phaseLabel, phaseTone, serviceStatus, statusLabelIn, toneOf } from './status';
+import { statusTone } from './incident-register-api';
 
-/** The app's status labels (Milagros-Mobile lib/theme/app_status.dart), in its order. */
-const APP_STATUS = [
-  'Draft',
-  'Submitted',
-  'Pending Review',
-  'Under Verification',
-  'Assigned',
-  'Processing',
-  'Waiting Requirements',
-  'Approved',
-  'Rejected',
-  'Mark to Release',
-  'Released',
-  'Completed',
-  'Cancelled',
-  'Archived',
-  'Under Review',
-  'Resubmitted',
-  'Verified',
-  'Unverified',
+/**
+ * The app's status labels and the family of each one's StatusStyle (Milagros-Mobile lib/theme/app_status.dart), in its
+ * order. Standards batch 4: the app is the source of each status's colour; the portal shows the same family.
+ */
+const APP_STATUS: [string, string][] = [
+  ['Draft', 'slate'],
+  ['Submitted', 'blue'],
+  ['Pending Review', 'amber'],
+  ['Under Verification', 'indigo'],
+  ['Assigned', 'purple'],
+  ['Processing', 'processing'],
+  ['Waiting Requirements', 'orange'],
+  ['Approved', 'emerald'],
+  ['Rejected', 'rose'],
+  ['Mark to Release', 'teal'],
+  ['Released', 'cyan'],
+  ['Completed', 'green'],
+  ['Cancelled', 'muted'],
+  ['Archived', 'slate'],
+  ['Under Review', 'orange'],
+  ['Resubmitted', 'sky'],
+  ['Verified', 'emerald'],
+  ['Unverified', 'amber'],
 ];
+/** The app's colour families as the portal's tones (tokens in src/styles.css only). */
+const FAMILY: Record<string, string> = {
+  slate: 'slate',
+  muted: 'slate',
+  blue: 'blue',
+  indigo: 'blue',
+  purple: 'blue',
+  processing: 'blue',
+  sky: 'blue',
+  cyan: 'blue',
+  amber: 'gold',
+  orange: 'gold',
+  emerald: 'green',
+  teal: 'green',
+  green: 'green',
+  rose: 'rose',
+};
 
-describe('UI review FE-03: one tone per status, on every page', () => {
-  it('gives every app status label the same tone in request lists as on the Dashboard', () => {
-    for (const label of APP_STATUS) expect(requestTone(label), label).toBe(toneOf(label));
+describe('Standards batch 4: one status table, the app’s colours', () => {
+  it('holds every app status label, in the family the app shows it in', () => {
+    expect(Object.keys(APP_STATUS_TONE)).toEqual(APP_STATUS.map(([label]) => label));
+    for (const [label, family] of APP_STATUS) expect(toneOf(label), label).toBe(FAMILY[family]);
   });
-  it('keeps the review’s four examples in one tone', () => {
-    expect(requestTone('Under Verification')).toBe('blue');
-    expect(requestTone('Mark to Release')).toBe('green');
-    expect(requestTone('Submitted')).toBe('slate');
-    expect(requestTone('Closed')).toBe('slate');
-    expect(statusTone({ kind: 'command', phase: 'closed', legacy_status: null })).toBe('slate');
-    expect(statusTone({ kind: 'legacy', phase: null, legacy_status: 'Closed' })).toBe('slate');
+  it('keeps the brief’s examples: Approved green, Rejected rose, Cancelled grey', () => {
+    expect([toneOf('Approved'), toneOf('Rejected'), toneOf('Cancelled')]).toEqual(['green', 'rose', 'slate']);
   });
-  it('reads a label at the start of a longer text, but not a longer word', () => {
+  it('reads the server’s lower-case words and a label at the start of a longer text, but not a longer word', () => {
+    expect(['paid', 'pending', 'failed', 'expired', 'refunded'].map(toneOf)).toEqual(['green', 'gold', 'rose', 'gold', 'slate']);
+    expect(toneOf('no_device')).toBe('slate');
     expect(statusLabelIn('Approved · 2 days')).toBe('Approved');
-    expect(statusLabelIn('Opening soon')).toBeNull();
+    expect(toneOf('Approved · 2 days')).toBe('green');
+    expect(statusLabelIn('Opening soon')).toBe('Opening soon');
+    expect(statusLabelIn('Openings')).toBeNull();
+    expect(toneOf('toString')).toBe('slate');
+    expect(toneOf('Something else')).toBe('slate');
   });
-  it('keeps the payment words that are not status labels', () => {
-    expect(requestTone('paid')).toBe('green');
-    expect(requestTone('failed')).toBe('rose');
-    expect(requestTone('expired')).toBe('rose');
-    expect(requestTone('refunded')).toBe('rose');
+  it('gives each incident phase one colour, the family the app shows it in', () => {
+    // The app's commandPhaseStatus: Submitted, Under Review, Assigned, Processing, Under Verification, Completed, Archived.
+    expect(Object.keys(PHASE_LABELS).map(phaseTone)).toEqual(['blue', 'gold', 'blue', 'blue', 'blue', 'green', 'slate']);
+    // The words and an older-app status read the same as the phase.
+    expect(Object.values(PHASE_LABELS).map(phaseTone)).toEqual(['blue', 'gold', 'blue', 'blue', 'blue', 'green', 'slate']);
+    expect(['New', 'Acknowledged', 'Closed'].map(phaseTone)).toEqual(['blue', 'gold', 'green']);
+    expect(statusTone({ kind: 'command', phase: 'closed', legacy_status: null })).toBe('green');
+    expect(statusTone({ kind: 'legacy', phase: null, legacy_status: 'Closed' })).toBe('green');
+    expect(phaseTone(null)).toBe('slate');
+    expect(phaseLabel('closure_review')).toBe('Closure review');
   });
-  it('tones incident phases as the review set them', () => {
-    expect(['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed', 'legacy_closed'].map(phaseTone)).toEqual([
-      'slate',
-      'gold',
-      'blue',
-      'blue',
-      'gold',
-      'slate',
-      'slate',
-    ]);
+  it('words a service’s status and draws every tone from a token', () => {
+    expect(serviceStatus('Published')).toEqual(['Open', 'green']);
+    expect(serviceStatus('Archived')).toEqual(['Archived', 'slate']);
+    expect(serviceStatus('Published', true)).toEqual(['Switched off', 'slate']);
+    for (const fill of Object.values(TONE_FILL)) expect(fill).toMatch(/^var\(--[a-z0-9-]+\)$/);
   });
 });

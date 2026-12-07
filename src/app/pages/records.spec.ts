@@ -72,9 +72,9 @@ describe('record pages', () => {
   it('takes an incident from new to closed, with who responded and what was done', async () => {
     const t = await start();
     await t.go('/sakuna/incident-reports');
-    t.click(t.row('SAMPLE-INC-0007'));
+    t.click(t.row('IR-2026-0007'));
     await t.nav(t.q<HTMLAnchorElement>('[aria-labelledby="d-h"] a.btn').find((a) => text(a) === 'Open the full record')!);
-    expect(t.router.url).toBe('/sakuna/incident-reports/SAMPLE-INC-0007');
+    expect(t.router.url).toBe('/sakuna/incident-reports/IR-2026-0007');
     expect(t.q('.stepper li').map((l) => text(l).replace(/^\d ?/, ''))).toEqual(['New', 'Acknowledged', 'Closed']);
     t.click(t.button('Acknowledge'));
     expect(t.button('Acknowledge').disabled).toBe(true); // needs who is responding
@@ -90,7 +90,7 @@ describe('record pages', () => {
     expect(t.q('.line').map(text)[0]).toContain('Closed. Water receded by 7 AM. No one hurt.');
     // The list shows the same status.
     await t.go('/sakuna/incident-reports');
-    expect(text(t.row('SAMPLE-INC-0007'))).toContain('Closed');
+    expect(text(t.row('IR-2026-0007'))).toContain('Closed');
   });
 
   it('opens, fills and closes an evacuation center, and the list follows', async () => {
@@ -116,22 +116,22 @@ describe('record pages', () => {
   it('refunds a payment only with a reason, and only with the Refund action', async () => {
     const t = await start();
     await t.go('/payments/transactions');
-    await t.nav(t.row('PAY-3120').querySelector('a.btn')!);
-    expect(t.router.url).toBe('/payments/transactions/PAY-3120');
+    await t.nav(t.row('PAY-2026-3120').querySelector('a.btn')!);
+    expect(t.router.url).toBe('/payments/transactions/PAY-2026-3120');
     t.click(t.button('Refund'));
     t.answer('too short');
     expect(t.button('Refund').disabled).toBe(true);
     t.answer('The resident paid twice for the same request.');
     t.click(t.button('Refund'));
     expect(pill(t)).toBe('Refunded');
-    await t.go('/payments/transactions/PAY-3118');
+    await t.go('/payments/transactions/PAY-2026-3118');
     t.click(t.button('Mark as paid'));
     t.answer('OR 0012345');
     t.click(t.button('Mark as paid'));
     expect(pill(t)).toBe('Paid');
 
     t.access.signIn('viewer');
-    await t.go('/payments/transactions/PAY-3119');
+    await t.go('/payments/transactions/PAY-2026-3119');
     expect(t.button('Refund').disabled).toBe(true);
     expect(text(t.q('[aria-labelledby="rp-h"]')[0])).toContain('does not include: Refund');
   });
@@ -139,18 +139,18 @@ describe('record pages', () => {
   it('releases a document from the pickup list, and the request shows it', async () => {
     const t = await start();
     await t.go('/dokyu/release-and-pickup');
-    await t.nav(t.row('DOK-1171').querySelector('a.btn')!);
+    await t.nav(t.row('DOK-2026-1171').querySelector('a.btn')!);
     expect(text(t.q('.banner')[0])).toContain('Live Birth copy');
     // It links to the resident and to the full request.
     expect(t.q<HTMLAnchorElement>('a.line').map((a) => a.getAttribute('href'))).toEqual([
       '/residents/resident/MM-RES-2024-9002',
-      '/requests/dokyu/DOK-1171',
+      '/requests/dokyu/DOK-2026-1171',
     ]);
     t.click(t.button('Release'));
     t.answer('Sample Resident 19');
     t.click(t.button('Release'));
     expect(pill(t)).toBe('Released');
-    await t.go('/requests/dokyu/DOK-1171');
+    await t.go('/requests/dokyu/DOK-2026-1171');
     expect(pill(t)).toBe('Released');
   });
 
@@ -181,11 +181,11 @@ describe('record pages', () => {
 
   it('does not open a record outside the person’s barangays', async () => {
     const t = await start('tawad1');
-    await t.go('/sakuna/incident-reports/SAMPLE-INC-0007'); // Tawad
+    await t.go('/sakuna/incident-reports/IR-2026-0007'); // Tawad
     expect(text(t.q('.banner h1')[0])).toBe('Flooding');
-    await t.go('/sakuna/incident-reports/SAMPLE-INC-0005'); // Calumpang
+    await t.go('/sakuna/incident-reports/IR-2026-0005'); // Calumpang
     expect(text(t.q('h1')[0])).toBe('That record is not here');
-    await t.go('/payments/transactions/PAY-3120'); // not in their access at all
+    await t.go('/payments/transactions/PAY-2026-3120'); // not in their access at all
     expect(t.router.url).toBe('/no-access');
   });
 

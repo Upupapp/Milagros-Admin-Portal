@@ -2,6 +2,7 @@ import { Component, inject, input, signal } from '@angular/core';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { filterQuery } from '../../core/incident-register-api';
 import { Toasts } from '../../core/toast';
+import { exportFileName } from '../../core/file-names';
 
 /** Saves a downloaded file under the server's own name. */
 export function saveBlob(blob: Blob, name: string) {
@@ -92,7 +93,7 @@ export class ExportButtons {
       const r = await this.api.download('/staff/sakuna-exports/' + encodeURIComponent(this.dataset()), {
         query: { ...filterQuery(this.query()), format },
       });
-      const name = fileNameOf(r.headers, 'milagros-sakuna-' + this.dataset() + '.' + format);
+      const name = fileNameOf(r.headers, exportFileName('sakuna-' + this.dataset(), format));
       saveBlob(r.blob, name);
       const rows = r.headers.get('x-export-rows');
       this.done.set('Downloaded ' + name + (rows !== null ? ' · ' + rows + (rows === '1' ? ' row' : ' rows') : '') + '.');

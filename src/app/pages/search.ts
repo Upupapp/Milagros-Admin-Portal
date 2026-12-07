@@ -17,7 +17,7 @@ import { Icon } from '../core/ui';
       <form class="big" role="search" (submit)="$event.preventDefault(); go(box.value)">
         <label class="sr-only" for="big">Search the portal</label>
         <app-icon name="search" />
-        <input #box id="big" type="search" [value]="q()" (input)="go(box.value)" [placeholder]="api ? 'A page, a service or program, a person, a barangay' : 'A name, a reference like DOK-1188, a barangay, a service, a page'" autocomplete="off" />
+        <input #box id="big" type="search" [value]="q()" (input)="go(box.value)" [placeholder]="api ? 'A page, a service or program, a person, a barangay' : 'A name, a reference like DOK-2026-1188, a barangay, a service, a page'" autocomplete="off" />
       </form>
       @if (q()) {
         <p class="muted" role="status">{{ hits().length }} {{ hits().length === 1 ? 'result' : 'results' }} for "{{ q() }}", from the {{ size() }} things you can open.</p>

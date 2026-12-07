@@ -17,6 +17,7 @@ import { ContentThumb } from './content-thumb';
 import { PostComments } from './post-comments';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
+import { phaseTone, toneOf } from '../../core/status';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -720,13 +721,9 @@ export class LiveContentBoard {
   }
   protected tone(x: ContentItem) {
     const st = String(x.status ?? '');
-    if (/^(Published|Live|Active|Open|Closed)$/.test(st))
-      return st === 'Closed' && this.area.key === 'incidents' ? 'slate' : st === 'Closed' ? 'rose' : 'green';
-    if (/^(Draft|New|Standby)$/.test(st)) return 'gold';
-    if (/^(Acknowledged)$/.test(st)) return 'blue';
-    if (/^(Suspended|Expired|Full)$/.test(st)) return 'rose';
-    if (this.area.key === 'hotlines') return x['shown'] ? 'green' : 'slate';
-    return 'slate';
+    if (this.area.key === 'incidents') return phaseTone(st);
+    if (this.area.key === 'hotlines' && !st) return toneOf(x['shown'] ? 'Shown' : 'Hidden');
+    return toneOf(st);
   }
   protected history(x: ContentItem): { what: string; by: string; at: string }[] {
     const h = x['history'];

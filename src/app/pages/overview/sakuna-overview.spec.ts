@@ -102,7 +102,7 @@ const INCIDENTS = {
     items: [
       {
         id: 'i4',
-        reference_no: 'IR-0004',
+        reference_no: 'IR-2026-0004',
         type: 'flood',
         barangay: 'Tawad',
         phase: 'received',
@@ -113,7 +113,7 @@ const INCIDENTS = {
       },
       {
         id: 'i3',
-        reference_no: 'IR-0003',
+        reference_no: 'IR-2026-0003',
         type: 'sos',
         barangay: 'Bacolod',
         phase: 'responding',
@@ -124,7 +124,7 @@ const INCIDENTS = {
       },
       {
         id: 'i2',
-        reference_no: 'IR-0002',
+        reference_no: 'IR-2026-0002',
         type: 'flood',
         barangay: 'Tawad',
         phase: 'received',
@@ -135,7 +135,7 @@ const INCIDENTS = {
       },
       {
         id: 'i1',
-        reference_no: 'IR-0001',
+        reference_no: 'IR-2026-0001',
         type: 'rescue',
         barangay: 'Bara',
         phase: 'dispatched',
@@ -395,9 +395,9 @@ describe('DB-13 Sakuna overview', () => {
     const { el, block } = await render();
     const pins = Array.from(el.querySelectorAll('app-incident-map .pin')) as HTMLButtonElement[];
     expect(pins.map((p) => p.getAttribute('aria-label'))).toEqual([
-      'IR-0004, Flooding, Brgy. Tawad, Received',
-      'IR-0003, SOS, Brgy. Bacolod, Responding',
-      'IR-0001, Rescue, Brgy. Bara, Dispatched',
+      'IR-2026-0004, Flooding, Brgy. Tawad, Received',
+      'IR-2026-0003, SOS, Brgy. Bacolod, Responding',
+      'IR-2026-0001, Rescue, Brgy. Bara, Dispatched',
     ]);
     expect(block('Incident map')).toContain('3 of 4 active incidents have a location · 1 without one is in the queue');
     expect(block('Incident map')).toContain('Open incident reports');
@@ -405,8 +405,8 @@ describe('DB-13 Sakuna overview', () => {
 
   it('board 1: the queue lists the newest five active incidents with their phase, each opening its own record', async () => {
     const { el, block } = await render();
-    expect(block('Incident queue')).toContain('IR-0004 Flooding Tawad Received');
-    expect(block('Incident queue')).toContain('IR-0003 SOS Bacolod Responding');
+    expect(block('Incident queue')).toContain('IR-2026-0004 Flooding Tawad Received');
+    expect(block('Incident queue')).toContain('IR-2026-0003 SOS Bacolod Responding');
     const links = Array.from(el.querySelectorAll('table.q a')).map((a) => a.getAttribute('href'));
     expect(links).toContain('/sakuna/command-and-response/incident/i4');
     expect(links).toContain('/sakuna/command-and-response/incident/i1');
@@ -414,7 +414,7 @@ describe('DB-13 Sakuna overview', () => {
     TestBed.resetTestingModule();
     const view = await render({}, { superAdmin: false, tabs: { sakuna: { subs: ['incident-reports'], items: {} } } });
     expect(view.el.querySelectorAll('table.q a').length).toBe(0);
-    expect(view.block('Incident queue')).toContain('IR-0004');
+    expect(view.block('Incident queue')).toContain('IR-2026-0004');
   });
 
   it('board 1: the advisories in effect are a list, each opening its advisory, with the board linked', async () => {

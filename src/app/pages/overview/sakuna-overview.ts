@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { reasonText, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
-import { INCIDENT_TYPE_LABELS, PHASE_LABELS } from '../../core/incident-register-api';
+import { INCIDENT_TYPE_LABELS } from '../../core/incident-register-api';
 import {
   BlockState,
   Kpi,
@@ -39,7 +39,7 @@ import {
   newField,
 } from '../../core/sakuna-analytics-api';
 import { Icon } from '../../core/ui';
-import { IncidentMap, MapPin, phaseTone, phaseWords } from '../live/incident-map';
+import { IncidentMap, MapPin } from '../live/incident-map';
 import { waited } from '../board/board-kit';
 import { CHARTS, Column, Layer, LegendItem, Part, dayShort, monthShort } from './charts';
 import { readableKeys, seriesOf, weekAgoChange, withSpark } from '../../core/board-series';
@@ -53,6 +53,7 @@ import { tabByKey } from '../../core/nav';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
+import { PHASE_LABELS, phaseLabel, phaseTone } from '../../core/status';
 
 const STEP_LABELS: Record<string, string> = {
   received_to_validated: 'Received → Validated',
@@ -142,7 +143,7 @@ const SECTION_ICON: Record<string, string> = {
           <div class="scroll-x"><table class="q"><caption class="sr-only">Newest active incidents</caption>
             <thead><tr><th scope="col">Reference</th><th scope="col">Type</th><th scope="col">Barangay</th><th scope="col">Phase</th><th scope="col">Updated</th></tr></thead>
             <tbody>@for (r of queue(); track r.id) {
-              <tr><td>@if (r.link) { <a [routerLink]="r.link">{{ r.ref }}</a> } @else { <b>{{ r.ref }}</b> }</td><td>{{ r.type }}@if (r.sos) { <span class="pill tone-rose plain">SOS</span> }</td><td>{{ r.barangay }}</td>
+              <tr><td>@if (r.link) { <a [routerLink]="r.link">{{ r.ref }}</a> } @else { {{ r.ref }} }</td><td>{{ r.type }}@if (r.sos) { <span class="pill tone-rose plain">SOS</span> }</td><td>{{ r.barangay }}</td>
                 <td><span [class]="'pill plain ' + r.tone">{{ r.phase }}</span></td><td class="muted">{{ r.when }}</td></tr>
             }</tbody>
           </table></div>
@@ -593,8 +594,8 @@ export class SakunaOverview {
       type: INCIDENT_TYPE_LABELS[x.type] ?? x.type,
       sos: x.sos && x.type !== 'sos',
       barangay: x.barangay || 'Not recorded',
-      phase: phaseWords(x.phase),
-      tone: phaseTone(x.phase),
+      phase: phaseLabel(x.phase),
+      tone: 'tone-' + phaseTone(x.phase),
       when: waited(x.updated_at) + ' ago',
       link: this.recordLink(x),
     })),

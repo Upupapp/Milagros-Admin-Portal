@@ -21,6 +21,12 @@ import {
 import { TAB_ITEMS, subSlug, tabByKey } from '../core/nav';
 import { blankService, ineligibleReason, isVisible, linkProblems, todayIso } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
+import { nextReference } from '../core/reference';
+
+/** Standards batch 4: a counter payment takes the next PAY number this Manila year after the sample rows. */
+const payRefs = (pageFor('payments', 'transactions')?.rows ?? []).map((r) => String(r[0]));
+const PAY_1 = nextReference('PAY', payRefs);
+const PAY_2 = nextReference('PAY', [...payRefs, PAY_1]);
 
 /**
  * Holds the defects found by the sweep of 3 October 2026 (docs/SWEEP-2026-10-03.md).
@@ -115,27 +121,27 @@ describe('after a reload, a decision is whole (R1, S10, S21)', () => {
 
   it('numbers payments from what is saved, and the queue agrees with the request', async () => {
     let t = await start();
-    await t.go('/requests/dokyu/DOK-1190');
+    await t.go('/requests/dokyu/DOK-2026-1190');
     const rec = t.requests.ensure('dokyu', {
-      id: 'DOK-1190',
+      id: 'DOK-2026-1190',
       item: 'Live Birth copy',
       resident: 'Sample Resident 05',
       barangay: 'Jamorawon',
       status: 'Under Verification',
     });
     t.requests.recordPayment(rec, 'Onsite', 'Super Admin');
-    t.requests.change(t.requests.find('dokyu', 'DOK-1190')!, {}, { to: 'Approved', actor: 'Super Admin', remarks: '' });
+    t.requests.change(t.requests.find('dokyu', 'DOK-2026-1190')!, {}, { to: 'Approved', actor: 'Super Admin', remarks: '' });
     t = await start('sa', true);
-    expect(rows(t, 'dokyu', 'request-queue').find((r) => r[1] === 'DOK-1190')![5]).toBe('Approved');
-    expect(rows(t, 'payments', 'transactions')[0][0]).toBe('WALKIN-PAY-0001');
+    expect(rows(t, 'dokyu', 'request-queue').find((r) => r[1] === 'DOK-2026-1190')![5]).toBe('Approved');
+    expect(rows(t, 'payments', 'transactions')[0][0]).toBe(PAY_1);
     const other = t.requests.ensure('dokyu', {
-      id: 'DOK-1188',
+      id: 'DOK-2026-1188',
       item: 'Death Certificate copy',
       resident: 'Sample Resident 09',
       barangay: 'Bacolod',
       status: 'Under Review',
     });
-    expect(t.requests.recordPayment(other, 'Onsite', 'Super Admin').payment.reference).toBe('WALKIN-PAY-0002');
+    expect(t.requests.recordPayment(other, 'Onsite', 'Super Admin').payment.reference).toBe(PAY_2);
   });
 });
 
@@ -146,8 +152,8 @@ describe('lists are limited to the person’s barangays and items (G1, G12, G16,
     const seen = rows(t, 'dokyu', 'release-and-pickup');
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((r) => ['Tawad', 'Bacolod'].includes(t.residents.byName(r[0])?.barangay ?? ''))).toBe(true);
-    expect(seen.some((r) => r[1].includes('DOK-1171'))).toBe(false); // a Matanglad document
-    await t.go('/dokyu/release-and-pickup/' + encodeURIComponent('Live Birth copy · DOK-1171'));
+    expect(seen.some((r) => r[1].includes('DOK-2026-1171'))).toBe(false); // a Matanglad document
+    await t.go('/dokyu/release-and-pickup/' + encodeURIComponent('Live Birth copy · DOK-2026-1171'));
     expect(text(t.q('h1')[0])).toBe('That record is not here');
   });
 
@@ -165,16 +171,16 @@ describe('lists are limited to the person’s barangays and items (G1, G12, G16,
 
   it('lists a document on Release & pickup as soon as it is marked for release', async () => {
     const t = await start();
-    expect(rows(t, 'dokyu', 'release-and-pickup').some((r) => r[1].includes('DOK-1188'))).toBe(false);
+    expect(rows(t, 'dokyu', 'release-and-pickup').some((r) => r[1].includes('DOK-2026-1188'))).toBe(false);
     const rec = t.requests.ensure('dokyu', {
-      id: 'DOK-1188',
+      id: 'DOK-2026-1188',
       item: 'Death Certificate copy',
       resident: 'Sample Resident 09',
       barangay: 'Bacolod',
       status: 'Under Review',
     });
     t.requests.change(rec, {}, { to: 'Mark to Release', actor: 'Super Admin', remarks: '' });
-    expect(rows(t, 'dokyu', 'release-and-pickup').find((r) => r[1].includes('DOK-1188'))![4]).toBe('Mark to Release');
+    expect(rows(t, 'dokyu', 'release-and-pickup').find((r) => r[1].includes('DOK-2026-1188'))![4]).toBe('Mark to Release');
   });
 });
 
@@ -773,11 +779,11 @@ describe('my work queue covers every list with open work (G32, G39)', () => {
     expect(has('problem-reports', 'Sample Resident 19')).toBe(true);
     expect(has('privacy-requests', 'Sample Resident 16')).toBe(true);
     expect(has('reconciliation', 'Yesterday')).toBe(true);
-    expect(has('transactions', 'PAY-3118')).toBe(true);
-    expect(has('duplicate-accounts', 'DUP-0019')).toBe(true);
-    expect(has('release-and-pickup', 'DOK-1160')).toBe(true);
-    // DOK-1171 is in the request queue and on the pickup list: it is counted once.
-    expect(work.filter((w) => w.id === 'DOK-1171')).toHaveLength(1);
+    expect(has('transactions', 'PAY-2026-3118')).toBe(true);
+    expect(has('duplicate-accounts', 'DUP-2026-0019')).toBe(true);
+    expect(has('release-and-pickup', 'DOK-2026-1160')).toBe(true);
+    // DOK-2026-1171 is in the request queue and on the pickup list: it is counted once.
+    expect(work.filter((w) => w.id === 'DOK-2026-1171')).toHaveLength(1);
     // Finished or answered records are not work.
     expect(has('problem-reports', 'Sample Resident 05')).toBe(false);
     expect(has('reconciliation', 'Today')).toBe(false);
@@ -790,7 +796,7 @@ describe('my work queue covers every list with open work (G32, G39)', () => {
     expect(t.q('li.card-item').every((r) => !!r.querySelector('a[href]'))).toBe(true);
     // A settled pair leaves the queue.
     t.residents.settleDuplicate(DUPLICATE_PAIRS[0], false, 'Super Admin');
-    expect(t.data.workQueue().some((w) => w.id === 'DUP-0019')).toBe(false);
+    expect(t.data.workQueue().some((w) => w.id === 'DUP-2026-0019')).toBe(false);
   });
 
   it('shows the same "for me" number on the bell and the dashboard, the bell adding unread system notices', async () => {
@@ -873,22 +879,22 @@ describe('revoking a verification and moving a resident (R20)', () => {
 describe('remaining sweep items (G11, G30, G37, S14, S24, S26, S31)', () => {
   it('ties a sample payment to its request both ways', async () => {
     const t = await start();
-    await t.go('/requests/dokyu/DOK-1188'); // paid by PAY-3120
+    await t.go('/requests/dokyu/DOK-2026-1188'); // paid by PAY-2026-3120
     t.click(t.button('Payment'));
-    expect(text(t.q('.facts')[0])).toContain('Paid · GCash · PAY-3120');
-    await t.go('/payments/transactions/PAY-3120');
-    expect(t.q<HTMLAnchorElement>('a.line').map((a) => a.getAttribute('href'))).toContain('/requests/dokyu/DOK-1188');
-    // DOK-1185 waits on PAY-3118; marking it paid under Payments shows on the request.
-    await t.go('/requests/dokyu/DOK-1185');
+    expect(text(t.q('.facts')[0])).toContain('Paid · GCash · PAY-2026-3120');
+    await t.go('/payments/transactions/PAY-2026-3120');
+    expect(t.q<HTMLAnchorElement>('a.line').map((a) => a.getAttribute('href'))).toContain('/requests/dokyu/DOK-2026-1188');
+    // DOK-2026-1185 waits on PAY-2026-3118; marking it paid under Payments shows on the request.
+    await t.go('/requests/dokyu/DOK-2026-1185');
     t.click(t.button('Payment'));
     expect(text(t.q('.facts')[0])).toContain('Not yet paid');
-    await t.go('/payments/transactions/PAY-3118');
+    await t.go('/payments/transactions/PAY-2026-3118');
     t.click(t.button('Mark as paid'));
     t.type(t.q('[aria-labelledby="rp-h"] textarea')[0], 'OR 0012345');
     t.click(t.button('Mark as paid'));
-    await t.go('/requests/dokyu/DOK-1185');
+    await t.go('/requests/dokyu/DOK-2026-1185');
     t.click(t.button('Payment'));
-    expect(text(t.q('.facts')[0])).toContain('PAY-3118');
+    expect(text(t.q('.facts')[0])).toContain('PAY-2026-3118');
   });
 
   it('sends search results to a page that has the thing', async () => {
@@ -897,14 +903,14 @@ describe('remaining sweep items (G11, G30, G37, S14, S24, S26, S31)', () => {
     const hit = (q: string, title: string) => svc.search(q).find((h) => h.title === title)!;
     expect(hit('resident id', 'Resident ID').link).toEqual(['/digital-id/resident-ids']);
     expect(hit('philsys', 'PhilSys').link).toEqual(['/digital-id/wallet', 'philsys']);
-    expect(hit('PAY-3120', 'PAY-3120').link).toEqual(['/', 'payments', 'transactions', 'PAY-3120']);
+    expect(hit('PAY-2026-3120', 'PAY-2026-3120').link).toEqual(['/', 'payments', 'transactions', 'PAY-2026-3120']);
     expect(svc.search('publish changes').some((h) => h.type === 'action' && h.title === 'Publish changes')).toBe(false);
   });
 
   it('says so when a link asks for a record that is not in the list', async () => {
     const t = await start();
-    await t.go('/dokyu/request-queue?open=DOK-0000');
-    expect(text(t.q('.notice')[0])).toContain('DOK-0000 is not in this list');
+    await t.go('/dokyu/request-queue?open=DOK-2026-0000');
+    expect(text(t.q('.notice')[0])).toContain('DOK-2026-0000 is not in this list');
   });
 
   it("keeps a draft out of Permissions, counts a program's applications, and asks before discarding", async () => {

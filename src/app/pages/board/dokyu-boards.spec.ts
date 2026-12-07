@@ -105,7 +105,7 @@ describe('FE-01 Dokyu › Fees board', () => {
 describe('FE-01 Dokyu › Release & pickup board', () => {
   const row = (over: object = {}) => ({
     id: 'req-1',
-    reference_no: 'DR-2026-0001',
+    reference_no: 'DOK-2026-0001',
     kind: 'dokyu',
     item: 'Barangay Clearance',
     type_name: 'Barangay Clearance',
@@ -130,7 +130,7 @@ describe('FE-01 Dokyu › Release & pickup board', () => {
       { provide: ApiClient, useValue: { get } },
       { provide: ServicesApi, useValue: { request: vi.fn().mockRejectedValue(new Error('no')) } },
     ]);
-    await until(() => t.text().includes('DR-2026-0001') && t.text().replace(/ /g, '').includes('Released4'), t.tick);
+    await until(() => t.text().includes('DOK-2026-0001') && t.text().replace(/ /g, '').includes('Released4'), t.tick);
     expect(get).toHaveBeenCalledWith(
       '/staff/pickup',
       expect.objectContaining({ query: expect.objectContaining({ kind: 'dokyu', status: 'waiting', limit: 10 }) }),
@@ -147,7 +147,7 @@ describe('FE-01 Dokyu › Release & pickup board', () => {
       },
       { provide: ServicesApi, useValue: { request: vi.fn().mockRejectedValue(new Error('no')) } },
     ]);
-    await until(() => t.text().includes('DR-2026-0001'), t.tick);
+    await until(() => t.text().includes('DOK-2026-0001'), t.tick);
     expect(t.el.querySelector('a.btn[href="/requests/dokyu/req-1"]')?.textContent).toContain('View request');
     expect(t.text()).not.toContain('Record release');
   });

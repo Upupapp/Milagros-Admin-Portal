@@ -224,9 +224,6 @@ export const LEVEL_LABEL: Record<Level, string> = {
   signal_4: 'Signal no. 4',
   signal_5: 'Signal no. 5',
 };
-/** Disaster states: "Active" and "Monitoring" approved by Kim (19 Nov 2026, Sakuna question 2); "Completed" when closed. */
-export const STATE_LABEL: Record<DisasterState, string> = { active: 'Active', monitoring: 'Monitoring', completed: 'Completed' };
-export const STATE_TONE: Record<DisasterState, string> = { active: 'tone-rose', monitoring: 'tone-gold', completed: 'tone-slate' };
 export const LEVEL_TONE = (l: Level) => (l === 'none' ? 'tone-slate' : l === 'signal_1' || l === 'signal_2' ? 'tone-gold' : 'tone-rose');
 
 /** The pages whose holders may see disasters (the server's rule, `canReadDisasters`). */

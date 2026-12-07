@@ -10,7 +10,6 @@ import {
   LEVEL_LABEL,
   SECTORS,
   SECTOR_LABEL,
-  STATE_LABEL,
   SitrepFormat,
 } from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
@@ -23,6 +22,8 @@ import { ListState } from './live-bits';
 import { dayTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
+import { DISASTER_STATE_LABEL } from '../../core/status';
+import { exportFileName } from '../../core/file-names';
 
 const fmt = (v: number | string | null | undefined) =>
   v === null || v === undefined ? 'Not available' : typeof v === 'number' ? num(v) : v;
@@ -92,7 +93,7 @@ export class DisasterSitrepPage {
   protected readonly short = dayTime;
   protected readonly hazard = HAZARD_LABEL;
   protected readonly level = LEVEL_LABEL;
-  protected readonly state = STATE_LABEL;
+  protected readonly state = DISASTER_STATE_LABEL;
   protected readonly sectors = SECTORS;
   protected readonly sectorLabel = SECTOR_LABEL;
   protected readonly eventId = signal('');
@@ -147,7 +148,7 @@ export class DisasterSitrepPage {
     this.note.set('');
     try {
       const r = await this.api.exportSitrep(this.sid(), format);
-      const name = fileNameOf(r.headers, 'sitrep.' + format);
+      const name = fileNameOf(r.headers, exportFileName('sitrep', format));
       saveBlob(r.blob, name);
       this.note.set('Downloaded ' + name + '.');
       this.toasts.success('Downloaded ' + name + '.');

@@ -102,7 +102,7 @@ function manilaAt(daysAgo: number, hh: number, mm: number, now = Date.now()): st
   const local = new Date(now + 8 * 3_600_000);
   return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysAgo, hh - 8, mm)).toISOString();
 }
-/** The oldest of the sample's "minutes ago" messages (DOK-1188), in minutes. */
+/** The oldest of the sample's "minutes ago" messages (DOK-2026-1188), in minutes. */
 const RECENT_SPAN = 250;
 /**
  * A message from a few minutes ago that belongs to today in Manila. The story reads "Today" at any hour: early in the
@@ -136,71 +136,71 @@ export function sampleChats(now = Date.now()): Saved {
     r4 = 'Sample Resident 04';
   const t236 = [
     msg(
-      'TUL-0236',
+      'TUL-2026-0236',
       'resident',
       r8,
       manilaAt(2, 19, 42, now),
       'Good evening po. I applied for Burial AICS for my father. Do I need to bring the original death certificate?',
     ),
-    msg('TUL-0236', 'auto', 'Automatic reply', manilaAt(2, 19, 42, now), DEFAULT_MESSAGE),
+    msg('TUL-2026-0236', 'auto', 'Automatic reply', manilaAt(2, 19, 42, now), DEFAULT_MESSAGE),
     msg(
-      'TUL-0236',
+      'TUL-2026-0236',
       'staff',
       'MSWDO Staff 2',
       manilaAt(1, 9, 12, now),
       'Good morning po. Yes, please bring the original when you claim the assistance. The copy you uploaded is enough for checking.',
     ),
-    msg('TUL-0236', 'resident', r8, manilaAt(1, 9, 31, now), 'Here is a clearer photo of the funeral contract po.', true),
+    msg('TUL-2026-0236', 'resident', r8, manilaAt(1, 9, 31, now), 'Here is a clearer photo of the funeral contract po.', true),
     msg(
-      'TUL-0236',
+      'TUL-2026-0236',
       'staff',
       'MSWDO Staff 2',
       manilaAt(1, 9, 40, now),
       'Thank you. A photo sent in the chat is not added to your requirements. If a requirement needs replacing, use Replace on your request in the app.',
     ),
-    msg('TUL-0236', 'resident', r8, minutesAgo(40, now), 'Salamat po. How many days before it is released?'),
+    msg('TUL-2026-0236', 'resident', r8, minutesAgo(40, now), 'Salamat po. How many days before it is released?'),
   ];
   const t241 = [
     msg(
-      'TUL-0241',
+      'TUL-2026-0241',
       'resident',
       r9,
       minutesAgo(95, now),
       'Hello po. Is a medical certificate from the RHU okay, or does it have to be from the hospital?',
     ),
-    msg('TUL-0241', 'resident', r9, minutesAgo(94, now), null, true),
+    msg('TUL-2026-0241', 'resident', r9, minutesAgo(94, now), null, true),
   ];
   const t231 = [
     msg(
-      'TUL-0231',
+      'TUL-2026-0231',
       'staff',
       'MSWDO Staff 1',
       manilaAt(3, 14, 5, now),
       'Good afternoon. The hospital bill in your upload is hard to read. Please use Replace on that requirement in the app.',
     ),
-    msg('TUL-0231', 'resident', r4, manilaAt(3, 15, 20, now), 'Okay po, I will upload it again tonight.'),
+    msg('TUL-2026-0231', 'resident', r4, manilaAt(3, 15, 20, now), 'Okay po, I will upload it again tonight.'),
   ];
   const d192 = [
-    msg('DOK-1192', 'resident', r8, manilaAt(1, 16, 10, now), 'Good afternoon po. What purpose should I write for a scholarship?'),
+    msg('DOK-2026-1192', 'resident', r8, manilaAt(1, 16, 10, now), 'Good afternoon po. What purpose should I write for a scholarship?'),
     msg(
-      'DOK-1192',
+      'DOK-2026-1192',
       'staff',
       'MSWDO Staff 2',
       manilaAt(1, 16, 25, now),
       'Good afternoon. Write "Scholarship application" as the purpose. We will check your request tomorrow morning.',
     ),
   ];
-  const d188 = [msg('DOK-1188', 'resident', r9, minutesAgo(250, now), 'Hi po, my request says Under Review. What do I need to fix?')];
+  const d188 = [msg('DOK-2026-1188', 'resident', r9, minutesAgo(250, now), 'Hi po, my request says Under Review. What do I need to fix?')];
   const t198 = [
-    msg('TUL-0198', 'resident', r9, manilaAt(46, 10, 0, now), 'Good morning po. Is my burial assistance ready?'),
+    msg('TUL-2026-0198', 'resident', r9, manilaAt(46, 10, 0, now), 'Good morning po. Is my burial assistance ready?'),
     msg(
-      'TUL-0198',
+      'TUL-2026-0198',
       'staff',
       'MSWDO Staff 2',
       manilaAt(46, 10, 20, now),
       'Good morning. Yes, it is ready for release. Please bring a valid ID when you come to the office.',
     ),
-    msg('TUL-0198', 'resident', r9, manilaAt(41, 11, 0, now), 'Received po. Thank you very much.'),
+    msg('TUL-2026-0198', 'resident', r9, manilaAt(41, 11, 0, now), 'Received po. Thank you very much.'),
   ];
   const thread = (
     kind: ChatKind,
@@ -226,12 +226,12 @@ export function sampleChats(now = Date.now()): Saved {
   });
   return {
     threads: {
-      'tulong/TUL-0236': thread('tulong', 'TUL-0236', t236, 4, 4),
-      'tulong/TUL-0241': thread('tulong', 'TUL-0241', t241, -1, -1),
-      'tulong/TUL-0231': thread('tulong', 'TUL-0231', t231, 1, 0),
-      'dokyu/DOK-1192': thread('dokyu', 'DOK-1192', d192, 1, 1),
-      'dokyu/DOK-1188': thread('dokyu', 'DOK-1188', d188, -1, -1),
-      'tulong/TUL-0198': thread('tulong', 'TUL-0198', t198, 2, 2, manilaAt(40, 15, 0, now)),
+      'tulong/TUL-2026-0236': thread('tulong', 'TUL-2026-0236', t236, 4, 4),
+      'tulong/TUL-2026-0241': thread('tulong', 'TUL-2026-0241', t241, -1, -1),
+      'tulong/TUL-2026-0231': thread('tulong', 'TUL-2026-0231', t231, 1, 0),
+      'dokyu/DOK-2026-1192': thread('dokyu', 'DOK-2026-1192', d192, 1, 1),
+      'dokyu/DOK-2026-1188': thread('dokyu', 'DOK-2026-1188', d188, -1, -1),
+      'tulong/TUL-2026-0198': thread('tulong', 'TUL-2026-0198', t198, 2, 2, manilaAt(40, 15, 0, now)),
     },
     replies: {
       [MSWDO]: [

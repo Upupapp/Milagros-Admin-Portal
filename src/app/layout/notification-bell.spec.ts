@@ -152,7 +152,7 @@ describe('the notification bell', () => {
       work({
         kind: 'command_incident',
         id: 'c-1',
-        ref: 'IR-0001',
+        ref: 'IR-2026-0001',
         title: 'Flooded road',
         since: '2026-11-25T03:00:00Z',
         action: 'Dispatch',
@@ -234,7 +234,10 @@ describe('the notification bell', () => {
   });
 
   it('narrows by kind (with counts) in All, and by category (with unread counts) in System', async () => {
-    const api = server([work({}), work({ kind: 'dokyu', id: 'd-1', ref: 'DOK-1', title: 'Live Birth copy', action: 'Approve' })], NOTICES);
+    const api = server(
+      [work({}), work({ kind: 'dokyu', id: 'd-1', ref: 'DOK-2026-0001', title: 'Live Birth copy', action: 'Approve' })],
+      NOTICES,
+    );
     const { f, el } = await render(api);
     openPanel(f, el);
     const options = () => Array.from(el.querySelectorAll('#bell-panel .filters option')).map(text);

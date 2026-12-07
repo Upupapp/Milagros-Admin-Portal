@@ -5,7 +5,8 @@ import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
 import { ContentImages, Fitted, ImageCropper } from '../../core/content-image';
 import { clockTime, manilaToday } from '../../core/overview';
-import { Icon, toneOf } from '../../core/ui';
+import { Icon } from '../../core/ui';
+import { toneOf } from '../../core/status';
 import { BalitaPhone, EarlierPost, PreviewMode, PreviewPost } from './balita-phone';
 import {
   Audience,

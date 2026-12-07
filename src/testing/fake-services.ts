@@ -46,17 +46,17 @@ function request(over: Partial<RequestDetail> & Pick<RequestDetail, 'id' | 'refe
 
 /** The seed-like starting rows the specs work on. */
 export const REQUESTS = (): RequestDetail[] => [
-  request({ id: 'req-sub', reference_no: 'DR-2026-0001', status: 'Submitted' }),
+  request({ id: 'req-sub', reference_no: 'DOK-2026-0001', status: 'Submitted' }),
   request({
     id: 'req-tawad',
-    reference_no: 'DR-2026-0002',
+    reference_no: 'DOK-2026-0002',
     status: 'Under Verification',
     applicant_name: 'Lorna Dizon',
     barangay: 'Tawad',
   }),
   request({
     id: 'req-rej',
-    reference_no: 'DR-2026-0003',
+    reference_no: 'DOK-2026-0003',
     status: 'Rejected',
     type_name: 'Certificate of Indigency',
     item: 'Indigency',
@@ -67,7 +67,7 @@ export const REQUESTS = (): RequestDetail[] => [
   }),
   request({
     id: 'tul-1',
-    reference_no: 'TA-2026-0001',
+    reference_no: 'TUL-2026-0001',
     kind: 'tulong',
     status: 'Submitted',
     service_key: 'tulong_medical',
@@ -337,7 +337,7 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
         return envelope(400, 'FORM_INVALID', 'Some answers need attention', { details: { fields: { date_of_birth: 'Required' } } });
       if (!may(me, 'dokyu', 'Barangay Clearance', 'Process'))
         return envelope(403, 'MISSING_ACTION', 'Needs the Process action on Barangay Clearance');
-      const r = request({ id: 'req-new', reference_no: 'DR-2026-00' + db.n++, status: 'Submitted', source: 'Barangay Encoder' });
+      const r = request({ id: 'req-new', reference_no: 'DOK-2026-00' + db.n++, status: 'Submitted', source: 'Barangay Encoder' });
       r.requirements.forEach((x) => (x.received = !!b.received?.includes(x.label)));
       db.requests.push(r);
       return { status: 201, body: view(me, r) };

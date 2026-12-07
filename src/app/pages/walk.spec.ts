@@ -54,9 +54,9 @@ describe('walking Payments › Transactions as a cashier (API build)', () => {
     ([id, item, barangay, handled_by]) =>
       ({
         id,
-        ref: 'PAY-' + id,
+        ref: 'PAY-2026-' + id.padStart(4, '0'),
         request_id: 'req-' + id,
-        request_reference: 'DR-' + id,
+        request_reference: 'DOK-2026-' + id.padStart(4, '0'),
         method: 'Onsite',
         provider: 'counter',
         amount_centavos: 5000,

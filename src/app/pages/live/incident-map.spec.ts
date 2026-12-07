@@ -8,7 +8,7 @@ import { IncidentMap, MapPin } from './incident-map';
 /** The shared incident map (owner-approved boards 1, 3 and 6, 30 Nov 2026). Synthetic points near 0°, 0° only. */
 const pin = (id: string, phase: string, lat: number | null, lng: number | null, over: Partial<MapPin> = {}): MapPin => ({
   id,
-  ref: 'IR-' + id,
+  ref: 'IR-2026-' + String(parseInt(id, 36)).padStart(4, '0'),
   type: 'Flooding',
   barangay: 'Tawad',
   phase,
@@ -51,18 +51,16 @@ describe('Incident map', () => {
   it('pins only the incidents with a place, each a labeled button in reading order, with a legend of the colors shown', () => {
     const { el, pins } = render();
     expect(pins().map((p) => p.getAttribute('aria-label'))).toEqual([
-      'IR-a, Flooding, Brgy. Tawad, Received',
-      'IR-b, Flooding (SOS), Brgy. Tawad, Responding',
-      'IR-c, Flooding, Brgy. Tawad, Closed',
+      'IR-2026-0010, Flooding, Brgy. Tawad, Received',
+      'IR-2026-0011, Flooding (SOS), Brgy. Tawad, Responding',
+      'IR-2026-0012, Flooding, Brgy. Tawad, Closed',
     ]);
     expect(pins().every((p) => p.tagName === 'BUTTON' && p.type === 'button')).toBe(true);
     expect(el.querySelector('.map')!.getAttribute('role')).toBe('group');
     expect(el.querySelector('.map')!.getAttribute('aria-label')).toBe('Map of test incidents');
-    expect(Array.from(el.querySelectorAll('.legend li')).map((l) => l.textContent!.trim())).toEqual([
-      'Received',
-      'Dispatched or responding',
-      'Closed',
-    ]);
+    // Standards batch 4: one colour per phase, the app's family (received and responding are both blue), so the
+    // legend names the phases each colour stands for.
+    expect(Array.from(el.querySelectorAll('.legend li')).map((l) => l.textContent!.trim())).toEqual(['Received or responding', 'Closed']);
     // Every pin is inside the frame, with room to spare.
     for (const p of pins()) {
       const x = parseFloat(p.style.left),
@@ -82,7 +80,7 @@ describe('Incident map', () => {
     expect(f.componentInstance.picked()).toBe('b');
     expect(pins()[1].getAttribute('aria-pressed')).toBe('true');
     const card = el.querySelector('.card')!;
-    expect(card.textContent!.replace(/\s+/g, ' ')).toContain('IR-b · Flooding');
+    expect(card.textContent!.replace(/\s+/g, ' ')).toContain('IR-2026-0011 · Flooding');
     expect(card.textContent).toContain('Brgy. Tawad · Responding');
     expect(card.querySelector('a')!.getAttribute('href')).toBe('/sakuna/command-and-response/incident/b');
     el.querySelector('.map')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -91,7 +89,7 @@ describe('Incident map', () => {
     // The page can select a pin too (a row picked in a list).
     f.componentInstance.picked.set('a');
     f.detectChanges();
-    expect(el.querySelector('.card')!.textContent).toContain('IR-a');
+    expect(el.querySelector('.card')!.textContent).toContain('IR-2026-0010');
     (el.querySelector('.card .x') as HTMLButtonElement).click();
     f.detectChanges();
     expect(f.componentInstance.picked()).toBe('');
@@ -117,7 +115,11 @@ describe('Incident map', () => {
           .map((c) => c.textContent!.trim())
           .join(' '),
       ),
-    ).toEqual(['IR-a Flooding · Tawad Received', 'IR-b Flooding · Tawad Responding', 'IR-c Flooding · Tawad Closed']);
+    ).toEqual([
+      'IR-2026-0010 Flooding · Tawad Received',
+      'IR-2026-0011 Flooding · Tawad Responding',
+      'IR-2026-0012 Flooding · Tawad Closed',
+    ]);
     (el.querySelector('.plist button') as HTMLButtonElement).click();
     f.detectChanges();
     expect(f.componentInstance.picked()).toBe('a');

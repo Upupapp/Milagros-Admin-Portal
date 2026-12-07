@@ -8,21 +8,10 @@ import { ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { dateTime } from '../../core/dates';
+import { DAMAGE_STATUS } from '../../core/status';
 
 const BASE = '/sakuna/damage-and-needs';
-/** The damage page's own words for the server's statuses (damage-live statusLabels; "validated" in short). */
-const STATUS_LABEL: Record<DamageAssessment['status'], string> = {
-  draft: 'Draft',
-  submitted: 'Submitted',
-  correction: 'Needs correction',
-  validated: 'Validated',
-};
-const STATUS_TONE: Record<DamageAssessment['status'], string> = {
-  draft: 'tone-slate',
-  submitted: 'tone-blue',
-  correction: 'tone-gold',
-  validated: 'tone-green',
-};
+/** The status chips, in this order (words and tones: DAMAGE_STATUS in core/status.ts). */
 const STATUSES: DamageAssessment['status'][] = ['submitted', 'correction', 'validated', 'draft'];
 
 interface Tile {
@@ -209,7 +198,7 @@ export class DamageBoard {
   ]);
   protected readonly statusChips = computed<BoardTab[]>(() => [
     { label: 'All reports', value: 'all', count: this.rows().length },
-    ...STATUSES.map((s) => ({ label: STATUS_LABEL[s], value: s, count: this.rows().filter((r) => r.status === s).length })),
+    ...STATUSES.map((s) => ({ label: DAMAGE_STATUS[s].label, value: s, count: this.rows().filter((r) => r.status === s).length })),
   ]);
   private sum(rows: DamageAssessment[], key: 'families' | 'houses_total') {
     const known = rows.map((r) => r.data[key]).filter((v): v is number => typeof v === 'number');
@@ -324,9 +313,9 @@ export class DamageBoard {
     return total + partial > 0 ? { total, partial } : null;
   }
   protected label(s: DamageAssessment['status']) {
-    return STATUS_LABEL[s] ?? s;
+    return DAMAGE_STATUS[s]?.label ?? s;
   }
   protected tone(s: DamageAssessment['status']) {
-    return STATUS_TONE[s] ?? 'tone-slate';
+    return 'tone-' + (DAMAGE_STATUS[s]?.tone ?? 'slate');
   }
 }

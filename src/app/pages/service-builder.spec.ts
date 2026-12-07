@@ -9,6 +9,15 @@ import { SearchService } from '../core/search-service';
 import { RequestStore } from '../core/request-store';
 import { blankService, closedReason, ineligibleReason, isVisible } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
+import { pageFor } from '../core/pages';
+import { nextReference } from '../core/reference';
+
+/** Standards batch 4: a walk-in takes the next number of its kind this Manila year after the sample rows. */
+const refsOf = (tab: string, sub: string) => (pageFor(tab, sub)?.rows ?? []).flat().map(String);
+const WALKIN_TUL = nextReference('TUL', refsOf('tulong', 'applications'));
+const WALKIN_DOK = nextReference('DOK', refsOf('dokyu', 'request-queue'));
+const PAY_1 = nextReference('PAY', refsOf('payments', 'transactions'));
+const PAY_2 = nextReference('PAY', [...refsOf('payments', 'transactions'), PAY_1]);
 
 let catalogBeforeTest: typeof TAB_ITEMS;
 beforeEach(() => {
@@ -225,7 +234,7 @@ describe('adding a Tulong program from its form document', () => {
     expect(text(t.q('.facts')[0])).toContain('Documents received1 of 2');
     t.click(t.button('Submit the request'));
     await t.settle();
-    expect(t.router.url).toBe('/requests/tulong/WALKIN-TUL-0001');
+    expect(t.router.url).toBe('/requests/tulong/' + WALKIN_TUL);
 
     // The request page: milestones as in the app, and the next step.
     expect(t.q('.miles li').map((l) => text(l).replace(/^\d ?/, ''))).toEqual([
@@ -275,10 +284,10 @@ describe('adding a Tulong program from its form document', () => {
 
     // It is in the queue with the other applications, and on the service's own page.
     await t.go('/tulong/applications');
-    expect(text(t.q('tbody tr')[0])).toContain('WALKIN-TUL-0001');
+    expect(text(t.q('tbody tr')[0])).toContain(WALKIN_TUL);
     await t.go('/services/tulong_municipal_scholarship_program');
     t.click(t.button('Requests (1)'));
-    expect(text(t.q('a.row')[0])).toContain('WALKIN-TUL-0001');
+    expect(text(t.q('a.row')[0])).toContain(WALKIN_TUL);
 
     // With a request on it, it can be paused or archived but not deleted.
     t.click(t.button('Overview'));
@@ -349,7 +358,7 @@ describe('adding a Dokyu service with a fee', () => {
     t.click(t.button('Next')); // payment: not yet
     t.click(t.button('Submit the request'));
     await t.settle();
-    expect(t.router.url).toBe('/requests/dokyu/WALKIN-DOK-0001');
+    expect(t.router.url).toBe('/requests/dokyu/' + WALKIN_DOK);
     t.click(t.button('Start verification'));
     t.click(t.button('Approve'));
     t.confirm();
@@ -358,10 +367,10 @@ describe('adding a Dokyu service with a fee', () => {
     t.click(t.button('Payment'));
     t.click(t.button('Record a payment'));
     t.click(t.button('Record ₱75.00'));
-    expect(text(t.q('.facts')[0])).toContain('Paid · GCash · WALKIN-PAY-0001'); // the first way this service takes payment
+    expect(text(t.q('.facts')[0])).toContain('Paid · GCash · ' + PAY_1); // the first way this service takes payment
     expect(t.button('Mark to release').disabled).toBe(false);
     await t.go('/payments/transactions');
-    expect(text(t.q('tbody tr')[0])).toContain('WALKIN-PAY-0001');
+    expect(text(t.q('tbody tr')[0])).toContain(PAY_1);
 
     // Changing a published service makes a new version; the filed request keeps version 1.
     await t.go('/dokyu/add-service?edit=' + key);
@@ -426,20 +435,20 @@ describe('adding a Dokyu service with a fee', () => {
     expect(text(t.q('.facts')[0])).toContain('Not yet paid');
     expect(side('Mark to release').disabled).toBe(true);
     await t.go('/payments/transactions');
-    expect(text(t.q('tbody tr').find((r) => text(r).includes('WALKIN-PAY-0001'))!)).toContain('Refunded');
+    expect(text(t.q('tbody tr').find((r) => text(r).includes(PAY_1))!)).toContain('Refunded');
 
     // Paying again gets a new number; the reversed one is never reused.
-    await t.go('/requests/dokyu/WALKIN-DOK-0001');
+    await t.go('/requests/dokyu/' + WALKIN_DOK);
     t.click(t.button('Payment'));
     t.click(t.button('Record a payment'));
     t.click(t.button('Record ₱350.00'));
-    expect(text(t.q('.facts')[0])).toContain('WALKIN-PAY-0002');
+    expect(text(t.q('.facts')[0])).toContain(PAY_2);
     expect(
       t.requests
         .all()[0]
         .history.map((h) => h.remarks)
         .filter((r) => /Fee|reversed/.test(r)),
-    ).toEqual(['Fee assessed at ₱350.00.', 'Payment WALKIN-PAY-0001 reversed: Recorded on the wrong request.']);
+    ).toEqual(['Fee assessed at ₱350.00.', 'Payment ' + PAY_1 + ' reversed: Recorded on the wrong request.']);
     t.store.remove(def.key);
   });
 

@@ -233,8 +233,8 @@ describe('which notice links are shown', () => {
     expect(open('/no-such-tab/page')).toBe(false);
     // Imports pages exist only in API builds, for people who may import there.
     const sa = { ...person, superAdmin: true };
-    expect(open('/residents/imports/IMP-1', 'api', sa)).toBe(true);
-    expect(open('/residents/imports/IMP-1', 'local', sa)).toBe(false);
+    expect(open('/residents/imports/IMP-2026-0001', 'api', sa)).toBe(true);
+    expect(open('/residents/imports/IMP-2026-0001', 'local', sa)).toBe(false);
     // The server's other links: a disaster, an advisory's review, broadcasts and the delivery log.
     expect(open('/sakuna/disasters/d-1', 'api', sa)).toBe(true);
     expect(open('/sakuna/disasters/d-1', 'local', sa)).toBe(false);

@@ -9,6 +9,7 @@ import { PageFrame } from '../page-frame';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
+import { exportFileName } from '../../core/file-names';
 
 /**
  * Residents › Resident registry › Reports (API mode): Esperanza's registry reports, tailored to Milagros (Kim, 24 Nov
@@ -162,7 +163,7 @@ export class RegistryReports {
     note.set('');
     try {
       const r = await this.api.reportFile(key, format, this.params(key));
-      const name = fileNameOf(r.headers, `${key}.${format}`);
+      const name = fileNameOf(r.headers, exportFileName(key, format));
       saveBlob(r.blob, name);
       this.noteErr.set(false);
       note.set(`Downloaded ${name}.`);

@@ -38,9 +38,9 @@ const tawadTreasurer = cashier('barangay-treasurer', ['Tawad'], { 'Barangay Clea
 const pay = (id: string, over: Partial<Payment> = {}) =>
   ({
     id,
-    ref: 'PAY-' + id,
+    ref: 'PAY-2026-' + id.padStart(4, '0'),
     request_id: 'req-' + id,
-    request_reference: 'DR-' + id,
+    request_reference: 'DOK-2026-' + id.padStart(4, '0'),
     method: 'Onsite',
     provider: 'counter',
     amount_centavos: 15500,
@@ -102,11 +102,11 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
       pay('2', { request_status: 'Rejected' }),
       pay('3', { request_status: 'Approved' }),
     ]);
-    await until(() => !!t.row('PAY-3'), t.tick);
-    expect(t.button(t.row('PAY-1'), 'Mark paid')).toBeUndefined();
-    expect(t.row('PAY-1').textContent).toContain('The request is cancelled, so nothing is collected.');
-    expect(t.button(t.row('PAY-2'), 'Mark paid')).toBeUndefined();
-    expect(t.button(t.row('PAY-3'), 'Mark paid')).toBeTruthy();
+    await until(() => !!t.row('PAY-2026-0003'), t.tick);
+    expect(t.button(t.row('PAY-2026-0001'), 'Mark paid')).toBeUndefined();
+    expect(t.row('PAY-2026-0001').textContent).toContain('The request is cancelled, so nothing is collected.');
+    expect(t.button(t.row('PAY-2026-0002'), 'Mark paid')).toBeUndefined();
+    expect(t.button(t.row('PAY-2026-0003'), 'Mark paid')).toBeTruthy();
   });
 
   it('keeps the Expired label on a voided payment and says why, and marks a paid one owed back as Refund due beside Refund', async () => {
@@ -120,12 +120,12 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     });
     const owed = pay('2', { status: 'paid', paid_at: '2026-11-17T02:00:00Z', request_status: 'Rejected', refund_due: true });
     const t = transactions(treasurer, [voided, owed, pay('3', { status: 'expired' })]);
-    await until(() => !!t.row('PAY-3'), t.tick);
-    expect(t.row('PAY-1').querySelector('.pill')?.textContent?.trim()).toBe('Expired');
-    expect(t.row('PAY-1').textContent).toContain('Not collected: the request was cancelled.');
-    expect(t.row('PAY-3').querySelector('.pill')?.textContent?.trim()).toBe('Expired');
-    expect(t.row('PAY-3').textContent).not.toContain('Not collected');
-    const cells = t.row('PAY-2').lastElementChild!;
+    await until(() => !!t.row('PAY-2026-0003'), t.tick);
+    expect(t.row('PAY-2026-0001').querySelector('.pill')?.textContent?.trim()).toBe('Expired');
+    expect(t.row('PAY-2026-0001').textContent).toContain('Not collected: the request was cancelled.');
+    expect(t.row('PAY-2026-0003').querySelector('.pill')?.textContent?.trim()).toBe('Expired');
+    expect(t.row('PAY-2026-0003').textContent).not.toContain('Not collected');
+    const cells = t.row('PAY-2026-0002').lastElementChild!;
     expect(cells.textContent).toContain('Refund due');
     expect(t.button(cells, 'Refund')).toBeTruthy();
     t.button(cells, 'Refund')!.click();
@@ -138,23 +138,23 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
   it('asks before Mark paid, and only the confirmation sends it', async () => {
     const markPaid = vi.fn().mockResolvedValue(pay('3', { status: 'paid', paid_at: '2026-11-17T03:00:00Z' }));
     const t = transactions(treasurer, [pay('3', { request_status: 'Approved' })], { markPaid });
-    await until(() => !!t.row('PAY-3'), t.tick);
-    t.button(t.row('PAY-3'), 'Mark paid')!.click();
+    await until(() => !!t.row('PAY-2026-0003'), t.tick);
+    t.button(t.row('PAY-2026-0003'), 'Mark paid')!.click();
     t.tick();
     expect(markPaid).not.toHaveBeenCalled();
     const dialog = document.querySelector('[role=alertdialog]')!;
-    expect(dialog.textContent).toContain('Mark PAY-3 paid?');
-    expect(dialog.textContent).toContain('₱155.00 in cash for DR-3, Certificate of Live Birth (Certified Copy)');
+    expect(dialog.textContent).toContain('Mark PAY-2026-0003 paid?');
+    expect(dialog.textContent).toContain('₱155.00 in cash for DOK-2026-0003, Certificate of Live Birth (Certified Copy)');
     t.button(dialog, 'Mark paid')!.dispatchEvent(new Event('click'));
-    await until(() => markPaid.mock.calls.length === 1 && t.text().includes('PAY-3 marked paid.'), t.tick);
+    await until(() => markPaid.mock.calls.length === 1 && t.text().includes('PAY-2026-0003 marked paid.'), t.tick);
     expect(document.querySelector('[role=alertdialog]')).toBeNull();
   });
 
   it('a 409 REQUEST_CLOSED (the request closed meanwhile) is worded by its code and the list is read again', async () => {
     const markPaid = vi.fn().mockRejectedValue(new ApiError(409, 'REQUEST_CLOSED', 'The request is Cancelled'));
     const t = transactions(treasurer, [pay('3', { request_status: 'Approved' })], { markPaid });
-    await until(() => !!t.row('PAY-3'), t.tick);
-    t.button(t.row('PAY-3'), 'Mark paid')!.click();
+    await until(() => !!t.row('PAY-2026-0003'), t.tick);
+    t.button(t.row('PAY-2026-0003'), 'Mark paid')!.click();
     t.tick();
     t.button(document.querySelector('[role=alertdialog]')!, 'Mark paid')!.dispatchEvent(new Event('click'));
     await until(() => t.text().includes(describeError(new ApiError(409, 'REQUEST_CLOSED', 'x'))), t.tick);
@@ -169,19 +169,19 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
 describe('FE-18 (QA-02 LOW) Transactions names the service, not its access item', () => {
   it('shows the catalog name, and the item when the catalog does not list it', async () => {
     const t = transactions(treasurer, [pay('1'), pay('2', { item: 'Barangay Clearance' })]);
-    await until(() => !!t.row('PAY-2') && t.row('PAY-1').textContent!.includes('Certificate of Live Birth'), t.tick);
-    expect(t.row('PAY-1').textContent).not.toContain('Live Birth copy');
-    expect(t.row('PAY-2').textContent).toContain('Barangay Clearance');
+    await until(() => !!t.row('PAY-2026-0002') && t.row('PAY-2026-0001').textContent!.includes('Certificate of Live Birth'), t.tick);
+    expect(t.row('PAY-2026-0001').textContent).not.toContain('Live Birth copy');
+    expect(t.row('PAY-2026-0002').textContent).toContain('Barangay Clearance');
   });
 });
 
 describe('FE-18 (QA-02 MEDIUM) the Request column links only to a request the cashier can open', () => {
   it("the municipal Treasurer gets plain text for a civil-registry request and a link for one of the office's own items", async () => {
     const t = transactions(treasurer, [pay('1'), pay('2', { item: 'Cedula' })]);
-    await until(() => !!t.row('PAY-2'), t.tick);
-    expect(t.row('PAY-1').querySelector('a')).toBeNull();
-    expect(t.row('PAY-1').textContent).toContain('DR-1');
-    expect(t.row('PAY-2').querySelector('a')?.getAttribute('href')).toBe('/requests/dokyu/req-2');
+    await until(() => !!t.row('PAY-2026-0002'), t.tick);
+    expect(t.row('PAY-2026-0001').querySelector('a')).toBeNull();
+    expect(t.row('PAY-2026-0001').textContent).toContain('DOK-2026-0001');
+    expect(t.row('PAY-2026-0002').querySelector('a')?.getAttribute('href')).toBe('/requests/dokyu/req-2');
   });
 
   it('a Barangay Treasurer gets no link for a municipal service or for another barangay', async () => {
@@ -190,10 +190,10 @@ describe('FE-18 (QA-02 MEDIUM) the Request column links only to a request the ca
       pay('2', { item: 'Barangay Clearance', handled_by: 'barangay' }),
       pay('3', { item: 'Barangay Clearance', handled_by: 'barangay', barangay: 'Bacolod' }),
     ]);
-    await until(() => !!t.row('PAY-3'), t.tick);
-    expect(t.row('PAY-1').querySelector('a')).toBeNull();
-    expect(t.row('PAY-2').querySelector('a')).not.toBeNull();
-    expect(t.row('PAY-3').querySelector('a')).toBeNull();
+    await until(() => !!t.row('PAY-2026-0003'), t.tick);
+    expect(t.row('PAY-2026-0001').querySelector('a')).toBeNull();
+    expect(t.row('PAY-2026-0002').querySelector('a')).not.toBeNull();
+    expect(t.row('PAY-2026-0003').querySelector('a')).toBeNull();
   });
 });
 
@@ -251,7 +251,7 @@ describe('FE-18 (QA-02 LOW) a requirement written in Purpose is not a missing fi
 const detail = (over: Partial<RequestDetail> = {}) =>
   ({
     id: 'req-1',
-    reference_no: 'DR-2026-0001',
+    reference_no: 'DOK-2026-0001',
     kind: 'dokyu',
     service_key: 'dokyu_mcro_live_birth',
     item: 'Live Birth copy',
@@ -501,7 +501,12 @@ describe('FE-18 (QA-02 LOW) a service page has no 1970 date and marks a sample f
 
 describe('FE-18 (QA-02 LOW) the request queue: closed requests stop waiting, every pill has its count', () => {
   const row = (id: string, status: string) => ({
-    ...detail({ id, reference_no: 'DR-' + id, status, submitted_at: '2026-11-01T01:00:00Z' } as Partial<RequestDetail>),
+    ...detail({
+      id,
+      reference_no: 'DOK-2026-' + id.padStart(4, '0'),
+      status,
+      submitted_at: '2026-11-01T01:00:00Z',
+    } as Partial<RequestDetail>),
   });
   it('a Released or Cancelled row shows no waiting time; Released, Rejected and All are counted like the rest', async () => {
     const requests = vi.fn().mockImplementation((q: { status: string; limit: number }) =>
@@ -548,12 +553,12 @@ describe('FE-18 (QA-02 LOW) the request queue: closed requests stop waiting, eve
       [...el.querySelectorAll('[aria-label="Filter by status"] button, app-board-tabs button')].find(
         (b) => b.firstChild?.textContent?.trim() === label,
       ) as HTMLElement | undefined;
-    await until(() => !!tr('DR-3') && !!pill('Released')?.querySelector('.n'), tick);
-    expect(tr('DR-1')!.children[2].textContent!.trim()).toBe('—Not waiting');
-    expect(tr('DR-2')!.children[2].textContent!.trim()).toBe('—Not waiting');
-    expect(tr('DR-3')!.children[2].textContent).toMatch(/\d+ days/);
-    expect(tr('DR-2')!.querySelector('.rowpick .s')?.textContent).toContain('Not paid');
-    expect(tr('DR-3')!.querySelector('.rowpick .s')?.textContent).toContain('To pay');
+    await until(() => !!tr('DOK-2026-0003') && !!pill('Released')?.querySelector('.n'), tick);
+    expect(tr('DOK-2026-0001')!.children[2].textContent!.trim()).toBe('—Not waiting');
+    expect(tr('DOK-2026-0002')!.children[2].textContent!.trim()).toBe('—Not waiting');
+    expect(tr('DOK-2026-0003')!.children[2].textContent).toMatch(/\d+ days/);
+    expect(tr('DOK-2026-0002')!.querySelector('.rowpick .s')?.textContent).toContain('Not paid');
+    expect(tr('DOK-2026-0003')!.querySelector('.rowpick .s')?.textContent).toContain('To pay');
     expect(pill('Released')!.querySelector('.n')?.textContent).toBe('3');
     expect(pill('Rejected')!.querySelector('.n')?.textContent).toBe('2');
     expect(pill('All')!.querySelector('.n')?.textContent).toBe('9');

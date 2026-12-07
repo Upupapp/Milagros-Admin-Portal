@@ -8,10 +8,12 @@ import { tabByKey } from '../core/nav';
 import { QUEUE_SLUG, RequestStore } from '../core/request-store';
 import { STATUS_IN_CATALOGUE, closedReason, todayIso, describeGets, describeWhen, describeWho } from '../core/service-def';
 import { ServiceStore } from '../core/service-store';
-import { Icon, toneOf } from '../core/ui';
+import { Icon } from '../core/ui';
+import { toneOf } from '../core/status';
 import { FormPreview } from './form-preview';
 import { NotHere } from './not-here';
 import { Toasts } from '../core/toast';
+import { exportFileName } from '../core/file-names';
 
 type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
 
@@ -225,8 +227,9 @@ export class ServiceDetail {
   }
   protected exportJson() {
     const d = this.def()!;
-    download(d.key + '.json', JSON.stringify(d, null, 2) + '\n');
-    this.toasts.success('Downloaded ' + d.key + '.json.');
+    const name = exportFileName(d.key, 'json');
+    download(name, JSON.stringify(d, null, 2) + '\n');
+    this.toasts.success('Downloaded ' + name + '.');
   }
   protected remove() {
     const d = this.def()!;

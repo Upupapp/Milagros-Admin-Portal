@@ -9,14 +9,7 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 import { LIST_STYLES, ListState } from './live-bits';
-
-/** What the catalogue calls each server status (residents see Open or Closed in the app). */
-export const SERVICE_STATUS: Record<string, [string, string]> = {
-  Published: ['Open', 'green'],
-  Paused: ['Paused', 'gold'],
-  Draft: ['Draft', 'slate'],
-  Archived: ['Archived', 'rose'],
-};
+import { serviceStatus } from '../../core/status';
 
 /** Dokyu › Services catalogue and Tulong › Programs from the server (API mode). */
 @Component({
@@ -148,7 +141,6 @@ export class LiveServicesCatalogue {
   );
   protected readonly off = computed(() => (this.kind() === 'dokyu' ? this.rows().filter((s) => switchedOff(s)) : []));
   protected label(s: ServiceRow): [string, string] {
-    if (this.kind() === 'dokyu' && switchedOff(s)) return ['Switched off', 'slate'];
-    return SERVICE_STATUS[s.status] ?? [s.status, 'slate'];
+    return serviceStatus(s.status, this.kind() === 'dokyu' && switchedOff(s));
   }
 }

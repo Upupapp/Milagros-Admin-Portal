@@ -49,7 +49,7 @@ const cmdCase = (id: string, phase: string): CommandCase =>
     created_at: '2026-11-09T00:00:00Z',
     updated_at: '2026-11-09T00:00:00Z',
     incident_id: id,
-    ref: 'IR-' + id,
+    ref: 'IR-2026-' + String(parseInt(id, 36)).padStart(4, '0'),
     owner_user_id: null,
     office_id: 'office',
     barangay_id: 'b1',
@@ -130,7 +130,7 @@ describe('FE-06 Command & response board (API builds)', () => {
   it('shows the queue as a list with the first incident in the panel, phase chips with the server totals, and its next step', async () => {
     const { fixture, el } = await command('queue', ['View', 'Verify']);
     await until(
-      () => !fixture.componentInstance.busy() && (el.textContent ?? '').includes('IR-b') && !!el.querySelector('.seg .n'),
+      () => !fixture.componentInstance.busy() && (el.textContent ?? '').includes('IR-2026-0011') && !!el.querySelector('.seg .n'),
       () => fixture.detectChanges(),
     );
     expect(
@@ -159,14 +159,14 @@ describe('FE-06 Command & response board (API builds)', () => {
     el.querySelectorAll<HTMLButtonElement>('table.blist button.rowpick')[1].click();
     fixture.detectChanges();
     expect(panel.querySelector('h2')?.textContent).toBe('Sample b');
-    expect(Array.from(panel.querySelectorAll('.bfoot a')).map((a) => a.textContent!.trim())).toEqual(['Open incident IR-b']);
+    expect(Array.from(panel.querySelectorAll('.bfoot a')).map((a) => a.textContent!.trim())).toEqual(['Open incident IR-2026-0011']);
   });
 
   it('keeps the queue when the phase totals cannot be read (the chips just have no counts)', async () => {
     const { fixture, el, api } = await command('queue', ['View']);
     api.overview.mockRejectedValue(new Error('offline'));
     await until(
-      () => !fixture.componentInstance.busy() && (el.textContent ?? '').includes('IR-a'),
+      () => !fixture.componentInstance.busy() && (el.textContent ?? '').includes('IR-2026-0010'),
       () => fixture.detectChanges(),
     );
     expect(el.querySelector('.seg .n')).toBeNull();
@@ -182,7 +182,7 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(api.get).toHaveBeenCalledWith('a', expect.anything());
     const panel = el.querySelector('aside.bpanel')!;
     expect(panel.getAttribute('aria-label')).toBe('Selected report');
-    expect(panel.querySelector('.ref')?.textContent).toBe('IR-a');
+    expect(panel.querySelector('.ref')?.textContent).toBe('IR-2026-0010');
     // The group chips mark Reports; the incident's own screens are chips too, the open one marked.
     expect(el.querySelector('app-board-tabs[label="Incident reports sections"] a.on')?.childNodes[0].textContent?.trim()).toBe('Reports');
     const steps = el.querySelector('app-board-tabs[label="Selected incident screens"]')!;

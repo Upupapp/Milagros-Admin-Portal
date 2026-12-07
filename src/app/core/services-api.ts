@@ -3,7 +3,6 @@ import { ApiClient, ApiError } from './api-client';
 import type { Page } from './residents-api';
 import type { ServiceDefinition } from './service-def';
 import type { ImportedInfo } from './imports-api';
-import { statusLabelIn, toneOf } from './ui';
 
 export type { ServiceDefinition };
 
@@ -442,18 +441,4 @@ export class ServicesApi {
   setWindow(key: string, change: WindowChange) {
     return this.api.put<Program>('/staff/programs/' + this.id(key) + '/window', change);
   }
-}
-
-/**
- * Pill tone for a request status. UI review FE-03 (3 Dec 2026): a status label takes its one tone from `toneOf()`, as on
- * the Dashboard and Sakuna; the words below are only for payment and other non-status words (paid, failed, expired …).
- */
-export function requestTone(s: string): string {
-  const label = statusLabelIn(s);
-  if (label) return toneOf(label);
-  if (/^(Released|Approved|Completed|paid)/i.test(s)) return 'green';
-  if (/^(Rejected|Cancelled|failed|expired|refunded|Closed|Full)/i.test(s)) return 'rose';
-  if (/^(Mark to Release|Open)/i.test(s)) return 'blue';
-  if (/^(Submitted|Under|pending|Opening)/i.test(s)) return 'gold';
-  return 'slate';
 }

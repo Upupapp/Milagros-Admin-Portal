@@ -35,7 +35,7 @@ const row = (over: Partial<RegistryPerson>): RegistryPerson => ({
   kind: 'resident',
   account_id: 'a-1',
   household_id: 'hh-1',
-  resident_no: 'MM-RES-SAMPLE-0001',
+  resident_no: 'MM-RES-2026-0001',
   name: 'Sample Resident One',
   last_name: 'One',
   first_name: 'Sample Resident',
@@ -74,7 +74,7 @@ const ROWS = [
     key: 'r:a-3',
     account_id: 'a-3',
     household_id: null,
-    resident_no: 'MM-RES-SAMPLE-0003',
+    resident_no: 'MM-RES-2026-0003',
     name: 'Sample Resident Three',
     status: 'Verified',
     stored_status: 'Approved',
@@ -98,7 +98,7 @@ function setup(me: Person) {
     items: [
       {
         id: 'q-1',
-        reference_no: 'SAMPLE-DOK-1',
+        reference_no: 'DOK-2026-0001',
         kind: 'dokyu',
         service: 'Barangay Clearance',
         status: 'Released',
@@ -111,7 +111,7 @@ function setup(me: Person) {
       },
       {
         id: 'q-2',
-        reference_no: 'SAMPLE-TUL-2',
+        reference_no: 'TUL-2026-0002',
         kind: 'tulong',
         service: 'Medical AICS',
         status: 'Released',
@@ -129,7 +129,7 @@ function setup(me: Person) {
   });
   const queue = vi
     .fn()
-    .mockResolvedValue({ items: [{ id: 'v-9', resident_id: 'a-1', resident_no: 'MM-RES-SAMPLE-0001' }], total: 1, next_cursor: null });
+    .mockResolvedValue({ items: [{ id: 'v-9', resident_id: 'a-1', resident_no: 'MM-RES-2026-0001' }], total: 1, next_cursor: null });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -179,7 +179,7 @@ describe('Resident registry split page', () => {
     const cards = Array.from(t.el.querySelectorAll<HTMLButtonElement>('.pc'));
     expect(cards.map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
     // Two lines: the name; the record number, barangay, sex and age. The status pill; a short duplicate tag.
-    expect(t.words(cards[0])).toBe('SR Sample Resident One MM-RES-SAMPLE-0001 · Tawad · Female · 52 Pending Review');
+    expect(t.words(cards[0])).toBe('SR Sample Resident One MM-RES-2026-0001 · Tawad · Female · 52 Pending Review');
     expect(t.words(cards[2])).toContain('Verified Duplicate? Possible duplicate');
     expect(t.panel()!.querySelector('h2')!.textContent).toBe('Sample Resident One');
     const links = Array.from(t.panel()!.querySelectorAll('.ph a')).map((a) => [t.words(a), a.getAttribute('href')]);
@@ -218,7 +218,7 @@ describe('Resident registry split page', () => {
     const router = TestBed.inject(Router);
     t.button('Review the verification ›')!.click();
     await t.settle(() => router.url === '/residents/verification/v-9');
-    expect(t.queue).toHaveBeenCalledWith({ status: 'open', q: 'MM-RES-SAMPLE-0001', limit: 20 });
+    expect(t.queue).toHaveBeenCalledWith({ status: 'open', q: 'MM-RES-2026-0001', limit: 20 });
   });
 
   it('Dokyu and Tulong load as soon as a resident is selected and list each request, or say there are none', async () => {
@@ -228,8 +228,8 @@ describe('Resident registry split page', () => {
     expect(t.residentRequests).toHaveBeenCalledWith('a-1');
     expect(t.button('Show Dokyu and Tulong')).toBeFalsy();
     const rows = Array.from(rq()!.querySelectorAll('li')).map((li) => t.words(li));
-    expect(rows[0]).toContain('SAMPLE-DOK-1 Dokyu · Barangay Clearance Released');
-    expect(rows[1]).toContain('SAMPLE-TUL-2 Tulong · Medical AICS · imported Released');
+    expect(rows[0]).toContain('DOK-2026-0001 Dokyu · Barangay Clearance Released');
+    expect(rows[1]).toContain('TUL-2026-0002 Tulong · Medical AICS · imported Released');
     expect(rq()!.querySelector('li a')!.getAttribute('href')).toBe('/requests/dokyu/q-1');
     expect(t.words(rq())).toContain('2 requests · 1 imported past record · released in all ₱3,000.00');
     expect(t.words(rq())).toContain('Not shown: Tulong applications, which your access does not include.');

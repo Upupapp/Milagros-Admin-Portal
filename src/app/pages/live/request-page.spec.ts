@@ -38,7 +38,7 @@ const step = (label: string, action: string, to: string) => ({ label, action, to
 const detail = (status = 'Under Verification', version = 3, over: Record<string, unknown> = {}) =>
   ({
     id: 'request-files',
-    reference_no: 'AR-2026-0099',
+    reference_no: 'TUL-2026-0099',
     kind: 'tulong',
     service_key: 'tulong_financial',
     item: 'Financial AICS',
@@ -185,7 +185,7 @@ describe('FE-15 request page, API build', () => {
     expect(back.getAttribute('href')).toBe('/tulong/applications');
     expect(t.norm(t.el.querySelector('h1'))).toBe('Financial AICS');
     expect(t.norm(t.el.querySelector('.band p'))).toBe(
-      'AR-2026-0099 · Synthetic Resident · Brgy. Tawad · filed in the mobile app on 9 Nov 2026',
+      'TUL-2026-0099 · Synthetic Resident · Brgy. Tawad · filed in the mobile app on 9 Nov 2026',
     );
     expect(t.norm(t.el.querySelector('.band .pill.state'))).toBe('Under Verification');
     expect(t.button('Back to the queue')).toBeUndefined();
@@ -206,7 +206,7 @@ describe('FE-15 request page, API build', () => {
       TestBed.inject(Toasts)
         .list()
         .map((x) => [x.tone, x.text]),
-    ).toEqual([['success', 'Application AR-2026-0099 moved to Approved.']]);
+    ).toEqual([['success', 'Application TUL-2026-0099 moved to Approved.']]);
   });
 
   it('shows an imported past record as imported history: the Imported chip and source, no steps, no requirements count', async () => {
@@ -254,7 +254,7 @@ describe('FE-15 request page, API build', () => {
         item: 'Barangay Clearance',
         type_name: 'Barangay Clearance',
         requires_payment: true,
-        payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'GCash', reference: 'PAY-0001' },
+        payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'GCash', reference: 'PAY-2026-0001' },
       }),
       'dokyu',
     );
@@ -262,7 +262,7 @@ describe('FE-15 request page, API build', () => {
     const back = t.el.querySelector<HTMLAnchorElement>('a.back')!;
     expect([t.norm(back), back.getAttribute('href')]).toEqual(['Request queue', '/dokyu/request-queue']);
     t.press(t.tabButton('Payment')!);
-    expect(t.el.textContent).toContain('Paid · GCash · PAY-0001');
+    expect(t.el.textContent).toContain('Paid · GCash · PAY-2026-0001');
   });
 
   it('lists each requirement with its state, file and reason, and ticks only what can be ticked now', async () => {

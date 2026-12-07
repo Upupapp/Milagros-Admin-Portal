@@ -5,6 +5,7 @@ import { canReadDisasters } from './disasters-api';
 import { canImportResidents, canImportSakuna, canImportTulong } from './imports-api';
 import { tabByKey } from './nav';
 import { load, save } from './persist';
+import { exportFileName } from './file-names';
 
 /**
  * System notices for staff (owner, 27 Nov 2026; contract "Staff notices"): what happened to my imports, exports,
@@ -161,7 +162,7 @@ function sampleNotices(now: number): Omit<StaffNotice, 'read_at'>[] {
       category: 'exports',
       level: 'success',
       title: 'Sample resident registry export is ready',
-      detail: 'resident-registry.csv',
+      detail: exportFileName('resident-registry', 'csv', { date: at(60 * 30) }),
       link: '/dashboard/reports-and-exports',
       link_label: 'Open Reports & exports',
       created_at: at(60 * 30),

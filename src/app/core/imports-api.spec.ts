@@ -78,14 +78,17 @@ describe('ImportsApi (historical imports)', () => {
             status: 400,
             headers: { 'content-type': 'application/json' },
           })
-        : new Response('a,b\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="IMP-2026-0001-failed.csv"' } }),
+        : new Response('a,b\n', {
+            status: 200,
+            headers: { 'content-disposition': 'attachment; filename="milagros-import-imp-2026-0001-failed-2026-11-09.csv"' },
+          }),
     );
     const t = await api.template('tulong_history');
     const f = await api.rowsCsv('imp-1');
     expect(calls.map((c) => c.url)).toEqual(['/staff/imports/tulong_history/template', '/staff/imports/imp-1/rows.csv?outcome=failed']);
     // Read the bytes rather than check `instanceof Blob`: fetch's Blob and the test DOM's Blob can come from different realms.
     expect(await t.blob.text()).toBe('a,b\n');
-    expect(f.headers.get('content-disposition')).toContain('IMP-2026-0001-failed.csv');
+    expect(f.headers.get('content-disposition')).toContain('milagros-import-imp-2026-0001-failed-2026-11-09.csv');
     const e = await api.check('residents', { fields: {} }, [{ row_no: 2, values: [] }]).catch((x) => x);
     expect(e).toBeInstanceOf(ApiError);
     expect((e as ApiError).code).toBe('MAPPING_INCOMPLETE');

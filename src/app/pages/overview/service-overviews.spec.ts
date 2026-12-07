@@ -73,10 +73,10 @@ const QUEUE: QueueFigures = {
   within_published_time: { n: 8, count: 7, services_with_target: 1 },
   overdue_open: 1,
   stages: [
-    { status: 'Submitted', open: 3, days_in_stage: spread(6, 0.5), oldest: item('SAMPLE-1', 1) },
-    { status: 'Under Verification', open: 9, days_in_stage: spread(3, 1), oldest: item('SAMPLE-2', 4.2) },
+    { status: 'Submitted', open: 3, days_in_stage: spread(6, 0.5), oldest: item('DOK-2026-0001', 1) },
+    { status: 'Under Verification', open: 9, days_in_stage: spread(3, 1), oldest: item('DOK-2026-0002', 4.2) },
     { status: 'Under Review', open: 0, days_in_stage: spread(0, null), oldest: null },
-    { status: 'Approved', open: 2, days_in_stage: spread(5, 1), oldest: item('SAMPLE-A', 2) },
+    { status: 'Approved', open: 2, days_in_stage: spread(5, 1), oldest: item('DOK-2026-0003', 2) },
   ],
   services: [svc('dokyu_clearance', 10, 8, 2, 3, { n: 8, count: 7 }), svc('dokyu_cedula', 8, 4, 1, null, null)],
   oldest_open: null,
@@ -99,7 +99,7 @@ const DOKYU = {
   contract: 'service-analytics-v1',
   kind: 'dokyu',
   queue: ok(QUEUE),
-  pickup: ok({ waiting: 4, oldest: [item('SAMPLE-9', 3), item('SAMPLE-8', 1)] }),
+  pickup: ok({ waiting: 4, oldest: [item('DOK-2026-0009', 3), item('DOK-2026-0008', 1)] }),
   fees: ok({
     basis: 'paid_at',
     authority: 'test_payments',
@@ -129,7 +129,7 @@ const TULONG = (scope: 'whole_lgu' | 'your_barangays' = 'whole_lgu') => ({
   contract: 'service-analytics-v1',
   kind: 'tulong',
   queue: ok({ ...QUEUE, services: [svc('tulong_medical', 6, 2, 1, null, null)] }),
-  pickup: ok({ waiting: 4, oldest: [item('SAMPLE-T1', 2)] }),
+  pickup: ok({ waiting: 4, oldest: [item('TUL-2026-0001', 2)] }),
   cash: ok({
     basis: 'paid_at',
     cash_released_centavos: 71_500_00,
@@ -269,9 +269,9 @@ describe('DB-22 Dokyu overview', () => {
   it('draws the stage strip in workflow order with tags and "None waiting", and buckets releases to 7 or more', async () => {
     const { block } = await render(DokyuOverview, DOKYU);
     // UX-13: numbered stages, tags on their own line, no median line under five finished stays, half a day in hours.
-    expect(block('Where open requests are')).toContain('1 · Submitted 3 Median 12 hours in this stage Oldest · 1 day · SAMPLE-1');
+    expect(block('Where open requests are')).toContain('1 · Submitted 3 Median 12 hours in this stage Oldest · 1 day · DOK-2026-0001');
     // QA3-P05: waits in the server's words (whole days, hours under a day).
-    expect(block('Where open requests are')).toContain('2 · Under Verification Largest 9 Oldest · 4 days · SAMPLE-2');
+    expect(block('Where open requests are')).toContain('2 · Under Verification Largest 9 Oldest · 4 days · DOK-2026-0002');
     // GF-07 (D-1): Slowest is the highest median time in a stage (n of 5 or more), not the oldest item.
     expect(block('Where open requests are')).toContain('4 · Approved Slowest 2 Median 1 day in this stage');
     expect(block('Where open requests are')).not.toContain('Longest wait');
@@ -763,15 +763,15 @@ describe('DB-23 Tulong overview', () => {
       statuses: ['Approved', 'Mark to Release'],
       total: 3,
       items: [
-        { ...item('SAMPLE-T1', 4), status: 'Approved' },
-        { ...item('SAMPLE-T2', 2), status: 'Mark to Release' },
+        { ...item('TUL-2026-0001', 4), status: 'Approved' },
+        { ...item('TUL-2026-0002', 2), status: 'Mark to Release' },
       ],
     };
     const { block } = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, awaiting_release: awaiting }) });
     const b = block('Approved, waiting for release');
     // GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68).
-    expect(b).toContain('SAMPLE-T1 Barangay Clearance · Tawad · Approved Amount: not recorded 4 days');
-    expect(b).toContain('SAMPLE-T2 Barangay Clearance · Tawad · Mark to Release Amount: not recorded 2 days');
+    expect(b).toContain('TUL-2026-0001 Barangay Clearance · Tawad · Approved Amount: not recorded 4 days');
+    expect(b).toContain('TUL-2026-0002 Barangay Clearance · Tawad · Mark to Release Amount: not recorded 2 days');
     expect(b).toContain('1 more on Payouts.');
     expect(b).toContain('amounts are fixed when the payout is recorded');
     expect(b).not.toContain('₱');

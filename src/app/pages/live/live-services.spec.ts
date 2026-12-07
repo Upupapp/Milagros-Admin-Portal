@@ -66,14 +66,14 @@ describe('services from the server (API mode, A3)', () => {
 
   it('lists the request queue with the status filter, Claimed by me and the barangay filter sent to the server', async () => {
     const { access, settle, text, click } = await open('sa', '/dokyu/request-queue');
-    await settle(() => text().includes('DR-2026-0001'));
+    await settle(() => text().includes('DOK-2026-0001'));
     expect(text()).toContain('Live data');
     expect(query('/staff/requests').get('kind')).toBe('dokyu');
     expect(query('/staff/requests').get('status')).toBe('open');
-    expect(text()).not.toContain('DR-2026-0003'); // rejected is not open
-    expect(text()).not.toContain('TA-2026-0001'); // tulong lives in Applications
+    expect(text()).not.toContain('DOK-2026-0003'); // rejected is not open
+    expect(text()).not.toContain('TUL-2026-0001'); // tulong lives in Applications
     click(/^Rejected\d*$/); // FE-18: the pill carries its count
-    await settle(() => query('/staff/requests').get('status') === 'Rejected' && text().includes('DR-2026-0003'));
+    await settle(() => query('/staff/requests').get('status') === 'Rejected' && text().includes('DOK-2026-0003'));
     click('Claimed by me');
     await settle(() => query('/staff/requests').get('mine') === 'true');
     access.scopeFilter.set('Tawad');
@@ -87,12 +87,12 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => !!document.querySelector('app-list-state [role=alert]'));
     fail = false;
     click('Try again');
-    await settle(() => text().includes('DR-2026-0001'));
+    await settle(() => text().includes('DOK-2026-0001'));
   });
 
   it('renders the server steps, claims, and keeps Approve blocked for someone without the Approve action', async () => {
     const { settle, text, find, click } = await open('tawad1', '/requests/dokyu/req-tawad');
-    await settle(() => text().includes('DR-2026-0002'));
+    await settle(() => text().includes('DOK-2026-0002'));
     expect(text()).toContain('Nobody is working on this yet.');
     click('Claim it');
     await settle(() => text().includes('You are working on this.'));
@@ -107,7 +107,7 @@ describe('services from the server (API mode, A3)', () => {
 
   it('sends the version with a move, and reloads with a clear message when someone else changed the request', async () => {
     const { body, settle, text, click } = await open('sa', '/requests/dokyu/req-sub');
-    await settle(() => text().includes('DR-2026-0001'));
+    await settle(() => text().includes('DOK-2026-0001'));
     click('Start verification');
     svc.touch('req-sub', 'Submitted'); // someone else moves it meanwhile (version 1 -> 2)
     click('Start verification', 'button.btn.primary');
@@ -126,11 +126,11 @@ describe('services from the server (API mode, A3)', () => {
 
   it('shows an Onsite app request as unpaid and records it at the counter; a 403 CASHIER_ROLE_REQUIRED hides the action (v1.1.5)', async () => {
     const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
-    r.payment = { ...r.payment, method: 'Onsite', reference: 'DR-2026-0002' };
+    r.payment = { ...r.payment, method: 'Onsite', reference: 'DOK-2026-0002' };
     const { settle, text, click, find } = await open('sa', '/requests/dokyu/req-tawad');
-    await settle(() => text().includes('DR-2026-0002'));
+    await settle(() => text().includes('DOK-2026-0002'));
     click('Payment');
-    expect(text()).toContain('Not yet paid · to be paid at the counter (DR-2026-0002)');
+    expect(text()).toContain('Not yet paid · to be paid at the counter (DOK-2026-0002)');
     expect(text()).toContain('Record it once the resident has paid in cash');
     api.on(
       (c) => (c.path === '/staff/requests/req-tawad/payment' ? envelope(403, 'CASHIER_ROLE_REQUIRED', 'Cashier only') : undefined),
@@ -143,7 +143,7 @@ describe('services from the server (API mode, A3)', () => {
 
   it('blocks Approve until requirements are ticked, records the payment, and releases with an ID check', async () => {
     const { settle, text, find, click, body, field, type } = await open('sa', '/requests/dokyu/req-tawad');
-    await settle(() => text().includes('DR-2026-0002'));
+    await settle(() => text().includes('DOK-2026-0002'));
     expect((find('Approve') as HTMLButtonElement).disabled).toBe(true);
     expect(text()).toContain('Tick every mandatory requirement as received first.');
     click(/^Requirements/);
@@ -205,7 +205,7 @@ describe('services from the server (API mode, A3)', () => {
     const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
     r.payment = { ...r.payment, fee: '₱155.00 · Sample: confirm with the office · Sample: confirm with the office' };
     const { settle, text, click, find, body } = await open('sa', '/requests/dokyu/req-tawad');
-    await settle(() => text().includes('DR-2026-0002'));
+    await settle(() => text().includes('DOK-2026-0002'));
     click('Payment');
     expect(find(/^Record ₱155\.00$/)).toBeTruthy();
     expect(body.querySelector('.facts')!.textContent!.split('Sample: confirm with the office').length - 1).toBe(1);
@@ -225,7 +225,7 @@ describe('services from the server (API mode, A3)', () => {
       method: null,
     } as typeof r.release;
     const { settle, text, click, find, field, type, body } = await open('sa', '/requests/tulong/tul-1');
-    await settle(() => text().includes('TA-2026-0001'));
+    await settle(() => text().includes('TUL-2026-0001'));
     click('Release');
     type(field('Claim code'), 'ZZZZ-9999');
     type(field('Amount released'), '-5');
@@ -248,7 +248,7 @@ describe('services from the server (API mode, A3)', () => {
 
   it('records an appeal with the grounds, and the decision needs a reason', async () => {
     const { settle, text, find, click, field, type, body } = await open('sa', '/requests/dokyu/req-rej');
-    await settle(() => text().includes('DR-2026-0003'));
+    await settle(() => text().includes('DOK-2026-0003'));
     click('Record an appeal');
     const submit = () => find('Record an appeal', 'button.btn.primary') as HTMLButtonElement;
     type(field('Why the resident says'), 'too short');
@@ -379,7 +379,7 @@ describe('services from the server (API mode, A3)', () => {
       svc.db.requests.push({
         ...structuredClone(rej),
         id: 'req-ap-' + i,
-        reference_no: 'DR-2026-09' + String(i).padStart(2, '0'),
+        reference_no: 'DOK-2026-09' + String(i).padStart(2, '0'),
         applicant_name: 'Sample Resident ' + String(i + 1).padStart(2, '0'),
         status: 'Under Review',
         appeal_state: 'open',
@@ -437,7 +437,7 @@ describe('services from the server (API mode, A3)', () => {
     ]);
     const appeal = lane(body, 'Appeals waiting').querySelector('li.row')!;
     expect(words(appeal)).toContain('Sample Resident 01');
-    expect(words(appeal)).toContain('DR-2026-0900 · Certificate of Indigency · Brgy. Matanglad');
+    expect(words(appeal)).toContain('DOK-2026-0900 · Certificate of Indigency · Brgy. Matanglad');
     expect(appeal.querySelector('.pill')!.textContent!.trim()).toBe('Under Review'); // owner ruling: reads Under Review while it waits
     const decide = appeal.querySelector<HTMLAnchorElement>('a.btn')!;
     expect([decide.textContent!.trim(), decide.classList.contains('primary'), decide.getAttribute('href')]).toEqual([
@@ -455,9 +455,9 @@ describe('services from the server (API mode, A3)', () => {
     expect(info.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
     // All rejected: the first lane takes the rejected requests too, and a request without an appeal opens.
     click('All rejected');
-    await settle(() => words(lane(body, 'Rejected requests and applications')?.querySelector('ul') ?? body).includes('DR-2026-0003'));
+    await settle(() => words(lane(body, 'Rejected requests and applications')?.querySelector('ul') ?? body).includes('DOK-2026-0003'));
     const plain = Array.from(lane(body, 'Rejected requests and applications').querySelectorAll('li.row')).find((r) =>
-      r.textContent!.includes('DR-2026-0003'),
+      r.textContent!.includes('DOK-2026-0003'),
     )!;
     expect(plain.querySelector('.pill')!.textContent!.trim()).toBe('Rejected');
     expect(plain.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
@@ -508,7 +508,7 @@ describe('services from the server (API mode, A3)', () => {
         id: 'pg-' + i,
         ref: 'PAY-2026-1' + String(i).padStart(3, '0'),
         request_id: 'req-sub',
-        request_reference: 'DR-2026-0001',
+        request_reference: 'DOK-2026-0001',
         method: 'Onsite',
         provider: 'counter',
         amount_centavos: 5000,
@@ -557,7 +557,7 @@ describe('services from the server (API mode, A3)', () => {
       id: 'pay-9',
       ref: 'PAY-2026-0009',
       request_id: 'req-sub',
-      request_reference: 'DR-2026-0001',
+      request_reference: 'DOK-2026-0001',
       method: 'Onsite',
       provider: 'counter',
       amount_centavos: 5000,
@@ -587,9 +587,9 @@ describe('services from the server (API mode, A3)', () => {
   });
 
   it('shows a view-only person the request and the service with no actions', async () => {
-    svc.db.requests.push({ ...structuredClone(svc.db.requests[0]), id: 'req-v', reference_no: 'DR-2026-0099' });
+    svc.db.requests.push({ ...structuredClone(svc.db.requests[0]), id: 'req-v', reference_no: 'DOK-2026-0099' });
     const { settle, text, buttons, find, router, body } = await open('viewer', '/requests/dokyu/req-v');
-    await settle(() => text().includes('DR-2026-0099'));
+    await settle(() => text().includes('DOK-2026-0099'));
     expect(buttons()).not.toContain('Claim it');
     expect((find('Start verification') as HTMLButtonElement).disabled).toBe(true);
     expect((find('Reject') as HTMLButtonElement).disabled).toBe(true);
@@ -627,7 +627,7 @@ describe('services from the server (API mode, A3)', () => {
     const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
     r.answers = [...r.answers, { step: 'Clearance Details', key: 'purpose', label: 'Purpose', value: 'Employment' }];
     const { settle, text, body } = await open('sa', '/requests/dokyu/req-tawad');
-    await settle(() => text().includes('DR-2026-0002'));
+    await settle(() => text().includes('DOK-2026-0002'));
     expect(Array.from(body.querySelectorAll('dl.facts dt')).filter((d) => d.textContent!.trim() === 'Purpose').length).toBe(1);
   });
 
@@ -635,13 +635,13 @@ describe('services from the server (API mode, A3)', () => {
     const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
     r.answers = [...r.answers, { step: 'Clearance Details', key: 'purpose', label: 'Purpose', value: 'Local Employment' }];
     const { settle, text, body } = await open('sa', '/requests/dokyu/req-tawad');
-    await settle(() => text().includes('DR-2026-0002'));
+    await settle(() => text().includes('DOK-2026-0002'));
     expect(Array.from(body.querySelectorAll('dl.facts dt')).filter((d) => d.textContent!.trim() === 'Purpose').length).toBe(2);
   });
 
   it('offers no walk-in to someone without Process', async () => {
     const { settle, text, body } = await open('viewer', '/dokyu/request-queue');
-    await settle(() => text().includes('DR-2026-0001') && calls('/catalog').length >= 1);
+    await settle(() => text().includes('DOK-2026-0001') && calls('/catalog').length >= 1);
     expect(body.querySelector('#wi-pick')).toBeNull();
   });
 
@@ -757,11 +757,11 @@ describe('services from the server (API mode, A3)', () => {
   it('DOKYU-TWO: a request under a switched-off service stays openable and says the service is switched off', async () => {
     switchOff('dokyu_barangay_clearance');
     const q = await open('sa', '/dokyu/request-queue');
-    await q.settle(() => q.text().includes('DR-2026-0001') && q.text().includes('Service switched off'));
+    await q.settle(() => q.text().includes('DOK-2026-0001') && q.text().includes('Service switched off'));
     q.access.signOut();
     TestBed.resetTestingModule();
     const r = await open('sa', '/requests/dokyu/req-sub');
-    await r.settle(() => r.text().includes('DR-2026-0001') && r.text().includes('This service is switched off'));
+    await r.settle(() => r.text().includes('DOK-2026-0001') && r.text().includes('This service is switched off'));
     expect(r.text()).toContain('This request carries on as usual.');
   });
 });

@@ -17,7 +17,6 @@ import {
   Transition,
   hasSampleNote,
   isConflict,
-  requestTone,
   sampleOnce,
   withoutSampleNote,
 } from '../../core/services-api';
@@ -32,6 +31,7 @@ import { ActionDialog, DecisionValues, FieldErrors, decisionErrors } from '../ac
 import { DecisionContext, DecisionKind } from '../../core/action-remarks';
 import { APPEAL_DAYS } from '../../core/request-store';
 import { Toasts } from '../../core/toast';
+import { toneOf } from '../../core/status';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history' | 'chat';
 /** The form a chosen step needs, from the server's step and the request's state. */
@@ -908,7 +908,7 @@ export class LiveRequestPage {
   protected date = fmtDate;
   protected when = dateTime;
   protected human = humanDates;
-  protected tone = requestTone;
+  protected tone = toneOf;
   protected answer(v: unknown): string {
     if (v === null || v === undefined || v === '') return 'Not answered';
     if (Array.isArray(v)) return v.join(', ');

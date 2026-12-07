@@ -21,7 +21,7 @@ const person: Person = {
 };
 const row = (over: Record<string, unknown> = {}) => ({
   id,
-  reference_no: 'AR-2026-0002',
+  reference_no: 'TUL-2026-0002',
   kind: 'tulong',
   item: 'Food AICS',
   applicant_name: 'Synthetic FoodApplicantR3',
@@ -81,7 +81,7 @@ describe('UI review FE-18: Tulong › Applications uses the Request queue patter
 
   it('shows status chips with counts, a Waiting column and the walk-in starter', async () => {
     const { el, harness } = await open(
-      [row(), row({ id: 'b', reference_no: 'AR-2026-0003', submitted_at: new Date(Date.now() - 9 * 86_400_000).toISOString() })],
+      [row(), row({ id: 'b', reference_no: 'TUL-2026-0003', submitted_at: new Date(Date.now() - 9 * 86_400_000).toISOString() })],
       [
         {
           key: 'tulong_food',

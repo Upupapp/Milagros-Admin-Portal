@@ -164,7 +164,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     const exp = vi.fn().mockResolvedValue({
       blob: new Blob(['x']),
       headers: headers({
-        'content-disposition': 'attachment; filename="Pre-DisasterProfile-sample-centre-a-2026-11-09.xlsx"',
+        'content-disposition': 'attachment; filename="milagros-pre-disaster-profile-sample-centre-a-2026-11-09.xlsx"',
         'x-export-rows': '5',
         'x-export-families': '2',
         'x-export-partial': 'false',
@@ -210,7 +210,9 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     );
     expect(exp).toHaveBeenCalledWith('c1', 'r1', false);
     expect(click).toHaveBeenCalled();
-    expect(words(f.nativeElement)).toContain('Downloaded Pre-DisasterProfile-sample-centre-a-2026-11-09.xlsx: 5 people in 2 families.');
+    expect(words(f.nativeElement)).toContain(
+      'Downloaded milagros-pre-disaster-profile-sample-centre-a-2026-11-09.xlsx: 5 people in 2 families.',
+    );
   });
 
   it('a partial file needs an explicit yes, and is asked for with accept_partial', async () => {
@@ -218,7 +220,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     const exp = vi.fn().mockResolvedValue({
       blob: new Blob(['x']),
       headers: headers({
-        'content-disposition': 'attachment; filename="Pre-DisasterProfile-a-2026-11-09-PARTIAL.xlsx"',
+        'content-disposition': 'attachment; filename="milagros-pre-disaster-profile-a-partial-2026-11-09.xlsx"',
         'x-export-partial': 'true',
       }),
     });

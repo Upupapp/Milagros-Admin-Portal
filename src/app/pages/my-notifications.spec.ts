@@ -79,11 +79,11 @@ describe('My notifications › Waiting for action', () => {
     const all = cards(t).length;
     expect(all).toBeGreaterThan(10);
     // Search by reference, name or barangay.
-    t.search('DOK-1188');
+    t.search('DOK-2026-1188');
     expect(
       cards(t)
         .map(text)
-        .every((c) => c.includes('DOK-1188')),
+        .every((c) => c.includes('DOK-2026-1188')),
     ).toBe(true);
     expect(cards(t)).toHaveLength(1);
     t.search('Tawad');

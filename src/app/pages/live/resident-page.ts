@@ -21,13 +21,13 @@ import {
   mobileSourceLabel,
   phMobile,
   registryNo,
-  statusTone,
 } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
+import { toneOf } from '../../core/status';
 
 type Mode = 'view' | 'correct' | 'mobile' | 'unmobile' | 'transfer' | 'revoke';
 /** FE-30: the mobile number form names its one field when the server refuses it. */
@@ -222,7 +222,7 @@ export class LiveResidentPage {
     const p = this.r();
     return p ? mobileSourceLabel(p) : '';
   });
-  protected readonly mobileTone = computed(() => (this.mobileLabel() === 'Entered by staff' ? 'blue' : statusTone(this.mobileLabel())));
+  protected readonly mobileTone = computed(() => toneOf(this.mobileLabel()));
   /** FE-31: the number is the resident's own (verified in the app): staff get Remove number only. */
   protected readonly verifiedMobile = computed(() => {
     const p = this.r();
@@ -255,7 +255,7 @@ export class LiveResidentPage {
     if (p.info_requested) return 'Info requested';
     return v && v.id === p.latest_verification_id && v.info_request && v.status === 'Rejected' ? 'Info requested' : p.queue || p.status;
   });
-  protected readonly tone = computed(() => statusTone(this.statusLabel()));
+  protected readonly tone = computed(() => toneOf(this.statusLabel()));
 
   private readSequence = 0;
   private destroyed = false;

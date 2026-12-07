@@ -23,6 +23,7 @@ import { BOARD_STYLES, BoardTab, BoardTabs } from './board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './board/sakuna-chips';
 import { OPS_BOARD_STYLES } from './board/ops-board';
 import { exactDateTime } from '../core/dates';
+import { toneOf } from '../core/status';
 const occurred = () => new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
 @Component({
   selector: 'app-evacuees',
@@ -154,7 +155,7 @@ export class EvacueesPage {
     ];
   });
   stateTone(state: string) {
-    return state === 'Present' ? 'green' : state === 'Checked out' ? 'slate' : 'gold';
+    return state === 'Present' || state === 'Checked out' ? toneOf(state) : 'gold';
   }
   /** The family's action screens, as the page linked them (each only for the person who holds its action). */
   familyTabs(id: string): BoardTab[] {

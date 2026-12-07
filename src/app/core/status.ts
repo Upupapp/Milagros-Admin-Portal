@@ -1,0 +1,290 @@
+import type { DisasterState } from './disasters-api';
+import type { CheckOutcome, RowOutcome } from './imports-api';
+import type { VerificationState } from './vulnerability-api';
+
+/**
+ * Standards batch 4 (owner, 6 Dec 2026): the one place that says what each status is called and what colour it is.
+ * Every badge, chip, filter, legend, chart, timeline and map pin takes its tone from here; no page keeps its own map.
+ *
+ * The status WORDS are stored and compared values shared with the app and the backend: never rename, respell or invent
+ * one here. The app is the source of each status's colour (`lib/theme/app_status.dart`, StatusStyle); the portal shows
+ * the same family with its own tokens only (`.tone-*` in src/styles.css, no new colours):
+ *
+ * | App colour (app_status.dart)                       | Portal tone |
+ * |----------------------------------------------------|-------------|
+ * | slate, muted grey (Draft, Cancelled, Archived)     | slate       |
+ * | blue, indigo, purple, processing, sky, cyan        | blue        |
+ * | amber, orange (Pending Review, Under Review …)     | gold        |
+ * | emerald, teal, green (Approved, Completed …)       | green       |
+ * | rose (Rejected)                                    | rose        |
+ *
+ * Teal (Mark to Release) is nearer the portal's green and cyan (Released) nearer its blue, so they read green and blue.
+ */
+export type Tone = 'green' | 'blue' | 'gold' | 'rose' | 'slate';
+
+/** A tone as a solid colour, for chart bars, legend dots and map pins (the pill's own colours are `.tone-*`). */
+export const TONE_FILL: Record<Tone, string> = {
+  slate: 'var(--slate)',
+  blue: 'var(--processing)',
+  gold: 'var(--gold-600)',
+  green: 'var(--green)',
+  rose: 'var(--rose)',
+};
+
+/** The app's status labels, in its order (`AppStatus` in app_status.dart), each with the tone of its StatusStyle. */
+export const APP_STATUS_TONE: Readonly<Record<string, Tone>> = {
+  Draft: 'slate',
+  Submitted: 'blue',
+  'Pending Review': 'gold',
+  'Under Verification': 'blue',
+  Assigned: 'blue',
+  Processing: 'blue',
+  'Waiting Requirements': 'gold',
+  Approved: 'green',
+  Rejected: 'rose',
+  'Mark to Release': 'green',
+  Released: 'blue',
+  Completed: 'green',
+  Cancelled: 'slate',
+  Archived: 'slate',
+  'Under Review': 'gold',
+  Resubmitted: 'blue',
+  Verified: 'green',
+  Unverified: 'gold',
+};
+
+/**
+ * Every status word the portal shows, with its tone: the app's labels first, then the portal's own list states. A word
+ * has one tone wherever it appears; the few domains where the same word means something else are below (PHASE_TONE …).
+ */
+const STATUS_TONE: Record<string, Tone> = {
+  ...APP_STATUS_TONE,
+  // Lists, windows, centres and content.
+  Open: 'green',
+  'Opening soon': 'gold',
+  Closed: 'slate',
+  Paused: 'gold',
+  Standby: 'gold',
+  Full: 'rose',
+  Active: 'green',
+  Suspended: 'rose',
+  Published: 'green',
+  Live: 'green',
+  Shown: 'green',
+  Hidden: 'slate',
+  'Switched off': 'slate',
+  'Turned off': 'slate',
+  'In the app': 'green',
+  Sample: 'slate',
+  Yes: 'green',
+  No: 'slate',
+  'To be set': 'gold',
+  'No staff': 'gold',
+  // Payments (the server's words are lower case: paid, pending, failed, expired, refunded).
+  Paid: 'green',
+  Pending: 'gold',
+  Failed: 'rose',
+  Expired: 'gold',
+  Refunded: 'slate',
+  Matched: 'green',
+  Unmatched: 'rose',
+  Settled: 'green',
+  // Notices, broadcasts and deliveries.
+  Scheduled: 'blue',
+  Sending: 'gold',
+  Sent: 'green',
+  Delivered: 'green',
+  'No device': 'slate',
+  Muted: 'slate',
+  // Support and access.
+  New: 'rose',
+  Replied: 'blue',
+  Invited: 'gold',
+  // Residents, IDs and verification.
+  Valid: 'green',
+  Revoked: 'rose',
+  Blocked: 'rose',
+  'Not verified': 'slate',
+  'Info requested': 'gold',
+  'Entered by staff': 'blue',
+  'Possible duplicate': 'gold',
+  'Needs validation': 'gold',
+  'Needs correction': 'gold',
+  Confirmed: 'green',
+  // Evacuees.
+  Present: 'green',
+  'Checked out': 'slate',
+  // Disasters.
+  Monitoring: 'gold',
+  // Imports.
+  Finished: 'green',
+  'Not finished': 'gold',
+  Undone: 'slate',
+  // Incident phases in words (PHASE_LABELS), where a page has only the words: the same tones as PHASE_TONE.
+  Received: 'blue',
+  Validated: 'gold',
+  Dispatched: 'blue',
+  Responding: 'blue',
+  'Closure review': 'blue',
+  'Closed before this system': 'slate',
+  Acknowledged: 'gold',
+};
+
+const own = (table: object, key: string) => Object.hasOwn(table, key);
+const FOLDED = new Map(Object.keys(STATUS_TONE).map((k) => [k.toLowerCase(), STATUS_TONE[k]]));
+const fold = (s: string) => s.trim().replace(/_/g, ' ').toLowerCase();
+
+/**
+ * The tone of a status: its word as stored ("Under Verification"), the server's lower-case word ("paid", "no_device"),
+ * or a text that starts with a status word ("Approved · 2 days"). Anything else is slate.
+ */
+export function toneOf(status: string | number | null | undefined): Tone {
+  const s = String(status ?? '');
+  const tone = own(STATUS_TONE, s) ? STATUS_TONE[s] : FOLDED.get(fold(s));
+  if (tone) return tone;
+  const label = statusLabelIn(s);
+  return label ? STATUS_TONE[label] : 'slate';
+}
+
+/**
+ * UI review FE-03: the status word a text starts with ("Under Verification", or "Approved · 2 days" → "Approved"), if
+ * it is one of the words above; otherwise null. The longest word wins, and it must end at a word break ("Opening" is not
+ * "Open").
+ */
+export function statusLabelIn(text: string): string | null {
+  if (own(STATUS_TONE, text)) return text;
+  let best: string | null = null;
+  for (const label of Object.keys(STATUS_TONE))
+    if (text.startsWith(label) && !/[A-Za-z]/.test(text.charAt(label.length)) && (!best || label.length > best.length)) best = label;
+  return best;
+}
+
+// ── Incidents (Sakuna) ──────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Command phase wording: the words Command & response shows (`command-overview.ts`). These are not mobile status labels;
+ * final wording is Q-05, so nothing new is introduced here.
+ */
+export const PHASE_LABELS: Record<string, string> = {
+  received: 'Received',
+  validated: 'Validated',
+  dispatched: 'Dispatched',
+  responding: 'Responding',
+  closure_review: 'Closure review',
+  closed: 'Closed',
+  legacy_closed: 'Closed before this system',
+};
+/** Older-app reports keep their own statuses (Incident reports' words). */
+export const LEGACY_STATUSES = ['New', 'Acknowledged', 'Closed'] as const;
+
+/**
+ * One colour per incident phase, the family the app shows it in (`commandPhaseStatus` in the app's
+ * command_report_history.dart): received is Submitted (blue), validated Under Review (gold), dispatched Assigned (blue),
+ * responding Processing (blue), closure review Under Verification (blue), closed Completed (green), closed before this
+ * system Archived (slate). An older-app report's New, Acknowledged and Closed read as received, validated and closed.
+ */
+export const PHASE_TONE: Readonly<Record<string, Tone>> = {
+  received: 'blue',
+  validated: 'gold',
+  dispatched: 'blue',
+  responding: 'blue',
+  closure_review: 'blue',
+  closed: 'green',
+  legacy_closed: 'slate',
+  New: 'blue',
+  Acknowledged: 'gold',
+  Closed: 'green',
+};
+/** A phase or older-app status in words ("closure_review" → "Closure review"; "New" as it is). */
+export const phaseLabel = (p: string | null | undefined) => (p ? (PHASE_LABELS[p] ?? p) : 'Not recorded');
+/** An incident's tone, from its phase or older-app status (or its words, "Closure review"). */
+export function phaseTone(p: string | null | undefined): Tone {
+  if (!p) return 'slate';
+  const code = own(PHASE_TONE, p) ? p : Object.keys(PHASE_LABELS).find((k) => PHASE_LABELS[k] === p);
+  return code ? PHASE_TONE[code] : toneOf(p);
+}
+
+// ── Other records' states (each word as that list shows it) ─────────────────────────────────────────────────────
+
+/** Dokyu services and Tulong programs: what the catalogue calls each server status (residents see Open or Closed). */
+export const SERVICE_STATUS: Record<string, [string, Tone]> = {
+  Published: ['Open', 'green'],
+  Paused: ['Paused', 'gold'],
+  Draft: ['Draft', 'slate'],
+  Archived: ['Archived', 'slate'],
+};
+/** A service's status chip: [words, tone]. A Dokyu service switched off reads "Switched off". */
+export const serviceStatus = (status: string, off = false): [string, Tone] =>
+  off ? ['Switched off', 'slate'] : (SERVICE_STATUS[status] ?? [status, 'slate']);
+
+/** A request's requirement, on the Requirements tab. A requirement the resident sent is done, so Received is green here. */
+export const REQUIREMENT_CHIP: Record<'received' | 'missing' | 'flagged' | 'replaced', { label: string; tone: Tone }> = {
+  received: { label: 'Received', tone: 'green' },
+  missing: { label: 'Missing', tone: 'slate' },
+  flagged: { label: 'Flagged', tone: 'gold' },
+  replaced: { label: 'Replaced', tone: 'blue' },
+};
+/** A requirement with no file: checked by staff, or still to check. */
+export const CHECK_CHIP: Record<'received' | 'missing', { label: string; tone: Tone }> = {
+  received: { label: 'Checked', tone: 'green' },
+  missing: { label: 'To check', tone: 'slate' },
+};
+
+/** Damage & needs assessments. A validated assessment is accepted, so Validated is green here. */
+export const DAMAGE_STATUS: Record<'draft' | 'submitted' | 'correction' | 'validated', { label: string; tone: Tone }> = {
+  draft: { label: 'Draft', tone: 'slate' },
+  submitted: { label: 'Submitted', tone: 'blue' },
+  correction: { label: 'Needs correction', tone: 'gold' },
+  validated: { label: 'Validated', tone: 'green' },
+};
+
+/**
+ * Disasters: "Active" and "Monitoring" approved by Kim (19 Nov 2026, Sakuna question 2); "Completed" when closed. An
+ * active disaster is an alarm, so Active is rose here (an active account or window is green).
+ */
+export const DISASTER_STATE_LABEL: Record<DisasterState, string> = { active: 'Active', monitoring: 'Monitoring', completed: 'Completed' };
+export const DISASTER_STATE_TONE: Record<DisasterState, Tone> = { active: 'rose', monitoring: 'gold', completed: 'green' };
+
+/** Barangay preparedness: an assessment's validation, and a check's state. */
+export const PREPAREDNESS_STATE_TONE: Record<string, Tone> = { draft: 'slate', pending: 'gold', validated: 'green' };
+export const PREPAREDNESS_CHECK_TONE: Record<string, Tone> = { unknown: 'slate', open: 'gold', complete: 'green' };
+
+/** Household vulnerability: a family's validation. */
+export const VULNERABILITY_TONE: Record<VerificationState, Tone> = {
+  needs_validation: 'gold',
+  confirmed: 'green',
+  needs_correction: 'gold',
+};
+
+/** Historical imports: what the check found for a row, and what happened to a saved row. */
+export const IMPORT_CHECK: Record<CheckOutcome, { label: string; tone: Tone }> = {
+  ok: { label: 'OK', tone: 'green' },
+  linked: { label: 'Will link', tone: 'blue' },
+  possible: { label: 'Choose the resident', tone: 'gold' },
+  duplicate: { label: 'Already in the system', tone: 'slate' },
+  error: { label: 'Needs fixing', tone: 'rose' },
+};
+export const IMPORT_ROW: Record<RowOutcome, { label: string; tone: Tone }> = {
+  created: { label: 'Added', tone: 'green' },
+  linked: { label: 'Linked', tone: 'blue' },
+  duplicate: { label: 'Already in the system', tone: 'slate' },
+  failed: { label: 'Needs fixing', tone: 'rose' },
+  skipped: { label: 'Left out', tone: 'slate' },
+};
+
+/** A coordination contact's state on the hotlines board. */
+export const CONTACT_STATE: Record<'live' | 'revoked' | 'verified' | 'unverified', { label: string; tone: Tone }> = {
+  live: { label: 'Live in the app', tone: 'green' },
+  revoked: { label: 'Verification revoked', tone: 'rose' },
+  verified: { label: 'Verified, not shown', tone: 'blue' },
+  unverified: { label: 'Needs verification', tone: 'gold' },
+};
+
+/** A notification delivery's result, in words. */
+export const DELIVERY_LABELS: Record<string, string> = {
+  sent: 'Sent to a phone',
+  failed: 'Failed',
+  no_device: 'No phone',
+  muted: 'Turned off by resident',
+  paused: 'Held (template paused)',
+};

@@ -223,14 +223,14 @@ export interface DuplicatePair {
 }
 export const DUPLICATE_PAIRS: DuplicatePair[] = [
   {
-    ref: 'DUP-0019',
+    ref: 'DUP-2026-0019',
     barangay: 'Matanglad',
     name: 'Sample Resident 19',
     when: 'Yesterday',
     second: { mobile: '09XX XXX 8830', idType: 'None yet' },
   },
   {
-    ref: 'DUP-0020',
+    ref: 'DUP-2026-0020',
     barangay: 'Tawad',
     name: 'Sample Resident 08',
     when: '3 h ago',

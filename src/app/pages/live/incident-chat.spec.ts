@@ -49,7 +49,7 @@ const report = (owner: string | null): CommandCase =>
     created_at: '2026-11-22T19:00:00Z',
     updated_at: '2026-11-22T19:00:00Z',
     incident_id: 'inc-1',
-    ref: 'SAMPLE-IR-0001',
+    ref: 'IR-2026-0001',
     owner_user_id: owner,
     office_id: 'office',
     barangay_id: 'b1',
@@ -75,7 +75,7 @@ const report = (owner: string | null): CommandCase =>
 const thread: StaffChatThread = {
   request: {
     request_id: 'inc-1',
-    reference: 'SAMPLE-IR-0001',
+    reference: 'IR-2026-0001',
     type_name: 'Flooding',
     kind: 'incident',
     status: 'Submitted',
@@ -150,7 +150,7 @@ describe("an incident report's Chat screen in Command & response", () => {
     const steps = t.el.querySelector('app-board-tabs[label="Selected incident screens"]')!;
     expect(text(steps.querySelector('a.on'))).toBe('Chat');
     expect(steps.querySelector('a.on')!.getAttribute('href')).toBe('/sakuna/command-and-response/chat/inc-1');
-    expect(text(t.el.querySelector('aside.bpanel .ref'))).toBe('SAMPLE-IR-0001');
+    expect(text(t.el.querySelector('aside.bpanel .ref'))).toBe('IR-2026-0001');
     expect(text(t.el)).toContain('For emergencies call 911.');
     expect(t.el.querySelector('app-request-chat textarea')).not.toBeNull();
     // The chat screen is the chat: no evidence, timeline or history cards, and they are not read.

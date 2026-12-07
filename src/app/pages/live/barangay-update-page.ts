@@ -15,7 +15,6 @@ import {
   updateProblem,
 } from '../../core/barangay-updates-api';
 import { fileSize } from '../../core/files-api';
-import { statusTone } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { saveBlob } from './export-buttons';
@@ -23,6 +22,7 @@ import { ConfirmDialog } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { barangayName } from '../../core/barangays';
+import { toneOf } from '../../core/status';
 
 /**
  * One barangay update: what was sent, the record it names, its proof, and Approve or Reject for those who decide it.
@@ -282,7 +282,7 @@ export class LiveBarangayUpdatePage {
   }
   protected label = kindLabel;
   protected subject = subjectOf;
-  protected tone = statusTone;
+  protected tone = toneOf;
   protected date = fmtDate;
   protected size = fileSize;
 }

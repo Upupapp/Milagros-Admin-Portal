@@ -9,7 +9,8 @@ import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
 import { DUPLICATE_PAIRS, OPTIONS, ResidentStore, ageOf, parseBirthdate, secondOf } from '../core/resident-store';
-import { Icon, initials, toneOf } from '../core/ui';
+import { Icon, initials } from '../core/ui';
+import { toneOf } from '../core/status';
 import { NotHere } from './not-here';
 import { Toasts } from '../core/toast';
 

@@ -90,7 +90,7 @@ const item = (d: Disaster, families: number | null = 120, sr: DisasterSitrep | n
 const linkedRow = (id: string, phase: string, over: Partial<RegisterItem> = {}): RegisterItem => ({
   kind: 'command',
   id,
-  ref: 'IR-' + id,
+  ref: 'IR-2026-' + String(parseInt(id, 36)).padStart(4, '0'),
   title: 'Synthetic report ' + id,
   type: 'flood',
   barangay_id: 'b1',
@@ -528,7 +528,7 @@ describe('Sakuna step 2: Disasters', () => {
         'Advisories & alerts': ['View', 'Edit advisory'],
       }),
     });
-    await vi.waitFor(() => expect(s.text()).toContain('IR-c1'));
+    await vi.waitFor(() => expect(s.text()).toContain('IR-2026-0433'));
     expect(s.register.list).toHaveBeenCalledWith({ event_id: 'd1', from: '2026-09-24', to: expect.any(String) }, null, 100);
     expect(s.analytics.advisories).toHaveBeenCalledWith(expect.objectContaining({ event_id: 'd1' }));
     const cards = Array.from(s.el().querySelectorAll('.cards4 app-kpi-card')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
@@ -543,11 +543,11 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.el().querySelector('.cards4 a')?.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1');
     // The map: closed incidents only with "Show closed"; the one without a place is counted, not pinned.
     const pins = () => Array.from(s.el().querySelectorAll('app-incident-map .pin')).map((p) => p.getAttribute('aria-label'));
-    expect(pins()).toEqual(['IR-c1, SOS, Brgy. Bangad, Received', 'IR-c2, Flooding, Brgy. Bangad, Responding']);
+    expect(pins()).toEqual(['IR-2026-0433, SOS, Brgy. Bangad, Received', 'IR-2026-0434, Flooding, Brgy. Bangad, Responding']);
     expect(s.text()).toContain('3 incidents linked to this disaster · 3 have a location');
     const closed = s.el().querySelector<HTMLInputElement>('app-incident-map input[type=checkbox]')!;
     closed.click();
-    expect(pins()).toContain('IR-c3, Flooding, Brgy. Bangad, Closed');
+    expect(pins()).toContain('IR-2026-0435, Flooding, Brgy. Bangad, Closed');
     // The pipeline, the linked list with phase pills, Link an incident and See all in Incident reports (this disaster).
     expect(s.text()).toContain('1 SOS');
     expect(
@@ -556,7 +556,7 @@ describe('Sakuna step 2: Disasters', () => {
           .map((d) => d.textContent!.trim())
           .join(' '),
       )[1],
-    ).toContain('IR-c2 Flooding Bangad Responding');
+    ).toContain('IR-2026-0434 Flooding Bangad Responding');
     const link = (t: string) => Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent!.trim().startsWith(t));
     expect(link('Link an incident')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=none');
     expect(link('See all 3 in Incident reports')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1');

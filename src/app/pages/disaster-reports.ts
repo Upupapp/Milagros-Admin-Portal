@@ -24,6 +24,7 @@ import {
 import { exactDateTime } from '../core/dates';
 import { Toasts } from '../core/toast';
 import { peso } from '../core/money';
+import { exportFileName } from '../core/file-names';
 const initialPeriod = () => {
   const end = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
   return { from: new Date(Date.parse(end) - 24 * 3600000).toISOString(), through: end, cutoff: end };
@@ -200,7 +201,7 @@ export class DisasterReportsPage {
       this.errors.set(result.errors);
       return;
     }
-    const name = 'milagros-exercise-' + s.kind + '-' + s.id + '.' + format;
+    const name = exportFileName('exercise-' + s.kind + '-' + s.id, format);
     download(name, format === 'csv' ? snapshotCsv(result.value) : JSON.stringify(result.value, null, 2));
     this.toasts.success('Downloaded ' + name + '.');
     this.notice.set(

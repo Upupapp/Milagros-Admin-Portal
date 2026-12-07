@@ -127,7 +127,7 @@ const RESIDENTS = {
 };
 const row = (ref: string, status: string, amount: number) => ({
   ref,
-  request_ref: 'SAMPLE-DOK-' + ref,
+  request_ref: ref.replace('PAY-', 'DOK-'),
   item: 'Barangay Clearance',
   barangay: 'Tawad',
   method: 'GCash',
@@ -156,7 +156,7 @@ const PAYMENTS = {
     e_wallet_share: { e_wallet_net_centavos: 80_00, of_net_centavos: 100_00 },
     by_service: [{ item: 'Barangay Clearance', payments: 3, net_centavos: 100_00 }],
     net_by_day: { bucket: 'day', points: [] },
-    recent: [row('P-1', 'paid', 50_00)],
+    recent: [row('PAY-2026-0001', 'paid', 50_00)],
   }),
   states: ok({
     basis: 'created_at',
@@ -164,7 +164,7 @@ const PAYMENTS = {
     by_status: { pending: 1, paid: 3, failed: 1, expired: 1, refunded: 0 },
     problems: { failed: 1, expired: 1, refunded: 0 },
   }),
-  pending: ok({ meaning: 'started_not_yet_paid', pending: 1, oldest: [row('P-2', 'pending', 30_00)] }),
+  pending: ok({ meaning: 'started_not_yet_paid', pending: 1, oldest: [row('PAY-2026-0002', 'pending', 30_00)] }),
   reconciliation: denied('LGU_SCOPE_REQUIRED'),
   compare: cmp({ collections: { net_centavos: 0, payments: 0 }, states: { 'problems.failed': 0, 'problems.expired': 3 } }),
 };
@@ -363,10 +363,10 @@ describe('DB-33 Payments overview', () => {
     expect(block('Collections by method')).toContain('Maya ₱0.00 0% 0');
     expect(block('Collections by method')).toContain('Onsite ₱20.00 20% 1');
     expect(block('Collections by method')).not.toMatch(/bank transfer/i);
-    expect(block('Recent payments')).toContain('P-1');
-    expect(block('Recent payments')).toContain('SAMPLE-DOK-P-1');
+    expect(block('Recent payments')).toContain('PAY-2026-0001');
+    expect(block('Recent payments')).toContain('DOK-2026-0001');
     expect(block('Recent payments')).toContain('Paid');
-    expect(block('Pending, oldest first')).toContain('SAMPLE-DOK-P-2 GCash');
+    expect(block('Pending, oldest first')).toContain('DOK-2026-0002 GCash');
   });
 
   it('QA2-01: with reconciliation out of access, "no discrepancies" is never said', async () => {

@@ -78,7 +78,7 @@ export const ADMIN = (): Record<string, ContentItem[]> => ({
   privacy: [
     {
       id: 'pr1',
-      ref: 'PRV-2026-0001',
+      ref: 'DP-2026-0001',
       type: 'access',
       type_label: 'Copy of my data',
       name: 'Rosario Villanueva',

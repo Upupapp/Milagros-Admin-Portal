@@ -5,13 +5,14 @@ import { AccessService, can } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
-import { QueueRow, ResidentsApi, statusTone, verificationLabel } from '../../core/residents-api';
+import { QueueRow, ResidentsApi, verificationLabel } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { fmtDate } from '../../core/dates';
 import { sectorFromLink } from '../../core/sectors';
 import { SectorClear } from '../sector-chips';
+import { toneOf } from '../../core/status';
 
 /** Waiting for a decision: the server's open statuses (Pending Review, Resubmitted) and nothing decided yet. */
 const waits = (r: QueueRow) => !r.decided_at && /^(Pending Review|Resubmitted)$/.test(r.status);
@@ -205,7 +206,7 @@ export class LiveVerificationQueue {
   protected badge(r: QueueRow): { word: string; tone: string } {
     if (!waits(r)) {
       const word = verificationLabel(r);
-      return { word, tone: statusTone(word) };
+      return { word, tone: toneOf(word) };
     }
     const d = r.waiting_days ?? 0;
     return d < 1 ? { word: 'Today', tone: 'gold' } : { word: d === 1 ? '1 day' : d + ' days', tone: 'rose' };

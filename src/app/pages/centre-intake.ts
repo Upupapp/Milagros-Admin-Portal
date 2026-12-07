@@ -5,6 +5,7 @@ import { AccessService } from '../core/access';
 import { BARANGAYS } from '../core/barangays';
 import { centrePermission } from '../core/centre-review';
 import { CentreIntakeStore, INTAKE_COLUMNS, IntakeFields, IntakeRow, blankIntake, parseCentreCsv } from '../core/centre-intake';
+import { templateFileName } from '../core/file-names';
 @Component({
   selector: 'app-centre-intake',
   imports: [FormsModule, RouterLink],
@@ -106,7 +107,7 @@ export class CentreIntakePage {
       url = URL.createObjectURL(blob),
       a = document.createElement('a');
     a.href = url;
-    a.download = 'milagros-centres-template.csv';
+    a.download = templateFileName('centers', 'csv');
     a.click();
     URL.revokeObjectURL(url);
   }

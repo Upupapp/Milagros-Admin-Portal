@@ -1,10 +1,11 @@
 import { Component, computed, input } from '@angular/core';
-import { INCIDENT_TYPE_LABELS, PHASE_LABELS, sourceReason } from '../../core/incident-register-api';
+import { INCIDENT_TYPE_LABELS, sourceReason } from '../../core/incident-register-api';
 import { IncidentAnalytics, Timing, barRows, duration, usable } from '../../core/sakuna-analytics-api';
 import { RegisterSource } from '../../core/incident-register-api';
 import { BarList, Donut, TrendColumns } from './sakuna-charts';
 import { blockState } from '../../core/sakuna-analytics-api';
 import { fmtDate } from '../../core/dates';
+import { PHASE_LABELS } from '../../core/status';
 
 /** Why a block shows no figures: denied, unavailable or partial, in plain words. */
 export function blockNote(b: RegisterSource<unknown> | null | undefined, what: string): string {

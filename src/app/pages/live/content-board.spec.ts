@@ -134,7 +134,7 @@ describe('A4 content pages from the server (API mode)', () => {
     let note: string | null = null;
     const row = () => ({
       id: 'support-two',
-      ref: 'PR-SYNTHETIC-2',
+      ref: 'PR-2026-0002',
       category: 'App issue',
       text: 'Synthetic report',
       name: 'Synthetic citizen',
@@ -166,16 +166,16 @@ describe('A4 content pages from the server (API mode)', () => {
     let ui: Awaited<ReturnType<typeof open>>;
     // View only: Close is not shown at all (Reply stays, locked, as on every board).
     ui = await open('viewer', '/support/problem-reports');
-    await ui.settle(() => ui.text().includes('PR-SYNTHETIC-2'));
-    ui.click('PR-SYNTHETIC-2');
+    await ui.settle(() => ui.text().includes('PR-2026-0002'));
+    ui.click('PR-2026-0002');
     await ui.settle(() => ui.text().includes('Synthetic reviewed reply'));
     expect(ui.find('Close')).toBeUndefined();
     expect(ui.find('Reply')?.hasAttribute('disabled')).toBe(true);
     TestBed.inject(AccessService).signOut();
     TestBed.resetTestingModule();
     ui = await open('sa', '/support/problem-reports');
-    await ui.settle(() => ui.text().includes('PR-SYNTHETIC-2'));
-    ui.click('PR-SYNTHETIC-2');
+    await ui.settle(() => ui.text().includes('PR-2026-0002'));
+    ui.click('PR-2026-0002');
     await ui.settle(() => !!ui.find('Close'));
     ui.click('Close');
     ui.type('Closing note for the resident', 'Fixed in the latest app update.');
@@ -193,7 +193,7 @@ describe('A4 content pages from the server (API mode)', () => {
     let refuse = true;
     const row = () => ({
       id: 'support-three',
-      ref: 'PR-SYNTHETIC-3',
+      ref: 'PR-2026-0003',
       category: 'App issue',
       text: 'Synthetic report',
       name: 'Synthetic citizen',
@@ -238,20 +238,20 @@ describe('A4 content pages from the server (API mode)', () => {
     }, true);
     // View only: no Close on a new report either.
     let ui = await open('viewer', '/support/problem-reports');
-    await ui.settle(() => ui.text().includes('PR-SYNTHETIC-3'));
-    ui.click('PR-SYNTHETIC-3');
+    await ui.settle(() => ui.text().includes('PR-2026-0003'));
+    ui.click('PR-2026-0003');
     await ui.settle(() => !!ui.find('Reply'));
     expect(ui.find('Close')).toBeUndefined();
     TestBed.inject(AccessService).signOut();
     TestBed.resetTestingModule();
     ui = await open('sa', '/support/problem-reports');
-    await ui.settle(() => ui.text().includes('PR-SYNTHETIC-3'));
-    ui.click('PR-SYNTHETIC-3');
+    await ui.settle(() => ui.text().includes('PR-2026-0003'));
+    ui.click('PR-2026-0003');
     await ui.settle(() => !!ui.find('Close'));
     ui.click('Close');
     await ui.settle(() => !!ui.body.querySelector('[role=alertdialog]'));
     expect(ui.body.querySelector('[role=alertdialog]')!.textContent).toContain('your note is the answer the resident reads');
-    ui.type('Closing note for the resident', 'Duplicate of PR-SYNTHETIC-2.');
+    ui.type('Closing note for the resident', 'Duplicate of PR-2026-0002.');
     ui.click('Close', '[role=alertdialog] button');
     await ui.settle(() =>
       ui
@@ -261,14 +261,14 @@ describe('A4 content pages from the server (API mode)', () => {
         ),
     );
     ui.click('Close');
-    ui.type('Closing note for the resident', 'Duplicate of PR-SYNTHETIC-2.');
+    ui.type('Closing note for the resident', 'Duplicate of PR-2026-0002.');
     ui.click('Close', '[role=alertdialog] button');
     await ui.settle(() => ui.text().includes('The report is closed.'));
     expect(calls('/staff/problem-reports/support-three/close', 'POST').map((c) => c.body)).toEqual([
-      { note: 'Duplicate of PR-SYNTHETIC-2.' },
-      { note: 'Duplicate of PR-SYNTHETIC-2.' },
+      { note: 'Duplicate of PR-2026-0002.' },
+      { note: 'Duplicate of PR-2026-0002.' },
     ]);
-    await ui.settle(() => ui.text().includes('Duplicate of PR-SYNTHETIC-2. (Super Admin)'));
+    await ui.settle(() => ui.text().includes('Duplicate of PR-2026-0002. (Super Admin)'));
   });
 
   it('does not publish a delayed queue result after captured context changes', async () => {

@@ -20,6 +20,7 @@ import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from './board-kit';
 import { PhoneFrame } from './phone-frame';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
+import { CONTACT_STATE } from '../../core/status';
 
 /** The app's Service names for a contact group (Milagros-Mobile connected_public_directory.dart `groups`). */
 const GROUP_LABEL: Record<CoordinationGroup, string> = {
@@ -267,14 +268,14 @@ export class SakunaHotlinesBoard {
   protected isLive(c: CoordinationContact) {
     return this.liveIds().has(c.id);
   }
+  private stateOf(c: CoordinationContact) {
+    return CONTACT_STATE[this.isLive(c) ? 'live' : c.state.revoked_at ? 'revoked' : c.verification_current ? 'verified' : 'unverified'];
+  }
   protected stateWord(c: CoordinationContact) {
-    if (this.isLive(c)) return 'Live in the app';
-    if (c.state.revoked_at) return 'Verification revoked';
-    if (c.verification_current) return 'Verified, not shown';
-    return 'Needs verification';
+    return this.stateOf(c).label;
   }
   protected stateTone(c: CoordinationContact) {
-    return this.isLive(c) ? 'tone-green' : c.state.revoked_at ? 'tone-rose' : c.verification_current ? 'tone-blue' : 'tone-gold';
+    return 'tone-' + this.stateOf(c).tone;
   }
   /** FE-05: the local form for reading; storage and edits keep E.164. */
   protected readonly phone = localPhone;

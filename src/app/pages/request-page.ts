@@ -13,7 +13,7 @@ import { roleByKey } from '../core/roles';
 import { DEFAULT_REJECTION_REASONS, todayIso } from '../core/service-def';
 import { DecisionContext, DecisionKind } from '../core/action-remarks';
 import { ServiceStore } from '../core/service-store';
-import { toneOf } from '../core/ui';
+import { toneOf } from '../core/status';
 import { nextSteps } from '../core/workflow';
 import { NotHere } from './not-here';
 import { RequestHead, stepDone } from './request-head';

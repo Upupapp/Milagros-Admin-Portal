@@ -3,11 +3,12 @@ import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
-import { Program, ServicesApi, WindowChange, isConflict, requestTone } from '../../core/services-api';
+import { Program, ServicesApi, WindowChange, isConflict } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
+import { toneOf } from '../../core/status';
 
 type Edit = { key: string; kind: 'window' | 'close' };
 
@@ -205,7 +206,7 @@ export class LiveWindows {
     return this.updated().has(p.key + ':' + field);
   }
 
-  protected tone = requestTone;
+  protected tone = toneOf;
   protected windowText(p: Program) {
     if (p.window.mode === 'always') return 'Always open';
     return fmtDate(p.window.from) + ' to ' + fmtDate(p.window.to);

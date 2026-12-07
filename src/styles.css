@@ -40,9 +40,7 @@
   --gold-600: #b48414;
   --gold-800: #8a5a00;
   --gold-50: #fff6e0;
-  /* The app's processing blue: the "blue" status tone only (see STATUS_TONE in core/ui.ts). Never a brand colour.
-     The live request lists still use their own tone map (requestTone in core/services-api.ts); aligning the two is an
-     open owner decision. */
+  /* The app's processing blue: the "blue" status tone only (core/status.ts, the one status table). Never a brand colour. */
   --processing: #2f62f5;
   --processing-700: #1836a8;
   --processing-50: #eef4ff;
@@ -193,6 +191,10 @@ select:focus-visible {
 }
 .banner :focus-visible {
   outline-color: var(--white);
+}
+/* Standards batch 4: a reference number ("DOK-2026-1188") is plain body text that is never broken across lines. */
+td.ref {
+  white-space: nowrap;
 }
 /* UI review FE-14 (3 Dec 2026): figures line up in columns, but references and file names keep Inter's own hyphens
    ("IR-2026-0001", not "IR - 2026 - 0001"), so only number cells and figures take tabular figures, not whole tables. */

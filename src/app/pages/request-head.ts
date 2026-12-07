@@ -29,7 +29,7 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
       <span class="chip"><app-icon [name]="icon()" [size]="22" /></span>
       <div class="who">
         <h1>{{ title() }}</h1>
-        <p><span class="mono">{{ reference() }}</span> · {{ resident() }} · Brgy. {{ barangay() }} · filed {{ filed() }}</p>
+        <p><span class="ref">{{ reference() }}</span> · {{ resident() }} · Brgy. {{ barangay() }} · filed {{ filed() }}</p>
       </div>
       <span class="pills">
         @if (switchedOff()) { <span class="pill tone-slate">Service switched off</span> }
@@ -60,7 +60,7 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
     .band .chip { width: var(--ctl-lg); height: var(--ctl-lg); }
     .who { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
     .who p { max-width: none; font-size: var(--fs-sm); overflow-wrap: anywhere; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .ref { white-space: nowrap; }
     .pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; }
     .band .pill { min-height: var(--ctl-sm); padding: 0 var(--s-3); font-size: var(--fs-sm); }
     .band .pill.state { background: var(--white); }

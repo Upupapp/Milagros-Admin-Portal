@@ -5,6 +5,7 @@ import { Icon } from '../../core/ui';
 import { shortDate } from './balita-data';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
+import { exportFileName } from '../../core/file-names';
 
 const PERIODS = [7, 30, 90] as const;
 const PARTS = [
@@ -207,7 +208,7 @@ export class BalitaExport implements AfterViewInit {
         headers: { accept: '*/*' },
       });
       const range = periodRange(this.days());
-      const name = fileNameOf(r.headers, 'milagros-balita-summary-' + range.from + '-to-' + range.to + '.' + f.ext);
+      const name = fileNameOf(r.headers, exportFileName('balita-summary', f.ext));
       saveBlob(r.blob, name);
       this.done.set('Downloaded ' + name + '.');
       this.toasts.success('Downloaded ' + name + '.');

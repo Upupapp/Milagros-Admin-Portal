@@ -61,26 +61,26 @@ describe('my work queue', () => {
     };
     expect(only('Verification').some((r) => r.includes('Resident verification'))).toBe(true);
     const dokyu = only('Dokyu');
-    expect(dokyu.some((r) => r.includes('DOK-1188'))).toBe(true);
+    expect(dokyu.some((r) => r.includes('DOK-2026-1188'))).toBe(true);
     expect(dokyu.every((r) => r.startsWith('Dokyu'))).toBe(true);
     const tulong = only('Tulong');
-    expect(tulong.some((r) => r.includes('TUL-0231'))).toBe(true);
+    expect(tulong.some((r) => r.includes('TUL-2026-0231'))).toBe(true);
     const sakuna = only('Sakuna');
-    expect(sakuna.some((r) => r.includes('SAMPLE-INC-0007'))).toBe(true);
+    expect(sakuna.some((r) => r.includes('IR-2026-0007'))).toBe(true);
     // Finished records are not work.
-    expect(sakuna.some((r) => r.includes('SAMPLE-INC-0002'))).toBe(false);
+    expect(sakuna.some((r) => r.includes('IR-2026-0002'))).toBe(false);
     expect(
       q('li.card-item')
-        .find((r) => text(r).includes('SAMPLE-INC-0007'))!
+        .find((r) => text(r).includes('IR-2026-0007'))!
         .querySelector('a')!
         .getAttribute('href'),
-    ).toBe('/sakuna/incident-reports/SAMPLE-INC-0007');
+    ).toBe('/sakuna/incident-reports/IR-2026-0007');
     only('Tulong');
     const href = q('li.card-item')
-      .find((r) => text(r).includes('TUL-0229'))!
+      .find((r) => text(r).includes('TUL-2026-0229'))!
       .querySelector('a')!
       .getAttribute('href')!;
-    expect(href).toBe('/requests/tulong/TUL-0229');
+    expect(href).toBe('/requests/tulong/TUL-2026-0229');
     await go(href);
     expect(text(body.querySelector('main .banner h1')!)).toBe('Educational AICS');
   });
@@ -159,7 +159,7 @@ describe('computed pages', () => {
     expect(made).toHaveLength(1);
     const csv = await made[0].text();
     expect(csv.split('\n')[0]).toBe('Service,Reference,Resident,Barangay,Age,Status');
-    expect(csv).toContain('DOK-1188');
+    expect(csv).toContain('DOK-2026-1188');
     expect(text(body.querySelector('.notice.ok')!)).toContain('Downloaded "Dokyu requests": 8 rows');
   });
 });

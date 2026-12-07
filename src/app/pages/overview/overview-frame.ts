@@ -134,7 +134,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
       }
     </app-page-frame>
     @if (exporting() && canExport()) {
-      <app-overview-export id="ov-export" [section]="section()" [filtersLine]="filtersLine()" [query]="queryFn" [range]="ctl().filters()" (closed)="closeExport()" />
+      <app-overview-export id="ov-export" [section]="section()" [filtersLine]="filtersLine()" [query]="queryFn" (closed)="closeExport()" />
     }
     <!-- Q-56: who may export the Dokyu, Tulong and Payments overviews is not decided; Export is absent there (spec §1.6). -->
     <!-- Kim's boards: one row of pill filters. Each select keeps its name (aria-label). -->

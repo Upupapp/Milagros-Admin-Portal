@@ -5,7 +5,6 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { Kpi, changeInWords, rowRuns, rowBlock, kpi, figuresOf, formatCount, plural } from '../../core/overview';
 import { PaymentRow, PeopleAnalyticsApi, paymentWord } from '../../core/people-analytics-api';
 import { previous } from '../../core/sakuna-analytics-api';
-import { requestTone } from '../../core/services-api';
 import { Legend, LegendItem, PairedBars, SemiGauge, StackedArea, dayShort } from './charts';
 import { readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { SectionCard } from './section-cards';
@@ -15,6 +14,7 @@ import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overvie
 import { OverviewFrame } from './overview-frame';
 import { fmtDate, dateTime } from '../../core/dates';
 import { peso, pesoCompact } from '../../core/money';
+import { toneOf } from '../../core/status';
 
 const METHODS = ['GCash', 'Maya', 'Onsite'];
 const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
@@ -152,7 +152,7 @@ export class PaymentsOverview {
   );
   private readonly phone = phoneWidth();
   protected readonly cash = peso;
-  protected readonly tone = requestTone;
+  protected readonly tone = toneOf;
   protected readonly word = paymentWord;
   protected readonly when = time;
 

@@ -237,7 +237,7 @@ describe('Historical imports: entry points, guard and labels', () => {
         },
         {
           id: 'r-2',
-          reference_no: 'AR-2026-0002',
+          reference_no: 'TUL-2026-0002',
           kind: 'tulong',
           applicant_name: 'Ben Sample',
           type_name: 'Medical AICS',

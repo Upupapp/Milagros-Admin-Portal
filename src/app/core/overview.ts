@@ -469,8 +469,6 @@ export const EXPORT_FORMATS = [
 ] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]['key'];
 export const PREPARED_FOR_MAX = 120;
-export const exportFileName = (section: OverviewSection, from: string, to: string, f: ExportFormat) =>
-  'milagros-' + section + '-overview-' + from + '-to-' + to + '.' + f;
 /** Can Can can(): re-exported for pages that check one item. */
 
 // ---------------------------------------------------------------- blocks fed by more than one source

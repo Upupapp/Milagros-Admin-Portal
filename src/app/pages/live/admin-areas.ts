@@ -4,6 +4,7 @@ import { Area, lines, nullIfBlank, orNot, s, when } from './content-areas';
 import { fmtDate } from '../../core/dates';
 import { num } from '../../core/money';
 import { barangayHall } from '../../core/barangays';
+import { toneOf } from '../../core/status';
 
 /**
  * A5 lists from the backend (API mode), on the same board as A4 content: Directory (offices, officials, barangay
@@ -15,7 +16,7 @@ import { barangayHall } from '../../core/barangays';
  * yellow warning with the changed fields tagged Updated.
  */
 const yesNo = (v: unknown) => (v ? 'Yes' : 'No');
-const shownPill = (x: ContentItem) => (x['shown'] === false ? 'slate' : 'green');
+const shownPill = (x: ContentItem) => toneOf(shownText(x));
 const shownText = (x: ContentItem) => (x['shown'] === false ? 'Hidden' : 'Shown');
 const KIND_LABELS: Record<string, string> = {
   executive: 'Executive',

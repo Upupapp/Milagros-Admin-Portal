@@ -31,7 +31,7 @@ const who = (
 const detail = (over: Partial<RequestDetail> = {}) =>
   ({
     id: 'req-1',
-    reference_no: 'DR-2026-0001',
+    reference_no: 'DOK-2026-0001',
     kind: 'dokyu',
     service_key: 'dokyu_brgy_clearance',
     item: 'Barangay Clearance',
@@ -131,7 +131,7 @@ describe('E2E2-03 a refused action keeps the request on screen', () => {
     t.tick();
     t.button('Record ₱50')!.click();
     await until(() => pay.mock.calls.length === 1 && t.text().includes("Only the Municipal Treasurer's Office records payments"), t.tick);
-    expect(t.text()).toContain('DR-2026-0001');
+    expect(t.text()).toContain('DOK-2026-0001');
     expect(t.text()).not.toContain('is not here');
     expect(t.button('Record ₱50')).toBeUndefined();
   });
@@ -144,7 +144,7 @@ describe('E2E2-14 claim-code reissue asks first', () => {
       request: vi.fn().mockResolvedValue(
         detail({
           status: 'Mark to Release',
-          payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'Onsite', reference: 'PAY-1' },
+          payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'Onsite', reference: 'PAY-2026-0001' },
         } as Partial<RequestDetail>),
       ),
       reissueClaimCode,
@@ -207,7 +207,7 @@ describe('E2E2-04 Dokyu lists read the server in API mode', () => {
       items: [
         {
           id: 'req-1',
-          reference_no: 'DR-2026-0001',
+          reference_no: 'DOK-2026-0001',
           kind: 'dokyu',
           item: 'Barangay Clearance',
           type_name: 'Barangay Clearance',
@@ -225,7 +225,7 @@ describe('E2E2-04 Dokyu lists read the server in API mode', () => {
       next_cursor: null,
     });
     const t = listPage(LiveDokyuPickup, get);
-    await until(() => t.text().includes('DR-2026-0001'), t.tick);
+    await until(() => t.text().includes('DOK-2026-0001'), t.tick);
     expect(get).toHaveBeenCalledWith(
       '/staff/pickup',
       expect.objectContaining({ query: expect.objectContaining({ kind: 'dokyu', status: 'waiting', limit: 10 }) }),
@@ -269,7 +269,7 @@ describe('E2E2-11 "Last 4 digits" keeps the last four digits', () => {
     const mark = detail({
       status: 'Mark to Release',
       steps: [step],
-      payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'Onsite', reference: 'PAY-1' },
+      payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'Onsite', reference: 'PAY-2026-0001' },
     } as unknown as Partial<RequestDetail>);
     const transition = vi.fn().mockResolvedValue(detail({ status: 'Released' } as Partial<RequestDetail>));
     const t = page(who('barangay-secretary', ['Tawad']), { request: vi.fn().mockResolvedValue(mark), transition });
@@ -316,9 +316,9 @@ describe("E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
   const pay = (id: string, handled_by: Payment['handled_by'] | undefined, item: string) =>
     ({
       id,
-      ref: 'PAY-' + id,
+      ref: 'PAY-2026-' + id.padStart(4, '0'),
       request_id: 'req-' + id,
-      request_reference: 'DR-' + id,
+      request_reference: 'DOK-2026-' + id.padStart(4, '0'),
       method: 'Onsite',
       provider: 'counter',
       amount_centavos: 5000,
@@ -354,12 +354,12 @@ describe("E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
       { ...who('barangay-treasurer', ['Tawad']), tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View'] } } } },
       list,
     );
-    await until(() => !!t.row('PAY-3'), t.tick);
-    expect(t.row('PAY-1').querySelector('button')?.textContent).toContain('Mark paid');
-    expect(t.row('PAY-2').querySelector('button')).toBeNull();
-    expect(t.row('PAY-2').textContent).toContain("The Municipal Treasurer's Office records it.");
-    expect(t.row('PAY-3').querySelector('button')).toBeNull();
-    expect(t.row('PAY-3').textContent).toContain("The Treasurer's office for this fee records it.");
+    await until(() => !!t.row('PAY-2026-0003'), t.tick);
+    expect(t.row('PAY-2026-0001').querySelector('button')?.textContent).toContain('Mark paid');
+    expect(t.row('PAY-2026-0002').querySelector('button')).toBeNull();
+    expect(t.row('PAY-2026-0002').textContent).toContain("The Municipal Treasurer's Office records it.");
+    expect(t.row('PAY-2026-0003').querySelector('button')).toBeNull();
+    expect(t.row('PAY-2026-0003').textContent).toContain("The Treasurer's office for this fee records it.");
   });
 
   it('the municipal Treasurer staff get Mark paid on all three', async () => {
@@ -367,8 +367,9 @@ describe("E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
       { ...who('treasurer-staff', 'lgu'), tabs: { payments: { subs: ['transactions'], items: { Transactions: ['View'] } } } },
       list,
     );
-    await until(() => !!t.row('PAY-3'), t.tick);
-    for (const ref of ['PAY-1', 'PAY-2', 'PAY-3']) expect(t.row(ref).querySelector('button')?.textContent, ref).toContain('Mark paid');
+    await until(() => !!t.row('PAY-2026-0003'), t.tick);
+    for (const ref of ['PAY-2026-0001', 'PAY-2026-0002', 'PAY-2026-0003'])
+      expect(t.row(ref).querySelector('button')?.textContent, ref).toContain('Mark paid');
   });
 
   it('a WRONG_LEVEL refusal hides Mark paid on that payment and says why; CASHIER_ROLE_REQUIRED hides it everywhere', async () => {
@@ -380,7 +381,7 @@ describe("E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
       [pay('1', 'barangay', 'Barangay Clearance'), pay('4', 'barangay', 'Barangay Clearance')],
       markPaid,
     );
-    await until(() => !!t.row('PAY-4'), t.tick);
+    await until(() => !!t.row('PAY-2026-0004'), t.tick);
     // FE-18: Mark paid asks first; the confirmation sends it.
     const confirm = () => {
       t.tick();
@@ -388,17 +389,17 @@ describe("E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
         .find((b) => b.textContent?.trim() === 'Mark paid')!
         .dispatchEvent(new Event('click'));
     };
-    (t.row('PAY-1').querySelector('button') as HTMLButtonElement).click();
+    (t.row('PAY-2026-0001').querySelector('button') as HTMLButtonElement).click();
     expect(markPaid).not.toHaveBeenCalled();
     confirm();
     await until(() => t.text().includes('cannot be recorded at the barangay'), t.tick);
-    expect(t.row('PAY-1').querySelector('button')).toBeNull();
-    expect(t.row('PAY-4').querySelector('button')).not.toBeNull();
+    expect(t.row('PAY-2026-0001').querySelector('button')).toBeNull();
+    expect(t.row('PAY-2026-0004').querySelector('button')).not.toBeNull();
     markPaid.mockRejectedValueOnce(new ApiError(403, 'CASHIER_ROLE_REQUIRED', 'no'));
-    (t.row('PAY-4').querySelector('button') as HTMLButtonElement).click();
+    (t.row('PAY-2026-0004').querySelector('button') as HTMLButtonElement).click();
     confirm();
     await until(() => t.text().includes("Only the Municipal Treasurer's Office records payments"), t.tick);
-    expect(t.row('PAY-4').querySelector('button')).toBeNull();
+    expect(t.row('PAY-2026-0004').querySelector('button')).toBeNull();
   });
 });
 
@@ -406,9 +407,9 @@ describe('E2E2-02 (QA follow-up) Refund follows the same cashier rule as Mark pa
   const paid = (id: string, handled_by: Payment['handled_by']) =>
     ({
       id,
-      ref: 'PAY-' + id,
+      ref: 'PAY-2026-' + id.padStart(4, '0'),
       request_id: 'req-' + id,
-      request_reference: 'DR-' + id,
+      request_reference: 'DOK-2026-' + id.padStart(4, '0'),
       method: 'Onsite',
       provider: 'counter',
       amount_centavos: 5000,
@@ -446,16 +447,16 @@ describe('E2E2-02 (QA follow-up) Refund follows the same cashier rule as Mark pa
 
   it('offers Refund on a barangay payment but not on a municipal one, even with a Refund grant', async () => {
     const t = setup(brgyTreasurer, [paid('1', 'barangay'), paid('2', 'lgu')]);
-    await until(() => !!t.row('PAY-2'), t.tick);
-    expect(t.refundBtn('PAY-1')).toBeTruthy();
-    expect(t.refundBtn('PAY-2')).toBeUndefined();
+    await until(() => !!t.row('PAY-2026-0002'), t.tick);
+    expect(t.refundBtn('PAY-2026-0001')).toBeTruthy();
+    expect(t.refundBtn('PAY-2026-0002')).toBeUndefined();
   });
 
   it('a refused refund hides the button on that payment and speaks of refunds, not recording', async () => {
     const refund = vi.fn().mockRejectedValue(new ApiError(403, 'WRONG_LEVEL', 'no'));
     const t = setup(brgyTreasurer, [paid('1', 'barangay'), paid('3', 'barangay')], refund);
-    await until(() => !!t.refundBtn('PAY-1'), t.tick);
-    t.refundBtn('PAY-1')!.click();
+    await until(() => !!t.refundBtn('PAY-2026-0001'), t.tick);
+    t.refundBtn('PAY-2026-0001')!.click();
     t.tick();
     const box = document.querySelector('[role=alertdialog] textarea') as HTMLTextAreaElement;
     box.value = 'Synthetic test refund reason';
@@ -466,7 +467,7 @@ describe('E2E2-02 (QA follow-up) Refund follows the same cashier rule as Mark pa
       .dispatchEvent(new Event('click'));
     await until(() => t.text().includes('cannot be refunded at the barangay'), t.tick);
     expect(t.text()).not.toContain('cannot be recorded');
-    expect(t.refundBtn('PAY-1')).toBeUndefined();
-    expect(t.refundBtn('PAY-3')).toBeTruthy();
+    expect(t.refundBtn('PAY-2026-0001')).toBeUndefined();
+    expect(t.refundBtn('PAY-2026-0003')).toBeTruthy();
   });
 });

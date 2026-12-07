@@ -10,11 +10,11 @@ import { CatalogItem, ServiceRow, ServicesApi, isConflict, sampleOnce } from '..
 import { Icon } from '../../core/ui';
 import { ConfirmDialog, ListState } from '../live/live-bits';
 import { publishProblem } from '../live/service-page';
-import { SERVICE_STATUS } from '../live/services-catalogue';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { PhoneFrame } from './phone-frame';
+import { serviceStatus } from '../../core/status';
 
 /** A row of `GET /staff/services`; the server also sends the row's `version` (sent back with a pause or resume). */
 type Row = ServiceRow & { version?: number };
@@ -405,7 +405,7 @@ export class DokyuCatalogueBoard {
 
   protected readonly counting = computed(() => canOpenSub(this.access.current(), 'dokyu', 'request-queue'));
   protected label(s: Row): [string, string] {
-    return switchedOff(s) ? ['Switched off', 'slate'] : (SERVICE_STATUS[s.status] ?? [s.status, 'slate']);
+    return serviceStatus(s.status, switchedOff(s));
   }
   protected readonly off = switchedOff;
   protected open(s: Row) {

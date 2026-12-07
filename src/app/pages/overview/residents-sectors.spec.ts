@@ -112,7 +112,7 @@ const queueRow = (id: string, sectors: string[] | undefined) => ({
   checks: null,
   rejection: null,
   resident_id: 'acc-' + id,
-  resident_no: 'MM-RES-SAMPLE-' + id,
+  resident_no: 'MM-RES-2026-00' + id,
   name: 'Sample Resident ' + id,
   barangay: 'Tawad',
   account_status: 'Unverified',
@@ -127,7 +127,7 @@ const HOUSEHOLDS = ['Sample A', 'Sample B', 'Sample C'].map((family_name, i) => 
   barangay: 'Tawad',
   family_name,
   head_name: 'Sample Head ' + i,
-  resident_no: 'MM-RES-SAMPLE-2' + i,
+  resident_no: 'MM-RES-2026-002' + i,
   members: 3,
   updated_at: T0,
   sectors: i === 1 ? [] : ['solo_parent'],
@@ -265,7 +265,7 @@ describe('Residents › Overview: the sectors filter (API build)', () => {
     // The oldest waiting list is the queue's, asked for the sector.
     expect(lastCall('/staff/verification-queue')!.search).toContain('sector=solo_parent');
     const oldest = Array.from(document.body.querySelectorAll('ul.wl a.ref')).map((a) => a.textContent!.trim());
-    expect(oldest).toEqual(['MM-RES-SAMPLE-01', 'MM-RES-SAMPLE-03']);
+    expect(oldest).toEqual(['MM-RES-2026-0001', 'MM-RES-2026-0003']);
     // The export panel names the sector with the other filters.
     document.body.querySelector<HTMLButtonElement>('.banner button.btn.gold')!.click();
     harness.detectChanges();
@@ -407,7 +407,7 @@ describe('Verification review: the resident’s sectors as chips (API build)', (
     submission: queueRow('09', sectors),
     resident: {
       id: 'acc-09',
-      residentNo: 'MM-RES-SAMPLE-09',
+      residentNo: 'MM-RES-2026-0009',
       name: 'Sample Resident 09',
       barangay: 'Tawad',
       purok: 'Purok 1',

@@ -73,11 +73,11 @@ describe('FE-15 request page, sample build', () => {
   });
 
   it('opens on a compact band with the way back, the progress, and the last step said beside it', async () => {
-    const t = await open('mswdo2', '/requests/tulong/TUL-0236');
+    const t = await open('mswdo2', '/requests/tulong/TUL-2026-0236');
     const back = t.one<HTMLAnchorElement>('a.back')!;
     expect([text(back), back.getAttribute('href')]).toEqual(['Applications', '/tulong/applications']);
     expect(text(t.one('h1'))).toBe('Burial AICS');
-    expect(text(t.one('.band p'))).toBe('TUL-0236 · Sample Resident 08 · Brgy. Tawad · filed in the mobile app');
+    expect(text(t.one('.band p'))).toBe('TUL-2026-0236 · Sample Resident 08 · Brgy. Tawad · filed in the mobile app');
     expect(text(t.one('.band .pill.state'))).toBe('Pending Review');
     expect(t.button('Back to the queue')).toBeUndefined();
     expect(text(t.one('.miles [aria-current=step]'))).toBe('1 Submitted');
@@ -91,11 +91,11 @@ describe('FE-15 request page, sample build', () => {
     expect(text(t.one('.band .pill.state'))).toBe('Under Verification');
     // Owner, 26 Nov 2026: a toast in the shell's lower-right stack, in its polite live region.
     expect(t.body.querySelectorAll('app-toasts [role=status] .toast p').length).toBe(1);
-    expect(text(t.body.querySelector('app-toasts [role=status] .toast p'))).toBe('Application TUL-0236 moved to Under Verification.');
+    expect(text(t.body.querySelector('app-toasts [role=status] .toast p'))).toBe('Application TUL-2026-0236 moved to Under Verification.');
   });
 
   it('leads a Dokyu request back to the request queue and keeps its payment', async () => {
-    const t = await open('sa', '/requests/dokyu/DOK-1188');
+    const t = await open('sa', '/requests/dokyu/DOK-2026-1188');
     const back = t.one<HTMLAnchorElement>('a.back')!;
     expect([text(back), back.getAttribute('href')]).toEqual(['Request queue', '/dokyu/request-queue']);
     expect(text(t.one('h1'))).toBe('Death Certificate copy');
@@ -195,7 +195,7 @@ describe('FE-15 request page, sample build', () => {
   });
 
   it('reads Replaced after the resident resubmits a flagged requirement', async () => {
-    const t = await open('mswdo2', '/requests/tulong/TUL-0236');
+    const t = await open('mswdo2', '/requests/tulong/TUL-2026-0236');
     t.press(t.button('Start verification')!);
     t.press(t.tab('Requirements')!);
     t.press(t.one<HTMLButtonElement>('.req button[aria-label^="Flag Barangay"]')!);

@@ -1,6 +1,7 @@
 import { AfterViewInit, Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { ApiClient } from '../../core/api-client';
-import { EXPORT_FORMATS, ExportFormat, OverviewSection, PREPARED_FOR_MAX, exportFileName } from '../../core/overview';
+import { EXPORT_FORMATS, ExportFormat, OverviewSection, PREPARED_FOR_MAX } from '../../core/overview';
+import { exportFileName } from '../../core/file-names';
 import { exportError, fileNameOf, saveBlob } from '../live/export-buttons';
 import { Toasts } from '../../core/toast';
 
@@ -63,7 +64,6 @@ export class OverviewExport implements AfterViewInit {
   readonly filtersLine = input.required<string>();
   /** Builds the page's analytics query (the same filters the blocks used). */
   readonly query = input.required<() => Promise<Record<string, string>>>();
-  readonly range = input.required<{ from: string; to: string }>();
   readonly closed = output<void>();
   readonly format = signal<ExportFormat | ''>('');
   readonly prepared = signal('');
@@ -97,7 +97,7 @@ export class OverviewExport implements AfterViewInit {
       const r = await this.api.download('/staff/overview-exports/' + this.section(), {
         query: { ...q, format: f, ...(prepared ? { prepared_for: prepared } : {}) },
       });
-      const name = fileNameOf(r.headers, exportFileName(this.section(), this.range().from, this.range().to, f));
+      const name = fileNameOf(r.headers, exportFileName(this.section() + '-overview', f));
       saveBlob(r.blob, name);
       this.done.set('Downloaded ' + name + '.');
       this.toasts.success('Downloaded ' + name + '.');

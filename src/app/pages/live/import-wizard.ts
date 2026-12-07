@@ -21,11 +21,13 @@ import {
   RowIn,
 } from '../../core/imports-api';
 import { fileNameOf, saveBlob } from './export-buttons';
-import { CHECK_LABEL, CHECK_ORDER, CHECK_TONE, IMPORT_KINDS, ImportKindConfig, squash } from './import-kinds';
+import { CHECK_ORDER, IMPORT_KINDS, ImportKindConfig, squash } from './import-kinds';
 import { ImportSummary, countsText } from './import-summary';
 import { FIELD_STYLES } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
+import { IMPORT_CHECK } from '../../core/status';
+import { exportFileName, templateFileName } from '../../core/file-names';
 
 const STEPS = ['Choose the file', 'Match the columns', 'Check the rows', 'Import', 'Summary'];
 const PAGE = 50;
@@ -174,7 +176,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
           }
           <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show rows">
             <button type="button" class="filter" [class.on]="show() === 'all'" [attr.aria-pressed]="show() === 'all'" (click)="filter('all')">All ({{ checked().length }})</button>
-            @for (o of shownOrder(); track o) { <button type="button" class="filter" [class.on]="show() === o" [attr.aria-pressed]="show() === o" (click)="filter(o)">{{ label[o] }} ({{ counts()[o] }})</button> }
+            @for (o of shownOrder(); track o) { <button type="button" class="filter" [class.on]="show() === o" [attr.aria-pressed]="show() === o" (click)="filter(o)">{{ outcomes[o].label }} ({{ counts()[o] }})</button> }
           </div>
           @if (counts().possible) { <p class="note warn" role="status">{{ counts().possible }} {{ counts().possible === 1 ? 'row matches' : 'rows match' }} more than one resident. Choose the resident for each, or None of these. Rows left unchosen are saved with the name in the file and can be linked later.</p> }
           <div class="scroll-x">
@@ -184,7 +186,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
                 @for (it of pageRows(); track it.row_no) {
                   <tr>
                     <td>{{ it.row_no }}</td>
-                    <td><span [class]="'pill ' + tone[it.outcome]">{{ label[it.outcome] }}</span></td>
+                    <td><span [class]="'pill tone-' + outcomes[it.outcome].tone">{{ outcomes[it.outcome].label }}</span></td>
                     <td>
                       @for (m of it.messages; track $index) { <div>{{ m }}</div> }
                       @if (it.outcome === 'possible') {
@@ -282,8 +284,7 @@ export class ImportWizard {
   readonly finished = output<Import>();
 
   protected readonly steps = STEPS;
-  protected readonly label = CHECK_LABEL;
-  protected readonly tone = CHECK_TONE;
+  protected readonly outcomes = IMPORT_CHECK;
   protected readonly order = CHECK_ORDER;
   /** QA (1 Dec 2026): "Will link" and "Choose the resident" are about residents; past disasters and incidents link to none. */
   protected readonly shownOrder = computed(() =>
@@ -385,7 +386,7 @@ export class ImportWizard {
     this.error.set('');
     try {
       const r = await this.api.template(k);
-      const name = fileNameOf(r.headers, 'milagros-' + k.replace(/_/g, '-') + '-template.xlsx');
+      const name = fileNameOf(r.headers, templateFileName(k, 'xlsx'));
       saveBlob(r.blob, name);
       this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
@@ -567,7 +568,7 @@ export class ImportWizard {
     const rows = p.rows.flatMap((r, i) =>
       bad.has(p.row_numbers[i]) ? [[...p.columns.map((_, c) => r[c] ?? ''), p.row_numbers[i], bad.get(p.row_numbers[i])!]] : [],
     );
-    const name = (this.file()?.name ?? 'import').replace(/\.[^.]+$/, '') + '-needs-fixing.csv';
+    const name = exportFileName((this.file()?.name ?? 'import').replace(/\.[^.]+$/, '') + '-needs-fixing', 'csv');
     download(name, toCsv([...p.columns, 'Row in file', 'Problem'], rows));
     this.toasts.success('Downloaded ' + name + '.');
   }

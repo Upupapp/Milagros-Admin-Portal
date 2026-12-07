@@ -98,7 +98,7 @@ describe('the portal shell', () => {
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
     const rows = Array.from(body.querySelectorAll('main tbody tr')).map((r) => r.textContent!.replace(/\s+/g, ' ').trim());
-    // Tawad and Bacolod only, and only Medical or Burial AICS (TUL-0236, TUL-0225, TUL-0241 and the released TUL-0198).
+    // Tawad and Bacolod only, and only Medical or Burial AICS (TUL-2026-0236, TUL-2026-0225, TUL-2026-0241 and the released TUL-2026-0198).
     expect(rows).toHaveLength(4);
     expect(rows.every((r) => /Tawad|Bacolod/.test(r) && /Medical Assistance \(AICS\)|Burial Assistance \(AICS\)/.test(r))).toBe(true);
     expect(body.querySelector('.notice')!.textContent).toContain('Showing only Barangays Tawad and Bacolod.');
@@ -153,8 +153,8 @@ describe('working a request', () => {
   it('lets staff take only the steps their access includes, and updates the status', async () => {
     const { harness, access, go } = await open('/');
     access.signIn('mswdo2');
-    // TUL-0236 Burial AICS, Tawad: Pending Review. MSWDO Staff 2 holds View, Process and Approve.
-    await go('/requests/tulong/TUL-0236');
+    // TUL-2026-0236 Burial AICS, Tawad: Pending Review. MSWDO Staff 2 holds View, Process and Approve.
+    await go('/requests/tulong/TUL-2026-0236');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
     const buttons = () => Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="n-h"] button.btn'));
@@ -181,7 +181,7 @@ describe('working a request', () => {
     // The queue shows the same status.
     await go('/tulong/applications');
     harness.detectChanges();
-    expect(Array.from(body.querySelectorAll('main tbody tr')).find((r) => r.textContent!.includes('TUL-0236'))!.textContent).toContain(
+    expect(Array.from(body.querySelectorAll('main tbody tr')).find((r) => r.textContent!.includes('TUL-2026-0236'))!.textContent).toContain(
       'Mark to Release',
     );
   });

@@ -17,8 +17,6 @@ import {
   LEVEL_TONE,
   Level,
   PinnedDisasters,
-  STATE_LABEL,
-  STATE_TONE,
   SitrepSchedule,
   TIER_LABEL,
   canGenerateSitrep,
@@ -42,8 +40,9 @@ import { IncidentRegisterApi, RegisterItem, recordRoute, typeLabel } from '../..
 import { AdvisoryInEffect, SakunaAnalyticsApi, last90, needsLatest, newField } from '../../core/sakuna-analytics-api';
 import { KpiCard } from '../kpi-card';
 import { waited } from '../board/board-kit';
-import { IncidentMap, MapPin, isClosed, phaseTone, phaseWords } from './incident-map';
+import { IncidentMap, MapPin, isClosed } from './incident-map';
 import { num } from '../../core/money';
+import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE, phaseLabel, phaseTone } from '../../core/status';
 
 /** The disaster page's own tabs (`?tab=`), Response first; the other tabs of the row are pages of their own. */
 type Part = 'response' | 'sitreps' | 'evacuation';
@@ -143,7 +142,7 @@ const manilaToday = () => manilaDay(Date.now());
           @for (i of current(); track i.disaster.id) {
             <article class="bcard dcard rise" role="listitem">
               <div class="row"><h2><a [routerLink]="[base, i.disaster.id]">{{ i.disaster.name }}</a></h2>
-                <span [class]="'tag ' + levelTone(i.disaster.level)">{{ levelLabel[i.disaster.level] }}</span><span [class]="'tag ' + stateTone[i.disaster.state]">{{ stateLabel[i.disaster.state] }}</span></div>
+                <span [class]="'tag ' + levelTone(i.disaster.level)">{{ levelLabel[i.disaster.level] }}</span><span [class]="'tag tone-' + stateTone[i.disaster.state]">{{ stateLabel[i.disaster.state] }}</span></div>
               <p class="bnote">{{ hazardLabel[i.disaster.hazard] }} · started {{ day(i.disaster.started_on) }}</p>
               <dl class="mini">
                 <!-- UI review FE-07 (3 Dec 2026): a figure nobody has counted says so in words, not as a dash. -->
@@ -268,7 +267,7 @@ const manilaToday = () => manilaDay(Date.now());
             </div>
               <section class="bcard state rise d3" aria-labelledby="dz-state-h">
                 <h2 id="dz-state-h">Signal level and state</h2>
-                <p class="tags"><span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span><span [class]="'tag ' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
+                <p class="tags"><span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span><span [class]="'tag tone-' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
                 <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}}@if (it.disaster.source) { · source: {{ it.disaster.source }}}</p>
                 @if (canManage()) {
                   <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label>
@@ -396,8 +395,8 @@ export class Disasters {
   protected readonly levels = LEVELS;
   protected readonly hazardLabel = HAZARD_LABEL;
   protected readonly levelLabel = LEVEL_LABEL;
-  protected readonly stateLabel = STATE_LABEL;
-  protected readonly stateTone = STATE_TONE;
+  protected readonly stateLabel = DISASTER_STATE_LABEL;
+  protected readonly stateTone = DISASTER_STATE_TONE;
   protected readonly levelTone = LEVEL_TONE;
 
   protected readonly id = signal<string | null>(null);
@@ -539,7 +538,7 @@ export class Disasters {
   protected readonly desc = computed(() => {
     const d = this.item()?.disaster;
     if (!d) return '';
-    return `${HAZARD_LABEL[d.hazard]} · ${LEVEL_LABEL[d.level]} · ${STATE_LABEL[d.state]} · started ${day(d.started_on)}${d.ended_on ? ', ended ' + day(d.ended_on) : ''}`;
+    return `${HAZARD_LABEL[d.hazard]} · ${LEVEL_LABEL[d.level]} · ${DISASTER_STATE_LABEL[d.state]} · started ${day(d.started_on)}${d.ended_on ? ', ended ' + day(d.ended_on) : ''}`;
   });
   protected readonly figures = computed<BannerFigure[]>(() => {
     const f = this.item()?.figures;
@@ -609,10 +608,10 @@ export class Disasters {
     return typeLabel(t);
   }
   protected phaseOf(x: RegisterItem) {
-    return phaseWords(x.kind === 'command' ? x.phase : x.legacy_status);
+    return phaseLabel(x.kind === 'command' ? x.phase : x.legacy_status);
   }
   protected phasePill(x: RegisterItem) {
-    return phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
+    return 'tone-' + phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
   }
   private phaseKey(x: RegisterItem) {
     return (x.kind === 'command' ? x.phase : x.legacy_status) ?? '';

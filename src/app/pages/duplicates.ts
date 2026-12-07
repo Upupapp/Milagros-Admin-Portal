@@ -7,6 +7,7 @@ import { DUPLICATE_PAIRS, ResidentRecord, ResidentStore, secondOf } from '../cor
 import { initials } from '../core/ui';
 import { PageFrame } from './page-frame';
 import { Toasts } from '../core/toast';
+import { toneOf } from '../core/status';
 
 /** Two accounts that may be one person, side by side, with the matching details marked. */
 @Component({
@@ -18,7 +19,7 @@ import { Toasts } from '../core/toast';
       <section class="card stack rise d2" style="gap: var(--s-3)" [attr.aria-label]="p.ref">
         <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
           <h2>{{ p.ref }} · Barangay {{ p.barangay }}</h2>
-          <span class="pill" [class]="'pill tone-' + (p.outcome ? 'green' : 'gold')">{{ p.outcome || 'Possible duplicate' }}</span>
+          <span class="pill" [class]="'pill tone-' + (p.outcome ? 'green' : tone('Possible duplicate'))">{{ p.outcome || 'Possible duplicate' }}</span>
         </div>
         <div class="grid">
           @for (s of p.sides; track $index) {
@@ -74,6 +75,7 @@ import { Toasts } from '../core/toast';
   `,
 })
 export class Duplicates {
+  protected readonly tone = toneOf;
   private readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private readonly residents = inject(ResidentStore);
