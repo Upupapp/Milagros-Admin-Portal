@@ -96,7 +96,7 @@ export class Duplicates {
         kind,
         verified,
         fields: [
-          ['Birthday', r?.birthdate ?? ''],
+          ['Date of birth', r?.birthdate ?? ''],
           ['Address', r ? r.purok + ', ' + r.barangay : ''],
           ['Mobile', r?.mobile ?? ''],
           ['ID shown', r?.idShown.type ?? ''],

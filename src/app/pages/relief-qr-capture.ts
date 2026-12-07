@@ -6,7 +6,7 @@ import { QrReader } from '../core/qr-reader';
   template: `
  <section class="card stack" aria-labelledby="qr-capture-title">
   <h2 id="qr-capture-title">Scan a relief reference</h2>
-  <p>Ask the citizen to show their relief request QR. Scanning only reads a reference. Staff must check its current record and confirm any physical action separately.</p>
+  <p>Ask the resident to show their relief request QR. Scanning only reads a reference. Staff must check its current record and confirm any physical action separately.</p>
   <video #preview muted playsinline [hidden]="!active()" aria-label="Relief QR camera preview"></video>
   <div class="actions"><button type="button" class="btn" [disabled]="disabled()||working()||active()" (click)="start()">Start camera</button>
   <button type="button" class="btn" [disabled]="!active()&&!working()" (click)="stop()">Stop camera</button></div>

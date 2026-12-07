@@ -64,7 +64,7 @@ describe('a resident', () => {
       'Verification',
       'Household',
       'Requests',
-      'Digital ID',
+      'Resident ID',
       'History',
     ]);
 
@@ -84,7 +84,7 @@ describe('a resident', () => {
     // Her request leads to the request page; her ID to the ID page.
     t.click(t.button('Requests'));
     expect(t.q<HTMLAnchorElement>('a.line')[0].getAttribute('href')).toMatch(/^\/requests\/dokyu\/DOK-/);
-    t.click(t.button('Digital ID'));
+    t.click(t.button('Resident ID'));
     expect(t.link('Open the ID').getAttribute('href')).toBe('/digital-id/card/MM-RES-2024-9002');
     t.click(t.button('Household'));
     await t.nav(t.link('Open the household'));
@@ -112,7 +112,7 @@ describe('a resident', () => {
     await t.go('/residents/resident/MM-RES-2024-9002');
     t.click(t.button('Correct details'));
     const ticks = t.q<HTMLLabelElement>('label.tick');
-    expect(ticks.map(text).slice(-3)).toEqual(['4Ps Beneficiary', 'Farmer', 'Fisherfolk']);
+    expect(ticks.map(text).slice(-3)).toEqual(['4Ps beneficiary', 'Farmer', 'Fisherfolk']);
     const field = (label: string) =>
       t
         .q<HTMLLabelElement>('label.field')
@@ -266,7 +266,7 @@ describe('a Resident ID', () => {
     await t.go('/digital-id/resident-ids');
     await t.nav(t.row('Sample Resident 19').querySelector('a.btn')!);
     expect(t.router.url).toBe('/digital-id/card/MM-RES-2024-9002');
-    expect(text(t.q('.idcard')[0])).toContain('Resident Digital ID');
+    expect(text(t.q('.idcard')[0])).toContain('Resident ID');
     t.click(t.button('Show the back'));
     expect(text(t.q('.idcard')[0])).toContain('Emergency contact');
 

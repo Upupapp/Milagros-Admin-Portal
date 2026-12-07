@@ -168,7 +168,7 @@ const CENTRES = {
   roster: ok({
     scope: 'x',
     present_people: 982,
-    by_centre: [{ centre_id: 'c1', name: 'Sample centre A (test only)', present_people: 982, present_families: 240 }],
+    by_centre: [{ centre_id: 'c1', name: 'Sample center A (test only)', present_people: 982, present_families: 240 }],
   }),
   managed: ok({
     assigned_centres: 1,
@@ -180,7 +180,7 @@ const CENTRES = {
     reserved_people: 10,
     approved_capacity_people: 1680,
     capacity_residual_people: 688,
-    by_centre: [{ centre_id: 'c1', name: 'Sample centre A (test only)', present: 982, reserved: 10, capacity: 1000, residual: 8 }],
+    by_centre: [{ centre_id: 'c1', name: 'Sample center A (test only)', present: 982, reserved: 10, capacity: 1000, residual: 8 }],
     excluded: [],
   }),
   flows: ok({
@@ -200,7 +200,7 @@ const CENTRES = {
     ],
     by_centre: [{ centre_id: 'c1', needs: { infant: 34, senior: 28, pwd: 0, medical: 0, mobility: 0, assisted_evacuation: 0 } }],
   },
-  summary: ['982 people are checked in at evacuation centres now, plus 268 reported by hand.'],
+  summary: ['982 people are checked in at evacuation centers now, plus 268 reported by hand.'],
   compare: null,
 };
 const ADVISORIES = {
@@ -338,7 +338,7 @@ describe('DB-13 Sakuna overview', () => {
     // UX-01: no decision codes or British spellings in what staff read.
     expect(text).not.toMatch(/Q-d|programme/i);
     expect(text).not.toContain('server clock');
-    expect(tile('People in centres')).toBe('People in centres 982 checked in plus 268 reported by hand, not checked in');
+    expect(tile('People in centers')).toBe('People in centers 982 checked in plus 268 reported by hand, not checked in');
     expect(text).not.toContain('1,250');
   });
 
@@ -377,12 +377,12 @@ describe('DB-13 Sakuna overview', () => {
     ]);
     TestBed.resetTestingModule();
     const e = await render({}, {}, [], 'evacuation');
-    expect(e.kpiLabels()).toEqual(['Open centres', 'Families sheltered', 'People in centres', 'Relief releases']);
-    expect(e.tile('Open centres')).toBe('Open centres 1 With people checked in');
-    expect(e.tile('Families sheltered')).toBe('Families sheltered 240 In open centres now');
+    expect(e.kpiLabels()).toEqual(['Open centers', 'Families sheltered', 'People in centers', 'Relief releases']);
+    expect(e.tile('Open centers')).toBe('Open centers 1 With people checked in');
+    expect(e.tile('Families sheltered')).toBe('Families sheltered 240 In open centers now');
     expect(e.tile('Relief releases')).toBe('Relief releases 4 Recorded in this range');
     expect(Array.from(e.el.querySelectorAll('app-overview-block h2')).map((h) => h.textContent)).toEqual([
-      'Evacuation centre occupancy',
+      'Evacuation center occupancy',
       'Family support needs',
       'Relief releases by barangay',
       'Operational reports',
@@ -502,10 +502,10 @@ describe('DB-13 Sakuna overview', () => {
     const present = { ...series, cards: { present: series.cards.sos } };
     const ev = await render({ centres: { ...CENTRES, series: present } }, {}, [], 'evacuation');
     const etile = (l: string) => Array.from(ev.el.querySelectorAll('.tile')).find((t) => t.textContent?.includes(l))!;
-    const people = etile('People in centres').querySelector('app-kpi-chart')!;
+    const people = etile('People in centers').querySelector('app-kpi-chart')!;
     expect(people.querySelectorAll('.line').length).toBe(0);
     expect(people.querySelectorAll('.lone, .dot').length).toBe(2);
-    expect(etile('Open centres').querySelector('app-kpi-chart svg.empty .none')).not.toBeNull();
+    expect(etile('Open centers').querySelector('app-kpi-chart svg.empty .none')).not.toBeNull();
   });
 
   it('QA5-05 (BE 9cd38c6): Active incidents adds the command and older-app series; without the older-app one, no half line', async () => {
@@ -572,7 +572,7 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Response times')).toContain('Validated → Dispatched Too few cases to measure n=4');
   });
 
-  it("shows capacity as not in the Desk's access, never 0, and leaves the centres block in place with its sentence", async () => {
+  it("shows capacity as not in the Desk's access, never 0, and leaves the centers block in place with its sentence", async () => {
     const { block, text, kpiLabels } = await render(
       { centres: { ...CENTRES, managed: denied('READINESS_CENTRE_UNASSIGNED') } },
       {},
@@ -581,8 +581,8 @@ describe('DB-13 Sakuna overview', () => {
     );
     // Board 2: capacity left is part of the occupancy block, which says why it can't show it (UX-05), never 0.
     expect(kpiLabels()).not.toContain('Capacity left');
-    expect(block('Evacuation centre occupancy')).toContain(
-      'Evacuation centre figures are not shown: no centre is assigned to you for readiness.',
+    expect(block('Evacuation center occupancy')).toContain(
+      'Evacuation center figures are not shown: no center is assigned to you for readiness.',
     );
     expect(text).not.toContain('1 more figure is not in your access.');
     expect(text).not.toContain('places left of 1,680 approved');
@@ -595,7 +595,7 @@ describe('DB-13 Sakuna overview', () => {
       [],
       'evacuation',
     );
-    expect(folded.text).toContain('Evacuation centre occupancy: no centre is assigned to you for readiness.');
+    expect(folded.text).toContain('Evacuation center occupancy: no center is assigned to you for readiness.');
   });
 
   it('QA5-07, QA5-08: a section card that cannot read its source says why, never a blank or a wrong reason', async () => {
@@ -608,23 +608,23 @@ describe('DB-13 Sakuna overview', () => {
         .find((c) => c.querySelector('.t')?.textContent?.trim() === t)
         ?.textContent?.replace(/\s+/g, ' ')
         .trim() ?? '';
-    expect(card('Evacuation centres')).toMatch(/Not shown\s*No centre is assigned to you for readiness/);
+    expect(card('Evacuation centers')).toMatch(/Not shown\s*No center is assigned to you for readiness/);
     expect(card('Barangay preparedness')).toContain('Not in your access');
     expect(card('Reports & executive')).toContain('Not in your access');
     expect(card('Damage & needs')).toContain('Not in your access');
   });
 
-  it('lists centres fullest first with numbers only (no band words), and carries the Sample chip', async () => {
+  it('lists centers fullest first with numbers only (no band words), and carries the Sample chip', async () => {
     const { block, el, f } = await render({}, {}, [], 'evacuation');
     // Board 2: one bar per centre with its families, band and capacity left in the block's summary row.
-    expect(block('Evacuation centre occupancy')).toContain('Sample centre A (test only) 240 families 982 / 1,000 99%');
-    expect(block('Evacuation centre occupancy')).toContain('688 places left of 1,680 approved');
-    expect(block('Evacuation centre occupancy')).toContain('Sample');
-    expect(block('Evacuation centre occupancy')).not.toMatch(/\b(Critical|Nearly full|Full)\b/);
+    expect(block('Evacuation center occupancy')).toContain('Sample center A (test only) 240 families 982 / 1,000 99%');
+    expect(block('Evacuation center occupancy')).toContain('688 places left of 1,680 approved');
+    expect(block('Evacuation center occupancy')).toContain('Sample');
+    expect(block('Evacuation center occupancy')).not.toMatch(/\b(Critical|Nearly full|Full)\b/);
     // The table stays, behind "View as table".
     (Array.from(el.querySelectorAll('button')) as HTMLButtonElement[]).find((b) => b.textContent?.includes('View as table'))!.click();
     f.detectChanges();
-    expect(block('Evacuation centre occupancy')).toContain('Sample centre A (test only) 99% 982 / 1,000 10 240');
+    expect(block('Evacuation center occupancy')).toContain('Sample center A (test only) 99% 982 / 1,000 10 240');
   });
 
   it('LGU-wide occupancy (Super Admin, no assignment): the bars come from the server’s own families field', async () => {
@@ -634,7 +634,7 @@ describe('DB-13 Sakuna overview', () => {
       by_centre: [
         {
           centre_id: 'c2',
-          name: 'Sample centre B (test only)',
+          name: 'Sample center B (test only)',
           barangay: 'Tawad',
           present: 40,
           present_families: 12,
@@ -643,12 +643,12 @@ describe('DB-13 Sakuna overview', () => {
           residual: 160,
         },
       ],
-      excluded: [{ centre_id: 'c3', label: 'Sample centre C (test only)', reasons: ['READINESS_SOURCE_UNAVAILABLE'] }],
+      excluded: [{ centre_id: 'c3', label: 'Sample center C (test only)', reasons: ['READINESS_SOURCE_UNAVAILABLE'] }],
     });
     const { block } = await render({ centres: { ...CENTRES, managed: lguWide, roster: denied() } }, {}, [], 'evacuation');
-    expect(block('Evacuation centre occupancy')).toContain('Sample centre B (test only) Brgy. Tawad · 12 families 40 / 200');
-    expect(block('Evacuation centre occupancy')).toContain('Excludes 1 centre: Sample centre C (test only).');
-    expect(block('Evacuation centre occupancy')).not.toContain('assigned');
+    expect(block('Evacuation center occupancy')).toContain('Sample center B (test only) Brgy. Tawad · 12 families 40 / 200');
+    expect(block('Evacuation center occupancy')).toContain('Excludes 1 center: Sample center C (test only).');
+    expect(block('Evacuation center occupancy')).not.toContain('assigned');
   });
 
   it('board 2: family support needs, most first, with the families that have no record said', async () => {
@@ -661,7 +661,7 @@ describe('DB-13 Sakuna overview', () => {
     const { support_needs: _n, ...older } = CENTRES;
     const old = await render({ centres: older }, {}, [], 'evacuation');
     expect(old.block('Family support needs')).toContain('this needs the latest server');
-    expect(old.block('Evacuation centre occupancy')).toContain('982 / 1,000');
+    expect(old.block('Evacuation center occupancy')).toContain('982 / 1,000');
     // Null: the roster could not be read, so the needs are not available (never 0).
     TestBed.resetTestingModule();
     const nul = await render(
@@ -670,7 +670,7 @@ describe('DB-13 Sakuna overview', () => {
       [],
       'evacuation',
     );
-    expect(nul.block('Family support needs')).toContain('Family support needs are not available: the centre roster could not be read.');
+    expect(nul.block('Family support needs')).toContain('Family support needs are not available: the center roster could not be read.');
     // Without "View evacuee needs" the block is left out and occupancy takes the row.
     TestBed.resetTestingModule();
     const hidden = await render(
@@ -680,7 +680,7 @@ describe('DB-13 Sakuna overview', () => {
       'evacuation',
     );
     expect(Array.from(hidden.el.querySelectorAll('app-overview-block h2')).map((h) => h.textContent)).not.toContain('Family support needs');
-    expect(hidden.el.querySelector('app-overview-block.span-full h2')?.textContent).toBe('Evacuation centre occupancy');
+    expect(hidden.el.querySelector('app-overview-block.span-full h2')?.textContent).toBe('Evacuation center occupancy');
   });
 
   it('board 1: a null field takes its block’s state (not in your access, never 0)', async () => {
@@ -724,12 +724,12 @@ describe('DB-13 Sakuna overview', () => {
   it('v0.8: the banner is the server’s sentences only; a reply that failed adds none and nothing stands in', async () => {
     let r = await render();
     expect(words(r.el.querySelector('.banner p')!)).toBe(
-      '7 incidents are active now: 4 in command and 3 from the older app. 982 people are checked in at evacuation centres now, plus 268 reported by hand. 6 advisories are in effect now.',
+      '7 incidents are active now: 4 in command and 3 from the older app. 982 people are checked in at evacuation centers now, plus 268 reported by hand. 6 advisories are in effect now.',
     );
     TestBed.resetTestingModule();
     // Under a filter the server leaves a sentence out (summary: []); the page never builds its own.
     r = await render({ incidents: { ...INCIDENTS, summary: [] }, advisories: new ApiError(503, 'UNAVAILABLE', 'down') });
-    expect(words(r.el.querySelector('.banner p')!)).toBe('982 people are checked in at evacuation centres now, plus 268 reported by hand.');
+    expect(words(r.el.querySelector('.banner p')!)).toBe('982 people are checked in at evacuation centers now, plus 268 reported by hand.');
     TestBed.resetTestingModule();
     r = await render({ incidents: { ...INCIDENTS, legacy: { ...INCIDENTS.legacy, status: 'partial', reasons: ['X'], complete: false } } });
     expect(r.tile('Active incidents')).toContain('Partial data');
@@ -869,7 +869,7 @@ describe('DB-13 Sakuna overview', () => {
     const { block, tile } = await render({ summary: new ApiError(403, 'NO_ACCESS', 'no') }, {}, [], 'evacuation');
     expect(block('Relief and stock')).toContain('Relief figures are not in your access.');
     expect(block('Relief and stock')).not.toContain('Try again');
-    expect(tile('People in centres')).toContain('982');
+    expect(tile('People in centers')).toContain('982');
   });
 
   it('a failed endpoint is a block error with Try again, which re-reads only that endpoint', async () => {

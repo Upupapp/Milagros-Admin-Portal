@@ -172,7 +172,7 @@ export class CentreMap {
       return;
     }
     this.resetReview();
-    this.notice.set('Source review recorded in the exercise. It does not verify a real facility, survey, centre admission or safe route.');
+    this.notice.set('Source review recorded in the exercise. It does not verify a real facility, survey, center admission or safe route.');
     this.error.set('');
   }
   examples() {
@@ -190,7 +190,7 @@ export class CentreMap {
         ...blankIntake(),
         name: 'Sample map ' + label + ' ' + nonce,
         barangay,
-        address: 'Sample address; not a real evacuation centre',
+        address: 'Sample address; not a real evacuation center',
         manager: 'Sample reviewer',
         latitude,
         longitude,
@@ -201,6 +201,6 @@ export class CentreMap {
     this.intake.commit(p, rows);
     const saved = this.store.all().find((c) => c.name === input[0].fields.name);
     if (saved) this.select(saved.id);
-    this.notice.set('Three sample centres added. They have no real location, occupancy or safety status, and nothing was published.');
+    this.notice.set('Three sample centers added. They have no real location, occupancy or safety status, and nothing was published.');
   }
 }

@@ -6,7 +6,7 @@ import { dateTime } from '../../core/dates';
   selector: 'app-live-configuration-summary',
   template: `
 @if(full()){
-<h3>Original snapshot and current source</h3><dl><div><dt>Proposal / current profile</dt><dd>{{w(value().proposal_status)}} · {{value().profile_matches?'Profile matches':'Source mismatch'}}</dd></div><div><dt>Original centre profile</dt><dd>{{value().profile_snapshot.name}} · {{value().profile_snapshot.address}} · reported capacity {{value().profile_snapshot.reported_capacity??'Unknown'}}</dd></div><div><dt>Current centre profile</dt><dd>{{value().current_profile.name}} · {{value().current_profile.address}} · reported capacity {{value().current_profile.reported_capacity??'Unknown'}}</dd></div></dl>
+<h3>Original snapshot and current source</h3><dl><div><dt>Proposal / current profile</dt><dd>{{w(value().proposal_status)}} · {{value().profile_matches?'Profile matches':'Source mismatch'}}</dd></div><div><dt>Original center profile</dt><dd>{{value().profile_snapshot.name}} · {{value().profile_snapshot.address}} · reported capacity {{value().profile_snapshot.reported_capacity??'Not recorded'}}</dd></div><div><dt>Current center profile</dt><dd>{{value().current_profile.name}} · {{value().current_profile.address}} · reported capacity {{value().current_profile.reported_capacity??'Not recorded'}}</dd></div></dl>
 <h3>Room inventory</h3>@for(room of value().inventory.rooms;track room.id){<p><strong>{{zone(room.zone_id)}} / {{room.name}}</strong> · proposed {{room.people??'Unknown'}} people · {{room.archived?'Archived':'Proposed active'}} · accessibility {{room.accessible}} · restrictions {{room.restrictions||'Not recorded'}}</p>}@empty{<p>No room inventory. This does not imply available space.</p>}
 <h3>Draft policy · never active authority</h3>@if(value().policy;as p){<dl><div><dt>Source / revision / context</dt><dd>{{p.source||'Unset'}} / {{p.source_revision||'Unset'}} / {{p.context||'Unset'}}</dd></div><div><dt>Rule proposals</dt><dd>{{p.requirements||'Unset'}}</dd></div><div><dt>Proposed roles / approvers</dt><dd>{{p.proposed_roles.join(', ')||'Unset'}} / {{p.proposed_approver_ids.length?p.proposed_approver_ids.length+' proposed':'Unset'}}</dd></div><div><dt>Proposed separation</dt><dd>{{w(p.separation)}} · actual policy Unconfigured</dd></div><div><dt>Proposed effective / expiry</dt><dd>{{when(p.effective)||'Unverified'}} / {{when(p.expires)||'Unverified'}}</dd></div><div><dt>Proposed receiving offices</dt><dd>@for(o of p.proposed_receiving_offices;track o.id){<p>{{o.name}} · no receiving assignment</p>}@empty{Unset}</dd></div></dl>}@else{<p>Private policy fields withheld by current permission.</p>}
 }
@@ -30,7 +30,7 @@ export class LiveConfigurationSummary {
     return this.value().inventory.zones.find((z) => z.id === id)?.name ?? 'Unknown zone';
   }
   scope(e: OEvidence) {
-    if (!e.room_id) return 'Centre-wide';
+    if (!e.room_id) return 'Center-wide';
     const r = this.value().inventory.rooms.find((r) => r.id === e.room_id);
     return r ? this.zone(r.zone_id) + ' / ' + r.name : 'Room label unavailable';
   }

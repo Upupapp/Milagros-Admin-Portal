@@ -31,7 +31,7 @@ const teams = (canAssign = true): CentreTeams => ({
   can_assign: canAssign,
   centres: [
     {
-      centre: { id: 'c1', name: 'Sample Centre: Bacolod', barangay: 'Bacolod', status: 'Open' },
+      centre: { id: 'c1', name: 'Sample Center: Bacolod', barangay: 'Bacolod', status: 'Open' },
       team: {
         id: 't1',
         version: 2,
@@ -42,7 +42,7 @@ const teams = (canAssign = true): CentreTeams => ({
         ],
       },
     },
-    { centre: { id: 'c2', name: 'Sample Centre: Tawad', barangay: 'Tawad', status: 'Standby' }, team: null },
+    { centre: { id: 'c2', name: 'Sample Center: Tawad', barangay: 'Tawad', status: 'Standby' }, team: null },
   ],
   staff: canAssign
     ? [
@@ -94,10 +94,10 @@ async function setup(opts: { who?: Person; data?: CentreTeams } = {}) {
   return { api, el, text };
 }
 
-describe('Sakuna step 4: centre teams', () => {
+describe('Sakuna step 4: center teams', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('lists each centre with its team, opens the first, and shows its history', async () => {
+  it('lists each center with its team, opens the first, and shows its history', async () => {
     const s = await setup();
     expect(Array.from(s.el().querySelectorAll('.clist .tag')).map((t) => t.textContent!.trim())).toEqual(['Team 2 of 5', 'No team yet']);
     expect(s.text()).toContain('1 of 2 have a team');
@@ -106,7 +106,7 @@ describe('Sakuna step 4: centre teams', () => {
     expect(s.text()).toContain('Sample Leader: set the team: Sample Leader (leader), Sample Member');
   });
 
-  it('assigns a new centre with a leader first, and keeps an officer from being on two centres', async () => {
+  it('assigns a new center with a leader first, and keeps an officer from being on two centers', async () => {
     const s = await setup();
     (s.el().querySelectorAll('.clist button')[1] as HTMLButtonElement).click();
     const save = () => Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save team')!;
@@ -114,7 +114,7 @@ describe('Sakuna step 4: centre teams', () => {
     const lead = s.el().querySelector<HTMLSelectElement>('#ct-slot-0')!;
     const taken = Array.from(lead.options).find((o) => o.value === 'm1')!;
     expect(taken.disabled).toBe(true);
-    expect(taken.textContent).toContain('(at Sample Centre: Bacolod)');
+    expect(taken.textContent).toContain('(at Sample Center: Bacolod)');
     const member = s.el().querySelector<HTMLSelectElement>('#ct-slot-1')!;
     member.value = 'm2';
     member.dispatchEvent(new Event('change'));
@@ -129,7 +129,7 @@ describe('Sakuna step 4: centre teams', () => {
     save().click();
     await new Promise((r) => setTimeout(r));
     expect(s.api.setTeam).toHaveBeenCalledWith('d1', 'c2', { expected_version: 0, members: [{ person_id: 'm2', role: 'leader' }] });
-    expect(s.text()).toContain('Team saved for Sample Centre: Tawad.');
+    expect(s.text()).toContain('Team saved for Sample Center: Tawad.');
   });
 
   it('shows the team read-only to those who cannot assign, and exports the personnel report', async () => {

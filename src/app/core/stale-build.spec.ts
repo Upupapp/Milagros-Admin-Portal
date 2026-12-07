@@ -11,7 +11,7 @@ class Mem {
 }
 
 describe('stale build after a deploy', () => {
-  it('recognises a page file that could not be loaded, in each browser', () => {
+  it('recognizes a page file that could not be loaded, in each browser', () => {
     expect(isStaleBuildError(new TypeError('Failed to fetch dynamically imported module: https://x/chunk-AB12.js'))).toBe(true);
     expect(isStaleBuildError(new TypeError('error loading dynamically imported module: https://x/chunk-AB12.js'))).toBe(true);
     expect(isStaleBuildError(new TypeError('Importing a module script failed.'))).toBe(true);

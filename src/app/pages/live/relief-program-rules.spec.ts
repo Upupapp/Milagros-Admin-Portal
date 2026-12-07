@@ -96,7 +96,7 @@ describe('ReliefProgramRulesPage', () => {
     expect(text).toContain('An assignment is required.');
   });
 
-  it('names the office of a programme whose office is not in the directory, and keeps the others working (E2E1-04)', async () => {
+  it('names the office of a program whose office is not in the directory, and keeps the others working (E2E1-04)', async () => {
     const x = await setup();
     const detail =
       'The programme\'s office "Office for Senior Citizens Affairs" is not in the office directory; ask the LGU to name it as the directory does, or add it';

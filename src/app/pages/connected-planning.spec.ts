@@ -102,7 +102,7 @@ describe('connected planning privacy and pure comparison', () => {
     await f.componentInstance.readSource();
     return f;
   }
-  it('does not auto-fetch private context and offers three labelled views', () => {
+  it('does not auto-fetch private context and offers three labeled views', () => {
     const f = TestBed.createComponent(ConnectedPlanning);
     f.detectChanges();
     expect(api.context).not.toHaveBeenCalled();

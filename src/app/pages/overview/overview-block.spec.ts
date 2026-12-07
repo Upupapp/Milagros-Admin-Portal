@@ -18,8 +18,8 @@ const src = (status: Source<unknown>['status'], reasons: string[] = [], data: un
 
 @Component({
   imports: [OverviewBlock],
-  template: `<app-overview-block heading="Evacuation centres" subject="Evacuation centre figures" [state]="state()" [source]="source()" [error]="error()"
-    emptyText="No centre has people checked in." [filteredOut]="filteredOut()" caption="Fullest first"><p class="figure">Present 0 of 120</p></app-overview-block>`,
+  template: `<app-overview-block heading="Evacuation centers" subject="Evacuation center figures" [state]="state()" [source]="source()" [error]="error()"
+    emptyText="No center has people checked in." [filteredOut]="filteredOut()" caption="Fullest first"><p class="figure">Present 0 of 120</p></app-overview-block>`,
 })
 class Host {
   readonly state = input<BlockState>('loading');
@@ -43,12 +43,12 @@ function render(state: BlockState, source: Source<unknown> | null = null, error?
 describe('DB-02 OverviewBlock: the seven states', () => {
   it('loading: names the block, busy, no figure', () => {
     const { el, text, section } = render('loading');
-    expect(text).toContain('Loading evacuation centres…');
+    expect(text).toContain('Loading evacuation centers…');
     expect(section.getAttribute('aria-busy')).toBe('true');
     expect(el.querySelector('[role="status"]')).not.toBeNull();
     expect(el.querySelector('.figure')).toBeNull();
   });
-  it('ok: the figures, labelled by its h2', () => {
+  it('ok: the figures, labeled by its h2', () => {
     const { el, section } = render('ok', src('available'));
     expect(el.querySelector('.figure')?.textContent).toBe('Present 0 of 120');
     expect(section.getAttribute('aria-labelledby')).toBe(el.querySelector('h2')!.id);
@@ -59,36 +59,36 @@ describe('DB-02 OverviewBlock: the seven states', () => {
     // GF-12 (decided 11 Nov 2026): the chart frame (here the projected figure) draws, with the sentence inside it.
     const body = el.querySelector('.body.empty')!;
     expect(body.querySelector('.figure')?.textContent).toBe('Present 0 of 120');
-    expect(body.querySelector('.say[role="status"]')?.textContent?.trim()).toBe('No centre has people checked in.');
-    expect(text).toContain('No centre has people checked in.');
+    expect(body.querySelector('.say[role="status"]')?.textContent?.trim()).toBe('No center has people checked in.');
+    expect(text).toContain('No center has people checked in.');
     TestBed.resetTestingModule();
     expect(render('empty', src('available'), undefined, true).text).toContain('Your filters leave these out.');
   });
   it('denied: the sentence, never a 0 or a figure', () => {
     const { el, text } = render('denied', src('denied', ['NO_ACCESS']));
-    expect(text).toContain('Evacuation centre figures are not in your access.');
+    expect(text).toContain('Evacuation center figures are not in your access.');
     expect(el.querySelector('.figure')).toBeNull();
     expect(text).not.toMatch(/\b0\b/);
     TestBed.resetTestingModule();
     expect(render('denied', src('denied', ['READINESS_CENTRE_UNASSIGNED'])).text).toContain(
-      'Evacuation centre figures are not shown: no centre is assigned to you for readiness.',
+      'Evacuation center figures are not shown: no center is assigned to you for readiness.',
     );
   });
   it('partial: the figures, a "Partial data" chip and the lower-bound note', () => {
     const { el, text } = render('partial', src('partial', ['SOME_CENTRES_UNKNOWN'], {}));
     expect(el.querySelector('.figure')).not.toBeNull();
     expect(el.querySelector('.pill.tone-gold')?.textContent).toBe('Partial data');
-    expect(text).toContain('Some records could not be read, so these are lower bounds: some centres have no approved readiness yet.');
+    expect(text).toContain('Some records could not be read, so these are lower bounds: some centers have no approved readiness yet.');
   });
   it('unavailable: why, in words', () => {
     const { el, text } = render('unavailable', src('unavailable', ['ANALYTICS_LOCAL_LIMIT']));
-    expect(text).toContain('Evacuation centre figures are not available: too many matching records; choose a shorter date range.');
+    expect(text).toContain('Evacuation center figures are not available: too many matching records; choose a shorter date range.');
     expect(el.querySelector('.figure')).toBeNull();
   });
   it('error: an alert with the reason and Try again', () => {
     const { el, text } = render('error', null, new ApiError(503, 'UNAVAILABLE', 'down'));
     expect(el.querySelector('[role="alert"]')).not.toBeNull();
-    expect(text).toContain('Could not load evacuation centre figures.');
+    expect(text).toContain('Could not load evacuation center figures.');
     expect(el.querySelector('button')?.textContent).toContain('Try again');
     expect(el.querySelector('.figure')).toBeNull();
   });

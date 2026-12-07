@@ -59,11 +59,11 @@ function fixture(scenario: Scenario): ReliefAssessmentContext {
       includes_family_and_centre: true,
       binding: 'SYNTHETIC-coverage',
       checked_at: stamp,
-      reasons: ['Sample: a centre allocation includes this family. Apply the published rule before a manual decision.'],
+      reasons: ['Sample: a center allocation includes this family. Apply the published rule before a manual decision.'],
       entries: [
         {
           id: 'SYNTHETIC-entry',
-          target_label: 'Sample centre allocation',
+          target_label: 'Sample center allocation',
           target_kind: 'centre',
           quantity: '1.000',
           unit_code: 'kg',
@@ -116,7 +116,7 @@ export class ReliefAssessmentPreview {
     unconfigured: 'No program set up',
     mapping: 'Ready to map',
     mapped: 'Mapped to a program',
-    overlap: 'Overlaps a centre allocation',
+    overlap: 'Overlaps a center allocation',
     evaluated: 'Eligibility checked',
     unassigned: 'No reviewer assigned',
     changed: 'Changed by someone else',

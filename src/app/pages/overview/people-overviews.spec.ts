@@ -235,7 +235,7 @@ describe('DB-31 Residents overview', () => {
   it('carries "Recorded since" for Digital IDs claimed in the funnel (Q-53)', async () => {
     const { block } = await render(ResidentsOverview, RESIDENTS);
     // The range starts before recording did, so the claimed step has no share.
-    expect(block('From sign-up to Digital ID')).toContain(
+    expect(block('From sign-up to Resident ID')).toContain(
       'ID issued 85 98% of the step before Claimed 40 Recorded since 11 Nov 2026 Claimed: recorded since 11 Nov 2026, so no share is shown.',
     );
     // UX-42: accounts and household members are two lists.
@@ -483,7 +483,7 @@ describe('DB-33 Payments overview', () => {
     });
     expect(block('Who is on the app')).toContain('Too few residents in this selection to show safely');
     expect(block('Who is on the app')).not.toContain('18–29');
-    expect(block('From sign-up to Digital ID')).toContain('ID issued Not shown: your Digital ID access covers fewer barangays');
+    expect(block('From sign-up to Resident ID')).toContain('ID issued Not shown: your Resident ID access covers fewer barangays');
   });
 
   it('P-k6 (Kim-approved mock-up 1b): matched with the provider records on reconciled days; no deposit words; no fake sparkline', async () => {

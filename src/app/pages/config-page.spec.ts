@@ -58,7 +58,10 @@ describe('a table page', () => {
     const { q, type } = await open('/dokyu/services-catalogue');
     const main = () => q('[aria-labelledby="t-h"] tbody tr'),
       off = () => q('[aria-labelledby="off-h"] tbody tr');
-    expect(main().map(text)).toEqual([expect.stringContaining('Live Birth copy'), expect.stringContaining('Death Certificate copy')]);
+    expect(main().map(text)).toEqual([
+      expect.stringContaining('Certificate of Live Birth (Certified Copy)'),
+      expect.stringContaining('Death Certificate (Certified Copy)'),
+    ]);
     expect(text(q('#off-h')[0])).toBe('Switched off');
     expect(off()).toHaveLength(19);
     expect(text(off()[0])).toContain('Switched off');

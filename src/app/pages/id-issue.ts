@@ -49,10 +49,10 @@ const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed 
             @if (rec(); as r) {
               <dl class="facts">
                 <div><dt>Name</dt><dd>{{ r.name }}</dd></div>
-                <div><dt>Resident ID number</dt><dd>{{ r.id }} · stays the same</dd></div>
+                <div><dt>Resident number</dt><dd>{{ r.id }} · stays the same</dd></div>
                 <div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div>
                 <div><dt>Address</dt><dd>{{ r.address }}</dd></div>
-                <div><dt>Birth date</dt><dd>{{ r.birthdate }}</dd></div>
+                <div><dt>Date of birth</dt><dd>{{ r.birthdate }}</dd></div>
                 <div><dt>Current ID</dt><dd>{{ r.card.status }} · valid until {{ r.card.until }}</dd></div>
               </dl>
               <p class="muted">Something wrong? @if (canSeeResident()) { <a [routerLink]="['/residents/resident', r.id]">Correct it on the resident's page</a> first, then come back. } @else { Ask someone with access to Residents to correct it first. }</p>

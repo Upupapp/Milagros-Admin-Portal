@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { describeRole, roleByKey } from '../core/roles';
+import { displayList } from '../core/display-text';
 import { Icon } from '../core/ui';
 import { NotHere } from './not-here';
 import { SampleNotice } from './sample-notice';
@@ -72,7 +73,9 @@ export class RolePage {
   protected readonly doneId = signal('');
 
   protected readonly role = computed(() => roleByKey(this.key()) ?? null);
-  protected readonly lines = computed(() => (this.role() ? describeRole(this.role()!) : []));
+  protected readonly lines = computed(() =>
+    this.role() ? describeRole(this.role()!).map((l) => ({ ...l, text: displayList(l.text) })) : [],
+  );
   protected readonly holders = computed(() => this.access.all().filter((p) => p.roleKey === this.key()));
   /** Nobody gives a role to the Super Admin, or to themselves. */
   protected readonly people = computed(() => this.access.all().filter((p) => !p.superAdmin && p.id !== this.access.current().id));

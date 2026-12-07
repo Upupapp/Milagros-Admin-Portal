@@ -161,7 +161,7 @@ export class ReportsBoard {
       {
         icon: 'building',
         tone: 'tone-green',
-        label: 'People in centres',
+        label: 'People in centers',
         link: this.open('evacuee-monitoring', '/sakuna/evacuee-monitoring'),
         value: people === null ? '–' : String(people),
         sub:
@@ -232,8 +232,8 @@ export class ReportsBoard {
     const blocks: [string, RegisterSource<unknown> | undefined][] = [
       ['Command incidents', this.inc()?.command],
       ['Older-app incidents', this.inc()?.legacy],
-      ['Centre readiness', this.cen()?.managed],
-      ['People in centres', this.cen()?.roster],
+      ['Center readiness', this.cen()?.managed],
+      ['People in centers', this.cen()?.roster],
       ['Damage reports', this.sum()?.damage],
       ['Relief releases', this.sum()?.relief],
       ['Stock', this.sum()?.stock],

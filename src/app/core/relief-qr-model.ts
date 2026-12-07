@@ -69,10 +69,10 @@ function verifyQrResolution(r: ReliefQrResolution, b: ReliefQrLookup) {
     throw new Error('Contradictory lookup');
 }
 const errors: Record<string, string> = {
-  RELIEF_QR_NOT_AVAILABLE: 'This reference is unavailable or outside your access. Check the readable code with the citizen.',
+  RELIEF_QR_NOT_AVAILABLE: 'This reference is unavailable or outside your access. Check the readable code with the resident.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH: 'This request does not match the selected program and cycle. Check your selection.',
-  RELIEF_QR_STALE: 'The reference no longer matches the current request or identity. Ask the citizen to refresh their request reference.',
-  RELIEF_QR_REVOKED: 'This reference has been replaced or revoked. Ask the citizen for the current reference.',
+  RELIEF_QR_STALE: 'The reference no longer matches the current request or identity. Ask the resident to refresh their request reference.',
+  RELIEF_QR_REVOKED: 'This reference has been replaced or revoked. Ask the resident for the current reference.',
   RELIEF_QR_VERSION_CONFLICT: 'The reference changed. Check the current reference again.',
   RELIEF_QR_SOURCE_UNAVAILABLE: 'Current source records could not be verified. Retry after the source issue is resolved.',
 };

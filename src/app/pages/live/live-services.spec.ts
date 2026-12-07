@@ -390,7 +390,7 @@ describe('services from the server (API mode, A3)', () => {
           decision: null,
           decided_at: null,
           decided_by: null,
-          filed_by: 'Citizen',
+          filed_by: 'Resident',
           rejected_by: 'Seed Officer',
           rejected_by_user_id: null,
         },
@@ -455,8 +455,8 @@ describe('services from the server (API mode, A3)', () => {
     expect(info.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
     // All rejected: the first lane takes the rejected requests too, and a request without an appeal opens.
     click('All rejected');
-    await settle(() => words(lane(body, 'Rejected requests')?.querySelector('ul') ?? body).includes('DR-2026-0003'));
-    const plain = Array.from(lane(body, 'Rejected requests').querySelectorAll('li.row')).find((r) =>
+    await settle(() => words(lane(body, 'Rejected requests and applications')?.querySelector('ul') ?? body).includes('DR-2026-0003'));
+    const plain = Array.from(lane(body, 'Rejected requests and applications').querySelectorAll('li.row')).find((r) =>
       r.textContent!.includes('DR-2026-0003'),
     )!;
     expect(plain.querySelector('.pill')!.textContent!.trim()).toBe('Rejected');
@@ -605,7 +605,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).toContain('Changing it needs the Approve action on Barangay Clearance.');
   });
 
-  it('lets counter staff without the catalogue start a walk-in from the queue, with the walk-in form from the staff endpoint (v1.1.2)', async () => {
+  it('lets counter staff without the catalog start a walk-in from the queue, with the walk-in form from the staff endpoint (v1.1.2)', async () => {
     const { router, settle, text, body, find, click, type } = await open('tawad1', '/dokyu/request-queue');
     await settle(() => !!body.querySelector('#wi-pick option[value=dokyu_barangay_clearance]'));
     expect(Array.from(body.querySelectorAll<HTMLOptionElement>('#wi-pick option')).map((o) => o.value)).not.toContain('dokyu_cedula'); // paused
@@ -650,7 +650,7 @@ describe('services from the server (API mode, A3)', () => {
     svc.db.services.find((s) => s.key === key)!.status = 'Archived';
   };
 
-  it('DOKYU-TWO: the catalogue lists switched-off services in their own group, readable, with no request action', async () => {
+  it('DOKYU-TWO: the catalog lists switched-off services in their own group, readable, with no request action', async () => {
     switchOff('dokyu_cedula');
     const { settle, text, body } = await open('sa', '/dokyu/services-catalogue');
     await settle(() => text().includes('Barangay Clearance') && text().includes('Switched off'));

@@ -388,7 +388,7 @@ export class EvacuationPlanning {
       )
         reasons.push('Proposed count underflow; no counter change made.');
       if (recheckDestinationCapacity && proposed.destination_present! + proposed.destination_reserved! > m.centre_limit!)
-        reasons.push('Proposed people are more than the sample centre limit.');
+        reasons.push('Proposed people are more than the sample center limit.');
       if (recheckDestinationCapacity)
         for (const [id, r] of Object.entries(proposed.rooms))
           if (r.present! + r.reserved! > m.room_limits[id]!)

@@ -174,7 +174,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(api.calls.filter((c) => c.path === '/staff/coordination-context' || c.path === '/staff/coordination-contacts')).toEqual([]);
   });
 
-  it('Evacuation centres: one card per centre profile, with the readiness count and the Places used meter', async () => {
+  it('Evacuation centers: one card per center profile, with the readiness count and the Places used meter', async () => {
     const profile = (id: string, name: string, status: string, cap: number) => ({
       id,
       version: 1,
@@ -210,7 +210,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
         return {
           status: 200,
           body: {
-            items: [profile('c1', 'TEST Centre One', 'Open', 200), profile('c2', 'TEST Centre Two', 'Standby', 100)],
+            items: [profile('c1', 'TEST Center One', 'Open', 200), profile('c2', 'TEST Center Two', 'Standby', 100)],
             next_cursor: null,
           },
         };
@@ -218,7 +218,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       if (c.path === '/staff/centre-readiness-centres')
         return {
           status: 200,
-          body: { items: [{ id: 'c1', name: 'TEST Centre One', barangay: 'Tawad', profile_revision: 1 }], next_cursor: null },
+          body: { items: [{ id: 'c1', name: 'TEST Center One', barangay: 'Tawad', profile_revision: 1 }], next_cursor: null },
         };
       if (c.path === '/staff/centre-readiness/c1')
         return {

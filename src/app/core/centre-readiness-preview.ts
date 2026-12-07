@@ -61,7 +61,7 @@ export interface ReadinessForm {
 export function previewReadinessBasis(): ReadinessBasis {
   return {
     centre_id: CONFIG_CENTRE,
-    centre_name: 'Generated centre A',
+    centre_name: 'Generated center A',
     configuration_id: 'b0a7d772-d81c-4a84-93b9-92f3ca674c81',
     versions: { profile: 3, configuration: 7, inventory: 4, dependency: 6, membership: 5, needs: 2, counter: null },
     rooms: [
@@ -146,7 +146,7 @@ export function readinessErrors(form: ReadinessForm): string[] {
   if (form.expires && (!until || !from || Date.parse(until) <= Date.parse(from)))
     errors.push('A sourced applicability end must be valid and after its start.');
   for (const [text, label] of [
-    [form.centre_limit, 'Centre person limit'],
+    [form.centre_limit, 'Center person limit'],
     [form.remaining_present, 'Remaining present people'],
     [form.remaining_reserved, 'Remaining reserved people'],
     ...form.rooms.map((r) => [r.limit, 'Room person limit']),
@@ -156,9 +156,9 @@ export function readinessErrors(form: ReadinessForm): string[] {
 }
 export function readinessBlockers(form: ReadinessForm, basis: ReadinessBasis): string[] {
   const reasons: string[] = [];
-  if (peopleValue(form.centre_limit) === null) reasons.push('Centre person limit is unknown.');
-  if (form.ready === 'unknown') reasons.push('Centre readiness is unknown.');
-  if (form.ready === 'no') reasons.push('Centre is declared not ready.');
+  if (peopleValue(form.centre_limit) === null) reasons.push('Center person limit is unknown.');
+  if (form.ready === 'unknown') reasons.push('Center readiness is unknown.');
+  if (form.ready === 'no') reasons.push('Center is declared not ready.');
   const members = [...basis.present.map((p) => p.member_id), ...basis.reservations.map((p) => p.member_id)];
   if (new Set(members).size !== members.length)
     reasons.push('Some people are both present and reserved, or listed twice. Match the records.');
@@ -178,7 +178,7 @@ export function readinessBlockers(form: ReadinessForm, basis: ReadinessBasis): s
   const centre = peopleValue(form.centre_limit),
     total = openingTally(basis);
   if (typeof centre === 'number' && total.present + total.reserved > centre)
-    reasons.push('Present and reserved people are more than the centre limit.');
+    reasons.push('Present and reserved people are more than the center limit.');
   for (const room of basis.rooms) {
     const r = form.rooms.find((d) => d.room_id === room.id);
     if (!r || !room.active) {

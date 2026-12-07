@@ -183,7 +183,7 @@ describe('who may change what (G3, G5, G7, G9, G10)', () => {
     const t = await start('mswdo2');
     await t.go('/tulong/windows-and-eligibility');
     // They see only their two programs, and can change those.
-    expect(t.q('tbody tr').map((r) => text(r.querySelector('td')!))).toEqual(['Medical AICS', 'Burial AICS']);
+    expect(t.q('tbody tr').map((r) => text(r.querySelector('td')!))).toEqual(['Medical Assistance (AICS)', 'Burial Assistance (AICS)']);
     expect(t.q('tbody tr').every((r) => !!r.querySelector('td:last-child button'))).toBe(true);
   });
 
@@ -446,7 +446,7 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
 });
 
 describe('small things (R15, G41)', () => {
-  it('reads a birth date strictly and counts age to the day', () => {
+  it('reads a date of birth strictly and counts age to the day', () => {
     expect(parseBirthdate('31 Feb 1990')).toBeNull();
     expect(parseBirthdate('12345678')).toBeNull();
     expect(ageOf('x 3000')).toBeNull();
@@ -895,7 +895,7 @@ describe('remaining sweep items (G11, G30, G37, S14, S24, S26, S31)', () => {
     const t = await start();
     const svc = TestBed.inject(SearchService);
     const hit = (q: string, title: string) => svc.search(q).find((h) => h.title === title)!;
-    expect(hit('resident id', 'Milagros Resident ID').link).toEqual(['/digital-id/resident-ids']);
+    expect(hit('resident id', 'Resident ID').link).toEqual(['/digital-id/resident-ids']);
     expect(hit('philsys', 'PhilSys').link).toEqual(['/digital-id/wallet', 'philsys']);
     expect(hit('PAY-3120', 'PAY-3120').link).toEqual(['/', 'payments', 'transactions', 'PAY-3120']);
     expect(svc.search('publish changes').some((h) => h.type === 'action' && h.title === 'Publish changes')).toBe(false);

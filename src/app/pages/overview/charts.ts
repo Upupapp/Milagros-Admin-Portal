@@ -1375,17 +1375,17 @@ export class Pyramid {
             ' ' +
             this.left().label +
             ' ' +
-            (this.left().cells[i]?.display ?? '–') +
+            (this.left().cells[i]?.display ?? 'Not recorded') +
             ', ' +
             this.right().label +
             ' ' +
-            (this.right().cells[i]?.display ?? '–'),
+            (this.right().cells[i]?.display ?? 'Not recorded'),
         )
         .join('; ') +
       '.',
   );
   protected readonly tableRows = computed(() =>
-    this.bands().map((b, i) => [b, this.left().cells[i]?.display ?? '–', this.right().cells[i]?.display ?? '–']),
+    this.bands().map((b, i) => [b, this.left().cells[i]?.display ?? 'Not recorded', this.right().cells[i]?.display ?? 'Not recorded']),
   );
 }
 

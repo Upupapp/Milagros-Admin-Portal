@@ -51,7 +51,7 @@ export interface SavePermissionGrants {
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const string = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(string);
-const unavailable = () => new ApiError(503, 'PERMISSION_CATALOG_UNAVAILABLE', 'The current permission catalogue is unavailable');
+const unavailable = () => new ApiError(503, 'PERMISSION_CATALOG_UNAVAILABLE', 'The current permission catalog is unavailable');
 
 /** Unknown/missing catalogue versions cannot fall back to an unrelated static action list. */
 function validPermissionCatalog(value: unknown): value is PermissionCatalog {

@@ -52,7 +52,7 @@ function outcome(): MappedRecoveryOutcome {
       applicable_assignment: {
         id: id(8),
         version: 2,
-        scope: { kind: 'program', program: { key: 'synthetic', label: 'SYNTHETIC programme', label_source: 'current_lookup' } },
+        scope: { kind: 'program', program: { key: 'synthetic', label: 'SYNTHETIC program', label_source: 'current_lookup' } },
       },
       identity: { status: 'current', fingerprint: 'SYNTHETIC-current-id', source_label: 'SYNTHETIC source', checked_at: time, reasons: [] },
       mapping: null,

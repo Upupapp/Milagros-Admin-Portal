@@ -53,7 +53,7 @@ export function canReadAlert(p: Person, a: AlertDraft, all: AffectedCommunity[] 
 }
 export function alertTime(iso: string) {
   const d = new Date(iso);
-  return Number.isFinite(d.getTime()) ? dateTime(d) : 'Not supplied';
+  return Number.isFinite(d.getTime()) ? dateTime(d) : 'Not recorded';
 }
 export function alertCurrent(a: AlertDraft, now = Date.now()) {
   return Date.parse(a.expires_at) <= now ? 'Expired' : Date.parse(a.issued_at) > now ? 'Not issued' : 'Current';

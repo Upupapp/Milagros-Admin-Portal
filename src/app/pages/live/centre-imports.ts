@@ -45,9 +45,9 @@ const MAX_WAITS = 5;
 const ROWS_PER_PAGE = 20;
 /** A saved row's outcome code, in plain words (the outcome itself reads Saved, Failed or Skipped). */
 const OUTCOME_WORDS: Record<string, string> = {
-  VERSION_CONFLICT: 'Not saved: someone changed this centre after the preview. Open it, check it, and upload its current version.',
-  CENTRE_DUPLICATE: 'Not saved: a centre with this name is already in the centre list.',
-  CENTRE_IMPORT_DECISION: 'Not saved: the choice no longer matches the centre you checked. Preview the file again.',
+  VERSION_CONFLICT: 'Not saved: someone changed this center after the preview. Open it, check it, and upload its current version.',
+  CENTRE_DUPLICATE: 'Not saved: a center with this name is already in the center list.',
+  CENTRE_IMPORT_DECISION: 'Not saved: the choice no longer matches the center you checked. Preview the file again.',
   CENTRE_IMPORT_CONFIRM_UPDATE: 'Not saved: the update was not confirmed.',
 };
 /** Why the server refused a row of a batch (nothing was saved for it), by its code. */
@@ -283,7 +283,7 @@ export class LiveCentreImports {
       if (g !== this.generation || f !== this.fileGeneration) return;
       if (new TextEncoder().encode(text).length > 1048576) throw Error('This file is larger than 1 MB. Split it into smaller files.');
       const parsed = parseCentreCsv(text);
-      if (!parsed.length) throw Error('The file has no centres under its column row.');
+      if (!parsed.length) throw Error('The file has no centers under its column row.');
       this.csv.set(text);
       this.fileName.set(file.name);
     } catch (e) {
@@ -331,7 +331,7 @@ export class LiveCentreImports {
           result: null,
         })),
       );
-      this.notice.set('Nothing is saved yet. Tick the centres to save, then save them.');
+      this.notice.set('Nothing is saved yet. Tick the centers to save, then save them.');
     });
   }
   choose(key: string, decision: ImportDecision) {
@@ -376,9 +376,9 @@ export class LiveCentreImports {
       : !this.previewValid()
         ? 'The preview expired. Preview the file again to save more rows.'
         : !chosen.length
-          ? 'Tick at least one centre to save.'
+          ? 'Tick at least one center to save.'
           : chosen.some((r) => r.decision === 'Update' && !r.confirmed)
-            ? 'Confirm each update you ticked: it changes a centre already in the list.'
+            ? 'Confirm each update you ticked: it changes a center already in the list.'
             : '';
   }
   async commitSelected() {
@@ -471,7 +471,7 @@ export class LiveCentreImports {
       const text =
         'Saved ' +
         saved +
-        (saved === 1 ? ' centre' : ' centres') +
+        (saved === 1 ? ' center' : ' centers') +
         (skipped ? ', ' + skipped + ' skipped' : '') +
         (notSaved ? ', ' + notSaved + ' not saved' : '') +
         (this.fileName() ? ' from ' + this.fileName() : '') +
@@ -537,7 +537,7 @@ export class LiveCentreImports {
       this.notice.set(
         p.next_cursor
           ? 'More saved results are available: load them all before sending unanswered rows again.'
-          : 'Saved results loaded. Open a centre to see it as it is now. Rows that were never sent are not kept after a reload.',
+          : 'Saved results loaded. Open a center to see it as it is now. Rows that were never sent are not kept after a reload.',
       );
     });
   }
@@ -574,6 +574,6 @@ export class LiveCentreImports {
     this.results.set([]);
     this.progress.set(null);
     this.page.set(0);
-    this.notice.set('The file was cleared from this page. Centres already saved stay saved; for a corrected file, leave them out.');
+    this.notice.set('The file was cleared from this page. Centers already saved stay saved; for a corrected file, leave them out.');
   }
 }

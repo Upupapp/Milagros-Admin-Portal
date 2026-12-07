@@ -17,8 +17,8 @@ const CENTRES = {
     scope: 'x',
     present_people: 156,
     by_centre: [
-      { centre_id: 'c1', name: 'Sample Centre 1', present_people: 96, present_families: 24 },
-      { centre_id: 'c2', name: 'Sample Centre 2', present_people: 60, present_families: 16 },
+      { centre_id: 'c1', name: 'Sample Center 1', present_people: 96, present_families: 24 },
+      { centre_id: 'c2', name: 'Sample Center 2', present_people: 60, present_families: 16 },
     ],
   }),
   managed: ok({
@@ -35,7 +35,7 @@ const CENTRES = {
     by_centre: [
       {
         centre_id: 'c1',
-        name: 'Sample Centre 1',
+        name: 'Sample Center 1',
         barangay: 'Tawad',
         present: 96,
         reserved: 0,
@@ -45,7 +45,7 @@ const CENTRES = {
       },
       {
         centre_id: 'c2',
-        name: 'Sample Centre 2',
+        name: 'Sample Center 2',
         barangay: 'Bacolod',
         present: 60,
         reserved: 0,
@@ -106,14 +106,14 @@ async function render(reply: object = CENTRES, person = who()) {
   return { f, el, centres };
 }
 
-describe('Evacuee monitoring: centres now and family support needs (board 4)', () => {
-  it('shows four figures: open centres, families sheltered, people in centres and capacity left', async () => {
+describe('Evacuee monitoring: centers now and family support needs (board 4)', () => {
+  it('shows four figures: open centers, families sheltered, people in centers and capacity left', async () => {
     const { el } = await render();
     const text = Array.from(el.querySelectorAll('app-kpi-card')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
     expect(text.length).toBe(4);
-    expect(text[0]).toMatch(/^Open centres\s?2/);
+    expect(text[0]).toMatch(/^Open centers\s?2/);
     expect(text[1]).toMatch(/^Families sheltered\s?40/);
-    expect(text[2]).toMatch(/^People in centres\s?156/);
+    expect(text[2]).toMatch(/^People in centers\s?156/);
     expect(text[3]).toMatch(/^Capacity left\s?24/);
     expect(el.querySelector('app-kpi-card a')?.getAttribute('href')).toBe('/sakuna/evacuation-centres');
   });
@@ -128,14 +128,14 @@ describe('Evacuee monitoring: centres now and family support needs (board 4)', (
       '/residents/household-vulnerability/assisted',
     ]);
     expect(tiles[2].textContent).toContain('Show these families');
-    expect(el.textContent).toContain('Recorded needs of the 40 families in the centres');
+    expect(el.textContent).toContain('Recorded needs of the 40 families in the centers');
     expect(el.textContent).toContain('families without a record count as not recorded (4)');
   });
 
-  it('lists the needs per centre, with present over capacity and families', async () => {
+  it('lists the needs per center, with present over capacity and families', async () => {
     const { el } = await render();
     expect(Array.from(el.querySelectorAll('table.pc thead th')).map((t) => t.textContent!.trim())).toEqual([
-      'Centre',
+      'Center',
       'Present / capacity',
       'Families',
       'Infant',
@@ -145,7 +145,7 @@ describe('Evacuee monitoring: centres now and family support needs (board 4)', (
     const rows = Array.from(el.querySelectorAll('table.pc tbody tr')).map((r) =>
       Array.from(r.querySelectorAll('td')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim()),
     );
-    expect(rows[0]).toEqual(['Sample Centre 1Brgy. Tawad', '96 / 100', '24', '10', '5', '3']);
+    expect(rows[0]).toEqual(['Sample Center 1Brgy. Tawad', '96 / 100', '24', '10', '5', '3']);
   });
 
   it('without the vulnerability registry in access the tiles are not links (no dead end)', async () => {
@@ -170,6 +170,6 @@ describe('Evacuee monitoring: centres now and family support needs (board 4)', (
     expect(text[0]).toContain('This needs the latest server');
     // Families sheltered from the managed block's own present families.
     expect(text[1]).toMatch(/^Families sheltered\s?40/);
-    expect(text[2]).toMatch(/^People in centres\s?156/);
+    expect(text[2]).toMatch(/^People in centers\s?156/);
   });
 });

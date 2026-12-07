@@ -38,7 +38,7 @@ function overview(): CommandOverview {
         recorded_reserved_people: 2,
         approved_capacity_people: 20,
         capacity_residual_people: 15,
-        excluded: [{ centre_id: 'other', label: 'Synthetic unknown centre', reasons: ['Opening unavailable'] }],
+        excluded: [{ centre_id: 'other', label: 'Synthetic unknown center', reasons: ['Opening unavailable'] }],
         source_times: times(),
       },
       'assigned_visible_readiness_centres',
@@ -126,7 +126,7 @@ describe('staff operational overview semantics', () => {
       'Without community-targeted',
     ])
       expect(f.nativeElement.textContent).not.toContain(old);
-    expect(section('centres-title').textContent).toContain('1 centre has figures that can be added together');
+    expect(section('centres-title').textContent).toContain('1 center has figures that can be added together');
     expect(section('advisories-title').textContent).toContain('Municipality-public advisories');
     expect(section('advisories-title').textContent).not.toContain('does not mark every community as covered');
     expect(f.nativeElement.textContent).not.toContain('%');
@@ -151,7 +151,7 @@ describe('staff operational overview semantics', () => {
     const { p, section } = await setup(o);
     expect(p.countsCurrent()).toBe(true);
     expect(p.value(0)).toBe('0');
-    expect(section('centres-title').textContent).toContain('0 of 0 centres checked');
+    expect(section('centres-title').textContent).toContain('0 of 0 centers checked');
     // UI review FE-06: an unknown figure is a dash with "Not reported yet", never "Unavailable" in display type.
     expect(section('centres-title').querySelector('.metrics dd.nr')!.textContent).toBe('—Not reported yet');
     expect(section('centres-title').querySelector('.metrics')!.textContent).not.toContain('Unavailable');

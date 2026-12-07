@@ -124,14 +124,14 @@ export class AssessmentsPage {
   entries(d: AssessmentData) {
     return [
       'Event ' + this.eventName(d.event) + ' · ' + d.barangay + ' · ' + this.time(d.at),
-      'Reported families ' + (d.families ?? 'Unknown') + ' / people ' + (d.people ?? 'Unknown'),
+      'Reported families ' + (d.families ?? 'Not recorded') + ' / people ' + (d.people ?? 'Not recorded'),
       'Identified families ' +
         (d.familyIds || 'None') +
         ' · people ' +
         (d.personIds || 'None') +
         ' · coverage ' +
         (d.completeCoverage ? 'complete within report' : 'incomplete'),
-      'Houses totally damaged ' + (d.housesTotal ?? 'Unknown') + ' / partially ' + (d.housesPartial ?? 'Unknown'),
+      'Houses totally damaged ' + (d.housesTotal ?? 'Not recorded') + ' / partially ' + (d.housesPartial ?? 'Not recorded'),
       'Method ' + d.method + ' · source ' + d.source,
       ...d.categories.map((c) => c.name + ': ' + this.money(this.cents(c.estimate)) + ' · ' + c.description + ' · ' + c.source),
       ...d.needs.map(

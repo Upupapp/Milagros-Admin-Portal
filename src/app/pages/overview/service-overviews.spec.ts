@@ -687,7 +687,7 @@ describe('DB-23 Tulong overview', () => {
     const old = await render(TulongOverview, t);
     expect(old.block('People served by age')).toBe('People served by age Age figures are not available: ages need the latest server.');
     // The classes themselves still show, and the People served card still counts.
-    expect(old.block('Who received assistance')).toContain('Senior Citizen 9');
+    expect(old.block('Who received assistance')).toContain('Senior citizen 9');
     expect(old.tile('People served')).toContain('People served 17');
     TestBed.resetTestingModule();
     const zero = ['0-17', '18-59', '60+', 'not_recorded'].map((band) => ({ band, count: 0, display: '0', suppressed: null, range: null }));
@@ -745,7 +745,7 @@ describe('DB-23 Tulong overview', () => {
     // GF-08 (T-4), Kim-approved substitute 5: the pictogram with the recorded classes, "of N approved", never a share of 100.
     expect(b).toContain('= 1 person');
     expect(b).toContain(
-      'Senior Citizen 9 · of 17 approved Person with Disability (PWD) 0 · of 17 approved None Solo Parent 4 · of 17 approved 4Ps Beneficiary 6 · of 17 approved No class recorded 3 · of 17 approved',
+      'Senior citizen 9 · of 17 approved Person with disability (PWD) 0 · of 17 approved None Solo parent 4 · of 17 approved 4Ps beneficiary 6 · of 17 approved No class recorded 3 · of 17 approved',
     );
     expect(b).toContain('A person can be in more than one class, so the rows add up to more than 17.');
     expect(b).not.toMatch(/Students|Others/);

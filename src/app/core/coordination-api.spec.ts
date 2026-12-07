@@ -53,7 +53,7 @@ describe('S10 canonical coordination transport', () => {
     expect(requests[0].headers.has('x-view-as')).toBe(false);
     expect(refresh).not.toHaveBeenCalled();
   });
-  it('preserves available-but-filtered-empty separately from unavailable catalogue', async () => {
+  it('preserves available-but-filtered-empty separately from unavailable catalog', async () => {
     const { api } = setup();
     vi.stubGlobal(
       'fetch',

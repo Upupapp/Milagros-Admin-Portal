@@ -167,7 +167,7 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
 });
 
 describe('FE-18 (QA-02 LOW) Transactions names the service, not its access item', () => {
-  it('shows the catalogue name, and the item when the catalogue does not list it', async () => {
+  it('shows the catalog name, and the item when the catalog does not list it', async () => {
     const t = transactions(treasurer, [pay('1'), pay('2', { item: 'Barangay Clearance' })]);
     await until(() => !!t.row('PAY-2') && t.row('PAY-1').textContent!.includes('Certificate of Live Birth'), t.tick);
     expect(t.row('PAY-1').textContent).not.toContain('Live Birth copy');

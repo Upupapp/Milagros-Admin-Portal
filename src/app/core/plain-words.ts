@@ -12,7 +12,7 @@ const WORDS: Record<string, string> = {
   roster_checked: 'Roster checked',
   equipment_checked: 'Equipment checked',
   comms_checked: 'Communications checked',
-  name_birthdate_barangay: 'Same name, birth date and barangay',
+  name_birthdate_barangay: 'Same name, date of birth and barangay',
   municipality_public: 'Municipality public',
   kg: 'kg',
 };

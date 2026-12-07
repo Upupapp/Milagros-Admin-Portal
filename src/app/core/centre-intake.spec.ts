@@ -16,7 +16,7 @@ const fields = () => ({
   address: 'Synthetic address only',
   manager: 'Synthetic manager',
 });
-describe('administrator centre intake', () => {
+describe('administrator center intake', () => {
   it('keeps insertion scoped and preserves the ledger projection when intake creates metadata', () => {
     const s = TestBed.inject(CentreIntakeStore),
       before = s.centres.all().length,
@@ -106,9 +106,9 @@ describe('administrator centre intake', () => {
     expect(s.locationCurrent({ ...c, proposed_lat: 1 })).toBe(false);
   });
   it('parses quoted commas/newlines and rejects ambiguous or malformed input', () => {
-    const csv = INTAKE_COLUMNS.join(',') + '\r\n,,"Synthetic, centre",Matanglad,"Line 1\nLine 2",Manager,,,Standby,,,\r\n';
+    const csv = INTAKE_COLUMNS.join(',') + '\r\n,,"Synthetic, center",Matanglad,"Line 1\nLine 2",Manager,,,Standby,,,\r\n';
     const rows = parseCentreCsv(csv);
-    expect(rows[0].fields.name).toBe('Synthetic, centre');
+    expect(rows[0].fields.name).toBe('Synthetic, center');
     expect(rows[0].fields.address).toContain('\n');
     expect(() => parseCentreCsv('name,barangay\na,b')).toThrow();
     expect(() => parseCentreCsv(INTAKE_COLUMNS.join(',') + '\n"open')).toThrow();
@@ -150,7 +150,7 @@ describe('administrator centre intake', () => {
     expect(rows.every((r) => r.errors.length > 0)).toBe(true);
     s.commit(actor, rows);
     expect(rows.every((r) => r.result === 'Failed')).toBe(true);
-    const known = s.rows(actor, [{ fields: { ...f, name: 'Exercise Centre A' }, line: 2 }]);
+    const known = s.rows(actor, [{ fields: { ...f, name: 'Exercise Center A' }, line: 2 }]);
     s.commit(actor, known);
     expect(known[0].result).toBe('Failed');
     const hidden = s.rows(actor, [{ fields: { ...f, centre_id: 'CENTRE-EX-C', expected_version: '1' }, line: 2 }]);

@@ -47,6 +47,8 @@ export class CommandPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly view = this.route.snapshot.data['view'] as string;
+  /** The intake source as shown: the stored value "Citizen app" reads "Resident app" (standards batch 3). */
+  sourceLabel = (s: string) => (s === 'Citizen app' ? 'Resident app' : s);
   readonly titles: Record<string, string> = {
     command: 'Command overview',
     queue: 'Incident & SOS queue',

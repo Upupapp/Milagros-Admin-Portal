@@ -53,7 +53,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
   selector: 'app-dokyu-catalogue-board',
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, ConfirmDialog, Pager],
   template: `
-    <app-page-frame [tab]="tab" active="services-catalogue" title="Services catalogue" [board]="true" [live]="true" icon="layout" [figures]="figures()"
+    <app-page-frame [tab]="tab" active="services-catalogue" title="Services catalog" [board]="true" [live]="true" icon="layout" [figures]="figures()"
       desc="The documents residents can request in the app. Pausing a service stops new requests right away; requests already sent keep moving.">
     </app-page-frame>
     @if (groups().length > 1) { <app-board-tabs label="Filter by office group" [tabs]="groups()" [(selected)]="group" /> }
@@ -68,7 +68,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
           <label class="pick"><span class="sr-only">Filter by status</span>
             <select (change)="status.set($any($event.target).value)">@for (s of statuses; track s) { <option [value]="s" [selected]="status() === s">{{ s }}</option> }</select></label>
         </div>
-        <app-list-state [loading]="loading()" [error]="error()" [count]="inApp().length" what="services" [empty]="items().length ? 'Nothing matches these filters.' : 'Nothing in the catalogue yet.'" (retry)="load()" />
+        <app-list-state [loading]="loading()" [error]="error()" [count]="inApp().length" what="services" [empty]="items().length ? 'Nothing matches these filters.' : 'Nothing in the catalog yet.'" (retry)="load()" />
         @if (inApp().length) {
           <div class="scroll-x"><table class="blist" style="min-width: 640px"><caption class="sr-only">Services in the app</caption>
             <thead><tr><th>Service</th><th>Processing</th><th>Fee</th>@if (counting()) { <th>Open now</th> }<th>Status</th></tr></thead>

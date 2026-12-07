@@ -110,7 +110,7 @@ describe('normal transfer actual staff and attestation controls', () => {
   });
 });
 describe('Final-QA L-7: transfer page landmarks and destination names', () => {
-  it('adds no second main landmark and names each destination room with its centre', async () => {
+  it('adds no second main landmark and names each destination room with its center', async () => {
     const p = person(['View', 'Manage evacuation']);
     const api = { context: vi.fn().mockRejectedValue(Error('Unavailable')) };
     TestBed.configureTestingModule({
@@ -169,7 +169,7 @@ describe('Final-QA L-7: transfer page landmarks and destination names', () => {
       authority: { status: 'available', reasons: [] },
       items: ['A', 'B', 'C'].map((c, i) => ({
         centre_id: 'centre-' + c,
-        label: 'Sample centre ' + c + ' (test only)',
+        label: 'Sample center ' + c + ' (test only)',
         available: true,
         reasons: [],
         rooms: [room(i)],
@@ -184,9 +184,9 @@ describe('Final-QA L-7: transfer page landmarks and destination names', () => {
       r.closest('label')!.querySelector('strong')!.textContent!.trim(),
     );
     expect(names).toEqual([
-      'Sample room 1, Sample centre A (test only)',
-      'Sample room 1, Sample centre B (test only)',
-      'Sample room 1, Sample centre C (test only)',
+      'Sample room 1, Sample center A (test only)',
+      'Sample room 1, Sample center B (test only)',
+      'Sample room 1, Sample center C (test only)',
     ]);
   });
 });

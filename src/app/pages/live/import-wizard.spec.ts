@@ -100,7 +100,7 @@ function mockApi() {
             ? {
                 row_no: 3,
                 outcome: 'duplicate',
-                messages: ['Already recorded as AR-2024-0007 (same programme, day and person).'],
+                messages: ['Already recorded as AR-2024-0007 (same program, day and person).'],
                 normalized: {},
               }
             : { row_no: 4, outcome: 'error', messages: ['Date released or decided is missing.'], normalized: {} },

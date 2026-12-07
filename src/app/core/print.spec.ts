@@ -20,7 +20,7 @@ describe('printed lists', () => {
       document,
       {
         title: 'Evacuee roster',
-        lines: ['Sample Centre A · Tawad', ''],
+        lines: ['Sample Center A · Tawad', ''],
         heads: ['Family', 'Members present'],
         rows: [['Sample family', '<b>Sample head</b> (head)\nSample child']],
         empty: 'none',
@@ -32,7 +32,7 @@ describe('printed lists', () => {
       at,
     );
     expect(el.querySelector('h1')!.textContent).toBe('Evacuee roster');
-    expect(Array.from(el.querySelectorAll('.ps-line')).map((p) => p.textContent)).toEqual(['Sample Centre A · Tawad']);
+    expect(Array.from(el.querySelectorAll('.ps-line')).map((p) => p.textContent)).toEqual(['Sample Center A · Tawad']);
     expect(el.querySelector('.ps-sample')!.textContent).toBe('Sample data, not live LGU records');
     expect(Array.from(el.querySelectorAll('thead th')).map((t) => t.textContent)).toEqual(['Family', 'Members present']);
     // Row text is never parsed as HTML.

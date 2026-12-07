@@ -149,7 +149,7 @@ export class AlertsPage {
     if (!this.allowed()) return;
     const r = this.store.save(this.access.current(), this.draft(), this.saved()?.version ?? 0);
     if (this.result(r)) {
-      this.notice.set('Exercise draft saved in this browser session only. No citizen message was published.');
+      this.notice.set('Exercise draft saved in this browser session only. No resident message was published.');
       this.toasts.success('Exercise draft saved.');
       await this.router.navigate(this.link('review', this.saved()!.id));
     }

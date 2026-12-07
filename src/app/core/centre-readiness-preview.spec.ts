@@ -51,7 +51,7 @@ describe('sourced opening reconciliation', () => {
     });
     f.rooms = f.rooms.map((r) => ({ ...r, limit: '1', ready: 'yes', accessible: 'no', medical: 'no', assisted: 'no' }));
     const blockers = readinessBlockers(f, b);
-    expect(blockers.some((s) => s.includes('are more than the centre limit'))).toBe(true);
+    expect(blockers.some((s) => s.includes('are more than the center limit'))).toBe(true);
     expect(blockers.some((s) => s.includes('are more than the room limit'))).toBe(true);
     expect(blockers.some((s) => s.includes('must be identified and matched'))).toBe(true);
   });

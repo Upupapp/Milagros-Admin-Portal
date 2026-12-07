@@ -244,20 +244,20 @@ export const filtered = (src: Source<unknown> | null | undefined) =>
 /** Plain words for reason codes; the Sakuna register's words first, then the overview's own. */
 export function reasonText(code: string): string {
   const own: Record<string, string> = {
-    SOME_CENTRES_UNKNOWN: 'some centres have no approved readiness yet',
+    SOME_CENTRES_UNKNOWN: 'some centers have no approved readiness yet',
     DAMAGE_OFFICE_UNASSIGNED: 'no damage assessment office is assigned to you; ask the person who manages Access control',
     PARTIAL_ITEMS: 'some services are outside your access',
     ANALYTICS_UNAVAILABLE: 'the server could not read these figures',
     BAD_SHAPE: 'the figures arrived in an unexpected form; try again',
     LGU_SCOPE_REQUIRED: 'reconciliation covers the whole LGU, and your access covers only some barangays',
     NOT_BY_METHOD: 'reconciliation covers every payment method together, so it is not shown for one method',
-    DIGITAL_ID_SCOPE_NARROWER: 'your Digital ID access covers fewer barangays than this overview',
+    DIGITAL_ID_SCOPE_NARROWER: 'your Resident ID access covers fewer barangays than this overview',
     SOME_PROGRAMMES_UNAVAILABLE: 'some programs have too many records to count',
     SOME_LOTS_UNKNOWN: 'some stock lots have no opening count, so their low-stock state is unknown',
     RELIEF_OFFICE_UNASSIGNED: 'no relief office is assigned to you; ask the person who manages Access control',
     AGES_NEED_SERVER: 'ages need the latest server',
     NEEDS_LATEST_SERVER: 'this needs the latest server',
-    ROSTER_NOT_AVAILABLE: 'the centre roster could not be read',
+    ROSTER_NOT_AVAILABLE: 'the center roster could not be read',
   };
   return own[code] ?? sourceReason(code);
 }

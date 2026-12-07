@@ -5,6 +5,7 @@ import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenChats, canOpenSub } from '../core/access';
 import type { ChatSample } from '../core/chat-sample';
 import { BARANGAYS } from '../core/barangays';
+import { displayLabel } from '../core/display-text';
 import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { PinnedDisasters } from '../core/disasters-api';
@@ -136,7 +137,7 @@ import { ToastHost } from './toasts';
             @if (row.tools.length) {
               <details class="drills" open>
                 <summary><span class="chev" aria-hidden="true">▸</span><span class="dt">Training and drills</span><span class="dsub">For staff practice · {{ row.tools.length }} {{ row.tools.length === 1 ? 'tool' : 'tools' }}</span></summary>
-                <p class="dnote">Practice only: nothing here changes real records, centres or families.</p>
+                <p class="dnote">Practice only: nothing here changes real records, centers or families.</p>
                 <ul>
                   @for (t of row.tools; track t.path) {
                     <li [class.active]="t === row.current"><span class="dpill">Practice only</span><b>{{ t.label }}</b>@if (t.note) {<span class="dd">{{ t.note }}</span>}<a [routerLink]="t.path">Open {{ t.label }}</a></li>
@@ -317,7 +318,13 @@ export class Shell {
             this.mode === 'api' && isOverviewTab(t.key) && own.length && canOpenOverview(me, t.key)
               ? [{ key: 'overview', label: 'Overview', path: '/' + t.key + '/overview' }, ...own]
               : own;
-          return { key: t.key, label: t.label, icon: t.icon, links, firstPath: links[0]?.path ?? '/' + t.key + '/' + t.subs[0].slug };
+          return {
+            key: t.key,
+            label: t.label,
+            icon: t.icon,
+            links: links.map((l) => ({ ...l, label: displayLabel(l.label) })),
+            firstPath: links[0]?.path ?? '/' + t.key + '/' + t.subs[0].slug,
+          };
         })
         .filter((t) => t.links.length),
     })).filter((c) => c.tabs.length);

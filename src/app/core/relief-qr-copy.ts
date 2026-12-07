@@ -14,7 +14,7 @@ const reasons: Record<string, string> = {
   RELIEF_QR_STAFF_VERIFICATION_REQUIRED: 'Verify the actual recipient before recording a physical handover.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH: 'The request does not match the selected program and cycle. Check the current selection.',
   RELIEF_QR_VERSION_CONFLICT: 'The reference changed. Check the current reference again.',
-  RELIEF_QR_NOT_AVAILABLE: 'The reference is unavailable or outside your current access. Check the readable code with the citizen.',
+  RELIEF_QR_NOT_AVAILABLE: 'The reference is unavailable or outside your current access. Check the readable code with the resident.',
 };
 export const reliefQrReason = (code: string) =>
   Object.hasOwn(reasons, code)

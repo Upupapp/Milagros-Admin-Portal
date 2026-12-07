@@ -16,7 +16,7 @@ const context: Context = {
   actor,
   office_ids: [],
   receiving_centre_ids: [centre],
-  receiving_centres: [{ id: centre, label: 'Generated receiving centre' }],
+  receiving_centres: [{ id: centre, label: 'Generated receiving center' }],
   capabilities: { view: cap, reserve: cap, depart: cap, receive: cap, cancel: cap },
   server_time: '2026-10-18T00:00:00Z',
 };
@@ -62,13 +62,13 @@ describe('receiving inbox assignment and completeness', () => {
     expect(api.inbox).not.toHaveBeenCalled();
     expect(page.page()).toBeNull();
   });
-  it('loads a genuinely empty complete page only for an explicitly assigned centre', async () => {
+  it('loads a genuinely empty complete page only for an explicitly assigned center', async () => {
     const { page, api } = await setup();
     expect(page.page()?.items).toEqual([]);
     expect(page.error()).toBe('');
     expect(api.inbox).toHaveBeenCalledWith({ contract: 'S06-TRANSFER-1', centre_id: centre, limit: 20 }, expect.any(AbortSignal));
   });
-  it('refuses to query a client-selected unassigned centre', async () => {
+  it('refuses to query a client-selected unassigned center', async () => {
     const { page, api } = await setup();
     api.inbox.mockClear();
     await page.selectCentre('unassigned-centre');
@@ -138,7 +138,7 @@ describe('AC 1.3 office assignment hint on the receiving inbox', () => {
     await until(
       () =>
         !fixture.componentInstance.busy() &&
-        text().includes(assign ? 'No matching transfers on this page' : 'No receiving centre assigned'),
+        text().includes(assign ? 'No matching transfers on this page' : 'No receiving center assigned'),
       () => fixture.detectChanges(),
     );
     if (!assign) await settleHint(fixture, hint.asked);
@@ -149,19 +149,19 @@ describe('AC 1.3 office assignment hint on the receiving inbox', () => {
     return { fixture, hint };
   }
   afterEach(() => vi.restoreAllMocks());
-  it('explains an inbox with no receiving centre to staff who hold Evacuee monitoring', async () => {
+  it('explains an inbox with no receiving center to staff who hold Evacuee monitoring', async () => {
     const { fixture, hint } = await render(false, { offices: 1, extra: 0 });
     expect(hint.asked).toEqual(['evacuation']);
     expect(hintText(fixture)).toContain('Why is this queue empty?');
     expect(hintText(fixture)).toContain(
-      'Transfers arrive in your receiving inbox only for receiving centres assigned to you, and you have none yet.',
+      'Transfers arrive in your receiving inbox only for receiving centers assigned to you, and you have none yet.',
     );
   });
-  it("stays hidden when the person's own scope has an office and a centre", async () => {
+  it("stays hidden when the person's own scope has an office and a center", async () => {
     const { fixture } = await render(false, { offices: 1, extra: 1 });
     expect(hintText(fixture)).toBe('');
   });
-  it('is not on the inbox of an assigned centre', async () => {
+  it('is not on the inbox of an assigned center', async () => {
     const { fixture, hint } = await render(true, { offices: 0, extra: 0 });
     expect(hint.asked).toEqual([]);
     expect(hintText(fixture)).toBe('');

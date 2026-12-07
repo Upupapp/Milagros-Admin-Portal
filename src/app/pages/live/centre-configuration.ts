@@ -336,7 +336,7 @@ export class LiveCentreConfiguration {
         if (!this.valid(n)) return;
         this.record.set(r);
         this.resetFrom(r);
-      } else if (chosen) this.notice.set('No configuration has been created for this centre. Reading does not create one.');
+      } else if (chosen) this.notice.set('No configuration has been created for this center. Reading does not create one.');
       if (this.pending())
         this.notice.set(
           'An earlier save is unresolved. Check its receipt and the current configuration; new saves are blocked until then.',
@@ -371,12 +371,12 @@ export class LiveCentreConfiguration {
     };
   }
   async pick(id: string, select?: HTMLSelectElement) {
-    if (this.dirty() && !confirm('Change centre and discard unsaved inputs?')) {
+    if (this.dirty() && !confirm('Change center and discard unsaved inputs?')) {
       if (select) select.value = this.selected();
       return;
     }
     if (this.pending() || this.invalidRef()) {
-      this.notice.set('Reconcile the original centre command before changing centre.');
+      this.notice.set('Reconcile the original center command before changing center.');
       if (select) select.value = this.selected();
       return;
     }
@@ -527,7 +527,7 @@ export class LiveCentreConfiguration {
           (receipt.centre_id !== p.centre_id ||
             (p.kind !== 'lookup' && (p.kind === 'evidence') !== (receipt.resource_kind === 'evidence'))))
       )
-        throw Error('Receipt centre mismatch');
+        throw Error('Receipt center mismatch');
       const r = await this.api.get(receipt.configuration_id, this.controller.signal);
       if (!this.valid(n)) return;
       if (

@@ -618,7 +618,7 @@ describe('AC 1.3 office assignment hint on the family registry', () => {
       'Evacuee monitoring evacuee registry and receiving inbox shows only records from the offices assigned to you',
     );
   });
-  it('stays hidden once an office and a receiving centre are assigned', async () => {
+  it('stays hidden once an office and a receiving center are assigned', async () => {
     const { fixture } = await render(1, 1);
     expect(hintText(fixture)).toBe('');
   });

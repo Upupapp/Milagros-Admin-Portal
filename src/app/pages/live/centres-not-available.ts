@@ -14,12 +14,12 @@ import { PageFrame } from '../page-frame';
   selector: 'app-centres-not-available',
   imports: [PageFrame, RouterLink],
   template: `
-    <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centres" [live]="true"
-      desc="Evacuation-centre profiles, their rooms, readiness and the families staying in them." />
+    <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centers" [live]="true"
+      desc="Evacuation-center profiles, their rooms, readiness and the families staying in them." />
     <section class="card stack" style="gap: var(--s-2); max-width: 640px" aria-labelledby="na-h">
-      <h2 id="na-h">The centre directory is not available to you</h2>
-      <p>Evacuation-centre profiles are kept in <b>Centre profiles</b>, and your access does not include it. Nothing is wrong with the page.</p>
-      <p class="muted">To get it, ask the person who manages Access control to add Sakuna › Centre profiles to your access.</p>
+      <h2 id="na-h">The center directory is not available to you</h2>
+      <p>Evacuation-center profiles are kept in <b>Center profiles</b>, and your access does not include it. Nothing is wrong with the page.</p>
+      <p class="muted">To get it, ask the person who manages Access control to add Sakuna › Center profiles to your access.</p>
       @if (others().length) {
         <nav class="wrap" style="gap: var(--s-2)" aria-label="Sakuna pages you can open">
           @for (s of others(); track s.slug) { <a class="btn" [routerLink]="['/sakuna', s.slug]">{{ s.label }}</a> }

@@ -24,7 +24,7 @@ describe('donut slices', () => {
     const u = donutSlices([row('a', 2), row('b', 2), row('c', 2), row('d', 1)])!;
     expect(u.reduce((n, x) => n + x.pct, 0)).toBe(100);
   });
-  it('keeps at most three coloured slices plus "Other", and says what "Other" holds', () => {
+  it('keeps at most three colored slices plus "Other", and says what "Other" holds', () => {
     const s = donutSlices([row('a', 9), row('b', 5), row('c', 4), row('d', 2), row('e', 1)])!;
     expect(s.map((x) => x.label)).toEqual(['a', 'b', 'c', 'Other']);
     expect(s[3].value).toBe(3);
@@ -35,7 +35,7 @@ describe('donut slices', () => {
     // Four parts: the fourth keeps its own name.
     expect(donutSlices([row('a', 4), row('b', 3), row('c', 2), row('d', 1)])!.map((x) => x.label)).toEqual(['a', 'b', 'c', 'd']);
   });
-  it("keeps each category's colour whatever its rank (colour follows the entity)", () => {
+  it("keeps each category's color whatever its rank (color follows the entity)", () => {
     const tone = (rows: ReturnType<typeof row>[], key: string) => donutSlices(rows)!.find((x) => x.key === key)!.tone;
     expect(tone([row('info', 5), row('warning', 1), row('danger', 1)], 'info')).toBe(
       tone([row('info', 1), row('warning', 5), row('danger', 9)], 'info'),

@@ -81,7 +81,7 @@ function basis(): RBasis {
 function view(): RView {
   return {
     contract: 'S05-READINESS-1',
-    centre: { id, name: 'Generated centre', profile_revision: 1, configuration_id: 'configuration' },
+    centre: { id, name: 'Generated center', profile_revision: 1, configuration_id: 'configuration' },
     actor: { user_id: 'auth-user', person_id: 'manager-person', viewing_as: false },
     assignment: null,
     capabilities: { prepare: true, submit: true, approve: false, view_private: true, view_history: true, assign: false },
@@ -157,7 +157,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-describe('normal centre readiness boundaries', () => {
+describe('normal center readiness boundaries', () => {
   let fixture: ComponentFixture<LiveCentreReadiness>, page: LiveCentreReadiness;
   let current: ReturnType<typeof signal<Person>>,
     signedIn: ReturnType<typeof signal<Person | null>>,

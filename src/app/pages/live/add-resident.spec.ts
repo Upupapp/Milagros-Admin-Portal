@@ -121,7 +121,7 @@ describe('Add resident (four-step stepper)', () => {
     const addResident = vi.fn().mockResolvedValue({ id: 'acc-new', resident_no: 'MM-RES-2026-0100' });
     const f = setup(editor, { people, addResident });
     const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    expect(heading(f)).toBe('Name and birth date');
+    expect(heading(f)).toBe('Name and date of birth');
     expect(text(f)).toContain('Step 1 of 4');
     expect(el(f).querySelector('.nav a')!.textContent!.trim()).toBe('Cancel');
     expect(text(f)).toContain('Starts as Unverified');
@@ -130,7 +130,7 @@ describe('Add resident (four-step stepper)', () => {
 
     // Required fields are named when Next is pressed.
     press(f, 'Next: Address and contact');
-    expect(heading(f)).toBe('Name and birth date');
+    expect(heading(f)).toBe('Name and date of birth');
     expect(el(f).querySelector('[role=alert]')!.textContent).toContain('Fill in: First name, Last name, Date of birth.');
     // A later step cannot be jumped to yet.
     expect(Array.from(el(f).querySelectorAll('.stepper button')).length).toBe(0);
@@ -166,7 +166,7 @@ describe('Add resident (four-step stepper)', () => {
     expect((field(f, 'Purok or sitio') as HTMLInputElement).value).toBe('Purok 3');
     el(f).querySelector<HTMLButtonElement>('.stepper li.done button')!.click();
     f.detectChanges();
-    expect(heading(f)).toBe('Name and birth date');
+    expect(heading(f)).toBe('Name and date of birth');
     expect((field(f, 'First name') as HTMLInputElement).value).toBe('Sample');
     // Reached steps can be clicked forward again; the search is not repeated for the same details.
     const third = Array.from(el(f).querySelectorAll<HTMLButtonElement>('.stepper button')).find((b) =>
@@ -186,7 +186,7 @@ describe('Add resident (four-step stepper)', () => {
     const blocks = Array.from(el(f).querySelectorAll('.rv')).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
     expect(blocks[0]).toContain('Sample Pedro Resident Jr. · born 8 Jun 1990 · Male · Single');
     expect(blocks[1]).toContain('Purok 3, Barangay Tawad · 0917 000 0000');
-    expect(blocks[2]).toContain('Farmer · Occupation: Sample work · Education: High School · RSBSA no. SAMPLE-RSBSA-1');
+    expect(blocks[2]).toContain('Farmer · Occupation: Sample work · Education: High school · RSBSA no. SAMPLE-RSBSA-1');
 
     // Change goes to the block's step.
     el(f).querySelectorAll<HTMLButtonElement>('.rv .chg')[1].click();
@@ -226,7 +226,7 @@ describe('Add resident (four-step stepper)', () => {
     ).toEqual(['Resident added as MM-RES-2026-0100.']);
   });
 
-  it('ticks Senior Citizen from the birth date only, and sends it only for 60 or older', async () => {
+  it('ticks Senior Citizen from the date of birth only, and sends it only for 60 or older', async () => {
     const addResident = vi.fn().mockResolvedValue({ id: 'acc-new', resident_no: 'MM-RES-2026-0101' });
     const f = setup(editor, { addResident });
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -234,10 +234,10 @@ describe('Add resident (four-step stepper)', () => {
     type(f, 'Barangay', 'Tawad');
     press(f, 'Next: Sectors and work');
     await onStep(f, 'Sectors and work');
-    const senior = () => tile(f, 'Senior Citizen').querySelector('input')!;
+    const senior = () => tile(f, 'Senior citizen').querySelector('input')!;
     expect(senior().disabled).toBe(true);
     expect(senior().checked).toBe(false);
-    expect(tile(f, 'Senior Citizen').textContent).toContain('From the birth date: not yet 60');
+    expect(tile(f, 'Senior citizen').textContent).toContain('From the date of birth: not yet 60');
 
     press(f, 'Back');
     press(f, 'Back');
@@ -248,8 +248,8 @@ describe('Add resident (four-step stepper)', () => {
     await onStep(f, 'Sectors and work');
     expect(senior().disabled).toBe(true);
     expect(senior().checked).toBe(true);
-    expect(tile(f, 'Senior Citizen').textContent).toContain('From the birth date: 60 or older');
-    tile(f, 'Registered Voter').querySelector('input')!.click();
+    expect(tile(f, 'Senior citizen').textContent).toContain('From the date of birth: 60 or older');
+    tile(f, 'Registered voter').querySelector('input')!.click();
     f.detectChanges();
     press(f, 'Next: Check and add');
     await onStep(f, 'Check and add');
@@ -308,7 +308,7 @@ describe('Add resident (four-step stepper)', () => {
     await onStep(f, 'Sectors and work');
     expect(el(f).querySelector('[data-match]')).not.toBeNull();
     expect(people).toHaveBeenCalledTimes(1);
-    // A different birth date is not a match.
+    // A different date of birth is not a match.
     press(f, 'Back');
     press(f, 'Back');
     type(f, 'Date of birth', '1991-01-01');

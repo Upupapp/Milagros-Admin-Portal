@@ -64,7 +64,7 @@ const BASE = '/sakuna/advisories-and-alerts';
             <p class="msg">{{ a.content.body }}</p>
             <dl class="kvs">
               <div><dt>Reach on the app</dt><dd>{{ detail() ? fmt(detail()!.audience.known_registered_eligible) + ' residents' : '–' }}</dd></div>
-              <div><dt>Getting help</dt><dd>{{ a.content.assistance || 'Not given' }}</dd></div>
+              <div><dt>Getting help</dt><dd>{{ a.content.assistance || 'Not recorded' }}</dd></div>
             </dl>
             @if (detailError()) { <p class="notice bad" role="alert">{{ detailError() }}</p> }
             <div class="bfoot">
@@ -428,7 +428,7 @@ export class SakunaAdvisoriesBoard {
         area(a),
         dateTime(a.content.issued_at),
         dateTime(a.content.expires_at),
-        a.content.assistance || 'Not given',
+        a.content.assistance || 'Not recorded',
       ]),
     });
   }

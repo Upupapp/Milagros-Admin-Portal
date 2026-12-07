@@ -310,7 +310,7 @@ export const RELEASE_ID_TYPES: { key: string; label: string }[] = [
   ['senior', 'Senior Citizen ID'],
   ['pwd', 'PWD ID'],
   ['nbi', 'NBI Clearance'],
-  ['resident_id', 'Milagros Resident ID'],
+  ['resident_id', 'Resident ID'],
 ].map(([key, label]) => ({ key, label }));
 
 /** Someone else changed the record since it was read (the request endpoints say STALE, the store VERSION_CONFLICT). */

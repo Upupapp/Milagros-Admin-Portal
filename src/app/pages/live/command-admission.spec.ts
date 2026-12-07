@@ -20,7 +20,7 @@ const preview = (): AdmissionPreview => ({
     kind: 'arrive',
     original_command_uuid: uuid,
     recorded_at: '2026-10-22T08:05:00Z',
-    centre_label: 'Synthetic centre',
+    centre_label: 'Synthetic center',
     room_label: 'Synthetic room',
     recorder_label: 'Synthetic recorder',
   },

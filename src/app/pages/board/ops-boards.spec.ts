@@ -277,7 +277,7 @@ describe('FE-06 Evacuee monitoring board (API builds)', () => {
     expect(el.querySelector('aside.bpanel h2')?.textContent).toBe('Synthetic family two');
     expect(el.querySelector('aside.bpanel .tag')?.textContent).toContain('Identity changed');
     expect(Array.from(el.querySelectorAll('app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual([
-      'Centres',
+      'Centers',
       'Map',
       'Evacuees',
       'Receiving',
@@ -318,11 +318,11 @@ describe('FE-06 boards in the sample-data build', () => {
     expect(steps.querySelector('a.on')?.childNodes[0].textContent?.trim()).toBe('Incident detail');
   });
 
-  it('evacuee monitoring opens on its board with the Evacuation centres chips (sample tabs only)', async () => {
+  it('evacuee monitoring opens on its board with the Evacuation centers chips (sample tabs only)', async () => {
     const body = await open('/sakuna/evacuee-monitoring');
     expect(body.querySelector('main h1')?.textContent).toBe('Evacuee registration and monitoring');
     expect(Array.from(body.querySelectorAll('main app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual([
-      'Centres',
+      'Centers',
       'Map',
       'Configuration',
       'Evacuees',

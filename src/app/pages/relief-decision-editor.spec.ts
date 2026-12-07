@@ -5,7 +5,7 @@ const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(1
   time = '2026-10-18T10:00:00Z',
   actor = { user_id: id(1), person_id: 'reviewer' },
   unit = { unit_code: 'kg', precision: 3, item_version: 1 },
-  program = { key: 'synthetic', label: 'SYNTHETIC programme', label_source: 'current_lookup' as const },
+  program = { key: 'synthetic', label: 'SYNTHETIC program', label_source: 'current_lookup' as const },
   office = { id: id(8), label: 'SYNTHETIC office' };
 function context(): DecisionDetailR2 {
   const cycle = {

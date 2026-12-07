@@ -48,7 +48,7 @@ function render() {
 describe('Incident map', () => {
   beforeEach(() => localStorage.clear());
 
-  it('pins only the incidents with a place, each a labelled button in reading order, with a legend of the colours shown', () => {
+  it('pins only the incidents with a place, each a labeled button in reading order, with a legend of the colors shown', () => {
     const { el, pins } = render();
     expect(pins().map((p) => p.getAttribute('aria-label'))).toEqual([
       'IR-a, Flooding, Brgy. Tawad, Received',
@@ -128,7 +128,7 @@ describe('Incident map', () => {
     expect(el.querySelector('.plist')!.textContent).toContain('No incident on the map.');
   });
 
-  it('loads the street map only when asked, from the centre map’s tile source, and remembers it for the person', () => {
+  it('loads the street map only when asked, from the center map’s tile source, and remembers it for the person', () => {
     const { f, el, button } = render();
     expect(el.querySelectorAll('svg image').length).toBe(0);
     button('Street map').click();

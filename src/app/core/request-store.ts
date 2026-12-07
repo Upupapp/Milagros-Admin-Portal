@@ -158,7 +158,7 @@ export class RequestStore {
         reference: txPaid ? String(tx![0]) : '',
       },
       history: [
-        { status: 'Submitted', actor: 'Citizen', remarks: 'Request submitted via mobile app.', at: 'Sample date' },
+        { status: 'Submitted', actor: 'Resident', remarks: 'Request submitted via mobile app.', at: 'Sample date' },
         ...(row.status !== 'Submitted' ? [{ status: row.status, actor: 'Sample officer', remarks: '', at: 'Sample date' }] : []),
       ],
       adminRemarks: '',

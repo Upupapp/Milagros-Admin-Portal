@@ -51,7 +51,7 @@ export class FormPreview {
     const d = this.def();
     const none = (label: string, note: string) => ({ label, note, fields: [] as ServiceDefinition['formSpec']['steps'][0]['fields'] });
     return [
-      none('Applicant Info', "Filled in from the resident's profile: name, address, birthday and contact."),
+      none('Applicant Info', "Filled in from the resident's profile: name, address, date of birth and contact."),
       ...d.formSpec.steps.map((s) => ({ label: s.label, note: 'No fields in this step yet.', fields: s.fields })),
       none(
         'Requirements & Attachments',

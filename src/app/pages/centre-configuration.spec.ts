@@ -27,7 +27,7 @@ describe('S05-O scoped synthetic screen state safety', () => {
     expect(c.current()).toBeNull();
     expect(c.canEdit()).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Configuration integration unavailable');
-    expect(fixture.nativeElement.textContent).not.toContain('Sample configuration centre');
+    expect(fixture.nativeElement.textContent).not.toContain('Sample configuration center');
   });
   it('clears private and unsaved inputs on actual actor change and blocks writes before effects run', () => {
     const { fixture, c, actor } = setup('rooms');

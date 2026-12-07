@@ -34,10 +34,10 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         q: 'Is a blank, "Unknown" or withheld figure the same as zero?',
         a: [
           'No. Unknown is not zero, and a blank count means unknown. A count is zero only when someone recorded a zero from a source, such as a counted empty batch or a sourced head count. Nothing is assumed: not an empty list, not a zero opening, not a decision. Missing support details mean unknown, not none, and a restriction that is not recorded is no proof that there is none.',
-          'When details are withheld from your access, or are offline or not loaded, that says nothing about what exists. There may still be records, original files, history events, sources, people in a centre, a policy or an approval.',
+          'When details are withheld from your access, or are offline or not loaded, that says nothing about what exists. There may still be records, original files, history events, sources, people in a center, a policy or an approval.',
         ],
         where:
-          'Command overview, Centre readiness, Centre configuration, Original evidence, Relief stock, Stock correction, Damage & needs, the sample tools',
+          'Command overview, Center readiness, Center configuration, Original evidence, Relief stock, Stock correction, Damage & needs, the sample tools',
       },
       {
         id: 'empty-list',
@@ -46,7 +46,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. A list shows only what your offices, barangays and assignment let you see, and what has loaded so far. An empty list does not mean there are no incidents, history events, needs or ledger movements: there may be records outside your access, private drafts, or a read that failed.',
           'A loaded page is not a municipality-wide total. Use Load more for the next page.',
         ],
-        where: 'Command queue, Submitted relief needs, Relief stock ledger, Damage & needs, Centre administrative review',
+        where: 'Command queue, Submitted relief needs, Relief stock ledger, Damage & needs, Center administrative review',
       },
       {
         id: 'as-of',
@@ -72,7 +72,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'No. A past event is not the current status. A previous review kept as history does not approve a closure now, and old decision text alone does not show that a decision still applies. Open the record to see its current state.',
         ],
-        where: 'Incident closure, Centre readiness, Centre administrative review',
+        where: 'Incident closure, Center readiness, Center administrative review',
       },
       {
         id: 'summed',
@@ -116,7 +116,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'overview-filters',
         q: 'Which Sakuna overview blocks ignore the filters?',
         a: [
-          'The incident type filter does not apply to the evacuation centres block (approved centres, fullest first), to evacuation movements, or to relief (releases, low stock and requests waiting for review).',
+          'The incident type filter does not apply to the evacuation centers block (approved centers, fullest first), to evacuation movements, or to relief (releases, low stock and requests waiting for review).',
           'Advisories show their states as stored: neither the barangay nor the incident type filter applies.',
         ],
         where: 'Sakuna overview',
@@ -138,10 +138,10 @@ export const SAKUNA_FAQ: FaqGroup[] = [
       },
       {
         id: 'destination',
-        q: 'Does a proposed destination or an office hand-off mean evacuees are admitted to a centre?',
+        q: 'Does a proposed destination or an office hand-off mean evacuees are admitted to a center?',
         a: [
-          'No. A proposed destination is not a centre reservation, not admission to a centre and not an approved route. Typing one does not mean the centre has room; its capacity and accessibility still need confirming.',
-          "Office coordination, including the receiving office's acknowledgement, is never centre admission.",
+          'No. A proposed destination is not a center reservation, not admission to a center and not an approved route. Typing one does not mean the center has room; its capacity and accessibility still need confirming.',
+          "Office coordination, including the receiving office's acknowledgment, is never center admission.",
         ],
         where: 'Dispatch, Command queue, Transport manifest and admission evidence, Family registry',
       },
@@ -149,8 +149,8 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'admission-evidence',
         q: 'What shows that transported people were admitted?',
         a: [
-          'Only a completed physical admission (a recorded arrival or destination receipt) linked to the recorded trip. A dispatch, an office acknowledgement or a family registration does not establish physical admission.',
-          'Linking evidence does not admit people again or change occupancy, and later movement does not erase an admission already recorded. If current movement is unavailable, that does not mean the people departed or that the centre is empty.',
+          'Only a completed physical admission (a recorded arrival or destination receipt) linked to the recorded trip. A dispatch, an office acknowledgment or a family registration does not establish physical admission.',
+          'Linking evidence does not admit people again or change occupancy, and later movement does not erase an admission already recorded. If current movement is unavailable, that does not mean the people departed or that the center is empty.',
           'Registrations have no event field, so a missing event does not mean a match.',
         ],
         where: 'Transport manifest and admission evidence',
@@ -176,48 +176,48 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         q: "Does a file's name, size or check code mean the evidence was checked?",
         a: [
           "No. File details alone do not count as checking or reviewing evidence; open the original. A file's identity does not establish its authenticity or safety, an assessor's qualification or any authority to admit people, and a file on its own is not a qualification. A virus scan result does not prove that a file is clean.",
-          'Original files stay private and their history is kept. Copies from the older app are labelled as copies. Saved proposal inputs and original files are administrative evidence only.',
+          'Original files stay private and their history is kept. Copies from the older app are labeled as copies. Saved proposal inputs and original files are administrative evidence only.',
         ],
-        where: 'Incident evidence, Original evidence, Centre administrative review',
+        where: 'Incident evidence, Original evidence, Center administrative review',
       },
     ],
   },
   {
     id: 'centres',
-    title: 'Evacuation centres & evacuees',
+    title: 'Evacuation centers & evacuees',
     items: [
       {
         id: 'centre-profile',
-        q: 'What does a centre profile confirm?',
+        q: 'What does a center profile confirm?',
         a: [
           'Only what an administrator reported. Declared status and capacity do not confirm safe admission, current occupancy, usable space or navigation: reported capacity is a claim. A supplied location or map point is not a reviewed destination: it does not confirm safety, open admissions, available space or a safe route, and does not authorize navigation or admission.',
           'Uploading or sharing a profile does not verify its coordinates, confirm safe admission, establish usable capacity, or approve admission, safety or navigation. Facilities and services are reported by staff, not independently verified or certified: "not confirmed" stays unknown, and a service reported unavailable is a gap, not a measure of capacity.',
         ],
-        where: 'Centre profiles, Upload centre profiles, Centres, Centre configuration',
+        where: 'Center profiles, Upload center profiles, Centers, Center configuration',
       },
       {
         id: 'readiness-config',
-        q: 'Does an approved readiness declaration or a saved configuration open a centre for admission?',
+        q: 'Does an approved readiness declaration or a saved configuration open a center for admission?',
         a: [
-          'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. Centre configuration is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
-          'Saving or binding evidence does not certify a claim or verify its authority. A practice administrative review does not open a centre, admit people, reserve capacity, place members, or change stock or the app.',
+          'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. Center configuration is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
+          'Saving or binding evidence does not certify a claim or verify its authority. A practice administrative review does not open a center, admit people, reserve capacity, place members, or change stock or the app.',
         ],
-        where: 'Centre readiness, Centre configuration, Centre administrative review',
+        where: 'Center readiness, Center configuration, Center administrative review',
       },
       {
         id: 'capacity',
-        q: 'How much space is really left in a centre?',
+        q: 'How much space is really left in a center?',
         a: [
-          'Capacity residual is not a guarantee of assignable beds: room and support requirements may be tighter. On the Command overview, the capacity quantities cover only the comparable centres it counts.',
-          'Bed and family counts are not limits on people, and a centre without a known unsupported need is not thereby suitable for every person. No placements, rooms or zones on record does not mean the centre is empty or that space is available: a sourced head count is still needed.',
+          'Capacity residual is not a guarantee of assignable beds: room and support requirements may be tighter. On the Command overview, the capacity quantities cover only the comparable centers it counts.',
+          'Bed and family counts are not limits on people, and a center without a known unsupported need is not thereby suitable for every person. No placements, rooms or zones on record does not mean the center is empty or that space is available: a sourced head count is still needed.',
         ],
-        where: 'Command overview, Centre readiness, Centre configuration, Evacuation planning',
+        where: 'Command overview, Center readiness, Center configuration, Evacuation planning',
       },
       {
         id: 'registration',
         q: 'A family is registered or found in the registry. Have they arrived?',
         a: [
-          'No. Registration, finding a family, identity verification, a QR check, saved preparation, a readiness approval or a planning fit does not record an arrival or change occupancy. Only the arrival screen records who is in a centre. A departure preparation does not prove that the family is present or that a valid transfer exists, and missing centre authority is not a placement.',
+          'No. Registration, finding a family, identity verification, a QR check, saved preparation, a readiness approval or a planning fit does not record an arrival or change occupancy. Only the arrival screen records who is in a center. A departure preparation does not prove that the family is present or that a valid transfer exists, and missing center authority is not a placement.',
           'The family registry lists registered identities. It is not an evacuation head count, and an empty registry does not mean there are no evacuees.',
         ],
         where: 'Family registry, Record physical arrival, Family transfer, Sample arrival',
@@ -232,7 +232,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
       },
       {
         id: 'reservations',
-        q: 'Are reserved places counted as people in the centre?',
+        q: 'Are reserved places counted as people in the center?',
         a: [
           'No. A reservation is not an arrival. Reserved people may still be at their origin or in transit; never add them to admitted occupancy.',
         ],
@@ -242,13 +242,13 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'people-families',
         q: "Why don't the people and family counts move together?",
         a: [
-          'They are separate counts, as are reserved arrivals and zone capacities. A family counts as present while at least one member is present, and members who have not arrived are not counted. One member leaving does not remove the family from the count, and a room can lose its last family member while the family is still elsewhere in the centre.',
+          'They are separate counts, as are reserved arrivals and zone capacities. A family counts as present while at least one member is present, and members who have not arrived are not counted. One member leaving does not remove the family from the count, and a room can lose its last family member while the family is still elsewhere in the center.',
         ],
-        where: 'Record physical departure, Family transfer, Evacuee monitoring, Centres',
+        where: 'Record physical departure, Family transfer, Evacuee monitoring, Centers',
       },
       {
         id: 'no-stay',
-        q: 'A person has no recorded stay. Does that mean they are not in the centre?',
+        q: 'A person has no recorded stay. Does that mean they are not in the center?',
         a: [
           '"No recorded stay" means the registry has no stay record for that person; it does not prove physical absence. An archived or expired admission source does not by itself require anyone to remain, and when a departure is blocked until the records are reconciled, that does not mean the people must stay.',
           'Admission warnings are separate from the exit rules.',
@@ -259,7 +259,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'assistance',
         q: 'Does recorded assistance mean the family received help or goods?',
         a: [
-          "No. An assistance record is administrative: it does not prove delivery or stock delivery, and it does not close, fulfil or link to a resident's request. Residents' requests stay Requested; they are not reservations or deliveries. An empty assistance list is not a count of deliveries.",
+          "No. An assistance record is administrative: it does not prove delivery or stock delivery, and it does not close, fulfill or link to a resident's request. Residents' requests stay Requested; they are not reservations or deliveries. An empty assistance list is not a count of deliveries.",
         ],
         where: 'Family registry',
       },
@@ -273,7 +273,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'eligibility',
         q: 'What makes a family eligible for relief?',
         a: [
-          "The system's evaluation of the published program rules, followed by a person's decision. A request, the requested quantity, the family's identity, a catalogue choice, a relief cycle, a saved draft, an administrative recommendation or the stock on hand does not establish eligibility or entitlement, and unknown rules do not mean eligible.",
+          "The system's evaluation of the published program rules, followed by a person's decision. A request, the requested quantity, the family's identity, a catalog choice, a relief cycle, a saved draft, an administrative recommendation or the stock on hand does not establish eligibility or entitlement, and unknown rules do not mean eligible.",
           'A relief QR only reads a request reference. It does not establish eligibility, verify the person presenting it, approve relief or record a handover. Scanning it or opening a page never creates assistance.',
         ],
         where: 'Relief drafts, Submitted relief needs, Relief assessment, QR distribution lookup, Program rules',
@@ -292,7 +292,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         q: 'Approved, reserved, released: when have the goods reached the family?',
         a: [
           'Only when the receipt is recorded. Approval, a stock hold, warehouse release, delivery and verified receipt are separate records. A reservation holds stock apart from what is on hand; it is not an issue or a handover.',
-          "Warehouse release does not prove delivery to the destination, and a planned carrier, a route, an identity match or an approval does not prove the goods were handed over. A consignment to a centre is not an individual family's confirmed distribution.",
+          "Warehouse release does not prove delivery to the destination, and a planned carrier, a route, an identity match or an approval does not prove the goods were handed over. A consignment to a center is not an individual family's confirmed distribution.",
         ],
         where: 'Relief decision, Physical relief records, Relief operations',
       },
@@ -364,9 +364,9 @@ export const SAKUNA_FAQ: FaqGroup[] = [
     items: [
       {
         id: 'planning',
-        q: 'Does a completed planning check mean transport, centre space or stock is available?',
+        q: 'Does a completed planning check mean transport, center space or stock is available?',
         a: [
-          "No. Planning checks do not prove that transport, centre capacity, stock or delivery is available. Completing a check, confirming readiness or saving an assistance plan never reserves resources or a vehicle, and never dispatches a team. Staff planning checks are separate from residents' tasks.",
+          "No. Planning checks do not prove that transport, center capacity, stock or delivery is available. Completing a check, confirming readiness or saving an assistance plan never reserves resources or a vehicle, and never dispatches a team. Staff planning checks are separate from residents' tasks.",
         ],
         where: 'Barangay preparedness, Household support',
       },
@@ -388,7 +388,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
       },
       {
         id: 'preferences',
-        q: "Does a family's preferred pickup, transport or centre reserve anything?",
+        q: "Does a family's preferred pickup, transport or center reserve anything?",
         a: ["No. Residents' preferences are kept apart from the staff proposal and never reserve resources."],
         where: 'Household support',
       },
@@ -408,7 +408,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'delivery',
         q: 'An advisory is published or sent. Did residents get it?',
         a: [
-          'Not necessarily. Publishing, outreach and message delivery are separate steps. Publication does not prove delivery or acknowledgement. A municipality-wide advisory is counted separately and does not mark every community as covered.',
+          'Not necessarily. Publishing, outreach and message delivery are separate steps. Publication does not prove delivery or acknowledgment. A municipality-wide advisory is counted separately and does not mark every community as covered.',
           "Queued means waiting to be processed; sent means handed to a provider; delivered needs the provider's receipt. Failed and unknown stay separate. A queued message, prepared text, an inbox notice from an older advisory, or no provider attempts is not proof of delivery, and a community focal person's confirmation never turns a provider status into delivered. While the message provider is not connected, nothing proves that a phone got the message.",
         ],
         where: 'Advisories & alerts, Command overview',
@@ -528,10 +528,10 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'print-before-storm',
         q: 'What should I print before a storm?',
         a: [
-          'Print the evacuation centre list, the roster of each centre you run, the hotlines and coordination contacts, and the advisories in effect, while the portal can still be reached. Each of those pages has a Print button for those who can open it. A printed list is as of the time at its foot; a printed roster is confidential, so keep it safe and destroy it when it is no longer needed.',
-          "The residents' app keeps the hotlines, the evacuation centres, the advisories in effect and the family's QR on the phone, so residents can still open them without a connection.",
+          'Print the evacuation center list, the roster of each center you run, the hotlines and coordination contacts, and the advisories in effect, while the portal can still be reached. Each of those pages has a Print button for those who can open it. A printed list is as of the time at its foot; a printed roster is confidential, so keep it safe and destroy it when it is no longer needed.',
+          "The residents' app keeps the hotlines, the evacuation centers, the advisories in effect and the family's QR on the phone, so residents can still open them without a connection.",
         ],
-        where: 'Evacuation centres, Evacuee family profiling, Hotlines, Coordination directory, Advisories & alerts',
+        where: 'Evacuation centers, Evacuee family profiling, Hotlines, Coordination directory, Advisories & alerts',
       },
     ],
   },

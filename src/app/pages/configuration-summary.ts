@@ -4,7 +4,7 @@ import { ConfigSnapshot, ConfigEvidence } from '../core/centre-configuration';
   selector: 'app-configuration-summary',
   template: `
 @if(mode()==='snapshot'){
-<dl><div><dt>Centre / profile dependency</dt><dd>{{snapshot().name}} · {{snapshot().id}} · profile revision {{snapshot().profile_revision}}</dd></div><div><dt>Configuration / dependency revision</dt><dd>{{snapshot().version}} / {{snapshot().dependency_revision}} · {{snapshot().review}}</dd></div><div><dt>Reported capacity</dt><dd>{{snapshot().reported_capacity??'Unknown'}} people · usable authority unavailable</dd></div></dl>
+<dl><div><dt>Center / profile dependency</dt><dd>{{snapshot().name}} · {{snapshot().id}} · profile revision {{snapshot().profile_revision}}</dd></div><div><dt>Configuration / dependency revision</dt><dd>{{snapshot().version}} / {{snapshot().dependency_revision}} · {{snapshot().review}}</dd></div><div><dt>Reported capacity</dt><dd>{{snapshot().reported_capacity??'Unknown'}} people · usable authority unavailable</dd></div></dl>
 <h4>Room configuration in this snapshot</h4>@for(room of snapshot().rooms;track room.id){<section><p><strong>{{zone(room.zone_id)}} / {{room.name}}</strong> · {{room.archived?'Archived':'Proposed active'}}</p><p>Zone {{room.zone_id}} · room {{room.id}}</p><p>Proposed limit: {{room.people??'Unknown'}} people · reported accessibility {{room.accessible}}</p><p>Restrictions / out-of-service notes: {{room.restrictions||'Not recorded'}}</p></section>}@empty{<p>No rooms in this snapshot.</p>}
 <h4>Draft policy in this snapshot</h4><dl><div><dt>Source / revision</dt><dd>{{snapshot().policy.source||'Unset'}} / {{snapshot().policy.revision||'Unset'}}</dd></div><div><dt>Proposed roles / separation</dt><dd>{{snapshot().policy.proposed_roles||'Unset'}} / {{snapshot().policy.separation}}</dd></div><div><dt>Proposed receiving office</dt><dd>{{snapshot().policy.receiving_office||'Unset'}} · unverified, no assignment</dd></div><div><dt>Rule proposals</dt><dd>{{snapshot().policy.requirements||'Unset'}}</dd></div><div><dt>Proposed effective / expiry</dt><dd>{{snapshot().policy.effective||'Unset'}} / {{snapshot().policy.expires||'Unset'}}</dd></div><div><dt>Actual approving policy</dt><dd>{{snapshot().policy.approver_policy}} · admission unavailable</dd></div></dl>
 <h4>Evidence in this snapshot</h4>
@@ -31,7 +31,7 @@ export class ConfigurationSummary {
   }
   scope(e: ConfigEvidence) {
     const c = this.snapshot();
-    if (!e.room_id) return 'Centre-wide: ' + c.name + ' · ' + c.id;
+    if (!e.room_id) return 'Center-wide: ' + c.name + ' · ' + c.id;
     const room = c.rooms.find((r) => r.id === e.room_id);
     return room
       ? this.zone(room.zone_id) + ' / ' + room.name + ' · zone ' + room.zone_id + ' · room ' + room.id

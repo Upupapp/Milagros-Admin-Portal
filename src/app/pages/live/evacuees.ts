@@ -139,7 +139,7 @@ export class LiveEvacuees {
     return [
       { label: 'Current members', value: String(c.display.members.length) },
       { label: 'Assistance records', value: more(this.assistance().length, this.assistanceNext()) },
-      { label: 'Citizen requests', value: more(this.requests().length, this.requestNext()), tone: 'info' },
+      { label: 'Resident requests', value: more(this.requests().length, this.requestNext()), tone: 'info' },
     ];
   });
   readonly context = signal<EvacContext | null>(null);
@@ -249,7 +249,7 @@ export class LiveEvacuees {
     if (!parsed.ok) {
       this.locatorNotice.set(
         parsed.reason === 'manual_entry_required'
-          ? 'A bare family ID must be entered in the labelled manual field. This QR was not accepted.'
+          ? 'A bare family ID must be entered in the labeled manual field. This QR was not accepted.'
           : 'This QR is not an evacuation family record reference. Use the readable family reference or manual family review.',
       );
       return;
@@ -654,7 +654,7 @@ export class LiveEvacuees {
     this.clearActions();
     this.toasts.success(
       kind === 'registration'
-        ? 'Family registered at the centre.'
+        ? 'Family registered at the center.'
         : kind === 'preparation'
           ? 'Preparation saved.'
           : kind === 'complete'

@@ -372,7 +372,7 @@ export const VERIFICATION_RESIDENT20 = {
     {
       key: 'id_matches',
       step: 'Valid ID',
-      label: 'The name and birth date on the ID match what was typed',
+      label: 'The name and date of birth on the ID match what was typed',
     },
     {
       key: 'face',
@@ -397,7 +397,7 @@ export const VERIFICATION_RESIDENT20 = {
     },
     {
       reason: 'The details typed do not match the ID.',
-      fixes: 'Check your name and birth date against your ID, correct them, and submit again.',
+      fixes: 'Check your name and date of birth against your ID, correct them, and submit again.',
     },
     {
       reason: 'The address could not be confirmed.',

@@ -364,7 +364,7 @@ export class NormalArrivalModel {
             },
             allowed: r.available,
             reasons: r.reasons,
-            support_summary: `Ready ${r.ready ?? 'unknown'}; accessible ${r.accessible ?? 'unknown'}; medical ${r.medical ?? 'unknown'}; assisted ${r.assisted ?? 'unknown'}`,
+            support_summary: `Ready ${r.ready ?? 'not recorded'}; accessible ${r.accessible ?? 'not recorded'}; medical ${r.medical ?? 'not recorded'}; assisted ${r.assisted ?? 'not recorded'}`,
             binding:
               source && s
                 ? {

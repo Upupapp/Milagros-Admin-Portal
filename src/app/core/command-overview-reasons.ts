@@ -1,6 +1,6 @@
 /** Display-only explanations for known source outcomes. Unknown codes never become guessed facts. */
 const messages: Record<string, string> = {
-  READINESS_CONFIGURATION_REQUIRED: 'Readiness configuration is missing. Review centre readiness.',
+  READINESS_CONFIGURATION_REQUIRED: 'Readiness configuration is missing. Review center readiness.',
   EXPLICIT_MDRRMO_APPROVAL_REQUIRED: 'Current explicit MDRRMO approval is required for readiness.',
   OPENING_UNKNOWN: 'An opening stock balance has not been recorded; those lot quantities are excluded.',
   EXPIRY_UNKNOWN: 'Expiry information is unknown; issue eligibility is not confirmed.',
@@ -15,7 +15,7 @@ const messages: Record<string, string> = {
   OVERVIEW_STOCK_LOCAL_LIMIT: 'Stock lots exceed this overview’s evaluation limit. Review the scoped inventory.',
   RELIEF_LOCAL_LIMIT: 'Stock source records exceed the local evaluation limit. Review the scoped inventory.',
   ALERT_LOCAL_SCAN_LIMIT: 'Advisory source records exceed the local evaluation limit. Review advisory operations.',
-  READINESS_LOCAL_LIMIT: 'Centre source records exceed the local evaluation limit. Review centre readiness.',
+  READINESS_LOCAL_LIMIT: 'Center source records exceed the local evaluation limit. Review center readiness.',
 };
 export function commandOverviewReason(code: string): string {
   return Object.hasOwn(messages, code) ? messages[code]! : 'Some source details could not be evaluated. Review the source page.';

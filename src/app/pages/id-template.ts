@@ -20,7 +20,7 @@ import { SampleNotice } from './sample-notice';
           <svg class="rings" viewBox="0 0 300 190" aria-hidden="true"><circle class="halo" cx="290" cy="6" r="110" /><circle class="halo" cx="290" cy="6" r="66" /><path class="arc" d="M206 196 C 224 128, 256 96, 304 84" /></svg>
           <div class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap">
             <img src="img/seal.png" alt="" width="38" height="38" />
-            <div class="stack"><span class="dim">Municipality of Milagros, Masbate</span><span style="font-size: var(--fs-md); font-weight: 500">Resident Digital ID</span></div>
+            <div class="stack"><span class="dim">Municipality of Milagros, Masbate</span><span style="font-size: var(--fs-md); font-weight: 500">Resident ID</span></div>
           </div>
           <div class="wrap" style="align-items: center; gap: var(--s-3); flex-wrap: nowrap">
             <span class="photo">PQ</span>

@@ -22,14 +22,14 @@ const VULNERABILITY = '/residents/household-vulnerability';
   selector: 'app-evacuee-needs',
   imports: [RouterLink, KpiCard],
   template: `
-    <section class="tiles4" aria-label="Centres now" [attr.aria-busy]="busy()">
+    <section class="tiles4" aria-label="Centers now" [attr.aria-busy]="busy()">
       @for (t of tiles(); track t.label) {
         <app-kpi-card class="fig" [label]="t.label" [icon]="t.icon" [tone]="t.tone" [value]="t.value" [say]="t.say" [note]="t.note" [chart]="false" [link]="t.link" />
       }
     </section>
     @if (!needsHidden()) {
     <section class="bcard" aria-labelledby="en-h">
-      <div class="bhead"><h2 id="en-h">Family support needs</h2>@if (needs(); as n) { <span class="bnote">Recorded needs of the {{ fmtN(n.families_sheltered) }} families in the centres · a family can have more than one</span> }</div>
+      <div class="bhead"><h2 id="en-h">Family support needs</h2>@if (needs(); as n) { <span class="bnote">Recorded needs of the {{ fmtN(n.families_sheltered) }} families in the centers · a family can have more than one</span> }</div>
       @if (error()) {
         <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p>
       } @else if (busy() && !reply()) {
@@ -45,10 +45,10 @@ const VULNERABILITY = '/residents/household-vulnerability';
                 <div><span class="l">{{ t.label }}</span><b>{{ fmtN(t.families) }}</b><span class="tr" aria-hidden="true"><i [style.width.%]="t.pct"></i></span></div>
               }</li>
           }</ul>
-        } @else { <p class="bempty">No needs are recorded for the families in the centres.</p> }
+        } @else { <p class="bempty">No needs are recorded for the families in the centers.</p> }
         @if (centreRows().length) {
-          <div class="scroll-x" tabindex="0" role="region" aria-label="Needs per centre; scroll sideways for every column"><table class="blist pc"><caption class="sr-only">Needs per centre</caption>
-            <thead><tr><th scope="col">Centre</th><th scope="col" class="r">Present / capacity</th><th scope="col" class="r">Families</th>@for (k of needCols(); track k.key) { <th scope="col" class="r">{{ k.label }}</th> }</tr></thead>
+          <div class="scroll-x" tabindex="0" role="region" aria-label="Needs per center; scroll sideways for every column"><table class="blist pc"><caption class="sr-only">Needs per center</caption>
+            <thead><tr><th scope="col">Center</th><th scope="col" class="r">Present / capacity</th><th scope="col" class="r">Families</th>@for (k of needCols(); track k.key) { <th scope="col" class="r">{{ k.label }}</th> }</tr></thead>
             <tbody>@for (c of centreRows(); track c.id) {
               <tr><td><span class="t">{{ c.name }}</span>@if (c.barangay) { <span class="s">Brgy. {{ c.barangay }}</span> }</td><td class="r">{{ c.present }}</td><td class="r">{{ c.families }}</td>
                 @for (k of needCols(); track k.key) { <td class="r">{{ c.needs[k.key] ?? 0 }}</td> }</tr>
@@ -127,7 +127,7 @@ export class EvacueeNeeds {
     const latest = 'This needs the latest server';
     return [
       {
-        label: 'Open centres',
+        label: 'Open centers',
         icon: 'home',
         tone: 'tone-brand-soft',
         ...open,
@@ -139,11 +139,11 @@ export class EvacueeNeeds {
         icon: 'users',
         tone: 'tone-brand-soft',
         ...fam,
-        note: fam.say === 'Not available' ? latest : 'In open centres now',
+        note: fam.say === 'Not available' ? latest : 'In open centers now',
         link: null,
       },
-      { label: 'People in centres', icon: 'users', tone: 'tone-brand-soft', ...people, note: 'Present now', link: null },
-      { label: 'Capacity left', icon: 'home', tone: 'tone-gold', ...left, note: 'Places across open centres', link: null },
+      { label: 'People in centers', icon: 'users', tone: 'tone-brand-soft', ...people, note: 'Present now', link: null },
+      { label: 'Capacity left', icon: 'home', tone: 'tone-gold', ...left, note: 'Places across open centers', link: null },
     ];
   });
   /** Each need as a tile, most first; assisted evacuation opens the registry's own filter, the others the registry. */
@@ -175,7 +175,7 @@ export class EvacueeNeeds {
         rc = r.get(c.centre_id);
       return {
         id: c.centre_id,
-        name: mc?.name ?? rc?.name ?? 'Centre',
+        name: mc?.name ?? rc?.name ?? 'Center',
         barangay: mc?.barangay ?? '',
         present: show(mc?.present ?? rc?.present_people) + ' / ' + show(mc?.capacity),
         families: show(mc?.families_present ?? rc?.present_families),

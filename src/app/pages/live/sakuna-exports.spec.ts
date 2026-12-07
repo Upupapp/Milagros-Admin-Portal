@@ -87,7 +87,7 @@ describe('Sakuna v2 §4 export buttons', () => {
 });
 
 const SUMMARY = (over: Partial<ProfilingSummary> = {}): ProfilingSummary => ({
-  centre: { id: 'c1', name: 'Sample centre A (test only)', barangay: 'Bacolod' },
+  centre: { id: 'c1', name: 'Sample center A (test only)', barangay: 'Bacolod' },
   as_of: '2026-11-09',
   timezone: 'Asia/Manila',
   families: 2,
@@ -149,7 +149,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
     items: [
       {
         centre_id: 'c1',
-        name: 'Sample centre A (test only)',
+        name: 'Sample center A (test only)',
         barangay: 'Bacolod',
         present_people: 5,
         present_families: 2,

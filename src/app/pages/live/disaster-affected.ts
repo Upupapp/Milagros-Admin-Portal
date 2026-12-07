@@ -55,7 +55,7 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
           @if (list.length) {
             <div class="scroll-x" tabindex="0" aria-label="Affected farmers and fisherfolk; scroll sideways if needed"><table><caption class="sr-only">Farmers and fisherfolk</caption>
               <thead><tr><th scope="col">Name</th><th scope="col">Barangay</th><th scope="col">Sector</th><th scope="col">RSBSA number</th><th scope="col">FishR number</th></tr></thead>
-              <tbody>@for (p of list; track $index) { <tr><td>{{ p.name }}</td><td>{{ p.barangay }}</td><td>{{ sectorOf(p) }}</td><td>{{ p.rsbsa_no ?? '–' }}</td><td>{{ p.fishr_no ?? '–' }}</td></tr> }</tbody>
+              <tbody>@for (p of list; track $index) { <tr><td>{{ p.name }}</td><td>{{ p.barangay }}</td><td>{{ sectorOf(p) }}</td><td>{{ p.rsbsa_no ?? 'Not recorded' }}</td><td>{{ p.fishr_no ?? 'Not recorded' }}</td></tr> }</tbody>
             </table></div>
           } @else { <p class="bempty">No farmer or fisherfolk is among the people named so far.</p> }
         } @else { <p class="bnote">Names are shown to municipal staff who consolidate damage assessments or manage disasters.</p> }

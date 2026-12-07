@@ -69,12 +69,12 @@ export class CentresPage {
     ).map((b) => b.name),
   );
   readonly titles: Record<string, string> = {
-    registry: 'Evacuation centre operations',
-    map: 'Centre location and navigation',
-    detail: 'Centre operations detail',
-    profile: 'Centre profile and safety record',
+    registry: 'Evacuation center operations',
+    map: 'Center location and navigation',
+    detail: 'Center operations detail',
+    profile: 'Center profile and safety record',
     zones: 'Zones and room plans',
-    services: 'Nine centre service checks',
+    services: 'Nine center service checks',
     overflow: 'Capacity pressure and overflow proposal',
   };
   readonly profileKeys = Object.keys(profileOf(this.store.all()[0])) as (keyof ReturnType<typeof profileOf>)[];
@@ -170,7 +170,7 @@ export class CentresPage {
   }
   private allowed() {
     if (!this.local || !this.canView() || !this.canWrite() || this.state() === 'denied') {
-      this.errors.set(['Scoped centre View/Publish permission is required.']);
+      this.errors.set(['Scoped center View/Publish permission is required.']);
       return false;
     }
     if (this.state() === 'loading' || this.state() === 'unavailable') {
@@ -190,7 +190,7 @@ export class CentresPage {
     this.latest.set(null);
     this.conflict.set(false);
     this.errors.set([]);
-    this.notice.set('Saved in this exercise session only. No actual centre, occupancy, service availability or transfer was changed.');
+    this.notice.set('Saved in this exercise session only. No actual center, occupancy, service availability or transfer was changed.');
     this.toasts.success('Saved in this exercise session.');
   }
   save(kind: 'profile' | 'zones' | 'services' | 'overflow' | 'review-overflow') {
@@ -238,7 +238,7 @@ export class CentresPage {
     else {
       this.saved.set(null);
       this.draft.set(null);
-      this.errors.set(['The centre is unavailable or outside scope.']);
+      this.errors.set(['The center is unavailable or outside scope.']);
     }
   }
   discard() {
@@ -249,7 +249,7 @@ export class CentresPage {
       this.latest.set(null);
       this.conflict.set(false);
       this.errors.set([]);
-      this.notice.set('Latest exercise centre loaded; previous draft deliberately replaced.');
+      this.notice.set('Latest exercise center loaded; previous draft deliberately replaced.');
     }
   }
 }

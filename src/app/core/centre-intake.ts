@@ -58,9 +58,9 @@ export function intakeErrors(f: IntakeFields, p: Person) {
  */
 export function centreTemplateCsv(): string {
   return [
-    '# Milagros centre profiles template. Lines that start with # are notes and examples: they are not imported.',
-    '# One centre per row (at most 200). Keep the column row below as it is.',
-    '# New centre: leave centre_id and expected_version blank. To change a centre: copy its centre ID and version from its page.',
+    '# Milagros center profiles template. Lines that start with # are notes and examples: they are not imported.',
+    '# One center per row (at most 200). Keep the column row below as it is.',
+    '# New center: leave centre_id and expected_version blank. To change a center: copy its center ID and version from its page.',
     '# Required: name and barangay (as in the barangay list) and address and manager. capacity: a whole number of people (blank if unknown).',
     '# status: Standby or Open or Full or Closed. latitude and longitude: both or neither; with them fill in location_source.',
     INTAKE_COLUMNS.join(','),
@@ -123,7 +123,7 @@ export function parseCentreCsv(text: string): { fields: IntakeFields; line: numb
   const header = records.shift()?.values.map((v, i) => (i === 0 ? v.replace(/^\uFEFF/, '') : v));
   if (!header || header.join(',') !== INTAKE_COLUMNS.join(','))
     throw Error('The file’s columns don’t match the template. Download the template and keep its column row as it is.');
-  if (records.length > 200) throw Error('A file can have at most 200 centres. Split it into smaller files.');
+  if (records.length > 200) throw Error('A file can have at most 200 centers. Split it into smaller files.');
   return records.map((r) => {
     if (r.values.length !== INTAKE_COLUMNS.length)
       throw Error('Line ' + r.line + ' has ' + r.values.length + ' cells; the template has ' + INTAKE_COLUMNS.length + ' columns.');
@@ -211,7 +211,7 @@ export class CentreIntakeStore {
     return JSON.stringify([c.name, c.barangay, address, c.proposed_lat, c.proposed_lng, c.location_source]);
   }
   commit(p: Person, rows: IntakeRow[], failKey?: string) {
-    if (!centrePermission(p, 'Publish')) throw Error('Dedicated centre Publish permission is required.');
+    if (!centrePermission(p, 'Publish')) throw Error('Dedicated center Publish permission is required.');
     for (const row of rows) {
       if (row.result === 'Saved') continue;
       if (row.decision === 'Skip') {
@@ -254,7 +254,7 @@ export class CentreIntakeStore {
                 canReadCentre(p, c) && c.name.trim().toLowerCase() === fields.name.trim().toLowerCase() && c.barangay === fields.barangay,
             ))
       )
-        errors.push('Possible existing centre: use its stable ID/version for an explicit update, or skip.');
+        errors.push('Possible existing center: use its stable ID/version for an explicit update, or skip.');
       if (row.key === failKey) errors.push('Simulated row failure; retry this row only.');
       if (errors.length) {
         row.result = 'Failed';

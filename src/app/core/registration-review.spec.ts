@@ -167,7 +167,7 @@ describe('S06 synthetic registration ledger', () => {
     r = store.byId(r.id)!;
     expect(store.receive(actor, r.id, r.version, 'receive', movement(), 'Synthetic receipt', true).ok).toBe(true);
   });
-  it('does not count lookup/scan as arrival and disables manual centre snapshots once ledger-bound', () => {
+  it('does not count lookup/scan as arrival and disables manual center snapshots once ledger-bound', () => {
     const { centres, store } = setup();
     expect(store.identity('FAMILY-EX-A')!.members).toHaveLength(2);
     expect(store.occupancy('CENTRE-EX-A').people).toBe(0);

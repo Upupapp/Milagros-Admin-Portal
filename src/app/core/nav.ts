@@ -53,7 +53,7 @@ export const TABS: Tab[] = [
   ),
   tab(
     'digital-id',
-    'Digital ID',
+    'Resident ID',
     'id',
     'People',
     ['View', 'Issue', 'Suspend'],

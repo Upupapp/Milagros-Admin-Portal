@@ -49,9 +49,9 @@ import { SectorChips } from '../sector-chips';
           <h2 id="id-h">Details and ID</h2>
           <dl class="facts">
             <div><dt>Name</dt><dd>{{ d.resident.name }}</dd></div>
-            <div><dt>Birth date</dt><dd>{{ date(d.resident.birthdate) || 'Not given' }}</dd></div>
+            <div><dt>Date of birth</dt><dd>{{ date(d.resident.birthdate) || 'Not recorded' }}</dd></div>
             <div><dt>Address</dt><dd>{{ d.resident.address }}</dd></div>
-            <div><dt>Mobile</dt><dd>{{ d.resident.mobile || 'Not given' }}</dd></div>
+            <div><dt>Mobile</dt><dd>{{ d.resident.mobile || 'Not recorded' }}</dd></div>
             <div><dt>ID shown</dt><dd>{{ d.submission.id_type }}</dd></div>
             <div><dt>Sectors</dt><dd><app-sector-chips [sectors]="sectors()" /></dd></div>
           </dl>

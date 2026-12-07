@@ -22,7 +22,7 @@ import { Toasts } from '../../core/toast';
   imports: [RouterLink, Icon, NotHere],
   template: `
     @if (missing()) {
-      <app-not-here what="service" [why]="missing()" to="/dokyu/services-catalogue" label="Back to the catalogue" />
+      <app-not-here what="service" [why]="missing()" to="/dokyu/services-catalogue" label="Back to the catalog" />
     } @else if (!s()) {
       @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
       @else { <p class="note" role="status" aria-live="polite">Loading the form…</p> }

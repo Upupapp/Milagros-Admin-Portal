@@ -141,15 +141,15 @@ export const emptyDamageContent = (): DamageContent => ({
   evidence_ids: [],
 });
 export function damageMoney(value: string | null) {
-  if (value === null) return 'Unknown';
+  if (value === null) return 'Not recorded';
   if (!/^\d+(\.\d{1,2})?$/.test(value)) return 'Invalid PHP';
   return pesoText(value);
 }
 export function damageContentEntries(d: DamageContent) {
   return [
-    'Observed ' + (d.observed_at ?? 'Unknown') + ' · source ' + d.source + ' · method ' + d.method,
-    'Reported families ' + (d.families ?? 'Unknown') + ' / people ' + (d.people ?? 'Unknown'),
-    'Totally damaged houses ' + (d.houses_total ?? 'Unknown') + ' / partially ' + (d.houses_partial ?? 'Unknown'),
+    'Observed ' + (d.observed_at ?? 'Not recorded') + ' · source ' + d.source + ' · method ' + d.method,
+    'Reported families ' + (d.families ?? 'Not recorded') + ' / people ' + (d.people ?? 'Not recorded'),
+    'Totally damaged houses ' + (d.houses_total ?? 'Not recorded') + ' / partially ' + (d.houses_partial ?? 'Not recorded'),
     'Family IDs ' +
       (d.family_ids.join(', ') || 'None') +
       ' · person IDs ' +

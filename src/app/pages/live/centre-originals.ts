@@ -337,11 +337,11 @@ export class LiveCentreOriginals {
         const page = await this.configs.centres(cursor, this.reads.signal);
         if (!this.valid(n)) return;
         for (const c of page.items) {
-          if (ids.has(c.id)) throw Error('Duplicate centre');
+          if (ids.has(c.id)) throw Error('Duplicate center');
           ids.add(c.id);
           rows.push(c);
         }
-        if (rows.length > 500) throw Error('Centre bound exceeded');
+        if (rows.length > 500) throw Error('Center bound exceeded');
         if (!page.next_cursor) break;
         if (cursors.has(page.next_cursor)) throw Error('Repeated cursor');
         cursors.add(page.next_cursor);
@@ -374,7 +374,7 @@ export class LiveCentreOriginals {
     this.ctx.set(ctx);
     const r = await this.configs.get(c.configuration_id, this.reads.signal);
     if (!this.valid(n)) return;
-    if (r.centre_id !== c.id) throw Error('Centre mismatch');
+    if (r.centre_id !== c.id) throw Error('Center mismatch');
     const id = this.evidenceId() || (r.evidence.length === 1 ? r.evidence[0].id : '');
     this.evidenceId.set(id);
     if (!r.evidence.some((e) => e.id === id)) {

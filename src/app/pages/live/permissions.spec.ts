@@ -106,7 +106,7 @@ describe('normal persisted permissions editor', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => sessionStorage.clear());
 
-  it('reviews other catalogue functions without changing the loaded target, version or unsaved grants', async () => {
+  it('reviews other catalog functions without changing the loaded target, version or unsaved grants', async () => {
     const { page, fixture, api } = await setup();
     addOpening(page);
     page.catalog.update((c) => ({
@@ -224,7 +224,7 @@ describe('normal persisted permissions editor', () => {
     reloaded.destroy();
   });
 
-  it('preserves unknown catalogue extensions and blocks whole-tree saves rather than stripping them', async () => {
+  it('preserves unknown catalog extensions and blocks whole-tree saves rather than stripping them', async () => {
     const { page, api } = await setup();
     const user = target();
     user.person.tabs['newer-tab'] = { subs: ['newer-sub'], items: { 'Newer item': ['Newer action'] } };

@@ -88,7 +88,7 @@ describe('readiness approval preview boundaries', () => {
     expect(page.notice()).toContain('remains unresolved');
     expect(page.canApprove()).toBe(false);
   });
-  it('renders labelled unknown values and the explicit approval boundary', async () => {
+  it('renders labeled unknown values and the explicit approval boundary', async () => {
     TestBed.configureTestingModule({ imports: [ReadinessOpeningPage] });
     const fixture = TestBed.createComponent(ReadinessOpeningPage);
     fixture.detectChanges();

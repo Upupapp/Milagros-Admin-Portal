@@ -75,14 +75,14 @@ describe('preparedness evidence boundaries', () => {
     const capacity = structuredClone(before);
     capacity.capacity = 10;
     invalidateAssessment(before, capacity);
-    expect(capacity.actions.find((a) => a.domain === 'Centres')!.status).toBe('Open');
+    expect(capacity.actions.find((a) => a.domain === 'Centers')!.status).toBe('Open');
     expect(capacity.actions.find((a) => a.domain === 'Response & transport')!.status).toBe('Complete');
   });
   it('keeps unknown capacity distinct from zero and rejects unsupported validation', () => {
     const a = structuredClone(new PreparednessReviewStore().records()[0]);
     expect(a.capacity).toBeNull();
     a.capacity = 0;
-    expect(assessmentErrors(a)).toContain('Provide a source for centre capacity.');
+    expect(assessmentErrors(a)).toContain('Provide a source for center capacity.');
     a.validation = 'Validated';
     expect(assessmentErrors(a).length).toBeGreaterThan(1);
   });

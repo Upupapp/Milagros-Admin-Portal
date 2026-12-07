@@ -287,7 +287,7 @@ function checkoutFixture() {
     const source = {
       centre_id: uuid(1),
       room_id: uuid(3),
-      centre_label: 'GENERATED centre',
+      centre_label: 'GENERATED center',
       room_label: 'GENERATED room',
       label_source: 'recorded_snapshot' as const,
       inventory_status: 'archived' as const,
@@ -650,7 +650,7 @@ describe('checkout review and receipt isolation', () => {
     expect(m.canSave()).toBe(false);
     m.destroy();
   });
-  it('rejects an omitted other affected centre even when source-room counters look valid', async () => {
+  it('rejects an omitted other affected center even when source-room counters look valid', async () => {
     const f = checkoutFixture();
     f.editCurrent((c) => {
       c.aggregate.state.stays[1].placement = { centre_id: uuid(40), room_id: uuid(41) };

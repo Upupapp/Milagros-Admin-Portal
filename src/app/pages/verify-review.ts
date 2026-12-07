@@ -28,7 +28,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
         <span class="chip"><app-icon name="check" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
           <h1>Review: {{ r.name }}</h1>
-          <p>Brgy. {{ r.barangay }} · {{ r.queue }}{{ r.waiting ? ' · waiting ' + r.waiting : '' }}. Approving unlocks Dokyu, Tulong and the Digital ID in the app.</p>
+          <p>Brgy. {{ r.barangay }} · {{ r.queue }}{{ r.waiting ? ' · waiting ' + r.waiting : '' }}. Approving unlocks Dokyu, Tulong and the Resident ID in the app.</p>
         </div>
         <a class="btn" [routerLink]="['/residents/resident', r.id]" [queryParams]="{ view: 'verification' }">Cancel</a>
       </section>
@@ -46,7 +46,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
             @case (0) {
               <dl class="facts">
                 <div><dt>Full name</dt><dd>{{ r.name }}</dd></div>
-                <div><dt>Birth date</dt><dd>{{ r.birthdate }} · {{ r.age }} years old</dd></div>
+                <div><dt>Date of birth</dt><dd>{{ r.birthdate }} · {{ r.age }} years old</dd></div>
                 <div><dt>Sex</dt><dd>{{ r.sex }}</dd></div>
                 <div><dt>Mobile</dt><dd>{{ r.mobile }}</dd></div>
                 <div><dt>Email</dt><dd>{{ r.email }}</dd></div>
@@ -64,7 +64,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
               <div class="photo" role="img" aria-label="Front of the ID">Front of the ID<small>The uploaded image shows here. No image is kept in this demo.</small></div>
               @if (!r.checks[0]) { <p class="note warn">Sample finding: the photo looks blurry.</p> }
               <label class="tick"><input type="checkbox" [checked]="ticks()[1]" (change)="tick(1)" /> The photo is sharp, with all four corners in view</label>
-              <label class="tick"><input type="checkbox" [checked]="ticks()[2]" (change)="tick(2)" /> The name and birth date on the ID match what was typed</label>
+              <label class="tick"><input type="checkbox" [checked]="ticks()[2]" (change)="tick(2)" /> The name and date of birth on the ID match what was typed</label>
             }
             @case (2) {
               <div class="photo round" role="img" aria-label="Face check">Face check<small>Sample. No selfie is kept in this demo.</small></div>

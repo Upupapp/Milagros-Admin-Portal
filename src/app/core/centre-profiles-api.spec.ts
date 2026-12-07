@@ -12,7 +12,7 @@ function setup() {
   TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }] });
   return { api: TestBed.inject(CentreProfilesApi), client: TestBed.inject(ApiClient) };
 }
-describe('S05-A1 centre transport', () => {
+describe('S05-A1 center transport', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('keeps reported unknowns distinct from operational measurements and sends exact profile/UUID', async () => {
     const { api } = setup();
@@ -47,7 +47,7 @@ describe('S05-A1 centre transport', () => {
     expect(requests).toEqual(['http://api.test/api/v1/centre-profiles/withheld']);
     expect(client.refreshSession).not.toHaveBeenCalled();
   });
-  it('preserves available empty page and cursor instead of inferring catalogue unavailable', async () => {
+  it('preserves available empty page and cursor instead of inferring catalog unavailable', async () => {
     const { api } = setup();
     vi.stubGlobal(
       'fetch',

@@ -35,20 +35,20 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
   imports: [PageFrame, Icon],
   template: `
     <app-page-frame [tab]="tab" active="evacuee-monitoring" title="Evacuee family profiling" [live]="true"
-      desc="The LGU's family profiling form (Pre-DisasterProfile), filled with the families recorded present in a centre. Check the summary, then download." />
+      desc="The LGU's family profiling form (Pre-DisasterProfile), filled with the families recorded present in a center. Check the summary, then download." />
 
     <section class="card stack" style="gap: var(--s-2)" aria-labelledby="fp-c" [attr.aria-busy]="loadingCentres()">
-      <h2 id="fp-c">1. Choose a centre</h2>
+      <h2 id="fp-c">1. Choose a center</h2>
       @if (centresError()) {
         <p class="note bad" role="alert">{{ centresError() }}</p>
         <button type="button" class="btn small" style="align-self: flex-start" (click)="loadCentres()">Try again</button>
       } @else if (loadingCentres() && !centres().length) {
-        <p class="muted" role="status">Loading centres…</p>
+        <p class="muted" role="status">Loading centers…</p>
       } @else if (!centres().length) {
-        <p class="muted" role="status">No centre in your scope has people recorded present.</p>
+        <p class="muted" role="status">No center in your scope has people recorded present.</p>
       } @else {
-        <div class="scroll-x"><table><caption class="sr-only">Centres to choose from</caption>
-          <thead><tr><th></th><th>Centre</th><th>Barangay</th><th>People present (your scope)</th><th>Families (your scope)</th><th>Export</th></tr></thead>
+        <div class="scroll-x"><table><caption class="sr-only">Centers to choose from</caption>
+          <thead><tr><th></th><th>Center</th><th>Barangay</th><th>People present (your scope)</th><th>Families (your scope)</th><th>Export</th></tr></thead>
           <tbody>@for (c of centres(); track c.centre_id) {
             <tr [class.on]="c.centre_id === centreId()">
               <td><input type="radio" name="fp-centre" [id]="'fp-' + c.centre_id" [checked]="c.centre_id === centreId()" (change)="pick(c.centre_id)" /></td>
@@ -67,7 +67,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           <h2 id="fp-s">2. Check what the file will hold</h2>
           @if (roomOptions().length) {
             <label class="pick">Room<select [value]="roomId() ?? ''" (change)="roomId.set($any($event.target).value || null)">
-              <option value="">Whole centre</option>
+              <option value="">Whole center</option>
               @for (r of roomOptions(); track r.id) { <option [value]="r.id" [selected]="r.id === roomId()">{{ r.label }}</option> }
             </select></label>
           }
@@ -78,7 +78,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           <p class="muted" role="status">Loading the summary…</p>
         } @else if (summary(); as s) {
           <dl class="kv">
-            <div><dt>Centre</dt><dd>{{ s.centre.name }} · {{ s.centre.barangay }}</dd></div>
+            <div><dt>Center</dt><dd>{{ s.centre.name }} · {{ s.centre.barangay }}</dd></div>
             <div><dt>As of</dt><dd>{{ date(s.as_of) }} (Manila); ages are worked out on this date</dd></div>
             <div><dt>In the file</dt><dd>{{ s.families }} {{ s.families === 1 ? 'family' : 'families' }}, {{ s.people }} {{ s.people === 1 ? 'person' : 'people' }}</dd></div>
             <div><dt>Rows</dt><dd>{{ s.rows.rows_needed }} needed; the template has {{ s.rows.template_rows }}@if (s.rows.rows_added) {, so {{ s.rows.rows_added }} are added in the template's own format}</dd></div>
@@ -91,7 +91,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
               <h3 class="cap">Sex and age, as the template's bands define them</h3>
               <table><caption class="sr-only">Sex and age, as the template's bands define them</caption><thead><tr><th>Age band</th><th>Male</th><th>Female</th></tr></thead>
                 <tbody>@for (b of bands; track b[0]) { <tr><td>{{ b[1] }}</td><td>{{ s.distribution[b[0]].male }}</td><td>{{ s.distribution[b[0]].female }}</td></tr> }</tbody></table>
-              <p class="muted">Not in any band: {{ s.distribution.not_classified.unknown_birthdate }} without a birth date, {{ s.distribution.not_classified.unknown_sex }} without a recorded sex. Nobody's age or sex is guessed.</p>
+              <p class="muted">Not in any band: {{ s.distribution.not_classified.unknown_birthdate }} without a date of birth, {{ s.distribution.not_classified.unknown_sex }} without a recorded sex. Nobody's age or sex is guessed.</p>
             </div>
             <div class="stack" style="gap: var(--s-2)">
               <h3 class="cap">Where the template's own totals will differ</h3>
@@ -289,7 +289,7 @@ export class FamilyProfiling {
    * FE-27: the families recorded present in the chosen centre (or room), as an A4 roster to keep working when the portal
    * cannot be reached. Shown only to those who may take this roster out of the portal (the download's own rule, above). The
    * families are the Evacuee monitoring registry's (`GET /staff/evacuation-families`, the server's office and barangay
-   * scope); a family is on the roster for the members whose recorded stay is present here. No needs or birth dates.
+   * scope); a family is on the roster for the members whose recorded stay is present here. No needs or date of births.
    */
   async printRoster() {
     const id = this.centreId(),

@@ -93,7 +93,7 @@ export class LiveCentreProfiles {
     return c ? { ...c.state.profile, id: c.id, version: c.version } : null;
   });
   readonly fields: { key: 'name' | 'address' | 'manager' | 'contact' | 'location_source' | 'source_evidence'; label: string }[] = [
-    { key: 'name', label: 'Centre name' },
+    { key: 'name', label: 'Center name' },
     { key: 'address', label: 'Location / address' },
     { key: 'manager', label: 'Accountable manager · private' },
     { key: 'contact', label: 'Contact details · private' },
@@ -311,7 +311,7 @@ export class LiveCentreProfiles {
       this.receipt.set(receipt);
       this.readRequired.set(true);
       this.notice.set('Command recorded. Reading the current saved profile.');
-      this.toasts.success('Centre profile saved.');
+      this.toasts.success('Center profile saved.');
       try {
         const c = await this.api.get(receipt.entity_id, this.controller?.signal);
         if (g !== this.generation) return;

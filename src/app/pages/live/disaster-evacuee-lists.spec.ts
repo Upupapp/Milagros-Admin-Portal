@@ -157,24 +157,24 @@ describe('Sakuna history imports: a disaster’s evacuee lists', () => {
     expect(s.api.evacueeRecords).toHaveBeenCalledWith('d1', { centre: undefined, q: undefined, cursor: null, limit: 50 });
     const t = s.text();
     expect(t).toContain(
-      'Lists brought in from the Pre-Disaster Profile form. They are a record of who stayed where; live centre check-ins are counted separately.',
+      'Lists brought in from the Pre-Disaster Profile form. They are a record of who stayed where; live center check-ins are counted separately.',
     );
     const figs = Array.from(s.el().querySelectorAll('.kvs > div')).map(words);
     expect(figs).toEqual(['Families 2', 'People 3', 'PWD 1', 'Solo parents 0', '4Ps 1', 'Pregnant 1', 'Lactating 1', 'Senior citizens 1']);
     const centres = Array.from(s.el().querySelectorAll('section[aria-labelledby=ev-c-h] tbody tr')).map(words);
-    expect(centres).toEqual(['Sample school 1 2', 'No centre named 1 1']);
+    expect(centres).toEqual(['Sample school 1 2', 'No center named 1 1']);
     const rows = Array.from(s.el().querySelectorAll('section[aria-labelledby=ev-l-h] tbody tr')).map((r) =>
       Array.from(r.querySelectorAll('td')).map(words),
     );
     expect(rows[0]).toEqual(['Sample A. Head Head', 'Head', '4 Mar 1950', 'Male', 'Sample school', 'PWD 4Ps', 'Yes']);
-    expect(rows[1]).toEqual(['Sample Child Jr.', 'Son', '–', '–', 'Sample school', '–', '–']);
-    expect(rows[2]).toEqual(['Sample Mother Head', 'Head', '4 Mar 1950', 'Female', 'No centre named', 'Pregnant Lactating', '–']);
+    expect(rows[1]).toEqual(['Sample Child Jr.', 'Son', 'Not recorded', 'Not recorded', 'Sample school', '–', '–']);
+    expect(rows[2]).toEqual(['Sample Mother Head', 'Head', '4 Mar 1950', 'Female', 'No center named', 'Pregnant Lactating', '–']);
   });
 
-  it('narrows by centre and name, and pages with the server’s cursor', async () => {
+  it('narrows by center and name, and pages with the server’s cursor', async () => {
     const s = await open();
     const select = s.el().querySelector<HTMLSelectElement>('#ev-centre')!;
-    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All centres', 'Sample school', 'No centre named']);
+    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All centers', 'Sample school', 'No center named']);
     select.value = '1';
     select.dispatchEvent(new Event('change'));
     await tick();

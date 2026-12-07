@@ -13,11 +13,11 @@ export interface CardField {
 const FIELDS: CardField[] = [
   { key: 'name', label: 'Full name', note: 'Always shown', locked: true, on: true },
   { key: 'photo', label: 'Photo', note: 'Always shown', locked: true, on: true },
-  { key: 'number', label: 'Resident ID number', note: 'Always shown', locked: true, on: true },
+  { key: 'number', label: 'Resident number', note: 'Always shown', locked: true, on: true },
   { key: 'barangay', label: 'Barangay', note: '', on: true },
   { key: 'until', label: 'Valid until', note: '', on: true },
   { key: 'qr', label: 'QR code', note: 'On the back', on: true },
-  { key: 'birthday', label: 'Birthday', note: '', on: false },
+  { key: 'birthday', label: 'Date of birth', note: '', on: false },
   { key: 'blood', label: 'Blood type', note: 'Resident chooses', on: false },
 ];
 const KEY = 'id-template.v1';

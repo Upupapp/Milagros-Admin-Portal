@@ -98,7 +98,7 @@ const stockData = (d: Stock) =>
   );
 /** The server's scope keys in plain words (demo copy sweep); an unknown key falls back to its words. */
 const SCOPE_WORDS: Record<string, string> = {
-  assigned_visible_readiness_centres: 'Centres assigned to you',
+  assigned_visible_readiness_centres: 'Centers assigned to you',
   scoped_warehouse_inventory: 'Warehouses in your area',
   visible_canonical_communities: 'Communities you can see',
 };

@@ -13,7 +13,7 @@ describe('Sakuna FAQ content', () => {
     expect(SAKUNA_FAQ.map((g) => g.title)).toEqual([
       'Reading figures',
       'Incidents & response',
-      'Evacuation centres & evacuees',
+      'Evacuation centers & evacuees',
       'Relief & stock',
       'Damage & needs',
       'Preparedness & household support',

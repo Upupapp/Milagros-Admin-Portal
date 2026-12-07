@@ -115,7 +115,7 @@ describe('S05-A2 private upload and recovery', () => {
     await page.commitSelected();
     expect(page.results().map((r) => r.status)).toEqual(['Saved', 'Failed']);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Not saved: someone changed this centre after the preview');
+    expect(fixture.nativeElement.textContent).toContain('Not saved: someone changed this center after the preview');
     expect(fixture.nativeElement.textContent).not.toContain('VERSION_CONFLICT');
     page.confirmed.set(true);
     await page.commitSelected();
@@ -253,7 +253,7 @@ describe('S05-A2 private upload and recovery', () => {
     await vi.waitFor(() => expect(page.busy()).toBe(false));
     expect(page.error()).toContain('repeated a page');
   });
-  it('the template explains the columns and shows examples, and none of its notes is read as a centre', () => {
+  it('the template explains the columns and shows examples, and none of its notes is read as a center', () => {
     const t = centreTemplateCsv();
     expect(t).toContain(INTAKE_COLUMNS.join(','));
     expect(t.split('\r\n').filter((l) => l.startsWith('#')).length).toBeGreaterThanOrEqual(5);

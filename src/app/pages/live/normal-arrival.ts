@@ -180,12 +180,12 @@ export class NormalArrivalPage {
           : 'Recorded departed';
   }
   currentCentreName(id: string) {
-    return this.model.context()?.centres.find((c) => c.id === id)?.name ?? 'Recorded centre (current label unavailable)';
+    return this.model.context()?.centres.find((c) => c.id === id)?.name ?? 'Recorded center (current label unavailable)';
   }
   private readonly normalReasons: Record<string, string> = {
     ARRIVAL_OPTIONS_REQUIRED: 'Choose the arriving people and check current destination options.',
     ARRIVAL_APPROVAL_REQUIRED: 'A current approved readiness declaration and reconciled opening are required.',
-    ARRIVAL_CAPACITY: 'The selected people exceed current centre or room person capacity.',
+    ARRIVAL_CAPACITY: 'The selected people exceed current center or room person capacity.',
     ARRIVAL_COUNTER_RECONCILIATION: 'The recorded counts and room placements need to be matched by an authorized person.',
     ARRIVAL_NEEDS_UNKNOWN: 'Support needs for the selected people are unknown. Review their needs records before arrival.',
     ARRIVAL_ROOM_UNAVAILABLE: 'This room is no longer an available active destination.',

@@ -83,7 +83,7 @@ const PAD = 28;
   template: `
     <div class="im">
       <div class="top">
-        <ul class="legend" aria-label="Map colours">
+        <ul class="legend" aria-label="Map colors">
           @for (g of legend(); track g.key) { <li><i [style.background]="g.tone" aria-hidden="true"></i>{{ g.label }}</li> }
         </ul>
         <ng-content select="[mapTools]" />

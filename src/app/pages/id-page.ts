@@ -48,11 +48,11 @@ const SUSPEND_REASONS = [
                 <button type="button" class="btn small" (click)="back.set(!back())">Show the {{ back() ? 'front' : 'back' }}</button>
               </div>
               <div class="idcard" [class.dim]="r.card.status !== 'Active'" [attr.aria-label]="back() ? 'Back of the card' : 'Front of the card'">
-                <div class="head"><span>Municipality of Milagros, Masbate</span><b>Resident Digital ID</b></div>
+                <div class="head"><span>Municipality of Milagros, Masbate</span><b>Resident ID</b></div>
                 @if (!back()) {
                   <div class="wrap" style="gap: var(--s-3); align-items: center; flex-wrap: nowrap">
                     <span class="avatar tone-brand" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(r.name) }}</span>
-                    <dl class="mini"><div><dt>Name</dt><dd>{{ r.name }}</dd></div><div><dt>Resident ID</dt><dd>{{ r.card.number }}</dd></div>@if (template.on('barangay')) { <div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div> }@if (template.on('until')) { <div><dt>Valid until</dt><dd>{{ r.card.until }}</dd></div> }@if (template.on('birthday')) { <div><dt>Birthday</dt><dd>{{ r.birthdate }}</dd></div> }@if (template.on('blood')) { <div><dt>Blood type</dt><dd>Chosen by the resident</dd></div> }</dl>
+                    <dl class="mini"><div><dt>Name</dt><dd>{{ r.name }}</dd></div><div><dt>Resident number</dt><dd>{{ r.card.number }}</dd></div>@if (template.on('barangay')) { <div><dt>Barangay</dt><dd>{{ r.barangay }}</dd></div> }@if (template.on('until')) { <div><dt>Valid until</dt><dd>{{ r.card.until }}</dd></div> }@if (template.on('birthday')) { <div><dt>Birthday</dt><dd>{{ r.birthdate }}</dd></div> }@if (template.on('blood')) { <div><dt>Blood type</dt><dd>Chosen by the resident</dd></div> }</dl>
                   </div>
                 } @else {
                   <div class="wrap" style="gap: var(--s-3); align-items: center; flex-wrap: nowrap">
@@ -116,7 +116,7 @@ const SUSPEND_REASONS = [
   styles: [
     `
     .idcard { display: flex; flex-direction: column; gap: var(--s-3); max-width: 440px; padding: var(--s-4); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); }
-    /* QA9-07: a card that is not active is greyed, not faded, so its text keeps AA contrast. */
+    /* QA9-07: a card that is not active is grayed, not faded, so its text keeps AA contrast. */
     .idcard.dim { filter: grayscale(.85); }
     .idcard .avatar.tone-brand { background: var(--brand-700); }
     .head { display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--brand-200); } .head b { font-size: var(--fs-lg); font-weight: 600; color: var(--gold); }

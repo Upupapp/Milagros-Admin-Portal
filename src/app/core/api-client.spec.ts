@@ -69,7 +69,7 @@ describe('the API client', () => {
     expect(api.onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
-  it('honours explicit no-redispatch when another request changed the token during the POST', async () => {
+  it('honors explicit no-redispatch when another request changed the token during the POST', async () => {
     const api = client();
     let token = 'initial';
     api.token = () => token;

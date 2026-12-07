@@ -1,5 +1,5 @@
 <section class="card stack" aria-labelledby="overview-title">
-  <header><h2 id="overview-title">Operational command overview</h2><p>Incidents, response resources, centres, stock and advisories in your area, as recorded now.</p></header>
+  <header><h2 id="overview-title">Operational command overview</h2><p>Incidents, response resources, centers, stock and advisories in your area, as recorded now.</p></header>
   @if(supported()){<p class="source-meta">Checked {{time(overview().checked_at!)}}.</p>}@else{<p class="note warn" role="status">Cross-module monitoring is unavailable from this connection. Existing incident and resource counts are shown below.</p>}
   <!-- UI review FE-06 (3 Dec 2026): a figure nobody has reported is "—" with "Not reported yet" under it, never "Unavailable" in display type. -->
   <dl class="metrics"><div><dt>Active incidents</dt><dd [class.nr]="!countsCurrent()||!known(overview().active_incidents)">{{countsCurrent()?fig(overview().active_incidents):'—'}}@if(!countsCurrent()||!known(overview().active_incidents)){<small>Not reported yet</small>}</dd></div><div><dt>Barangays with active incidents</dt><dd [class.nr]="!countsCurrent()||!known(overview().affected_barangays)">{{countsCurrent()?fig(overview().affected_barangays):'—'}}@if(!countsCurrent()||!known(overview().affected_barangays)){<small>Not reported yet</small>}</dd></div></dl>
@@ -11,16 +11,16 @@
 
 <div class="overview-grid">
   <section class="card stack" aria-labelledby="centres-title">
-    <header><h2 id="centres-title">Evacuation centres</h2><p class="source-state" [attr.data-state]="centres()?.status" role="status">{{state(centres())}}</p></header>
+    <header><h2 id="centres-title">Evacuation centers</h2><p class="source-state" [attr.data-state]="centres()?.status" role="status">{{state(centres())}}</p></header>
     @if(centres();as s){<p class="source-meta">{{scope(s)}} · checked {{time(s.checked_at)}}</p>}@else{<p class="source-meta">Not checked yet.</p>}
     @for(reason of reasons(centres());track $index){<p class="note warn">{{reason}}</p>}
     @if(centres()?.data;as d){
-      <dl class="metrics"><div><dt>Centres approved</dt><dd>{{d.current_approved_centres}}</dd></div><div><dt>Reported open</dt><dd>{{d.reported_open_centres}}</dd></div></dl>
-      <p>{{d.evaluated_centres}} of {{d.assigned_centres}} centres checked · {{d.unknown_centres}} unknown.</p>
+      <dl class="metrics"><div><dt>Centers approved</dt><dd>{{d.current_approved_centres}}</dd></div><div><dt>Reported open</dt><dd>{{d.reported_open_centres}}</dd></div></dl>
+      <p>{{d.evaluated_centres}} of {{d.assigned_centres}} centers checked · {{d.unknown_centres}} unknown.</p>
       <dl class="metrics"><div><dt>People checked in</dt><dd [class.nr]="!known(d.recorded_present_people)">{{fig(d.recorded_present_people)}}@if(!known(d.recorded_present_people)){<small>Not reported yet</small>}</dd></div><div><dt>Places held</dt><dd [class.nr]="!known(d.recorded_reserved_people)">{{fig(d.recorded_reserved_people)}}@if(!known(d.recorded_reserved_people)){<small>Not reported yet</small>}</dd></div><div><dt>Places (approved)</dt><dd [class.nr]="!known(d.approved_capacity_people)">{{fig(d.approved_capacity_people)}}@if(!known(d.approved_capacity_people)){<small>Not reported yet</small>}</dd></div><div><dt>Places left</dt><dd [class.nr]="!known(d.capacity_residual_people)">{{fig(d.capacity_residual_people)}}@if(!known(d.capacity_residual_people)){<small>Not reported yet</small>}</dd></div></dl>
-      <details><summary>Source coverage and limits</summary><p>{{d.comparable_centres}} {{d.comparable_centres===1?'centre has':'centres have'}} figures that can be added together.</p>@for(e of d.excluded;track e.centre_id){<p>{{e.label}}: {{reasonList(e.reasons)}}</p>}<p>Oldest source update: {{d.source_times.oldest_source_updated_at?time(d.source_times.oldest_source_updated_at!):'Unavailable'}}.</p><p>Newest source update: {{d.source_times.newest_source_updated_at?time(d.source_times.newest_source_updated_at!):'Unavailable'}}. Earliest source expiry: {{d.source_times.earliest_source_expires_at?time(d.source_times.earliest_source_expires_at!):'Unavailable'}}.</p></details>
+      <details><summary>Source coverage and limits</summary><p>{{d.comparable_centres}} {{d.comparable_centres===1?'center has':'centers have'}} figures that can be added together.</p>@for(e of d.excluded;track e.centre_id){<p>{{e.label}}: {{reasonList(e.reasons)}}</p>}<p>Oldest source update: {{d.source_times.oldest_source_updated_at?time(d.source_times.oldest_source_updated_at!):'Unavailable'}}.</p><p>Newest source update: {{d.source_times.newest_source_updated_at?time(d.source_times.newest_source_updated_at!):'Unavailable'}}. Earliest source expiry: {{d.source_times.earliest_source_expires_at?time(d.source_times.earliest_source_expires_at!):'Unavailable'}}.</p></details>
     }
-    @if(centres()?.can_drilldown){<a class="source-link" routerLink="/sakuna/centre-readiness">Open centre readiness</a>}
+    @if(centres()?.can_drilldown){<a class="source-link" routerLink="/sakuna/centre-readiness">Open center readiness</a>}
   </section>
 
   <section class="card stack" aria-labelledby="stock-title">

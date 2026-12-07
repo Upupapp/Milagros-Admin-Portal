@@ -76,7 +76,7 @@ const sample = (pop: number) => ({
           <h2 id="trend-h">Requests this week</h2>
           <span class="wrap muted" style="gap: var(--s-3)"><span class="key" style="--c: var(--brand)">Dokyu</span><span class="key" style="--c: var(--gold-600)">Tulong</span></span>
         </div>
-        <svg viewBox="0 0 700 180" preserveAspectRatio="none" role="img" aria-label="Line chart of Dokyu and Tulong requests per day this week, sample data" style="width: 100%; height: 180px; display: block">
+        <svg viewBox="0 0 700 180" preserveAspectRatio="none" role="img" aria-label="Line chart of Dokyu requests and Tulong applications per day this week, sample data" style="width: 100%; height: 180px; display: block">
           <path d="M0 45H700M0 90H700M0 135H700" stroke="#F1F5F9" fill="none" />
           <path [attr.d]="trend().area" fill="#EFF5E9" />
           <path class="draw" [attr.d]="trend().dokyu" fill="none" stroke="#347800" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />

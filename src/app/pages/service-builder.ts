@@ -73,7 +73,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
     </ol>
 
     @if (missing) {
-      <p class="card muted">That service is not here. It may have been removed. Go back and open it from the catalogue.</p>
+      <p class="card muted">That service is not here. It may have been removed. Go back and open it from the catalog.</p>
     } @else if (!canAdd()) {
       <p class="card muted">{{ editing ? 'You can view this, but changing it needs the Approve action on it.' : 'You can view this tab, but your access does not let you add to it. Adding needs the Approve action on a service here.' }}</p>
     } @else {
@@ -130,7 +130,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
           }
           @case (2) {
             <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2>Check the form questions</h2><button type="button" class="btn small" (click)="addStep()">Add a step</button></div>
-            <p class="muted lead">Name, address, birthday and contact are not asked here: the app takes them from the resident's profile.</p>
+            <p class="muted lead">Name, address, date of birth and contact are not asked here: the app takes them from the resident's profile.</p>
             <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Form steps">
               @for (s of def().formSpec.steps; track $index; let i = $index) { <button type="button" class="tag" [class.on]="i === at()" [attr.aria-pressed]="i === at()" (click)="at.set(i)">{{ i + 1 }}. {{ s.label }} ({{ s.fields.length }})</button> }
             </div>

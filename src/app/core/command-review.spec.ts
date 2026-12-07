@@ -115,7 +115,7 @@ describe('command review state and evidence', () => {
     expect(s.incidents()[2].closure.evidence).toHaveLength(0);
     expect(s.incidents()[2].evidenceArchive![0].items[0].name).toBe('submitted-exercise.png');
   });
-  it('keeps legacy acknowledgement distinct from validation and historical closure proof', () => {
+  it('keeps legacy acknowledgment distinct from validation and historical closure proof', () => {
     expect(legacyIncidentStage('Acknowledged').stage).toBe('Received');
     expect(legacyIncidentStage('Closed').notice).toContain('Check the response and handoff records');
   });

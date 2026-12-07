@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../core/access';
+import { optionLabel } from '../core/display-text';
 import { BARANGAYS } from '../core/barangays';
 import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
@@ -47,7 +48,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
             @if (editing()) {
               <p class="note">The name is locked, as in the app. A change of name needs the resident to register again with their ID.</p>
               <div class="grid">
-                <label class="field">Birth date<input type="text" [value]="draft().birthdate" (input)="set('birthdate', $any($event.target).value)" placeholder="8 Jun 1990" /></label>
+                <label class="field">Date of birth<input type="text" [value]="draft().birthdate" (input)="set('birthdate', $any($event.target).value)" placeholder="8 Jun 1990" /></label>
                 <label class="field">Sex<select (change)="set('sex', $any($event.target).value)">@for (o of options.sex; track o) { <option [selected]="o === draft().sex">{{ o }}</option> }</select></label>
                 <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value)">@for (o of options.civilStatus; track o) { <option [selected]="o === draft().civilStatus">{{ o }}</option> }</select></label>
                 <label class="field">Mobile number<input type="text" [value]="draft().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XX XXX XXXX" /></label>
@@ -58,11 +59,11 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
                 </label>
                 <label class="field">Sitio / Purok<input type="text" [value]="draft().purok" (input)="set('purok', $any($event.target).value)" /></label>
                 <label class="field">Occupation<input type="text" [value]="draft().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
-                <label class="field">Educational attainment<select (change)="set('education', $any($event.target).value)">@for (o of options.education; track o) { <option [selected]="o === draft().education">{{ o }}</option> }</select></label>
+                <label class="field">Educational attainment<select (change)="set('education', $any($event.target).value)">@for (o of options.education; track o) { <option [value]="o" [selected]="o === draft().education">{{ opt(o) }}</option> }</select></label>
               </div>
               <fieldset style="border: 0; margin: 0; padding: 0" class="wrap" [style.gap]="'var(--s-1) var(--s-4)'">
                 <legend class="muted" style="padding-bottom: var(--s-1)">Classifications</legend>
-                @for (c of options.classes; track c) { <label class="tick"><input type="checkbox" [checked]="draft().classes.includes(c)" (change)="toggleClass(c)" /> {{ c }}</label> }
+                @for (c of options.classes; track c) { <label class="tick"><input type="checkbox" [checked]="draft().classes.includes(c)" (change)="toggleClass(c)" /> {{ opt(c) }}</label> }
               </fieldset>
               <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
               @if (draft().classes.includes('Farmer') || draft().classes.includes('Fisherfolk')) {
@@ -75,14 +76,14 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
               <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" (click)="save()">Save the correction</button><button type="button" class="btn" (click)="editing.set(false)">Cancel</button></div>
             } @else {
               <dl class="facts">
-                <div><dt>Birth date</dt><dd>{{ r.birthdate }} · {{ r.age }} years old</dd></div>
+                <div><dt>Date of birth</dt><dd>{{ r.birthdate }} · {{ r.age }} years old</dd></div>
                 <div><dt>Sex · Civil status</dt><dd>{{ r.sex }} · {{ r.civilStatus }}</dd></div>
                 <div><dt>Mobile number</dt><dd>{{ r.mobile }}</dd></div>
                 <div><dt>Email address</dt><dd>{{ r.email }}</dd></div>
                 <div><dt>Address</dt><dd>{{ r.address }}</dd></div>
                 <div><dt>Occupation</dt><dd>{{ r.occupation }}</dd></div>
-                <div><dt>Educational attainment</dt><dd>{{ r.education }}</dd></div>
-                <div><dt>Classifications</dt><dd>{{ r.classes.length ? r.classes.join(', ') : 'None selected' }}</dd></div>
+                <div><dt>Educational attainment</dt><dd>{{ opt(r.education) }}</dd></div>
+                <div><dt>Classifications</dt><dd>{{ r.classes.length ? opts(r.classes) : 'None selected' }}</dd></div>
                 @if (r.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ r.rsbsaNo }}</dd></div> }
                 @if (r.fishrNo) { <div><dt>FishR number</dt><dd>{{ r.fishrNo }}</dd></div> }
                 <div><dt>Emergency contact</dt><dd>{{ r.emergency.name }} · {{ r.emergency.relationship }} · {{ r.emergency.phone }}</dd></div>
@@ -116,7 +117,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
               <span class="pill" style="align-self: flex-start" [class]="'pill tone-' + tone(r.queue)">{{ r.queue }}</span>
               @switch (r.queue) {
                 @case ('Verified') {
-                  <p class="muted" style="line-height: 1.5">Dokyu, Tulong and the Digital ID are unlocked for this resident.</p>
+                  <p class="muted" style="line-height: 1.5">Dokyu, Tulong and the Resident ID are unlocked for this resident.</p>
                   @if (revoking()) {
                     <label class="field">Why is the verification being taken back?<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)" placeholder="Moved out of Milagros."></textarea></label>
                     <span class="muted" style="line-height: 1.5">They become unverified, lose the Resident ID, and read this reason in the app. They may submit again. Requests already filed are not changed.</span>
@@ -157,10 +158,10 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
               <div><dt>Household ID · Family ID</dt><dd>{{ r.household.id }} · {{ r.household.familyId }}</dd></div>
               <div><dt>Head of family</dt><dd>{{ r.name }}</dd></div>
               <div><dt>People living in household</dt><dd>{{ r.household.members.length + 1 }}</dd></div>
-              <div><dt>Residence</dt><dd>{{ r.household.ownership }} · {{ r.household.type }}</dd></div>
+              <div><dt>Residence</dt><dd>{{ opt(r.household.ownership) }} · {{ opt(r.household.type) }}</dd></div>
             </dl>
             @for (m of r.household.members; track m.name) {
-              <div class="line"><span><b>{{ m.name }}</b><small>{{ m.relationship }} · {{ m.age }} yrs · {{ m.sex }}</small></span><span class="muted">{{ m.hasAccount ? 'Has an app account' : 'No app account' }}</span></div>
+              <div class="line"><span><b>{{ m.name }}</b><small>{{ opt(m.relationship) }} · {{ m.age }} yrs · {{ m.sex }}</small></span><span class="muted">{{ m.hasAccount ? 'Has an app account' : 'No app account' }}</span></div>
             }
             @if (!r.household.members.length) { <p class="muted">No family members added yet.</p> }
           </section>
@@ -177,19 +178,19 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
         @case ('id') {
           <section class="card stack" style="gap: var(--s-3)">
             <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-              <h2>Milagros Resident ID</h2>
+              <h2>Resident ID</h2>
               <span class="pill" [class]="'pill tone-' + tone(r.card.status)">{{ r.card.status }}</span>
             </div>
             @if (r.card.status === 'Not issued') {
-              <p class="muted" style="line-height: 1.5">The Digital ID is locked in the app until the resident is verified. It is issued automatically on approval.</p>
+              <p class="muted" style="line-height: 1.5">The Resident ID is locked in the app until the resident is verified. It is issued automatically on approval.</p>
             } @else {
               <dl class="facts">
-                <div><dt>ID number</dt><dd>{{ r.card.number }}</dd></div>
+                <div><dt>Resident number</dt><dd>{{ r.card.number }}</dd></div>
                 <div><dt>Issued · Valid until</dt><dd>{{ r.card.issued }} · {{ r.card.until }}</dd></div>
                 @if (canSeeId()) { <div><dt>Government IDs in the wallet</dt><dd>{{ walletText() }}</dd></div> }
               </dl>
               @if (canSeeId()) { <a class="btn primary" style="align-self: flex-start" [routerLink]="['/digital-id/card', r.id]">Open the ID</a> }
-              @else { <p class="muted">Opening the ID needs access to the Digital ID tab.</p> }
+              @else { <p class="muted">Opening the ID needs access to the Resident ID tab.</p> }
             }
           </section>
         }
@@ -207,6 +208,9 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
   styles: [`.off { opacity: .5; pointer-events: none; }`],
 })
 export class ResidentPage {
+  /** An option value as shown, in sentence case (the value kept stays as it is). */
+  protected readonly opt = optionLabel;
+  protected readonly opts = (list: string[]) => list.map(optionLabel).join(', ');
   private readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private readonly store = inject(ResidentStore);
@@ -251,7 +255,7 @@ export class ResidentPage {
     { key: 'verification', label: 'Verification' },
     { key: 'household', label: 'Household (' + ((this.rec()?.household.members.length ?? 0) + 1) + ')' },
     { key: 'requests', label: 'Requests (' + this.requests().length + ')' },
-    { key: 'id', label: 'Digital ID' },
+    { key: 'id', label: 'Resident ID' },
     { key: 'history', label: 'History' },
   ]);
   protected readonly checks = computed(() => {
@@ -337,7 +341,7 @@ export class ResidentPage {
     const born = parseBirthdate(d.birthdate);
     const age = ageOf(d.birthdate);
     if (!born || age === null || age < 0 || age > 120)
-      return this.error.set('Please enter a real birth date as day, month and year, for example 8 Jun 1990.');
+      return this.error.set('Please enter a real date of birth as day, month and year, for example 8 Jun 1990.');
     // The app's own messages and its mobile number rule. Sample numbers are masked with X.
     if (!d.mobile.trim()) return this.error.set('Please enter your mobile number.');
     if (!/^(09[\dX]{9}|\+639[\dX]{9})$/.test(d.mobile.replace(/[\s-]/g, '')))

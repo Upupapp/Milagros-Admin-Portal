@@ -54,7 +54,7 @@ const SAMPLE_REFS: OfficeRefs = {
     { id: 'sample-office-3', name: 'Sample office 3' },
   ],
   events: [{ id: 'sample-event-1', name: 'Sample disaster event' }],
-  centres: [{ id: 'sample-centre-1', name: 'Sample receiving centre' }],
+  centres: [{ id: 'sample-centre-1', name: 'Sample receiving center' }],
   warehouses: [{ id: 'sample-warehouse-1', name: 'Sample warehouse', office_id: 'sample-office-1' }],
   missing: [],
   partial: [],
@@ -200,7 +200,7 @@ export class OfficeAccessPage {
     const x = this.domain().extra;
     return [
       'offices',
-      ...(x === 'events' ? ['events'] : x === 'centres' ? ['receiving centres'] : x === 'warehouses' ? ['warehouses'] : []),
+      ...(x === 'events' ? ['events'] : x === 'centres' ? ['receiving centers'] : x === 'warehouses' ? ['warehouses'] : []),
     ];
   });
   protected readonly missingHere = computed(() => (this.refs()?.missing ?? []).filter((m) => this.uses().includes(m)));
@@ -451,7 +451,7 @@ export class OfficeAccessPage {
   }
   protected changeText(c: { kind: string; id: string; give: boolean }) {
     if (c.kind === 'all-events') return c.give ? 'Every event (no event limit)' : 'Limit to chosen events';
-    const what = c.kind === 'office' ? 'Office' : c.kind === 'events' ? 'Event' : c.kind === 'centres' ? 'Receiving centre' : 'Warehouse';
+    const what = c.kind === 'office' ? 'Office' : c.kind === 'events' ? 'Event' : c.kind === 'centres' ? 'Receiving center' : 'Warehouse';
     return what + ': ' + this.label(c.kind, c.id);
   }
   protected officeNames(h: Holding) {
@@ -465,12 +465,12 @@ export class OfficeAccessPage {
         : h.extra.length
           ? h.extra.map((id) => this.label('events', id)).join(', ')
           : 'Only incidents with no event';
-    if (d.extra === 'centres') return h.extra?.length ? h.extra.map((id) => this.label('centres', id)).join(', ') : 'No receiving centre';
+    if (d.extra === 'centres') return h.extra?.length ? h.extra.map((id) => this.label('centres', id)).join(', ') : 'No receiving center';
     if (d.extra === 'warehouses') return h.extra?.length ? h.extra.map((id) => this.label('warehouses', id)).join(', ') : 'No warehouse';
     return '';
   }
   protected extraHeading() {
-    return { events: 'Events', centres: 'Receiving centres', warehouses: 'Warehouses' }[this.domain().extra ?? 'events'];
+    return { events: 'Events', centres: 'Receiving centers', warehouses: 'Warehouses' }[this.domain().extra ?? 'events'];
   }
   protected stateText(r: Row): string {
     const d = this.domain();
@@ -600,7 +600,7 @@ export class OfficeAssignmentHint {
     if (s.offices === 0)
       return 'Your ' + d.item + ' ' + d.queue + ' shows only records from the offices assigned to you, and you have none yet.';
     if (d.key === 'evacuation' && s.extra === 0)
-      return 'Transfers arrive in your receiving inbox only for receiving centres assigned to you, and you have none yet.';
+      return 'Transfers arrive in your receiving inbox only for receiving centers assigned to you, and you have none yet.';
     if (d.key === 'relief' && s.extra === 0) return 'Stock work shows only warehouses assigned to you, and you have none yet.';
     return '';
   });

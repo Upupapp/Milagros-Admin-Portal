@@ -185,9 +185,9 @@ export function profileErrors(c: CentreProfile) {
 @Injectable({ providedIn: 'root' })
 export class CentreReviewStore {
   private readonly metadata = signal<ExerciseCentre[]>([
-    exerciseCentre('CENTRE-EX-A', 'Exercise Centre A', 'Matanglad'),
-    exerciseCentre('CENTRE-EX-B', 'Exercise Centre B', 'Matanglad'),
-    exerciseCentre('CENTRE-EX-C', 'Exercise Centre C', 'Tawad'),
+    exerciseCentre('CENTRE-EX-A', 'Exercise Center A', 'Matanglad'),
+    exerciseCentre('CENTRE-EX-B', 'Exercise Center B', 'Matanglad'),
+    exerciseCentre('CENTRE-EX-C', 'Exercise Center C', 'Tawad'),
   ]);
   private readonly ledger = signal<((id: string) => CentreOccupancy) | null>(null);
   readonly ledgerManaged = computed(() => !!this.ledger());
@@ -200,8 +200,8 @@ export class CentreReviewStore {
   }
   create(p: Person, c: ExerciseCentre): CentreResult {
     if (!canReadCentre(p, c) || !centrePermission(p, 'Publish'))
-      return { ok: false, code: 'denied', errors: ['Scoped centre View/Publish authority is required.'] };
-    if (this.byId(c.id)) return { ok: false, code: 'conflict', errors: ['This centre reference already exists.'] };
+      return { ok: false, code: 'denied', errors: ['Scoped center View/Publish authority is required.'] };
+    if (this.byId(c.id)) return { ok: false, code: 'conflict', errors: ['This center reference already exists.'] };
     const errors = profileErrors(profileOf(c));
     if (errors.length) return { ok: false, code: 'invalid', errors };
     const saved = structuredClone(c);
@@ -211,12 +211,12 @@ export class CentreReviewStore {
   private guard(p: Person, id: string, expected: number): CentreResult | ExerciseCentre {
     const c = this.byId(id);
     if (!c || !canReadCentre(p, c) || !centrePermission(p, 'Publish'))
-      return { ok: false, code: 'denied', errors: ['Scoped centre View/Publish authority is required.'] };
+      return { ok: false, code: 'denied', errors: ['Scoped center View/Publish authority is required.'] };
     if (c.version !== expected)
       return {
         ok: false,
         code: 'conflict',
-        errors: ['This exercise centre changed. Draft retained; compare the latest version before replacing input.'],
+        errors: ['This exercise center changed. Draft retained; compare the latest version before replacing input.'],
       };
     return structuredClone(c);
   }

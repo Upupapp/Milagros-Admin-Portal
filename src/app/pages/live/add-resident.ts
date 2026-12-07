@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
+import { optionLabel } from '../../core/display-text';
 import { ApiError, describeError, type FieldLabels } from '../../core/api-client';
 import { BARANGAYS, barangayName, barangayShort, bareBarangay } from '../../core/barangays';
 import { fmtDate, manilaDay } from '../../core/dates';
@@ -13,7 +14,7 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 
 /** The four steps, in order (owner-approved design, Dec 2026). */
-export const ADD_RESIDENT_STEPS = ['Name and birth date', 'Address and contact', 'Sectors and work', 'Check and add'] as const;
+export const ADD_RESIDENT_STEPS = ['Name and date of birth', 'Address and contact', 'Sectors and work', 'Check and add'] as const;
 
 const SENIOR = 'Senior Citizen';
 const FARMER = 'Farmer';
@@ -72,7 +73,7 @@ type Form = {
  * owner-approved four-step stepper (Dec 2026). Makes one registry record by hand, with its household, for someone who has
  * not signed up (a walk-in at the barangay hall). Needs Edit on the Resident registry; the barangays are the person's own.
  *
- * Leaving step 2 looks for the same name and birth date in that barangay with the registry's own search and warns (the
+ * Leaving step 2 looks for the same name and date of birth in that barangay with the registry's own search and warns (the
  * person may still go on). The server's 409 ALREADY_IN_REGISTRY stays the final check when the record is added.
  */
 @Component({
@@ -140,9 +141,9 @@ type Form = {
                 <legend class="sr-only">Sectors</legend>
                 @for (c of classes; track c) {
                   @if (c === senior) {
-                    <label class="tile auto" [class.on]="isSenior()"><input type="checkbox" disabled [checked]="isSenior()" /><span>{{ c }}<small>{{ isSenior() ? 'From the birth date: 60 or older' : 'From the birth date: not yet 60' }}</small></span></label>
+                    <label class="tile auto" [class.on]="isSenior()"><input type="checkbox" disabled [checked]="isSenior()" /><span>{{ opt(c) }}<small>{{ isSenior() ? 'From the date of birth: 60 or older' : 'From the date of birth: not yet 60' }}</small></span></label>
                   } @else {
-                    <label class="tile" [class.on]="picked().includes(c)"><input type="checkbox" [checked]="picked().includes(c)" (change)="toggle(c)" /><span>{{ c }}</span></label>
+                    <label class="tile" [class.on]="picked().includes(c)"><input type="checkbox" [checked]="picked().includes(c)" (change)="toggle(c)" /><span>{{ opt(c) }}</span></label>
                   }
                 }
               </fieldset>
@@ -150,7 +151,7 @@ type Form = {
                 @if (picked().includes(farmer)) { <label class="field">RSBSA no. (DA)<input maxlength="40" autocomplete="off" [value]="f().rsbsa" (input)="set('rsbsa', $any($event.target).value)" placeholder="Optional" /></label> }
                 @if (picked().includes(fisherfolk)) { <label class="field">FishR no. (BFAR)<input maxlength="40" autocomplete="off" [value]="f().fishr" (input)="set('fishr', $any($event.target).value)" placeholder="Optional" /></label> }
                 <label class="field">Occupation<input maxlength="100" autocomplete="off" [value]="f().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
-                <label class="field">Education<select (change)="set('education', $any($event.target).value)"><option value="">Not recorded</option>@for (s of education; track s) { <option [value]="s" [selected]="f().education === s">{{ s }}</option> }</select></label>
+                <label class="field">Education<select (change)="set('education', $any($event.target).value)"><option value="">Not recorded</option>@for (s of education; track s) { <option [value]="s" [selected]="f().education === s">{{ opt(s) }}</option> }</select></label>
               </div>
             }
             @case (3) {
@@ -284,6 +285,8 @@ type Form = {
   `,
 })
 export class AddResident {
+  /** An option value as shown, in sentence case (the value kept stays as it is). */
+  protected readonly opt = optionLabel;
   private readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private readonly api = inject(RegistryApi);
@@ -330,7 +333,7 @@ export class AddResident {
     fishr: '',
   };
   protected readonly f = signal<Form>({ ...this.blank });
-  /** The sectors ticked by hand. Senior Citizen is never here: it follows the birth date. */
+  /** The sectors ticked by hand. Senior Citizen is never here: it follows the date of birth. */
   protected readonly picked = signal<string[]>([]);
   protected readonly step = signal(0);
   /** The furthest step the person has reached, so they can come back to it from the stepper. */
@@ -368,12 +371,12 @@ export class AddResident {
     const v = this.f();
     return [nameKey(v.firstName), nameKey(v.lastName), v.birthdate, v.barangay].join('|');
   });
-  /** The possible match for the details as they are now (a change to the name, birth date or barangay drops it). */
+  /** The possible match for the details as they are now (a change to the name, date of birth or barangay drops it). */
   protected readonly match = computed(() => {
     const c = this.checked();
     return c && c.key === this.matchKey() ? c.match : null;
   });
-  /** The classes sent: the ticked ones, with Senior Citizen only when the birth date makes the person 60 or older. */
+  /** The classes sent: the ticked ones, with Senior Citizen only when the date of birth makes the person 60 or older. */
   private readonly sentClasses = computed(() => CLASSES.filter((c) => (c === SENIOR ? this.isSenior() : this.picked().includes(c))));
   protected readonly review = computed(() => {
     const v = this.f(),
@@ -395,9 +398,9 @@ export class AddResident {
       {
         title: ADD_RESIDENT_STEPS[2],
         text: [
-          sectors.length ? sectors.join(', ') : 'No sectors ticked',
+          sectors.length ? sectors.map(optionLabel).join(', ') : 'No sectors ticked',
           v.occupation.trim() ? 'Occupation: ' + v.occupation.trim() : 'no occupation given',
-          v.education ? 'Education: ' + v.education : '',
+          v.education ? 'Education: ' + optionLabel(v.education) : '',
           farmer ? (v.rsbsa.trim() ? 'RSBSA no. ' + v.rsbsa.trim() : 'RSBSA no. not given') : '',
           fisher ? (v.fishr.trim() ? 'FishR no. ' + v.fishr.trim() : 'FishR no. not given') : '',
         ]
@@ -506,7 +509,7 @@ export class AddResident {
 
   /**
    * The registry's own search (GET /staff/registry/people) for the last name in the chosen barangay; a record with the
-   * same first and last name (letters only, any case) and the same birth date is a possible match. Searched once per
+   * same first and last name (letters only, any case) and the same date of birth is a possible match. Searched once per
    * set of details. Returns true when it found one that the person has not seen yet. A failed search warns of nothing:
    * the server still refuses a true duplicate when the record is added.
    */
@@ -578,7 +581,7 @@ export class AddResident {
       this.toasts.success('Resident added' + (r.resident_no ? ' as ' + r.resident_no : '') + '.');
       await this.router.navigate(['/residents/resident', r.id]);
     } catch (e) {
-      // The same name and birth date in the barangay: the registry's search finds the record to link to.
+      // The same name and date of birth in the barangay: the registry's search finds the record to link to.
       this.busy.set(false);
       if (e instanceof ApiError && e.code === 'ALREADY_IN_REGISTRY' && !this.match()) await this.lookForMatch(true);
       this.problem.set(describeError(e, ADD_RESIDENT_LABELS));

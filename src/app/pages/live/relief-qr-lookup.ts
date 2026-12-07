@@ -14,7 +14,7 @@ import { ReliefPhysicalPage } from './relief-physical';
   selector: 'app-live-relief-qr-lookup',
   imports: [FormsModule, RouterLink, ReliefQrCapture, ReliefQrResult, ReliefPhysicalPage],
   template: `
- <header class="heading"><div><h1>QR-assisted distribution lookup</h1><p>Check a citizen's own request reference, then review the current physical records.</p></div></header>
+ <header class="heading"><div><h1>QR-assisted distribution lookup</h1><p>Check a resident's own request reference, then review the current physical records.</p></div></header>
  <nav aria-label="Relief navigation"><a routerLink="/sakuna/relief-and-logistics/needs">Submitted relief needs</a> · <a routerLink="/sakuna/relief-and-logistics/program-rules">Program rules</a> · <a routerLink="/sakuna/relief-and-logistics/inventory">Stock inventory</a></nav>
  @if(!allowed()||!enabled){<p role="status">Use your own authorized relief staff account on the live system. No reference lookup is available here.</p>}
  @else{
@@ -24,7 +24,7 @@ import { ReliefPhysicalPage } from './relief-physical';
    <label class="field">Program<input type="text" maxlength="200" autocomplete="off" [ngModel]="model.program()" name="program" (ngModelChange)="model.update('program',$event)" [disabled]="model.busy()" required /></label>
    <label class="field">Cycle ID<input type="text" maxlength="36" autocomplete="off" [ngModel]="model.cycle()" name="cycle" (ngModelChange)="model.update('cycle',$event)" [disabled]="model.busy()" required /></label>
    <label class="field">Readable relief reference<input type="text" maxlength="2048" autocomplete="off" spellcheck="false" autocapitalize="off" [ngModel]="model.reference()" name="reference" (ngModelChange)="model.update('reference',$event)" [disabled]="model.busy()" required aria-describedby="reference-help" /></label>
-   <p id="reference-help">Enter the complete MLG-RD1. code shown in the citizen's relief request. Resident ID QR codes cannot be used here.</p>
+   <p id="reference-help">Enter the complete MLG-RD1. code shown in the resident's relief request. Resident ID QR codes cannot be used here.</p>
    <div class="actions"><button class="btn primary" type="submit" [disabled]="model.busy()">Check current request</button><button class="btn" type="button" (click)="clear()">Clear reference and private result</button></div>
   </form>
   @if(model.busy()){<p role="status">Checking current access, request and recipient…</p>}

@@ -160,9 +160,9 @@
             <option value="">Choose a room</option>
             @for (r of model.source()?.source?.rooms ?? []; track r.room_id) {
               <option [value]="r.room_id">
-                Room {{ $index + 1 }} · person limit {{ r.limit ?? 'Unknown' }} · mobility
-                {{ r.mobility ?? 'Unknown' }} / medical {{ r.medical ?? 'Unknown' }} / assisted
-                {{ r.assisted ?? 'Unknown' }}
+                Room {{ $index + 1 }} · person limit {{ r.limit ?? 'Not recorded' }} · mobility
+                {{ r.mobility ?? 'Not recorded' }} / medical {{ r.medical ?? 'Not recorded' }} / assisted
+                {{ r.assisted ?? 'Not recorded' }}
               </option>
             }
           </select></label

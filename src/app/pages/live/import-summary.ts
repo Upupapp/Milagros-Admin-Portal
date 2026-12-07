@@ -127,7 +127,7 @@ export function countsText(i: Import): string {
                 <tr>
                   <td>{{ r.row_no }}</td>
                   <td><span [class]="'pill ' + tone[r.outcome]">{{ label[r.outcome] }}</span>@if (r.undone) { <span class="muted"> · removed by undo</span> }</td>
-                  <td>{{ r.record_ref || '—' }}</td>
+                  <td>{{ r.record_ref || 'Not recorded' }}</td>
                   <td>{{ r.message }}</td>
                 </tr>
               }

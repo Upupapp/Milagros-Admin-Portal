@@ -461,7 +461,7 @@ export interface DeliveryRow {
               <tr>
                 <td class="nowrap">{{ when(r.at) }}</td>
                 <td>{{ r.title }}<div class="muted small">{{ r.broadcast_id ? 'Broadcast' : kindText(r.kind) }}</div></td>
-                <td>{{ r.barangay || 'Not given' }}</td>
+                <td>{{ r.barangay || 'Not recorded' }}</td>
                 <td><span [class]="'pill tone-' + tone(r.status)">{{ label(r.status) }}</span>@if (r.error) { <div class="muted small">{{ r.error }}</div> }</td>
                 <td class="nowrap">{{ r.transport === 'push' ? 'Phone' : r.transport }}{{ r.provider === 'mock' ? ' (test sender)' : '' }}</td>
               </tr>

@@ -52,7 +52,7 @@ describe('file words', () => {
     expect(fileProblem(new ApiError(403, 'URL_EXPIRED', ''))).toBe(FILE_COPY.expired);
     expect(fileProblem(new Error('boom'))).toBe('Something went wrong. Try again.');
   });
-  it('makes clearly labelled synthetic placeholders for sample mode', () => {
+  it('makes clearly labeled synthetic placeholders for sample mode', () => {
     const [id] = sampleFiles('One (1) valid government-issued ID');
     expect(id.sample).toBe(true);
     expect(id.original_name).toMatch(/^Sample .*\.jpg$/);

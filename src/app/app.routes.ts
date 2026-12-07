@@ -30,7 +30,7 @@ export const routes: Routes = [
   {
     path: 'prototype/centre-readiness',
     canMatch: [localMode],
-    title: 'Sample centre readiness · Milagros',
+    title: 'Sample center readiness · Milagros',
     loadComponent: () => import('./pages/readiness-opening').then((m) => m.ReadinessOpeningPage),
   },
   {
@@ -485,7 +485,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'centre-readiness', view },
-        title: 'Centre readiness · Milagros Admin',
+        title: 'Center readiness · Milagros Admin',
         loadComponent: () => import('./pages/live/centre-readiness').then((m) => m.LiveCentreReadiness),
       })),
       {
@@ -575,7 +575,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         canDeactivate: [leaveConfiguration],
         data: { tab: 'sakuna', sub: 'centre-configuration' },
-        title: 'Centre configuration · Milagros Admin',
+        title: 'Center configuration · Milagros Admin',
         loadComponent: () => import('./pages/live/centre-configuration').then((m) => m.LiveCentreConfiguration),
       },
       {
@@ -584,7 +584,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         canDeactivate: [leaveConfiguration],
         data: { tab: 'sakuna', sub: 'evacuation-centres' },
-        title: 'Centre configuration exercise · Milagros Admin',
+        title: 'Center configuration exercise · Milagros Admin',
         loadComponent: () => import('./pages/centre-configuration').then((m) => m.CentreConfigurationPage),
       },
       {
@@ -592,7 +592,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'centre-profiles' },
-        title: 'Upload centre profiles · Milagros Admin',
+        title: 'Upload center profiles · Milagros Admin',
         loadComponent: () => import('./pages/live/centre-imports').then((m) => m.LiveCentreImports),
       },
       ...[
@@ -613,7 +613,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [path === 'sakuna/evacuation-centres' ? centresEntryGuard : subGuard],
         data: { tab: 'sakuna', sub: 'centre-profiles', view, ...(path === 'sakuna/evacuation-centres' ? { board: true } : {}) },
-        title: path === 'sakuna/evacuation-centres' ? 'Evacuation centres · Milagros Admin' : 'Centre profiles · Milagros Admin',
+        title: path === 'sakuna/evacuation-centres' ? 'Evacuation centers · Milagros Admin' : 'Center profiles · Milagros Admin',
         loadComponent:
           path === 'sakuna/evacuation-centres'
             ? () => import('./pages/board/sakuna-centres-board').then((m) => m.SakunaCentresBoard)
@@ -624,7 +624,7 @@ export const routes: Routes = [
         canMatch: [localMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuation-centres' },
-        title: 'Centre intake · Milagros Admin',
+        title: 'Center intake · Milagros Admin',
         loadComponent: () => import('./pages/centre-intake').then((m) => m.CentreIntakePage),
       },
       ...[
@@ -659,7 +659,7 @@ export const routes: Routes = [
         canMatch: [localMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuation-centres', view },
-        title: 'Centre operations · Milagros Admin',
+        title: 'Center operations · Milagros Admin',
         loadComponent: () => import('./pages/centres').then((m) => m.CentresPage),
       })),
       ...[
@@ -944,7 +944,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'dokyu', sub: 'services-catalogue' },
-        title: 'Services catalogue · Milagros Admin',
+        title: 'Services catalog · Milagros Admin',
         loadComponent: () => import('./pages/board/dokyu-catalogue-board').then((m) => m.DokyuCatalogueBoard),
       },
       {
@@ -1131,7 +1131,7 @@ export const routes: Routes = [
           subs: [...DISASTER_SUBS, 'centre-profiles', 'evacuation-centres'],
           board: true,
         },
-        title: 'Centre teams · Milagros Admin',
+        title: 'Center teams · Milagros Admin',
         loadComponent: () => import('./pages/live/centre-teams').then((m) => m.CentreTeamsPage),
       },
       {
@@ -1174,7 +1174,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuation-centres' },
-        title: 'Evacuation centres · Milagros Admin',
+        title: 'Evacuation centers · Milagros Admin',
         loadComponent: () => import('./pages/live/centres-not-available').then((m) => m.CentresNotAvailable),
       },
       {
@@ -1190,7 +1190,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuation-centres', area: 'centres' },
-        title: 'Evacuation centres · Milagros Admin',
+        title: 'Evacuation centers · Milagros Admin',
         loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
       },
       {

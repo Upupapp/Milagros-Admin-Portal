@@ -166,7 +166,7 @@ describe('connected synthetic review privacy exactness and ambiguity', () => {
         items: [
           {
             id: centre,
-            name: 'SYNTHETIC Centre',
+            name: 'SYNTHETIC Center',
             barangay: 'Bacolod',
             configuration_id: configuration,
             profile_revision: 1,

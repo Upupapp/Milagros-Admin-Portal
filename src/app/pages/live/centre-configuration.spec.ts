@@ -29,7 +29,7 @@ const actions = [
 ];
 export function oFixture(version = 4): OView {
   const profile = {
-    name: 'Synthetic managed centre',
+    name: 'Synthetic managed center',
     barangay_id: centre,
     address: 'Synthetic address',
     reported_capacity: null,
@@ -94,7 +94,7 @@ async function setup(created = false, view = 'overview') {
     identity: vi.fn(async () => ({ user: { id: actor().id === 'viewer' ? 'actual-owner' : 'other-owner' } })),
     centres: vi.fn(async () => ({
       items: [
-        { id: centre, name: 'Synthetic managed centre', barangay: 'Bacolod', profile_revision: 1, configuration_id: created ? id : null },
+        { id: centre, name: 'Synthetic managed center', barangay: 'Bacolod', profile_revision: 1, configuration_id: created ? id : null },
       ],
       next_cursor: null,
     })),
@@ -353,7 +353,7 @@ describe('S05-O recovery and draft context boundaries', () => {
     expect(c.fields.source).toBe('');
     expect(api.evidence).toHaveBeenCalledTimes(1);
   });
-  it('retains dirty input and the selected centre when centre switching is cancelled', async () => {
+  it('retains dirty input and the selected center when center switching is cancelled', async () => {
     const { c } = await setup(true, 'rooms');
     c.inventory.zones = [{ id: centre, name: 'Retained zone', archived: false }];
     c.changed();

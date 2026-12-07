@@ -65,7 +65,7 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
       'Disasters',
       'Incident reports',
       'Hotlines',
-      'Evacuation centres',
+      'Evacuation centers',
       'Advisories & alerts',
       'Barangay preparedness',
       'Relief & logistics',
@@ -76,7 +76,7 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
       'Disasters',
       'Incident reports',
       'Hotlines',
-      'Evacuation centres',
+      'Evacuation centers',
       'Advisories & alerts',
       'Barangay preparedness',
     ]);
@@ -86,19 +86,19 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(labels(ROLES['viewer'], 'local', tabByKey('sakuna')!.subs)).toEqual([
       'Incident reports',
       'Hotlines',
-      'Evacuation centres',
+      'Evacuation centers',
       'Advisories & alerts',
     ]);
     expect(labels(ROLES['tawad1'])).toEqual(['Disasters', 'Incident reports']);
-    expect(labels(ROLES['mswdo'])).toEqual(['Evacuation centres', 'Relief & logistics']);
-    expect(labels(ROLES['centreManager'])).toEqual(['Evacuation centres']);
+    expect(labels(ROLES['mswdo'])).toEqual(['Evacuation centers', 'Relief & logistics']);
+    expect(labels(ROLES['centreManager'])).toEqual(['Evacuation centers']);
   });
 
-  it('lands each role on its first tab: the Centre Manager on Readiness, MSWDO on Evacuees', () => {
-    expect(landing(ROLES['centreManager'], 'Evacuation centres')).toBe('/sakuna/centre-readiness');
-    expect(landing(ROLES['mswdo'], 'Evacuation centres')).toBe('/sakuna/evacuee-monitoring');
-    expect(landing(ROLES['desk'], 'Evacuation centres')).toBe('/sakuna/evacuation-centres');
-    expect(landing(ROLES['head'], 'Evacuation centres')).toBeUndefined(); // QA-04 H4: no link to the explanation page
+  it('lands each role on its first tab: the Center Manager on Readiness, MSWDO on Evacuees', () => {
+    expect(landing(ROLES['centreManager'], 'Evacuation centers')).toBe('/sakuna/centre-readiness');
+    expect(landing(ROLES['mswdo'], 'Evacuation centers')).toBe('/sakuna/evacuee-monitoring');
+    expect(landing(ROLES['desk'], 'Evacuation centers')).toBe('/sakuna/evacuation-centres');
+    expect(landing(ROLES['head'], 'Evacuation centers')).toBeUndefined(); // QA-04 H4: no link to the explanation page
     expect(landing(ROLES['head'], 'Incident reports')).toBe('/sakuna/incident-reports');
     // A Command & response holder without Incident reports still lands on the merged list.
     expect(landing(person(['command-and-response']), 'Incident reports')).toBe('/sakuna/incident-reports');
@@ -113,18 +113,18 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
       'Family profiling',
     ]);
     expect(visibleTabs(ec, ROLES['desk'], 'api').map((t) => t.label)).toEqual([
-      'Centres',
+      'Centers',
       'Map',
       'Evacuees',
       'Receiving',
       'Family profiling',
     ]);
     expect(visibleTabs(ec, ROLES['head'], 'api').map((t) => t.label)).toEqual([]);
-    expect(visibleTabs(ec, ROLES['head'], 'local').map((t) => t.label)).toEqual(['Centres', 'Map', 'Configuration']);
+    expect(visibleTabs(ec, ROLES['head'], 'local').map((t) => t.label)).toEqual(['Centers', 'Map', 'Configuration']);
     expect(visibleTools(ec, ROLES['desk'], 'api')).toEqual([]);
     // Centre reviews are decided only by an ordinary named person (backend REVIEW_AUTHORITY), so the Super Admin gets no link.
     expect(visibleTools(ec, ROLES['sa'], 'api').map((t) => t.label)).toEqual(['Sample arrival', 'Sample checkout', 'Evacuation planning']);
-    expect(visibleTools(ec, person(['centre-administrative-review']), 'api').map((t) => t.label)).toContain('Centre administrative review');
+    expect(visibleTools(ec, person(['centre-administrative-review']), 'api').map((t) => t.label)).toContain('Center administrative review');
     const ir = SAKUNA_GROUPS.find((g) => g.key === 'incident-reports')!;
     expect(visibleTabs(ir, ROLES['tawad1'], 'api').map((t) => t.label)).toEqual(['Reports']);
     expect(visibleTabs(ir, ROLES['head'], 'api').map((t) => t.label)).toEqual([
@@ -159,15 +159,15 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(at('/sakuna/hotlines')).toBe('hotlines › Hotlines');
     expect(at('/sakuna/hotlines/coordination')).toBe('hotlines › Coordination directory');
     expect(at('/sakuna/coordination-directory')).toBe('hotlines › Coordination directory');
-    expect(at('/sakuna/centre-profiles/profile/x')).toBe('evacuation-centres › Centres');
-    expect(at('/sakuna/evacuation-centres/not-available')).toBe('evacuation-centres › Centres');
+    expect(at('/sakuna/centre-profiles/profile/x')).toBe('evacuation-centres › Centers');
+    expect(at('/sakuna/evacuation-centres/not-available')).toBe('evacuation-centres › Centers');
     expect(at('/sakuna/evacuation-centres/map')).toBe('evacuation-centres › Map');
     expect(at('/sakuna/centre-originals/originals')).toBe('evacuation-centres › Configuration');
     expect(at('/sakuna/evacuee-monitoring/x/arrival')).toBe('evacuation-centres › Evacuees');
     expect(at('/sakuna/evacuee-monitoring/receiving')).toBe('evacuation-centres › Receiving');
     expect(at('/sakuna/evacuation-centres/family-profiling')).toBe('evacuation-centres › Family profiling');
     expect(at('/sakuna/synthetic-checkout/checkout')).toBe('evacuation-centres › Sample checkout');
-    expect(at('/sakuna/centre-administrative-review/overview')).toBe('evacuation-centres › Centre administrative review');
+    expect(at('/sakuna/centre-administrative-review/overview')).toBe('evacuation-centres › Center administrative review');
     expect(at('/sakuna/relief-and-logistics/needs/x')).toBe('relief-and-logistics › Relief & logistics');
   });
 
@@ -176,7 +176,7 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(labels(ROLES['sa'], 'local', local)).toEqual([
       'Incident reports',
       'Hotlines',
-      'Evacuation centres',
+      'Evacuation centers',
       'Advisories & alerts',
       'Barangay preparedness',
       'Relief & logistics',
@@ -263,7 +263,7 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
       'Disasters',
       'Incident reports',
       'Hotlines',
-      'Evacuation centres',
+      'Evacuation centers',
       'Advisories & alerts',
       'Barangay preparedness',
       'Relief & logistics',
@@ -281,14 +281,14 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     expect(body.querySelector('nav[aria-label="Command screens"]')).toBeNull();
     await harness.navigateByUrl('/sakuna/centre-profiles');
     harness.detectChanges();
-    expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Evacuation centres');
-    expect(body.querySelector('main nav.grouptabs a.active')?.textContent?.trim()).toBe('Centres');
+    expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Evacuation centers');
+    expect(body.querySelector('main nav.grouptabs a.active')?.textContent?.trim()).toBe('Centers');
     // Owner, 3 Dec 2026: no practice row above the page; the tools sit at the bottom in Training and drills.
     expect(body.querySelector('main p.tools')).toBeNull();
     const drills = body.querySelector('main details.drills') as HTMLDetailsElement;
     expect(drills.open).toBe(true);
     expect(drills.querySelector('summary')?.textContent).toContain('Training and drills');
-    expect(drills.textContent).toContain('Practice only: nothing here changes real records, centres or families.');
+    expect(drills.textContent).toContain('Practice only: nothing here changes real records, centers or families.');
     expect(Array.from(drills.querySelectorAll('li b')).map((x) => x.textContent!.trim())).toEqual([
       'Sample arrival',
       'Sample checkout',
@@ -312,13 +312,13 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     ]);
   });
 
-  it('a one-tab role sees no tab row; the Auditor (older Evacuation centres grant only) gets no Evacuation centres link, and its typed address explains', async () => {
+  it('a one-tab role sees no tab row; the Auditor (older Evacuation centers grant only) gets no Evacuation centers link, and its typed address explains', async () => {
     const { harness, router, body } = await start('viewer');
     await harness.navigateByUrl('/sakuna/incident-reports');
     harness.detectChanges();
     expect(body.querySelector('main nav.grouptabs')).toBeNull();
     const side = Array.from(body.querySelectorAll<HTMLAnchorElement>('nav.side ul a')).map((a) => a.textContent!.trim());
-    expect(side).not.toContain('Evacuation centres');
+    expect(side).not.toContain('Evacuation centers');
     expect(Array.from(body.querySelectorAll('main a[href="/sakuna/evacuation-centres"]'))).toEqual([]);
     await harness.navigateByUrl('/sakuna/evacuation-centres');
     expect(router.url).toBe('/sakuna/evacuation-centres/not-available');

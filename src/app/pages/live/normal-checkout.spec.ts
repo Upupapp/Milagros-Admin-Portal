@@ -396,7 +396,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(page.physicalDeparture()).toBe(false);
     expect(page.finalReviewed()).toBe(false);
   });
-  it('Final-QA L-4: shows recorded centre and room names, never their IDs, and falls back without an ID', async () => {
+  it('Final-QA L-4: shows recorded center and room names, never their IDs, and falls back without an ID', async () => {
     const api = await setup();
     const c = remainingCurrent(),
       stay = c.aggregate.state.stays[0];
@@ -405,19 +405,19 @@ describe('normal checkout page deliberate staff boundaries', () => {
       source: {
         centre_id: place.centre_id,
         room_id: place.room_id,
-        centre_label: 'Sample centre A (test only)',
+        centre_label: 'Sample center A (test only)',
         room_label: 'Sample room 1',
         label_source: 'recorded_snapshot',
         inventory_status: 'current',
         readonly: true,
       },
     });
-    expect(page.placeLabel(place)).toBe('Recorded centre and room (names unavailable)');
+    expect(page.placeLabel(place)).toBe('Recorded center and room (names unavailable)');
     page.model.current.set(c);
     fixture.detectChanges();
-    await vi.waitFor(() => expect(page.placeLabel(place)).toBe('Recorded in Sample centre A (test only) / Sample room 1'));
+    await vi.waitFor(() => expect(page.placeLabel(place)).toBe('Recorded in Sample center A (test only) / Sample room 1'));
     expect(api.options).toHaveBeenCalledWith(c.aggregate.id, [stay.member_id]);
-    expect(page.centreName(place.centre_id)).toBe('Sample centre A (test only)');
+    expect(page.centreName(place.centre_id)).toBe('Sample center A (test only)');
     expect(page.roomName(place.centre_id, place.room_id, 0)).toBe('Sample room 1');
     expect(page.roomName(place.centre_id, 'other-room', 1)).toBe('Room 2 (name unavailable)');
     page.model.current.set(structuredClone(c));

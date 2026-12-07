@@ -25,7 +25,7 @@ function proposal(target_id = 'CENTRE-EX-B') {
     dependency: null,
   };
 }
-describe('S05 centre evidence boundaries', () => {
+describe('S05 center evidence boundaries', () => {
   it('blocks a profile reduction below known zone totals, allows equal/above and preserves actual snapshot counts', () => {
     const store = new CentreReviewStore();
     profile(store);

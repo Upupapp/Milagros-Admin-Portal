@@ -195,7 +195,7 @@ export const VERIFY_REJECTIONS: { reason: string; fixes: string }[] = [
   },
   {
     reason: 'The details typed do not match the ID.',
-    fixes: 'Check your name and birth date against your ID, correct them, and submit again.',
+    fixes: 'Check your name and date of birth against your ID, correct them, and submit again.',
   },
   {
     reason: 'The address could not be confirmed.',
@@ -281,7 +281,7 @@ export function parseBirthdate(text: string): Date | null {
   const d = new Date(Number(m[3]), month, Number(m[1]));
   return month >= 0 && d.getDate() === Number(m[1]) && d.getMonth() === month ? d : null;
 }
-/** Full years since the birth date, counted to today. */
+/** Full years since the date of birth, counted to today. */
 export function ageOf(birthdate: string): number | null {
   const born = parseBirthdate(birthdate);
   if (!born) return null;
@@ -681,7 +681,7 @@ export class ResidentStore {
     const only = Object.fromEntries(changed.map((k) => [k, (edits as Record<string, unknown>)[k]])) as Edits;
     const words: Record<string, string> = {
       barangay: 'barangay (moved from ' + r.barangay + ' to ' + (edits.barangay ?? '') + ')',
-      birthdate: 'birth date',
+      birthdate: 'date of birth',
       civilStatus: 'civil status',
       mobile: 'mobile number',
       email: 'email address',

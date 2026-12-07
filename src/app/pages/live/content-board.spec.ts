@@ -99,7 +99,7 @@ describe('A4 content pages from the server (API mode)', () => {
       ref: 'PR-SYNTHETIC',
       category: 'App issue',
       text: 'Synthetic report',
-      name: 'Synthetic resident',
+      name: 'Synthetic citizen',
       barangay: 'Tawad',
       status: replied ? 'Replied' : 'New',
       replies: replied ? [{ text: 'Synthetic reviewed reply', by: 'Assigned staff' }] : [],
@@ -137,7 +137,7 @@ describe('A4 content pages from the server (API mode)', () => {
       ref: 'PR-SYNTHETIC-2',
       category: 'App issue',
       text: 'Synthetic report',
-      name: 'Synthetic resident',
+      name: 'Synthetic citizen',
       barangay: 'Tawad',
       status,
       replies: status === 'New' ? [] : [{ text: 'Synthetic reviewed reply', by: 'Assigned staff' }],
@@ -196,7 +196,7 @@ describe('A4 content pages from the server (API mode)', () => {
       ref: 'PR-SYNTHETIC-3',
       category: 'App issue',
       text: 'Synthetic report',
-      name: 'Synthetic resident',
+      name: 'Synthetic citizen',
       barangay: 'Tawad',
       status,
       replies: [],
@@ -620,7 +620,7 @@ describe('A4 review fixes (Ericson)', () => {
     expect(calls('/staff/advisories/audience-count').length).toBe(0);
     expect(calls('/staff/advisories', 'POST').length).toBe(0);
   });
-  it('asks before publishing an advisory, in red, naming the level and the audience; Level is a coloured pill; chips have counts', async () => {
+  it('asks before publishing an advisory, in red, naming the level and the audience; Level is a colored pill; chips have counts', async () => {
     const { settle, body, click, text } = await open('sa', '/_test/legacy-advisories');
     await settle(() => text().includes('Gale warning'));
     expect(body.querySelector('td .pill.tone-gold')!.textContent!.trim()).toBe('Warning');
@@ -728,7 +728,7 @@ describe('A4 review fixes (Ericson)', () => {
       id,
       post_id: 'p1',
       post_title: 'Coastal cleanup this Saturday',
-      author: 'Synthetic resident',
+      author: 'Synthetic citizen',
       body,
       status: mine && hidden ? 'Hidden' : 'Visible',
       created_at: at,

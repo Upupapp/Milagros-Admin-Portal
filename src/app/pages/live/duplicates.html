@@ -66,7 +66,7 @@
             </div>
             <div class="sides">@for (side of d.sides; track side.account_id; let index = $index) {
               <section class="side stack" [class.second]="index > 0"><h3>{{ index === 0 ? 'First account (kept for Same person)' : 'Second sign-up' }}</h3><strong>{{ side.name }}</strong><span class="muted">{{ side.resident_no }} · {{ human(side.kind) }}</span><p class="muted">Status: {{ w(side.status) }} · {{ side.verified ? 'Verified' : 'Not verified' }} · {{ side.blocked ? 'Blocked from verification' : 'Not blocked' }}</p>
-                <dl>@for (field of side.fields; track $index; let fieldIndex = $index) { <div><dt>{{ fieldLabel(field[0]) }}</dt><dd [class.match]="d.same[fieldIndex]">{{ human(field[1]) || 'Not supplied' }}@if (d.same[fieldIndex]) { <span> (matches)</span> }</dd></div> }</dl>
+                <dl>@for (field of side.fields; track $index; let fieldIndex = $index) { <div><dt>{{ fieldLabel(field[0]) }}</dt><dd [class.match]="d.same[fieldIndex]">{{ human(field[1]) || 'Not recorded' }}@if (d.same[fieldIndex]) { <span> (matches)</span> }</dd></div> }</dl>
                 @if (canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident',side.account_id]">Open this account</a> }
               </section>
             }</div>

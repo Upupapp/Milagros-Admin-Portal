@@ -78,7 +78,7 @@ it('shows a verified number with its label; a viewer gets no change button', asy
 it('an editor adds a walk-in number after a confirmation; the record then reads Entered by staff', async () => {
   const s = setup(editor, resident({ mobile: '', mobileSource: null }));
   await until(() => s.text().includes('Synthetic citizen'));
-  expect(s.mobileFact()).toBe('Not given');
+  expect(s.mobileFact()).toBe('Not recorded');
   s.button('Add mobile number')!.click();
   expect(s.text()).not.toContain('Mobile (contact)');
   const input = s.el.querySelector('input[name=mobile]') as HTMLInputElement;
@@ -128,7 +128,7 @@ it('a verified number offers Remove number only: a reason, a confirmation, then 
   ).click();
   await until(() => s.text().includes('Mobile number removed.'));
   expect(s.api.removeMobile).toHaveBeenCalledWith(resident().id, 'SIM lost, resident asked at the hall', 1);
-  expect(s.mobileFact()).toBe('Not given');
+  expect(s.mobileFact()).toBe('Not recorded');
   expect(s.button('Add mobile number')).toBeDefined();
 });
 

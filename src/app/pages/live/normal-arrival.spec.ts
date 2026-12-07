@@ -53,7 +53,7 @@ function selection(ids = ['member']): NASelection {
     member_ids: ids,
     members: ids.map((member_id) => ({ member_id, label: 'Original selected person' })),
     placement: { centre_id: 'centre', room_id: 'room' },
-    centre_label: 'Original centre',
+    centre_label: 'Original center',
     room_label: 'Original room',
     sources: [
       {
@@ -115,7 +115,7 @@ function options(ids = ['member']): NAOptions {
     items: [
       {
         centre_id: 'centre',
-        label: 'Current centre',
+        label: 'Current center',
         available: true,
         reasons: [],
         person_limit: 10,

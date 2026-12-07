@@ -335,12 +335,12 @@
                 </div>
                 <div>
                   <dt>Case proposed people</dt>
-                  <dd>{{ c.bound.proposed_room_people ?? 'Unknown' }} · sample input only</dd>
+                  <dd>{{ c.bound.proposed_room_people ?? 'Not recorded' }} · sample input only</dd>
                 </div>
                 <div>
                   <dt>Current proposed people</dt>
                   <dd>
-                    {{ projection()!.manifest!.proposed_room_people ?? 'Unknown' }} · no capacity
+                    {{ projection()!.manifest!.proposed_room_people ?? 'Not recorded' }} · no capacity
                     formula
                   </dd>
                 </div>
@@ -503,7 +503,7 @@
                   </div>
                   <div>
                     <dt>Reason</dt>
-                    <dd>{{ e.reason || 'Not provided' }}</dd>
+                    <dd>{{ e.reason || 'Not recorded' }}</dd>
                   </div>
                   <div>
                     <dt>Sample user / person</dt>

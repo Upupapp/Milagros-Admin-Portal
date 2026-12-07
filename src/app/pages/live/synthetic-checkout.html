@@ -5,7 +5,7 @@
     <p class="banner"><strong>Sample checkout — no real departure recorded</strong></p>
     <p>
       Permanent checkout of selected people from one recorded source room. No transfer, receiving
-      placement, arrival elsewhere, return, correction or citizen self-checkout is recorded.
+      placement, arrival elsewhere, return, correction or resident self-checkout is recorded.
     </p>
   </header>
   <section class="card" aria-labelledby="resume-boundary-title">
@@ -164,7 +164,7 @@
       </div>
       @for (s of f.sources; track s.source.id) {
         <div class="room">
-          <h3 class="identity">Recorded centre {{ $index + 1 }}</h3>
+          <h3 class="identity">Recorded center {{ $index + 1 }}</h3>
           <div class="stats">
             <div>
               <strong>{{ s.counter.present }}</strong
@@ -212,7 +212,7 @@
         <p class="eyebrow">1 / EXPLICIT ONE-ROOM SELECTION</p>
         <h2>Selected people checking out</h2>
         <label
-          >Recorded source centre<select
+          >Recorded source center<select
             [(ngModel)]="model.sourceId"
             (ngModelChange)="model.chooseSource()"
             [disabled]="model.busy() || !!model.pending() || !model.action('Prepare checkout')"
@@ -220,7 +220,7 @@
             <option value="">Choose a recorded source</option>
             @for (s of f.sources; track s.source.id) {
               <option [value]="s.source.id">
-                Recorded centre {{ $index + 1 }}
+                Recorded center {{ $index + 1 }}
               </option>
             }
           </select></label
@@ -400,7 +400,7 @@
         <h2>Record permanent sample checkout once</h2>
         <p>
           Only selected present people become departed with no placement. Their recorded-room and
-          centre counts go down; unselected people and history remain.
+          center counts go down; unselected people and history remain.
           This is not transfer departure or verified arrival elsewhere.
         </p>
         <button

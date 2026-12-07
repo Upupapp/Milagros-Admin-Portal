@@ -207,12 +207,12 @@ const SECTION_ICON: Record<string, string> = {
       } @else {
 
       @if (evRows()[0].show) {
-      <app-overview-block heading="Evacuation centre occupancy" [span]="needsHidden() ? 'full' : 'two'" subject="Evacuation centre figures" [state]="centreState()" [source]="managed()" [error]="cen.error()" (retry)="cen.retry()"
-        aside="People present / capacity" emptyText="No centre has people checked in." [chips]="['Sample']" [footnote]="centreFoot" [link]="evacueesLink()">
+      <app-overview-block heading="Evacuation center occupancy" [span]="needsHidden() ? 'full' : 'two'" subject="Evacuation center figures" [state]="centreState()" [source]="managed()" [error]="cen.error()" (retry)="cen.retry()"
+        aside="People present / capacity" emptyText="No center has people checked in." [chips]="['Sample']" [footnote]="centreFoot" [link]="evacueesLink()">
         <span head><button type="button" class="linkish" [attr.aria-expanded]="centreTable()" (click)="centreTable.set(!centreTable())">{{ centreTable() ? 'Hide the table' : 'View as table' }}</button></span>
         @if (centreTable()) {
-          <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centres table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Evacuation centres</caption>
-            <thead><tr><th>Centre</th><th>Used</th><th>Present / capacity</th><th>Reserved <span class="muted">(held places)</span></th><th>Families</th><th>Band</th></tr></thead>
+          <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centers table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Evacuation centers</caption>
+            <thead><tr><th>Center</th><th>Used</th><th>Present / capacity</th><th>Reserved <span class="muted">(held places)</span></th><th>Families</th><th>Band</th></tr></thead>
             <tbody>@for (r of centreRows(); track r.id) {
               <tr><td>{{ r.name }}@if (r.barangay) { <span class="muted sub2">{{ r.barangay }}</span> }</td>
                 <td data-label="Used"><b>{{ r.used }}</b></td><td data-label="Present / capacity">{{ r.present }} / {{ r.capacity }}</td><td data-label="Reserved">{{ r.reserved }}</td><td data-label="Families">{{ r.families }}</td>
@@ -220,7 +220,7 @@ const SECTION_ICON: Record<string, string> = {
             }</tbody>
           </table></div>
         } @else {
-          <ul class="occl" aria-label="Centres, fullest first">@for (r of centreRows(); track r.id) {
+          <ul class="occl" aria-label="Centers, fullest first">@for (r of centreRows(); track r.id) {
             <li><span class="nm"><span class="t">{{ r.name }}</span><span class="s">@if (r.barangay) { Brgy. {{ r.barangay }} · }{{ r.families }} {{ r.families === '1' ? 'family' : 'families' }}</span></span>
               @if (r.pPct !== null) { <span class="occ" aria-hidden="true" [style.--band]="r.band?.fill ?? 'var(--brand)'"><span class="fill" [style.width.%]="r.pPct"></span><span class="held" [style.left.%]="r.pPct" [style.width.%]="r.rPct"></span></span> } @else { <span></span> }
               <b>{{ r.present }} / {{ r.capacity }}</b>
@@ -233,7 +233,7 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (!needsHidden()) {
       <app-overview-block heading="Family support needs" span="one" subject="Family support needs" [state]="needsState()" [source]="needsSrc()" [error]="cen.error()" (retry)="cen.retry()"
-        [aside]="needsAside()" caption="Recorded needs of families in the centres · a family can have more than one" emptyText="No needs are recorded for the families in the centres." [link]="vulnerabilityLink()">
+        [aside]="needsAside()" caption="Recorded needs of families in the centers · a family can have more than one" emptyText="No needs are recorded for the families in the centers." [link]="vulnerabilityLink()">
         <app-label-bars name="Families by recorded need" [rows]="needBars()" [height]="8" />
         @if (needsUnrecorded()) { <p class="muted">{{ needsUnrecorded() }}</p> }
       </app-overview-block>
@@ -682,7 +682,7 @@ export class SakunaOverview {
     canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive')
       ? [
           { name: 'SitRep', sub: 'A situation report from the latest figures', path: '/sakuna/reports-and-executive/situation' },
-          { name: 'Evacuation summary', sub: 'Centres, families and people now', path: '/sakuna/reports-and-executive/evacuation' },
+          { name: 'Evacuation summary', sub: 'Centers, families and people now', path: '/sakuna/reports-and-executive/evacuation' },
           { name: 'Damage & needs', sub: 'Assessments and requests', path: '/sakuna/reports-and-executive/damage' },
           { name: 'Relief distribution', sub: 'Releases by barangay and item', path: '/sakuna/reports-and-executive/relief' },
         ]
@@ -748,7 +748,7 @@ export class SakunaOverview {
       };
 
     const manual = figuresOf(this.listing())?.manual_occupancy.items.reduce((n, x) => n + (x.reported_occupancy ?? 0), 0);
-    const people = kpi('people', 'People in centres', this.roster(), {
+    const people = kpi('people', 'People in centers', this.roster(), {
       error: this.cen.error() ? 'x' : '',
       value: (d) => d.present_people,
       unit: 'checked in',
@@ -808,7 +808,7 @@ export class SakunaOverview {
       ad,
       'A team is on the way or on site',
     );
-    const open = kpi('open', 'Open centres', this.openSrc(), {
+    const open = kpi('open', 'Open centers', this.openSrc(), {
       error: this.cen.error() ? 'x' : '',
       value: (d) => d,
       sub: () => 'With people checked in',
@@ -817,7 +817,7 @@ export class SakunaOverview {
     const families = kpi('families', 'Families sheltered', this.familiesSrc(), {
       error: this.cen.error() ? 'x' : '',
       value: (d) => d,
-      sub: () => 'In open centres now',
+      sub: () => 'In open centers now',
       link: this.links().evacuees,
     });
     const releases = kpi('releases', 'Relief releases', this.relief(), {
@@ -944,7 +944,7 @@ export class SakunaOverview {
     const m = figuresOf(this.managed()),
       ex = m?.excluded ?? [];
     // Owner, 1 Dec 2026: a Super Admin or a whole-LGU scope reads every managed centre, so they are not "assigned".
-    const [one, many] = m?.basis === 'lgu_wide' ? ['centre', 'centres'] : ['assigned centre', 'assigned centres'];
+    const [one, many] = m?.basis === 'lgu_wide' ? ['center', 'centers'] : ['assigned center', 'assigned centers'];
     return ex.length ? 'Excludes ' + plural(ex.length, one, many) + ': ' + ex.map((e) => e.label).join(', ') + '.' : '';
   });
   private totalsOf(
@@ -992,7 +992,7 @@ export class SakunaOverview {
   protected readonly evRows = computed(() =>
     rowRuns([
       [
-        rowBlock(this.centreState(), 'Evacuation centre occupancy', this.managed()),
+        rowBlock(this.centreState(), 'Evacuation center occupancy', this.managed()),
         ...(this.needsHidden() ? [] : [rowBlock(this.needsState(), 'Family support needs', this.needsSrc())]),
       ],
       [
@@ -1124,13 +1124,13 @@ export class SakunaOverview {
   );
   /** S-6: the board's summary row over the centres table, and the bands' note (Q-67). */
   protected readonly centreFoot =
-    'Centre names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity; the hatched part of each bar is the places reserved. ' +
+    'Center names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity; the hatched part of each bar is the places reserved. ' +
     OCCUPANCY_NOTE;
   protected readonly centreHead = computed(() => {
     const m = figuresOf(this.managed());
     if (!m) return [];
     return [
-      plural(m.reported_open_centres, 'centre open', 'centres open'),
+      plural(m.reported_open_centres, 'center open', 'centers open'),
       m.present_people === null ? '' : formatCount(m.present_people) + ' present',
       m.capacity_residual_people === null || m.approved_capacity_people === null
         ? ''
@@ -1278,11 +1278,11 @@ export class SakunaOverview {
         const m = figuresOf(this.managed());
         if (!m) return this.cardReason(this.centreState(), this.managed());
         if (m.capacity_residual_people === null || m.approved_capacity_people === null)
-          return { say: 'No approved capacity recorded', sub: plural(m.reported_open_centres, 'centre open', 'centres open') };
+          return { say: 'No approved capacity recorded', sub: plural(m.reported_open_centres, 'center open', 'centers open') };
         const used = m.approved_capacity_people ? ((m.present_people ?? 0) + (m.reserved_people ?? 0)) / m.approved_capacity_people : 0;
         return {
           value: formatCount(m.capacity_residual_people),
-          sub: 'Places left · ' + plural(m.reported_open_centres, 'centre open', 'centres open'),
+          sub: 'Places left · ' + plural(m.reported_open_centres, 'center open', 'centers open'),
           mini: { kind: 'progress', share: used, tone: 'var(--gold)' },
         };
       }

@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { AccessService, apiHiddenPage, can, canOpenSub } from './access';
 import { BARANGAYS, barangayName } from './barangays';
 import { TABS, TAB_ITEMS, Tab } from './nav';
+import { displayLabel } from './display-text';
 import { idTypeByShort } from './id-types';
 import { RECORD_SPECS } from './records';
 import { load, save } from './persist';
@@ -61,9 +62,9 @@ export class SearchService {
         const link = ['/', t.key, s.slug];
         out.push({
           type: 'page',
-          title: s.label,
+          title: displayLabel(s.label),
           subtitle: where,
-          text: [t.label, place, p?.desc ?? '', (p?.stats ?? []).map((x) => x[0]).join(' ')].join(' '),
+          text: [t.label, s.label, place, p?.desc ?? '', (p?.stats ?? []).map((x) => x[0]).join(' ')].join(' '),
           icon: t.icon,
           link,
         });
@@ -73,7 +74,14 @@ export class SearchService {
         const action = EXTRA_ACTIONS[t.key + '/' + s.slug] ?? p?.action;
         // "Publish changes" and "Run now" have no control on their pages, so they are not offered as things to do.
         if (action && !/^(Publish changes|Run now)$/.test(action) && (writes || /^(Export|Download)/.test(action))) {
-          out.push({ type: 'action', title: action, subtitle: 'In ' + t.label + ' › ' + s.label, text: s.label, icon: t.icon, link });
+          out.push({
+            type: 'action',
+            title: action,
+            subtitle: 'In ' + t.label + ' › ' + displayLabel(s.label),
+            text: s.label,
+            icon: t.icon,
+            link,
+          });
         }
 
         // My work queue lists records that live on the four queues, so its own rows are not indexed twice.
@@ -86,7 +94,7 @@ export class SearchService {
             out.push({
               type: 'record',
               title: String(cells[0]),
-              subtitle: t.label + ' › ' + s.label,
+              subtitle: t.label + ' › ' + displayLabel(s.label),
               text: cells.slice(1, width).join(' · ') + (extras ? ' · ' + extras : ''),
               icon: t.icon,
               // A record with a page of its own opens on it.
@@ -99,7 +107,7 @@ export class SearchService {
           out.push({
             type: 'record',
             title: c.title,
-            subtitle: t.label + ' › ' + s.label,
+            subtitle: t.label + ' › ' + displayLabel(s.label),
             text: [c.tag, c.sub, c.status, ...(c.lines ?? []), ...Object.values(c.extra ?? {})].filter(Boolean).join(' · '),
             icon: t.icon,
             link,
@@ -126,9 +134,9 @@ export class SearchService {
             if (item === 'Milagros Resident ID' && !canOpenSub(me, 'digital-id', 'resident-ids')) continue;
             out.push({
               type: 'service',
-              title: item,
+              title: displayLabel(item),
               subtitle: t.label + ' · ' + g.group,
-              text: t.label + ' ' + g.group,
+              text: t.label + ' ' + g.group + ' ' + item,
               icon: t.icon,
               ...to,
             });

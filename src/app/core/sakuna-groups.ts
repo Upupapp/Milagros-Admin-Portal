@@ -102,19 +102,19 @@ export const SAKUNA_GROUPS: Group[] = [
   },
   {
     key: 'evacuation-centres',
-    label: 'Evacuation centres',
+    label: 'Evacuation centers',
     tabs: [
       // QA-04 H4: in API builds the centre directory is Centre profiles; the older Evacuation centres grant opens nothing
       // there, so it shows no link (a typed address still explains, centresEntryGuard).
       {
-        label: 'Centres',
+        label: 'Centers',
         path: '/sakuna/evacuation-centres',
         subs: ['centre-profiles'],
         mode: 'api',
         match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/,
       },
       {
-        label: 'Centres',
+        label: 'Centers',
         path: '/sakuna/evacuation-centres',
         subs: ['evacuation-centres'],
         mode: 'local',
@@ -180,7 +180,7 @@ export const SAKUNA_GROUPS: Group[] = [
       {
         label: 'Sample arrival',
         path: '/sakuna/synthetic-arrival',
-        note: 'Rehearse checking a family into a centre with sample data.',
+        note: 'Rehearse checking a family into a center with sample data.',
         subs: ['synthetic-arrival'],
         mode: 'api',
         match: /^\/sakuna\/synthetic-arrival(\/|$)/,
@@ -188,7 +188,7 @@ export const SAKUNA_GROUPS: Group[] = [
       {
         label: 'Sample checkout',
         path: '/sakuna/synthetic-checkout',
-        note: 'Rehearse checking a family out of a centre with sample data.',
+        note: 'Rehearse checking a family out of a center with sample data.',
         subs: ['synthetic-checkout'],
         mode: 'api',
         match: /^\/sakuna\/synthetic-checkout(\/|$)/,
@@ -196,7 +196,7 @@ export const SAKUNA_GROUPS: Group[] = [
       {
         label: 'Evacuation planning',
         path: '/sakuna/evacuation-planning',
-        note: 'Rehearse planning centre capacity with sample figures.',
+        note: 'Rehearse planning center capacity with sample figures.',
         subs: ['evacuation-planning'],
         mode: 'api',
         match: /^\/sakuna\/evacuation-planning(\/|$)/,
@@ -204,7 +204,7 @@ export const SAKUNA_GROUPS: Group[] = [
       // The server decides centre reviews only for an ordinary named person (REVIEW_AUTHORITY: no Super Admin or
       // view-as), so the Super Admin is not shown a link it cannot use.
       {
-        label: 'Centre administrative review',
+        label: 'Center administrative review',
         path: '/sakuna/centre-administrative-review',
         subs: ['centre-administrative-review'],
         mode: 'api',

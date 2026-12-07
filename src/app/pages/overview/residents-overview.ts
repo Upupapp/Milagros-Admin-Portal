@@ -62,9 +62,9 @@ const SUPPRESSION =
         }
       </app-overview-block>
 
-      <app-overview-block heading="From sign-up to Digital ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" span="one"
+      <app-overview-block heading="From sign-up to Resident ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" span="one"
         caption="Accounts created in this range, followed through each step">
-        <app-funnel name="From sign-up to Digital ID" [steps]="funnelSteps()" />
+        <app-funnel name="From sign-up to Resident ID" [steps]="funnelSteps()" />
         @if (claimNote()) { <p class="muted">{{ claimNote() }}</p> }
       </app-overview-block>
       } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
@@ -298,7 +298,7 @@ export class ResidentsOverview {
         : reason === 'NO_ACCESS'
           ? 'Not in your access'
           : reason === 'DIGITAL_ID_SCOPE_NARROWER'
-            ? 'Not shown: your Digital ID access covers fewer barangays'
+            ? 'Not shown: your Resident ID access covers fewer barangays'
             : 'Not recorded';
     const beforeRecording = !!sinceDay && this.ctl.filters().from < sinceDay;
     return [
@@ -640,7 +640,7 @@ export class ResidentsOverview {
     rowRuns([
       [
         rowBlock(this.growthState(), 'Registered residents over time', this.reg()),
-        rowBlock(this.funnelState(), 'From sign-up to Digital ID', this.fun()),
+        rowBlock(this.funnelState(), 'From sign-up to Resident ID', this.fun()),
       ],
       [
         rowBlock(this.barangayState(), 'Registered residents by barangay', this.reg()),

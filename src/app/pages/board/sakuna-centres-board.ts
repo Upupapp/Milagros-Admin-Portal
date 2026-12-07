@@ -43,8 +43,8 @@ interface Card {
   selector: 'app-sakuna-centres-board',
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState],
   template: `
-    <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centres" [board]="true" [live]="true" icon="building" [desc]="desc()">
-      @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload centre profiles</a> }
+    <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centers" [board]="true" [live]="true" icon="building" [desc]="desc()">
+      @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload center profiles</a> }
       @if (canCheckIn()) { <a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="qr" [size]="16" />Check in a family</a> }
       @if (!loading() && !error()) { <button inBanner type="button" class="btn light" [disabled]="counting()" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
       <div bannerAside class="meter" role="group" aria-label="Places used">
@@ -53,7 +53,7 @@ interface Card {
         <div class="mfoot">@if (totals().known) { <span>{{ fmt(totals().families) }} families</span><span>{{ fmt(totals().reserved) }} places held for arrivals</span> } @else { <span>{{ totals().why }}</span> }</div>
       </div>
     </app-page-frame>
-    <app-board-tabs label="Evacuation centres sections" [tabs]="chips()" [selected]="'/sakuna/evacuation-centres'" />
+    <app-board-tabs label="Evacuation centers sections" [tabs]="chips()" [selected]="'/sakuna/evacuation-centres'" />
     <div class="bhead">
       <div class="seg" role="group" aria-label="Filter by status">
         <button type="button" [class.on]="status() === ''" [attr.aria-pressed]="status() === ''" (click)="status.set('')">All <span class="n">{{ cards().length }}</span></button>
@@ -67,8 +67,8 @@ interface Card {
       </div>
     </div>
     @if (countsNote()) { <p class="notice warn" role="status">{{ countsNote() }}</p> }
-    <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="evacuation centres"
-      [empty]="status() ? 'No centre has this status.' : 'No centre profiles yet. Centres added under Centre profiles show up here.'" (retry)="load()" />
+    <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="evacuation centers"
+      [empty]="status() ? 'No center has this status.' : 'No center profiles yet. Centers added under Center profiles show up here.'" (retry)="load()" />
     <div class="grid" [attr.aria-busy]="loading()">
       @for (c of shown(); track c.id) {
         <article class="ccard">
@@ -180,8 +180,8 @@ export class SakunaCentresBoard {
     const why = this.loading()
       ? 'Loading…'
       : !this.canCount()
-        ? 'People inside are counted under Centre readiness, which your access does not include.'
-        : 'No centre has a readiness count yet.';
+        ? 'People inside are counted under Center readiness, which your access does not include.'
+        : 'No center has a readiness count yet.';
     return {
       known: known.length > 0,
       present,
@@ -197,15 +197,15 @@ export class SakunaCentresBoard {
     const all = this.cards(),
       open = all.filter((c) => c.status === 'Open').length,
       t = this.totals();
-    if (!all.length) return 'The evacuation centres on record, how full each one is and which services it reports.';
-    const lead = (open === 1 ? '1 centre is' : open + ' centres are') + ' reported open';
+    if (!all.length) return 'The evacuation centers on record, how full each one is and which services it reports.';
+    const lead = (open === 1 ? '1 center is' : open + ' centers are') + ' reported open';
     return t.known
       ? lead +
           ' with ' +
           this.fmt(t.present) +
           ' people inside and ' +
           this.fmt(Math.max(0, t.capacity - t.present - t.reserved)) +
-          ' places left in the centres with a count.'
+          ' places left in the centers with a count.'
       : lead + ' out of ' + all.length + ' on record.';
   });
 
@@ -247,7 +247,7 @@ export class SakunaCentresBoard {
     } catch (e) {
       if (epoch !== this.epoch || abort.signal.aborted) return;
       this.cards.set([]);
-      this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include the centre profiles.' : describeError(e));
+      this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include the center profiles.' : describeError(e));
     } finally {
       if (epoch === this.epoch) {
         this.loading.set(false);
@@ -298,8 +298,8 @@ export class SakunaCentresBoard {
       if (missing > 0 && got.some(([, n]) => !!n))
         this.countsNote.set(
           missing === 1
-            ? '1 centre has no readiness count, so it is left out of the places used.'
-            : missing + ' centres have no readiness count, so they are left out of the places used.',
+            ? '1 center has no readiness count, so it is left out of the places used.'
+            : missing + ' centers have no readiness count, so they are left out of the places used.',
         );
     } catch (e) {
       if (epoch === this.epoch && !signal.aborted) this.countsNote.set('The people inside could not be read. ' + describeError(e));
@@ -329,11 +329,11 @@ export class SakunaCentresBoard {
   protected print() {
     const s = this.status();
     printSheet({
-      title: 'Evacuation centres',
+      title: 'Evacuation centers',
       by: this.access.current().role,
-      empty: s ? 'No centre has this status.' : 'No centre profiles yet.',
-      lines: [(s ? 'Status: ' + s + ' · ' : '') + this.shown().length + (this.shown().length === 1 ? ' centre' : ' centres')],
-      heads: ['Centre', 'Barangay', 'Status', 'Capacity', 'Present now', 'Contact'],
+      empty: s ? 'No center has this status.' : 'No center profiles yet.',
+      lines: [(s ? 'Status: ' + s + ' · ' : '') + this.shown().length + (this.shown().length === 1 ? ' center' : ' centers')],
+      heads: ['Center', 'Barangay', 'Status', 'Capacity', 'Present now', 'Contact'],
       rows: this.shown().map((c) => [
         c.name + (c.sample ? ' (sample record)' : ''),
         c.barangay || 'Not recorded',

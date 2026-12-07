@@ -84,7 +84,7 @@ export function distributionFixture(scenario: DistributionScenario): Distributio
       checked_at: configured ? stamp : null,
       source: configured ? 'Sample reviewed coverage for the test cycle' : null,
       entries: [],
-      reasons: configured ? [] : ['Shared family/centre coverage has not been established.'],
+      reasons: configured ? [] : ['Shared family/center coverage has not been established.'],
     },
     stock: {
       status: configured ? 'current' : 'unknown',
@@ -109,7 +109,7 @@ export function distributionFixture(scenario: DistributionScenario): Distributio
         id: 'SYNTHETIC-H1',
         label: 'Request submitted for assessment',
         recorded_at: stamp,
-        actor_label: 'Sample citizen',
+        actor_label: 'Sample resident',
         source: 'Sample own-family statement',
         quantity: null,
         unit_code: null,
@@ -124,7 +124,7 @@ export function distributionFixture(scenario: DistributionScenario): Distributio
     view.coverage.status = 'overlap';
     view.coverage.entries = [
       {
-        label: 'Sample centre list that includes this family',
+        label: 'Sample center list that includes this family',
         target_kind: 'centre',
         phase: 'received',
         quantity: '1.000',
@@ -132,7 +132,7 @@ export function distributionFixture(scenario: DistributionScenario): Distributio
         reference: 'SYNTHETIC-COVERAGE-001',
       },
     ];
-    view.coverage.reasons = ['A centre allocation overlaps this family. Apply the published program coverage rule before approval.'];
+    view.coverage.reasons = ['A center allocation overlaps this family. Apply the published program coverage rule before approval.'];
     view.evaluation.status = 'needs_information';
     view.evaluation.reasons = [...view.coverage.reasons];
   }
@@ -236,7 +236,7 @@ export class ReliefDistributionPreview {
   readonly scenarioLabels: Record<DistributionScenario, string> = {
     'policy-required': 'Program rules not published',
     'eligible-review': 'Eligible, ready for review',
-    'coverage-overlap': 'Overlaps a centre allocation',
+    'coverage-overlap': 'Overlaps a center allocation',
     reserved: 'Stock reserved',
     'in-transit': 'On the way',
     variance: 'Received with a shortfall',

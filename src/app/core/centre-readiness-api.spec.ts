@@ -16,7 +16,7 @@ describe('normal S05 readiness wire contract', () => {
     for (const value of ['available', 'all_operations', 'test_only', '', null, undefined, true, {}])
       expect(isReadinessPhysicalExecution(value)).toBe(false);
   });
-  it('reads current identity, context and centre separately with abort signals', async () => {
+  it('reads current identity, context and center separately with abort signals', async () => {
     const { api, client } = setup(),
       signal = new AbortController().signal;
     client.get.mockResolvedValue({ physical_execution: 'arrival_only' });
@@ -36,7 +36,7 @@ describe('normal S05 readiness wire contract', () => {
     await expect(api.context()).rejects.toMatchObject({ code: 'READINESS_VIEW_MISMATCH' });
     expect(client.post).not.toHaveBeenCalled();
   });
-  it('keeps bounded search and opaque cursors on assigned centres and history', async () => {
+  it('keeps bounded search and opaque cursors on assigned centers and history', async () => {
     const { api, client } = setup(),
       signal = new AbortController().signal;
     await api.centres('A & B', 'opaque/+cursor', signal);

@@ -21,7 +21,7 @@ export const COMMAND_ACTION_WORDS: Record<string, string> = {
   closure: 'closure proposal',
   review: 'closure review',
   adopt: 'older-app report adoption',
-  acknowledge: 'receiving acknowledgement',
+  acknowledge: 'receiving acknowledgment',
   arrive: 'arrival record',
   receive: 'receiving record',
   admission: 'admission review',

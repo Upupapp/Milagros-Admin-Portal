@@ -12,7 +12,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'residents',
     sub: 'Verification queue',
-    desc: 'New residents wait here until someone checks their ID and address. Approving unlocks Dokyu, Tulong and the Digital ID in the app.',
+    desc: 'New residents wait here until someone checks their ID and address. Approving unlocks Dokyu, Tulong and the Resident ID in the app.',
     stats: [
       ['Awaiting verification', '256', 'clock', 'gold'],
       ['Verified this week', '84', 'check', 'green'],
@@ -59,15 +59,15 @@ const MAIN_PAGES: PageConfig[] = [
       { head: 'Status', key: 'status', type: 'pill' },
     ],
     rows: [
-      ['Sample Resident 19', 'Matanglad', 'Name, birthday, address', 'Mobile number, ID shown', 'Possible duplicate'],
-      ['Sample Resident 08', 'Tawad', 'Name, birthday', 'Purok, mobile number', 'Possible duplicate'],
+      ['Sample Resident 19', 'Matanglad', 'Name, date of birth, address', 'Mobile number, ID shown', 'Possible duplicate'],
+      ['Sample Resident 08', 'Tawad', 'Name, date of birth', 'Purok, mobile number', 'Possible duplicate'],
     ],
     rowAction: 'Compare',
   },
   {
     tab: 'digital-id',
     sub: 'Resident IDs',
-    desc: 'Every verified resident carries a Milagros Resident ID in the app. Suspend one if it is misused, or reissue it after a correction.',
+    desc: 'Every verified resident carries a Resident ID in the app. Suspend one if it is misused, or reissue it after a correction.',
     stats: [
       ['Active resident IDs', '10,359', 'id', 'blue'],
       ['Suspended', '12', 'x', 'rose'],
@@ -77,7 +77,7 @@ const MAIN_PAGES: PageConfig[] = [
     title: 'Resident IDs',
     cols: [
       { head: 'Resident', key: 'name', type: 'name' },
-      { head: 'ID number', key: 'no', type: 'text' },
+      { head: 'Resident no.', key: 'no', type: 'text' },
       { head: 'Barangay', key: 'barangay', type: 'text' },
       { head: 'Valid until', key: 'until', type: 'muted' },
       { head: 'Status', key: 'status', type: 'pill' },
@@ -97,7 +97,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'digital-id',
     sub: 'ID card templates',
-    desc: 'Which details the Milagros Resident ID shows in the app. Changes apply the next time a resident opens their ID.',
+    desc: 'Which details the Resident ID shows in the app. Changes apply the next time a resident opens their ID.',
     stats: [
       ['Templates', '1', 'id', 'blue'],
       ['Fields shown', '6', 'layout', 'green'],
@@ -113,11 +113,11 @@ const MAIN_PAGES: PageConfig[] = [
     rows: [
       ['Full name', 'Always shown', 'Yes'],
       ['Photo', 'Always shown', 'Yes'],
-      ['Resident ID number', 'Always shown', 'Yes'],
+      ['Resident number', 'Always shown', 'Yes'],
       ['Barangay', 'Optional', 'Yes'],
       ['Valid until', 'Optional', 'Yes'],
       ['QR code', 'On the back', 'Yes'],
-      ['Birthday', 'Optional', 'No'],
+      ['Date of birth', 'Optional', 'No'],
       ['Blood type', 'Resident chooses', 'No'],
       ['Emergency contact', 'Resident chooses', 'No'],
     ],
@@ -197,7 +197,7 @@ const MAIN_PAGES: PageConfig[] = [
     stats: [
       ['Open reports', '5', 'alert', 'rose'],
       ['Acknowledged today', '3', 'check', 'green'],
-      ['Centres open', '2 of 5', 'home', 'blue'],
+      ['Centers open', '2 of 5', 'home', 'blue'],
       ['Active advisories', '0', 'megaphone', 'slate'],
     ],
     title: 'Incident reports',
@@ -547,14 +547,14 @@ const MAIN_PAGES: PageConfig[] = [
       [
         'Sample Resident 19',
         'Matanglad',
-        'App issue · Digital ID',
-        'Hindi bumubukas ang Digital ID pagkatapos kong palitan ang profile photo.',
+        'App issue · Resident ID',
+        'Hindi bumubukas ang Resident ID pagkatapos kong palitan ang profile photo.',
         'New',
       ],
       ['Sample Resident 04', 'Poblacion East', 'Dokyu · Requests', 'Sample report: the request still says Pending after pickup.', 'New'],
       ['Sample Resident 05', 'Jamorawon', 'Account · Profile', 'Sample report: cannot change my mobile number.', 'Replied'],
-      ['Sample Resident 08', 'Tawad', 'Tulong · Requests', 'Sample report: which documents are needed for Burial AICS?', 'Replied'],
-      ['Sample Resident 06', 'Bangad', 'Emergency', 'Sample report: evacuation centre list is not loading.', 'Closed'],
+      ['Sample Resident 08', 'Tawad', 'Tulong · Applications', 'Sample report: which documents are needed for Burial AICS?', 'Replied'],
+      ['Sample Resident 06', 'Bangad', 'Emergency', 'Sample report: evacuation center list is not loading.', 'Closed'],
     ],
     rowAction: 'Reply',
   },
@@ -582,14 +582,14 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'settings',
     sub: 'Branding',
-    desc: 'The name and colours used across the app and this portal. The seal is government insignia and must not imply endorsement.',
+    desc: 'The name and colors used across the app and this portal. The seal is government insignia and must not imply endorsement.',
     stats: [
       ['App name', 'Milagros', 'tag', 'blue'],
       ['Product name', 'Milagros, Masbate Mobile', 'layout', 'gold'],
-      ['Colours', '4', 'image', 'green'],
+      ['Colors', '4', 'image', 'green'],
       ['Typeface', 'Inter', 'doc', 'slate'],
     ],
-    title: 'Names and colours',
+    title: 'Names and colors',
     cols: [
       { head: 'Setting', key: 'k', type: 'bold' },
       { head: 'Value', key: 'v', type: 'text' },

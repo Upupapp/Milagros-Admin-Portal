@@ -101,18 +101,18 @@ it('shows the returned household ownership under Registry View without household
   expect(text).not.toContain('Open the household');
   expect(text).not.toContain('Correct details');
 });
-it('shows Not given for missing household ownership without a default ownership claim', async () => {
+it('shows Not recorded for missing household ownership without a default ownership claim', async () => {
   const s = setup();
   await ready(s);
   const fact = () =>
     Array.from(s.fixture.nativeElement.querySelectorAll('dt') as NodeListOf<HTMLElement>).find(
       (dt) => dt.textContent === 'Housing ownership',
     )?.nextElementSibling?.textContent;
-  expect(fact()).toBe('Not given');
+  expect(fact()).toBe('Not recorded');
   s.api.resident.mockResolvedValue(Object.assign(resident(), { household: { housingOwnership: '   ' } }));
   await (s.fixture.componentInstance as LiveResidentPage).load();
   await ready(s);
-  expect(fact()).toBe('Not given');
+  expect(fact()).toBe('Not recorded');
 });
 it('clears a previously shown household fact on a failed reread and does not retain it after access loss', async () => {
   const s = setup();
@@ -168,13 +168,13 @@ it('does not replace a new context detail with an older response', async () => {
   let release!: (r: ResidentDetail) => void;
   s.api.resident.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
   const pending = (s.fixture.componentInstance as LiveResidentPage).load();
-  s.api.resident.mockResolvedValue({ ...resident(), name: 'Replacement context citizen' });
+  s.api.resident.mockResolvedValue({ ...resident(), name: 'Replacement context resident' });
   s.actor.set({ ...person, id: 'replacement-actor' });
   await ready(s);
   release(resident());
   await pending;
   s.fixture.detectChanges();
-  expect(s.fixture.nativeElement.textContent).toContain('Replacement context citizen');
+  expect(s.fixture.nativeElement.textContent).toContain('Replacement context resident');
   expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
 });
 it('clears registry rows and search when context changes and ignores late results', async () => {

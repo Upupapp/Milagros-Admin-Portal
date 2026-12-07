@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { optionLabel } from '../../core/display-text';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { BARANGAYS, barangayName } from '../../core/barangays';
 import { ResidentRequestsCard } from './resident-requests';
@@ -92,17 +93,17 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
               <h2 id="c-h">Correct details</h2>
               <p class="muted">The name is locked: a resident changes it with a new verification. To move barangay, use Move to another barangay.</p>
               <div class="grid">
-                <label class="field">Birth date<input type="date" [value]="f().birthdate ?? ''" (input)="set('birthdate', $any($event.target).value || null)" /></label>
-                <label class="field">Sex<select (change)="set('sex', $any($event.target).value || null)"><option value="">Not given</option>@for (o of sexes; track o) { <option [value]="o" [selected]="f().sex === o">{{ o }}</option> }</select></label>
-                <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value || null)"><option value="">Not given</option>@for (o of civil; track o) { <option [value]="o" [selected]="f().civilStatus === o">{{ o }}</option> }</select></label>
+                <label class="field">Date of birth<input type="date" [value]="f().birthdate ?? ''" (input)="set('birthdate', $any($event.target).value || null)" /></label>
+                <label class="field">Sex<select (change)="set('sex', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of sexes; track o) { <option [value]="o" [selected]="f().sex === o">{{ o }}</option> }</select></label>
+                <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of civil; track o) { <option [value]="o" [selected]="f().civilStatus === o">{{ o }}</option> }</select></label>
                 <label class="field">Email (contact)<input type="email" [value]="f().email ?? ''" (input)="set('email', $any($event.target).value || null)" /></label>
                 <label class="field">Occupation<input name="occupation" [value]="f().occupation ?? ''" (input)="set('occupation', $any($event.target).value || null)" /></label>
-                <label class="field">Education<select (change)="set('education', $any($event.target).value || null)"><option value="">Not given</option>@for (o of education; track o) { <option [value]="o" [selected]="f().education === o">{{ o }}</option> }</select></label>
+                <label class="field">Education<select (change)="set('education', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of education; track o) { <option [value]="o" [selected]="f().education === o">{{ opt(o) }}</option> }</select></label>
                 <label class="field">Sitio / Purok<input [value]="f().purok ?? ''" (input)="set('purok', $any($event.target).value || null)" /></label>
               </div>
               <label class="field">Address<input [value]="f().address ?? ''" (input)="set('address', $any($event.target).value || null)" /></label>
               <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
-                <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="(f().classes ?? []).includes(c)" (change)="toggleClass(c)" /> {{ c }}</label> }</div>
+                <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="(f().classes ?? []).includes(c)" (change)="toggleClass(c)" /> {{ opt(c) }}</label> }</div>
                 <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
                 @if (shownNumbers().length) {
                   <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (optional)<input [name]="n.key" maxlength="40" autocomplete="off" [value]="f()[n.key] ?? ''" (input)="set(n.key, $any($event.target).value)" /></label> }</div>
@@ -167,20 +168,20 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
         <section class="card stack" style="gap: var(--s-3)" aria-labelledby="d-h">
           <h2 id="d-h">Details</h2>
           <dl class="facts">
-            <div><dt>Birth date</dt><dd>{{ date(p.birthdate) || 'Not given' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
-            <div><dt>Sex</dt><dd>{{ p.sex || 'Not given' }}</dd></div>
-            <div><dt>Civil status</dt><dd>{{ p.civilStatus || 'Not given' }}</dd></div>
-            <div><dt>Mobile</dt><dd>{{ p.mobile || 'Not given' }}@if (mobileLabel(); as ml) {{{ ' ' }}<span class="pill" [class]="'pill tone-' + mobileTone()" style="margin-left: var(--s-1)">{{ ml }}</span> }</dd></div>
-            <div><dt>Email</dt><dd>{{ p.email || 'Not given' }}</dd></div>
-            <div><dt>Occupation</dt><dd>{{ p.occupation || 'Not given' }}</dd></div>
-            <div><dt>Education</dt><dd>{{ p.education || 'Not given' }}</dd></div>
-            <div><dt>Address</dt><dd>{{ p.address || 'Not given' }}</dd></div>
-            <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not given' }}</dd></div>
-            <div><dt>Sectors</dt><dd>{{ p.classes.length ? p.classes.join(', ') : 'None' }}</dd></div>
+            <div><dt>Date of birth</dt><dd>{{ date(p.birthdate) || 'Not recorded' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
+            <div><dt>Sex</dt><dd>{{ p.sex || 'Not recorded' }}</dd></div>
+            <div><dt>Civil status</dt><dd>{{ p.civilStatus || 'Not recorded' }}</dd></div>
+            <div><dt>Mobile</dt><dd>{{ p.mobile || 'Not recorded' }}@if (mobileLabel(); as ml) {{{ ' ' }}<span class="pill" [class]="'pill tone-' + mobileTone()" style="margin-left: var(--s-1)">{{ ml }}</span> }</dd></div>
+            <div><dt>Email</dt><dd>{{ p.email || 'Not recorded' }}</dd></div>
+            <div><dt>Occupation</dt><dd>{{ p.occupation || 'Not recorded' }}</dd></div>
+            <div><dt>Education</dt><dd>{{ opt(p.education) || 'Not recorded' }}</dd></div>
+            <div><dt>Address</dt><dd>{{ p.address || 'Not recorded' }}</dd></div>
+            <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not recorded' }}</dd></div>
+            <div><dt>Sectors</dt><dd>{{ p.classes.length ? opts(p.classes) : 'None' }}</dd></div>
             @if (p.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ p.rsbsaNo }}</dd></div> }
             @if (p.fishrNo) { <div><dt>FishR number</dt><dd>{{ p.fishrNo }}</dd></div> }
             <div><dt>Profile complete</dt><dd>{{ p.completeness }}%</dd></div>
-            @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ p.emergency!.relationship }}) {{ p.emergency!.phone }}</dd></div> }
+            @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ opt(p.emergency!.relationship) }}) {{ p.emergency!.phone }}</dd></div> }
           </dl>
         </section>
         }
@@ -196,6 +197,9 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
   `,
 })
 export class LiveResidentPage {
+  /** An option value as shown, in sentence case (the value kept stays as it is). */
+  protected readonly opt = optionLabel;
+  protected readonly opts = (list: string[]) => list.map(optionLabel).join(', ');
   private readonly route = inject(ActivatedRoute);
   private readonly toasts = inject(Toasts);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });

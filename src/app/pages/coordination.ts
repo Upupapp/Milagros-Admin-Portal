@@ -232,7 +232,7 @@ export class CoordinationPage {
     if (this.result(r)) {
       this.apply(r.value);
       this.notice.set(
-        'Exercise content saved. Major changes need verifying and publishing again. The real directory and the citizen app were not changed.',
+        'Exercise content saved. Major changes need verifying and publishing again. The real directory and the resident app were not changed.',
       );
     }
   }
@@ -294,7 +294,7 @@ export class CoordinationPage {
     });
     if (r.ok)
       this.notice.set(
-        'A labelled exercise second-client update advanced the store. Your current draft remains unchanged; Save/Verify now tests stale-version recovery.',
+        'A labeled exercise second-client update advanced the store. Your current draft remains unchanged; Save/Verify now tests stale-version recovery.',
       );
     else this.errors.set(r.errors);
   }

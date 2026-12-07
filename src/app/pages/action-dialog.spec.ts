@@ -538,7 +538,7 @@ describe('FE-13 confirmation dialog, API build', () => {
         decision: null,
         decided_at: null,
         decided_by: null,
-        filed_by: 'Citizen',
+        filed_by: 'Resident',
         rejected_by: 'MSWDO Staff 1',
         rejected_by_user_id: null,
       },

@@ -42,9 +42,9 @@ export class CentreIntakePage {
     skipped: this.rows().filter((r) => r.result === 'Skipped' || r.decision === 'Skip').length,
   }));
   readonly labels: Record<keyof IntakeFields, string> = {
-    centre_id: 'Centre ID (updates only)',
+    centre_id: 'Center ID (updates only)',
     expected_version: 'Expected version (updates only)',
-    name: 'Centre name',
+    name: 'Center name',
     barangay: 'Barangay',
     address: 'Location / address',
     manager: 'Accountable manager',

@@ -409,10 +409,10 @@ export function humanDates(text: string | null | undefined): string {
 
 /** Server field labels the portal words differently. */
 export function fieldLabel(label: string): string {
-  return label === 'Birthday' ? 'Birth date' : label;
+  return label === 'Birthday' ? 'Date of birth' : label;
 }
 
-/** Whole years from a birth date to today (Manila), or null. */
+/** Whole years from a date of birth to today (Manila), or null. */
 export function ageFrom(birthdate: string | null | undefined, now = new Date()): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthdate ?? '');
   if (!m) return null;

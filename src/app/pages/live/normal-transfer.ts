@@ -237,6 +237,6 @@ export class NormalTransferPage {
       if (transfer.source.centre_id === id) return transfer.source.centre_label;
       if (transfer.destination.centre_id === id) return transfer.destination.centre_label;
     }
-    return this.model.context()?.receiving_centres.find((centre) => centre.id === id)?.label ?? 'Recorded source centre';
+    return this.model.context()?.receiving_centres.find((centre) => centre.id === id)?.label ?? 'Recorded source center';
   }
 }

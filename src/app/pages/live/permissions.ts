@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { displayLabel } from '../../core/display-text';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -65,6 +66,8 @@ const empty = (): GrantDraft => ({ scope: [], tabs: {} });
 })
 export class LivePermissionsPage {
   readonly w = plainKey;
+  /** A tab, sub function, item or action as shown; grants keep the catalog's key. */
+  readonly label = displayLabel;
   readonly when = dateTime;
   readonly api = inject(AdminPermissionsApi);
   private readonly toasts = inject(Toasts);
@@ -367,10 +370,11 @@ export class LivePermissionsPage {
       key = parts.shift() ?? '',
       tab = this.catalog()?.tabs.find((t) => t.key === key);
     if (kind === 'scope') return key === 'lgu' ? 'Scope: whole LGU' : 'Scope: ' + key;
-    if (kind === 'tab') return tab?.label ?? key;
-    if (kind === 'sub') return (tab?.label ?? key) + ' · ' + (tab?.subs.find((s) => s.slug === parts.join(':'))?.label ?? parts.join(':'));
+    const tabLabel = displayLabel(tab?.label ?? key);
+    if (kind === 'tab') return tabLabel;
+    if (kind === 'sub') return tabLabel + ' · ' + displayLabel(tab?.subs.find((s) => s.slug === parts.join(':'))?.label ?? parts.join(':'));
     const action = parts.pop();
-    return (tab?.label ?? key) + ' · ' + parts.join(':') + ' · ' + action;
+    return tabLabel + ' · ' + displayLabel(parts.join(':')) + ' · ' + displayLabel(action ?? '');
   }
   discard() {
     const user = this.target();

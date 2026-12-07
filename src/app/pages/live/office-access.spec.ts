@@ -119,7 +119,7 @@ const SA_ROW = {
 };
 const OFFICE = { id: '00000000-0000-4000-8000-000000000001', name: 'Sample office A' };
 const OFFICE_B = { id: '00000000-0000-4000-8000-000000000002', name: 'Sample office B' };
-const CENTRE = { id: '00000000-0000-4000-8000-0000000000c1', state: { profile: { name: 'Sample centre' } } };
+const CENTRE = { id: '00000000-0000-4000-8000-0000000000c1', state: { profile: { name: 'Sample center' } } };
 const WAREHOUSE = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Sample warehouse', office_id: OFFICE.id };
 
 /** A synthetic non-Super Admin administrator (as editor1's session) with only the given Access control grants. */
@@ -335,11 +335,11 @@ describe('office assignments page (API mode)', () => {
     expect(sent).toEqual([0, 4]);
   });
 
-  it('assigns evacuation offices and receiving centres through the staff profile id', async () => {
+  it('assigns evacuation offices and receiving centers through the staff profile id', async () => {
     const { settle, text, click, tick } = await open('/access/permissions/office-access?domain=evacuation&person=mdr-synthetic');
     await settle(() => text().includes('Has Evacuee monitoring') && !text().includes('Loading'));
     tick('Sample office A');
-    tick('Sample centre');
+    tick('Sample center');
     click('Save assignment');
     click('Save assignment', '[role=alertdialog] button');
     await settle(() => text().includes('now works in 1 office for Evacuee monitoring'));
@@ -399,7 +399,7 @@ describe('office assignments page (API mode)', () => {
     // A rule, not a failure: nothing to retry, and the panel says who may change it.
     expect(() => button('Try again')).toThrow();
     expect(text()).toContain('Only the Super Admin, signed in as themselves, can change Evacuee monitoring assignments.');
-    expect(text()).toContain('cannot read the list of receiving centres');
+    expect(text()).toContain('cannot read the list of receiving centers');
     expect(reads('/staff/audit-log')).toEqual([]);
   });
 

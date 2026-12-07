@@ -9,7 +9,7 @@ function setup() {
 describe('S08 canonical API transport', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('keeps PHP/quantity strings exact and unknown distinct from zero', () => {
-    expect(damageMoney(null)).toBe('Unknown');
+    expect(damageMoney(null)).toBe('Not recorded');
     expect(damageMoney('0')).toBe('₱0.00');
     expect(damageMoney('999999999999.99')).toBe('₱999,999,999,999.99');
     expect(damageMoney('1.1')).toBe('₱1.10');
@@ -17,7 +17,7 @@ describe('S08 canonical API transport', () => {
     const d = emptyDamageContent();
     d.families = 0;
     d.people = null;
-    expect(damageContentEntries(d).join()).toContain('families 0 / people Unknown');
+    expect(damageContentEntries(d).join()).toContain('families 0 / people Not recorded');
   });
   it('reads binary originals with Bearer/view-as and the existing one-refresh retry', async () => {
     const { client, api } = setup();

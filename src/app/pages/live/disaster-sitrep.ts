@@ -62,8 +62,8 @@ const fmt = (v: number | string | null | undefined) =>
               @for (k of sectors; track k) { <div><dt>{{ sectorLabel[k] }}</dt><dd>{{ fmt(a.sectors[k]) }}</dd></div> }</dl>
           } @else { <p class="bnote">Not available: the person who generated it does not open Damage &amp; needs.</p> }
         </section>
-        <section class="bcard" aria-labelledby="sr-t"><h2 id="sr-t">Centre teams</h2><dl class="figs">
-          <div><dt>Centres with a team</dt><dd>{{ r.content.teams.with_team }} of {{ r.content.teams.centres }}</dd></div>
+        <section class="bcard" aria-labelledby="sr-t"><h2 id="sr-t">Center teams</h2><dl class="figs">
+          <div><dt>Centers with a team</dt><dd>{{ r.content.teams.with_team }} of {{ r.content.teams.centres }}</dd></div>
           <div><dt>Without a team leader</dt><dd>{{ r.content.teams.without_leader }}</dd></div><div><dt>Officers assigned</dt><dd>{{ r.content.teams.officers }}</dd></div></dl></section>
         @if (r.content.evacuees_recorded; as ev) {
           <section class="bcard" aria-labelledby="sr-e"><h2 id="sr-e">Evacuees on record (imported lists)</h2><dl class="figs">
@@ -114,7 +114,7 @@ export class DisasterSitrepPage {
     return [
       { value: fmt(c.damage?.families), label: 'families affected' },
       { value: fmt(c.incidents?.open), label: 'open incidents' },
-      { value: `${c.teams.with_team} of ${c.teams.centres}`, label: 'centres with a team' },
+      { value: `${c.teams.with_team} of ${c.teams.centres}`, label: 'centers with a team' },
     ];
   });
 

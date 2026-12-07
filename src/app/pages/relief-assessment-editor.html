@@ -20,7 +20,7 @@
 </section>
 <section class="card stack"><h2>Identity and shared assistance coverage</h2><p>Identity: {{c.identity.status==='current'?'Current check':'Needs verification'}} · {{c.identity.source_label??'Source not established'}}</p>@for(reason of c.identity.reasons;track $index){<p class="notice">{{reason}}</p>}
  @if(c.separate_coverage_review){<p>Shared coverage is checked in the separate source register and decision view.</p>}@else{
- <p>Coverage: {{c.coverage.status}} · {{c.coverage.includes_family_and_centre?'Family and centre sources included':'Shared family and centre coverage is not complete'}}</p>@if(c.coverage.checked_at){<p class="muted">Coverage checked {{c.coverage.checked_at|manila}}</p>}
+ <p>Coverage: {{c.coverage.status}} · {{c.coverage.includes_family_and_centre?'Family and center sources included':'Shared family and center coverage is not complete'}}</p>@if(c.coverage.checked_at){<p class="muted">Coverage checked {{c.coverage.checked_at|manila}}</p>}
  @for(reason of c.coverage.reasons;track $index){<p class="notice">{{reason}}</p>}
  @for(entry of c.coverage.entries;track entry.id){<article class="entry"><h3>{{entry.target_label}}</h3><p>{{entry.target_kind}} · {{entry.quantity}} {{entry.unit_code}} · {{entry.stage}}</p></article>}@empty{<p>No coverage entries loaded.</p>}
 }

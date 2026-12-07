@@ -15,8 +15,8 @@ function excludedReason(code: string): string {
   const say: Record<string, string> = {
     READINESS_NOT_APPROVED: 'readiness not approved',
     READINESS_MEMBER_SCOPE: 'some people recorded there are outside your access',
-    READINESS_SYNTHETIC_SOURCE: 'test centre',
-    SYNTHETIC_SOURCE: 'test centre',
+    READINESS_SYNTHETIC_SOURCE: 'test center',
+    SYNTHETIC_SOURCE: 'test center',
     READINESS_SOURCE_UNAVAILABLE: 'readiness source not available',
   };
   return say[code] ?? readinessReasonLabel(code);
@@ -28,7 +28,7 @@ const sentence = (t: string) => t.charAt(0).toUpperCase() + t.slice(1) + '.';
 function why(b: { status: string; reasons: string[] } | null | undefined, fallback = 'not in your access'): string {
   if (!b) return fallback;
   if (b.reasons.includes('EVAC_OFFICE_UNASSIGNED')) return 'no evacuation office assigned';
-  if (b.reasons.includes('READINESS_CENTRE_UNASSIGNED')) return 'no readiness centre assigned';
+  if (b.reasons.includes('READINESS_CENTRE_UNASSIGNED')) return 'no readiness center assigned';
   if (b.status === 'unavailable') return 'not available';
   return fallback;
 }
@@ -56,7 +56,7 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
       } @else if (loading() && !data()) {
         <p class="muted" role="status">Loading the summary…</p>
       } @else if (data()) {
-        <div class="figs" role="list" aria-label="Centre figures">
+        <div class="figs" role="list" aria-label="Center figures">
           @for (f of figures(); track f[0]) {
             <div class="fig" role="listitem"><b>{{ f[1] }}</b><span class="muted">{{ f[0] }}</span></div>
           }
@@ -65,25 +65,25 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
         <details>
           <summary>Show the breakdown</summary>
           <div class="grid2">
-            <app-bar-list caption="People recorded present, by centre" unit="people, your evacuation offices and barangays" [rows]="presentRows()" [note]="rosterNote()" empty="No one is recorded present." />
+            <app-bar-list caption="People recorded present, by center" unit="people, your evacuation offices and barangays" [rows]="presentRows()" [note]="rosterNote()" empty="No one is recorded present." />
             <div class="stack" style="gap: var(--s-2)">
               @if (capacity(); as c) {
                 <figure class="stack meter" style="gap: var(--s-1); margin: 0">
                   <figcaption class="cap">Approved capacity in use</figcaption>
                   <div class="track" role="img" [attr.aria-label]="c.used + ' of ' + c.total + ' places in use'"><span [style.width.%]="c.pct"></span></div>
-                  <p class="muted">{{ c.used }} of {{ c.total }} places in use ({{ c.present }} present{{ c.reserved ? ', ' + c.reserved + ' reserved' : '' }}) · {{ c.left }} left, {{ c.centres }} approved {{ c.centres === 1 ? 'centre' : 'centres' }}</p>
+                  <p class="muted">{{ c.used }} of {{ c.total }} places in use ({{ c.present }} present{{ c.reserved ? ', ' + c.reserved + ' reserved' : '' }}) · {{ c.left }} left, {{ c.centres }} approved {{ c.centres === 1 ? 'center' : 'centers' }}</p>
                 </figure>
               }
-              <app-bar-list caption="Capacity left, approved centres" unit="people" [rows]="residualRows()" [note]="managedNote()" empty="No centre has approved readiness." />
+              <app-bar-list caption="Capacity left, approved centers" unit="people" [rows]="residualRows()" [note]="managedNote()" empty="No center has approved readiness." />
             </div>
-            <app-donut caption="Centre profiles by reported status" unit="centres" [rows]="statusSplit()" [note]="profilesNote()" [fallback]="statusFallback()" />
+            <app-donut caption="Center profiles by reported status" unit="centers" [rows]="statusSplit()" [note]="profilesNote()" [fallback]="statusFallback()" />
             <app-trend-columns caption="People arriving" [bucket]="flowBucket()" [points]="arrivals()" [note]="flowsNote()" />
           </div>
           <p class="muted">{{ rangeText() }}@if (departed() !== null) { · {{ departed() }} people checked out or transferred out in this range }</p>
         </details>
         <div class="wrap" style="gap: var(--s-4)">
           <app-export-buttons dataset="centre-analytics" [query]="query()" label="Export this summary" />
-          @if (canExport()) { <app-export-buttons dataset="evacuation-centres" [query]="query()" label="Export the centre list" /> }
+          @if (canExport()) { <app-export-buttons dataset="evacuation-centres" [query]="query()" label="Export the center list" /> }
         </div>
       }
     </section>
@@ -128,14 +128,14 @@ export class CentreSummary {
       m = this.managed();
     return [
       [
-        'Centre profiles' + (p ? (p.sample_origin ? ' (' + p.sample_origin + ' sample)' : '') : ': not in your access'),
+        'Center profiles' + (p ? (p.sample_origin ? ' (' + p.sample_origin + ' sample)' : '') : ': not in your access'),
         p ? String(p.total) : '—',
       ],
       ['Reported status Open' + (p ? '' : ': not in your access'), p ? String(p.by_reported_status['Open'] ?? 0) : '—'],
       // Only the roster may give this figure: another source would count a different thing under the same name (QA R1).
       ['People recorded present' + (r ? '' : ': ' + why(this.data()?.roster)), r ? String(r.present_people) : '—'],
       [
-        'Capacity left, approved centres' + (m ? '' : ': ' + why(this.data()?.managed, 'needs Centre readiness')),
+        'Capacity left, approved centers' + (m ? '' : ': ' + why(this.data()?.managed, 'needs Center readiness')),
         m && m.capacity_residual_people !== null ? String(m.capacity_residual_people) : '—',
       ],
     ];
@@ -144,7 +144,7 @@ export class CentreSummary {
     const a = this.data();
     if (!a) return [];
     const out = [
-      blockNote(a.profiles, 'Centre profiles'),
+      blockNote(a.profiles, 'Center profiles'),
       blockNote(a.roster, 'People present'),
       blockNote(a.managed, 'Readiness and capacity'),
       blockNote(a.flows, 'Arrivals and departures'),
@@ -154,7 +154,7 @@ export class CentreSummary {
       out.push(
         'Capacity counts leave out ' +
           left.length +
-          (left.length === 1 ? ' assigned centre: ' : ' assigned centres: ') +
+          (left.length === 1 ? ' assigned center: ' : ' assigned centers: ') +
           left.map((c) => c.label + ' (' + c.reasons.map(excludedReason).join('; ') + ')').join(', ') +
           '.',
       );
@@ -163,7 +163,7 @@ export class CentreSummary {
   readonly profilesNote = computed(() => (this.profiles() ? '' : 'Not in your access.'));
   readonly rosterNote = computed(() => (this.roster() ? '' : sentence(why(this.data()?.roster))));
   readonly managedNote = computed(() =>
-    this.managed() ? '' : sentence(why(this.data()?.managed, 'needs Centre readiness with an assigned centre')),
+    this.managed() ? '' : sentence(why(this.data()?.managed, 'needs Center readiness with an assigned center')),
   );
   readonly flowsNote = computed(() => (this.flows() ? '' : sentence(why(this.data()?.flows))));
   readonly statusRows = computed(() => barRows(this.profiles()?.by_reported_status));
@@ -221,7 +221,7 @@ export class CentreSummary {
     () =>
       (this.statusRows()
         .map((r) => r.label + ' ' + r.value)
-        .join(' · ') || 'No centre profiles') + '.',
+        .join(' · ') || 'No center profiles') + '.',
   );
   readonly flowBucket = computed(() => this.flows()?.bucket ?? 'day');
   readonly arrivals = computed(() => (this.flows()?.points ?? []).map((p) => ({ start: p.start, count: p.arrived_people })));

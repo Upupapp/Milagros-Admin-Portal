@@ -357,9 +357,9 @@ export class OfficeAccessApi {
     const offices = await attempt('offices', () => this.offices(signal), [] as Ref[]);
     const events = await attempt('events', () => listed<{ id: string; name: string }>('events', '/staff/command-events'), [] as Ref[]);
     const centres = await attempt(
-      'receiving centres',
+      'receiving centers',
       async () =>
-        (await listed<{ id: string; state?: { profile?: { name?: string } } }>('receiving centres', '/staff/centre-profiles')).map((c) => ({
+        (await listed<{ id: string; state?: { profile?: { name?: string } } }>('receiving centers', '/staff/centre-profiles')).map((c) => ({
           id: c.id,
           name: c.state?.profile?.name ?? c.id,
         })),

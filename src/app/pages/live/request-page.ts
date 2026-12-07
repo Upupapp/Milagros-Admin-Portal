@@ -251,7 +251,7 @@ export function requestError(e: unknown): string {
                   <!-- QA (1 Dec 2026): the payout's form and the amount released, so the resident's record shows the amount. -->
                   <div class="wrap" style="gap: var(--s-2)">
                     <label class="field" style="flex: 1 1 160px">Given as<select (change)="payForm.set($any($event.target).value)">
-                      <option value="" [selected]="!payForm()">As the programme gives it</option>
+                      <option value="" [selected]="!payForm()">As the program gives it</option>
                       @for (f of payForms; track f) { <option [value]="f" [selected]="payForm() === f">{{ f }}</option> }
                     </select></label>
                     <label class="field" style="flex: 1 1 160px">Amount released (₱, optional)<input type="number" min="0.01" step="0.01" inputmode="decimal" [value]="payAmount()" (input)="payAmount.set($any($event.target).value)" placeholder="5000.00" [attr.aria-invalid]="payAmountBad() ? 'true' : null" /></label>

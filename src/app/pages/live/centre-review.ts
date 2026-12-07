@@ -383,7 +383,7 @@ export class LiveCentreReview {
         if (!this.valid(n)) return;
         centres.push(...p.items);
         cursor = p.next_cursor ?? undefined;
-        if (centres.length > 10000) throw Error('Centre bound exceeded');
+        if (centres.length > 10000) throw Error('Center bound exceeded');
       } while (cursor);
       this.centres.set(centres);
       const requested = this.pending()?.centre_id ?? this.query() ?? '';

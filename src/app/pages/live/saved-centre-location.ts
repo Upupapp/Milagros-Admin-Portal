@@ -18,7 +18,7 @@ export interface SavedCentreLocation {
 @Component({
   selector: 'app-saved-centre-location',
   template: `
-<section class="card stack" aria-label="Saved centre location">
+<section class="card stack" aria-label="Saved center location">
  <h2>Saved location · {{centre().name}}</h2>
  <p>{{centre().address || 'Address unavailable'}}</p>
  <p>Administrator-supplied location · unconfirmed.</p>
@@ -42,7 +42,7 @@ export interface SavedCentreLocation {
    @if(consent()){<div class="row wrap"><button class="btn" [disabled]="checking()" (click)="openExternal(false)">Open location in maps</button><button class="btn" [disabled]="checking()" (click)="openExternal(true)">Get external directions</button></div>}
    @if(handoffNotice()){<p role="status">{{handoffNotice()}}</p>}
    <p>Google Maps chooses any route. If it cannot open, use the coordinates and address above; no route is confirmed here.</p>
-  } @else {<p>{{centre().reported_status==='Closed'?'Reported closed. Choose another centre or contact local staff.':'For external directions, read a fresh currently shared public profile below. Private or stale profiles do not enable navigation.'}}</p>}
+  } @else {<p>{{centre().reported_status==='Closed'?'Reported closed. Choose another center or contact local staff.':'For external directions, read a fresh currently shared public profile below. Private or stale profiles do not enable navigation.'}}</p>}
  } @else {<p role="status">Precise location unavailable. Both valid coordinates are required. Use the saved address; no point is guessed from its text.</p>}
 </section>`,
   styleUrls: ['../vulnerability.css', '../centres.css', '../centre-map.css'],

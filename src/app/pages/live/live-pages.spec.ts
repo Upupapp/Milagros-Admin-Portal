@@ -427,8 +427,8 @@ describe('residents from the server (API mode, A2)', () => {
     await r.harness.navigateByUrl('/residents/duplicate-accounts');
     await r.settle(() => r.text().includes('DUP-0001'));
     r.click(/DUP-0001/);
-    await r.settle(() => r.text().includes('Birth date'));
-    expect(r.text()).toContain('Birth date');
+    await r.settle(() => r.text().includes('Date of birth'));
+    expect(r.text()).toContain('Date of birth');
     expect(r.text()).not.toContain('Birthday');
     expect(r.text()).toContain('4 Feb 2001');
     expect(r.text()).not.toMatch(/\d{4}-\d{2}-\d{2}/);
@@ -617,7 +617,7 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Correct details'));
     click('Correct details');
     const labels = Array.from(body.querySelectorAll('label.tick')).map((l) => l.textContent!.trim());
-    expect(labels.slice(-3)).toEqual(['4Ps Beneficiary', 'Farmer', 'Fisherfolk']);
+    expect(labels.slice(-3)).toEqual(['4Ps beneficiary', 'Farmer', 'Fisherfolk']);
     expect(field(body, 'RSBSA number')).toBeNull();
     expect(field(body, 'FishR number')).toBeNull();
     tick(body, 'Farmer');

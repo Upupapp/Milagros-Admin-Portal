@@ -80,7 +80,7 @@ export class LivePreparednessPage {
     household_refs: 'Household references',
     assets: 'Proposed assets',
     assets_source: 'Asset evidence source',
-    capacity: 'Proposed centre capacity',
+    capacity: 'Proposed center capacity',
     capacity_source: 'Capacity evidence source',
     gaps: 'Gaps',
   };

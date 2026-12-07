@@ -3,7 +3,7 @@ import { SavedCentreLocationView, SavedCentreLocation } from './saved-centre-loc
 const point: SavedCentreLocation = {
   id: 'synthetic',
   version: 1,
-  name: 'Synthetic centre',
+  name: 'Synthetic center',
   address: 'Synthetic address',
   latitude: 0,
   longitude: 0,
@@ -18,7 +18,7 @@ async function setup(c = point, allowed = true) {
   await f.whenStable();
   return f;
 }
-describe('saved supplied centre destination', () => {
+describe('saved supplied center destination', () => {
   it('plots valid zero coordinates without loading external tiles or launching navigation', async () => {
     const f = await setup(),
       p = f.componentInstance;
@@ -80,7 +80,7 @@ describe('saved supplied centre destination', () => {
     expect(p.consent()).toBe(false);
     expect(p.directionsUrl()).toBeNull();
   });
-  it('withholds directions to a reported closed centre even with consent', async () => {
+  it('withholds directions to a reported closed center even with consent', async () => {
     const f = await setup({ ...point, reported_status: 'Closed' });
     f.componentInstance.consent.set(true);
     expect(f.componentInstance.directionsUrl()).toBeNull();

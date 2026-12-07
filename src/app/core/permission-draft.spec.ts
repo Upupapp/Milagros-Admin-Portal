@@ -64,7 +64,7 @@ describe('normal permissions draft changes', () => {
     };
     expect(permissionDiff(a, b)).toEqual({ added: [], removed: [] });
   });
-  it('reports catalogue unknowns while preserving old scope aliases and extension data', () => {
+  it('reports catalog unknowns while preserving old scope aliases and extension data', () => {
     const before = draft();
     before.scope = ['a-id', 'B', 'Unknown place'];
     before.tabs['extension'] = { subs: ['extension-sub'], items: { Private: ['Existing'] } };

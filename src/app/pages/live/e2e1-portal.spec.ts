@@ -63,7 +63,7 @@ describe('E2E1-06 the assistance form names the empty field', () => {
   });
 });
 
-describe('E2E1-12 the Evacuation centres address lands on the first tab the person can use', () => {
+describe('E2E1-12 the Evacuation centers address lands on the first tab the person can use', () => {
   const guard = (p: Person) => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), { provide: AccessService, useValue: { current: signal(p), mode: 'api' } }],
@@ -74,7 +74,7 @@ describe('E2E1-12 the Evacuation centres address lands on the first tab the pers
   it('the MSWDO Officer (Evacuee monitoring only) goes to Evacuees, not to "no access"', () => {
     expect(guard(sakuna(['evacuee-monitoring', 'relief-and-logistics']))).toBe('/sakuna/evacuee-monitoring');
   });
-  it('the Centre Manager goes to Readiness; the Head still gets the explanation page; Centre profiles opens it', () => {
+  it('the Center Manager goes to Readiness; the Head still gets the explanation page; Center profiles opens it', () => {
     expect(guard(sakuna(['evacuee-monitoring', 'centre-readiness']))).toBe('/sakuna/centre-readiness');
     TestBed.resetTestingModule();
     expect(guard(sakuna(['evacuation-centres']))).toBe('/sakuna/evacuation-centres/not-available');
@@ -85,7 +85,7 @@ describe('E2E1-12 the Evacuation centres address lands on the first tab the pers
   });
 });
 
-describe('E2E1-16 Tulong pages do not claim a fixed number of programmes', () => {
+describe('E2E1-16 Tulong pages do not claim a fixed number of programs', () => {
   it('has no hard-coded count', () => {
     for (const slug of ['applications', 'programs']) expect(pageFor('tulong', slug)?.desc ?? '', slug).not.toMatch(/\b10\b/);
   });

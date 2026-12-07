@@ -109,7 +109,7 @@ export interface Area {
 }
 
 export const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
-export const orNot = (v: unknown, none = 'Not given') => s(v).trim() || none;
+export const orNot = (v: unknown, none = 'Not recorded') => s(v).trim() || none;
 const shown = (x: ContentItem) => (x['draft'] ?? x['live'] ?? {}) as Record<string, unknown>;
 const live = (x: ContentItem) => (x['live'] ?? {}) as Record<string, unknown>;
 export const nullIfBlank = (v: unknown) => (s(v).trim() ? s(v).trim() : null);
@@ -745,12 +745,12 @@ export const AREAS: Record<string, Area> = {
     sub: 'evacuation-centres',
     item: 'Evacuation centres',
     path: '/staff/evacuation-centres',
-    title: 'Evacuation centres',
-    noun: 'evacuation centre',
+    title: 'Evacuation centers',
+    noun: 'evacuation center',
     scoped: true,
     name: (x) => s(x['name']),
     columns: [
-      { label: 'Centre', keys: ['name'], value: (x) => s(x['name']) },
+      { label: 'Center', keys: ['name'], value: (x) => s(x['name']) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
       {
         label: 'People',
@@ -805,11 +805,11 @@ export const AREAS: Record<string, Area> = {
         need: 'Publish',
         danger: true,
         when: () => true,
-        done: 'The evacuation centre was deleted.',
-        confirm: 'Delete this evacuation centre? Residents stop seeing it in the app. This cannot be undone.',
+        done: 'The evacuation center was deleted.',
+        confirm: 'Delete this evacuation center? Residents stop seeing it in the app. This cannot be undone.',
       },
     ],
-    empty: 'No evacuation centres yet.',
+    empty: 'No evacuation centers yet.',
   },
   advisories: {
     key: 'advisories',
@@ -913,7 +913,7 @@ export const AREAS: Record<string, Area> = {
     statuses: ['All', 'Active', 'Suspended', 'Expired'],
     name: (x) => s(x['number']) + ' · ' + s(x['holder_name']),
     columns: [
-      { label: 'ID number', keys: ['number'], value: (x) => s(x['number']) },
+      { label: 'Resident no.', keys: ['number'], value: (x) => s(x['number']) },
       { label: 'Holder', keys: ['holder_name'], value: (x) => s(x['holder_name']) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']) },
       { label: 'Valid until', keys: ['valid_until'], value: (x) => fmtDate(s(x['valid_until'])), nowrap: true },

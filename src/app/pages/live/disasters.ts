@@ -82,7 +82,7 @@ export function disasterViews(
   if (opens('damage-and-needs')) v.push({ label: 'Affected people', link: page + '/affected', value: 'affected' });
   v.push({ label: 'Evacuation', link: page, query: { tab: 'evacuation' }, value: 'evacuation' });
   if (EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: page + '/evacuee-lists', value: 'evacuee-lists' });
-  v.push({ label: 'Centre teams', link: page + '/teams', value: 'teams' });
+  v.push({ label: 'Center teams', link: page + '/teams', value: 'teams' });
   if (opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
   if (opens('damage-and-needs')) v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs' });
   if (opens('incident-reports') || opens('command-and-response'))
@@ -305,9 +305,9 @@ const manilaToday = () => manilaDay(Date.now());
           }
           @case ('evacuation') {
             <section class="bcard rise d1" aria-labelledby="dz-ev-h">
-              <h2 id="dz-ev-h">People in evacuation centres</h2>
-              <p class="bnote">People in centres are counted for the whole municipality, not per disaster.</p>
-              @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centres</a> }
+              <h2 id="dz-ev-h">People in evacuation centers</h2>
+              <p class="bnote">People in centers are counted for the whole municipality, not per disaster.</p>
+              @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centers</a> }
               @if (opens('evacuee-monitoring')) { <a routerLink="/sakuna/evacuee-monitoring">Open Evacuee monitoring</a> }
               @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
                 <h2 class="sub">Evacuees on record</h2>

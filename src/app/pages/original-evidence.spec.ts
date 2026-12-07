@@ -107,7 +107,7 @@ describe('original evidence private state and recovery storage', () => {
     expect(f.nativeElement.textContent).toContain('Sample screen exercise');
     expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(6);
   });
-  it('stores only UUID kind centre then restores no private metadata on reload', () => {
+  it('stores only UUID kind center then restores no private metadata on reload', () => {
     const f = TestBed.createComponent(OriginalEvidencePage);
     const c = f.componentInstance;
     c.choose();

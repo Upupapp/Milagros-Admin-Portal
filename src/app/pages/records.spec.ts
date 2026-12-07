@@ -93,14 +93,14 @@ describe('record pages', () => {
     expect(text(t.row('SAMPLE-INC-0007'))).toContain('Closed');
   });
 
-  it('opens, fills and closes an evacuation centre, and the list follows', async () => {
+  it('opens, fills and closes an evacuation center, and the list follows', async () => {
     const t = await start();
     await t.go('/sakuna/evacuation-centres');
     await t.nav(t.row('San Carlos covered court').querySelector('a.btn')!);
     expect(pill(t)).toBe('Standby');
-    t.click(t.button('Open the centre'));
+    t.click(t.button('Open the center'));
     t.answer('Flood watch in San Carlos');
-    t.click(t.button('Open the centre'));
+    t.click(t.button('Open the center'));
     expect(pill(t)).toBe('Open');
     t.click(t.button('Update how full it is'));
     t.answer('140');
@@ -158,7 +158,7 @@ describe('record pages', () => {
     const t = await start();
     await t.go('/support/problem-reports');
     await t.nav(t.row('Sample Resident 19').querySelector('a.btn')!);
-    expect(text(t.q('.facts')[0])).toContain('Hindi bumubukas ang Digital ID');
+    expect(text(t.q('.facts')[0])).toContain('Hindi bumubukas ang Resident ID');
     t.click(t.button('Reply'));
     t.answer('Salamat po. Paki-update ang app at subukan muli.');
     t.click(t.button('Reply'));

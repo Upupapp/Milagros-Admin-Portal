@@ -34,7 +34,7 @@ function context(): CoverageContextR3 {
       id: id(4),
       version: 1,
       target: { kind: 'canonical_family', id: id(5), label: 'SYNTHETIC family', identity_fingerprint: 'SYNTHETIC identity' },
-      program: { key: 'synthetic', label: 'SYNTHETIC programme', label_source: 'current_lookup' },
+      program: { key: 'synthetic', label: 'SYNTHETIC program', label_source: 'current_lookup' },
       cycle: { id: id(6), version: 1, label: 'SYNTHETIC cycle', starts_at: '2026-01-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z' },
       item: { id: id(8), version: 1, label: 'SYNTHETIC rice', unit: { unit_code: 'kg', precision: 3, item_version: 1 } },
     },

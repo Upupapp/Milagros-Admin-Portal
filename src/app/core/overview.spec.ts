@@ -104,7 +104,7 @@ describe('DB-05: the change in words', () => {
 });
 
 describe('dates (§1.2)', () => {
-  it('presets end today in Manila and are recognised back from the address', () => {
+  it('presets end today in Manila and are recognized back from the address', () => {
     expect(presetRange('7', NOW)).toEqual({ from: '2026-11-04', to: '2026-11-10' });
     expect(presetRange('today', NOW)).toEqual({ from: '2026-11-10', to: '2026-11-10' });
     expect(presetOf('2026-10-12', '2026-11-10', NOW)).toBe('30');
@@ -256,18 +256,18 @@ describe('DB-44 review helpers', () => {
     expect(
       rowRuns([
         ['ok'],
-        [rowBlock('denied', 'Evacuation centres', d('READINESS_CENTRE_UNASSIGNED'))],
+        [rowBlock('denied', 'Evacuation centers', d('READINESS_CENTRE_UNASSIGNED'))],
         [rowBlock('denied', 'Evacuee flows', d('NO_ACCESS')), 'denied'],
         ['ok'],
       ]),
     ).toEqual([
       { show: true, note: '' },
-      { show: false, note: '2 more figures are not in your access. Evacuation centres: no centre is assigned to you for readiness.' },
+      { show: false, note: '2 more figures are not in your access. Evacuation centers: no center is assigned to you for readiness.' },
       { show: false, note: '' },
       { show: true, note: '' },
     ]);
-    expect(rowRuns([[rowBlock('denied', 'Evacuation centres', d('READINESS_CENTRE_UNASSIGNED'))]])[0].note).toBe(
-      'Evacuation centres: no centre is assigned to you for readiness.',
+    expect(rowRuns([[rowBlock('denied', 'Evacuation centers', d('READINESS_CENTRE_UNASSIGNED'))]])[0].note).toBe(
+      'Evacuation centers: no center is assigned to you for readiness.',
     );
   });
   it('UX-05: a denial with a reason says "Not shown" and why; plain NO_ACCESS stays "not in your access"', () => {
@@ -279,7 +279,7 @@ describe('DB-44 review helpers', () => {
         checked_at: T0,
         data: null,
       }),
-    ).toEqual({ key: 'k', label: 'Capacity left', state: 'denied', say: 'Not shown', sub: 'No centre is assigned to you for readiness' });
+    ).toEqual({ key: 'k', label: 'Capacity left', state: 'denied', say: 'Not shown', sub: 'No center is assigned to you for readiness' });
     expect(deniedTile('k', 'x', { status: 'denied', reasons: ['NO_ACCESS'], complete: false, checked_at: T0, data: null })).toEqual({
       key: 'k',
       label: 'x',

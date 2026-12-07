@@ -162,7 +162,7 @@ export function physicalFixture(mode: Mode = 'approved'): T.B2Context {
                 kind: 'acknowledged_no_stock_change',
                 actor: physicalClone(actor),
                 source: 'SYNTHETIC accountable follow-up',
-                citizen_reason: 'SYNTHETIC safe follow-up acknowledgement',
+                citizen_reason: 'SYNTHETIC safe follow-up acknowledgment',
                 recorded_at: time,
               }
             : null,

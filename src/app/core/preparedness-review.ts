@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { BARANGAYS } from './barangays';
 import { Person, can, canOpenSub } from './access';
 
-export type ReadinessDomain = 'Assessment & assistance' | 'Response & transport' | 'Centres' | 'Relief' | 'Communication';
+export type ReadinessDomain = 'Assessment & assistance' | 'Response & transport' | 'Centers' | 'Relief' | 'Communication';
 export const READINESS_CHECKS: { domain: ReadinessDomain; title: string; dependency: string }[] = [
   {
     domain: 'Assessment & assistance',
@@ -14,7 +14,7 @@ export const READINESS_CHECKS: { domain: ReadinessDomain; title: string; depende
     title: 'Review team and suitable transport readiness',
     dependency: 'Record planning evidence, not deployment.',
   },
-  { domain: 'Centres', title: 'Review receiving-centre capacity and manager readiness', dependency: 'No available places are assumed.' },
+  { domain: 'Centers', title: 'Review receiving-center capacity and manager readiness', dependency: 'No available places are assumed.' },
   { domain: 'Relief', title: 'Review relief buffer and supply planning', dependency: 'No stock is assumed available.' },
   {
     domain: 'Communication',
@@ -77,11 +77,11 @@ export function assessmentErrors(a: BarangayAssessment): string[] {
   const errors: string[] = [];
   for (const [label, value] of [
     ['Exposed households', a.exposed],
-    ['Centre capacity', a.capacity],
+    ['Center capacity', a.capacity],
   ] as const)
     if (value !== null && (!Number.isInteger(value) || value < 0))
       errors.push(`${label} must be a whole number of zero or more, or left unknown.`);
-  if (a.capacity !== null && !a.capacitySource.trim()) errors.push('Provide a source for centre capacity.');
+  if (a.capacity !== null && !a.capacitySource.trim()) errors.push('Provide a source for center capacity.');
   if (a.validation === 'Validated' && (!a.hazard.trim() || a.risk === 'Unassessed' || !a.source.trim() || !a.date || !a.method.trim()))
     errors.push('Validation requires hazard, assessed risk, evidence source, assessment date and method.');
   if (
@@ -110,7 +110,7 @@ export function invalidateAssessment(before: BarangayAssessment, after: Barangay
         common ||
         (a.domain === 'Assessment & assistance' && (before.exposed !== after.exposed || before.vulnerable !== after.vulnerable)) ||
         (a.domain === 'Response & transport' && before.assets !== after.assets) ||
-        (a.domain === 'Centres' && (before.capacity !== after.capacity || before.capacitySource !== after.capacitySource));
+        (a.domain === 'Centers' && (before.capacity !== after.capacity || before.capacitySource !== after.capacitySource));
       if (affected && a.status === 'Complete') a.status = 'Open';
     });
   }

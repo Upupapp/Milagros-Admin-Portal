@@ -117,7 +117,7 @@ describe('UI review FE-18: Tulong › Applications uses the Request queue patter
 });
 
 describe('UI review FE-18: a service published processing time', () => {
-  it('reads the days from the catalogue words', async () => {
+  it('reads the days from the catalog words', async () => {
     const { publishedDays } = await import('../board/dokyu-queue-board');
     expect(publishedDays('5 working days')).toBe(5);
     expect(publishedDays('1 to 3 days · Sample: confirm with the office')).toBe(3);

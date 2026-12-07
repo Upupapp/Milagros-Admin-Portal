@@ -102,18 +102,18 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
           : [],
     links: [
       { label: 'Send an advisory', path: '/sakuna/advisories-and-alerts' },
-      { label: 'Evacuation centres', path: '/sakuna/evacuation-centres' },
+      { label: 'Evacuation centers', path: '/sakuna/evacuation-centres' },
     ],
     first: (g) => 'Reported in the app, ' + g('when'),
   },
   'sakuna/evacuation-centres': {
     id: 'centre',
-    noun: 'Evacuation centre',
+    noun: 'Evacuation center',
     icon: 'home',
     title: (g) => g('centre'),
     subtitle: (g) => 'Brgy. ' + g('barangay') + ' · room for ' + g('cap') + ' people · ' + g('occ') + ' occupied',
     facts: (g) => [
-      ['Centre', g('centre')],
+      ['Center', g('centre')],
       ['Barangay', g('barangay')],
       ['Capacity', g('cap') + ' people'],
       ['Occupied', g('occ')],
@@ -131,7 +131,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
       if (s === 'Standby')
         return [
           {
-            label: 'Open the centre',
+            label: 'Open the center',
             to: 'Open',
             action: 'Respond',
             ask: { label: 'Why it is being opened', min: 5, placeholder: 'Flood watch in Tawad' },
@@ -143,7 +143,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
           count,
           { label: 'Mark as full', to: 'Full', action: 'Respond', also: { occ: '100' }, says: () => 'Marked as full' },
           {
-            label: 'Close the centre',
+            label: 'Close the center',
             to: 'Standby',
             action: 'Respond',
             danger: true,
@@ -157,7 +157,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
           count,
           { label: 'Reopen with space', to: 'Open', action: 'Respond', says: () => 'Reopened with space' },
           {
-            label: 'Close the centre',
+            label: 'Close the center',
             to: 'Standby',
             action: 'Respond',
             danger: true,
@@ -169,7 +169,7 @@ export const RECORD_SPECS: Record<string, RecordSpec> = {
       return [];
     },
     links: [{ label: 'Incident reports', path: '/sakuna/incident-reports' }],
-    first: () => 'Listed as an evacuation centre',
+    first: () => 'Listed as an evacuation center',
     note: 'Sample list.',
   },
   'sakuna/advisories-and-alerts': {

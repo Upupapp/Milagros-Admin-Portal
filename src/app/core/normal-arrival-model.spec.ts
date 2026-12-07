@@ -31,7 +31,7 @@ const selection: NASelection = {
   member_ids: ['member'],
   members: [{ member_id: 'member', label: 'Generated member' }],
   placement: { centre_id: 'centre', room_id: 'room' },
-  centre_label: 'Centre',
+  centre_label: 'Center',
   room_label: 'Room',
   sources: [source],
 };
@@ -73,7 +73,7 @@ function options(): NAOptions {
     items: [
       {
         centre_id: 'centre',
-        label: 'Centre',
+        label: 'Center',
         available: true,
         reasons: [],
         person_limit: 10,

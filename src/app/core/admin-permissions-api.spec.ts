@@ -30,7 +30,7 @@ describe('normal admin permission API binding', () => {
   }
   afterEach(() => vi.unstubAllGlobals());
 
-  it('discovers current catalogue actions and authoritative barangays with ordinary authorization', async () => {
+  it('discovers current catalog actions and authoritative barangays with ordinary authorization', async () => {
     const api = setup();
     TestBed.inject(ApiClient).token = () => 'ORDINARY_SESSION';
     const value = catalog(),
@@ -44,7 +44,7 @@ describe('normal admin permission API binding', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('fails closed on missing, unknown or malformed catalogue instead of using static defaults', async () => {
+  it('fails closed on missing, unknown or malformed catalog instead of using static defaults', async () => {
     const api = setup();
     const noBarangays = catalog() as unknown as Record<string, unknown>;
     delete noBarangays['barangays'];
@@ -63,7 +63,7 @@ describe('normal admin permission API binding', () => {
     await expect(api.catalog()).rejects.toMatchObject({ status: 503, code: 'PERMISSION_CATALOG_UNAVAILABLE' });
   });
 
-  it('preserves actual access denials instead of relabeling them as missing catalogue', async () => {
+  it('preserves actual access denials instead of relabeling them as missing catalog', async () => {
     const api = setup();
     vi.stubGlobal('fetch', async () => response({ error: { code: 'NO_ACCESS', message: 'Denied' } }, 403));
     await expect(api.catalog()).rejects.toMatchObject({ status: 403, code: 'NO_ACCESS' });

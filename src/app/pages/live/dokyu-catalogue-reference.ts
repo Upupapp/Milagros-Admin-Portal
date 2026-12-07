@@ -37,14 +37,14 @@ export interface CatalogService {
     <div class="toolbar rise">
       <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search documents</span>
         <input type="search" placeholder="Search documents or offices" [value]="q()" (input)="q.set($any($event.target).value); page.set(0)" /></label>
-      <span class="muted">From the published catalogue.@if (canEdit()) { To change a fee or a requirement, publish a new version in <a routerLink="/dokyu/services-catalogue">Services catalogue</a>. }</span>
+      <span class="muted">From the published catalog.@if (canEdit()) { To change a fee or a requirement, publish a new version in <a routerLink="/dokyu/services-catalogue">Services catalog</a>. }</span>
     </div>
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="cr-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="cr-h">{{ view === 'fees' ? 'Fees by document' : 'Requirements by document' }}</h2>
         <span class="muted">{{ shown().length }} {{ shown().length === 1 ? 'document' : 'documents' }}</span>
       </div>
-      <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="the catalogue" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="load()" />
+      <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="the catalog" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="load()" />
       @if (shown().length) {
         @if (view === 'fees') {
           <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">{{ view === 'fees' ? 'Fees by document' : 'Requirements by document' }}</caption>

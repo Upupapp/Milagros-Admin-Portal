@@ -1,7 +1,7 @@
 <section class="page" aria-label="Evacuation planning">
   <header>
     <p class="eyebrow">MILAGROS · private sample planning</p>
-    <h1>Centre and family planning dependencies</h1>
+    <h1>Center and family planning dependencies</h1>
     <p class="banner"><strong>Sample planning only — no real operations</strong></p>
     <p>
       New sample sources are for comparison only. They give no real LGU qualification, live occupancy, saved placement, reservation, confirmation or action. Private planning data is not saved in this browser.
@@ -93,32 +93,32 @@
           </p>
           @for (c of d.source.centres; track c.centre_id) {
             <article>
-              <h3>Sample centre {{ c.centre_id }}</h3>
+              <h3>Sample center {{ c.centre_id }}</h3>
               <p>
                 Shared limit {{ c.limit ?? 'Unknown' }} persons · baseline present
-                {{ c.baseline.present ?? 'Unknown' }} / reserved
+                {{ c.baseline.present ?? 'Not recorded' }} / reserved
                 {{ c.baseline.reserved ?? 'Unknown' }} persons.
               </p>
               @for (r of c.rooms; track r.room_id) {
                 <p>
-                  Room {{ r.room_id }} · sample limit {{ r.limit ?? 'Unknown' }} · present
-                  {{ r.baseline.present ?? 'Unknown' }} / reserved
-                  {{ r.baseline.reserved ?? 'Unknown' }} · accessible
-                  {{ r.accessible ?? 'Unknown' }} / medical {{ r.medical_support ?? 'Unknown' }} /
-                  assisted {{ r.assisted_support ?? 'Unknown' }}.
+                  Room {{ r.room_id }} · sample limit {{ r.limit ?? 'Not recorded' }} · present
+                  {{ r.baseline.present ?? 'Not recorded' }} / reserved
+                  {{ r.baseline.reserved ?? 'Not recorded' }} · accessible
+                  {{ r.accessible ?? 'Not recorded' }} / medical {{ r.medical_support ?? 'Not recorded' }} /
+                  assisted {{ r.assisted_support ?? 'Not recorded' }}.
                 </p>
               }
             </article>
           }
           <h3>Separate reported/proposed configuration</h3>
           <p>
-            Taken from the centre configuration records with matching IDs and current revisions. These are unverified reported or proposed values; the sample limits above do not replace them.
+            Taken from the center configuration records with matching IDs and current revisions. These are unverified reported or proposed values; the sample limits above do not replace them.
           </p>
           @for (c of configurations(); track c.id) {
             <article>
               <h3>{{ c.current_profile.name }}</h3>
               <p>
-                Reported capacity {{ c.current_profile.reported_capacity ?? 'Unknown' }} · status
+                Reported capacity {{ c.current_profile.reported_capacity ?? 'Not recorded' }} · status
                 {{ c.current_profile.reported_status }}. Configuration {{ c.id }} v{{
                   c.current_configuration_version
                 }}
@@ -210,10 +210,10 @@
           <p>
             Actual current user {{ context()?.user_id }} / person {{ context()?.person_id }}.
             Designated sample receiver {{ d.source.receiver.user_id }} / person
-            {{ d.source.receiver.person_id }} at centre {{ d.source.receiver.centre_id }}.
+            {{ d.source.receiver.person_id }} at center {{ d.source.receiver.centre_id }}.
           </p>
           <p>
-            The receiver's identity, current Receive action, assigned office or centre, purpose and period are each checked. A role name, editor rights or viewing as someone else gives no authority.
+            The receiver's identity, current Receive action, assigned office or center, purpose and period are each checked. A role name, editor rights or viewing as someone else gives no authority.
           </p>
           <details>
             <summary>Technical details: receiver check</summary>

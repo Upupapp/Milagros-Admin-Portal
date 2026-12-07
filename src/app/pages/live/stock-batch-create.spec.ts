@@ -11,7 +11,7 @@ import { StockBatchCreatePage, batchDateValid, validBatchPending } from './stock
 import { until } from '../../../testing/until';
 const actor: Person = {
   id: 'creator',
-  name: 'Synthetic catalogue staff',
+  name: 'Synthetic catalog staff',
   role: 'Staff',
   superAdmin: false,
   scope: 'lgu',
@@ -203,7 +203,7 @@ describe('empty batch creation and current identity safety', () => {
     expect(s.page.form().code).toBe('SYNTHETIC_PRIVATE_BATCH');
     expect(s.api.current).not.toHaveBeenCalled();
   });
-  it('requires acknowledgement of captured unit drift before the separate stock-recording link', async () => {
+  it('requires acknowledgment of captured unit drift before the separate stock-recording link', async () => {
     const s = setup();
     await ready(s);
     const create = s.api.create.getMockImplementation()!,

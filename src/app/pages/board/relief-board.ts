@@ -28,7 +28,7 @@ const day = (d: Date) => manilaDay(d);
   imports: [PageFrame, BoardTabs, RouterLink, Icon],
   template: `
     <app-page-frame [tab]="tab" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()"
-      desc="Requests from the centres and families, and the stock that answers them. Review requests, keep stock above its low-stock line, and release with a QR check at pickup.">
+      desc="Requests from the centers and families, and the stock that answers them. Review requests, keep stock above its low-stock line, and release with a QR check at pickup.">
       @if (canView()) { <a inBanner class="btn light" [routerLink]="[base, 'needs']"><app-icon name="mail" [size]="16" />Review requests</a> }
       @if (inv()?.capabilities?.receive_stock) { <a inBanner class="btn ghost" [routerLink]="[base, 'stock-receive']"><app-icon name="download" [size]="16" />Receive stock</a> }
     </app-page-frame>
@@ -39,7 +39,7 @@ const day = (d: Date) => manilaDay(d);
         <div><h2 id="rf-h">Relief flow</h2><p class="bnote">From a request to families receiving it, over the last seven days.</p></div>
         @if (relief(); as r) {
           <ol class="flow">
-            <li class="st1"><span class="n">1</span><span class="fl">Waiting for review</span><b>{{ r.pending_review ?? '–' }}</b>
+            <li class="st1"><span class="n">1</span><span class="fl">Waiting for review</span><b>{{ r.pending_review ?? 'Not recorded' }}</b>
               @if (r.pending_review === null || r.pending_review === undefined) { <span class="bnote">Not counted for this scope</span> }</li>
             <li class="arrow" aria-hidden="true"><app-icon name="chevron" [size]="16" /></li>
             <li class="st4"><span class="n">2</span><span class="fl">Released this week</span><b>{{ r.releases_in_range }}</b></li>
@@ -88,7 +88,7 @@ const day = (d: Date) => manilaDay(d);
             <ul class="bars">@for (l of lots(); track l.lot_id) {
               <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · {{ l.lot_code }}</span></span>
                 <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
-                <span class="bv">{{ l.balance.available ?? '–' }} <small>free of {{ l.balance.on_hand ?? '–' }} {{ l.unit.unit_code }}</small></span>
+                <span class="bv">{{ l.balance.available ?? 'Not recorded' }} <small>free of {{ l.balance.on_hand ?? 'Not recorded' }} {{ l.unit.unit_code }}</small></span>
                 <span [class]="'tag ' + (l.balance.low_stock ? 'tone-gold' : l.balance.low_stock === false ? 'tone-green' : 'tone-slate')">{{ l.balance.low_stock ? 'Low' : l.balance.low_stock === false ? 'OK' : 'Unknown' }}</span></li>
             }</ul>
             @if (moreWarehouses()) { <p class="bnote">Showing {{ maxWarehouses }} of {{ inv()!.warehouses.length }} warehouses. The inventory has the rest.</p> }

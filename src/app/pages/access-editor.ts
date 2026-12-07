@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, itemsOf, toggleAction } from '../core/access';
+import { displayLabel } from '../core/display-text';
 import { BARANGAYS, barangaysText } from '../core/barangays';
 import { CLUSTERS, TABS, TAB_ITEMS, Tab, tabByKey } from '../core/nav';
 import { PageFrame } from './page-frame';
@@ -83,7 +84,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
             <legend>Sub functions they can open</legend>
             <div class="wrap" style="gap: var(--s-1) var(--s-4)">
               @for (s of current().subs; track s.slug) {
-                <label class="check"><input type="checkbox" [checked]="grant()!.subs.includes(s.slug)" (change)="toggleSub(s.slug)" /><span>{{ s.label }}@if (place(s.slug); as pl) { <small class="muted">· in the sidebar: {{ pl }}</small> }</span></label>
+                <label class="check"><input type="checkbox" [checked]="grant()!.subs.includes(s.slug)" (change)="toggleSub(s.slug)" /><span>{{ label(s.label) }}@if (place(s.slug); as pl) { <small class="muted">· in the sidebar: {{ pl }}</small> }</span></label>
               }
             </div>
           </fieldset>
@@ -92,7 +93,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
               <thead>
                 <tr>
                   <th>{{ hasItems() ? 'Item' : 'Sub function' }}</th>
-                  @for (a of current().actions; track a) { <th style="text-align: center">{{ a }}</th> }
+                  @for (a of current().actions; track a) { <th style="text-align: center">{{ label(a) }}</th> }
                 </tr>
               </thead>
               <tbody>
@@ -100,9 +101,9 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
                   @if (g.group) { <tr class="group"><td [attr.colspan]="current().actions.length + 1">{{ g.group }}</td></tr> }
                   @for (item of g.items; track item) {
                     <tr>
-                      <td style="font-weight: 500">{{ item }}</td>
+                      <td style="font-weight: 500">{{ label(item) }}</td>
                       @for (a of current().actions; track a) {
-                        <td style="text-align: center"><input type="checkbox" [checked]="has(item, a)" (change)="toggleCell(item, a)" [attr.aria-label]="a + ' ' + item" /></td>
+                        <td style="text-align: center"><input type="checkbox" [checked]="has(item, a)" (change)="toggleCell(item, a)" [attr.aria-label]="label(a) + ' ' + label(item)" /></td>
                       }
                     </tr>
                   }
@@ -179,6 +180,8 @@ export class AccessEditor {
     return this.editable().find((p) => p.id === id) ?? this.editable()[0];
   });
   protected readonly selected = signal('dokyu');
+  /** A sub function, item or action as shown; the grant keeps its key. */
+  protected readonly label = displayLabel;
 
   protected readonly isBrgy = computed(() => this.person().scope !== 'lgu');
   protected readonly picked = computed(() => (this.person().scope === 'lgu' ? [] : (this.person().scope as string[])));
@@ -216,13 +219,13 @@ export class AccessEditor {
     const p = this.person();
     return TABS.filter((t) => p.tabs[t.key]).map((t) => {
       const g = p.tabs[t.key];
-      const subs = t.subs.filter((s) => g.subs.includes(s.slug)).map((s) => s.label);
+      const subs = t.subs.filter((s) => g.subs.includes(s.slug)).map((s) => displayLabel(s.label));
       const byActions = new Map<string, string[]>();
       for (const item of itemsOf(t)) {
-        const acts = t.actions.filter((a) => g.items[item]?.includes(a)).map((a) => a.toLowerCase());
+        const acts = t.actions.filter((a) => g.items[item]?.includes(a)).map((a) => displayLabel(a).toLowerCase());
         if (!acts.length) continue;
         const k = list(acts);
-        byActions.set(k, [...(byActions.get(k) ?? []), item]);
+        byActions.set(k, [...(byActions.get(k) ?? []), displayLabel(item)]);
       }
       const items = Array.from(
         byActions,

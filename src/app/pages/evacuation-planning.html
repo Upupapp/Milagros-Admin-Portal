@@ -1,7 +1,7 @@
 <main class="page">
   <header>
     <p class="eyebrow">MILAGROS · Sample planning exercise</p>
-    <h1>Centre and family planning dependencies</h1>
+    <h1>Center and family planning dependencies</h1>
     <p class="banner"><strong>Sample planning only. Nothing here moves real people.</strong></p>
     <p>
       This practice screen is not linked to live records, real LGU policy, qualifications, live
@@ -37,8 +37,8 @@
             </option>
             <option value="reserved">Sample reservation before departure</option>
             <option value="zero_room">Sample room limit of 0</option>
-            <option value="shared_unknown">Centre-wide limit unknown</option>
-            <option value="shared_low">Sample centre-wide limit of 2 · rooms still 6 each</option>
+            <option value="shared_unknown">Center-wide limit unknown</option>
+            <option value="shared_low">Sample center-wide limit of 2 · rooms still 6 each</option>
             <option value="needs_zero">Needs records not yet recorded</option>
             <option value="source_lost">Source no longer qualified for this purpose</option>
             <option value="receiver_lost">Receiving assignment lost</option>
@@ -65,7 +65,7 @@
           Toggle sample room limit of 1
         </button>
         <button (click)="reduceShared()" [disabled]="!privateRead()">
-          Toggle sample centre-wide limit of 1
+          Toggle sample center-wide limit of 1
         </button>
         <button (click)="expire()" [disabled]="!privateRead()">
           Move the test clock to expiry
@@ -110,7 +110,7 @@
             </p>
             <dl>
               <div>
-                <dt>Centre-wide person limit</dt>
+                <dt>Center-wide person limit</dt>
                 <dd>
                   {{ m.centre_limit === null ? 'Unknown' : m.centre_limit + ' sample persons' }}
                 </dd>
@@ -157,18 +157,18 @@
             <dl>
               <div>
                 <dt>Source present persons</dt>
-                <dd>{{ m.baseline.source_present ?? 'Unknown' }}</dd>
+                <dd>{{ m.baseline.source_present ?? 'Not recorded' }}</dd>
               </div>
               <div>
                 <dt>Destination present / reserved persons</dt>
                 <dd>
-                  {{ m.baseline.destination_present ?? 'Unknown' }} /
-                  {{ m.baseline.destination_reserved ?? 'Unknown' }}
+                  {{ m.baseline.destination_present ?? 'Not recorded' }} /
+                  {{ m.baseline.destination_reserved ?? 'Not recorded' }}
                 </dd>
               </div>
             </dl>
             <p>
-              Both the centre-wide limit and each room limit must hold. People are not converted to
+              Both the center-wide limit and each room limit must hold. People are not converted to
               families or beds, and no real service or accessibility threshold is given.
             </p>
           </section>
@@ -295,7 +295,7 @@
         <h2>Comparison only — no saved movement</h2>
         <p>
           In this sample: arrival, reserve and receive recheck the current destination room and
-          centre-wide limits. An existing hold does not make a room suitable now. Departure keeps its
+          center-wide limits. An existing hold does not make a room suitable now. Departure keeps its
           reservation; cancellation and checkout free up places. These are sample rules, not LGU
           operating policy.
         </p>

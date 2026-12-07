@@ -289,7 +289,7 @@ export class LiveReliefPage {
     }
     const fields = structuredClone(this.fields());
     if (fields.target.kind !== 'family') {
-      this.error.set('Centre-dependent drafts are unavailable; no family replacement is inferred.');
+      this.error.set('Center-dependent drafts are unavailable; no family replacement is inferred.');
       return;
     }
     if (!/^(0|[1-9]\d{0,17})(\.\d{1,6})?$/.test(fields.quantity) || /^0(?:\.0+)?$/.test(fields.quantity)) {

@@ -21,7 +21,7 @@ import { peso } from '../../core/money';
         <p>Imported from {{ im.filename }}, row {{ im.file_row }} (@if (canOpenImport()) {<a class="link" [routerLink]="['/tulong/imports', im.import_id]">{{ im.import_ref }}</a>} @else {<span>{{ im.import_ref }}</span>}).</p>
         <dl class="facts">
           <div><dt>Name in the file</dt><dd>{{ im.name_in_file }}</dd></div>
-          @if (im.birthdate) { <div><dt>Birthdate in the file</dt><dd>{{ date(im.birthdate) }}</dd></div> }
+          @if (im.birthdate) { <div><dt>Date of birth in the file</dt><dd>{{ date(im.birthdate) }}</dd></div> }
           @if (im.reference) { <div><dt>Reference no. in the file</dt><dd>{{ im.reference }}</dd></div> }
           @if (im.amount_centavos !== null) { <div><dt>Amount</dt><dd>{{ peso(im.amount_centavos) }}</dd></div> }
           @if (im.remarks) { <div><dt>Remarks in the file</dt><dd>{{ im.remarks }}</dd></div> }

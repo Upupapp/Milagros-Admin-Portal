@@ -164,7 +164,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     return { harness, body, settle, text, router, access, calls, button };
   }
 
-  it('lists app, staff and older-app reports together, each labelled and linked to its own record', async () => {
+  it('lists app, staff and older-app reports together, each labeled and linked to its own record', async () => {
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0001'));
     // "List only" is today's list (board 3); the map and list show the same reports.
@@ -680,7 +680,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   });
 });
 
-describe('Sakuna v2 D1: Evacuation centres for someone without Centre profiles', () => {
+describe('Sakuna v2 D1: Evacuation centers for someone without Center profiles', () => {
   let api: ReturnType<typeof fakeBackend>;
   beforeEach(() => {
     sessionStorage.clear();
@@ -702,8 +702,8 @@ describe('Sakuna v2 D1: Evacuation centres for someone without Centre profiles',
     const router = TestBed.inject(Router);
     expect(router.url).toBe('/sakuna/evacuation-centres/not-available');
     const text = harness.routeNativeElement!.textContent!.replace(/\s+/g, ' ');
-    expect(text).toContain('The centre directory is not available to you');
-    expect(text).toContain('Centre profiles');
+    expect(text).toContain('The center directory is not available to you');
+    expect(text).toContain('Center profiles');
     const links = Array.from(harness.routeNativeElement!.querySelectorAll('nav[aria-label="Sakuna pages you can open"] a')).map((a) =>
       a.getAttribute('href'),
     );
@@ -711,7 +711,7 @@ describe('Sakuna v2 D1: Evacuation centres for someone without Centre profiles',
     expect(links).not.toContain('/sakuna/evacuation-centres');
   });
 
-  it('someone with no Sakuna centre access at all still gets "no access"', async () => {
+  it('someone with no Sakuna center access at all still gets "no access"', async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
     });

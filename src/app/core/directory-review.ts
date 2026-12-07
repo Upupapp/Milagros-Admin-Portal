@@ -182,8 +182,8 @@ const initialRoles = (): OperationRole[] => [
   {
     id: 'centre',
     version: 1,
-    name: 'Centre manager',
-    purpose: 'Exercise only assigned centre/office; no cross-centre admission authority.',
+    name: 'Center manager',
+    purpose: 'Exercise only assigned center/office; no cross-center admission authority.',
     rules: [rule('centre', ['View', 'Edit'], boundary({ centres: ['CENTRE-EX-01'], offices: ['OFFICE-EX-OPS'] }))],
   },
   {

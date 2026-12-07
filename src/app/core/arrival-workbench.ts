@@ -103,7 +103,7 @@ export class ArrivalWorkbench {
     try {
       const v = this.server.view(this.actor());
       this.current.set(v);
-      this.notice.set('Sample data loaded. The starting count of 0 is sample data, not a real empty centre.');
+      this.notice.set('Sample data loaded. The starting count of 0 is sample data, not a real empty center.');
     } catch (e) {
       this.clearPrivate();
       this.notice.set(this.message(e));

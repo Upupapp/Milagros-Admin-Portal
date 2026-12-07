@@ -99,9 +99,9 @@ export function ruleDraftProblems(draft: RuleEditorDraft, context: RuleEditorCon
     draft.citizenQuantityMode === 'explicit_choices' &&
     (!choices.length || !item || choices.some((value) => !exactDecimalValid(value, item.unit.precision)))
   )
-    problems.push('Enter explicit positive citizen quantity choices in the item precision.');
+    problems.push('Enter explicit positive resident quantity choices in the item precision.');
   if (draft.citizenSelectable === 'yes' && draft.citizenQuantityMode === 'explicit_choices' && new Set(choices).size !== choices.length)
-    problems.push('Remove duplicate citizen quantity choices.');
+    problems.push('Remove duplicate resident quantity choices.');
   if (!draft.coverage) problems.push('Choose family or person coverage.');
   if (!draft.repeat) problems.push('Choose the repeat-assistance rule.');
   if (!draft.lifetime) problems.push('Choose reservation expiry behavior.');

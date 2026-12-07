@@ -33,7 +33,7 @@ describe('pure synthetic planning invariants', () => {
     expect(p.manifest().centre_limit).toBe(1);
     expect(p.manifest().room_limits['fixture-room-B1']).toBe(6);
     expect(p.evaluate().pass).toBe(false);
-    expect(p.evaluate().reasons.join(' ')).toContain('sample centre limit');
+    expect(p.evaluate().reasons.join(' ')).toContain('sample center limit');
     expect(p.manifest().transfer.state).toBe('in_transit');
   });
   it('UX001 normal receive fits current limits but never mutates the starting hold', () => {
@@ -132,7 +132,7 @@ describe('pure synthetic planning invariants', () => {
     const p = setup();
     p.configure('shared_low');
     expect(p.manifest().room_limits['fixture-room-B1']).toBe(6);
-    expect(p.evaluate().reasons.join(' ')).toContain('sample centre limit');
+    expect(p.evaluate().reasons.join(' ')).toContain('sample center limit');
     p.configure('shared_unknown');
     expect(p.evaluate().pass).toBe(false);
   });

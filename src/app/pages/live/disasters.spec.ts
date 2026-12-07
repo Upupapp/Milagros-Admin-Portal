@@ -287,7 +287,7 @@ describe('Sakuna step 2: Disasters', () => {
     expect(brgy.getAttribute('aria-expanded')).toBe('true');
     expect(brgy.textContent!.trim()).toBe('Hide incidents by barangay');
     await s.go('/sakuna/disasters/d1?tab=evacuation');
-    expect(s.text()).toContain('People in centres are counted for the whole municipality, not per disaster.');
+    expect(s.text()).toContain('People in centers are counted for the whole municipality, not per disaster.');
     await s.go('/sakuna/disasters/d1');
     const select = s.el().querySelector<HTMLSelectElement>('#dz-level-edit')!;
     select.value = 'signal_4';
@@ -341,7 +341,7 @@ describe('Sakuna step 2: Disasters', () => {
       'Affected people',
       'Evacuation',
       'Evacuee lists',
-      'Centre teams',
+      'Center teams',
     ]);
     for (const sub of ['evacuee-monitoring', 'reports-and-executive']) expect(labels([sub])).toContain('Evacuee lists');
     expect(labels(['incident-reports'])).not.toContain('Evacuee lists');
@@ -475,7 +475,7 @@ describe('Sakuna step 2: Disasters', () => {
       'Affected people',
       'Evacuation',
       'Evacuee lists',
-      'Centre teams',
+      'Center teams',
       'Relief',
       'Damage & needs',
       'Incidents3',

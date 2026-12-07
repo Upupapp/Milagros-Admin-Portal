@@ -342,7 +342,7 @@ export class ReliefCoverageEditor {
     return {
       authoritative_system: 'Authoritative system',
       reviewed_family_register: 'Reviewed family register',
-      reviewed_centre_register: 'Reviewed centre register',
+      reviewed_centre_register: 'Reviewed center register',
     }[kind];
   }
   sourceStatus(status: T.CoverageSource['status']) {

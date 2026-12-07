@@ -60,7 +60,7 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
     return { harness, body, settle, main };
   }
 
-  it('Evacuation centres: name, barangay, status, capacity, the people inside and the contact', async () => {
+  it('Evacuation centers: name, barangay, status, capacity, the people inside and the contact', async () => {
     const profile = (id: string, name: string, status: string, cap: number, contact: string) => ({
       id,
       version: 1,
@@ -96,7 +96,7 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
         return {
           status: 200,
           body: {
-            items: [profile('c1', 'TEST Centre One', 'Open', 200, '0917 000 0001'), profile('c2', 'TEST Centre Two', 'Standby', 0, '')],
+            items: [profile('c1', 'TEST Center One', 'Open', 200, '0917 000 0001'), profile('c2', 'TEST Center Two', 'Standby', 0, '')],
             next_cursor: null,
           },
         };
@@ -104,7 +104,7 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
       if (c.path === '/staff/centre-readiness-centres')
         return {
           status: 200,
-          body: { items: [{ id: 'c1', name: 'TEST Centre One', barangay: 'Tawad', profile_revision: 1 }], next_cursor: null },
+          body: { items: [{ id: 'c1', name: 'TEST Center One', barangay: 'Tawad', profile_revision: 1 }], next_cursor: null },
         };
       if (c.path === '/staff/centre-readiness/c1')
         return {
@@ -116,9 +116,9 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
     await t.settle(() => (t.main().textContent ?? '').includes('190') && !button(t.main(), 'Print list')!.disabled);
     button(t.main(), 'Print list')!.click();
     expect(print).toHaveBeenCalledTimes(1);
-    expect(sheet()!.querySelector('h1')!.textContent).toBe('Evacuation centres');
+    expect(sheet()!.querySelector('h1')!.textContent).toBe('Evacuation centers');
     expect(Array.from(sheet()!.querySelectorAll('thead th')).map((h) => h.textContent)).toEqual([
-      'Centre',
+      'Center',
       'Barangay',
       'Status',
       'Capacity',
@@ -126,8 +126,8 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
       'Contact',
     ]);
     expect(cells()).toEqual([
-      ['TEST Centre One', 'Tawad', 'Open', '200', '190 people, 50 families', 'Sample manager role · 0917 000 0001'],
-      ['TEST Centre Two', 'Tawad', 'Standby', 'Unknown', 'Not counted', 'Not recorded'],
+      ['TEST Center One', 'Tawad', 'Open', '200', '190 people, 50 families', 'Sample manager role · 0917 000 0001'],
+      ['TEST Center Two', 'Tawad', 'Standby', 'Unknown', 'Not counted', 'Not recorded'],
     ]);
     expect(sheet()!.querySelector('tfoot td')!.textContent).toMatch(/^Printed .+ by Super Admin$/);
   });
@@ -324,7 +324,7 @@ describe("FE-27 printing a centre's evacuee roster", () => {
     tabs: { sakuna: { subs: ['evacuee-monitoring'], items: { 'Evacuee monitoring': actions } } },
   });
   const summary = {
-    centre: { id: 'c1', name: 'Sample centre A (test only)', barangay: 'Tawad' },
+    centre: { id: 'c1', name: 'Sample center A (test only)', barangay: 'Tawad' },
     as_of: '2026-11-18',
     timezone: 'Asia/Manila',
     families: 2,
@@ -428,7 +428,7 @@ describe("FE-27 printing a centre's evacuee roster", () => {
       items: [
         {
           centre_id: 'c1',
-          name: 'Sample centre A (test only)',
+          name: 'Sample center A (test only)',
           barangay: 'Tawad',
           present_people: 3,
           present_families: 2,
@@ -488,7 +488,7 @@ describe("FE-27 printing a centre's evacuee roster", () => {
     expect(list).toHaveBeenCalledTimes(2);
     expect(sheet()!.querySelector('h1')!.textContent).toBe('Evacuee roster');
     expect(Array.from(sheet()!.querySelectorAll('.ps-line')).map((p) => p.textContent)).toEqual([
-      'Sample centre A (test only) · Tawad',
+      'Sample center A (test only) · Tawad',
       '2 families, 3 people recorded present',
     ]);
     expect(cells()).toEqual([

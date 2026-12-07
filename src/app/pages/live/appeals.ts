@@ -45,7 +45,7 @@ type Lane = 'requests' | 'rejected' | 'info';
         <section class="lane appeals" aria-labelledby="ap-h" [attr.aria-busy]="loading()">
           <header><h2 id="ap-h">{{ requestsTitle() }}</h2><span class="n">{{ rows().length }}</span></header>
           <p class="hint">{{ kindsWord() }} · one appeal per rejection, within 30 days</p>
-          <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="rejected requests" [empty]="show() === 'open' ? 'No appeal is waiting for a decision.' : 'No rejected requests or appeals.'" (retry)="load()" />
+          <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="rejected requests and applications" [empty]="show() === 'open' ? 'No appeal is waiting for a decision.' : 'No rejected requests, applications or appeals.'" (retry)="load()" />
           @if (rows().length) {
             <ul [attr.aria-label]="requestsTitle()">
               @for (r of shown('requests', rows()); track r.id) {
@@ -63,7 +63,7 @@ type Lane = 'requests' | 'rejected' | 'info';
           @if (rows().length > few) {
             <button type="button" class="more" [attr.aria-expanded]="!!open()['requests']" (click)="toggle('requests')">{{ open()['requests'] ? 'Show fewer' : 'Show all ' + rows().length }}</button>
           }
-          @if (capped()) { <p class="foot muted">Showing what was found in the latest {{ scan }} requests of each kind.</p> }
+          @if (capped()) { <p class="foot muted">Showing what was found in the latest {{ scan }} requests and the latest {{ scan }} applications.</p> }
         </section>
       }
       @if (canVerify()) {
@@ -151,7 +151,8 @@ export class LiveAppeals {
   private readonly api = inject(ServicesApi);
   private readonly residents = inject(ResidentsApi);
   protected readonly tab = tabByKey('residents')!;
-  protected readonly desc = pageFor('residents', 'rejected-and-appeals')?.desc ?? 'Rejected requests, appeals and rejected verifications.';
+  protected readonly desc =
+    pageFor('residents', 'rejected-and-appeals')?.desc ?? 'Rejected requests and applications, appeals and rejected verifications.';
   protected readonly shows: [string, string][] = [
     ['open', 'Appeals waiting'],
     ['appeals', 'All appeals'],
@@ -250,7 +251,7 @@ export class LiveAppeals {
   protected readonly infoRequested = computed(() => this.verifications().filter((v) => !!v.info_request));
   protected readonly itemCount = computed(() => this.rows().length + (this.canVerify() ? this.verifications().length : 0));
   protected readonly requestsTitle = computed(() =>
-    this.show() === 'open' ? 'Appeals waiting' : this.show() === 'appeals' ? 'All appeals' : 'Rejected requests',
+    this.show() === 'open' ? 'Appeals waiting' : this.show() === 'appeals' ? 'All appeals' : 'Rejected requests and applications',
   );
   protected readonly kindsWord = computed(() =>
     this.kinds()

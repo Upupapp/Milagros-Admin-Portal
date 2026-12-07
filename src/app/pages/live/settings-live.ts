@@ -234,7 +234,7 @@ const DEFAULT_SEAL = 'img/seal.png';
   selector: 'app-live-branding',
   imports: [PageFrame, ListState],
   template: `
-    <app-page-frame [tab]="tab" active="branding" title="Branding" desc="The app name, the line under it, the main colour and the seal residents see." [live]="true" />
+    <app-page-frame [tab]="tab" active="branding" title="Branding" desc="The app name, the line under it, the main color and the seal residents see." [live]="true" />
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
@@ -249,7 +249,7 @@ const DEFAULT_SEAL = 'img/seal.png';
           <dl class="kv">
             <div><dt>App name</dt><dd>{{ v.app_name }}@if (updated().has('app_name')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
             <div><dt>Line under the name</dt><dd>{{ v.brand_line || 'None' }}@if (updated().has('brand_line')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
-            <div><dt>Main colour</dt><dd><span class="swatch" [style.background]="v.primary_color"></span>{{ v.primary_color }}@if (updated().has('primary_color')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
+            <div><dt>Main color</dt><dd><span class="swatch" [style.background]="v.primary_color"></span>{{ v.primary_color }}@if (updated().has('primary_color')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
             <div><dt>Seal</dt><dd>Official seal (locked)</dd></div>
           </dl>
           @if (canEdit()) { <button type="button" class="btn small" style="align-self: flex-start" (click)="open()">Edit branding</button> }
@@ -258,9 +258,9 @@ const DEFAULT_SEAL = 'img/seal.png';
           <label class="field">App name<input type="text" maxlength="40" [value]="name()" (input)="name.set($any($event.target).value)" /></label>
           <label class="field">Line under the name<input type="text" maxlength="120" [value]="line()" (input)="line.set($any($event.target).value)" /></label>
           <div class="field">
-            <label for="brand-colour">Main colour</label>
+            <label for="brand-colour">Main color</label>
             <div class="colour">
-              <input type="color" [value]="validColor()" (input)="color.set($any($event.target).value.toUpperCase())" aria-label="Pick the main colour" />
+              <input type="color" [value]="validColor()" (input)="color.set($any($event.target).value.toUpperCase())" aria-label="Pick the main color" />
               <input id="brand-colour" type="text" maxlength="7" [value]="color()" (input)="color.set($any($event.target).value)" placeholder="#1D4ED8" />
             </div>
           </div>
@@ -313,7 +313,7 @@ export class LiveBranding {
   protected readonly validColor = computed(() => (/^#[0-9a-fA-F]{6}$/.test(this.color().trim()) ? this.color().trim() : '#1D4ED8'));
   protected readonly formProblem = computed(() => {
     if (this.name().trim().length < 2) return 'The app name needs at least 2 characters.';
-    if (!/^#[0-9a-fA-F]{6}$/.test(this.color().trim())) return 'Write the colour as # and six letters or digits, for example #1D4ED8.';
+    if (!/^#[0-9a-fA-F]{6}$/.test(this.color().trim())) return 'Write the color as # and six letters or digits, for example #1D4ED8.';
     return '';
   });
 

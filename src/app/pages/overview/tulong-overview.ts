@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AGES_NEED_SERVER, Shape, serverSummary } from '../../core/overview';
+import { optionLabel } from '../../core/display-text';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
 import { Kpi, changeInWords, medianDays, rowRuns, rowBlock, kpi, figuresOf, formatCount, plural, rangeText } from '../../core/overview';
@@ -527,7 +528,7 @@ export class TulongOverview {
     const c = figuresOf(this.classesSrc());
     if (!c) return [];
     return [
-      ...CLASSES.map((k) => ({ key: k, label: k, value: c.by_class[k] ?? 0 })),
+      ...CLASSES.map((k) => ({ key: k, label: optionLabel(k), value: c.by_class[k] ?? 0 })),
       { key: '_none', label: 'No class recorded', value: c.with_none_of_these },
     ];
   });

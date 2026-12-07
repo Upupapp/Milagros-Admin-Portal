@@ -50,7 +50,7 @@ async function setup() {
   await vi.waitFor(() => expect(fixture.componentInstance.busy()).toBe(false));
   return { page: fixture.componentInstance, fixture, api, params, current, signedIn, viewingAs };
 }
-describe('S05-A1 connected centre screens', () => {
+describe('S05-A1 connected center screens', () => {
   afterEach(() => vi.unstubAllGlobals());
   it.each(['actual actor', 'permission', 'version', 'draft', 'sharing evidence'])(
     'does not dispatch after %s changes during token refresh',
@@ -80,7 +80,7 @@ describe('S05-A1 connected centre screens', () => {
       expect(calls).toBe(0);
     },
   );
-  it('renders nine labelled unknown selects without backfilling a legacy profile and invalidates sharing on a service edit', async () => {
+  it('renders nine labeled unknown selects without backfilling a legacy profile and invalidates sharing on a service edit', async () => {
     const { page, fixture } = await setup();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('select option[value="unavailable"]').length).toBe(9);

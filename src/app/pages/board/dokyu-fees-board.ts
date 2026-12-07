@@ -34,7 +34,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
           <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search documents</span>
             <input type="search" [value]="q()" (input)="q.set($any($event.target).value); page.set(0)" placeholder="Search documents or offices" /></label>
         </div>
-        <app-list-state [loading]="cat.loading()" [error]="cat.error()" [count]="shown().length" what="the catalogue" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="cat.load()" />
+        <app-list-state [loading]="cat.loading()" [error]="cat.error()" [count]="shown().length" what="the catalog" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="cat.load()" />
         @if (shown().length) {
           <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Fees by document</caption>
             <thead><tr><th>Service</th><th>Fee</th><th>Paid with</th><th>Processing</th></tr></thead>
@@ -67,7 +67,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
           } @else { <p class="bempty">Not recorded.</p> }
           <p class="bnote">Requests already sent keep the fee they started with. A new fee applies to requests sent after the new version is published.</p>
           @if (canEdit()) {
-            <div class="bfoot"><a class="btn primary" [routerLink]="['/services', s.key]">Change in Services catalogue</a></div>
+            <div class="bfoot"><a class="btn primary" [routerLink]="['/services', s.key]">Change in Services catalog</a></div>
           }
         } @else {
           <p class="bempty">Select a document to see its fee and how it is paid.</p>

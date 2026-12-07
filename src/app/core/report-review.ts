@@ -322,7 +322,7 @@ function seedFacts(): ReportFact[] {
     'Exercise field lead',
     '',
   );
-  add('EVAC-MAT', 'evacuation', 'present-people', 'Present people', 8, 'people', 'Matanglad', 'Validated', 'Exercise centre manager', '');
+  add('EVAC-MAT', 'evacuation', 'present-people', 'Present people', 8, 'people', 'Matanglad', 'Validated', 'Exercise center manager', '');
   add(
     'EVAC-FAM',
     'evacuation',
@@ -332,7 +332,7 @@ function seedFacts(): ReportFact[] {
     'families',
     'Matanglad',
     'Validated',
-    'Exercise centre manager',
+    'Exercise center manager',
     '',
   );
   add(

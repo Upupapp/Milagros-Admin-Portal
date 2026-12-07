@@ -64,7 +64,7 @@ describe('distribution presentation boundaries', () => {
     expect(stockValue(null)).toBe('Unknown');
     expect(stockValue('0.000')).toBe('0.000');
   });
-  it('does not treat unverified shared centre coverage as a complete approval basis', () => {
+  it('does not treat unverified shared center coverage as a complete approval basis', () => {
     const view = distributionFixture('reserved');
     view.coverage.includes_family_and_centre = false;
     expect(authorizationReady(view)).toBe(false);

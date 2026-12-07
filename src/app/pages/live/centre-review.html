@@ -16,9 +16,9 @@
     </p>
   </header>
   <section class="card">
-    <h2>Saved centre and your session</h2>
+    <h2>Saved center and your session</h2>
     <label
-      >Saved centre<select
+      >Saved center<select
         [ngModel]="centre()"
         (ngModelChange)="chooseCentre($event)"
         [disabled]="busy() || !!pending() || corrupt()"
@@ -54,7 +54,7 @@
     }
   </nav>
   <p class="notice" role="status" aria-live="polite">
-    {{ busy() ? 'Checking the current records…' : notice() || 'Choose a saved centre to begin.' }}
+    {{ busy() ? 'Checking the current records…' : notice() || 'Choose a saved center to begin.' }}
   </p>
   @if (error()) {
     <p class="notice" role="alert">{{ error() }}</p>
@@ -428,7 +428,7 @@
         <section class="card">
           <h2>History and recovery</h2>
           <p>
-            History follows your current privacy access and every centre the case covered. Open a case
+            History follows your current privacy access and every center the case covered. Open a case
             separately to see where it stands now.
           </p>
           <button (click)="history()" [disabled]="busy() || !can('View review history')">

@@ -12,7 +12,7 @@ const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(1
   clone = <V>(v: V): V => structuredClone(v),
   unit = { unit_code: 'kg', precision: 3, item_version: 1 };
 function context(): DecisionDetailR2 {
-  const program = { key: 'synthetic', label: 'SYNTHETIC programme', label_source: 'current_lookup' as const },
+  const program = { key: 'synthetic', label: 'SYNTHETIC program', label_source: 'current_lookup' as const },
     cycle = {
       id: id(6),
       version: 1,

@@ -48,7 +48,7 @@ interface Tile {
       <div class="bsplit">
         <div class="col">
           <section class="bcard rise d1" aria-labelledby="dw-h" [attr.aria-busy]="busy()">
-            <div class="bhead"><div><h2 id="dw-h">Where the damage is</h2><p class="bnote">Colour is families affected.</p></div>
+            <div class="bhead"><div><h2 id="dw-h">Where the damage is</h2><p class="bnote">Color is families affected.</p></div>
               @if (events().length > 1) {
                 <label class="evpick"><span class="sr-only">Disaster event</span><select [value]="eventId()" (change)="pickEvent($any($event.target).value)">@for (e of events(); track e.id) { <option [value]="e.id">{{ e.name }}</option> }</select></label>
               } @else if (event(); as e) { <span class="tag tone-slate">{{ e.name }}</span> }
@@ -64,7 +64,7 @@ interface Tile {
                   <button type="button" role="listitem" class="tile" [class]="'tile ' + shade(t)" [class.on]="t.id === pickedId()" [class.dim]="!matches(t)" [attr.aria-pressed]="t.id === pickedId()" (click)="pickedId.set(t.id)">
                     <span class="tn">{{ t.name }}</span>
                     @if (t.row; as r) {
-                      <span class="tf">{{ r.data.families ?? '–' }}</span><span class="ts"><span class="dot" [class]="'dot ' + tone(r.status)"></span>{{ label(r.status) }}</span>
+                      <span class="tf">{{ r.data.families ?? 'Not recorded' }}</span><span class="ts"><span class="dot" [class]="'dot ' + tone(r.status)"></span>{{ label(r.status) }}</span>
                     } @else { <span class="ts none">No report</span> }
                   </button>
                 }
@@ -89,10 +89,10 @@ interface Tile {
                 <span [class]="'tag ' + tone(r.status)">{{ label(r.status) }}</span></div>
               @if (r.status === 'correction' && r.correction_reason) { <p class="bempty">Returned for correction: {{ r.correction_reason }}</p> }
               <dl class="kvs big">
-                <div><dt>Families affected</dt><dd>{{ r.data.families ?? 'Unknown' }}</dd></div>
-                <div><dt>People affected</dt><dd>{{ r.data.people ?? 'Unknown' }}</dd></div>
-                <div><dt>Houses totally damaged</dt><dd>{{ r.data.houses_total ?? 'Unknown' }}</dd></div>
-                <div><dt>Houses partly damaged</dt><dd>{{ r.data.houses_partial ?? 'Unknown' }}</dd></div>
+                <div><dt>Families affected</dt><dd>{{ r.data.families ?? 'Not recorded' }}</dd></div>
+                <div><dt>People affected</dt><dd>{{ r.data.people ?? 'Not recorded' }}</dd></div>
+                <div><dt>Houses totally damaged</dt><dd>{{ r.data.houses_total ?? 'Not recorded' }}</dd></div>
+                <div><dt>Houses partly damaged</dt><dd>{{ r.data.houses_partial ?? 'Not recorded' }}</dd></div>
               </dl>
               @if (houses(r); as h) {
                 <div class="hbar"><div class="bhead"><span class="bnote">{{ h.total + h.partial }} houses damaged</span><span class="bnote">Totally · Partly</span></div>
@@ -100,7 +100,7 @@ interface Tile {
               }
               <h3 class="bsub">Needs reported</h3>
               @if (r.data.needs.length) {
-                <ul class="needs">@for (n of r.data.needs; track $index) { <li><span>{{ n.description || 'Need not described' }}</span><span class="bnote">{{ n.quantity ?? 'Unknown' }} {{ n.unit }}</span></li> }</ul>
+                <ul class="needs">@for (n of r.data.needs; track $index) { <li><span>{{ n.description || 'Need not described' }}</span><span class="bnote">{{ n.quantity ?? 'Not recorded' }} {{ n.unit }}</span></li> }</ul>
               } @else { <p class="bnote">No needs reported.</p> }
               <p class="bnote">{{ r.data.evidence_ids.length ? r.data.evidence_ids.length + ' original file' + (r.data.evidence_ids.length === 1 ? '' : 's') + ' attached' : 'No original files attached.' }}</p>
               <div class="bfoot">

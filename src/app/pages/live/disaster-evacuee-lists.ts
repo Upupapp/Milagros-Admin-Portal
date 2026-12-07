@@ -23,7 +23,7 @@ const SECTOR_FIGS: { key: keyof EvacueeTotals['sectors']; label: string }[] = [
   { key: 'seniors', label: 'Senior citizens' },
 ];
 /** A centre as staff read it; "" is a row with no centre named. */
-const centreName = (c: string) => c || 'No centre named';
+const centreName = (c: string) => c || 'No center named';
 /** The short tags of one person: PWD · Solo parent · 4Ps · Pregnant · Lactating. */
 const notesOf = (r: EvacueeRecord) =>
   [r.pwd && 'PWD', r.solo_parent && 'Solo parent', r.four_ps && '4Ps', r.pregnant && 'Pregnant', r.lactating && 'Lactating'].filter(
@@ -40,7 +40,7 @@ const notesOf = (r: EvacueeRecord) =>
   imports: [PageFrame, BoardTabs, Icon, ListState, CursorPager, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="disasters" title="Evacuee lists" [board]="true" [live]="true" icon="users" [figures]="figures()"
-      desc="Lists brought in from the Pre-Disaster Profile form. They are a record of who stayed where; live centre check-ins are counted separately." />
+      desc="Lists brought in from the Pre-Disaster Profile form. They are a record of who stayed where; live center check-ins are counted separately." />
     <app-board-tabs label="Disaster views" [tabs]="views()" selected="evacuee-lists" />
     @if (denied()) {
       <p class="bempty" role="status">Past evacuee lists are shown to municipal staff who open Evacuee monitoring, Damage &amp; needs or Reports &amp; executive.</p>
@@ -54,9 +54,9 @@ const notesOf = (r: EvacueeRecord) =>
           </dl>
         </section>
         <section class="bcard rise d2" aria-labelledby="ev-c-h">
-          <div class="bhead"><h2 id="ev-c-h">By centre</h2></div>
-          <div class="scroll-x" tabindex="0" aria-label="Evacuees on record by centre; scroll sideways if needed"><table><caption class="sr-only">By centre</caption>
-            <thead><tr><th scope="col">Centre</th><th scope="col" class="num">Families</th><th scope="col" class="num">People</th></tr></thead>
+          <div class="bhead"><h2 id="ev-c-h">By center</h2></div>
+          <div class="scroll-x" tabindex="0" aria-label="Evacuees on record by center; scroll sideways if needed"><table><caption class="sr-only">By center</caption>
+            <thead><tr><th scope="col">Center</th><th scope="col" class="num">Families</th><th scope="col" class="num">People</th></tr></thead>
             <tbody>@for (c of t.by_centre; track c.centre) { <tr><td>{{ centreName(c.centre) }}</td><td class="num">{{ shown(c.families) }}</td><td class="num">{{ shown(c.people) }}</td></tr> }</tbody>
           </table></div>
         </section>
@@ -65,19 +65,19 @@ const notesOf = (r: EvacueeRecord) =>
           <div class="bhead">
             <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search names</span>
               <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Search names" /></label>
-            <label class="pick">Centre<select id="ev-centre" (change)="pickCentre($any($event.target).value)">
-              <option value="all" [selected]="centre() === null">All centres</option>
+            <label class="pick">Center<select id="ev-centre" (change)="pickCentre($any($event.target).value)">
+              <option value="all" [selected]="centre() === null">All centers</option>
               @for (c of t.by_centre; track c.centre; let i = $index) { <option [value]="i" [selected]="centre() === c.centre">{{ centreName(c.centre) }}</option> }
             </select></label>
           </div>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="people" empty="No one on the lists matches." (retry)="list.retry()" />
           @if (list.items().length) {
             <div class="scroll-x" tabindex="0" aria-label="People on the imported evacuee lists; scroll sideways if needed"><table><caption class="sr-only">People on the lists</caption>
-              <thead><tr><th scope="col">Name</th><th scope="col">Relationship</th><th scope="col">Birthdate</th><th scope="col">Sex</th><th scope="col">Centre</th><th scope="col">Notes</th><th scope="col">In the registry</th></tr></thead>
+              <thead><tr><th scope="col">Name</th><th scope="col">Relationship</th><th scope="col">Date of birth</th><th scope="col">Sex</th><th scope="col">Center</th><th scope="col">Notes</th><th scope="col">In the registry</th></tr></thead>
               <tbody>@for (r of list.items(); track r.id) {
                 <tr [class.head]="r.is_head">
                   <td>{{ nameOf(r) }}@if (r.is_head) { <span class="tag tone-blue">Head</span> }</td>
-                  <td>{{ r.relationship ?? '–' }}</td><td>{{ r.birthdate ? day(r.birthdate) : '–' }}</td><td>{{ r.sex ?? '–' }}</td><td>{{ centreName(r.centre) }}</td>
+                  <td>{{ r.relationship ?? 'Not recorded' }}</td><td>{{ r.birthdate ? day(r.birthdate) : 'Not recorded' }}</td><td>{{ r.sex ?? 'Not recorded' }}</td><td>{{ centreName(r.centre) }}</td>
                   <td>@for (n of notesOf(r); track n) { <span class="tag tone-slate">{{ n }}</span> } @empty { – }</td>
                   <td>{{ r.person_link ? 'Yes' : '–' }}</td>
                 </tr>
@@ -137,7 +137,7 @@ export class DisasterEvacueeListsPage {
     return [
       { value: shown(t.families), label: t.families === 1 ? 'family' : 'families' },
       { value: shown(t.people), label: 'people' },
-      { value: shown(t.by_centre.length), label: t.by_centre.length === 1 ? 'centre' : 'centres' },
+      { value: shown(t.by_centre.length), label: t.by_centre.length === 1 ? 'center' : 'centers' },
     ];
   });
 

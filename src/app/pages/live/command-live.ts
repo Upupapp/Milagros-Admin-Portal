@@ -730,7 +730,7 @@ export class LiveCommandPage {
         ? 'One team or asset: its details, who is on it and its readiness check.'
         : this.view === 'command'
           ? // UI review FE-06 (3 Dec 2026): the Command overview says what it holds.
-            'Incidents, teams, centres, stock and advisories in your area.'
+            'Incidents, teams, centers, stock and advisories in your area.'
           : 'One record per incident, with its original evidence.';
   /**
    * QA (1 Dec 2026): the step each screen opens on, by the start of its heading: the screen's own task, never the first
@@ -1834,9 +1834,9 @@ export class LiveCommandPage {
         if (this.bundle()?.incident.id === r.incident_id) this.requiresReload.set(true);
         this.toasts.success('Receiving acknowledged.');
         this.notice.set(
-          'Actual receiving acknowledgement recorded at incident v' +
+          'Actual receiving acknowledgment recorded at incident v' +
             result.incident_version +
-            '. Reload inbox/current case; this is office coordination, not centre admission.',
+            '. Reload inbox/current case; this is office coordination, not center admission.',
         );
         this.error.set('');
       },

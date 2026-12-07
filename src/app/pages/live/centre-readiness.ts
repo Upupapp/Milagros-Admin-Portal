@@ -78,7 +78,7 @@ export function localReadinessDate(s: string): string {
 export function readinessExecutionCopy(value: RPhysicalExecution): string {
   return value === 'arrival_only'
     ? 'Arrival-only operation support is available. Staff must separately recheck access, current source, selected people, capacity and physical attestation in the arrival workflow. Transfers and checkout remain unavailable.'
-    : 'Arrival authority is unavailable for this centre. Transfers and checkout remain unavailable.';
+    : 'Arrival authority is unavailable for this center. Transfers and checkout remain unavailable.';
 }
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({
@@ -314,7 +314,7 @@ export class LiveCentreReadiness {
       d.centre.id !== id ||
       d.actor.person_id !== this.access.current().id
     )
-      throw new ApiError(409, 'READINESS_VIEW_MISMATCH', 'The response does not match the selected centre and current actor.');
+      throw new ApiError(409, 'READINESS_VIEW_MISMATCH', 'The response does not match the selected center and current actor.');
   }
   private apply(d: RView) {
     this.detail.set(d);
@@ -605,7 +605,7 @@ export class LiveCentreReadiness {
     this.apply(o.current);
     this.receipt.set(o.original);
     this.notice.set('Command recorded. ' + readinessExecutionCopy(o.current.applicability.physical_execution));
-    this.toasts.success('Centre readiness saved.');
+    this.toasts.success('Center readiness saved.');
   }
   private clearPending() {
     try {

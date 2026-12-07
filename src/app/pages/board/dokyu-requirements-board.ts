@@ -31,7 +31,7 @@ const PAGE = 8;
         <h2 id="rf-list-h" class="sr-only">Services</h2>
         <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search services</span>
           <input type="search" [value]="q()" (input)="q.set($any($event.target).value); page.set(0)" placeholder="Search services" /></label>
-        <app-list-state [loading]="cat.loading()" [error]="cat.error()" [count]="shown().length" what="the catalogue" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="cat.load()" />
+        <app-list-state [loading]="cat.loading()" [error]="cat.error()" [count]="shown().length" what="the catalog" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="cat.load()" />
         @if (shown().length) {
           <ul class="svc">@for (s of slice().rows; track s.key) {
             <li><button type="button" [class.on]="s.key === picked()?.key" [attr.aria-pressed]="s.key === picked()?.key" (click)="cat.selected.set(s.key)">
@@ -53,7 +53,7 @@ const PAGE = 8;
           } @else { <p class="bempty">No requirements listed. Residents fill everything in the app.</p> }
           <p class="warn">Changing a requirement does not affect requests already sent. Only new requests follow the new list.</p>
           @if (canEdit()) {
-            <div class="bfoot"><a class="btn" [routerLink]="['/services', s.key]">Change in Services catalogue</a>
+            <div class="bfoot"><a class="btn" [routerLink]="['/services', s.key]">Change in Services catalog</a>
               <span class="bnote">Publish a new version of the service to change its requirements.</span></div>
           }
         } @else {

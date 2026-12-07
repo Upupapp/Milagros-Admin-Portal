@@ -17,7 +17,7 @@
  }
  @if (model.control(); as control) {
   <section class="card stack"><div class="summary"><div><h2>{{control.target.label}}</h2><p>{{control.target.active?'Active account':'Account turned off'}}</p></div><p class="muted">Current as of {{control.server_time | manila}}</p></div>
-   <p class="notice">This lets the staff member review submitted needs for the chosen programmes. They still need the Relief permissions and access to the barangays. It doesn’t approve any request or change stock.</p>
+   <p class="notice">This lets the staff member review submitted needs for the chosen programs. They still need the Relief permissions and access to the barangays. It doesn’t approve any request or change stock.</p>
    <h3>Recorded assignments</h3>
    @for (record of control.assignments;track record.id) {<article class="entry"><h3>{{scopeLabel(record.scope)}}</h3><p>{{record.active?'Active':'Revoked'}}</p><p class="muted">Recorded {{record.recorded_at | manila:'exact'}}</p></article>} @empty {<p>No relief review assignments recorded.</p>}
    <label class="field">What they review<select [ngModel]="model.selected()" (ngModelChange)="model.select($event)" [disabled]="model.locked()"><option value="">Choose what they review</option><option value="overall">Overall Tulong intake</option>@for (program of model.programs();track program.key) {<option [value]="'program:'+program.key">{{program.label}}</option>}</select></label>

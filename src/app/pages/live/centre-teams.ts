@@ -28,17 +28,17 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
   selector: 'app-centre-teams',
   imports: [PageFrame, BoardTabs, Icon, ListState],
   template: `
-    <app-page-frame [tab]="tab" active="disasters" title="Centre teams" [board]="true" [live]="true" icon="users" [figures]="figures()" [desc]="desc()">
+    <app-page-frame [tab]="tab" active="disasters" title="Center teams" [board]="true" [live]="true" icon="users" [figures]="figures()" [desc]="desc()">
       @if (data()) { <button inBanner type="button" class="btn light" [disabled]="exporting()" (click)="exportReport()"><app-icon name="download" [size]="16" />Export personnel report</button> }
     </app-page-frame>
     <app-board-tabs label="Disaster views" [tabs]="views()" selected="teams" />
     @if (note()) { <p class="note" role="status">{{ note() }}</p> }
-    <app-list-state [loading]="busy()" [error]="error()" [count]="data()?.centres?.length ?? 0" what="centres" empty="No evacuation centres in your barangays." (retry)="load()" />
+    <app-list-state [loading]="busy()" [error]="error()" [count]="data()?.centres?.length ?? 0" what="centers" empty="No evacuation centers in your barangays." (retry)="load()" />
     @if (data(); as d) {
       @if (d.centres.length) {
         <div class="bsplit">
           <section class="bcard rise d1" aria-labelledby="ct-list-h">
-            <div class="bhead"><h2 id="ct-list-h">Centres</h2><span class="bnote">{{ withTeam() }} of {{ d.centres.length }} have a team</span></div>
+            <div class="bhead"><h2 id="ct-list-h">Centers</h2><span class="bnote">{{ withTeam() }} of {{ d.centres.length }} have a team</span></div>
             <ul class="clist">@for (c of d.centres; track c.centre.id) {
               <li><button type="button" [class.on]="c.centre.id === pickedId()" [attr.aria-pressed]="c.centre.id === pickedId()" (click)="pick(c.centre.id)">
                 <span class="cn">{{ c.centre.name }}</span>
@@ -71,7 +71,7 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
                   <ul class="members">@for (m of c.team!.members; track m.person_id) {
                     <li [class.lead]="m.role === 'leader'"><span class="role">{{ m.role === 'leader' ? 'Team leader' : 'Member' }}</span><span>{{ m.name }}@if (m.title) { <span class="t"> · {{ m.title }}</span> }</span></li>
                   }</ul>
-                } @else { <p class="bempty">No team yet for this centre.</p> }
+                } @else { <p class="bempty">No team yet for this center.</p> }
                 @if (d.disaster.state === 'completed') { <p class="bnote">This disaster is completed, so its teams can no longer change.</p> }
                 @else { <p class="bnote">Staff who manage disasters assign the teams.</p> }
               }
@@ -81,7 +81,7 @@ const empty = (): string[] => Array.from({ length: MAX_TEAM }, () => '');
                   <li><span class="when">{{ short(h.recorded_at) }}</span><span>{{ h.by }}: {{ describe(h) }}</span></li>
                 }</ul>
               } @else { <p class="bnote">No changes yet.</p> }
-            } @else { <p class="bempty">Choose a centre to see its team.</p> }
+            } @else { <p class="bempty">Choose a center to see its team.</p> }
           </aside>
         </div>
       }
@@ -133,7 +133,7 @@ export class CentreTeamsPage {
 
   protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
   protected readonly desc = computed(() =>
-    this.data() ? this.data()!.disaster.name + ' · a team for each evacuation centre, fresh for this disaster' : '',
+    this.data() ? this.data()!.disaster.name + ' · a team for each evacuation center, fresh for this disaster' : '',
   );
   protected readonly picked = computed(() => this.data()?.centres.find((c) => c.centre.id === this.pickedId()) ?? null);
   protected readonly withTeam = computed(() => (this.data()?.centres ?? []).filter((c) => c.team?.members.length).length);
@@ -141,11 +141,11 @@ export class CentreTeamsPage {
     const cs = this.data()?.centres ?? [];
     const leaderless = cs.filter((c) => c.team?.members.length && !c.team.members.some((m) => m.role === 'leader')).length;
     return [
-      { value: `${this.withTeam()} of ${cs.length}`, label: 'centres with a team' },
+      { value: `${this.withTeam()} of ${cs.length}`, label: 'centers with a team' },
       { value: String(cs.reduce((n, c) => n + (c.team?.members.length ?? 0), 0)), label: 'officers assigned' },
       {
         value: String(cs.filter((c) => !c.team?.members.length).length + leaderless),
-        label: 'centres without a team leader',
+        label: 'centers without a team leader',
         ...(cs.length - this.withTeam() ? { tone: 'warning' as const } : {}),
       },
     ];
@@ -172,7 +172,7 @@ export class CentreTeamsPage {
     const d = this.draft(),
       any = d.some(Boolean);
     if (!any)
-      return this.picked()?.team?.members.length ? 'Saving with no one removes this centre’s team.' : 'Choose the team leader first.';
+      return this.picked()?.team?.members.length ? 'Saving with no one removes this center’s team.' : 'Choose the team leader first.';
     if (!d[0]) return 'Choose a team leader. Every team needs one.';
     return '';
   });

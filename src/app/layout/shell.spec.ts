@@ -88,7 +88,7 @@ describe('the portal shell', () => {
     const rows = Array.from(body.querySelectorAll('main tbody tr')).map((r) => r.textContent!.replace(/\s+/g, ' ').trim());
     // Tawad and Bacolod only, and only Medical or Burial AICS (TUL-0236, TUL-0225, TUL-0241 and the released TUL-0198).
     expect(rows).toHaveLength(4);
-    expect(rows.every((r) => /Tawad|Bacolod/.test(r) && /Medical AICS|Burial AICS/.test(r))).toBe(true);
+    expect(rows.every((r) => /Tawad|Bacolod/.test(r) && /Medical Assistance \(AICS\)|Burial Assistance \(AICS\)/.test(r))).toBe(true);
     expect(body.querySelector('.notice')!.textContent).toContain('Showing only Barangays Tawad and Bacolod.');
   });
 

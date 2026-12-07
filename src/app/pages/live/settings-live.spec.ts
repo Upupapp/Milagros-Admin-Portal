@@ -113,13 +113,13 @@ describe('A5 office hours and branding (API mode)', () => {
     expect(fa.uploads.length).toBe(0);
   });
 
-  it("checks the colour before saving, and stops on someone else's change", async () => {
+  it("checks the color before saving, and stops on someone else's change", async () => {
     const { body, settle, text, click, type } = await open('sa', '/settings/branding');
     await settle(() => text().includes('Munisipalidad ng Milagros'));
     click('Edit branding');
-    type('Main colour', 'blue');
-    expect(text()).toContain('Write the colour as #');
-    type('Main colour', '#0f766e');
+    type('Main color', 'blue');
+    expect(text()).toContain('Write the color as #');
+    type('Main color', '#0f766e');
     fa.branding.app_name = 'Milagros App';
     click('Save branding');
     await settle(() => !!body.querySelector('.note.warn'));

@@ -99,7 +99,7 @@ const initial = (): ConfigSnapshot => ({
   version: 1,
   dependency_revision: 1,
   profile_revision: 1,
-  name: 'Sample configuration centre',
+  name: 'Sample configuration center',
   barangay: 'Bacolod',
   reported_capacity: null,
   zones: [],
@@ -226,7 +226,7 @@ export class CentreConfigurationStore {
       )
         errors.push('Record an effective time and a later expiry with timezone.');
       if (e.room_id && !next.rooms.some((r) => r.id === e.room_id && !r.archived))
-        errors.push('Choose a current active room or centre-wide evidence.');
+        errors.push('Choose a current active room or center-wide evidence.');
       if (e.unit !== 'people' || (e.kind === 'capacity' && (e.limit === null || !Number.isSafeInteger(e.limit) || e.limit < 0)))
         errors.push('Capacity evidence requires a whole person limit; beds and families are not converted.');
       if (e.kind === 'service' && !e.action.trim()) errors.push('Record the gap action, or explain that no action is proposed.');

@@ -203,7 +203,7 @@ export function sourceReason(code: string): string {
     COMMAND_OFFICE_UNASSIGNED: 'no office is assigned to you in Command & response; ask the person who manages Access control',
     ALERT_OFFICE_UNASSIGNED: 'no advisory office is assigned to you; ask the person who manages Access control',
     EVAC_OFFICE_UNASSIGNED: 'no evacuation office is assigned to you; ask the person who manages Access control',
-    READINESS_CENTRE_UNASSIGNED: 'no centre is assigned to you for readiness',
+    READINESS_CENTRE_UNASSIGNED: 'no center is assigned to you for readiness',
   };
   return say[code] ?? 'the server could not read it (' + code + ')';
 }

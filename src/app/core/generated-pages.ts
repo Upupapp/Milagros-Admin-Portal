@@ -174,7 +174,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     hint: '',
     cols: [
       { head: 'Resident', key: 'name', type: 'name' },
-      { head: 'ID number', key: 'no', type: 'text' },
+      { head: 'Resident no.', key: 'no', type: 'text' },
       { head: 'Checked at', key: 'where', type: 'text' },
       { head: 'Time', key: 'when', type: 'muted' },
       { head: 'Result', key: 'status', type: 'pill' },
@@ -458,17 +458,17 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'sakuna',
     sub: 'Evacuation centres',
-    desc: "Where residents can go, and how full each centre is. The app lists a resident's own barangay first.",
+    desc: "Where residents can go, and how full each center is. The app lists a resident's own barangay first.",
     stats: [
-      ['Centres listed', '5', 'home', 'blue'],
+      ['Centers listed', '5', 'home', 'blue'],
       ['Open', '2', 'check', 'green'],
       ['On standby', '2', 'clock', 'gold'],
       ['Full', '1', 'x', 'rose'],
     ],
-    title: 'Centres',
+    title: 'Centers',
     hint: '',
     cols: [
-      { head: 'Centre', key: 'centre', type: 'bold' },
+      { head: 'Center', key: 'centre', type: 'bold' },
       { head: 'Barangay', key: 'barangay', type: 'text' },
       { head: 'Capacity', key: 'cap', type: 'text' },
       { head: 'Occupied', key: 'occ', type: 'bar' },
@@ -483,7 +483,7 @@ export const GENERATED_PAGES: PageConfig[] = [
       ['Barangay Capaculan Hall', 'Capaculan', 80, '100%', 'Full', 100],
     ],
     note: 'Sample list.',
-    action: 'Add a centre',
+    action: 'Add a center',
     rowAction: 'Update',
   },
   {
@@ -857,7 +857,7 @@ export const GENERATED_PAGES: PageConfig[] = [
       ['Where do I pick up my document?', 'Dokyu', 'Published'],
       ['Who can apply for Medical AICS?', 'Tulong', 'Published'],
       ['What should I do in an emergency?', 'Emergency', 'Published'],
-      ['How do I add a government ID?', 'Digital ID', 'Draft'],
+      ['How do I add a government ID?', 'Resident ID', 'Draft'],
     ],
     note: '',
     action: 'Add a question',
@@ -886,7 +886,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     rows: [
       ['Sample Resident 16', 'Delete my account and data', daysAgo(2), 'Unassigned', 'Pending Review'],
       ['Sample Resident 17', 'Copy of my data', daysAgo(7), 'Super Admin', 'Released'],
-      ['Sample Resident 18', 'Correct my birthday', daysAgo(14), 'MCR Staff 1', 'Released'],
+      ['Sample Resident 18', 'Correct my date of birth', daysAgo(14), 'MCR Staff 1', 'Released'],
       ['Sample Resident 14', 'Delete my account and data', daysAgo(21), 'Super Admin', 'Released'],
     ],
     note: '',
@@ -1058,7 +1058,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Resident profiles', 'Name, address, birthday, contact', 'Not decided', 'To be set'],
+      ['Resident profiles', 'Name, address, date of birth, contact', 'Not decided', 'To be set'],
       ['Verification documents', 'ID photos and selfies', 'Not decided', 'To be set'],
       ['Document requests', 'Requests and attachments', 'Not decided', 'To be set'],
       ['Assistance applications', 'Applications and supporting papers', 'Not decided', 'To be set'],

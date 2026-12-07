@@ -86,7 +86,7 @@ describe('connected originals recovery privacy and command boundaries', () => {
     configs = {
       identity: vi.fn().mockResolvedValue({ user: { id: 'actual-user' } }),
       centres: vi.fn().mockResolvedValue({
-        items: [{ id: centre, configuration_id: config, name: 'Synthetic Centre', barangay: 'Bacolod', profile_revision: 1 }],
+        items: [{ id: centre, configuration_id: config, name: 'Synthetic Center', barangay: 'Bacolod', profile_revision: 1 }],
         next_cursor: null,
       }),
       get: vi.fn().mockImplementation(async () => structuredClone(saved)),
@@ -232,7 +232,7 @@ describe('connected originals recovery privacy and command boundaries', () => {
     await c.reserve();
     expect(api.reserve).not.toHaveBeenCalled();
   });
-  it('reservation acknowledgement never auto-transfers, and loss never auto-reserves again', async () => {
+  it('reservation acknowledgment never auto-transfers, and loss never auto-reserves again', async () => {
     const f = await create(),
       c = f.componentInstance;
     await select(c);

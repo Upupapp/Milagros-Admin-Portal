@@ -177,7 +177,7 @@ const CENTRES: CentreAnalytics = {
   roster: ok({
     scope: 'your_evacuation_offices_and_barangays',
     present_people: 5,
-    by_centre: [{ centre_id: 'c1', name: 'Sample centre A (test only)', present_people: 5, present_families: 2 }],
+    by_centre: [{ centre_id: 'c1', name: 'Sample center A (test only)', present_people: 5, present_families: 2 }],
   }),
   managed: denied('READINESS_CENTRE_UNASSIGNED'),
   flows: ok({
@@ -188,7 +188,7 @@ const CENTRES: CentreAnalytics = {
   not_available: [],
 };
 
-describe('Sakuna v2 §3 Evacuation centres summary', () => {
+describe('Sakuna v2 §3 Evacuation centers summary', () => {
   it('shows each figure from the block that may show it, explains the missing readiness, and sends the barangay id', async () => {
     const centres = vi.fn().mockResolvedValue(CENTRES);
     const { scopeFilter } = stubs({ centres });
@@ -199,12 +199,12 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
       () => f.detectChanges(),
     );
     const t = words(f.nativeElement);
-    expect(t).toContain('3 Centre profiles');
+    expect(t).toContain('3 Center profiles');
     expect(t).toContain('2 Reported status Open');
     expect(t).toContain('5 People recorded present');
-    expect(t).toContain('— Capacity left, approved centres: no readiness centre assigned');
-    expect(t).toContain('Readiness and capacity are not shown: no centre is assigned to you for readiness');
-    expect(t).toContain('Sample centre A (test only) · 2 families');
+    expect(t).toContain('— Capacity left, approved centers: no readiness center assigned');
+    expect(t).toContain('Readiness and capacity are not shown: no center is assigned to you for readiness');
+    expect(t).toContain('Sample center A (test only) · 2 families');
     expect(t).toContain('1 people checked out or transferred out');
     // The older centre list is a different dataset; it is not shown here (Q-16).
     expect(t).not.toContain('Standby 3');
@@ -234,7 +234,7 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
         approved_capacity_people: null,
         capacity_residual_people: null,
         by_centre: [],
-        excluded: [{ centre_id: 'c1', label: 'Sample centre A (test only)', reasons: ['READINESS_MEMBER_SCOPE'] }],
+        excluded: [{ centre_id: 'c1', label: 'Sample center A (test only)', reasons: ['READINESS_MEMBER_SCOPE'] }],
       },
     };
     stubs({ centres: vi.fn().mockResolvedValue({ ...CENTRES, roster: denied('EVAC_OFFICE_UNASSIGNED'), managed }) });
@@ -248,12 +248,12 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
     expect(t).toContain('— People recorded present: no evacuation office assigned');
     expect(t).not.toContain('0 People recorded present');
     expect(t).toContain(
-      'Capacity counts leave out 1 assigned centre: Sample centre A (test only) (some people recorded there are outside your access).',
+      'Capacity counts leave out 1 assigned center: Sample center A (test only) (some people recorded there are outside your access).',
     );
     expect(t).not.toContain('until their readiness is approved');
   });
 
-  it('shows approved capacity in use as a meter (two parts are not a pie) only when every assigned centre was read, and splits profiles by status in a donut', async () => {
+  it('shows approved capacity in use as a meter (two parts are not a pie) only when every assigned center was read, and splits profiles by status in a donut', async () => {
     const managed = (status: 'available' | 'partial') => ({
       status,
       reasons: status === 'partial' ? ['SOME_CENTRES_UNKNOWN'] : [],
@@ -272,7 +272,7 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
         capacity_residual_people: 45,
         by_centre: [],
         excluded:
-          status === 'partial' ? [{ centre_id: 'c3', label: 'Sample centre C (test only)', reasons: ['READINESS_NOT_APPROVED'] }] : [],
+          status === 'partial' ? [{ centre_id: 'c3', label: 'Sample center C (test only)', reasons: ['READINESS_NOT_APPROVED'] }] : [],
       },
     });
     const profiles = ok({
@@ -289,7 +289,7 @@ describe('Sakuna v2 §3 Evacuation centres summary', () => {
       () => f.detectChanges(),
     );
     expect(words(f.nativeElement.querySelector('.meter')!)).toContain(
-      '35 of 80 places in use (30 present, 5 reserved) · 45 left, 2 approved centres',
+      '35 of 80 places in use (30 present, 5 reserved) · 45 left, 2 approved centers',
     );
     expect(Array.from(f.nativeElement.querySelectorAll('app-donut .legend li')).map((li) => words(li as Node))).toEqual([
       'Standby 2 33%',
@@ -389,7 +389,7 @@ describe('Sakuna v2 §3 Advisories summary', () => {
   });
 });
 
-describe('Sakuna v2 §3 Advisories by level: colours that do not suggest the wrong severity', () => {
+describe('Sakuna v2 §3 Advisories by level: colors that do not suggest the wrong severity', () => {
   it('gives Info the blue, Warning the gold and Danger the darkest neutral, whatever their counts', async () => {
     const data: AdvisoryAnalytics = {
       contract: 'sakuna-analytics-advisories-v1',

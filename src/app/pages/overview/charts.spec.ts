@@ -348,7 +348,7 @@ describe('GF-01 rows', () => {
     expect(bars[2].classList.contains('none')).toBe(true);
     expect(r.text).toContain('Claimed Not recorded');
   });
-  it('Pyramid: solid to the minimum, a light extension to the maximum, labelled as sent', () => {
+  it('Pyramid: solid to the minimum, a light extension to the maximum, labeled as sent', () => {
     const r = render(Pyramid, {
       name: 'Age and sex',
       bands: ['60+', '18–24'],
@@ -379,7 +379,7 @@ describe('GF-01 rows', () => {
     expect(parseFloat(ext[0].style.width)).toBeGreaterThan(0);
     expect(r.aria()).toContain('60+ Women 12, Men 12–20');
   });
-  it('PairedBars: before and this range on one scale, both labelled, the change chip with its words', () => {
+  it('PairedBars: before and this range on one scale, both labeled, the change chip with its words', () => {
     const r = render(PairedBars, {
       names: ['Before', 'This range'],
       rows: [
@@ -418,7 +418,7 @@ describe('GF-01 rows', () => {
     expect(r.el.querySelector('li.hl')?.textContent).toContain('Responding · most open cases');
     expect(r.el.querySelectorAll('.mk.done').length).toBe(1);
   });
-  it('Lollipop: a dot per row with its count, one colour', () => {
+  it('Lollipop: a dot per row with its count, one color', () => {
     const r = render(Lollipop, {
       name: 'Registered residents by barangay',
       rows: [
@@ -441,7 +441,7 @@ describe('Q-67 to Q-70 (decided 11 Nov 2026): one constant each, every band with
       'over 90% rose',
     ]);
   });
-  it('waits: pickup grey to 2 days, gold at 3, rose from 4; verification today, 1 day gold, 2 days or more rose', () => {
+  it('waits: pickup gray to 2 days, gold at 3, rose from 4; verification today, 1 day gold, 2 days or more rose', () => {
     expect([1.5, 3.2, 4, 9].map((d) => pickupBand(d).tone)).toEqual(['slate', 'gold', 'rose', 'rose']);
     expect([0.4, 1.2, 2, 6].map((d) => verifyBand(d).word)).toEqual(['Today', '1 day', '2 days or more', '2 days or more']);
   });

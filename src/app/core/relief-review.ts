@@ -13,7 +13,7 @@ export const RELIEF_RECIPIENTS = [
     qr: 'EXERCISE-RELIEF-NOT-VALID-A',
   },
   { id: 'FAMILY-EX-B', name: 'Exercise Family B', barangay: 'Matanglad', type: 'Family', centre: 'CENTRE-EX-A', qr: '' },
-  { id: 'CENTRE-EX-A', name: 'Exercise Centre A', barangay: 'Matanglad', type: 'Centre', centre: 'CENTRE-EX-A', qr: '' },
+  { id: 'CENTRE-EX-A', name: 'Exercise Center A', barangay: 'Matanglad', type: 'Center', centre: 'CENTRE-EX-A', qr: '' },
   {
     id: 'FAMILY-EX-C',
     name: 'Exercise Family C',
@@ -239,7 +239,7 @@ export class ReliefReviewStore {
       if (!b.cycle.trim() || !quantity(b.quantity) || !RELIEF_ITEMS.some((i) => i.id === b.item) || !b.overlapReviewed)
         return fail(
           'invalid',
-          'Record cycle, known item/unit and positive whole quantity; review family/centre overlap before submission.',
+          'Record cycle, known item/unit and positive whole quantity; review family/center overlap before submission.',
         );
       if (s.requests.some((r) => r.recipient === b.recipient && r.cycle === b.cycle.trim() && r.item === b.item))
         return fail(
@@ -253,7 +253,7 @@ export class ReliefReviewStore {
       if (overlapping)
         return fail(
           'invalid',
-          'Family/centre cycle overlap is unresolved. No allocation was made; obtain reconciled eligibility/recipient coverage before another request.',
+          'Family/center cycle overlap is unresolved. No allocation was made; obtain reconciled eligibility/recipient coverage before another request.',
         );
       const r: ReliefRequest = {
         id: crypto.randomUUID(),
@@ -332,7 +332,7 @@ export class ReliefReviewStore {
             'A current reservation, nonexpired physical stock, transport/handoff evidence and fresh physical confirmation are required.',
           );
         if (b.direct && (recipient.type !== 'Family' || !recipient.qr || b.qr !== recipient.qr))
-          return fail('invalid', 'Match the exact verified exercise QR recipient; this cannot validate a real QR or centre distribution.');
+          return fail('invalid', 'Match the exact verified exercise QR recipient; this cannot validate a real QR or center distribution.');
         batch.onHand -= r.quantity;
         r.status = b.direct ? 'Distributed' : 'In transit';
         r.transport = b.transport;

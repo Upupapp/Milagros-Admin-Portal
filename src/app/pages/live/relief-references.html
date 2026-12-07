@@ -3,7 +3,7 @@
  @if(sample){
   <p class="note" role="note"><b>Sample data.</b> Warehouses, items and relief cycles are saved on the live system. This sample cannot create or edit them.</p>
  }@else if(!canManage()){
-  <p>Adding or editing warehouses, items and relief cycles needs Relief &amp; logistics with the Manage relief catalogue action, on your own account (not while viewing as someone else).</p>
+  <p>Adding or editing warehouses, items and relief cycles needs Relief &amp; logistics with the Manage relief catalog action, on your own account (not while viewing as someone else).</p>
  }@else{
   <p>Set up the records that stock batches and relief requests point to. Use sample names until the LGU confirms its real warehouses and stock.</p>
   @if(error()){<p id="ref-error" class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}

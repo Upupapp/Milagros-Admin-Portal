@@ -74,7 +74,7 @@ const CATALOG = {
 };
 
 describe('FE-01 Dokyu › Requirements & forms board', () => {
-  it("lists the published services, shows the picked one's requirements and the app preview, and links to the catalogue only for its managers", async () => {
+  it("lists the published services, shows the picked one's requirements and the app preview, and links to the catalog only for its managers", async () => {
     let t = mount(
       DokyuRequirementsBoard,
       who(['requirements-and-forms']),
@@ -185,7 +185,7 @@ describe('FE-01 Dokyu › Release & pickup board', () => {
   });
 });
 
-describe('FE-01 Dokyu › Services catalogue board', () => {
+describe('FE-01 Dokyu › Services catalog board', () => {
   const rows = [
     {
       key: 'dokyu_live_birth',

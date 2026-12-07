@@ -109,7 +109,7 @@ function operation(): T.OperationContext {
       id: id(20),
       version: 4,
       stage: 'under_review',
-      need: 'SYNTHETIC unchanged citizen need',
+      need: 'SYNTHETIC unchanged resident need',
       original_program: null,
       family_label: 'SYNTHETIC family',
     },
@@ -460,7 +460,7 @@ describe('normal relief rule and mapping command boundaries', () => {
     expect(api.saveRule).not.toHaveBeenCalled();
     expect(m.storageError()).toBe(true);
   });
-  it('maps one item under a separate operation version without changing the citizen need, choice or stage', async () => {
+  it('maps one item under a separate operation version without changing the resident need, choice or stage', async () => {
     const c = operation(),
       api = operationApi(c),
       m = new ReliefOperationModel(api, storage(), 'synthetic-api');

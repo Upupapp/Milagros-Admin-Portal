@@ -52,13 +52,13 @@ export const DIFFERENCE_TEXT: Record<string, string> = {
   MALE_7_11_MONTHS_UNCOUNTED: 'Boys aged 7–11 months: the template counts them in no age band.',
   MALE_AGE_3_COUNTED_TWICE: 'Boys aged 3: the template counts them in two age bands.',
   FEMALE_AGE_2_UNCOUNTED: 'Girls aged 2: the template counts them in no age band.',
-  SEX_WITHOUT_BIRTHDATE_COUNTED_SENIOR: 'People with a sex but no birth date: the template counts them as seniors.',
+  SEX_WITHOUT_BIRTHDATE_COUNTED_SENIOR: 'People with a sex but no date of birth: the template counts them as seniors.',
 };
 
 export const GAP_TEXT: Record<string, string> = {
   member_name_unplaced: 'names not stored in parts (last, first, middle, extension), so the name cells stay blank',
-  missing_birthdate: 'no birth date',
-  invalid_or_future_birthdate: 'a birth date that is not valid or is in the future',
+  missing_birthdate: 'no date of birth',
+  invalid_or_future_birthdate: 'a date of birth that is not valid or is in the future',
   missing_sex: 'no sex recorded',
   flags_without_sex: 'vulnerability flags but no sex recorded',
   missing_place_of_birth: 'no place of birth',
@@ -71,8 +71,8 @@ export const PROFILING_REASON: Record<string, string> = {
   PROFILING_EMPTY: 'no one in your scope is recorded present',
   PROFILING_SCOPE_INCOMPLETE: 'some families there are outside your scope',
   EVAC_OFFICE_UNASSIGNED: 'no evacuation office is assigned to you',
-  OUT_OF_SCOPE: 'the centre is outside your scope',
-  SYNTHETIC_SOURCE: 'this is a test centre',
+  OUT_OF_SCOPE: 'the center is outside your scope',
+  SYNTHETIC_SOURCE: 'this is a test center',
   PROFILING_TOO_LARGE: 'more than 2,000 people; choose one room',
   PROFILING_TEMPLATE_CHANGED: 'the LGU template on the server no longer matches; the export is stopped until it is checked',
 };

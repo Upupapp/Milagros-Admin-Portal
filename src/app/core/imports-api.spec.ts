@@ -131,7 +131,7 @@ describe('ImportsApi (historical imports)', () => {
       expect(canImportSakuna(person({ sakuna }))).toBe(false);
   });
 
-  it('adds the import actions to the catalogue and gives them to the MSWDO and MDRRMO heads only', () => {
+  it('adds the import actions to the catalog and gives them to the MSWDO and MDRRMO heads only', () => {
     expect(tabByKey('residents')!.actions).toContain('Import residents');
     expect(tabByKey('tulong')!.actions).toContain('Import past records');
     expect(tabByKey('sakuna')!.actions).toContain('Import records');

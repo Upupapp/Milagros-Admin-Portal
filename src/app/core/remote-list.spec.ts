@@ -70,7 +70,7 @@ describe('dates and labels on live pages', () => {
     expect(fmtDate(null)).toBe('');
     expect(humanDates('Verified since 2026-10-04')).toBe('Verified since 4 Oct 2026');
     expect(humanDates('Second sign-up, 2026-10-04')).toBe('Second sign-up, 4 Oct 2026');
-    expect(fieldLabel('Birthday')).toBe('Birth date');
+    expect(fieldLabel('Birthday')).toBe('Date of birth');
     expect(ageFrom('2001-02-04', new Date('2026-10-04T00:00:00Z'))).toBe(25);
     expect(ageFrom('2001-10-05', new Date('2026-10-04T00:00:00Z'))).toBe(24);
     expect(ageFrom(null)).toBeNull();

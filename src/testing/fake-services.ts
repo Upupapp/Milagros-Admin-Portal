@@ -32,7 +32,7 @@ function request(over: Partial<RequestDetail> & Pick<RequestDetail, 'id' | 'refe
       { label: 'Proof of residency', mandatory: true, received: false, flag: null, file_ids: [] },
     ],
     payment: { required: true, fee: '₱50.00', needs_fee: false, paid: false, method: null, reference: null },
-    history: [{ status: 'Submitted', at: T0, remarks: 'Request submitted via mobile app.', actor: 'Citizen', by_user_id: null }],
+    history: [{ status: 'Submitted', at: T0, remarks: 'Request submitted via mobile app.', actor: 'Resident', by_user_id: null }],
     steps: [],
     missing_actions: [],
     wrong_level: false,
@@ -480,7 +480,7 @@ export function fakeServices(api: ReturnType<typeof fakeBackend>) {
           one.status === 'Published' &&
           queueSub(k) &&
           may(me, k, one.item, 'Process');
-        if (!walkIn) return envelope(403, 'NO_ACCESS', 'No access to Services catalogue');
+        if (!walkIn) return envelope(403, 'NO_ACCESS', 'No access to Services catalog');
       }
     }
     if (c.method === 'GET' && path === '/staff/services') {

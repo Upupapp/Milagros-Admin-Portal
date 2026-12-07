@@ -5,6 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { BARANGAYS, barangaysText } from '../core/barangays';
 import { download, toCsv } from '../core/csv';
+import { displayLabel, serviceName } from '../core/display-text';
 import { printSheet } from '../core/print';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
 import { Card, Col } from '../core/page-config';
@@ -28,6 +29,9 @@ import { AnnounceNotice } from './announce-notice';
 import { Toasts } from '../core/toast';
 
 type Row = (string | number)[];
+
+/** Columns that hold a Dokyu or Tulong item ("Live Birth copy" or "Live Birth copy · DOK-1171"). */
+const SERVICE_COLS = new Set(['item', 'service', 'doc', 'program']);
 
 const PHOTOS = [
   'img/hero.jpg',
@@ -56,13 +60,13 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
   template: `
     @if (tab(); as t) {
       @if (page(); as p) {
-        <app-page-frame [tab]="t" [active]="slug()" [title]="p.sub" [desc]="p.desc" [stats]="p.stats" />
+        <app-page-frame [tab]="t" [active]="slug()" [title]="label(p.sub)" [desc]="p.desc" [stats]="p.stats" />
         <app-sample-notice [detail]="sampleDetail()" />
         @if (t.key === 'settings' && slug() === 'barangays') { <app-announce-notice /> }
 
         <div class="toolbar rise">
           @if(t.key==='sakuna'&&slug()==='advisories-and-alerts'){<a class="btn" routerLink="/sakuna/advisories-and-alerts/operations">Targeted advisories</a>}
-          @if(t.key==='sakuna'&&slug()==='evacuation-centres'){<a class="btn" routerLink="/sakuna/evacuation-centres/operations">Centre operations</a>}
+          @if(t.key==='sakuna'&&slug()==='evacuation-centres'){<a class="btn" routerLink="/sakuna/evacuation-centres/operations">Center operations</a>}
           @if (p.cols) {
             <label class="search">
               <span class="sr-only">Search this page</span>
@@ -112,18 +116,18 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
                             @switch (c.type) {
                               @case ('name') {
                                 <span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="avatar tone-blue">{{ initialsOf(row.cells[i]) }}</span>
-                                  @if (i === 0) { <button type="button" class="link" (click)="openRow(row); $event.stopPropagation()">{{ row.cells[i] }}</button> } @else { <span style="font-weight: 500">{{ row.cells[i] }}</span> }
+                                  @if (i === 0) { <button type="button" class="link" (click)="openRow(row); $event.stopPropagation()">{{ shown(c.key, row.cells[i]) }}</button> } @else { <span style="font-weight: 500">{{ shown(c.key, row.cells[i]) }}</span> }
                                 </span>
                               }
                               @case ('bold') {
-                                @if (i === 0) { <button type="button" class="link" (click)="openRow(row); $event.stopPropagation()">{{ row.cells[i] }}</button> } @else { <span style="font-weight: 500">{{ row.cells[i] }}</span> }
+                                @if (i === 0) { <button type="button" class="link" (click)="openRow(row); $event.stopPropagation()">{{ shown(c.key, row.cells[i]) }}</button> } @else { <span style="font-weight: 500">{{ shown(c.key, row.cells[i]) }}</span> }
                               }
-                              @case ('muted') { <span style="color: var(--muted)">{{ row.cells[i] }}</span> }
-                              @case ('pill') { <span class="pill" [class]="'pill tone-' + tone(row.cells[i])">{{ row.cells[i] }}</span> }
+                              @case ('muted') { <span style="color: var(--muted)">{{ shown(c.key, row.cells[i]) }}</span> }
+                              @case ('pill') { <span class="pill" [class]="'pill tone-' + tone(row.cells[i])">{{ shown(c.key, row.cells[i]) }}</span> }
                               @case ('bar') {
-                                <span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="track" style="width: 90px"><span class="grow" [style.width.%]="row.cells[row.cells.length - 1]" style="background: var(--brand-300)"></span></span><span style="color: var(--slate)">{{ row.cells[i] }}</span></span>
+                                <span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="track" style="width: 90px"><span class="grow" [style.width.%]="row.cells[row.cells.length - 1]" style="background: var(--brand-300)"></span></span><span style="color: var(--slate)">{{ shown(c.key, row.cells[i]) }}</span></span>
                               }
-                              @default { <span style="color: var(--slate)">{{ row.cells[i] }}</span> }
+                              @default { <span style="color: var(--slate)">{{ shown(c.key, row.cells[i]) }}</span> }
                             }
                           </td>
                         }
@@ -330,7 +334,7 @@ export class ConfigPage {
     return this.scoped().filter(({ cells }) => {
       if (this.key() === 'dokyu/services-catalogue' && i >= 0 && String(cells[i]) === 'Switched off') return false;
       if (want !== 'All' && i >= 0 && String(cells[i]) !== want) return false;
-      return !q || cells.slice(0, width).some((c) => String(c).toLowerCase().includes(q));
+      return !q || cells.slice(0, width).some((c, k) => this.hit(this.page()?.cols?.[k]?.key ?? '', c, q));
     });
   });
 
@@ -340,7 +344,8 @@ export class ConfigPage {
     const q = this.query().trim().toLowerCase(),
       i = this.col('status');
     return this.scoped().filter(
-      ({ cells }) => String(cells[i]) === 'Switched off' && (!q || cells.slice(0, 2).some((c) => String(c).toLowerCase().includes(q))),
+      ({ cells }) =>
+        String(cells[i]) === 'Switched off' && (!q || cells.slice(0, 2).some((c, k) => this.hit(this.page()?.cols?.[k]?.key ?? '', c, q))),
     );
   });
   /** One scroll per page: tables show ten rows at a time. */
@@ -366,13 +371,13 @@ export class ConfigPage {
     if (!p?.cols) return;
     const n = this.rows().length;
     printSheet({
-      title: p.sub,
+      title: displayLabel(p.sub),
       by: this.access.current().role,
       sample: true,
       empty: 'No row in this list.',
       lines: [(this.status() !== 'All' ? 'Status: ' + this.status() + ' · ' : '') + n + (n === 1 ? ' row' : ' rows')],
       heads: p.cols.map((c) => c.head),
-      rows: this.rows().map((r) => r.cells.slice(0, p.cols!.length)),
+      rows: this.rows().map((r) => r.cells.slice(0, p.cols!.length).map((v, i) => this.shown(p.cols![i].key, v))),
     });
   }
 
@@ -383,7 +388,7 @@ export class ConfigPage {
       this.key().replace('/', '-') + '.csv',
       toCsv(
         p.cols.map((c) => c.head),
-        this.rows().map((r) => r.cells.slice(0, p.cols!.length)),
+        this.rows().map((r) => r.cells.slice(0, p.cols!.length).map((v, i) => this.shown(p.cols![i].key, v))),
       ),
     );
     this.saved.set('Exported ' + this.rows().length + ' rows. The file holds only what you can see here.');
@@ -483,7 +488,9 @@ export class ConfigPage {
     if (made && /catalogue|programs/.test(this.params().sub)) return void this.router.navigate(['/services', made.key]);
     if (!source) return this.startEdit(row.idx);
     const p = pageFor(source[0], source[1])!;
-    const rows = this.data.rows(source[0], source[1]).map((r) => r.cells.slice(0, p.cols!.length));
+    const rows = this.data
+      .rows(source[0], source[1])
+      .map((r) => r.cells.slice(0, p.cols!.length).map((v, i) => this.shown(p.cols![i].key, v)));
     download(
       source.join('-') + '.csv',
       toCsv(
@@ -701,4 +708,10 @@ export class ConfigPage {
 
   protected tone = (v: string | number) => toneOf(String(v));
   protected initialsOf = (v: string | number) => initials(String(v));
+  /** A cell as shown: a Dokyu or Tulong item reads as the app names the service; the row keeps the item. */
+  protected readonly label = displayLabel;
+  protected shown = (key: string, v: string | number) => (SERVICE_COLS.has(key) ? serviceName(String(v)) : v);
+  /** Search finds a cell by what it holds or by what it shows (an item or the app's name for its service). */
+  private hit = (key: string, v: string | number, q: string) =>
+    String(v).toLowerCase().includes(q) || String(this.shown(key, v)).toLowerCase().includes(q);
 }

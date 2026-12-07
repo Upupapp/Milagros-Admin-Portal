@@ -97,7 +97,7 @@ describe('content image adapter', () => {
     fetchSpy.mockRestore();
   });
 
-  it('works out the centred crop for each app shape (v1.1.4), leaving pictures that fit alone', () => {
+  it('works out the centered crop for each app shape (v1.1.4), leaving pictures that fit alone', () => {
     expect(cropBox(1200, 675, 16 / 9)).toBeNull();
     expect(cropBox(1200, 900, 16 / 9)).toEqual({ x: 0, y: 112, w: 1200, h: 675 });
     expect(cropBox(1200, 1200, 3 / 4)).toEqual({ x: 150, y: 0, w: 900, h: 1200 });

@@ -348,7 +348,7 @@ export class CommandReviewStore {
           equipment: 'RESOURCE-EX-2-1',
           versions: {},
           lead: 'Exercise custodian B',
-          destination: 'Exercise receiving point · not a real centre',
+          destination: 'Exercise receiving point · not a real center',
           instructions: 'Exercise response only',
           suitable: true,
         };

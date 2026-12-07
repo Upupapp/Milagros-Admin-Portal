@@ -49,7 +49,7 @@ describe('QR-assisted authenticated request lookup', () => {
   });
   it('rejects demo ID payloads, URLs and malformed references before dispatch', async () => {
     for (const reference of [
-      'Name: Synthetic resident',
+      'Name: Synthetic citizen',
       'https://example.test/' + code,
       'MLG-RD1.' + id(3).replace('4000', '1000'),
       'x'.repeat(2049),

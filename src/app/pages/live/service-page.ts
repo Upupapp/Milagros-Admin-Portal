@@ -57,14 +57,14 @@ const AVAILABLE: Record<string, Move[]> = {
   imports: [RouterLink, Icon, NotHere, ConfirmDialog, ServiceTargets],
   template: `
     @if (missing()) {
-      <app-not-here what="service" [why]="missing()" [to]="listUrl()" label="Back to the catalogue" />
+      <app-not-here what="service" [why]="missing()" [to]="listUrl()" label="Back to the catalog" />
     } @else if (!s()) {
       @if (error()) { <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div> }
       @else { <p class="note" role="status" aria-live="polite">Loading the service…</p> }
     } @else {
       @let d = s()!;
       @let def = shown()!;
-      <a class="back" [routerLink]="listUrl()"><app-icon name="back" [size]="16" />{{ d.kind === 'tulong' ? 'Programs' : 'Services catalogue' }}</a>
+      <a class="back" [routerLink]="listUrl()"><app-icon name="back" [size]="16" />{{ d.kind === 'tulong' ? 'Programs' : 'Services catalog' }}</a>
       <section class="banner rise">
         <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">

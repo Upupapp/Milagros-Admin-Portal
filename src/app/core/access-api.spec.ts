@@ -408,7 +408,7 @@ describe('the sign-in screen (API mode)', () => {
     expect([input.type, eye.getAttribute('aria-label'), eye.getAttribute('aria-pressed')]).toEqual(['text', 'Hide password', 'true']);
   });
 
-  it('keeps the testing aids in one labelled block below the form, one email per line', async () => {
+  it('keeps the testing aids in one labeled block below the form, one email per line', async () => {
     const { harness, body } = await screen();
     await until(
       () => body.querySelectorAll('.dev .emails li').length === 5,

@@ -182,7 +182,7 @@ describe('normal physical action presentation boundaries', () => {
     expect(page.context().receipt).toBeNull();
     expect(page.context().reservation?.lot.balance?.on_hand).toBe('4.000');
   });
-  it('honours the explicitly approved full-usable-only receipt policy', async () => {
+  it('honors the explicitly approved full-usable-only receipt policy', async () => {
     const c = physicalFixture('released');
     c.approved.policy.receipt.mode = 'full_usable_only';
     const { page } = await setup(c);
