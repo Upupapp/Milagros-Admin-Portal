@@ -82,7 +82,7 @@ export class ScanPage {
     return [
       'MILAGROS, MASBATE RESIDENT ID',
       'DEMO ONLY - NOT A VALID GOVERNMENT ID',
-      'ID: ' + s.number,
+      'Resident number: ' + s.number,
       'Name: ' + s.name,
       'Barangay: ' + brgy + ', Milagros, Masbate',
     ].join('\n');

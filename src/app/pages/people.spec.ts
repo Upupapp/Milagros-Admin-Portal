@@ -288,7 +288,7 @@ describe('a Resident ID', () => {
     await t.nav(t.q('a.line')[0]);
     expect(t.router.url).toBe('/digital-id/scan/0');
     expect(text(t.q('.payload')[0])).toContain(
-      'DEMO ONLY - NOT A VALID GOVERNMENT ID ID: MM-RES-2024-9002 Name: Sample Resident 19 Barangay: Matanglad, Milagros, Masbate',
+      'DEMO ONLY - NOT A VALID GOVERNMENT ID Resident number: MM-RES-2024-9002 Name: Sample Resident 19 Barangay: Matanglad, Milagros, Masbate',
     );
 
     // Issuing again: a stepper, with the details confirmed first.
