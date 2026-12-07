@@ -301,9 +301,10 @@ describe('residents from the server (API mode, A2)', () => {
     expect(calls('/staff/households/' + HOUSEHOLD)).toHaveLength(1);
     // The full household page still opens from the panel.
     body.querySelector<HTMLAnchorElement>('.panel a.link')!.click();
-    await settle(() => text().includes('Open the head of household, Sample Resident 19'));
-    await settle(() => body.querySelectorAll('tbody tr').length === 3 && text().includes('Age'));
-    expect(cells(body.querySelectorAll('tbody tr')[0]).slice(0, 4)).toEqual(['Sample Resident 19', 'Head', '25', 'Student']);
+    await settle(() => body.querySelectorAll('.mlist .mrow').length === 3 && text().includes('Head · 25 · Female'));
+    const first = body.querySelectorAll('.mlist .mrow')[0];
+    expect(first.querySelector('.nm')!.textContent!.trim()).toBe('Sample Resident 19');
+    expect(first.querySelector('.job')!.textContent!.trim()).toBe('Student');
     expect(router.url).toBe('/residents/household/' + HOUSEHOLD);
   });
 
@@ -358,8 +359,8 @@ describe('residents from the server (API mode, A2)', () => {
     Object.assign(member1, { deceased_on: '2026-11-18', moved_out_on: null, moved_to: null });
     Object.assign(member2, { deceased_on: null, moved_out_on: '2026-11-10', moved_to: 'Masbate City' });
     const { settle, body } = await open('sa', '/residents/household/' + HOUSEHOLD);
-    await settle(() => body.querySelectorAll('tbody tr').length === 3);
-    const row = (name: string) => Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes(name))!;
+    await settle(() => body.querySelectorAll('.mlist .mrow').length === 3);
+    const row = (name: string) => Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes(name))!;
     expect(row('Sample Member 19-1').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe('Deceased · 18 Nov 2026');
     expect(row('Sample Member 19-2').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe(
       'Moved out · 10 Nov 2026 · to Masbate City',
@@ -515,7 +516,7 @@ describe('residents from the server (API mode, A2)', () => {
   it('edits a member with the member version and adds one with the household version', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
     await settle(() => text().includes('Sample Member 19-1') && text().includes('Edit the household'));
-    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
+    const row = Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
       .find((b) => b.textContent!.trim() === 'Edit')!
       .click();
@@ -566,7 +567,7 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Sample Member 19-1') && text().includes('Edit the household'));
     db.household.families[0].members[0].version = 5; // someone else saved it meanwhile
     db.household.families[0].members[0].occupation = 'Carpenter';
-    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
+    const row = Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
       .find((b) => b.textContent!.trim() === 'Remove')!
       .click();
@@ -580,10 +581,9 @@ describe('residents from the server (API mode, A2)', () => {
     const note = Array.from(body.querySelectorAll('p.note[role=alert]')).find((n) => n.textContent!.includes('Someone else changed'))!;
     expect(note.classList.contains('warn')).toBe(true);
     expect(note.classList.contains('bad')).toBe(false);
-    const member1 = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
-    expect(Array.from(member1.querySelectorAll('td')).find((td) => td.textContent!.includes('Carpenter'))!.textContent).toContain(
-      'Updated',
-    );
+    const member1 = Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
+    expect(member1.querySelector('.job')!.textContent!.trim()).toBe('Carpenter');
+    expect(member1.querySelector('.nm')!.textContent).toContain('Updated');
     expect(member1.querySelectorAll('.upd').length).toBe(1);
     expect(db.household.families[0].members.some((m) => m.full_name === 'Sample Member 19-1')).toBe(true);
   });
@@ -593,7 +593,141 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Sample Member 19-1'));
     expect(text()).not.toContain('Edit the household');
     expect(text()).not.toContain('Add a member');
-    expect(text()).toContain('correcting them needs Edit on Households');
+    // Owner (7 Dec 2026): no helper paragraph under the header.
+    expect(text()).not.toContain('correcting them needs Edit on Households');
+    expect(text()).not.toContain('The head keeps these details in the app');
+  });
+
+  // The household page (owner-approved redesign, 7 Dec 2026): figures from the record and the members' applications.
+  it('shows the household page: header, figures with text alternatives, the members list and the Home strip', async () => {
+    Object.assign(db.household.info, {
+      housing_ownership: 'Owned',
+      electricity_source: 'Grid-Connected (Meralco/Coop)',
+      number_of_rooms: 2,
+    });
+    Object.assign(db.household.families[0].members[0], { sex: 'Male', birthdate: '1958-02-01', classes: ['Person with Disability (PWD)'] });
+    const { settle, text, body, buttons, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => text().includes('Tulong received') && body.querySelectorAll('.mlist .mrow').length === 3);
+    expect(body.querySelector('h1')!.textContent!.trim()).toBe('Sample 19 household');
+    expect(body.querySelector('.hhead .sub')!.textContent!.trim()).toBe(
+      'Barangay Matanglad · Purok 2 · 1 family · 3 people · updated 4 Oct 2026',
+    );
+    expect(Array.from(body.querySelectorAll('.hhead .acts .btn')).map((b) => b.textContent!.trim())).toEqual([
+      'Open the head of household',
+      'Edit the household',
+      'Add a member',
+    ]);
+    // Removed on the owner's word: the head's name in the button, "· head …" and "Channel not recorded".
+    expect(text()).not.toContain('Channel not recorded');
+    expect(text()).not.toContain('· head');
+    expect(buttons().some((b) => b.includes(','))).toBe(false);
+    // Age and sex: the head (25, Female from her record) and the father (68, Male); the mother has no age or sex.
+    const pyr = body.querySelector('app-pyramid [role=img]')!.getAttribute('aria-label')!;
+    expect(pyr).toContain('60+ Women 0, Men 1');
+    expect(pyr).toContain('18–59 Women 1, Men 0');
+    expect(text()).toContain('Ages 25 to 68 · median 47 · 1 person without an age or sex recorded');
+    // Sectors: senior by age, PWD and 4Ps from the records; the vulnerability record opens for this person.
+    const tiles = Array.from(body.querySelectorAll('.tiles li')).map((t) => t.textContent!.replace(/\s+/g, ' ').trim());
+    expect(tiles).toEqual(['1 Senior citizen', '0 Solo parent', '1 4Ps beneficiary', '1 PWD']);
+    expect(body.querySelector('a[href^="/residents/household-vulnerability/profile/"]')).not.toBeNull();
+    // On the app: only the head has an account.
+    expect(body.querySelector('app-ring-gauge svg')!.getAttribute('aria-label')).toBe('1 of 3 members have an account in the app');
+    expect(text()).toContain('2 without the app');
+    expect(text()).toContain('Head verified');
+    // Applications: the donut's sentence and table, the cash released, and each mark opens its request.
+    const donut = body.querySelector('app-donut-chart svg')!.getAttribute('aria-label')!;
+    expect(donut).toBe('Applications in the last 12 months by status: Pending Review 1, Processing 1, Released 2, 4 applications in all');
+    expect(body.querySelector('app-donut-chart table caption')!.textContent).toContain('Applications in the last 12 months by status');
+    expect(text()).toContain('Tulong received ₱5,000.00');
+    const marks = Array.from(body.querySelectorAll<HTMLAnchorElement>('app-household-timeline a.mk'));
+    expect(marks.map((a) => a.getAttribute('href'))).toEqual([
+      '/requests/tulong/ha-1',
+      '/requests/dokyu/ha-2',
+      '/requests/dokyu/ha-3',
+      '/requests/tulong/ha-4',
+    ]);
+    expect(marks[0].getAttribute('aria-label')).toBe('Tulong · Medical Assistance (AICS) · Released · 12 Mar 2026 · Sample Resident 19');
+    expect(body.querySelectorAll('app-household-timeline table.sr-only tbody tr')).toHaveLength(4);
+    click('See all 4 applications');
+    expect(body.querySelectorAll('app-household-timeline ul.all li')).toHaveLength(4);
+    click('Show the timeline');
+    harness.detectChanges();
+    expect(body.querySelectorAll('app-household-timeline a.mk')).toHaveLength(4);
+    // Education and work: a bar each, with the same numbers in a table.
+    expect(body.querySelector('app-segment-bar .bar')!.getAttribute('aria-label')).toContain('Senior High School 1');
+    // Members as a list: relationship, age and sex on one line, the sector chips, the occupation.
+    const father = Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
+    expect(father.querySelector('.ln')!.textContent!.trim()).toBe('Father · 68 · Male');
+    expect(Array.from(father.querySelectorAll('.sx .pill')).map((c) => c.textContent!.trim())).toEqual(['Senior', 'PWD']);
+    // Home: a short word on the tile, the full value as its title and accessible name; blanks read "Not recorded".
+    const tile = (k: string) => Array.from(body.querySelectorAll('.htiles li')).find((t) => t.querySelector('.k')!.textContent === k)!;
+    expect(tile('Power').querySelector('b')!.textContent).toBe('Grid');
+    expect(tile('Power').getAttribute('title')).toBe('Power: Grid-Connected (Meralco/Coop)');
+    expect(tile('Power').querySelector('.sr-only')!.textContent).toBe('Power: Grid-Connected (Meralco/Coop)');
+    expect(tile('Water').classList.contains('blank')).toBe(true);
+    expect(tile('Water').querySelector('b')!.textContent).toBe('Not recorded');
+    expect(text()).not.toContain('Not given');
+    // The strip's Edit opens the household form.
+    Array.from(body.querySelectorAll<HTMLButtonElement>('.homes button'))
+      .find((b) => b.textContent!.trim() === 'Edit')!
+      .click();
+    harness.detectChanges();
+    expect(body.querySelector('form #he-h')!.textContent).toBe('Edit the household');
+  });
+
+  it('leaves out an application kind the person cannot open', async () => {
+    const reply = (withheld: string[]) =>
+      api.on(
+        (c) =>
+          c.path.endsWith('/applications')
+            ? {
+                status: 200,
+                body: {
+                  household_id: HOUSEHOLD,
+                  months: 12,
+                  from: '2026-01-01',
+                  as_of: '2026-12-07T02:00:00.000Z',
+                  accounts: 1,
+                  items: withheld.includes('dokyu') ? [] : db.applications.filter((a) => a.kind === 'dokyu'),
+                  counts: { dokyu: withheld.includes('dokyu') ? null : { Released: 1, 'Pending Review': 1 }, tulong: null },
+                  released_centavos: null,
+                  withheld,
+                },
+              }
+            : undefined,
+        true,
+      );
+    reply(['tulong']);
+    const one = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await one.settle(() => one.text().includes('Tulong applications are not in your access.'));
+    expect(one.text()).not.toContain('Tulong received');
+    expect(one.body.querySelectorAll('app-household-timeline a.mk')).toHaveLength(2);
+  });
+  it('shows the applications as not in the person’s access when neither kind is', async () => {
+    api.on(
+      (c) =>
+        c.path.endsWith('/applications')
+          ? {
+              status: 200,
+              body: {
+                household_id: HOUSEHOLD,
+                months: 12,
+                from: '2026-01-01',
+                as_of: '2026-12-07T02:00:00.000Z',
+                accounts: 1,
+                items: [],
+                counts: { dokyu: null, tulong: null },
+                released_centavos: null,
+                withheld: ['dokyu', 'tulong'],
+              },
+            }
+          : undefined,
+      true,
+    );
+    const both = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await both.settle(() => both.text().includes('Dokyu requests and Tulong applications are not in your access.'));
+    expect(both.body.querySelector('app-donut-chart')).toBeNull();
+    expect(both.body.querySelector('app-household-timeline')).toBeNull();
   });
 
   // Sakuna step 5 (Kim, 19 Nov 2026): Farmer and Fisherfolk sectors, with optional RSBSA and FishR numbers.
@@ -663,7 +797,7 @@ describe('residents from the server (API mode, A2)', () => {
   it('adds and edits a household member with the Farmer and Fisherfolk sectors and their numbers', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
     await settle(() => text().includes('Sample Member 19-1') && text().includes('Edit the household'));
-    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
+    const row = Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
       .find((b) => b.textContent!.trim() === 'Edit')!
       .click();
@@ -682,7 +816,7 @@ describe('residents from the server (API mode, A2)', () => {
     expect(db.household.families[0].members[0].classes).toEqual(['Fisherfolk']);
 
     // Editing again shows the saved sector and number; nothing changed sends only the version.
-    const again = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
+    const again = Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     Array.from(again.querySelectorAll<HTMLButtonElement>('button'))
       .find((b) => b.textContent!.trim() === 'Edit')!
       .click();

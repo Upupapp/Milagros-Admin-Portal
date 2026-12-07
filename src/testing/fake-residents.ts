@@ -3,7 +3,16 @@ import { CLASSES, CLASS_FLAGS } from '../app/core/residents-api';
 import type { Call } from './fake-api';
 import { envelope, fakeBackend } from './fake-api';
 import { STAFF_ME } from './staff-me.fixtures';
-import { DUPLICATES, HOUSEHOLD, HOUSEHOLDS, QUEUE, RESIDENT_DETAILS, RESIDENTS, VERIFICATION_RESIDENT20 } from './residents.fixtures';
+import {
+  DUPLICATES,
+  HOUSEHOLD,
+  HOUSEHOLD_APPLICATIONS,
+  HOUSEHOLDS,
+  QUEUE,
+  RESIDENT_DETAILS,
+  RESIDENTS,
+  VERIFICATION_RESIDENT20,
+} from './residents.fixtures';
 
 type Reply = { status: number; body?: unknown };
 
@@ -23,6 +32,8 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
     details: structuredClone(RESIDENT_DETAILS),
     queue: structuredClone(QUEUE),
     duplicates: structuredClone(DUPLICATES),
+    // The household page's charts (owner, 7 Dec 2026): the members' applications of the last 12 months.
+    applications: structuredClone(HOUSEHOLD_APPLICATIONS),
     // v1.1.1: the household and each member carry a version for staff writes.
     household: {
       ...structuredClone(HOUSEHOLD),
@@ -229,6 +240,33 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
           (!text || (h.family_name + ' ' + h.head_name).toLowerCase().includes(text)),
       );
       return page(rows, c);
+    }
+    // Like the server: a kind the person cannot open is left out, its count is null and it is named in `withheld`.
+    if (c.method === 'GET' && (m = /^\/staff\/households\/([^/]+)\/applications$/.exec(path))) {
+      const h = db.household;
+      if (decodeURIComponent(m[1]) !== h.id || !inScope(me, h.barangay)) return envelope(404, 'NOT_FOUND');
+      const kinds = (['dokyu', 'tulong'] as const).filter((k) => me.sidebar.some((t) => t.key === k));
+      const items = db.applications.filter((a) => (kinds as readonly string[]).includes(a.kind));
+      const count = (k: 'dokyu' | 'tulong') =>
+        kinds.includes(k)
+          ? items.filter((a) => a.kind === k).reduce<Record<string, number>>((o, a) => ({ ...o, [a.status]: (o[a.status] ?? 0) + 1 }), {})
+          : null;
+      return {
+        status: 200,
+        body: {
+          household_id: h.id,
+          months: 12,
+          from: '2026-01-01',
+          as_of: '2026-12-07T02:00:00.000Z',
+          accounts: 1,
+          items: [...items].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)),
+          counts: { dokyu: count('dokyu'), tulong: count('tulong') },
+          released_centavos: kinds.includes('tulong')
+            ? items.filter((a) => a.kind === 'tulong' && a.status === 'Released').reduce((n, a) => n + (a.amount_centavos ?? 0), 0)
+            : null,
+          withheld: (['dokyu', 'tulong'] as const).filter((k) => !kinds.includes(k)),
+        },
+      };
     }
     if ((m = /^\/staff\/households\/([^/]+)(\/members(?:\/([^/]+))?)?$/.exec(path))) {
       const h = db.household;
