@@ -99,7 +99,10 @@ export class LiveHouseholds {
     this.note.set('');
     try {
       const f = this.access.scopeFilter();
-      const r = await this.registry.exportList('households', format, { barangay: f === 'ALL' ? undefined : f });
+      const r = await this.registry.exportList('households', format, {
+        barangay: f === 'ALL' ? undefined : f,
+        sector: this.sector() || undefined,
+      });
       const name = fileNameOf(r.headers, `households.${format}`);
       saveBlob(r.blob, name);
       this.note.set(`Downloaded ${name}.`);

@@ -158,6 +158,7 @@ describe('Residents › Overview: the sectors filter (API build)', () => {
         return { status: 200, body: { items, total: items.length, next_cursor: null } };
       }
       if (c.path.startsWith('/staff/overview-exports/')) return { status: 200, body: {} };
+      if (c.path === '/staff/registry/exports/households') return { status: 200, body: 'Household\r\n' };
       if (c.path === '/staff/registry/people')
         return { status: 200, body: { items: [], total: 0, counts: { residents: 0, members: 0 }, as_of: T0 } };
       return undefined;
@@ -327,6 +328,15 @@ describe('Residents › Overview: the sectors filter (API build)', () => {
       'Sample A household',
       'Sample C household',
     ]);
+    // Export carries the sector too, so the file matches the filtered list.
+    Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
+      .find((x) => x.textContent!.includes('Export CSV'))!
+      .click();
+    await until(
+      () => !!lastCall('/staff/registry/exports/households'),
+      () => harness.detectChanges(),
+    );
+    expect(lastCall('/staff/registry/exports/households')!.search).toContain('sector=solo_parent');
     document.body.querySelector<HTMLButtonElement>('app-sector-clear button')!.click();
     await until(
       () => document.body.querySelectorAll('button.pick').length === 3 && !router.url.includes('sector='),
