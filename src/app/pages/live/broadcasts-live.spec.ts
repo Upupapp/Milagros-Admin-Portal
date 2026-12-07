@@ -82,9 +82,9 @@ describe('broadcast helpers', () => {
   // advisories reach every inbox and only the phone alert follows the General advisories setting.
   it('says per channel who gets it, and never that opted-out residents still see a Balita or Events notice', () => {
     for (const cat of ['balita', 'events']) {
-      const s = confirmText(cat, 'Fiesta', 'Brgy. Tawad', ' now');
+      const s = confirmText(cat, 'Fiesta', 'Barangay Tawad', ' now');
       expect(s).toContain(
-        'goes now only to residents in Brgy. Tawad who turned on ' + (cat === 'balita' ? 'Balita' : 'Events') + ' notices in the app.',
+        'goes now only to residents in Barangay Tawad who turned on ' + (cat === 'balita' ? 'Balita' : 'Events') + ' notices in the app.',
       );
       expect(s).toContain('Everyone else is skipped: it does not appear in their app inbox and their phone is not alerted.');
       expect(s).not.toMatch(/still (see|get)/);

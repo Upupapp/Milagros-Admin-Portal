@@ -25,10 +25,11 @@ import { Toasts } from '../../core/toast';
     <form class="card stack rise" style="gap: var(--s-3)" (submit)="$event.preventDefault(); save()" aria-labelledby="ar-h">
       <h2 id="ar-h">Resident details</h2>
       <div class="form">
-        <label>Last name<input required maxlength="80" [value]="f().lastName" (input)="set('lastName', $any($event.target).value)" /></label>
         <label>First name<input required maxlength="80" [value]="f().firstName" (input)="set('firstName', $any($event.target).value)" /></label>
         <label>Middle name<input maxlength="80" [value]="f().middleName" (input)="set('middleName', $any($event.target).value)" /></label>
-        <label>Suffix<input maxlength="10" [value]="f().suffix" (input)="set('suffix', $any($event.target).value)" placeholder="Jr., Sr., III" /></label>
+        <label>Last name<input required maxlength="80" [value]="f().lastName" (input)="set('lastName', $any($event.target).value)" /></label>
+        <label>Suffix<input maxlength="10" list="ar-suffixes" [value]="f().suffix" (input)="set('suffix', $any($event.target).value)" placeholder="Optional: Jr., Sr., III" /></label>
+        <datalist id="ar-suffixes">@for (s of suffixes; track s) { <option [value]="s"></option> }</datalist>
         <label>Birth date<input required type="date" [max]="today" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
         <label>Sex<select [value]="f().sex" (change)="set('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (s of sexes; track s) { <option [value]="s">{{ s }}</option> }</select></label>
         <label>Civil status<select [value]="f().civilStatus" (change)="set('civilStatus', $any($event.target).value)"><option value="">Not recorded</option>@for (s of civil; track s) { <option [value]="s">{{ s }}</option> }</select></label>
@@ -84,10 +85,11 @@ export class AddResident {
     const all = BARANGAYS.map((b) => b.name).sort((a, b) => a.localeCompare(b));
     return scope === 'lgu' ? all : all.filter((b) => (scope as string[]).includes(b));
   })();
+  protected readonly suffixes = ['Jr.', 'Sr.', 'II', 'III', 'IV'];
   protected readonly f = signal({
-    lastName: '',
     firstName: '',
     middleName: '',
+    lastName: '',
     suffix: '',
     birthdate: '',
     sex: '',
@@ -106,7 +108,7 @@ export class AddResident {
   protected readonly err = signal('');
   protected readonly ready = computed(() => {
     const v = this.f();
-    return !!(v.lastName.trim() && v.firstName.trim() && v.birthdate && v.barangay);
+    return !!(v.firstName.trim() && v.lastName.trim() && v.birthdate && v.barangay);
   });
 
   protected set(k: keyof ReturnType<typeof this.f>, v: string) {

@@ -22,6 +22,7 @@ import { saveBlob } from './export-buttons';
 import { ConfirmDialog } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
+import { barangayName } from '../../core/barangays';
 
 /**
  * One barangay update: what was sent, the record it names, its proof, and Approve or Reject for those who decide it.
@@ -236,7 +237,7 @@ export class LiveBarangayUpdatePage {
       this.asking.set(null);
       this.reason.set('');
       this.notice.set(decision === 'approve' ? 'Approved. ' + (r.effect ?? '') : 'Rejected. Nothing in the registry changed.');
-      this.toasts.success(kindLabel(x.kind) + ' for Brgy. ' + x.barangay + (decision === 'approve' ? ' approved.' : ' rejected.'));
+      this.toasts.success(kindLabel(x.kind) + ' for ' + barangayName(x.barangay) + (decision === 'approve' ? ' approved.' : ' rejected.'));
       this.u.set({ ...x, ...r });
       void this.refresh();
     } catch (e) {

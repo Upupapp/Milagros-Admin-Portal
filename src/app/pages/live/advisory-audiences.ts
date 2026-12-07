@@ -76,7 +76,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
               }
               <label class="field">Barangay<select (change)="barangay.set($any($event.target).value)"><option value="" [selected]="!barangay()">Choose a barangay</option>@for (b of ctx()?.barangays ?? []; track b.id) { <option [value]="b.id" [selected]="b.id === barangay()">{{ b.name }}</option> }</select></label>
             } @else {
-              <p class="muted small">Brgy. {{ barangayName(editing()!.barangay_id) }}. The barangay cannot change; make a new audience for another one.</p>
+              <p class="muted small">Barangay {{ barangayName(editing()!.barangay_id) }}. The barangay cannot change; make a new audience for another one.</p>
             }
             <label class="field">Checked against<input type="text" maxlength="1000" [value]="checked()" (input)="checked.set($any($event.target).value)" placeholder="e.g. Barangay household list, 18 Nov 2026" /></label>
             <label class="field">Valid until<input type="date" [min]="today()" [max]="lastDay()" [value]="until()" (input)="until.set($any($event.target).value)" /></label>
@@ -118,12 +118,12 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
             @if (c.active && !expired(c)) {
               <h3>Add a resident</h3>
               <form class="find" (submit)="$event.preventDefault(); search()">
-                <label class="field">Find a resident of Brgy. {{ barangayName(c.barangay_id) }}<input type="search" maxlength="100" [value]="q()" (input)="q.set($any($event.target).value)" placeholder="Name or resident number" /></label>
+                <label class="field">Find a resident of Barangay {{ barangayName(c.barangay_id) }}<input type="search" maxlength="100" [value]="q()" (input)="q.set($any($event.target).value)" placeholder="Name or resident number" /></label>
                 <button type="submit" class="btn small" [disabled]="searching() || q().trim().length < 2">{{ searching() ? 'Finding…' : 'Find' }}</button>
               </form>
               @if (searchError()) { <p class="muted small" role="alert">{{ searchError() }}</p> }
               @if (candidates(); as found) {
-                @if (!found.length) { <p class="muted small" role="status">No resident of Brgy. {{ barangayName(c.barangay_id) }} matches "{{ searched() }}".</p> }
+                @if (!found.length) { <p class="muted small" role="status">No resident of Barangay {{ barangayName(c.barangay_id) }} matches "{{ searched() }}".</p> }
                 <ul class="rows">
                   @for (r of found.slice(0, 5); track r.user_id) {
                     <li>

@@ -1,6 +1,6 @@
 // Generated once from the design canvas page specs (docs/admin-portal in Milagros-Mobile), then kept by hand.
 import { PageConfig } from './page-config';
-import { BARANGAYS } from './barangays';
+import { BARANGAYS, barangayHall } from './barangays';
 import { num } from './money';
 import { dateShort } from './dates';
 
@@ -182,11 +182,11 @@ export const GENERATED_PAGES: PageConfig[] = [
     hasPct: false,
     rows: [
       ['Perlita Quiambao', 'MM-RES-2024-9002', 'MSWDO counter', '10:41 AM', 'Valid'],
-      ['Sample Resident 04', 'MM-RES-2025-0117', 'Brgy. Poblacion East hall', '10:12 AM', 'Valid'],
+      ['Sample Resident 04', 'MM-RES-2025-0117', 'Barangay Poblacion East Hall', '10:12 AM', 'Valid'],
       ['Sample Resident 08', 'MM-RES-2025-0412', 'Civil Registrar', '9:50 AM', 'Suspended'],
-      ['Sample Resident 07', 'MM-RES-2025-0388', 'Brgy. Jamorawon hall', '9:22 AM', 'Valid'],
+      ['Sample Resident 07', 'MM-RES-2025-0388', 'Barangay Jamorawon Hall', '9:22 AM', 'Valid'],
       ['Sample Resident 14', 'MM-RES-2023-0041', "Treasurer's Office", '8:47 AM', 'Expired'],
-      ['Sample Resident 05', 'MM-RES-2025-0241', 'Brgy. Jamorawon hall', '8:15 AM', 'Valid'],
+      ['Sample Resident 05', 'MM-RES-2025-0241', 'Barangay Jamorawon Hall', '8:15 AM', 'Valid'],
     ],
     note: '',
     action: '',
@@ -480,7 +480,7 @@ export const GENERATED_PAGES: PageConfig[] = [
       ['Milagros Municipal Covered Court', 'Bacolod', 400, '25%', 'Open', 25],
       ['San Carlos covered court', 'San Carlos', 200, '0%', 'Standby', 0],
       ['Calumpang multipurpose hall', 'Calumpang', 120, '0%', 'Standby', 0],
-      ['Capaculan barangay hall', 'Capaculan', 80, '100%', 'Full', 100],
+      ['Barangay Capaculan Hall', 'Capaculan', 80, '100%', 'Full', 100],
     ],
     note: 'Sample list.',
     action: 'Add a centre',
@@ -827,7 +827,7 @@ export const GENERATED_PAGES: PageConfig[] = [
       { head: 'Status', key: 'status', type: 'pill' },
     ],
     hasPct: true,
-    rows: BRGY.map(([n, p]) => ['Barangay ' + n + ' hall', n, num(p), p > 3000 ? 2 : 1, 'In the app', Math.round(p / 50.33)]),
+    rows: BRGY.map(([n, p]) => [barangayHall(n), n, num(p), p > 3000 ? 2 : 1, 'In the app', Math.round(p / 50.33)]),
     note: 'Staff counts are samples.',
     action: '',
     rowAction: 'Edit',
@@ -1105,7 +1105,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dash',
     sub: 'Reports & exports',
-    desc: "Monthly counts for the Mayor's office and each department, ready to download.",
+    desc: 'Monthly counts for the Office of the Mayor and each department, ready to download.',
     stats: [
       ['Reports', '6', 'doc', 'blue'],
       ['Last export', 'Today, 7:30 AM', 'clock', 'green'],

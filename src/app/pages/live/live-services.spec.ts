@@ -137,7 +137,7 @@ describe('services from the server (API mode, A3)', () => {
       true,
     );
     click(/^Record ₱50\.00$/);
-    await settle(() => text().includes("Only the Treasurer's office records payments."));
+    await settle(() => text().includes("Only the Municipal Treasurer's Office records payments."));
     expect(find(/^Record ₱50\.00$/)).toBeFalsy();
   });
 
@@ -544,9 +544,9 @@ describe('services from the server (API mode, A3)', () => {
     const { access, settle, text, body } = await open('sa', '/payments/transactions');
     await settle(() => !!body.querySelector('app-list-state'));
     access.scopeFilter.set('Tawad');
-    await settle(() => text().includes("You don't have access to Brgy. Tawad"));
+    await settle(() => text().includes("You don't have access to Barangay Tawad"));
     expect(text()).toContain(
-      "You don't have access to Brgy. Tawad, so there are no payments to show. Choose one of your barangays in the top bar.",
+      "You don't have access to Barangay Tawad, so there are no payments to show. Choose one of your barangays in the top bar.",
     );
     expect(body.querySelector('app-list-state [role=alert]')).toBeNull();
     expect(text()).not.toContain('Try again');

@@ -182,7 +182,7 @@ export function requestError(e: unknown): string {
                 <p class="muted">{{ cashierText() }}</p>
               }
               @if (d.payment.refund_due) {
-                <p class="refund"><span class="pill tone-gold">Refund due</span> The resident paid before the request closed. The Treasurer's office refunds it.@if (canOpenTransactions()) { <a class="link" routerLink="/payments/transactions" [queryParams]="{ status: 'paid' }">Refund it in Transactions</a> }</p>
+                <p class="refund"><span class="pill tone-gold">Refund due</span> The resident paid before the request closed. The Municipal Treasurer's Office refunds it.@if (canOpenTransactions()) { <a class="link" routerLink="/payments/transactions" [queryParams]="{ status: 'paid' }">Refund it in Transactions</a> }</p>
               }
             }
             @case ('appeal') {
@@ -526,8 +526,8 @@ export class LiveRequestPage {
     if (m === 'GCash' || m === 'Maya')
       return 'The resident chose ' + m + '. It shows as paid here once their ' + m + ' payment goes through in the app.';
     return d?.handled_by === 'barangay'
-      ? "The Barangay Treasurer, or the municipal Treasurer's Office, records this payment at the counter."
-      : "The municipal Treasurer's Office records this payment at the counter.";
+      ? "The Barangay Treasurer, or the Municipal Treasurer's Office, records this payment at the counter."
+      : "The Municipal Treasurer's Office records this payment at the counter.";
   });
   /** BE-11: a refund due links to Transactions only for someone who can open it. */
   protected readonly canOpenTransactions = computed(() => {

@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AccessService, apiHiddenPage, can, canOpenSub } from './access';
-import { BARANGAYS } from './barangays';
+import { BARANGAYS, barangayName } from './barangays';
 import { TABS, TAB_ITEMS, Tab } from './nav';
 import { idTypeByShort } from './id-types';
 import { RECORD_SPECS } from './records';
@@ -172,7 +172,7 @@ export class SearchService {
       if (scope && !scope.includes(b.name)) continue;
       out.push({
         type: 'barangay',
-        title: 'Brgy. ' + b.name,
+        title: barangayName(b.name),
         subtitle: num(b.population) + ' people (2020) · filter the portal to this barangay',
         text: 'barangay',
         icon: 'pin',

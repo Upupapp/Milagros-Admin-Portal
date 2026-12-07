@@ -36,7 +36,10 @@ import { ServiceStore } from './service-store';
  * resident. The conversations are synthetic; staff are named by role.
  */
 
-/** Each Dokyu and Tulong item's office, as the mobile app's catalogue names it (Milagros-Mobile `lib/services/mock_catalog.dart`). */
+/**
+ * Each Dokyu and Tulong item's office, as the mobile app's catalogue lists it (Milagros-Mobile `lib/services/mock_catalog.dart`),
+ * spelled as `roles.ts` names the office wherever it lists one (standards batch 2, 6 Dec 2026).
+ */
 const OFFICE_OF_ITEM: Record<string, string> = {
   'Barangay Clearance': 'Barangay Hall',
   'Brgy Business Clearance': 'Barangay Hall',
@@ -53,23 +56,23 @@ const OFFICE_OF_ITEM: Record<string, string> = {
   'Delayed Birth': 'Office of the Municipal Civil Registrar',
   'Delayed Death': 'Office of the Municipal Civil Registrar',
   'Fetal Death': 'Office of the Municipal Civil Registrar',
-  Cedula: "Treasurer's Office",
-  'RPT Clearance': "Treasurer's Office",
+  Cedula: "Municipal Treasurer's Office",
+  'RPT Clearance': "Municipal Treasurer's Office",
   'Business Permit (New)': 'Business Permits and Licensing Office',
-  'Locational Clearance': 'Municipal Planning & Development Office (MPDO)',
+  'Locational Clearance': "Municipal Planning & Development Coordinator's Office",
   'Senior Citizen ID': 'Office for Senior Citizens Affairs',
-  'Pet Registration': 'Municipal Agriculture Office',
+  'Pet Registration': "Municipal Agriculture's Office",
   'Medical AICS': 'Municipal Social Welfare and Development Office',
   'Burial AICS': 'Municipal Social Welfare and Development Office',
   'Financial AICS': 'Municipal Social Welfare and Development Office',
-  'Educational AICS': 'Office of the Municipal Mayor',
-  'Food AICS': 'Municipal Disaster Risk Reduction and Management Office',
+  'Educational AICS': 'Office of the Mayor',
+  'Food AICS': 'Municipal Disaster Risk Reduction Management Office',
   'Social Pension': 'Office for Senior Citizens Affairs',
   'Solo Parent': 'Municipal Social Welfare and Development Office',
   ERPAT: 'Municipal Social Welfare and Development Office',
   'PWD Registration': 'Persons with Disability Affairs Office',
-  TUPAD: 'Municipal Public Employment Service Office',
-  TESDA: 'Municipal Public Employment Service Office',
+  TUPAD: 'Public Employment Service Office',
+  TESDA: 'Public Employment Service Office',
 };
 
 const MSWDO = 'Municipal Social Welfare and Development Office';

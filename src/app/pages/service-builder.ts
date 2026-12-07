@@ -25,12 +25,12 @@ import { pesoAmount } from '../core/money';
 
 const OFFICES = [
   'Barangay hall',
-  "Mayor's Office",
+  'Office of the Mayor',
   'Municipal Civil Registrar',
   'MSWDO',
   'MDRRMO',
   'Municipal Health Office',
-  "Treasurer's Office",
+  "Municipal Treasurer's Office",
 ];
 const STEPS = [
   'Start',

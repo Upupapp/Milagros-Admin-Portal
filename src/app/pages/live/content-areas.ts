@@ -1,4 +1,4 @@
-import { BARANGAYS } from '../../core/barangays';
+import { BARANGAYS, barangaysText } from '../../core/barangays';
 import { ContentItem } from '../../core/content-api';
 import { ImageSpec } from '../../core/content-image';
 import { LGU_SOURCE } from './balita-data';
@@ -120,10 +120,10 @@ const LEVEL_LABELS: Record<string, string> = { info: 'Information advisory', war
 const levelLabel = (x: ContentItem) => LEVEL_LABELS[s(x['level'])] ?? s(x['level']);
 const audienceOf = (x: ContentItem) =>
   Array.isArray(x['audience_barangays']) && x['audience_barangays'].length
-    ? 'Brgy. ' + (x['audience_barangays'] as string[]).join(', ')
+    ? barangaysText(x['audience_barangays'] as string[])
     : 'the Whole LGU';
 const nf = (n: unknown) => num(Number(n ?? 0));
-/** "Send a Warning to 1,234 residents in Brgy. Tawad?" from GET /staff/advisories/audience-count. */
+/** "Send a Warning to 1,234 residents in Barangay Tawad?" from GET /staff/advisories/audience-count. */
 function advisoryAudienceText(x: ContentItem, d: Record<string, unknown>): string {
   const n = Number(d['residents'] ?? 0);
   const push = Number(d['push_recipients'] ?? 0);

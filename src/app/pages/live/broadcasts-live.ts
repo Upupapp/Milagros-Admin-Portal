@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { BARANGAYS } from '../../core/barangays';
+import { BARANGAYS, barangaysText } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
 import { dateTime } from '../../core/dates';
 import { PageFrame } from '../page-frame';
@@ -73,7 +73,7 @@ const OPT_IN_CATEGORIES: readonly string[] = ['balita', 'events'];
 /** Each category's setting as the resident app names it (mobile `notificationChannelLabels`). */
 const CHANNEL_SETTING: Record<string, string> = { advisories: 'General advisories', balita: 'Balita', events: 'Events' };
 
-/** The confirm dialog's sentence for a category; `where` is "the whole LGU" or "Brgy. …", `when` is " now" or " on …". */
+/** The confirm dialog's sentence for a category; `where` is "the whole LGU" or "Barangay …", `when` is " now" or " on …". */
 export function confirmText(category: string, title: string, where: string, when: string): string {
   const setting = CHANNEL_SETTING[category] ?? category;
   if (OPT_IN_CATEGORIES.includes(category)) {
@@ -272,7 +272,7 @@ export class LiveBroadcasts {
     confirmText(
       this.cat(),
       this.title().trim(),
-      this.whole() ? 'the whole LGU' : 'Brgy. ' + this.chosen().join(', '),
+      this.whole() ? 'the whole LGU' : barangaysText(this.chosen()),
       this.now() ? ' now' : ' on ' + this.atText(),
     ),
   );

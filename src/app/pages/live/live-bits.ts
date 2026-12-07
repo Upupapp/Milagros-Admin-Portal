@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '@angular/core';
+import { barangayName } from '../../core/barangays';
 
 /** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
 export const LIST_STYLES = `
@@ -115,7 +116,7 @@ export class ConfirmDialog implements AfterViewInit {
  * v1.1.4): a plain no-access line instead of an error with "Try again".
  */
 export function noAccessText(barangay: string, what: string): string {
-  return `You don't have access to ${barangay ? 'Brgy. ' + barangay.replace(/^Brgy\.?\s*/i, '') : 'that barangay'}, so there are no ${what} to show. Choose one of your barangays in the top bar.`;
+  return `You don't have access to ${barangay ? barangayName(barangay) : 'that barangay'}, so there are no ${what} to show. Choose one of your barangays in the top bar.`;
 }
 
 /** Labelled inputs on the A5 pages (the same look as the content board editor). */

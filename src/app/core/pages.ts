@@ -443,7 +443,12 @@ const MAIN_PAGES: PageConfig[] = [
       ['Open', '7 AM to 6 PM', 'calendar', 'slate'],
     ],
     cards: [
-      { placeholder: 'office', tag: 'Executive', title: "Mayor's Office", lines: ['Hon. Natividad Isabel R. Magbalon', 'Municipal Mayor'] },
+      {
+        placeholder: 'office',
+        tag: 'Executive',
+        title: 'Office of the Mayor',
+        lines: ['Hon. Natividad Isabel R. Magbalon', 'Municipal Mayor'],
+      },
       {
         placeholder: 'office',
         tag: 'Legislative',
@@ -456,10 +461,25 @@ const MAIN_PAGES: PageConfig[] = [
         title: 'Municipal Civil Registrar',
         lines: ['Head not yet listed', 'Births, marriages, deaths'],
       },
-      { placeholder: 'office', tag: 'Social welfare', title: 'MSWDO', lines: ['Ruth R. Sia', 'Office head'] },
-      { placeholder: 'office', tag: 'Disaster risk reduction', title: 'MDRRMO', lines: ['Engr. Rommel R. Magbalon', 'Office head'] },
+      {
+        placeholder: 'office',
+        tag: 'Social welfare',
+        title: 'Municipal Social Welfare and Development Office',
+        lines: ['Ruth R. Sia', 'Office head'],
+      },
+      {
+        placeholder: 'office',
+        tag: 'Disaster risk reduction',
+        title: 'Municipal Disaster Risk Reduction Management Office',
+        lines: ['Engr. Rommel R. Magbalon', 'Office head'],
+      },
       { placeholder: 'office', tag: 'Health', title: 'Municipal Health Office', lines: ['Irene Grace G. Calucin', 'Office head'] },
-      { placeholder: 'office', tag: 'Finance', title: "Treasurer's Office", lines: ['Head not yet listed', 'Cedula, business taxes'] },
+      {
+        placeholder: 'office',
+        tag: 'Finance',
+        title: "Municipal Treasurer's Office",
+        lines: ['Head not yet listed', 'Cedula, business taxes'],
+      },
       {
         placeholder: 'office',
         tag: '27 barangays',
@@ -482,7 +502,12 @@ const MAIN_PAGES: PageConfig[] = [
       ['Source', 'LGU website', 'check', 'slate'],
     ],
     cards: [
-      { placeholder: 'person', tag: 'Executive', title: 'Hon. Natividad Isabel R. Magbalon', lines: ['Municipal Mayor', "Mayor's Office"] },
+      {
+        placeholder: 'person',
+        tag: 'Executive',
+        title: 'Hon. Natividad Isabel R. Magbalon',
+        lines: ['Municipal Mayor', 'Office of the Mayor'],
+      },
       {
         placeholder: 'person',
         tag: 'Legislative',
@@ -493,7 +518,7 @@ const MAIN_PAGES: PageConfig[] = [
         placeholder: 'people',
         tag: 'Legislative',
         title: 'Sangguniang Bayan members',
-        lines: ["Listed in the app under the Vice Mayor's office", 'Names come from the LGU elected-officials page'],
+        lines: ['Listed in the app under the Office of the Vice-Mayor', 'Names come from the LGU elected-officials page'],
       },
     ],
     note: 'Source: milagrosmasbate.gov.ph/elected-officials.',

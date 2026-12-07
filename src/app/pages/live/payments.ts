@@ -35,7 +35,7 @@ const PAGE = 50;
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="tx-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="tx-h" class="sr-only">Transactions</h2>
-        <span class="muted">{{ count() ?? items().length }} {{ (count() ?? items().length) === 1 ? 'payment' : 'payments' }}@if (scope()) { in Brgy. {{ scope() }} }@if (total()) { · {{ total() }} paid on this list }</span>
+        <span class="muted">{{ count() ?? items().length }} {{ (count() ?? items().length) === 1 ? 'payment' : 'payments' }}@if (scope()) { in Barangay {{ scope() }} }@if (total()) { · {{ total() }} paid on this list }</span>
       </div>
       <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="payments" [empty]="noAccess() || (status() === 'All' && method() === 'All' ? 'No payments yet. Counter and online payments show up here.' : 'No payment matches these filters.')" (retry)="load()" />
       @if (items().length) {
@@ -68,7 +68,7 @@ const PAGE = 50;
     </section>
     @if (confirming(); as p) {
       <app-confirm-dialog [title]="'Mark ' + p.ref + ' paid?'" confirmLabel="Mark paid" [busy]="busy()" (confirm)="markPaid(p)" (cancel)="confirming.set(null)">
-        <p>{{ p.amount }} {{ p.method === 'Onsite' ? 'in cash' : 'by ' + p.method + ' at the counter' }} for {{ p.request_reference }}, {{ serviceOf(p) }}, Brgy. {{ p.barangay }}.</p>
+        <p>{{ p.amount }} {{ p.method === 'Onsite' ? 'in cash' : 'by ' + p.method + ' at the counter' }} for {{ p.request_reference }}, {{ serviceOf(p) }}, Barangay {{ p.barangay }}.</p>
         <p>Mark it paid only once the money is in hand. The resident's receipt is issued straight away; only a refund undoes it.</p>
       </app-confirm-dialog>
     }
@@ -192,8 +192,8 @@ export class LivePayments {
   }
   /** Who takes a counter payment the person cannot record. */
   protected whoRecords(p: Payment) {
-    if (p.handled_by === 'barangay') return "The Barangay Treasurer or the municipal Treasurer's Office records it.";
-    if (p.handled_by === 'lgu' || p.handled_by === 'municipal') return "The municipal Treasurer's Office records it.";
+    if (p.handled_by === 'barangay') return "The Barangay Treasurer or the Municipal Treasurer's Office records it.";
+    if (p.handled_by === 'lgu' || p.handled_by === 'municipal') return "The Municipal Treasurer's Office records it.";
     return "The Treasurer's office for this fee records it.";
   }
   /** The payment being marked, so a WRONG_LEVEL refusal hides Mark paid on that row only. */
@@ -260,16 +260,16 @@ export class LivePayments {
         if (this.pendingId) this.levelRefused.update((s) => new Set([...s, this.pendingId!]));
         this.problem.set(
           this.pendingAction === 'refund'
-            ? "This fee was paid at the municipal Treasurer's Office, so it cannot be refunded at the barangay."
-            : "This fee is paid at the municipal Treasurer's Office, so it cannot be recorded at the barangay.",
+            ? "This fee was paid at the Municipal Treasurer's Office, so it cannot be refunded at the barangay."
+            : "This fee is paid at the Municipal Treasurer's Office, so it cannot be recorded at the barangay.",
         );
         return;
       }
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') {
         this.problem.set(
           this.pendingAction === 'refund'
-            ? "Only the Treasurer's office gives refunds. Ask a cashier to refund it."
-            : "Only the Treasurer's office records payments. Ask a cashier to record it.",
+            ? "Only the Municipal Treasurer's Office gives refunds. Ask a cashier to refund it."
+            : "Only the Municipal Treasurer's Office records payments. Ask a cashier to record it.",
         );
         return;
       }

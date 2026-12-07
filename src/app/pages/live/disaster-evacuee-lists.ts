@@ -12,6 +12,7 @@ import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { day, disasterViews, shown } from './disasters';
 import { CursorPager, ListState } from './live-bits';
+import { personName } from '../../core/names';
 
 const SECTOR_FIGS: { key: keyof EvacueeTotals['sectors']; label: string }[] = [
   { key: 'pwd', label: 'PWD' },
@@ -75,7 +76,7 @@ const notesOf = (r: EvacueeRecord) =>
               <thead><tr><th scope="col">Name</th><th scope="col">Relationship</th><th scope="col">Birthdate</th><th scope="col">Sex</th><th scope="col">Centre</th><th scope="col">Notes</th><th scope="col">In the registry</th></tr></thead>
               <tbody>@for (r of list.items(); track r.id) {
                 <tr [class.head]="r.is_head">
-                  <td>{{ r.name }}@if (r.is_head) { <span class="tag tone-blue">Head</span> }</td>
+                  <td>{{ nameOf(r) }}@if (r.is_head) { <span class="tag tone-blue">Head</span> }</td>
                   <td>{{ r.relationship ?? '–' }}</td><td>{{ r.birthdate ? day(r.birthdate) : '–' }}</td><td>{{ r.sex ?? '–' }}</td><td>{{ centreName(r.centre) }}</td>
                   <td>@for (n of notesOf(r); track n) { <span class="tag tone-slate">{{ n }}</span> } @empty { – }</td>
                   <td>{{ r.person_link ? 'Yes' : '–' }}</td>
@@ -118,6 +119,8 @@ export class DisasterEvacueeListsPage {
   protected readonly day = day;
   protected readonly centreName = centreName;
   protected readonly notesOf = notesOf;
+  /** "Juan P. Dela Cruz Jr." from the parts on the list; the name as imported when it has none. */
+  protected readonly nameOf = personName;
   protected readonly id = signal('');
   protected readonly totals = signal<EvacueeTotals | null>(null);
   protected readonly denied = signal(false);

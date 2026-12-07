@@ -3,6 +3,7 @@ import { tabByKey } from '../../core/nav';
 import { Area, lines, nullIfBlank, orNot, s, when } from './content-areas';
 import { fmtDate } from '../../core/dates';
 import { num } from '../../core/money';
+import { barangayHall } from '../../core/barangays';
 
 /**
  * A5 lists from the backend (API mode), on the same board as A4 content: Directory (offices, officials, barangay
@@ -289,9 +290,9 @@ export const A5_AREAS: Record<string, Area> = {
     noun: 'barangay hall',
     hasOne: true,
     search: false,
-    name: (x) => s(x['hall_name']) || 'Brgy. ' + s(x['barangay']),
+    name: (x) => s(x['hall_name']) || barangayHall(s(x['barangay'])),
     columns: [
-      { label: 'Hall', keys: ['hall_name'], value: (x) => s(x['hall_name']) || 'Brgy. ' + s(x['barangay']) + ' hall' },
+      { label: 'Hall', keys: ['hall_name'], value: (x) => s(x['hall_name']) || barangayHall(s(x['barangay'])) },
       { label: 'Barangay', keys: ['barangay'], value: (x) => s(x['barangay']), nowrap: true },
       { label: 'Captain', keys: ['captain'], value: (x) => orNot(x['captain']) },
       { label: 'Contact', keys: ['contact'], value: (x) => orNot(x['contact']), nowrap: true },

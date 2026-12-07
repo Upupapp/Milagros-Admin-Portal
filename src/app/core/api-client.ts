@@ -51,7 +51,7 @@ const COPY: Record<string, string> = {
   NO_ACCESS: 'You do not have access to this.',
   MISSING_ACTION: 'Your access does not include this action.',
   OUT_OF_SCOPE: 'This record belongs to a barangay outside your access.',
-  CASHIER_ROLE_REQUIRED: "Only the Treasurer's office records payments. Ask a cashier to record it.",
+  CASHIER_ROLE_REQUIRED: "Only the Municipal Treasurer's Office records payments. Ask a cashier to record it.",
   REQUEST_CLOSED: 'This request is closed (cancelled, rejected or released), so it takes no payment.',
   PAYMENT_NOT_PENDING: 'This payment is no longer waiting to be paid.',
   ALREADY_PAID: 'This request is already paid.',

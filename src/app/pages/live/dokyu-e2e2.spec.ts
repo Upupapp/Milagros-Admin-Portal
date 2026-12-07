@@ -104,7 +104,7 @@ describe('E2E2-02 the counter payment follows the server cashier rule', () => {
       t.button('Payment')!.click();
       t.tick();
       expect(t.button('Record ₱50'), role).toBeUndefined();
-      expect(t.text()).toContain("The Barangay Treasurer, or the municipal Treasurer's Office, records this payment at the counter.");
+      expect(t.text()).toContain("The Barangay Treasurer, or the Municipal Treasurer's Office, records this payment at the counter.");
     }
   });
   it('keeps "Set the fee" with Process on the item: assessing a fee is office work, not cashiering', async () => {
@@ -130,7 +130,7 @@ describe('E2E2-03 a refused action keeps the request on screen', () => {
     t.button('Payment')!.click();
     t.tick();
     t.button('Record ₱50')!.click();
-    await until(() => pay.mock.calls.length === 1 && t.text().includes("Only the Treasurer's office records payments"), t.tick);
+    await until(() => pay.mock.calls.length === 1 && t.text().includes("Only the Municipal Treasurer's Office records payments"), t.tick);
     expect(t.text()).toContain('DR-2026-0001');
     expect(t.text()).not.toContain('is not here');
     expect(t.button('Record ₱50')).toBeUndefined();
@@ -359,7 +359,7 @@ describe("E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
     await until(() => !!t.row('PAY-3'), t.tick);
     expect(t.row('PAY-1').querySelector('button')?.textContent).toContain('Mark paid');
     expect(t.row('PAY-2').querySelector('button')).toBeNull();
-    expect(t.row('PAY-2').textContent).toContain("The municipal Treasurer's Office records it.");
+    expect(t.row('PAY-2').textContent).toContain("The Municipal Treasurer's Office records it.");
     expect(t.row('PAY-3').querySelector('button')).toBeNull();
     expect(t.row('PAY-3').textContent).toContain("The Treasurer's office for this fee records it.");
   });
@@ -399,7 +399,7 @@ describe("E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
     markPaid.mockRejectedValueOnce(new ApiError(403, 'CASHIER_ROLE_REQUIRED', 'no'));
     (t.row('PAY-4').querySelector('button') as HTMLButtonElement).click();
     confirm();
-    await until(() => t.text().includes("Only the Treasurer's office records payments"), t.tick);
+    await until(() => t.text().includes("Only the Municipal Treasurer's Office records payments"), t.tick);
     expect(t.row('PAY-4').querySelector('button')).toBeNull();
   });
 });

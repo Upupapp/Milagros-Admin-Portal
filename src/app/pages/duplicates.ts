@@ -17,7 +17,7 @@ import { Toasts } from '../core/toast';
     @for (p of pairs(); track p.ref) {
       <section class="card stack rise d2" style="gap: var(--s-3)" [attr.aria-label]="p.ref">
         <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
-          <h2>{{ p.ref }} · Brgy. {{ p.barangay }}</h2>
+          <h2>{{ p.ref }} · Barangay {{ p.barangay }}</h2>
           <span class="pill" [class]="'pill tone-' + (p.outcome ? 'green' : 'gold')">{{ p.outcome || 'Possible duplicate' }}</span>
         </div>
         <div class="grid">

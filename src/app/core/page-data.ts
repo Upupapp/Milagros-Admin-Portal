@@ -1,6 +1,6 @@
 import { Injectable, Signal, computed, inject } from '@angular/core';
 import { AccessService, Person, can, canOpenSub } from './access';
-import { BARANGAYS } from './barangays';
+import { BARANGAYS, barangayHall } from './barangays';
 import { TAB_ITEMS, tabByKey } from './nav';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
@@ -209,7 +209,7 @@ export class PageData {
         // A barangay document is picked up at the barangay hall; the certified copies at the Civil Registrar, which issues them.
         const civil = (TAB_ITEMS['dokyu'] ?? []).find((g) => g.group === 'Civil registry')?.items.includes(item);
         return tab === 'dokyu'
-          ? [name, item + ' · ' + ref, civil ? 'Civil Registrar' : 'Brgy. ' + brgy + ' hall', 'Today', status]
+          ? [name, item + ' · ' + ref, civil ? 'Civil Registrar' : barangayHall(brgy), 'Today', status]
           : [name, item + ' · ' + ref, brgy, 'Sample amount', status];
       });
     return [...extra, ...source];

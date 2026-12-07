@@ -35,3 +35,23 @@ export const BARANGAYS: Barangay[] = (
     ['Tinaclipan', 1165],
   ] as [string, number][]
 ).map(([name, population]) => ({ name, population }));
+
+/**
+ * How a barangay is written (standards batch 2, owner, 6 Dec 2026). "Barangay Tawad" in sentences, headings, titles,
+ * detail fields, notices and toasts; "Brgy. Tawad" only where space is tight (table cells, chips, dropdown options,
+ * " · " subtitles, chart labels, map pins); its hall is "Barangay Tawad Hall" everywhere. Each takes a bare name and also
+ * accepts one already written "Brgy. Tawad", "Brgy Tawad" or "Barangay Tawad".
+ */
+export const bareBarangay = (name: string) => name.replace(/^\s*(?:barangay|brgy\.?)\s+/i, '').trim();
+/** "Barangay Tawad". */
+export const barangayName = (name: string) => 'Barangay ' + bareBarangay(name);
+/** "Brgy. Tawad", for tight places only. */
+export const barangayShort = (name: string) => 'Brgy. ' + bareBarangay(name);
+/** "Barangay Tawad Hall". */
+export const barangayHall = (name: string) => 'Barangay ' + bareBarangay(name) + ' Hall';
+/** "Barangay Tawad", or "Barangays Tawad, Bacolod and Bara" in a sentence. */
+export function barangaysText(names: readonly string[]): string {
+  const xs = names.map(bareBarangay).filter(Boolean);
+  if (xs.length <= 1) return xs.length ? 'Barangay ' + xs[0] : '';
+  return 'Barangays ' + xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+}

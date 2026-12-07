@@ -109,7 +109,7 @@ describe('global search', () => {
     expect(hits).toEqual([]);
     await go('/search?q=Tawad');
     expect(q('main .hit').length).toBeGreaterThan(0);
-    expect(q('main .hit').every((h) => /Residents|Dokyu|Tulong|Brgy\. Tawad/.test(text(h)))).toBe(true);
+    expect(q('main .hit').every((h) => /Residents|Dokyu|Tulong|Barangay Tawad/.test(text(h)))).toBe(true);
     // A barangay outside their scope is not offered, nor a tab they lack.
     await go('/search?q=Bangad');
     expect(q('main .hit')).toHaveLength(0);

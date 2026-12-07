@@ -72,7 +72,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
                 <div><dt>Sitio / Purok</dt><dd>{{ r.purok }}</dd></div>
               </dl>
               @if (!r.checks[1]) { <p class="note warn">Sample finding: the purok is unclear.</p> }
-              <label class="tick"><input type="checkbox" [checked]="ticks()[4]" (change)="tick(4)" /> Lives in Brgy. {{ r.barangay }} at this address</label>
+              <label class="tick"><input type="checkbox" [checked]="ticks()[4]" (change)="tick(4)" /> Lives in Barangay {{ r.barangay }} at this address</label>
               <label class="tick"><input type="checkbox" [checked]="ticks()[5]" (change)="tick(5)" /> No other account belongs to this person</label>
             }
             @case (4) {

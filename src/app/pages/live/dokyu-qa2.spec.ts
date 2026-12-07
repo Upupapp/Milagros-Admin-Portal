@@ -383,7 +383,7 @@ describe("FE-18 (QA-02 LOW) the Payment tab words the resident's method", () => 
     await until(() => !!t.tab('Payment'), t.tick);
     t.tab('Payment')!.click();
     t.tick();
-    expect(t.text()).toContain("The municipal Treasurer's Office records this payment at the counter.");
+    expect(t.text()).toContain("The Municipal Treasurer's Office records this payment at the counter.");
   });
 });
 

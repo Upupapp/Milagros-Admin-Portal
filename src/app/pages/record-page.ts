@@ -12,6 +12,7 @@ import { ResidentStore } from '../core/resident-store';
 import { Icon, toneOf } from '../core/ui';
 import { NotHere } from './not-here';
 import { SampleNotice } from './sample-notice';
+import { barangayName } from '../core/barangays';
 
 /** A record's own page: what it is, what has happened to it, and the next step. */
 @Component({
@@ -98,8 +99,8 @@ export class RecordPage {
 
   protected readonly whyNot = computed(() =>
     this.filtered()
-      ? 'The portal is filtered to Brgy. ' +
-        this.filtered() +
+      ? 'The portal is filtered to ' +
+        barangayName(this.filtered()) +
         '. Choose "Whole LGU" in the top bar, or the record may be in another barangay.'
       : 'It may be outside your barangays or items, or the link may be wrong.',
   );

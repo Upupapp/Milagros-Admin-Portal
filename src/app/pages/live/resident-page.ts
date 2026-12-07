@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
-import { BARANGAYS } from '../../core/barangays';
+import { BARANGAYS, barangayName } from '../../core/barangays';
 import { ResidentRequestsCard } from './resident-requests';
 import {
   CIVIL_STATUS,
@@ -432,7 +432,7 @@ export class LiveResidentPage {
     await this.run(async () => {
       await this.api.transfer(this.id(), this.to(), this.why().trim());
       await this.load();
-      return 'Moved to Brgy. ' + this.to() + '.';
+      return 'Moved to ' + barangayName(this.to()) + '.';
     });
   }
   protected async saveRevoke(e: Event) {

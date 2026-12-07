@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
-import { BARANGAYS } from '../core/barangays';
+import { BARANGAYS, barangaysText } from '../core/barangays';
 import { download, toCsv } from '../core/csv';
 import { printSheet } from '../core/print';
 import { TAB_ITEMS, tabByKey } from '../core/nav';
@@ -356,7 +356,7 @@ export class ConfigPage {
     if (!tab || !p?.cols) return '';
     const allowed = this.access.barangaysFor(tab);
     if (allowed && this.col('barangay') >= 0)
-      return allowed.length ? 'Showing only Brgy. ' + allowed.join(', ') + '.' : 'This barangay is outside your scope.';
+      return allowed.length ? 'Showing only ' + barangaysText(allowed) + '.' : 'This barangay is outside your scope.';
     return '';
   });
 

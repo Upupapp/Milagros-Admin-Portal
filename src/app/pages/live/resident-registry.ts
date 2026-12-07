@@ -24,6 +24,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { peso } from '../../core/money';
 import { fmtDate } from '../../core/dates';
+import { barangayName } from '../../core/barangays';
 
 /** A registry query without its record kind or page: the filters the kind counts belong to. */
 type Rest = Omit<RegistryQuery, 'kind'>;
@@ -511,7 +512,7 @@ export class LiveResidentRegistry {
         `${c.residents} registered ${c.residents === 1 ? 'resident' : 'residents'}`,
         `${c.members} household ${c.members === 1 ? 'member' : 'members'}`,
       );
-    return parts.join(' · ') + (f === 'ALL' ? '' : ' in Brgy. ' + f);
+    return parts.join(' · ') + (f === 'ALL' ? '' : ' in ' + barangayName(f));
   });
   protected readonly emptyText = computed(() =>
     this.query() ||

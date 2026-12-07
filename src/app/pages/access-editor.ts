@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, itemsOf, toggleAction } from '../core/access';
-import { BARANGAYS } from '../core/barangays';
+import { BARANGAYS, barangaysText } from '../core/barangays';
 import { CLUSTERS, TABS, TAB_ITEMS, Tab, tabByKey } from '../core/nav';
 import { PageFrame } from './page-frame';
 import { sidebarPlace } from '../core/resident-groups';
@@ -208,7 +208,7 @@ export class AccessEditor {
   protected readonly scopeSentence = computed(() => {
     if (!this.isBrgy()) return 'Sees residents, requests and reports from all 27 barangays.';
     return this.picked().length
-      ? 'Sees residents, requests and reports from Brgy. ' + list(this.picked()) + ' only.'
+      ? 'Sees residents, requests and reports from ' + barangaysText(this.picked()) + ' only.'
       : 'Limited to barangays, but none chosen yet, so they would see no resident data.';
   });
 

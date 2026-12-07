@@ -33,10 +33,10 @@ const rec = (over: Partial<EvacueeRecord> = {}): EvacueeRecord => ({
   centre: 'Sample school',
   family_key: 'f1',
   is_head: true,
-  name: 'Sample A. Head',
+  name: 'Sample Andres Head',
   last_name: 'Head',
   first_name: 'Sample',
-  middle_name: 'A.',
+  middle_name: 'Andres',
   suffix: null,
   relationship: 'Head',
   birthdate: '1950-03-04',
@@ -61,7 +61,11 @@ const page = (over: Partial<EvacueeRecords> = {}): EvacueeRecords => ({
     rec({
       id: 'r2',
       is_head: false,
-      name: 'Sample Child',
+      name: 'Sample Child Jr.',
+      first_name: 'Sample',
+      middle_name: null,
+      last_name: 'Child',
+      suffix: 'Jr.',
       relationship: 'Son',
       birthdate: null,
       sex: null,
@@ -75,6 +79,9 @@ const page = (over: Partial<EvacueeRecords> = {}): EvacueeRecords => ({
       centre: '',
       family_key: 'f2',
       name: 'Sample Mother',
+      first_name: 'Sample',
+      middle_name: null,
+      last_name: 'Mother',
       relationship: 'Head',
       sex: 'Female',
       pwd: false,
@@ -160,7 +167,7 @@ describe('Sakuna history imports: a disaster’s evacuee lists', () => {
       Array.from(r.querySelectorAll('td')).map(words),
     );
     expect(rows[0]).toEqual(['Sample A. Head Head', 'Head', '4 Mar 1950', 'Male', 'Sample school', 'PWD 4Ps', 'Yes']);
-    expect(rows[1]).toEqual(['Sample Child', 'Son', '–', '–', 'Sample school', '–', '–']);
+    expect(rows[1]).toEqual(['Sample Child Jr.', 'Son', '–', '–', 'Sample school', '–', '–']);
     expect(rows[2]).toEqual(['Sample Mother Head', 'Head', '4 Mar 1950', 'Female', 'No centre named', 'Pregnant Lactating', '–']);
   });
 
