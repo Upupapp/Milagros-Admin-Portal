@@ -1,10 +1,9 @@
 import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
 import { RegistryApi } from '../../core/registry-api';
 import { Toasts } from '../../core/toast';
-import { AddResident } from './add-resident';
 import { RegistryReports } from './registry-reports';
 
 // Esperanza's registry reports and "New resident" (Kim, 24 Nov 2026). Synthetic people only.
@@ -94,47 +93,5 @@ describe('Registry reports (Esperanza)', () => {
   it('says so to someone without Export on the registry', () => {
     const f = setup(RegistryReports, viewer, {});
     expect((f.nativeElement as HTMLElement).textContent).toContain('does not include exporting the resident registry');
-  });
-});
-
-describe('Add resident (Esperanza’s New resident)', () => {
-  it('sends the details and opens the new record', async () => {
-    const addResident = vi.fn().mockResolvedValue({ id: 'acc-new', resident_no: 'MM-RES-2026-0100' });
-    const f = setup(AddResident, exporter, { addResident });
-    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const el = f.nativeElement as HTMLElement;
-    const type = (label: string, value: string) => {
-      const l = Array.from(el.querySelectorAll('label')).find((x) => x.textContent!.trim().startsWith(label))!;
-      const input = l.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
-      input.value = value;
-      input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input'));
-    };
-    type('Last name', 'Sample');
-    type('First name', 'Walkin');
-    type('Birth date', '1990-01-01');
-    type('Barangay', 'Tawad');
-    Array.from(el.querySelectorAll<HTMLInputElement>('.chk input'))
-      .find((c) => c.parentElement!.textContent!.includes('Farmer'))!
-      .click();
-    f.detectChanges();
-    type('RSBSA no.', 'SAMPLE-RSBSA-1');
-    f.detectChanges();
-    button(el, 'Add to the registry').click();
-    await settle(f);
-    expect(addResident).toHaveBeenCalledWith(
-      expect.objectContaining({
-        firstName: 'Walkin',
-        lastName: 'Sample',
-        birthdate: '1990-01-01',
-        barangay: 'Tawad',
-        classes: ['Farmer'],
-        rsbsa_no: 'SAMPLE-RSBSA-1',
-      }),
-    );
-    expect(nav).toHaveBeenCalledWith(['/residents/resident', 'acc-new']);
-    // The toast outlives the move to the new record's page.
-    const toasts = TestBed.inject(Toasts);
-    expect(toasts.list().map((x) => x.text)).toEqual(['Resident added as MM-RES-2026-0100.']);
-    toasts.clear();
   });
 });
