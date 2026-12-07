@@ -1,5 +1,8 @@
 import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AccessService } from '../../core/access';
+import { sectorFromLink } from '../../core/sectors';
+import { SectorClear } from '../sector-chips';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
@@ -23,7 +26,7 @@ const LIMIT = 20;
  */
 @Component({
   selector: 'app-live-households',
-  imports: [PageFrame, Icon, ListState, CursorPager, LiveHouseholdPage],
+  imports: [PageFrame, Icon, ListState, CursorPager, LiveHouseholdPage, SectorClear],
   template: `
     <app-page-frame [tab]="tab" active="households" title="Households" [desc]="desc" [live]="true" />
     <div class="slim rise">
@@ -34,6 +37,7 @@ const LIMIT = 20;
         <app-icon name="search" [size]="14" />
         <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Family name, head or resident number" />
       </label>
+      @if (sector()) { <app-sector-clear [sector]="sector()" (cleared)="clearSector()" /> }
       @if (canExport()) {
         <div class="end">
           <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('csv')"><app-icon name="download" [size]="14" />{{ busy() === 'csv' ? 'Preparing…' : 'Export CSV' }}</button>
@@ -106,6 +110,22 @@ export class LiveHouseholds {
       this.busy.set('');
     }
   }
+  /**
+   * Sectors filter (owner, 7 Dec 2026): a sector from the Residents overview's link; the server lists the households with
+   * at least one member (head included) in it. The chip clears it.
+   */
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  protected readonly sector = signal(sectorFromLink(this.route));
+  protected clearSector() {
+    this.sector.set('');
+    void this.router.navigate([], {
+      relativeTo: this.route ?? undefined,
+      queryParams: { sector: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
   protected readonly typed = signal('');
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -115,6 +135,7 @@ export class LiveHouseholds {
       this.api.households({
         q: this.query() || undefined,
         barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
+        sector: this.sector() || undefined,
         cursor,
         limit: LIMIT,
       }),
@@ -130,6 +151,7 @@ export class LiveHouseholds {
   constructor() {
     effect(() => {
       this.query();
+      this.sector();
       this.access.scopeFilter();
       this.access.current();
       untracked(() => void this.list.reload());
@@ -166,7 +188,7 @@ export class LiveHouseholds {
     return t === null ? '' : t + (t === 1 ? ' household' : ' households');
   });
   protected readonly emptyText = computed(() =>
-    this.query() || this.access.scopeFilter() !== 'ALL'
+    this.query() || this.sector() || this.access.scopeFilter() !== 'ALL'
       ? 'No household matches these filters.'
       : 'No households are recorded in your barangays yet.',
   );

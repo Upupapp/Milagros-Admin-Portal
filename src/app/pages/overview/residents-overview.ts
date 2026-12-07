@@ -410,9 +410,8 @@ export class ResidentsOverview {
           this.oldest.set([]);
           return;
         }
-        // The queue has no sector filter of its own: with a sector, the oldest of a longer page that are in it.
-        this.queueApi.queue({ status: 'open', limit: s ? 200 : n, ...(b ? { barangay: b } : {}) }).then(
-          (p) => this.oldest.set(p.items.filter((r) => !s || (r.sectors ?? []).includes(s)).slice(0, n)),
+        this.queueApi.queue({ status: 'open', limit: n, ...(b ? { barangay: b } : {}), ...(s ? { sector: s } : {}) }).then(
+          (p) => this.oldest.set(p.items.slice(0, n)),
           () => this.oldest.set([]),
         );
       });
@@ -595,17 +594,14 @@ export class ResidentsOverview {
         chart: v ? { kind: 'bars', bars: this.waitBars() } : null,
         open: 'Open the queue',
       });
-    // Households has no sector filter: with a sector the card opens that sector's people in the registry, which names
-    // each one's household, so it never opens every household.
-    const bySector = !!this.sector() && canOpenSub(me, 'residents', 'resident-registry');
-    if (canOpenSub(me, 'residents', 'households') && (!this.sector() || bySector))
+    if (canOpenSub(me, 'residents', 'households'))
       out.push({
         key: 'households',
         title: 'Households',
         icon: 'home',
         tone: 'var(--brand)',
-        path: bySector ? '/residents/resident-registry' : '/residents/households',
-        query: bySector ? this.sectorQuery() : null,
+        path: '/residents/households',
+        query: this.sectorQuery(),
         value: hh ? formatCount(hh.households) : '',
         unit: 'households',
         sub:
@@ -616,7 +612,7 @@ export class ResidentsOverview {
           hh && hh.households && hh.with_another_member_on_the_app !== null
             ? { kind: 'share', label: 'Another member on the app', share: hh.with_another_member_on_the_app / hh.households }
             : null,
-        open: bySector ? 'Open in the registry' : 'Open households',
+        open: 'Open households',
       });
     return out;
   });

@@ -121,6 +121,17 @@ const queueRow = (id: string, sectors: string[] | undefined) => ({
   can_review: true,
   ...(sectors ? { sectors } : {}),
 });
+/** Households, each with the sectors of its members (the fake server's own; the reply carries no such field). */
+const HOUSEHOLDS = ['Sample A', 'Sample B', 'Sample C'].map((family_name, i) => ({
+  id: 'h' + i,
+  barangay: 'Tawad',
+  family_name,
+  head_name: 'Sample Head ' + i,
+  resident_no: 'MM-RES-SAMPLE-2' + i,
+  members: 3,
+  updated_at: T0,
+  sectors: i === 1 ? [] : ['solo_parent'],
+}));
 const QUEUE = [queueRow('01', ['solo_parent']), queueRow('02', []), queueRow('03', ['pwd', 'solo_parent'])];
 
 describe('Residents › Overview: the sectors filter (API build)', () => {
@@ -137,7 +148,16 @@ describe('Residents › Overview: the sectors filter (API build)', () => {
     api.on((c) => {
       const q = new URLSearchParams(c.search);
       if (c.path === '/staff/resident-analytics') return { status: 200, body: analytics(q.get('sector'), opts.echo ?? true) };
-      if (c.path === '/staff/verification-queue') return { status: 200, body: { items: QUEUE, total: QUEUE.length, next_cursor: null } };
+      // The server filters by sector, and `total` counts after the filter.
+      if (c.path === '/staff/verification-queue') {
+        const items = QUEUE.filter((r) => !q.get('sector') || r.sectors!.includes(q.get('sector')!));
+        return { status: 200, body: { items, total: items.length, next_cursor: null } };
+      }
+      if (c.path === '/staff/households') {
+        const items = HOUSEHOLDS.filter((h) => !q.get('sector') || h.sectors.includes(q.get('sector')!));
+        return { status: 200, body: { items, total: items.length, next_cursor: null } };
+      }
+      if (c.path.startsWith('/staff/overview-exports/')) return { status: 200, body: {} };
       if (c.path === '/staff/registry/people')
         return { status: 200, body: { items: [], total: 0, counts: { residents: 0, members: 0 }, as_of: T0 } };
       return undefined;
@@ -236,22 +256,31 @@ describe('Residents › Overview: the sectors filter (API build)', () => {
     expect(c[0].open).toContain('12 registered');
     expect(c[0].open).toContain('Solo parents in your access');
     expect(c[1].href).toBe('/residents/verification-queue?sector=solo_parent');
-    // Households has no sector filter: the card opens the sector's people in the registry instead.
-    expect(c[2].href).toBe('/residents/resident-registry?sector=solo_parent');
+    expect(c[2].href).toBe('/residents/households?sector=solo_parent');
     expect(c[2].open).toContain('11 households');
-    expect(c[2].open).toContain('Open in the registry');
+    expect(c[2].open).toContain('Open households');
     const queue = document.body.querySelector<HTMLAnchorElement>('app-overview-block a.open[href*="verification-queue"]')!;
     expect(queue.getAttribute('href')).toBe('/residents/verification-queue?sector=solo_parent');
-    // The oldest waiting list shows only residents in the sector (the queue rows' own `sectors`).
+    // The oldest waiting list is the queue's, asked for the sector.
+    expect(lastCall('/staff/verification-queue')!.search).toContain('sector=solo_parent');
     const oldest = Array.from(document.body.querySelectorAll('ul.wl a.ref')).map((a) => a.textContent!.trim());
     expect(oldest).toEqual(['MM-RES-SAMPLE-01', 'MM-RES-SAMPLE-03']);
     // The export panel names the sector with the other filters.
     document.body.querySelector<HTMLButtonElement>('.banner button.btn.gold')!.click();
     harness.detectChanges();
     expect(document.body.querySelector('#ov-export')!.textContent).toContain('Solo parents');
+    // …and sends it with the export.
+    document.body.querySelector<HTMLInputElement>('#ov-export input[type=radio]')!.click();
+    harness.detectChanges();
+    document.body.querySelector<HTMLButtonElement>('#ov-export button.btn.primary')!.click();
+    await until(
+      () => !!lastCall('/staff/overview-exports/residents'),
+      () => harness.detectChanges(),
+    );
+    expect(lastCall('/staff/overview-exports/residents')!.search).toContain('sector=solo_parent');
   });
 
-  it('a link from the filtered overview lands filtered: the registry and the queue', async () => {
+  it('a link from the filtered overview lands filtered: the registry, the queue and households', async () => {
     const { harness, router } = await start();
     await harness.navigateByUrl('/residents/resident-registry?sector=solo_parent');
     await until(
@@ -273,16 +302,54 @@ describe('Residents › Overview: the sectors filter (API build)', () => {
       'Sample Resident 01',
       'Sample Resident 03',
     ]);
-    expect(document.body.querySelector('.count')!.textContent!.replace(/\s+/g, ' ')).toContain('2 shown of the 3 on this page');
-    const chip = document.body.querySelector<HTMLButtonElement>('button.sec')!;
+    expect(document.body.querySelector('.count')!.textContent!.replace(/\s+/g, ' ')).toContain('2 shown of 2 · oldest first');
+    const vq = lastCall('/staff/verification-queue')!.search;
+    expect(vq).toContain('sector=solo_parent');
+    expect(vq).toContain('limit=20');
+    const chip = document.body.querySelector<HTMLButtonElement>('app-sector-clear button')!;
     expect(chip.textContent!.trim()).toBe('Solo parents');
-    expect(lastCall('/staff/verification-queue')!.search).toContain('limit=200');
+    expect(chip.getAttribute('aria-label')).toBe('Solo parents only. Show every sector');
     chip.click();
     await until(
       () => document.body.querySelectorAll('li.vcard').length === 3 && !router.url.includes('sector='),
       () => harness.detectChanges(),
     );
-    expect(document.body.querySelector('button.sec')).toBeNull();
+    expect(lastCall('/staff/verification-queue')!.search).not.toContain('sector=');
+    expect(document.body.querySelector('app-sector-clear')).toBeNull();
+
+    await harness.navigateByUrl('/residents/households?sector=solo_parent');
+    await until(
+      () => document.body.querySelectorAll('button.pick').length > 0,
+      () => harness.detectChanges(),
+    );
+    expect(lastCall('/staff/households')!.search).toContain('sector=solo_parent');
+    expect(Array.from(document.body.querySelectorAll('button.pick .name')).map((n) => n.textContent!.trim())).toEqual([
+      'Sample A household',
+      'Sample C household',
+    ]);
+    document.body.querySelector<HTMLButtonElement>('app-sector-clear button')!.click();
+    await until(
+      () => document.body.querySelectorAll('button.pick').length === 3 && !router.url.includes('sector='),
+      () => harness.detectChanges(),
+    );
+    expect(lastCall('/staff/households')!.search).not.toContain('sector=');
+  });
+
+  it('drops an unknown sector in a list link before asking the server (it would refuse it)', async () => {
+    const { harness } = await start();
+    await harness.navigateByUrl('/residents/verification-queue?sector=astronaut');
+    await until(
+      () => !!lastCall('/staff/verification-queue'),
+      () => harness.detectChanges(),
+    );
+    expect(lastCall('/staff/verification-queue')!.search).not.toContain('sector=');
+    await harness.navigateByUrl('/residents/households?sector=astronaut');
+    await until(
+      () => !!lastCall('/staff/households'),
+      () => harness.detectChanges(),
+    );
+    expect(lastCall('/staff/households')!.search).not.toContain('sector=');
+    expect(document.body.querySelector('app-sector-clear')).toBeNull();
   });
 
   it('remembers the choice for the visit, as the header keeps the barangay', async () => {

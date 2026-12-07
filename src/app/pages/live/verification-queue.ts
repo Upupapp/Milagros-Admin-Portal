@@ -10,7 +10,8 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { fmtDate } from '../../core/dates';
-import { isSector, sectorLabel } from '../../core/sectors';
+import { sectorFromLink } from '../../core/sectors';
+import { SectorClear } from '../sector-chips';
 
 /** Waiting for a decision: the server's open statuses (Pending Review, Resubmitted) and nothing decided yet. */
 const waits = (r: QueueRow) => !r.decided_at && /^(Pending Review|Resubmitted)$/.test(r.status);
@@ -30,7 +31,7 @@ const BANDS = [
  */
 @Component({
   selector: 'app-live-verification-queue',
-  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager],
+  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager, SectorClear],
   template: `
     <app-page-frame [tab]="tab" active="verification-queue" title="Verification queue" [desc]="desc" [live]="true" />
     <div class="bar rise">
@@ -46,9 +47,7 @@ const BANDS = [
       </div>
       @if (sector()) {
         <!-- Sectors filter (owner, 7 Dec 2026): from the Residents overview; the chip clears it. -->
-        <button type="button" class="pill plain tone-brand-soft sec" (click)="clearSector()" [attr.aria-label]="sectorWord() + ' only. Show every sector'"
-          >{{ sectorWord() }}<app-icon name="x" [size]="12" /></button
-        >
+        <app-sector-clear [sector]="sector()" (cleared)="clearSector()" />
       }
       @if (showBands()) {
         <div class="bands" role="group" [attr.aria-label]="bandsLabel()">
@@ -63,16 +62,16 @@ const BANDS = [
       <h2 id="vq-h" class="sr-only">{{ heading() }}</h2>
       <div class="count">
         <span class="muted"
-          ><span class="n">{{ rows().length }}</span> shown@if (sector()) { of the {{ list.items().length }} on this page } @else if (list.total() !== null) { of {{ list.total() }} } · oldest first</span
+          ><span class="n">{{ list.items().length }}</span> shown@if (list.total() !== null) { of {{ list.total() }} } · oldest first</span
         >
         <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of the queue" (prev)="list.prev()" (next)="list.next()" />
       </div>
       @if (undated) { <p class="muted">{{ undated }}</p> }
       @if (!canVerify()) { <p class="muted">You can view the queue, but your access does not include: Verify.</p> }
-      <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="rows().length" what="the queue" [empty]="emptyText()" (retry)="list.retry()" />
-      @if (rows().length) {
+      <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="the queue" [empty]="emptyText()" (retry)="list.retry()" />
+      @if (list.items().length) {
         <ul class="cards" [attr.aria-label]="heading()">
-          @for (r of rows(); track r.id) {
+          @for (r of list.items(); track r.id) {
             <li class="vcard" [class.done]="!waits(r)">
               <div class="slots">
                 <span class="slot" [class.missing]="!r.id_scan_file_id" role="img" [attr.aria-label]="r.id_scan_file_id ? 'ID photo sent' : 'No ID photo yet'"
@@ -115,7 +114,6 @@ const BANDS = [
     .seg button { min-height: calc(var(--ctl-sm) - 2 * var(--s-0) - 2px); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
     .seg button:hover { color: var(--brand-700); }
     .seg button.on { background: var(--brand); color: var(--white); }
-    .sec { gap: var(--s-1); min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--brand-200); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
     .bands { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin-left: auto; }
     .list { container-type: inline-size; gap: var(--s-2); }
     .count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--ctl-sm); }
@@ -151,14 +149,10 @@ export class LiveVerificationQueue {
   protected readonly status = signal(
     Object.keys(STATUS).find((k) => STATUS[k].toLowerCase() === this.fromOverview.status.toLowerCase()) ?? 'Open',
   );
-  /**
-   * A sector from the Residents overview's link. The queue has no sector filter on the server, so a page of up to 200 is
-   * read and only the rows in that sector (each row's `sectors`) are shown, said as "of the N on this page".
-   */
+  /** A sector from the Residents overview's link (owner, 7 Dec 2026), filtered on the server. */
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  protected readonly sector = signal(this.sectorFrom(this.route));
-  protected readonly sectorWord = computed(() => sectorLabel(this.sector()));
+  protected readonly sector = signal(sectorFromLink(this.route));
   protected readonly typed = signal('');
   private readonly query = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -170,14 +164,10 @@ export class LiveVerificationQueue {
       q: this.query() || undefined,
       barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
       cursor,
-      limit: this.sector() ? 200 : 20,
+      sector: this.sector() || undefined,
+      limit: 20,
     }),
   );
-  /** The rows shown: every row of the page, or those in the sector. */
-  protected readonly rows = computed(() => {
-    const s = this.sector();
-    return s ? this.list.items().filter((r) => (r.sectors ?? []).includes(s)) : this.list.items();
-  });
 
   constructor() {
     effect(() => {
@@ -197,15 +187,13 @@ export class LiveVerificationQueue {
   }
   protected readonly heading = computed(() => (this.status() === 'Open' ? 'Waiting for review' : this.status() + ' verifications'));
   protected readonly emptyText = computed(() =>
-    this.sector()
-      ? 'No ' + this.sectorWord().toLowerCase().replace(/^4ps/, '4Ps') + ' on this page of the queue.'
-      : this.status() === 'Open' && !this.query()
-        ? 'Nobody is waiting for verification in your barangays.'
-        : 'No verification matches these filters.',
+    this.status() === 'Open' && !this.query() && !this.sector()
+      ? 'Nobody is waiting for verification in your barangays.'
+      : 'No verification matches these filters.',
   );
 
   /** The waiting bands count the open rows the server sent for this page; there is no queue-wide figure for them. */
-  private readonly waiting = computed(() => this.rows().filter(waits));
+  private readonly waiting = computed(() => this.list.items().filter(waits));
   protected readonly showBands = computed(
     () => (this.status() === 'Open' || this.status() === 'All') && this.list.loaded() && !this.list.error() && this.waiting().length > 0,
   );
@@ -221,10 +209,6 @@ export class LiveVerificationQueue {
     }
     const d = r.waiting_days ?? 0;
     return d < 1 ? { word: 'Today', tone: 'gold' } : { word: d === 1 ? '1 day' : d + ' days', tone: 'rose' };
-  }
-  private sectorFrom(route: ActivatedRoute): string {
-    const s = route.snapshot?.queryParamMap?.get('sector') ?? '';
-    return isSector(s) ? s : '';
   }
   /** Every sector again; the address drops it too, so a reload or Back keeps the list as shown. */
   protected clearSector() {

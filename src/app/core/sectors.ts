@@ -9,6 +9,11 @@ import { CLASS_FLAGS } from './residents-api';
 export const SECTOR_KEYS = ['senior', 'pwd', 'solo_parent', 'voter', 'four_ps', 'farmer', 'fisherfolk'] as const;
 export type SectorKey = (typeof SECTOR_KEYS)[number];
 export const isSector = (k: string | null | undefined): k is SectorKey => (SECTOR_KEYS as readonly string[]).includes(k ?? '');
+/** The `sector` of the link that opened a list; a key the portal does not know is dropped (the server refuses it). */
+export const sectorFromLink = (route: { snapshot?: { queryParamMap?: { get(k: string): string | null } } } | null | undefined): string => {
+  const s = route?.snapshot?.queryParamMap?.get('sector') ?? '';
+  return isSector(s) ? s : '';
+};
 
 /** The Residents overview's sector dropdown, in the owner's order (after "All residents"). */
 export const SECTOR_FILTER: { value: SectorKey; label: string }[] = [
