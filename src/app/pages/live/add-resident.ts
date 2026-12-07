@@ -1,71 +1,286 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { AccessService } from '../../core/access';
-import { describeError } from '../../core/api-client';
-import { BARANGAYS } from '../../core/barangays';
+import { AccessService, canOpenSub } from '../../core/access';
+import { ApiError, describeError, type FieldLabels } from '../../core/api-client';
+import { BARANGAYS, barangayName, barangayShort, bareBarangay } from '../../core/barangays';
+import { fmtDate, manilaDay } from '../../core/dates';
+import { personName, personNameFull } from '../../core/names';
 import { tabByKey } from '../../core/nav';
-import { RegistryApi, canAddResident } from '../../core/registry-api';
-import { CIVIL_STATUS, CLASSES, EDUCATION, SEX } from '../../core/residents-api';
-import { PageFrame } from '../page-frame';
+import { RegistryApi, canAddResident, type RegistryPerson } from '../../core/registry-api';
+import { CIVIL_STATUS, CLASSES, EDUCATION, SEX, ageFrom } from '../../core/residents-api';
 import { Toasts } from '../../core/toast';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+
+/** The four steps, in order (owner-approved design, Dec 2026). */
+export const ADD_RESIDENT_STEPS = ['Name and birth date', 'Address and contact', 'Sectors and work', 'Check and add'] as const;
+
+const SENIOR = 'Senior Citizen';
+const FARMER = 'Farmer';
+const FISHERFOLK = 'Fisherfolk';
+
+/** The visible label of each field the server can name in a VALIDATION_FAILED. */
+export const ADD_RESIDENT_LABELS: FieldLabels = {
+  '/firstName': 'First name',
+  '/middleName': 'Middle name',
+  '/lastName': 'Last name',
+  '/suffix': 'Suffix',
+  '/birthdate': 'Date of birth',
+  '/sex': 'Sex',
+  '/civilStatus': 'Civil status',
+  '/barangay': 'Barangay',
+  '/purok': 'Purok or sitio',
+  '/address': 'Address',
+  '/mobile': 'Mobile number',
+  '/occupation': 'Occupation',
+  '/education': 'Education',
+  '/classes/*': 'Sectors',
+  '/rsbsa_no': 'RSBSA no. (DA)',
+  '/fishr_no': 'FishR no. (BFAR)',
+};
+
+/** A name as the server compares it: letters only, no accents, lower case ("Dela Cruz" and "dela cruz" agree). */
+const nameKey = (s: string | null | undefined) =>
+  (s ?? '')
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+/** The mobile numbers the server takes: 09XXXXXXXXX, 9XXXXXXXXX or +639XXXXXXXXX, spaces and dashes allowed. */
+const mobileOk = (s: string) => /^(?:\+?63|0)?9\d{9}$/.test(s.replace(/[\s\-().]/g, ''));
+
+type Form = {
+  firstName: string;
+  middleName: string;
+  lastName: string;
+  suffix: string;
+  birthdate: string;
+  sex: string;
+  civilStatus: string;
+  barangay: string;
+  purok: string;
+  address: string;
+  mobile: string;
+  occupation: string;
+  education: string;
+  rsbsa: string;
+  fishr: string;
+};
 
 /**
- * Residents › Resident registry › Add resident (API mode): Esperanza's "New resident" (Kim, 24 Nov 2026). Makes one
- * registry record by hand, with its household, for someone who has not signed up (a walk-in at the barangay hall).
- * Needs Edit on the Resident registry. The same name and birth date in the barangay are refused with the record's number.
+ * Residents › Resident registry › Add resident (API mode): Esperanza's "New resident" (Kim, 24 Nov 2026), as the
+ * owner-approved four-step stepper (Dec 2026). Makes one registry record by hand, with its household, for someone who has
+ * not signed up (a walk-in at the barangay hall). Needs Edit on the Resident registry; the barangays are the person's own.
+ *
+ * Leaving step 2 looks for the same name and birth date in that barangay with the registry's own search and warns (the
+ * person may still go on). The server's 409 ALREADY_IN_REGISTRY stays the final check when the record is added.
  */
 @Component({
   selector: 'app-add-resident',
-  imports: [PageFrame, RouterLink],
+  host: { class: 'detail' },
+  imports: [PageFrame, RouterLink, Icon],
   template: `
     <app-page-frame [tab]="tab" active="resident-registry" title="Add resident" desc="One resident who has not signed up, entered by staff. They can sign up in the app later." [live]="true">
       <a inBanner class="btn light" routerLink="/residents/resident-registry">Back to the registry</a>
     </app-page-frame>
-    @if (!allowed()) { <p class="card" role="status">Your access does not include adding residents. Ask the person who manages Access control for Edit on the Resident registry.</p> } @else {
-    <form class="card stack rise" style="gap: var(--s-3)" (submit)="$event.preventDefault(); save()" aria-labelledby="ar-h">
-      <h2 id="ar-h">Resident details</h2>
-      <div class="form">
-        <label>First name<input required maxlength="80" [value]="f().firstName" (input)="set('firstName', $any($event.target).value)" /></label>
-        <label>Middle name<input maxlength="80" [value]="f().middleName" (input)="set('middleName', $any($event.target).value)" /></label>
-        <label>Last name<input required maxlength="80" [value]="f().lastName" (input)="set('lastName', $any($event.target).value)" /></label>
-        <label>Suffix<input maxlength="10" list="ar-suffixes" [value]="f().suffix" (input)="set('suffix', $any($event.target).value)" placeholder="Optional: Jr., Sr., III" /></label>
-        <datalist id="ar-suffixes">@for (s of suffixes; track s) { <option [value]="s"></option> }</datalist>
-        <label>Birth date<input required type="date" [max]="today" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
-        <label>Sex<select [value]="f().sex" (change)="set('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (s of sexes; track s) { <option [value]="s">{{ s }}</option> }</select></label>
-        <label>Civil status<select [value]="f().civilStatus" (change)="set('civilStatus', $any($event.target).value)"><option value="">Not recorded</option>@for (s of civil; track s) { <option [value]="s">{{ s }}</option> }</select></label>
-        <label>Barangay<select required [value]="f().barangay" (change)="set('barangay', $any($event.target).value)"><option value="">Choose…</option>@for (b of barangays; track b) { <option [value]="b">{{ b }}</option> }</select></label>
-        <label>Purok / sitio<input maxlength="100" [value]="f().purok" (input)="set('purok', $any($event.target).value)" /></label>
-        <label>Address<input maxlength="200" [value]="f().address" (input)="set('address', $any($event.target).value)" placeholder="House no. / street" /></label>
-        <label>Mobile number<input inputmode="numeric" maxlength="20" [value]="f().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XXXXXXXXX (optional)" /></label>
-        <label>Occupation<input maxlength="100" [value]="f().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
-        <label>Educational attainment<select [value]="f().education" (change)="set('education', $any($event.target).value)"><option value="">Not recorded</option>@for (s of education; track s) { <option [value]="s">{{ s }}</option> }</select></label>
+    @if (!allowed()) {
+      <p class="card" role="status">Your access does not include adding residents. Ask the person who manages Access control for Edit on the Resident registry.</p>
+    } @else {
+      <ol class="stepper" aria-label="Steps">
+        @for (s of steps; track s; let i = $index) {
+          <li [class.done]="isDone(i)" [class.now]="i === step()" [attr.aria-current]="i === step() ? 'step' : null">
+            @if (canGo(i)) {
+              <button type="button" (click)="go(i)" [attr.aria-label]="s + (isDone(i) ? ', done' : '')"><span>@if (isDone(i)) { <app-icon name="tick" [size]="14" /> } @else { {{ i + 1 }} }</span>{{ s }}</button>
+            } @else {
+              <span>@if (isDone(i)) { <app-icon name="tick" [size]="14" /> } @else { {{ i + 1 }} }</span>{{ s }}
+            }
+          </li>
+        }
+      </ol>
+
+      <div class="ar">
+        <form class="card stack main" novalidate (submit)="$event.preventDefault(); step() === 3 ? save() : next()" aria-labelledby="ar-h">
+          <div class="stack head">
+            <span class="muted">Step {{ step() + 1 }} of 4</span>
+            <h2 id="ar-h" tabindex="-1">{{ steps[step()] }}</h2>
+          </div>
+
+          @switch (step()) {
+            @case (0) {
+              <div class="g g4">
+                <label class="field">First name<input required maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('firstName')" [value]="f().firstName" (input)="set('firstName', $any($event.target).value)" /></label>
+                <label class="field">Middle name<input maxlength="80" autocomplete="off" [value]="f().middleName" (input)="set('middleName', $any($event.target).value)" /></label>
+                <label class="field">Last name<input required maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('lastName')" [value]="f().lastName" (input)="set('lastName', $any($event.target).value)" /></label>
+                <label class="field">Suffix (optional)<input maxlength="10" list="ar-suffixes" autocomplete="off" [value]="f().suffix" (input)="set('suffix', $any($event.target).value)" placeholder="Jr., Sr., III" /></label>
+                <datalist id="ar-suffixes">@for (s of suffixes; track s) { <option [value]="s"></option> }</datalist>
+              </div>
+              <div class="g g3">
+                <label class="field">Date of birth<input required type="date" [max]="today" [attr.aria-invalid]="bad('birthdate')" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
+                <label class="field">Sex<select (change)="set('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (s of sexes; track s) { <option [value]="s" [selected]="f().sex === s">{{ s }}</option> }</select></label>
+                <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value)"><option value="">Not recorded</option>@for (s of civil; track s) { <option [value]="s" [selected]="f().civilStatus === s">{{ s }}</option> }</select></label>
+              </div>
+            }
+            @case (1) {
+              <div class="g g2">
+                <label class="field">Barangay<select required [attr.aria-invalid]="bad('barangay')" (change)="set('barangay', $any($event.target).value)">
+                  @if (barangays.length !== 1) { <option value="">Choose…</option> }
+                  @for (b of barangays; track b) { <option [value]="b" [selected]="f().barangay === b">{{ short(b) }}</option> }
+                </select></label>
+                <label class="field">Purok or sitio<input maxlength="100" autocomplete="off" [value]="f().purok" (input)="set('purok', $any($event.target).value)" placeholder="Optional" /></label>
+              </div>
+              <div class="g g21">
+                <label class="field">Address<input maxlength="200" autocomplete="off" [value]="f().address" (input)="set('address', $any($event.target).value)" placeholder="House no. / street" /></label>
+                <label class="field">Mobile number (optional)<input inputmode="tel" maxlength="20" autocomplete="off" [attr.aria-invalid]="bad('mobile')" [value]="f().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XX XXX XXXX" /></label>
+              </div>
+              <p class="note row"><app-icon name="info" [size]="18" /><span>This resident gets a new household at this address. To put them in an existing household instead, @if (canOpenHouseholds()) { <a routerLink="/residents/households">open that household</a> } @else { open that household } and use Add a member.</span></p>
+            }
+            @case (2) {
+              <p class="lead">Tick all that apply. Staff check them against the papers when the resident is verified.</p>
+              <fieldset class="tiles">
+                <legend class="sr-only">Sectors</legend>
+                @for (c of classes; track c) {
+                  @if (c === senior) {
+                    <label class="tile auto" [class.on]="isSenior()"><input type="checkbox" disabled [checked]="isSenior()" /><span>{{ c }}<small>{{ isSenior() ? 'From the birth date: 60 or older' : 'From the birth date: not yet 60' }}</small></span></label>
+                  } @else {
+                    <label class="tile" [class.on]="picked().includes(c)"><input type="checkbox" [checked]="picked().includes(c)" (change)="toggle(c)" /><span>{{ c }}</span></label>
+                  }
+                }
+              </fieldset>
+              <div class="g g3">
+                @if (picked().includes(farmer)) { <label class="field">RSBSA no. (DA)<input maxlength="40" autocomplete="off" [value]="f().rsbsa" (input)="set('rsbsa', $any($event.target).value)" placeholder="Optional" /></label> }
+                @if (picked().includes(fisherfolk)) { <label class="field">FishR no. (BFAR)<input maxlength="40" autocomplete="off" [value]="f().fishr" (input)="set('fishr', $any($event.target).value)" placeholder="Optional" /></label> }
+                <label class="field">Occupation<input maxlength="100" autocomplete="off" [value]="f().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
+                <label class="field">Education<select (change)="set('education', $any($event.target).value)"><option value="">Not recorded</option>@for (s of education; track s) { <option [value]="s" [selected]="f().education === s">{{ s }}</option> }</select></label>
+              </div>
+            }
+            @case (3) {
+              <div class="stack review">
+                @for (r of review(); track r.title; let i = $index) {
+                  <section class="rv" [attr.aria-label]="r.title">
+                    <div class="rvh"><span class="muted">{{ r.title }}</span><button type="button" class="chg" (click)="go(i)" [attr.aria-label]="'Change ' + r.title.toLowerCase()">Change</button></div>
+                    <p>{{ r.text }}</p>
+                  </section>
+                }
+              </div>
+            }
+          }
+
+          @if ((step() === 1 || step() === 2) && match(); as m) {
+            <p class="note warn row" role="status" data-match>
+              <app-icon name="alert" [size]="18" />
+              <span>Possible match already in the registry: <b>{{ m.name }}</b>{{ m.resident_no ? ' (' + m.resident_no + ')' : '' }}, {{ long(m.barangay) }}, born {{ date(m.birthdate) }}. You can still add this resident.</span>
+              <a class="btn small" [routerLink]="['/residents/resident', m.account_id]">Open that record</a>
+            </p>
+          }
+
+          @if (problem()) {
+            <p class="note bad row" role="alert"><app-icon name="alert" [size]="18" /><span>{{ problem() }}</span>
+              @if (step() === 3 && match(); as m) { <a class="btn small" [routerLink]="['/residents/resident', m.account_id]">Open that record</a> }
+            </p>
+          }
+
+          <div class="wrap nav">
+            @if (step() === 0) { <a class="btn" routerLink="/residents/resident-registry">Cancel</a> } @else { <button type="button" class="btn" (click)="go(step() - 1)">Back</button> }
+            <span class="grow"></span>
+            @if (step() < 3) {
+              <button type="submit" class="btn primary" [disabled]="checking()">{{ checking() ? 'Checking the registry…' : 'Next: ' + steps[step() + 1] }}</button>
+            } @else {
+              <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? 'Adding…' : 'Add to the registry' }}</button>
+            }
+          </div>
+        </form>
+
+        <aside class="card stack sum" aria-labelledby="ar-sum">
+          <h2 id="ar-sum" class="sumh">New record</h2>
+          <div class="who">
+            <span class="av" aria-hidden="true">@if (initials()) { {{ initials() }} } @else { <app-icon name="users" [size]="20" /> }</span>
+            <div class="stack">
+              <p class="nm">{{ displayName() || 'No name yet' }}</p>
+              @if (facts()) { <p class="muted">{{ facts() }}</p> }
+            </div>
+          </div>
+          <ol class="ssteps">
+            @for (s of steps; track s; let i = $index) {
+              <li [class.done]="isDone(i)" [class.now]="i === step()">
+                <span class="dot" aria-hidden="true">@if (isDone(i)) { <app-icon name="tick" [size]="12" /> } @else if (i === step()) { {{ i + 1 }} }</span>
+                <span>{{ s }}</span>
+                <span class="st">{{ isDone(i) ? 'Done' : i === step() ? 'Now' : 'Not yet' }}</span>
+              </li>
+            }
+          </ol>
+          <ul class="chips" aria-label="What the record starts with">
+            <li>Starts as Unverified</li>
+            <li>No sign-in</li>
+            <li>Gets its own household</li>
+          </ul>
+        </aside>
       </div>
-      <fieldset class="secs"><legend>Sectors</legend>
-        @for (c of classes; track c) { <label class="chk"><input type="checkbox" [checked]="picked().includes(c)" (change)="toggle(c)" />{{ c }}</label> }
-      </fieldset>
-      @if (picked().includes('Farmer') || picked().includes('Fisherfolk')) {
-        <div class="form">
-          @if (picked().includes('Farmer')) { <label>RSBSA no. (DA)<input maxlength="40" [value]="f().rsbsa" (input)="set('rsbsa', $any($event.target).value)" /></label> }
-          @if (picked().includes('Fisherfolk')) { <label>FishR no. (BFAR)<input maxlength="40" [value]="f().fishr" (input)="set('fishr', $any($event.target).value)" /></label> }
-        </div>
-      }
-      <p class="muted">The record starts as Unverified, without a sign-in, and gets its household. When this person signs up in the app, the registry flags the two records as a possible duplicate to settle.</p>
-      @if (err()) { <p class="err" role="alert">{{ err() }}</p> }
-      <div class="wrap" style="gap: var(--s-2)">
-        <button type="submit" class="btn primary" [disabled]="busy() || !ready()">{{ busy() ? 'Adding…' : 'Add to the registry' }}</button>
-        <a class="btn" routerLink="/residents/resident-registry">Cancel</a>
-      </div>
-    </form>
     }
+
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
-    .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-2); }
-    .form label { display: flex; flex-direction: column; gap: var(--s-1); font-weight: 600; font-size: var(--fs-sm); }
-    .form select, .form input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border: 1px solid var(--muted); border-radius: var(--r-sm); font: inherit; background: var(--white); }
-    .secs { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); } .secs legend { font-weight: 600; margin-bottom: var(--s-1); }
-    .chk { display: inline-flex; align-items: center; gap: var(--s-1); }
-    .err { color: var(--rose); margin: 0; }
+    .stepper li:has(> button) { padding: 0; }
+    .stepper button { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); display: flex; align-items: center; gap: var(--s-2); border: 0; border-radius: var(--r-pill);
+      background: none; color: inherit; font: inherit; cursor: pointer; }
+    .stepper li.done { border-color: var(--brand-200); color: var(--brand-700); }
+    .stepper li.done:hover { background: var(--brand-wash); }
+    .stepper li.now:hover { background: var(--brand); }
+    .ar { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s-3); align-items: stretch; }
+    @media (max-width: 960px) { .ar { grid-template-columns: minmax(0, 1fr); } }
+    .main { gap: var(--s-4); }
+    .head { gap: var(--s-0); }
+    .head h2 { font-size: var(--fs-xl); }
+    .g { display: grid; gap: var(--s-3); }
+    .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .g21 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    @media (max-width: 720px) { .g4, .g3, .g2, .g21 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 480px) { .g4, .g3, .g2, .g21 { grid-template-columns: minmax(0, 1fr); } }
+    .field { font-weight: 500; color: var(--slate); }
+    .field input, .field select { font-weight: 400; }
+    .field input[aria-invalid='true'], .field select[aria-invalid='true'] { border-color: var(--rose); }
+    .note.row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
+    .note.row > span { flex: 1 1 240px; }
+    .note.row > app-icon { flex: none; }
+    .note.row .btn { margin-left: auto; background: var(--white); }
+    .lead { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+    .tiles { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s-2); }
+    .tile { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-lg); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md);
+      background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+    .tile:hover { border-color: var(--brand-200); }
+    .tile.on { border-color: var(--brand-300); background: var(--brand-50); }
+    .tile input { flex: none; }
+    .tile small { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--slate); }
+    .tile.auto { background: var(--slate-50); color: var(--muted); cursor: default; }
+    .tile.auto:hover { border-color: var(--line); }
+    .review { gap: var(--s-2); }
+    .rv { padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--brand-wash); }
+    .rv p { margin: var(--s-1) 0 0; font-size: var(--fs-md); color: var(--ink); overflow-wrap: anywhere; }
+    .rvh { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+    .chg { border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); cursor: pointer; min-height: var(--ctl-sm); }
+    .chg:hover { text-decoration: underline; }
+    .nav { margin-top: auto; align-items: center; }
+    .grow { flex: 1; }
+    .sum { gap: var(--s-3); border-color: var(--brand-200); }
+    .sumh { font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
+    .who { display: flex; align-items: center; gap: var(--s-3); }
+    .who .stack { gap: var(--s-0); min-width: 0; }
+    .who p { margin: 0; overflow-wrap: anywhere; }
+    .av { flex: none; display: flex; align-items: center; justify-content: center; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: 50%; background: var(--brand); color: var(--white);
+      font-size: var(--fs-md); font-weight: 500; }
+    .nm { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
+    .ssteps { list-style: none; margin: 0; padding: 0; }
+    .ssteps li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); color: var(--slate); }
+    .ssteps .st { margin-left: auto; color: var(--muted); }
+    .ssteps .done .st, .ssteps .now .st { color: var(--brand-700); }
+    .dot { flex: none; display: flex; align-items: center; justify-content: center; width: var(--s-5); height: var(--s-5); border-radius: 50%; background: var(--slate-50); color: var(--muted);
+      font-size: var(--fs-xs); font-weight: 500; }
+    .done .dot { background: var(--brand-50); color: var(--brand-700); }
+    .now .dot { background: var(--brand); color: var(--white); }
+    .chips { list-style: none; margin: auto 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+    .chips li { padding: var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); font-weight: 500; }
   `,
 })
 export class AddResident {
@@ -73,20 +288,31 @@ export class AddResident {
   private readonly toasts = inject(Toasts);
   private readonly api = inject(RegistryApi);
   private readonly router = inject(Router);
+  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly injector = inject(Injector);
   protected readonly tab = tabByKey('residents')!;
+  protected readonly steps = ADD_RESIDENT_STEPS;
   protected readonly allowed = computed(() => !!this.access.signedIn() && canAddResident(this.access.current()));
+  protected readonly canOpenHouseholds = computed(() => canOpenSub(this.access.current(), 'residents', 'households'));
   protected readonly sexes = SEX;
   protected readonly civil = CIVIL_STATUS;
   protected readonly education = EDUCATION;
   protected readonly classes = CLASSES;
-  protected readonly today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+  protected readonly senior = SENIOR;
+  protected readonly farmer = FARMER;
+  protected readonly fisherfolk = FISHERFOLK;
+  protected readonly today = manilaDay();
   protected readonly barangays = (() => {
     const scope = this.access.current().scope;
     const all = BARANGAYS.map((b) => b.name).sort((a, b) => a.localeCompare(b));
     return scope === 'lgu' ? all : all.filter((b) => (scope as string[]).includes(b));
   })();
   protected readonly suffixes = ['Jr.', 'Sr.', 'II', 'III', 'IV'];
-  protected readonly f = signal({
+  protected readonly short = barangayShort;
+  protected readonly long = barangayName;
+  protected readonly date = fmtDate;
+
+  private readonly blank: Form = {
     firstName: '',
     middleName: '',
     lastName: '',
@@ -94,7 +320,7 @@ export class AddResident {
     birthdate: '',
     sex: '',
     civilStatus: '',
-    barangay: this.access.scopeFilter() === 'ALL' ? '' : this.access.scopeFilter(),
+    barangay: this.access.scopeFilter() === 'ALL' ? (this.barangays.length === 1 ? this.barangays[0] : '') : this.access.scopeFilter(),
     purok: '',
     address: '',
     mobile: '',
@@ -102,27 +328,232 @@ export class AddResident {
     education: '',
     rsbsa: '',
     fishr: '',
-  });
+  };
+  protected readonly f = signal<Form>({ ...this.blank });
+  /** The sectors ticked by hand. Senior Citizen is never here: it follows the birth date. */
   protected readonly picked = signal<string[]>([]);
+  protected readonly step = signal(0);
+  /** The furthest step the person has reached, so they can come back to it from the stepper. */
+  private readonly reached = signal(0);
+  /** The step's problem in words, naming the fields ("Fill in: First name, Date of birth."), or the server's answer. */
+  protected readonly problem = signal('');
+  private readonly invalid = signal<string[]>([]);
+  protected readonly checking = signal(false);
   protected readonly busy = signal(false);
-  protected readonly err = signal('');
-  protected readonly ready = computed(() => {
+  private saved = false;
+  /** The last registry search, for the details it was made with. */
+  private readonly checked = signal<{ key: string; match: RegistryPerson | null } | null>(null);
+
+  protected readonly age = computed(() => {
+    const a = ageFrom(this.f().birthdate);
+    return a !== null && a >= 0 ? a : null;
+  });
+  protected readonly isSenior = computed(() => (this.age() ?? 0) >= 60);
+  protected readonly displayName = computed(() => personName(this.f()));
+  protected readonly initials = computed(() => {
     const v = this.f();
-    return !!(v.firstName.trim() && v.lastName.trim() && v.birthdate && v.barangay);
+    return ((v.firstName.trim()[0] ?? '') + (v.lastName.trim()[0] ?? '')).toUpperCase();
+  });
+  /** "36 years old · Male · Single · Barangay Tawad": grows with what is entered. */
+  protected readonly facts = computed(() => {
+    const v = this.f(),
+      a = this.age();
+    return [a === null ? '' : a === 1 ? '1 year old' : a + ' years old', v.sex, v.civilStatus, v.barangay ? barangayName(v.barangay) : '']
+      .filter(Boolean)
+      .join(' · ');
+  });
+  /** Which steps' required fields are filled in (step 3 and 4 have none). */
+  private readonly ok = computed(() => [this.missing(0).length === 0, this.missing(1).length === 0, true, true]);
+  private readonly matchKey = computed(() => {
+    const v = this.f();
+    return [nameKey(v.firstName), nameKey(v.lastName), v.birthdate, v.barangay].join('|');
+  });
+  /** The possible match for the details as they are now (a change to the name, birth date or barangay drops it). */
+  protected readonly match = computed(() => {
+    const c = this.checked();
+    return c && c.key === this.matchKey() ? c.match : null;
+  });
+  /** The classes sent: the ticked ones, with Senior Citizen only when the birth date makes the person 60 or older. */
+  private readonly sentClasses = computed(() => CLASSES.filter((c) => (c === SENIOR ? this.isSenior() : this.picked().includes(c))));
+  protected readonly review = computed(() => {
+    const v = this.f(),
+      sectors = this.sentClasses();
+    const farmer = sectors.includes(FARMER),
+      fisher = sectors.includes(FISHERFOLK);
+    return [
+      {
+        title: ADD_RESIDENT_STEPS[0],
+        text: [personNameFull(v), v.birthdate ? 'born ' + fmtDate(v.birthdate) : '', v.sex, v.civilStatus].filter(Boolean).join(' · '),
+      },
+      {
+        title: ADD_RESIDENT_STEPS[1],
+        text: [
+          [v.address.trim(), v.purok.trim(), v.barangay ? barangayName(v.barangay) : ''].filter(Boolean).join(', '),
+          v.mobile.trim() || 'no mobile number',
+        ].join(' · '),
+      },
+      {
+        title: ADD_RESIDENT_STEPS[2],
+        text: [
+          sectors.length ? sectors.join(', ') : 'No sectors ticked',
+          v.occupation.trim() ? 'Occupation: ' + v.occupation.trim() : 'no occupation given',
+          v.education ? 'Education: ' + v.education : '',
+          farmer ? (v.rsbsa.trim() ? 'RSBSA no. ' + v.rsbsa.trim() : 'RSBSA no. not given') : '',
+          fisher ? (v.fishr.trim() ? 'FishR no. ' + v.fishr.trim() : 'FishR no. not given') : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      },
+    ];
   });
 
-  protected set(k: keyof ReturnType<typeof this.f>, v: string) {
+  /** Unsaved input: anything typed or ticked since the page opened, until the record is added. */
+  readonly dirty = () => !this.saved && (JSON.stringify(this.f()) !== JSON.stringify(this.blank) || this.picked().length > 0);
+  /** Leaving with unsaved input asks first (the route's canDeactivate, as on Balita compose and Configuration). */
+  leave(): boolean {
+    return !this.dirty() || confirm('Leave Add resident and discard what you typed?');
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protected unload(e: BeforeUnloadEvent) {
+    if (this.dirty()) e.preventDefault();
+  }
+
+  protected set(k: keyof Form, v: string) {
     this.f.update((x) => ({ ...x, [k]: v }));
+    if (this.invalid().includes(k)) this.invalid.update((xs) => xs.filter((x) => x !== k));
   }
   protected toggle(c: string) {
     this.picked.update((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));
   }
+  protected bad(k: string) {
+    return this.invalid().includes(k) ? 'true' : null;
+  }
+  protected isDone(i: number) {
+    return (
+      i !== this.step() &&
+      i < 3 &&
+      i < this.reached() &&
+      this.ok()
+        .slice(0, i + 1)
+        .every(Boolean)
+    );
+  }
+  /** Earlier steps always; a later one the person has reached once, when every step before it is filled in. */
+  protected canGo(i: number) {
+    if (i === this.step()) return false;
+    return i < this.step() || (i <= this.reached() && this.ok().slice(0, i).every(Boolean));
+  }
+
+  /** The required fields of a step that are empty or wrong, by their labels' keys. */
+  private missing(i: number): string[] {
+    const v = this.f();
+    if (i === 0) {
+      return [
+        !v.firstName.trim() ? 'firstName' : '',
+        !v.lastName.trim() ? 'lastName' : '',
+        !v.birthdate || v.birthdate > this.today ? 'birthdate' : '',
+      ].filter(Boolean);
+    }
+    if (i === 1) return [!v.barangay ? 'barangay' : '', v.mobile.trim() && !mobileOk(v.mobile) ? 'mobile' : ''].filter(Boolean);
+    return [];
+  }
+  /** Checks a step as Next is pressed; names what is missing. */
+  private check(i: number): boolean {
+    const bad = this.missing(i);
+    this.invalid.set(bad);
+    if (!bad.length) return true;
+    const v = this.f();
+    const words: string[] = [];
+    const empty = bad.filter((k) => !(k === 'birthdate' && v.birthdate) && k !== 'mobile').map((k) => ADD_RESIDENT_LABELS['/' + k]);
+    if (empty.length) words.push('Fill in: ' + empty.join(', ') + '.');
+    if (bad.includes('birthdate') && v.birthdate) words.push('Date of birth: it cannot be after today.');
+    if (bad.includes('mobile')) words.push('Mobile number: enter 11 digits starting with 09, or leave it empty.');
+    this.problem.set(words.join(' '));
+    return false;
+  }
+
+  protected next() {
+    return this.go(this.step() + 1);
+  }
+  /** Moves to a step. Going on checks each step on the way and, leaving step 2, looks for a match in the registry. */
+  protected async go(to: number) {
+    if (this.checking() || this.busy() || to < 0 || to > 3) return;
+    if (to <= this.step()) return this.show(to);
+    for (let i = this.step(); i < to; i++) {
+      if (!this.check(i)) return this.show(i, true);
+      if (i === 1 && (await this.lookForMatch())) return this.show(1);
+    }
+    this.show(to);
+  }
+  private show(i: number, keepProblem = false) {
+    if (!keepProblem) {
+      this.problem.set('');
+      this.invalid.set([]);
+    }
+    const moved = i !== this.step();
+    this.step.set(i);
+    this.reached.update((r) => Math.max(r, i));
+    if (moved)
+      afterNextRender(
+        () => {
+          const h = (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('#ar-h');
+          h?.focus({ preventScroll: true });
+          h?.scrollIntoView?.({ block: 'nearest' });
+        },
+        { injector: this.injector },
+      );
+  }
+
+  /**
+   * The registry's own search (GET /staff/registry/people) for the last name in the chosen barangay; a record with the
+   * same first and last name (letters only, any case) and the same birth date is a possible match. Searched once per
+   * set of details. Returns true when it found one that the person has not seen yet. A failed search warns of nothing:
+   * the server still refuses a true duplicate when the record is added.
+   */
+  private async lookForMatch(force = false): Promise<boolean> {
+    const key = this.matchKey();
+    if (!force && this.checked()?.key === key) return false;
+    const v = this.f();
+    this.checking.set(true);
+    try {
+      const page = await this.api.people({
+        q: v.lastName.trim(),
+        barangay: v.barangay,
+        kind: 'resident',
+        life: 'all',
+        page: 1,
+        limit: 100,
+      });
+      const first = nameKey(v.firstName),
+        last = nameKey(v.lastName),
+        brgy = bareBarangay(v.barangay).toLowerCase();
+      const found =
+        page.items.find(
+          (p) =>
+            !!p.account_id &&
+            p.birthdate === v.birthdate &&
+            nameKey(p.first_name) === first &&
+            nameKey(p.last_name) === last &&
+            bareBarangay(p.barangay).toLowerCase() === brgy,
+        ) ?? null;
+      this.checked.set({ key, match: found });
+      return !!found;
+    } catch {
+      this.checked.set({ key, match: null });
+      return false;
+    } finally {
+      this.checking.set(false);
+    }
+  }
+
   protected async save() {
-    if (!this.ready() || this.busy()) return;
+    if (this.busy() || this.checking()) return;
+    for (let i = 0; i < 3; i++) if (!this.check(i)) return this.show(i, true);
     const v = this.f(),
-      t = (s: string) => s.trim() || null;
+      t = (s: string) => s.trim() || null,
+      classes = this.sentClasses();
     this.busy.set(true);
-    this.err.set('');
+    this.problem.set('');
     try {
       const r = await this.api.addResident({
         firstName: v.firstName.trim(),
@@ -138,15 +569,19 @@ export class AddResident {
         mobile: t(v.mobile),
         occupation: t(v.occupation),
         education: t(v.education),
-        classes: this.picked(),
-        rsbsa_no: this.picked().includes('Farmer') ? t(v.rsbsa) : null,
-        fishr_no: this.picked().includes('Fisherfolk') ? t(v.fishr) : null,
+        classes,
+        rsbsa_no: classes.includes(FARMER) ? t(v.rsbsa) : null,
+        fishr_no: classes.includes(FISHERFOLK) ? t(v.fishr) : null,
       });
+      this.saved = true;
       // The toast stays across the move to the new record's page.
       this.toasts.success('Resident added' + (r.resident_no ? ' as ' + r.resident_no : '') + '.');
       await this.router.navigate(['/residents/resident', r.id]);
     } catch (e) {
-      this.err.set(describeError(e));
+      // The same name and birth date in the barangay: the registry's search finds the record to link to.
+      this.busy.set(false);
+      if (e instanceof ApiError && e.code === 'ALREADY_IN_REGISTRY' && !this.match()) await this.lookForMatch(true);
+      this.problem.set(describeError(e, ADD_RESIDENT_LABELS));
     } finally {
       this.busy.set(false);
     }

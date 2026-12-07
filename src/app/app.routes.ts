@@ -19,6 +19,7 @@ import {
 } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
+import { leaveAddResident } from './pages/live/add-resident-leave';
 import { IMPORT_AREAS, importGuard } from './pages/live/import-kinds';
 import { Shell } from './layout/shell';
 import { NoAccess } from './pages/no-access';
@@ -845,6 +846,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'residents', sub: 'resident-registry' },
         title: 'Add resident · Milagros Admin',
+        canDeactivate: [leaveAddResident],
         loadComponent: () => import('./pages/live/add-resident').then((m) => m.AddResident),
       },
       {
