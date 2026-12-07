@@ -31,7 +31,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Perlita Quiambao', 'Matanglad', 'Mar 2024', 4, 'Verified'],
+      ['Sample Resident 19', 'Matanglad', 'Mar 2024', 4, 'Verified'],
       ['Nicanor Sarmiento', 'Tawad', 'Sep 2026', 0, 'Unverified'],
       ['Anacleto Dimaculangan', 'Bacolod', 'Apr 2024', 1, 'Rejected'],
       ['Sample Resident 04', 'Poblacion East', 'Jan 2025', 3, 'Verified'],
@@ -79,7 +79,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Perlita Quiambao', 'Matanglad', 'Purok 2', 4, 'Verified'],
+      ['Sample Resident 19', 'Matanglad', 'Purok 2', 4, 'Verified'],
       ['Sample Resident 04', 'Poblacion East', 'Purok 1', 5, 'Verified'],
       ['Sample Resident 05', 'Jamorawon', 'Purok 4', 3, 'Verified'],
       ['Sample Resident 07', 'Jamorawon', 'Purok 6', 6, 'Verified'],
@@ -181,7 +181,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Perlita Quiambao', 'MM-RES-2024-9002', 'MSWDO counter', '10:41 AM', 'Valid'],
+      ['Sample Resident 19', 'MM-RES-2024-9002', 'MSWDO counter', '10:41 AM', 'Valid'],
       ['Sample Resident 04', 'MM-RES-2025-0117', 'Barangay Poblacion East Hall', '10:12 AM', 'Valid'],
       ['Sample Resident 08', 'MM-RES-2025-0412', 'Civil Registrar', '9:50 AM', 'Suspended'],
       ['Sample Resident 07', 'MM-RES-2025-0388', 'Barangay Jamorawon Hall', '9:22 AM', 'Valid'],
@@ -195,7 +195,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dokyu',
     sub: 'Services catalogue',
-    desc: 'The document services residents can request in the app: two certified copies from the Civil Registrar. The others are switched off and kept with their history.',
+    desc: "The document services residents can request in the app: two certified copies from the Municipal Civil Registrar's Office. The others are switched off and kept with their history.",
     stats: [
       ['In the app', '2', 'doc', 'blue'],
       ['Open', '2', 'check', 'green'],
@@ -315,7 +315,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Perlita Quiambao', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'],
+      ['Sample Resident 19', 'Live Birth copy · DOK-1171', 'Civil Registrar', '1 day', 'Mark to Release'],
       ['Sample Resident 07', 'Death Certificate copy · DOK-1169', 'Civil Registrar', '2 days', 'Mark to Release'],
       ['Sample Resident 09', 'Live Birth copy · DOK-1160', 'Civil Registrar', '8 days', 'Mark to Release'],
       ['Sample Resident 05', 'Death Certificate copy · DOK-1158', 'Civil Registrar', 'Today, 9:30 AM', 'Released'],

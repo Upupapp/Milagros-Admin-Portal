@@ -147,7 +147,7 @@ describe('record pages', () => {
       '/requests/dokyu/DOK-1171',
     ]);
     t.click(t.button('Release'));
-    t.answer('Perlita Quiambao');
+    t.answer('Sample Resident 19');
     t.click(t.button('Release'));
     expect(pill(t)).toBe('Released');
     await t.go('/requests/dokyu/DOK-1171');
@@ -157,7 +157,7 @@ describe('record pages', () => {
   it('replies to a problem report, closes it, and handles a privacy request', async () => {
     const t = await start();
     await t.go('/support/problem-reports');
-    await t.nav(t.row('Perlita Quiambao').querySelector('a.btn')!);
+    await t.nav(t.row('Sample Resident 19').querySelector('a.btn')!);
     expect(text(t.q('.facts')[0])).toContain('Hindi bumubukas ang Digital ID');
     t.click(t.button('Reply'));
     t.answer('Salamat po. Paki-update ang app at subukan muli.');

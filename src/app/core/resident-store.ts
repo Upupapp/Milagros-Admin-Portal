@@ -225,7 +225,7 @@ export const DUPLICATE_PAIRS: DuplicatePair[] = [
   {
     ref: 'DUP-0019',
     barangay: 'Matanglad',
-    name: 'Perlita Quiambao',
+    name: 'Sample Resident 19',
     when: 'Yesterday',
     second: { mobile: '09XX XXX 8830', idType: 'None yet' },
   },
@@ -249,7 +249,7 @@ export const CHECKS: Record<string, [boolean, boolean, boolean]> = {
 
 /** The app's three demo residents keep the details the app gives them (lib/services/mock_catalog.dart). */
 const KNOWN: Record<string, { birthdate: string; sex: string; civilStatus: string; occupation: string; education: string }> = {
-  'Perlita Quiambao': {
+  'Sample Resident 19': {
     birthdate: '4 Feb 2001',
     sex: 'Female',
     civilStatus: 'Single',

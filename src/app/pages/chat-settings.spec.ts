@@ -77,13 +77,13 @@ describe('chat settings (sample-data build)', () => {
   });
 
   it("offers each person only the offices whose services they work at the office's own level", async () => {
-    const mswdo = await open('mswdo2', '/chats/settings');
+    const mswdo = await open('mswdo2', '/chats/settings?office=' + encodeURIComponent(MSWDO));
     await until(() => text(mswdo.body.querySelector('main')).includes('Received'), mswdo.tick);
     // FE-19: the MSWDO's own tools, and the Civil Registrar's, whose two certified copies MSWDO staff process.
     await until(() => !!mswdo.body.querySelector('main select'), mswdo.tick);
     expect(Array.from(mswdo.body.querySelectorAll('main select option')).map(text).sort()).toEqual([
+      "Municipal Civil Registrar's Office",
       MSWDO,
-      'Office of the Municipal Civil Registrar',
     ]);
     const tawad = await open('tawad1', '/chats/settings');
     await until(() => !!tawad.body.querySelector('main select'), tawad.tick);

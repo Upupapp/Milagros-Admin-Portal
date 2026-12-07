@@ -280,10 +280,10 @@ describe('services from the server (API mode, A3)', () => {
     const { router, settle, text, click, field, type, body } = await open('sa', '/services/dokyu_barangay_clearance/new-request');
     await settle(() => text().includes('New walk-in request: Barangay Clearance'));
     expect(text()).not.toContain('Age'); // derivedAge is worked out by the server
-    type(field('Find a verified resident'), 'Perlita');
+    type(field('Find a verified resident'), 'Sample Resident 19');
     await settle(() => !!Array.from(body.querySelectorAll('.pick button')).length);
     expect(query('/staff/residents').get('status')).toBe('Verified');
-    click(/Perlita Quiambao/, '.pick button');
+    click(/Sample Resident 19/, '.pick button');
     // Nothing is ticked until the person at the counter ticks it, and the form's own Purpose replaces the notes field.
     expect(Array.from(body.querySelectorAll<HTMLInputElement>('app-live-walk-in input[type=checkbox]')).every((b) => !b.checked)).toBe(
       true,
@@ -450,7 +450,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(words(rejected)).toContain('Valid ID photo is unclear or cropped · Brgy. Jamorawon');
     expect(rejected.querySelector('a.btn')!.getAttribute('href')).toBe('/residents/verification/95872a11-756a-4b8e-912c-4f37fae60766');
     const info = lane(body, 'Information requested').querySelector('li.row')!;
-    expect(words(info)).toContain('Perlita Quiambao');
+    expect(words(info)).toContain('Sample Resident 19');
     expect(info.querySelector('.pill')!.textContent!.trim()).toBe('Info requested');
     expect(info.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
     // All rejected: the first lane takes the rejected requests too, and a request without an appeal opens.

@@ -79,7 +79,7 @@ describe('the request chat inbox (sample-data build)', () => {
     await until(() => mswdo.rows().length === 5, mswdo.tick);
     expect(mswdo.refs()).toEqual(['TUL-0236', 'TUL-0241', 'DOK-1188', 'DOK-1192', 'TUL-0198']);
     // The Dokyu chats keep the issuing office: the Civil Registrar's.
-    expect(text(mswdo.rows()[3])).toContain('Office of the Municipal Civil Registrar');
+    expect(text(mswdo.rows()[3])).toContain("Municipal Civil Registrar's Office");
     // MSWDO Staff 2 works Burial and Medical AICS, so they set up the MSWDO's chat tools.
     expect(mswdo.body.querySelector('main a[href="/chats/settings"]')).not.toBeNull();
     const viewer = await local('viewer');
@@ -138,10 +138,10 @@ describe('the request chat inbox (sample-data build)', () => {
       expect(t.refs()).toEqual(['TUL-0236', 'TUL-0241']);
       // The rows name more than one office, so the office filter is there.
       const offices = Array.from(office(t)!.options).map((o) => o.value);
-      expect(offices).toContain('Office of the Municipal Civil Registrar');
-      pickOffice(t, 'Office of the Municipal Civil Registrar');
+      expect(offices).toContain("Municipal Civil Registrar's Office");
+      pickOffice(t, "Municipal Civil Registrar's Office");
       await until(() => t.rows().length === 0, t.tick);
-      expect(text(t.body.querySelector('main'))).toContain('No unread Tulong chats for Office of the Municipal Civil Registrar.');
+      expect(text(t.body.querySelector('main'))).toContain("No unread Tulong chats for Municipal Civil Registrar's Office.");
       // The empty state's one control leads back to the list.
       Array.from(t.body.querySelectorAll<HTMLButtonElement>('main button'))
         .find((b) => text(b) === 'Show all chats')!

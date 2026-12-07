@@ -86,7 +86,7 @@ describe('residents from the server (API mode, A2)', () => {
     expect(text()).toContain('Try again');
     fail = false;
     click('Try again');
-    await settle(() => text().includes('Perlita Quiambao'));
+    await settle(() => text().includes('Sample Resident 19'));
   });
 
   it('shows a scoped person only their barangays: an empty list says so', async () => {
@@ -289,7 +289,7 @@ describe('residents from the server (API mode, A2)', () => {
     // The first card is selected and its household opens in the panel: the actions at the top, then the members.
     const card = body.querySelector<HTMLButtonElement>('.cards .pick')!;
     expect(card.getAttribute('aria-current')).toBe('true');
-    expect(card.textContent).toContain('Head Perlita Quiambao · Brgy. Matanglad');
+    expect(card.textContent).toContain('Head Sample Resident 19 · Brgy. Matanglad');
     expect(card.textContent).not.toContain('Needs validation');
     await settle(() => body.querySelectorAll('.panel tbody tr').length === 3 && text().includes('Age'));
     expect(Array.from(body.querySelectorAll('.panel .panel-head .btn')).map((b) => b.textContent!.trim())).toEqual([
@@ -300,13 +300,13 @@ describe('residents from the server (API mode, A2)', () => {
     expect(body.querySelector('.panel a.link')!.getAttribute('href')).toBe('/residents/household/' + HOUSEHOLD);
     // The head comes first, so the rows add up to "3 people"; the age comes from the head's record.
     const cells = (tr: Element) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent!.trim());
-    expect(cells(body.querySelectorAll('.panel tbody tr')[0]).slice(0, 4)).toEqual(['PQPerlita Quiambao', 'Head', '25', 'Student']);
+    expect(cells(body.querySelectorAll('.panel tbody tr')[0]).slice(0, 4)).toEqual(['S1Sample Resident 19', 'Head', '25', 'Student']);
     expect(calls('/staff/households/' + HOUSEHOLD)).toHaveLength(1);
     // The full household page still opens from the panel.
     body.querySelector<HTMLAnchorElement>('.panel a.link')!.click();
-    await settle(() => text().includes('Open the head of household, Perlita Quiambao'));
+    await settle(() => text().includes('Open the head of household, Sample Resident 19'));
     await settle(() => body.querySelectorAll('tbody tr').length === 3 && text().includes('Age'));
-    expect(cells(body.querySelectorAll('tbody tr')[0]).slice(0, 4)).toEqual(['Perlita Quiambao', 'Head', '25', 'Student']);
+    expect(cells(body.querySelectorAll('tbody tr')[0]).slice(0, 4)).toEqual(['Sample Resident 19', 'Head', '25', 'Student']);
     expect(router.url).toBe('/residents/household/' + HOUSEHOLD);
   });
 
@@ -365,7 +365,7 @@ describe('residents from the server (API mode, A2)', () => {
     const row = (name: string) => Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes(name))!;
     expect(row('Anselmo').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe('Deceased · 18 Nov 2026');
     expect(row('Lourdes').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe('Moved out · 10 Nov 2026 · to Masbate City');
-    expect(row('Perlita').querySelector('.pill.tone-slate')).toBeNull();
+    expect(row('Sample Resident 19').querySelector('.pill.tone-slate')).toBeNull();
   });
 
   it('settles a duplicate pair with its version, then reopens it with a reason', async () => {

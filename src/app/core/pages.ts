@@ -59,7 +59,7 @@ const MAIN_PAGES: PageConfig[] = [
       { head: 'Status', key: 'status', type: 'pill' },
     ],
     rows: [
-      ['Perlita Quiambao', 'Matanglad', 'Name, birthday, address', 'Mobile number, ID shown', 'Possible duplicate'],
+      ['Sample Resident 19', 'Matanglad', 'Name, birthday, address', 'Mobile number, ID shown', 'Possible duplicate'],
       ['Sample Resident 08', 'Tawad', 'Name, birthday', 'Purok, mobile number', 'Possible duplicate'],
     ],
     rowAction: 'Compare',
@@ -83,7 +83,7 @@ const MAIN_PAGES: PageConfig[] = [
       { head: 'Status', key: 'status', type: 'pill' },
     ],
     rows: [
-      ['Perlita Quiambao', 'MM-RES-2024-9002', 'Matanglad', 'Dec 2027', 'Active'],
+      ['Sample Resident 19', 'MM-RES-2024-9002', 'Matanglad', 'Dec 2027', 'Active'],
       ['Sample Resident 07', 'MM-RES-2025-0388', 'Jamorawon', 'Dec 2028', 'Active'],
       ['Sample Resident 08', 'MM-RES-2025-0412', 'Tawad', 'Dec 2028', 'Suspended'],
       ['Sample Resident 04', 'MM-RES-2025-0117', 'Poblacion East', 'Dec 2028', 'Active'],
@@ -146,7 +146,7 @@ const MAIN_PAGES: PageConfig[] = [
     rows: [
       ['Death Certificate copy', 'DOK-1188', 'Sample Resident 09', 'Bacolod', '1 day', 'Under Review'],
       ['Live Birth copy', 'DOK-1190', 'Sample Resident 05', 'Jamorawon', '5 days', 'Under Verification'],
-      ['Live Birth copy', 'DOK-1171', 'Perlita Quiambao', 'Matanglad', '3 days', 'Mark to Release'],
+      ['Live Birth copy', 'DOK-1171', 'Sample Resident 19', 'Matanglad', '3 days', 'Mark to Release'],
       ['Live Birth copy', 'DOK-1192', 'Sample Resident 08', 'Tawad', '6 hours', 'Pending Review'],
       ['Death Certificate copy', 'DOK-1193', 'Sample Resident 07', 'Jamorawon', '4 hours', 'Pending Review'],
       ['Live Birth copy', 'DOK-1185', 'Sample Resident 09', 'Bacolod', '2 days', 'Under Verification'],
@@ -458,7 +458,7 @@ const MAIN_PAGES: PageConfig[] = [
       {
         placeholder: 'office',
         tag: 'Civil registry',
-        title: 'Municipal Civil Registrar',
+        title: "Municipal Civil Registrar's Office",
         lines: ['Head not yet listed', 'Births, marriages, deaths'],
       },
       {
@@ -545,7 +545,7 @@ const MAIN_PAGES: PageConfig[] = [
     ],
     rows: [
       [
-        'Perlita Quiambao',
+        'Sample Resident 19',
         'Matanglad',
         'App issue · Digital ID',
         'Hindi bumubukas ang Digital ID pagkatapos kong palitan ang profile photo.',

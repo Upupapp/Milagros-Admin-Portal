@@ -93,7 +93,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
             token: t,
             token_type: 'Bearer',
             expires_at: '2099-01-01T00:00:00.000Z',
-            user: { id: 'u-c', kind: 'citizen', display_name: 'Perlita Quiambao' },
+            user: { id: 'u-c', kind: 'citizen', display_name: 'Sample Resident 19' },
           },
         };
       }

@@ -47,7 +47,7 @@ Owner decisions of 17 November 2026:
 1. Dokyu offers two services only: the Certificate of Live Birth (certified copy) and the Death Certificate (certified
    copy) (items "Live Birth copy" and "Death Certificate copy"). The other 19 stay in the catalogue, switched off, with
    their history; the Super Admin can switch one back on. Nothing is deleted.
-2. MSWDO staff process these two requests. The issuing office stays the Office of the Municipal Civil Registrar on the
+2. MSWDO staff process these two requests. The issuing office stays the Municipal Civil Registrar's Office on the
    request, the catalogue, the chat and the resident's screens.
 
 In `roles.ts` the MSWDO roles open Dokyu › Request queue and Release & pickup with these two items added beside the

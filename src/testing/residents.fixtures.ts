@@ -38,7 +38,7 @@ export const RESIDENTS = [
   {
     id: 'a824a0ef-f27e-446e-a23b-d8eaea101021',
     residentNo: 'MM-RES-2024-9002',
-    name: 'Perlita Quiambao',
+    name: 'Sample Resident 19',
     barangay: 'Matanglad',
     barangayId: '20617d35-ee60-5cee-8f44-2f3300ef7e27',
     purok: 'Purok 2',
@@ -63,7 +63,7 @@ export const RESIDENTS = [
   {
     id: 'd911e3f9-dd60-44ab-a566-9d5c2a8a6dd6',
     residentNo: 'MM-RES-2024-9002-DUP',
-    name: 'Perlita Quiambao',
+    name: 'Sample Resident 19',
     barangay: 'Matanglad',
     barangayId: '20617d35-ee60-5cee-8f44-2f3300ef7e27',
     purok: 'Purok 2',
@@ -153,7 +153,7 @@ export const RESIDENT_DETAILS = {
   'a824a0ef-f27e-446e-a23b-d8eaea101021': {
     id: 'a824a0ef-f27e-446e-a23b-d8eaea101021',
     residentNo: 'MM-RES-2024-9002',
-    name: 'Perlita Quiambao',
+    name: 'Sample Resident 19',
     barangay: 'Matanglad',
     barangayId: '20617d35-ee60-5cee-8f44-2f3300ef7e27',
     purok: 'Purok 2',
@@ -260,7 +260,7 @@ export const QUEUE = [
     source: 'seed',
     resident_id: 'a824a0ef-f27e-446e-a23b-d8eaea101021',
     resident_no: 'MM-RES-2024-9002',
-    name: 'Perlita Quiambao',
+    name: 'Sample Resident 19',
     barangay: 'Matanglad',
     barangay_id: '20617d35-ee60-5cee-8f44-2f3300ef7e27',
     account_status: 'Approved',
@@ -283,7 +283,7 @@ export const QUEUE = [
     source: 'seed',
     resident_id: 'd911e3f9-dd60-44ab-a566-9d5c2a8a6dd6',
     resident_no: 'MM-RES-2024-9002-DUP',
-    name: 'Perlita Quiambao',
+    name: 'Sample Resident 19',
     barangay: 'Matanglad',
     barangay_id: '20617d35-ee60-5cee-8f44-2f3300ef7e27',
     account_status: 'Pending Review',
@@ -419,7 +419,7 @@ export const HOUSEHOLDS = [
     id: 'db0b3091-5f76-43f2-85d3-d1d530561f22',
     barangay: 'Matanglad',
     family_name: 'Quiambao',
-    head_name: 'Perlita Quiambao',
+    head_name: 'Sample Resident 19',
     resident_no: 'MM-RES-2024-9002',
     members: 3,
     updated_at: '2026-10-04T05:17:10.960Z',
@@ -435,7 +435,7 @@ export const HOUSEHOLD = {
   head: {
     account_id: 'a824a0ef-f27e-446e-a23b-d8eaea101021',
     resident_no: 'MM-RES-2024-9002',
-    name: 'Perlita Quiambao',
+    name: 'Sample Resident 19',
   },
   info: {
     housing_ownership: null,
@@ -451,7 +451,7 @@ export const HOUSEHOLD = {
     {
       id: 'ce0bcb33-1db4-41cd-a765-59ac80a8bd90',
       family_name: 'Quiambao',
-      head_name: 'Perlita Quiambao',
+      head_name: 'Sample Resident 19',
       members: [
         {
           id: 'c2725508-9016-4948-ada4-7ab110643a3e',
@@ -510,7 +510,7 @@ export const DUPLICATES = [
       {
         account_id: 'a824a0ef-f27e-446e-a23b-d8eaea101021',
         resident_no: 'MM-RES-2024-9002',
-        name: 'Perlita Quiambao',
+        name: 'Sample Resident 19',
         kind: 'Verified since 2026-10-04',
         verified: true,
         status: 'Approved',
@@ -525,7 +525,7 @@ export const DUPLICATES = [
       {
         account_id: 'd911e3f9-dd60-44ab-a566-9d5c2a8a6dd6',
         resident_no: 'MM-RES-2024-9002-DUP',
-        name: 'Perlita Quiambao',
+        name: 'Sample Resident 19',
         kind: 'Second sign-up, 2026-10-04',
         verified: false,
         status: 'Pending Review',

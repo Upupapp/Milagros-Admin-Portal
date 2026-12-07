@@ -55,9 +55,9 @@ describe('a resident', () => {
   it('opens from the registry with every part of the record, and takes a correction', async () => {
     const t = await start();
     await t.go('/residents/resident-registry');
-    await t.nav(t.row('Perlita Quiambao').querySelector('a.btn')!);
+    await t.nav(t.row('Sample Resident 19').querySelector('a.btn')!);
     expect(t.router.url).toBe('/residents/resident/MM-RES-2024-9002');
-    expect(text(t.q('.banner')[0])).toContain('Perlita Quiambao');
+    expect(text(t.q('.banner')[0])).toContain('Sample Resident 19');
     expect(text(t.q('.banner .pill')[0])).toBe('Verified');
     expect(t.q('.tabs button').map((b) => text(b).replace(/ \(\d+\)/, ''))).toEqual([
       'Profile',
@@ -89,7 +89,7 @@ describe('a resident', () => {
     t.click(t.button('Household'));
     await t.nav(t.link('Open the household'));
     expect(t.router.url).toMatch(/^\/residents\/household\/HH-2026-\d+$/);
-    expect(text(t.q('.banner')[0])).toContain('Quiambao household');
+    expect(text(t.q('.banner')[0])).toContain('19 household');
     t.click(t.button('Residence and utilities'));
     expect(text(t.q('.facts')[0])).toContain('Housing ownership');
   });
@@ -214,11 +214,11 @@ describe('verifying a resident', () => {
 describe('a possible duplicate', () => {
   it('keeps the second sign-up on hold, then blocks it for good when it is the same person', async () => {
     const t = await start();
-    const second = t.residents.byName('Perlita Quiambao (second sign-up)')!;
+    const second = t.residents.byName('Sample Resident 19 (second sign-up)')!;
     expect(second.queue).toBe('Under Review');
     // On hold: it is in the queue, but there is no review to start.
     await t.go('/residents/verification-queue');
-    expect(text(t.row('Perlita Quiambao (second sign-up)'))).toContain('Under Review');
+    expect(text(t.row('Sample Resident 19 (second sign-up)'))).toContain('Under Review');
     await t.go('/residents/resident/' + second.id + '/review');
     expect(t.q('.stepper')).toHaveLength(0);
     await t.go('/residents/resident/' + second.id + '?view=verification');
@@ -229,17 +229,17 @@ describe('a possible duplicate', () => {
     expect(text(t.q('section[aria-label="DUP-0019"] .pill')[0])).toBe('Possible duplicate'); // not yet: it asks first
     t.click(t.button('Yes, same person'));
     expect(text(t.q('section[aria-label="DUP-0019"] .pill')[0])).toBe('Same person: verified account kept');
-    const after = t.residents.byName('Perlita Quiambao (second sign-up)')!;
+    const after = t.residents.byName('Sample Resident 19 (second sign-up)')!;
     expect(after).toMatchObject({ status: 'Rejected', blocked: true });
     expect(after.rejection!.reason).toBe('Duplicate of a verified account.');
     // The verified account is untouched, and both histories say what happened.
-    expect(t.residents.byName('Perlita Quiambao')!.status).toBe('Verified');
-    expect(t.residents.byName('Perlita Quiambao')!.history.at(-1)!.what).toContain('DUP-0019 settled');
+    expect(t.residents.byName('Sample Resident 19')!.status).toBe('Verified');
+    expect(t.residents.byName('Sample Resident 19')!.history.at(-1)!.what).toContain('DUP-0019 settled');
 
     // It is listed with the rejections, and cannot be resubmitted.
     await t.go('/residents/rejected-and-appeals');
-    expect(text(t.row('Perlita Quiambao (second sign-up)'))).toContain('Duplicate of a verified account.');
-    await t.nav(t.row('Perlita Quiambao (second sign-up)').querySelector('a.btn')!);
+    expect(text(t.row('Sample Resident 19 (second sign-up)'))).toContain('Duplicate of a verified account.');
+    await t.nav(t.row('Sample Resident 19 (second sign-up)').querySelector('a.btn')!);
     expect(text(t.q('[aria-labelledby="rv-h"]')[0])).toContain('cannot be verified');
     expect(t.button('Resident resubmitted')).toBeUndefined();
   });
@@ -264,7 +264,7 @@ describe('a Resident ID', () => {
   it('shows the card, wallet and QR checks, and can be suspended, reinstated and issued again', async () => {
     const t = await start();
     await t.go('/digital-id/resident-ids');
-    await t.nav(t.row('Perlita Quiambao').querySelector('a.btn')!);
+    await t.nav(t.row('Sample Resident 19').querySelector('a.btn')!);
     expect(t.router.url).toBe('/digital-id/card/MM-RES-2024-9002');
     expect(text(t.q('.idcard')[0])).toContain('Resident Digital ID');
     t.click(t.button('Show the back'));
@@ -278,8 +278,8 @@ describe('a Resident ID', () => {
     expect(text(t.q('.banner .pill')[0])).toBe('Suspended');
     expect(text(t.q('.note.bad')[0])).toContain('losing their phone');
     await t.go('/digital-id/resident-ids');
-    expect(text(t.row('Perlita Quiambao'))).toContain('Suspended');
-    await t.nav(t.row('Perlita Quiambao').querySelector('a.btn')!);
+    expect(text(t.row('Sample Resident 19'))).toContain('Suspended');
+    await t.nav(t.row('Sample Resident 19').querySelector('a.btn')!);
     t.click(t.button('Reinstate'));
     expect(text(t.q('.banner .pill')[0])).toBe('Active');
 
@@ -288,7 +288,7 @@ describe('a Resident ID', () => {
     await t.nav(t.q('a.line')[0]);
     expect(t.router.url).toBe('/digital-id/scan/0');
     expect(text(t.q('.payload')[0])).toContain(
-      'DEMO ONLY - NOT A VALID GOVERNMENT ID ID: MM-RES-2024-9002 Name: Perlita Quiambao Barangay: Matanglad, Milagros, Masbate',
+      'DEMO ONLY - NOT A VALID GOVERNMENT ID ID: MM-RES-2024-9002 Name: Sample Resident 19 Barangay: Matanglad, Milagros, Masbate',
     );
 
     // Issuing again: a stepper, with the details confirmed first.

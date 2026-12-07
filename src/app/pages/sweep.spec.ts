@@ -106,7 +106,7 @@ describe('after a reload, a decision is whole (R1, S10, S21)', () => {
     t.residents.settleDuplicate(DUPLICATE_PAIRS[0], true, 'Super Admin');
     t = await start('sa', true);
     expect(t.residents.outcomeOf(DUPLICATE_PAIRS[0])).toBe('Same person: verified account kept');
-    const second = t.residents.byName('Perlita Quiambao (second sign-up)')!;
+    const second = t.residents.byName('Sample Resident 19 (second sign-up)')!;
     expect(second).toMatchObject({ queue: 'Rejected', blocked: true });
     t.residents.settleDuplicate(DUPLICATE_PAIRS[0], false, 'Super Admin'); // refused: it is not open
     t.residents.decide(second, 'Verified', 'Super Admin'); // refused: it is not under review
@@ -382,7 +382,7 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
       {
         tab: 'dokyu',
         item: 'Barangay Clearance',
-        resident: 'Perlita Quiambao',
+        resident: 'Sample Resident 19',
         barangay: 'Matanglad',
         serviceKey: '',
         version: 1,
@@ -679,7 +679,7 @@ describe('appeal against a rejection (owner ruling)', () => {
       {
         tab: 'dokyu',
         item: 'Barangay Clearance',
-        resident: 'Perlita Quiambao',
+        resident: 'Sample Resident 19',
         barangay: 'Matanglad',
         serviceKey: '',
         version: 1,
@@ -712,7 +712,7 @@ describe('the 30 days to appeal (owner ruling)', () => {
         {
           tab: 'dokyu',
           item: 'Barangay Clearance',
-          resident: 'Perlita Quiambao',
+          resident: 'Sample Resident 19',
           barangay: 'Matanglad',
           serviceKey: '',
           version: 1,
@@ -770,7 +770,7 @@ describe('my work queue covers every list with open work (G32, G39)', () => {
     const t = await start();
     const work = t.data.workQueue();
     const has = (slug: string, id: string) => work.some((w) => w.slug === slug && w.id === id);
-    expect(has('problem-reports', 'Perlita Quiambao')).toBe(true);
+    expect(has('problem-reports', 'Sample Resident 19')).toBe(true);
     expect(has('privacy-requests', 'Sample Resident 16')).toBe(true);
     expect(has('reconciliation', 'Yesterday')).toBe(true);
     expect(has('transactions', 'PAY-3118')).toBe(true);
@@ -924,7 +924,7 @@ describe('remaining sweep items (G11, G30, G37, S14, S24, S26, S31)', () => {
       {
         tab: 'tulong',
         item: 'Sample Livelihood Grant',
-        resident: 'Perlita Quiambao',
+        resident: 'Sample Resident 19',
         barangay: 'Matanglad',
         serviceKey: key,
         version: 1,

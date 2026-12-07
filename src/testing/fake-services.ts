@@ -12,7 +12,7 @@ function request(over: Partial<RequestDetail> & Pick<RequestDetail, 'id' | 'refe
     service_key: 'dokyu_barangay_clearance',
     item: 'Barangay Clearance',
     type_name: 'Barangay Clearance',
-    applicant_name: 'Perlita Quiambao',
+    applicant_name: 'Sample Resident 19',
     barangay: 'Matanglad',
     stage: 0,
     submitted_at: T0,

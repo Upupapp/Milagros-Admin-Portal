@@ -25,7 +25,7 @@ import { SampleNotice } from './sample-notice';
           <div class="wrap" style="align-items: center; gap: var(--s-3); flex-wrap: nowrap">
             <span class="photo">PQ</span>
             <div class="stack" style="gap: var(--s-0)">
-              <span style="font-size: var(--fs-lg); font-weight: 600">Perlita Quiambao</span>
+              <span style="font-size: var(--fs-lg); font-weight: 600">Sample Resident 19</span>
               <span class="dim">MM-RES-2024-9002</span>
               @if (on('barangay')) { <span class="dim">Brgy. Matanglad</span> }
               @if (on('birthday')) { <span class="dim">Born 4 Feb 2001</span> }

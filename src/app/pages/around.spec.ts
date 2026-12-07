@@ -103,9 +103,9 @@ describe('global search', () => {
 
   it('never shows what the person cannot open', async () => {
     const { q, go } = await start('mswdo2');
-    await go('/search?q=Perlita');
+    await go('/search?q=Sample%20Resident%2019');
     const hits = q('main .hit').map(text);
-    // Perlita is in Matanglad; MSWDO Staff 2 sees only Tawad and Bacolod.
+    // Sample Resident 19 is in Matanglad; MSWDO Staff 2 sees only Tawad and Bacolod.
     expect(hits).toEqual([]);
     await go('/search?q=Tawad');
     expect(q('main .hit').length).toBeGreaterThan(0);
