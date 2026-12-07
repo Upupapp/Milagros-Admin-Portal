@@ -8,9 +8,9 @@ import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeResidents } from '../../../testing/fake-residents';
 import { until } from '../../../testing/until';
 
-const NICANOR = '78712fa9-7646-478f-bec3-31e610f9b5ab';
-const PERLITA = 'a824a0ef-f27e-446e-a23b-d8eaea101021';
-const NICANOR_VER = '95872a11-756a-4b8e-912c-4f37fae60766';
+const RESIDENT20 = '78712fa9-7646-478f-bec3-31e610f9b5ab';
+const RESIDENT19 = 'a824a0ef-f27e-446e-a23b-d8eaea101021';
+const RESIDENT20_VER = '95872a11-756a-4b8e-912c-4f37fae60766';
 const HOUSEHOLD = 'db0b3091-5f76-43f2-85d3-d1d530561f22';
 
 describe('residents from the server (API mode, A2)', () => {
@@ -56,7 +56,7 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('lists the registry from the server with a Live data label, and sends search, status and the barangay filter', async () => {
     const { access, settle, text, body, click } = await open('sa', '/residents/resident-registry');
-    await settle(() => text().includes('Nicanor Sarmiento'));
+    await settle(() => text().includes('Sample Resident 20'));
     expect(text()).toContain('Live data');
     expect(text()).not.toContain('Sample data');
     expect(text()).toContain('3 people');
@@ -64,14 +64,14 @@ describe('residents from the server (API mode, A2)', () => {
     const status = body.querySelector<HTMLSelectElement>('app-live-resident-registry select:has(option[value="Verified"])')!;
     status.value = 'Verified';
     status.dispatchEvent(new Event('change'));
-    await settle(() => query('/staff/registry/people').get('status') === 'Verified' && !text().includes('Nicanor'));
+    await settle(() => query('/staff/registry/people').get('status') === 'Verified' && !text().includes('Sample Resident 20'));
     expect(body.querySelectorAll('app-live-resident-registry .pc')).toHaveLength(1);
     status.value = '';
     status.dispatchEvent(new Event('change'));
     const input = body.querySelector<HTMLInputElement>('app-live-resident-registry input[type=search]')!;
-    input.value = 'nican';
+    input.value = 'resident 20';
     input.dispatchEvent(new Event('input'));
-    await settle(() => query('/staff/registry/people').get('q') === 'nican');
+    await settle(() => query('/staff/registry/people').get('q') === 'resident 20');
     await settle(() => body.querySelectorAll('app-live-resident-registry .pc').length === 1);
     access.scopeFilter.set('Matanglad');
     await settle(() => query('/staff/registry/people').get('barangay') === 'Matanglad');
@@ -95,7 +95,7 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('corrects details with only the changed field and the version, and the change stays after a reload', async () => {
-    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + NICANOR);
+    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + RESIDENT20);
     await settle(() => text().includes('Correct details'));
     click('Correct details');
     const occ = body.querySelector<HTMLInputElement>('input[name=occupation]')!;
@@ -104,20 +104,20 @@ describe('residents from the server (API mode, A2)', () => {
     harness.detectChanges();
     click('Save corrections');
     await settle(() => text().includes('Saved. Changed: occupation.'));
-    const patch = calls('/staff/residents/' + NICANOR).find((c) => c.method === 'PATCH')!;
+    const patch = calls('/staff/residents/' + RESIDENT20).find((c) => c.method === 'PATCH')!;
     expect(patch.body).toEqual({ occupation: 'Boat captain', expected_version: 1 });
-    expect(db.details[NICANOR].occupation).toBe('Boat captain');
+    expect(db.details[RESIDENT20].occupation).toBe('Boat captain');
     await harness.navigateByUrl('/residents/resident-registry');
-    await harness.navigateByUrl('/residents/resident/' + NICANOR);
+    await harness.navigateByUrl('/residents/resident/' + RESIDENT20);
     await settle(() => text().includes('Boat captain'));
   });
 
   it('reloads the latest details when someone else saved first', async () => {
-    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + NICANOR);
+    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + RESIDENT20);
     await settle(() => text().includes('Correct details'));
     click('Correct details');
-    db.details[NICANOR].version = 7; // another staff member saved meanwhile
-    db.details[NICANOR].email = 'their.change@example.com'; // FE-30: the mobile has its own form now
+    db.details[RESIDENT20].version = 7; // another staff member saved meanwhile
+    db.details[RESIDENT20].email = 'their.change@example.com'; // FE-30: the mobile has its own form now
     const occ = body.querySelector<HTMLInputElement>('input[name=occupation]')!;
     occ.value = 'Farmer';
     occ.dispatchEvent(new Event('input'));
@@ -130,11 +130,11 @@ describe('residents from the server (API mode, A2)', () => {
     // Saving again goes through with the new version.
     click('Save corrections');
     await settle(() => text().includes('Saved. Changed: occupation.'));
-    expect(db.details[NICANOR].version).toBe(8);
+    expect(db.details[RESIDENT20].version).toBe(8);
   });
 
   it('hides actions from someone with View only', async () => {
-    const { settle, text, buttons } = await open('viewer', '/residents/resident/' + PERLITA);
+    const { settle, text, buttons } = await open('viewer', '/residents/resident/' + RESIDENT19);
     await settle(() => text().includes('MM-RES-2024-9002'));
     expect(buttons()).not.toContain('Correct details');
     expect(buttons()).not.toContain('Revoke verification');
@@ -144,14 +144,14 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('lists the verification queue with open ones first and sends the status', async () => {
     const { settle, text, click } = await open('sa', '/residents/verification-queue');
-    await settle(() => text().includes('Nicanor Sarmiento'));
+    await settle(() => text().includes('Sample Resident 20'));
     expect(query('/staff/verification-queue').get('status')).toBe('open');
     click('Approved');
-    await settle(() => query('/staff/verification-queue').get('status') === 'Approved' && !text().includes('Nicanor'));
+    await settle(() => query('/staff/verification-queue').get('status') === 'Approved' && !text().includes('Sample Resident 20'));
   });
 
   it('shows To review as compact cards, with the waiting bands in the toolbar and the count above the cards', async () => {
-    Object.assign(db.queue[0], { waiting_days: 3, id_scan_file_id: 'f-id' }); // Nicanor, waiting three days, ID photo sent
+    Object.assign(db.queue[0], { waiting_days: 3, id_scan_file_id: 'f-id' }); // Sample Resident 20, waiting three days, ID photo sent
     const { settle, text, body, click } = await open('sa', '/residents/verification-queue');
     await settle(() => body.querySelectorAll('.vcard').length === 2);
     const card = (name: string) => Array.from(body.querySelectorAll<HTMLElement>('.vcard')).find((c) => c.textContent!.includes(name))!;
@@ -170,18 +170,15 @@ describe('residents from the server (API mode, A2)', () => {
     // The count line sits above the cards.
     const count = body.querySelector('.count')!;
     expect(count.compareDocumentPosition(body.querySelector('.cards')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const nicanor = card('Nicanor Sarmiento');
-    expect(words(nicanor)).toContain('3 days');
-    expect(words(nicanor)).toContain('MM-RES-2024-9001 · attempt 1');
-    expect(Array.from(nicanor.querySelectorAll('.tag')).map(words)).toEqual(['Jamorawon', "Driver's license"]);
-    expect(Array.from(nicanor.querySelectorAll('.slot')).map((s) => s.getAttribute('aria-label'))).toEqual([
-      'ID photo sent',
-      'No selfie yet',
-    ]);
-    const review = nicanor.querySelector<HTMLAnchorElement>('a.btn')!;
+    const r20 = card('Sample Resident 20');
+    expect(words(r20)).toContain('3 days');
+    expect(words(r20)).toContain('MM-RES-2024-9001 · attempt 1');
+    expect(Array.from(r20.querySelectorAll('.tag')).map(words)).toEqual(['Jamorawon', "Driver's license"]);
+    expect(Array.from(r20.querySelectorAll('.slot')).map((s) => s.getAttribute('aria-label'))).toEqual(['ID photo sent', 'No selfie yet']);
+    const review = r20.querySelector<HTMLAnchorElement>('a.btn')!;
     expect(review.textContent!.trim()).toBe('Review');
     expect(review.classList).toContain('primary');
-    expect(review.getAttribute('href')).toBe('/residents/verification/' + NICANOR_VER);
+    expect(review.getAttribute('href')).toBe('/residents/verification/' + RESIDENT20_VER);
     expect(words(card('MM-RES-2024-9002-DUP'))).toContain('Today');
     // All: the decided one is a receded card with View and its status.
     click('All');
@@ -222,7 +219,7 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('waits for the ID photo and selfie: no ID or face checks and no Approve, but Reject stays', async () => {
-    const { settle, text, body, click } = await open('sa', '/residents/verification/' + NICANOR_VER);
+    const { settle, text, body, click } = await open('sa', '/residents/verification/' + RESIDENT20_VER);
     await settle(() => text().includes('Approve'));
     expect(text()).toContain('Waiting for the ID photo and selfie. You can ask the resident to upload them, or reject.');
     const approve = Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Approve')!;
@@ -238,10 +235,10 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('approves only with every check ticked, and the decision stays after a reload', async () => {
     Object.assign(
-      db.queue.find((q) => q.id === NICANOR_VER)!,
+      db.queue.find((q) => q.id === RESIDENT20_VER)!,
       { id_scan_file_id: 'f-id', selfie_file_id: 'f-selfie' },
     );
-    const { settle, text, body, click, harness } = await open('sa', '/residents/verification/' + NICANOR_VER);
+    const { settle, text, body, click, harness } = await open('sa', '/residents/verification/' + RESIDENT20_VER);
     await settle(() => text().includes('Approve'));
     const approve = () => Array.from(body.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Approve')!;
     expect(approve().disabled).toBe(true);
@@ -249,20 +246,20 @@ describe('residents from the server (API mode, A2)', () => {
     harness.detectChanges();
     expect(approve().disabled).toBe(false);
     click('Approve');
-    await settle(() => db.queue.find((q) => q.id === NICANOR_VER)!.status === 'Approved');
-    const post = calls('/staff/verification/' + NICANOR_VER + '/decision')[0];
+    await settle(() => db.queue.find((q) => q.id === RESIDENT20_VER)!.status === 'Approved');
+    const post = calls('/staff/verification/' + RESIDENT20_VER + '/decision')[0];
     expect(post.body).toEqual({
       decision: 'approve',
       checks: { details: true, id_photo: true, id_matches: true, face: true, residency: true, no_duplicate: true },
     });
     await harness.navigateByUrl('/residents/verification-queue');
-    await harness.navigateByUrl('/residents/verification/' + NICANOR_VER);
+    await harness.navigateByUrl('/residents/verification/' + RESIDENT20_VER);
     await settle(() => text().includes('Approved'));
     expect(Array.from(body.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Approve')).toBe(false);
   });
 
   it('rejects with a reason from the server’s list and what to fix', async () => {
-    const { settle, text, body, click, harness } = await open('sa', '/residents/verification/' + NICANOR_VER);
+    const { settle, text, body, click, harness } = await open('sa', '/residents/verification/' + RESIDENT20_VER);
     await settle(() => text().includes('Reject…'));
     click('Reject…');
     // The checks are set aside while rejecting, and the final button is the danger style.
@@ -275,8 +272,8 @@ describe('residents from the server (API mode, A2)', () => {
     select.dispatchEvent(new Event('change'));
     harness.detectChanges();
     click(/^Reject and tell/);
-    await settle(() => db.queue.find((q) => q.id === NICANOR_VER)!.status === 'Rejected');
-    const post = calls('/staff/verification/' + NICANOR_VER + '/decision')[0].body as Record<string, string>;
+    await settle(() => db.queue.find((q) => q.id === RESIDENT20_VER)!.status === 'Rejected');
+    const post = calls('/staff/verification/' + RESIDENT20_VER + '/decision')[0].body as Record<string, string>;
     expect(post['decision']).toBe('reject');
     expect(post['reason']).toBe('Valid ID photo is unclear or cropped.');
     expect(post['fixes']).toMatch(/^Retake a sharp front photo/);
@@ -284,7 +281,7 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('lists households a page at a time and opens one with its members', async () => {
     const { settle, text, body, router } = await open('sa', '/residents/households');
-    await settle(() => text().includes('Quiambao household'));
+    await settle(() => text().includes('Sample 19 household'));
     expect(query('/staff/households').get('limit')).toBe('20');
     // The first card is selected and its household opens in the panel: the actions at the top, then the members.
     const card = body.querySelector<HTMLButtonElement>('.cards .pick')!;
@@ -317,7 +314,7 @@ describe('residents from the server (API mode, A2)', () => {
     const form = body.querySelector('.panel form.mform')!;
     const field = (label: string) => Array.from(form.querySelectorAll('label')).find((l) => l.textContent!.startsWith(label))!;
     const name = field('Full name').querySelector('input')!;
-    name.value = 'Lito Quiambao';
+    name.value = 'Sample Member 19-3';
     name.dispatchEvent(new Event('input'));
     const rel = field('Relationship').querySelector('select')!;
     rel.value = 'Sibling';
@@ -328,19 +325,19 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Member added.') && body.querySelectorAll('.panel tbody tr').length === 4);
     expect(api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!.body).toEqual({
       relationship_to_head: 'Sibling',
-      full_name: 'Lito Quiambao',
+      full_name: 'Sample Member 19-3',
       registration_channel: 'walk_in',
       expected_version: 1,
     });
-    const row = Array.from(body.querySelectorAll('.panel tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    const row = Array.from(body.querySelectorAll('.panel tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
       .find((b) => b.textContent!.trim() === 'Remove')!
       .click();
     harness.detectChanges();
-    expect(body.querySelector('[role=alertdialog]')!.textContent).toContain('Anselmo Quiambao leaves this household.');
+    expect(body.querySelector('[role=alertdialog]')!.textContent).toContain('Sample Member 19-1 leaves this household.');
     click('Remove from the household');
-    await settle(() => text().includes('Anselmo Quiambao was removed from the household.'));
-    expect(db.household.families[0].members.some((m) => m.full_name === 'Anselmo Quiambao')).toBe(false);
+    await settle(() => text().includes('Sample Member 19-1 was removed from the household.'));
+    expect(db.household.families[0].members.some((m) => m.full_name === 'Sample Member 19-1')).toBe(false);
     click('Edit the household');
     expect(body.querySelector('.panel form #he-h')!.textContent).toBe('Edit the household');
   });
@@ -357,14 +354,16 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('marks a member recorded as deceased or moved out by a barangay update (Kim 20 Nov 2026)', async () => {
-    const [anselmo, lourdes] = db.household.families[0].members as Array<Record<string, unknown>>;
-    Object.assign(anselmo, { deceased_on: '2026-11-18', moved_out_on: null, moved_to: null });
-    Object.assign(lourdes, { deceased_on: null, moved_out_on: '2026-11-10', moved_to: 'Masbate City' });
+    const [member1, member2] = db.household.families[0].members as Array<Record<string, unknown>>;
+    Object.assign(member1, { deceased_on: '2026-11-18', moved_out_on: null, moved_to: null });
+    Object.assign(member2, { deceased_on: null, moved_out_on: '2026-11-10', moved_to: 'Masbate City' });
     const { settle, body } = await open('sa', '/residents/household/' + HOUSEHOLD);
     await settle(() => body.querySelectorAll('tbody tr').length === 3);
     const row = (name: string) => Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes(name))!;
-    expect(row('Anselmo').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe('Deceased · 18 Nov 2026');
-    expect(row('Lourdes').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe('Moved out · 10 Nov 2026 · to Masbate City');
+    expect(row('Sample Member 19-1').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe('Deceased · 18 Nov 2026');
+    expect(row('Sample Member 19-2').querySelector('.pill.tone-slate')?.textContent?.trim()).toBe(
+      'Moved out · 10 Nov 2026 · to Masbate City',
+    );
     expect(row('Sample Resident 19').querySelector('.pill.tone-slate')).toBeNull();
   });
 
@@ -422,7 +421,7 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('writes dates one way, never as ISO dates', async () => {
-    const r = await open('sa', '/residents/resident/' + NICANOR);
+    const r = await open('sa', '/residents/resident/' + RESIDENT20);
     await r.settle(() => r.text().includes('8 Jun 1990'));
     expect(r.text()).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     await r.harness.navigateByUrl('/residents/duplicate-accounts');
@@ -436,7 +435,7 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('hides the read-only details while the correction form is open', async () => {
-    const { settle, text, click, body } = await open('sa', '/residents/resident/' + NICANOR);
+    const { settle, text, click, body } = await open('sa', '/residents/resident/' + RESIDENT20);
     await settle(() => text().includes('Correct details'));
     expect(body.querySelector('#d-h')).not.toBeNull();
     click('Correct details');
@@ -466,9 +465,9 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('uses the history in the save reply instead of reading the resident again', async () => {
-    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + NICANOR);
+    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + RESIDENT20);
     await settle(() => text().includes('Correct details'));
-    const reads = () => calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'GET').length;
+    const reads = () => calls('/staff/residents/' + RESIDENT20).filter((c) => c.method === 'GET').length;
     const before = reads();
     click('Correct details');
     const occ = body.querySelector<HTMLInputElement>('input[name=occupation]')!;
@@ -482,9 +481,9 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('links to the latest verification by its id, and asks for more info with a reason and message', async () => {
-    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + NICANOR);
+    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + RESIDENT20);
     await settle(() => text().includes('Review the verification'));
-    expect(calls('/staff/verification/' + NICANOR_VER).length).toBe(1);
+    expect(calls('/staff/verification/' + RESIDENT20_VER).length).toBe(1);
     expect(calls('/staff/verification-queue')).toHaveLength(0);
     click('Review the verification');
     await settle(() => text().includes('Ask for more info…'));
@@ -500,7 +499,7 @@ describe('residents from the server (API mode, A2)', () => {
     harness.detectChanges();
     click('Ask the resident');
     await settle(() => text().includes('Asked the resident for more information.'));
-    const post = calls('/staff/verification/' + NICANOR_VER + '/decision')[0];
+    const post = calls('/staff/verification/' + RESIDENT20_VER + '/decision')[0];
     expect(post.body).toMatchObject({
       decision: 'request_info',
       reason: 'ID photo is blurry',
@@ -510,13 +509,13 @@ describe('residents from the server (API mode, A2)', () => {
     expect(body.querySelector('.pill')!.textContent).toContain('Info requested');
     await harness.navigateByUrl('/residents/verification-queue');
     click('Rejected');
-    await settle(() => text().includes('Nicanor Sarmiento') && text().includes('Info requested'));
+    await settle(() => text().includes('Sample Resident 20') && text().includes('Info requested'));
   });
 
   it('edits a member with the member version and adds one with the household version', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
-    await settle(() => text().includes('Anselmo Quiambao') && text().includes('Edit the household'));
-    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    await settle(() => text().includes('Sample Member 19-1') && text().includes('Edit the household'));
+    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
       .find((b) => b.textContent!.trim() === 'Edit')!
       .click();
@@ -528,7 +527,7 @@ describe('residents from the server (API mode, A2)', () => {
     occ.dispatchEvent(new Event('input'));
     harness.detectChanges();
     click('Save the member');
-    await settle(() => text().includes('Anselmo Quiambao saved.'));
+    await settle(() => text().includes('Sample Member 19-1 saved.'));
     const patch = api.calls.find((c) => c.method === 'PATCH' && c.path.includes('/members/'))!;
     expect(patch.body).toEqual({ occupation: 'Fisherman', expected_version: 1 });
     await settle(() => text().includes('Fisherman'));
@@ -537,7 +536,7 @@ describe('residents from the server (API mode, A2)', () => {
     const name = Array.from(form.querySelectorAll('label'))
       .find((l) => l.textContent!.startsWith('Full name'))!
       .querySelector('input')!;
-    name.value = 'Lito Quiambao';
+    name.value = 'Sample Member 19-3';
     name.dispatchEvent(new Event('input'));
     const rel = Array.from(form.querySelectorAll('label'))
       .find((l) => l.textContent!.startsWith('Relationship'))!
@@ -552,11 +551,11 @@ describe('residents from the server (API mode, A2)', () => {
     form.querySelector<HTMLInputElement>('input[value="walk_in"]')!.dispatchEvent(new Event('change'));
     harness.detectChanges();
     click('Add the member');
-    await settle(() => text().includes('Member added.') && text().includes('Lito Quiambao'));
+    await settle(() => text().includes('Member added.') && text().includes('Sample Member 19-3'));
     const post = api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!;
     expect(post.body).toEqual({
       relationship_to_head: 'Sibling',
-      full_name: 'Lito Quiambao',
+      full_name: 'Sample Member 19-3',
       registration_channel: 'walk_in',
       expected_version: 2,
     });
@@ -564,10 +563,10 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('says clearly when someone else changed the member first, and reloads the household', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
-    await settle(() => text().includes('Anselmo Quiambao') && text().includes('Edit the household'));
+    await settle(() => text().includes('Sample Member 19-1') && text().includes('Edit the household'));
     db.household.families[0].members[0].version = 5; // someone else saved it meanwhile
     db.household.families[0].members[0].occupation = 'Carpenter';
-    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
       .find((b) => b.textContent!.trim() === 'Remove')!
       .click();
@@ -576,22 +575,22 @@ describe('residents from the server (API mode, A2)', () => {
     expect(confirmBtn.textContent!.trim()).toBe('Remove from the household');
     expect(confirmBtn.classList.contains('danger') && confirmBtn.classList.contains('solid')).toBe(true);
     click('Remove from the household');
-    await settle(() => text().includes('Someone else changed Anselmo Quiambao while you had it open.'));
+    await settle(() => text().includes('Someone else changed Sample Member 19-1 while you had it open.'));
     await settle(() => text().includes('Carpenter'));
     const note = Array.from(body.querySelectorAll('p.note[role=alert]')).find((n) => n.textContent!.includes('Someone else changed'))!;
     expect(note.classList.contains('warn')).toBe(true);
     expect(note.classList.contains('bad')).toBe(false);
-    const anselmo = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
-    expect(Array.from(anselmo.querySelectorAll('td')).find((td) => td.textContent!.includes('Carpenter'))!.textContent).toContain(
+    const member1 = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
+    expect(Array.from(member1.querySelectorAll('td')).find((td) => td.textContent!.includes('Carpenter'))!.textContent).toContain(
       'Updated',
     );
-    expect(anselmo.querySelectorAll('.upd').length).toBe(1);
-    expect(db.household.families[0].members.some((m) => m.full_name === 'Anselmo Quiambao')).toBe(true);
+    expect(member1.querySelectorAll('.upd').length).toBe(1);
+    expect(db.household.families[0].members.some((m) => m.full_name === 'Sample Member 19-1')).toBe(true);
   });
 
   it('shows no household edit buttons without Edit on Households', async () => {
     const { settle, text } = await open('viewer', '/residents/household/' + HOUSEHOLD);
-    await settle(() => text().includes('Anselmo Quiambao'));
+    await settle(() => text().includes('Sample Member 19-1'));
     expect(text()).not.toContain('Edit the household');
     expect(text()).not.toContain('Add a member');
     expect(text()).toContain('correcting them needs Edit on Households');
@@ -614,7 +613,7 @@ describe('residents from the server (API mode, A2)', () => {
   };
 
   it('ticks Farmer on a resident and sends the RSBSA number; FishR shows only for Fisherfolk; unticking clears the number', async () => {
-    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + NICANOR);
+    const { settle, text, body, click, harness } = await open('sa', '/residents/resident/' + RESIDENT20);
     await settle(() => text().includes('Correct details'));
     click('Correct details');
     const labels = Array.from(body.querySelectorAll('label.tick')).map((l) => l.textContent!.trim());
@@ -629,7 +628,7 @@ describe('residents from the server (API mode, A2)', () => {
     harness.detectChanges();
     click('Save corrections');
     await settle(() => text().includes('Saved. Changed: sectors, RSBSA number.'));
-    const patch = calls('/staff/residents/' + NICANOR).find((c) => c.method === 'PATCH')!;
+    const patch = calls('/staff/residents/' + RESIDENT20).find((c) => c.method === 'PATCH')!;
     expect(patch.body).toEqual({ classes: ['Farmer'], rsbsa_no: '05-41-12-001', expected_version: 1 });
     const fact = (dt: string) =>
       Array.from(body.querySelectorAll('dl.facts dt'))
@@ -652,9 +651,9 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(
       () =>
         text().includes('Saved. Changed: sectors, RSBSA number.') &&
-        calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'PATCH').length === 2,
+        calls('/staff/residents/' + RESIDENT20).filter((c) => c.method === 'PATCH').length === 2,
     );
-    expect(calls('/staff/residents/' + NICANOR).filter((c) => c.method === 'PATCH')[1].body).toEqual({
+    expect(calls('/staff/residents/' + RESIDENT20).filter((c) => c.method === 'PATCH')[1].body).toEqual({
       classes: ['Fisherfolk'],
       rsbsa_no: null,
       expected_version: 2,
@@ -663,8 +662,8 @@ describe('residents from the server (API mode, A2)', () => {
 
   it('adds and edits a household member with the Farmer and Fisherfolk sectors and their numbers', async () => {
     const { settle, text, body, click, harness } = await open('sa', '/residents/household/' + HOUSEHOLD);
-    await settle(() => text().includes('Anselmo Quiambao') && text().includes('Edit the household'));
-    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    await settle(() => text().includes('Sample Member 19-1') && text().includes('Edit the household'));
+    const row = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     Array.from(row.querySelectorAll<HTMLButtonElement>('button'))
       .find((b) => b.textContent!.trim() === 'Edit')!
       .click();
@@ -677,13 +676,13 @@ describe('residents from the server (API mode, A2)', () => {
     type(field(form(), 'FishR number')!, 'FR-0001');
     harness.detectChanges();
     click('Save the member');
-    await settle(() => text().includes('Anselmo Quiambao saved.'));
+    await settle(() => text().includes('Sample Member 19-1 saved.'));
     const patch = api.calls.find((c) => c.method === 'PATCH' && c.path.includes('/members/'))!;
     expect(patch.body).toEqual({ is_fisherfolk: true, fishr_no: 'FR-0001', expected_version: 1 });
     expect(db.household.families[0].members[0].classes).toEqual(['Fisherfolk']);
 
     // Editing again shows the saved sector and number; nothing changed sends only the version.
-    const again = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Anselmo'))!;
+    const again = Array.from(body.querySelectorAll('tbody tr')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     Array.from(again.querySelectorAll<HTMLButtonElement>('button'))
       .find((b) => b.textContent!.trim() === 'Edit')!
       .click();
@@ -696,7 +695,7 @@ describe('residents from the server (API mode, A2)', () => {
       Array.from(form().querySelectorAll('label'))
         .find((l) => l.textContent!.startsWith('Full name'))!
         .querySelector('input')!,
-      'Lito Quiambao',
+      'Sample Member 19-3',
     );
     const rel = Array.from(form().querySelectorAll('label'))
       .find((l) => l.textContent!.startsWith('Relationship'))!
@@ -713,7 +712,7 @@ describe('residents from the server (API mode, A2)', () => {
     const post = api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!;
     expect(post.body).toEqual({
       relationship_to_head: 'Sibling',
-      full_name: 'Lito Quiambao',
+      full_name: 'Sample Member 19-3',
       registration_channel: 'walk_in',
       is_farmer: true,
       expected_version: 2,

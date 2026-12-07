@@ -85,7 +85,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
       if ((c.body as { method?: string })?.method !== 'password') return envelope(422, 'VALIDATION_FAILED');
       const { identifier, password } = (c.body ?? {}) as { identifier?: string; password?: string };
       const id = identifier?.replace(/@milagros-admin\.test$/, '') ?? '';
-      if (identifier === 'perlita.quiambao@example.com' && password === 'demo') {
+      if (identifier === 'sample.resident19@example.com' && password === 'demo') {
         const t = 'tok-citizen';
         return {
           status: 200,

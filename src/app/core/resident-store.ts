@@ -256,8 +256,8 @@ const KNOWN: Record<string, { birthdate: string; sex: string; civilStatus: strin
     occupation: 'Student',
     education: 'Senior High School',
   },
-  'Nicanor Sarmiento': { birthdate: '8 Jun 1990', sex: 'Male', civilStatus: 'Married', occupation: 'Fisherman', education: 'High School' },
-  'Anacleto Dimaculangan': {
+  'Sample Resident 20': { birthdate: '8 Jun 1990', sex: 'Male', civilStatus: 'Married', occupation: 'Fisherman', education: 'High School' },
+  'Sample Resident 21': {
     birthdate: '27 Oct 1992',
     sex: 'Male',
     civilStatus: 'Single',

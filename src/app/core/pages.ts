@@ -29,7 +29,7 @@ const MAIN_PAGES: PageConfig[] = [
       { head: 'Status', key: 'status', type: 'pill' },
     ],
     rows: [
-      ['Nicanor Sarmiento', 'Tawad', "Voter's", '2 days', 'Pending Review'],
+      ['Sample Resident 20', 'Tawad', "Voter's", '2 days', 'Pending Review'],
       ['Sample Resident 06', 'Bangad', 'PhilSys', '2 days', 'Pending Review'],
       ['Sample Resident 15', 'Bacolod', "Driver's License", '1 day', 'Pending Review'],
       ['Sample Resident 16', 'Poblacion East', 'PhilHealth', '1 day', 'Pending Review'],

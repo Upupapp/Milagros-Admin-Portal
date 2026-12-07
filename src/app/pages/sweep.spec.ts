@@ -91,14 +91,14 @@ const rows = (t: Awaited<ReturnType<typeof start>>, tab: string, sub: string) =>
 describe('after a reload, a decision is whole (R1, S10, S21)', () => {
   it('keeps a verification, its card and its history together', async () => {
     let t = await start();
-    const nic = t.residents.byName('Nicanor Sarmiento')!;
+    const nic = t.residents.byName('Sample Resident 20')!;
     t.residents.decide(nic, 'Verified', 'Super Admin');
     t = await start('sa', true); // a reload: new services, same browser storage
-    const after = t.residents.byName('Nicanor Sarmiento')!;
+    const after = t.residents.byName('Sample Resident 20')!;
     expect(after).toMatchObject({ status: 'Verified', queue: 'Verified' });
     expect(after.card.status).toBe('Active');
     expect(after.history.filter((h) => h.what.startsWith('Verified'))).toHaveLength(1);
-    expect(rows(t, 'digital-id', 'resident-ids').some((r) => r[0] === 'Nicanor Sarmiento')).toBe(true);
+    expect(rows(t, 'digital-id', 'resident-ids').some((r) => r[0] === 'Sample Resident 20')).toBe(true);
   });
 
   it('keeps a settled duplicate settled, so a confirmed duplicate can never be verified', async () => {
@@ -850,7 +850,7 @@ describe('revoking a verification and moving a resident (R20)', () => {
       p.tabs['residents'].items['Resident registry'] = ['View', 'Edit'];
       return p;
     });
-    await t.go('/residents/resident/' + t.residents.byName('Nicanor Sarmiento')!.id);
+    await t.go('/residents/resident/' + t.residents.byName('Sample Resident 20')!.id);
     t.click(t.button('Correct details'));
     expect(t.q<HTMLSelectElement>('.field select').find((x) => Array.from(x.options).some((o) => o.value === 'Bangad'))!.disabled).toBe(
       true,
@@ -862,8 +862,8 @@ describe('revoking a verification and moving a resident (R20)', () => {
     expect(isPast('Dec 2099')).toBe(false);
     expect(isPast('Sample date')).toBe(false);
     const t = await start();
-    t.residents.decide(t.residents.byName('Nicanor Sarmiento')!, 'Verified', 'Super Admin');
-    expect(rows(t, 'residents', 'verification-queue').some((x) => x[0] === 'Nicanor Sarmiento')).toBe(false);
+    t.residents.decide(t.residents.byName('Sample Resident 20')!, 'Verified', 'Super Admin');
+    expect(rows(t, 'residents', 'verification-queue').some((x) => x[0] === 'Sample Resident 20')).toBe(false);
     expect(rows(t, 'residents', 'verification-queue').every((x) => ['Pending Review', 'Resubmitted', 'Under Review'].includes(x[4]))).toBe(
       true,
     );

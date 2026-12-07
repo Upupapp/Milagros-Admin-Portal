@@ -32,8 +32,8 @@ export const GENERATED_PAGES: PageConfig[] = [
     hasPct: false,
     rows: [
       ['Sample Resident 19', 'Matanglad', 'Mar 2024', 4, 'Verified'],
-      ['Nicanor Sarmiento', 'Tawad', 'Sep 2026', 0, 'Unverified'],
-      ['Anacleto Dimaculangan', 'Bacolod', 'Apr 2024', 1, 'Rejected'],
+      ['Sample Resident 20', 'Tawad', 'Sep 2026', 0, 'Unverified'],
+      ['Sample Resident 21', 'Bacolod', 'Apr 2024', 1, 'Rejected'],
       ['Sample Resident 04', 'Poblacion East', 'Jan 2025', 3, 'Verified'],
       ['Sample Resident 05', 'Jamorawon', 'Feb 2025', 2, 'Verified'],
       ['Sample Resident 06', 'Bangad', 'Sep 2026', 0, 'Unverified'],
@@ -111,7 +111,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     ],
     hasPct: false,
     rows: [
-      ['Anacleto Dimaculangan', 'Bacolod', 'Address could not be confirmed', daysAgo(2), 'Rejected'],
+      ['Sample Resident 21', 'Bacolod', 'Address could not be confirmed', daysAgo(2), 'Rejected'],
       ['Sample Resident 10', 'Tigbao', 'ID photo is unreadable', daysAgo(3), 'Resubmitted'],
       ['Sample Resident 11', 'Paraiso', 'Not a resident of the barangay', daysAgo(5), 'Rejected'],
       ['Sample Resident 12', 'Bangad', 'ID photo is unreadable', daysAgo(7), 'Resubmitted'],

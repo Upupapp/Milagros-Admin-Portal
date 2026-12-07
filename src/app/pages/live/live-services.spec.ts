@@ -395,13 +395,13 @@ describe('services from the server (API mode, A3)', () => {
           rejected_by_user_id: null,
         },
       });
-    const [nicanor, , perlita] = res.queue;
-    Object.assign(nicanor, {
+    const [r20, , r19] = res.queue;
+    Object.assign(r20, {
       status: 'Rejected',
       decided_at: '2026-11-20T02:00:00.000Z',
       rejection: { reason: 'Valid ID photo is unclear or cropped', fixes: 'Take a new photo.' },
     });
-    Object.assign(perlita, {
+    Object.assign(r19, {
       status: 'Rejected',
       decided_at: '2026-11-21T02:00:00.000Z',
       rejection: { reason: 'Selfie is blurry', fixes: 'Send a clearer selfie.' },
@@ -446,7 +446,7 @@ describe('services from the server (API mode, A3)', () => {
       '/requests/dokyu/req-ap-0',
     ]);
     const rejected = lane(body, 'Rejected verifications').querySelector('li.row')!;
-    expect(words(rejected)).toContain('Nicanor Sarmiento');
+    expect(words(rejected)).toContain('Sample Resident 20');
     expect(words(rejected)).toContain('Valid ID photo is unclear or cropped · Brgy. Jamorawon');
     expect(rejected.querySelector('a.btn')!.getAttribute('href')).toBe('/residents/verification/95872a11-756a-4b8e-912c-4f37fae60766');
     const info = lane(body, 'Information requested').querySelector('li.row')!;

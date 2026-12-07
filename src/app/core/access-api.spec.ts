@@ -188,7 +188,7 @@ describe('access from the server (API mode)', () => {
 
   it('turns away a resident account', async () => {
     const access = setup();
-    const err = (await access.signInWithPassword('perlita.quiambao@example.com', 'demo').catch((e) => e)) as ApiError;
+    const err = (await access.signInWithPassword('sample.resident19@example.com', 'demo').catch((e) => e)) as ApiError;
     expect(err.code).toBe('STAFF_ONLY');
     expect(access.signedIn()).toBeNull();
   });

@@ -3,7 +3,7 @@ import { CLASSES, CLASS_FLAGS } from '../app/core/residents-api';
 import type { Call } from './fake-api';
 import { envelope, fakeBackend } from './fake-api';
 import { STAFF_ME } from './staff-me.fixtures';
-import { DUPLICATES, HOUSEHOLD, HOUSEHOLDS, QUEUE, RESIDENT_DETAILS, RESIDENTS, VERIFICATION_NICANOR } from './residents.fixtures';
+import { DUPLICATES, HOUSEHOLD, HOUSEHOLDS, QUEUE, RESIDENT_DETAILS, RESIDENTS, VERIFICATION_RESIDENT20 } from './residents.fixtures';
 
 type Reply = { status: number; body?: unknown };
 
@@ -196,7 +196,7 @@ export function fakeResidents(api: ReturnType<typeof fakeBackend>) {
       const id = decodeURIComponent(m[1]);
       const row = db.queue.find((r) => r.id === id);
       if (!row || !inScope(me, row.barangay)) return envelope(404, 'NOT_FOUND');
-      const detail = { ...structuredClone(VERIFICATION_NICANOR), submission: row };
+      const detail = { ...structuredClone(VERIFICATION_RESIDENT20), submission: row };
       if (c.method === 'GET' && !m[2]) return { status: 200, body: detail };
       if (c.method === 'POST' && m[2]) {
         if (!may(me, 'Verification queue', 'Verify')) return envelope(403, 'NO_ACCESS');

@@ -108,7 +108,7 @@ describe('a resident', () => {
   it('records the Farmer and Fisherfolk sectors, with an RSBSA number only while Farmer is ticked (Sakuna step 5)', async () => {
     const t = await start();
     // A sample fisherman is in the Fisherfolk sector, as the app records it.
-    expect(t.residents.byName('Nicanor Sarmiento')!.classes).toContain('Fisherfolk');
+    expect(t.residents.byName('Sample Resident 20')!.classes).toContain('Fisherfolk');
     await t.go('/residents/resident/MM-RES-2024-9002');
     t.click(t.button('Correct details'));
     const ticks = t.q<HTMLLabelElement>('label.tick');
@@ -322,7 +322,7 @@ describe('a Resident ID', () => {
     await t.go('/digital-id/issue');
     expect(text(t.q('p.card')[0])).toContain('does not include: Issue');
     // Someone still waiting for verification has no ID to open.
-    await t.go('/digital-id/card/' + t.residents.byName('Nicanor Sarmiento')!.id);
+    await t.go('/digital-id/card/' + t.residents.byName('Sample Resident 20')!.id);
     expect(text(t.q('h1')[0])).toBe('That ID is not here');
   });
 

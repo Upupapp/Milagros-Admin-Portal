@@ -141,7 +141,7 @@ describe('the sample-data notice', () => {
     const { go, notice, body, harness } = await openApi();
     await go('/residents/resident-registry');
     await until(
-      () => body.textContent!.includes('Nicanor Sarmiento'),
+      () => body.textContent!.includes('Sample Resident 20'),
       () => harness.detectChanges(),
     );
     expect(body.textContent).toContain('Live data');

@@ -13,7 +13,7 @@ export const RESIDENTS = [
   {
     id: '78712fa9-7646-478f-bec3-31e610f9b5ab',
     residentNo: 'MM-RES-2024-9001',
-    name: 'Nicanor Sarmiento',
+    name: 'Sample Resident 20',
     barangay: 'Jamorawon',
     barangayId: '15b15f81-cb2c-58c9-ae26-37ee718c4083',
     purok: 'Purok 2',
@@ -23,7 +23,7 @@ export const RESIDENTS = [
     sex: 'Male',
     civilStatus: 'Married',
     mobile: '09180009001',
-    email: 'nicanor.sarmiento@example.com',
+    email: 'sample.resident20@example.com',
     occupation: 'Fisherman',
     education: 'High School',
     classes: [],
@@ -48,7 +48,7 @@ export const RESIDENTS = [
     sex: 'Female',
     civilStatus: 'Single',
     mobile: '09190009002',
-    email: 'perlita.quiambao@example.com',
+    email: 'sample.resident19@example.com',
     occupation: 'Student',
     education: 'Senior High School',
     classes: ['4Ps Beneficiary'],
@@ -73,7 +73,7 @@ export const RESIDENTS = [
     sex: 'Female',
     civilStatus: 'Single',
     mobile: '09190009012',
-    email: 'perlita.quiambao.dup@example.com',
+    email: 'sample.resident19.dup@example.com',
     occupation: 'Student',
     education: 'Senior High School',
     classes: [],
@@ -91,7 +91,7 @@ export const RESIDENT_DETAILS = {
   '78712fa9-7646-478f-bec3-31e610f9b5ab': {
     id: '78712fa9-7646-478f-bec3-31e610f9b5ab',
     residentNo: 'MM-RES-2024-9001',
-    name: 'Nicanor Sarmiento',
+    name: 'Sample Resident 20',
     barangay: 'Jamorawon',
     barangayId: '15b15f81-cb2c-58c9-ae26-37ee718c4083',
     purok: 'Purok 2',
@@ -101,7 +101,7 @@ export const RESIDENT_DETAILS = {
     sex: 'Male',
     civilStatus: 'Married',
     mobile: '09180009001',
-    email: 'nicanor.sarmiento@example.com',
+    email: 'sample.resident20@example.com',
     occupation: 'Fisherman',
     education: 'High School',
     classes: [],
@@ -140,7 +140,7 @@ export const RESIDENT_DETAILS = {
       electricitySource: '',
       hasInternetAccess: false,
       monthlyIncome: '',
-      familyName: 'Sarmiento',
+      familyName: 'Sample 20',
     },
     householdId: null,
     photo: {
@@ -163,7 +163,7 @@ export const RESIDENT_DETAILS = {
     sex: 'Female',
     civilStatus: 'Single',
     mobile: '09190009002',
-    email: 'perlita.quiambao@example.com',
+    email: 'sample.resident19@example.com',
     occupation: 'Student',
     education: 'Senior High School',
     classes: ['4Ps Beneficiary'],
@@ -202,7 +202,7 @@ export const RESIDENT_DETAILS = {
       electricitySource: '',
       hasInternetAccess: false,
       monthlyIncome: '',
-      familyName: 'Quiambao',
+      familyName: 'Sample 19',
     },
     householdId: 'db0b3091-5f76-43f2-85d3-d1d530561f22',
     photo: {
@@ -230,7 +230,7 @@ export const QUEUE = [
     source: 'seed',
     resident_id: '78712fa9-7646-478f-bec3-31e610f9b5ab',
     resident_no: 'MM-RES-2024-9001',
-    name: 'Nicanor Sarmiento',
+    name: 'Sample Resident 20',
     barangay: 'Jamorawon',
     barangay_id: '15b15f81-cb2c-58c9-ae26-37ee718c4083',
     account_status: 'Pending Review',
@@ -293,7 +293,7 @@ export const QUEUE = [
   },
 ] as unknown as QueueRow[];
 
-export const VERIFICATION_NICANOR = {
+export const VERIFICATION_RESIDENT20 = {
   submission: {
     id: '95872a11-756a-4b8e-912c-4f37fae60766',
     attempt: 1,
@@ -309,7 +309,7 @@ export const VERIFICATION_NICANOR = {
     source: 'seed',
     resident_id: '78712fa9-7646-478f-bec3-31e610f9b5ab',
     resident_no: 'MM-RES-2024-9001',
-    name: 'Nicanor Sarmiento',
+    name: 'Sample Resident 20',
     barangay: 'Jamorawon',
     barangay_id: '15b15f81-cb2c-58c9-ae26-37ee718c4083',
     account_status: 'Pending Review',
@@ -320,7 +320,7 @@ export const VERIFICATION_NICANOR = {
   resident: {
     id: '78712fa9-7646-478f-bec3-31e610f9b5ab',
     residentNo: 'MM-RES-2024-9001',
-    name: 'Nicanor Sarmiento',
+    name: 'Sample Resident 20',
     barangay: 'Jamorawon',
     barangayId: '15b15f81-cb2c-58c9-ae26-37ee718c4083',
     purok: 'Purok 2',
@@ -330,7 +330,7 @@ export const VERIFICATION_NICANOR = {
     sex: 'Male',
     civilStatus: 'Married',
     mobile: '09180009001',
-    email: 'nicanor.sarmiento@example.com',
+    email: 'sample.resident20@example.com',
     occupation: 'Fisherman',
     education: 'High School',
     classes: [],
@@ -418,7 +418,7 @@ export const HOUSEHOLDS = [
   {
     id: 'db0b3091-5f76-43f2-85d3-d1d530561f22',
     barangay: 'Matanglad',
-    family_name: 'Quiambao',
+    family_name: 'Sample 19',
     head_name: 'Sample Resident 19',
     resident_no: 'MM-RES-2024-9002',
     members: 3,
@@ -450,12 +450,12 @@ export const HOUSEHOLD = {
   families: [
     {
       id: 'ce0bcb33-1db4-41cd-a765-59ac80a8bd90',
-      family_name: 'Quiambao',
+      family_name: 'Sample 19',
       head_name: 'Sample Resident 19',
       members: [
         {
           id: 'c2725508-9016-4948-ada4-7ab110643a3e',
-          full_name: 'Anselmo Quiambao',
+          full_name: 'Sample Member 19-1',
           relationship_to_head: 'Father',
           sex: null,
           birthdate: null,
@@ -468,7 +468,7 @@ export const HOUSEHOLD = {
         },
         {
           id: '3f0c7315-a53c-4d01-a2a9-4f44f4dc94c1',
-          full_name: 'Lourdes Quiambao',
+          full_name: 'Sample Member 19-2',
           relationship_to_head: 'Mother',
           sex: null,
           birthdate: null,
