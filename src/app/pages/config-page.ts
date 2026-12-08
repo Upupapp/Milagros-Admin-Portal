@@ -104,7 +104,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
                 <span class="muted">{{ rows().length }} shown · {{ p.hint }}</span>
               </div>
               <div class="scroll-x">
-                <table style="min-width: 640px"><caption class="sr-only">{{ p.title }}</caption>
+                <table style="min-width: 640px" [class.one-line]="p.oneLine"><caption class="sr-only">{{ p.title }}</caption>
                   <thead>
                     <tr>
                       @for (c of p.cols; track c.key) { <th>{{ c.head }}</th> }
@@ -115,7 +115,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
                     @for (row of pageRows(); track row.idx) {
                       <tr [class.sel]="p.queue && idOf(row.cells) === selectedId()" [class.pick]="!!p.queue" (click)="p.queue && pick(idOf(row.cells))">
                         @for (c of p.cols; track c.key; let i = $index) {
-                          <td [class.ref]="isRef(row.cells[i])">
+                          <td [class.ref]="isRef(row.cells[i])" [class.clip]="p.oneLine && c.clip" [attr.title]="p.oneLine && c.clip ? shown(c.key, row.cells[i]) : null">
                             @switch (c.type) {
                               @case ('name') {
                                 <span class="wrap" style="align-items: center; gap: var(--s-2); flex-wrap: nowrap"><span class="avatar tone-blue">{{ initialsOf(row.cells[i]) }}</span>

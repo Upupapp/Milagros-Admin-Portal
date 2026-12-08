@@ -12,15 +12,18 @@ import type { VerificationState } from './vulnerability-api';
  *
  * | App colour (app_status.dart)                       | Portal tone |
  * |----------------------------------------------------|-------------|
- * | slate, muted grey (Draft, Cancelled, Archived)     | slate       |
- * | blue, indigo, purple, processing, sky, cyan        | blue (incident phases: purple and indigo, PHASE_TONE) |
+ * | slate (Draft, Cancelled, Archived)                 | slate       |
+ * | sky, blue, indigo, purple, cyan (Submitted …)      | blue (incident phases: sky, purple and indigo, PHASE_TONE) |
  * | amber, orange (Pending Review, Under Review …)     | gold        |
- * | emerald, teal, green (Approved, Completed …)       | green       |
+ * | emerald, teal, brand green (Approved, Completed …) | green       |
  * | rose (Rejected)                                    | rose        |
  *
  * Teal (Mark to Release) is nearer the portal's green and cyan (Released) nearer its blue, so they read green and blue.
+ * Batch 4 decisions (owner, 8 Dec 2026): in the app Submitted is sky, Processing blue and Under Verification indigo, so the
+ * three read apart; Completed is the seal's deeper green beside Approved's emerald; Cancelled is slate like Draft. The
+ * portal's five status tones are unchanged by that: each still lands in the same tone.
  */
-export type Tone = 'green' | 'blue' | 'gold' | 'rose' | 'slate' | 'purple' | 'indigo';
+export type Tone = 'green' | 'blue' | 'gold' | 'rose' | 'slate' | 'sky' | 'purple' | 'indigo';
 
 /** A tone as a solid colour, for chart bars, legend dots and map pins (the pill's own colours are `.tone-*`). */
 export const TONE_FILL: Record<Tone, string> = {
@@ -29,6 +32,7 @@ export const TONE_FILL: Record<Tone, string> = {
   gold: 'var(--gold-600)',
   green: 'var(--green)',
   rose: 'var(--rose)',
+  sky: 'var(--sky)',
   purple: 'var(--purple)',
   indigo: 'var(--indigo)',
 };
@@ -181,19 +185,21 @@ export const LEGACY_STATUSES = ['New', 'Acknowledged', 'Closed'] as const;
 
 /**
  * One colour per incident phase, the family the app shows it in (`commandPhaseStatus` in the app's
- * command_report_history.dart): received is Submitted (blue), validated Under Review (gold), dispatched Assigned (purple),
+ * command_report_history.dart): received is Submitted (sky), validated Under Review (gold), dispatched Assigned (purple),
  * responding Processing (blue), closure review Under Verification (indigo), closed Completed (green), closed before this
  * system Archived (slate). An older-app report's New, Acknowledged and Closed read as received, validated and closed.
+ * Received was blue like responding until the app gave Submitted its sky (batch 4 decisions, owner, 8 Dec 2026); the
+ * portal takes the app's sky for this one phase, as it took purple and indigo, so no two open phases share a pin colour.
  */
 export const PHASE_TONE: Readonly<Record<string, Tone>> = {
-  received: 'blue',
+  received: 'sky',
   validated: 'gold',
   dispatched: 'purple',
   responding: 'blue',
   closure_review: 'indigo',
   closed: 'green',
   legacy_closed: 'slate',
-  New: 'blue',
+  New: 'sky',
   Acknowledged: 'gold',
   Closed: 'green',
 };

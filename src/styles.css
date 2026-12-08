@@ -52,6 +52,11 @@
   --indigo: #6366f1;
   --indigo-700: #4338ca;
   --indigo-50: #eef2ff;
+  /* The app's sky (app_colors.dart sky, its Submitted): incident phases only, so received reads apart from responding's
+     blue (received sky; batch 4 decisions, owner, 8 Dec 2026). */
+  --sky: #0ea5e9;
+  --sky-700: #0369a1;
+  --sky-50: #f0f9ff;
   --ink: #1a2336;
   --text: #334155;
   --muted: #5f6a7d;
@@ -203,6 +208,29 @@ select:focus-visible {
 /* Standards batch 4: a reference number ("DOK-2026-1188") is plain body text that is never broken across lines. */
 td.ref {
   white-space: nowrap;
+}
+/* Standards batch 4 (owner, 8 Dec 2026): a request queue's rows stay one line (`PageConfig.oneLine`). A long service or
+   resident name (`Col.clip`) is cut with an ellipsis to the room the other columns leave, and its cell's tooltip has it all. */
+table.one-line td {
+  white-space: nowrap;
+}
+table.one-line td.clip {
+  max-width: 0;
+  width: 35%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The row's first column (the service or program) takes the larger share of that room. */
+table.one-line td.clip:first-child {
+  width: 65%;
+}
+table.one-line td.clip .link {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
 }
 /* UI review FE-14 (3 Dec 2026): figures line up in columns, but references and file names keep Inter's own hyphens
    ("IR-2026-0001", not "IR - 2026 - 0001"), so only number cells and figures take tabular figures, not whole tables. */
@@ -603,6 +631,10 @@ th.r,
 .tone-slate {
   background: var(--slate-50);
   color: var(--slate);
+}
+.tone-sky {
+  background: var(--sky-50);
+  color: var(--sky-700);
 }
 .tone-purple {
   background: var(--purple-50);

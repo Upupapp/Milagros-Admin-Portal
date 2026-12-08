@@ -4,6 +4,8 @@ export interface Col {
   head: string;
   key: string;
   type: CellType;
+  /** Long text (a service or a resident's name) is cut to the column's width on one line; the cell's tooltip has it all. */
+  clip?: true;
 }
 
 export interface Card {
@@ -50,6 +52,8 @@ export interface PageConfig {
   cards?: Card[];
   /** Makes rows selectable records with a detail panel; `id` is the column key that names a record. */
   queue?: { id: string };
+  /** Standards batch 4 (owner, 8 Dec 2026): every row stays one line; long text is cut (`Col.clip`), never wrapped. */
+  oneLine?: true;
   /** Extra fields in the add and edit form. */
   form?: FormField[];
 }

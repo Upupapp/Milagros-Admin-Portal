@@ -7,18 +7,18 @@ import { statusTone } from './incident-register-api';
  */
 const APP_STATUS: [string, string][] = [
   ['Draft', 'slate'],
-  ['Submitted', 'blue'],
+  ['Submitted', 'sky'],
   ['Pending Review', 'amber'],
   ['Under Verification', 'indigo'],
   ['Assigned', 'purple'],
-  ['Processing', 'processing'],
+  ['Processing', 'blue'],
   ['Waiting Requirements', 'orange'],
   ['Approved', 'emerald'],
   ['Rejected', 'rose'],
   ['Mark to Release', 'teal'],
   ['Released', 'cyan'],
-  ['Completed', 'green'],
-  ['Cancelled', 'muted'],
+  ['Completed', 'brand'],
+  ['Cancelled', 'slate'],
   ['Archived', 'slate'],
   ['Under Review', 'orange'],
   ['Resubmitted', 'sky'],
@@ -28,18 +28,16 @@ const APP_STATUS: [string, string][] = [
 /** The app's colour families as the portal's tones (tokens in src/styles.css only). */
 const FAMILY: Record<string, string> = {
   slate: 'slate',
-  muted: 'slate',
   blue: 'blue',
   indigo: 'blue',
   purple: 'blue',
-  processing: 'blue',
   sky: 'blue',
   cyan: 'blue',
   amber: 'gold',
   orange: 'gold',
   emerald: 'green',
   teal: 'green',
-  green: 'green',
+  brand: 'green',
   rose: 'rose',
 };
 
@@ -63,10 +61,15 @@ describe('Standards batch 4: one status table, the app’s colours', () => {
   });
   it('gives each incident phase one colour, the family the app shows it in', () => {
     // The app's commandPhaseStatus: Submitted, Under Review, Assigned, Processing, Under Verification, Completed, Archived.
-    expect(Object.keys(PHASE_LABELS).map(phaseTone)).toEqual(['blue', 'gold', 'purple', 'blue', 'indigo', 'green', 'slate']);
+    expect(Object.keys(PHASE_LABELS).map(phaseTone)).toEqual(['sky', 'gold', 'purple', 'blue', 'indigo', 'green', 'slate']);
     // The words and an older-app status read the same as the phase.
-    expect(Object.values(PHASE_LABELS).map(phaseTone)).toEqual(['blue', 'gold', 'purple', 'blue', 'indigo', 'green', 'slate']);
-    expect(['New', 'Acknowledged', 'Closed'].map(phaseTone)).toEqual(['blue', 'gold', 'green']);
+    expect(Object.values(PHASE_LABELS).map(phaseTone)).toEqual(['sky', 'gold', 'purple', 'blue', 'indigo', 'green', 'slate']);
+    expect(['New', 'Acknowledged', 'Closed'].map(phaseTone)).toEqual(['sky', 'gold', 'green']);
+    // Batch 4 decisions: received and responding, both blue before, read apart; no two open phases share a colour.
+    const open = ['received', 'validated', 'dispatched', 'responding', 'closure_review'].map(phaseTone);
+    expect(new Set(open).size).toBe(open.length);
+    // The app's sky, purple and indigo are for incident phases only: no status word takes them.
+    for (const label of Object.keys(APP_STATUS_TONE)) expect(['sky', 'purple', 'indigo']).not.toContain(toneOf(label));
     expect(statusTone({ kind: 'command', phase: 'closed', legacy_status: null })).toBe('green');
     expect(statusTone({ kind: 'legacy', phase: null, legacy_status: 'Closed' })).toBe('green');
     expect(phaseTone(null)).toBe('slate');

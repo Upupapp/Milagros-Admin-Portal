@@ -136,9 +136,9 @@ const MAIN_PAGES: PageConfig[] = [
     title: 'Document requests',
     hint: 'Oldest first',
     cols: [
-      { head: 'Service', key: 'item', type: 'bold' },
+      { head: 'Service', key: 'item', type: 'bold', clip: true },
       { head: 'Reference', key: 'ref', type: 'muted' },
-      { head: 'Resident', key: 'resident', type: 'text' },
+      { head: 'Resident', key: 'resident', type: 'text', clip: true },
       { head: 'Barangay', key: 'barangay', type: 'text' },
       { head: 'Age', key: 'age', type: 'muted' },
       { head: 'Status', key: 'status', type: 'pill' },
@@ -155,6 +155,7 @@ const MAIN_PAGES: PageConfig[] = [
     ],
     action: 'Export queue',
     queue: { id: 'ref' },
+    oneLine: true,
   },
   {
     tab: 'tulong',
@@ -169,9 +170,9 @@ const MAIN_PAGES: PageConfig[] = [
     title: 'Applications',
     hint: 'Oldest first',
     cols: [
-      { head: 'Program', key: 'item', type: 'bold' },
+      { head: 'Program', key: 'item', type: 'bold', clip: true },
       { head: 'Reference', key: 'ref', type: 'muted' },
-      { head: 'Resident', key: 'resident', type: 'text' },
+      { head: 'Resident', key: 'resident', type: 'text', clip: true },
       { head: 'Barangay', key: 'barangay', type: 'text' },
       { head: 'Age', key: 'age', type: 'muted' },
       { head: 'Status', key: 'status', type: 'pill' },
@@ -189,6 +190,7 @@ const MAIN_PAGES: PageConfig[] = [
     note: 'Sample windows and eligibility, not an official call for applications.',
     action: 'Export applications',
     queue: { id: 'ref' },
+    oneLine: true,
   },
   {
     tab: 'sakuna',

@@ -573,8 +573,10 @@ export const A5_AREAS: Record<string, Area> = {
         need: 'Close',
         danger: true,
         when: (x) => x.status === 'Under Verification',
-        done: 'The request is declined. The resident sees the reason.',
-        confirm: 'Decline this request? The resident sees your reason.',
+        // Batch 4 decisions (owner, 8 Dec 2026): residents read a declined privacy request as Cancelled, never Rejected,
+        // since only a request's rejection can be appealed (the backend's PRIVACY_STATUS_RESIDENT).
+        done: 'The request is declined. The resident sees it as Cancelled, with your reason.',
+        confirm: 'Decline this request? The resident sees it as Cancelled, with your reason.',
         ask: [{ key: 'note', label: 'Why it is declined', type: 'textarea', required: true, min: 10, max: 1000 }],
         body: (_x, v) => ({ note: s(v['note']).trim() }),
       },

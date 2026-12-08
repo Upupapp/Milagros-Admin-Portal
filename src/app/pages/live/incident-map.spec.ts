@@ -58,9 +58,9 @@ describe('Incident map', () => {
     expect(pins().every((p) => p.tagName === 'BUTTON' && p.type === 'button')).toBe(true);
     expect(el.querySelector('.map')!.getAttribute('role')).toBe('group');
     expect(el.querySelector('.map')!.getAttribute('aria-label')).toBe('Map of test incidents');
-    // Standards batch 4: one colour per phase, the app's family (received and responding are both blue), so the
-    // legend names the phases each colour stands for.
-    expect(Array.from(el.querySelectorAll('.legend li')).map((l) => l.textContent!.trim())).toEqual(['Received or responding', 'Closed']);
+    // Standards batch 4: one colour per phase, the app's family, and the legend names the phases each colour stands
+    // for. Batch 4 decisions (8 Dec 2026): received is the app's sky and responding stays blue, so each has its own entry.
+    expect(Array.from(el.querySelectorAll('.legend li')).map((l) => l.textContent!.trim())).toEqual(['Received', 'Responding', 'Closed']);
     // Every pin is inside the frame, with room to spare.
     for (const p of pins()) {
       const x = parseFloat(p.style.left),

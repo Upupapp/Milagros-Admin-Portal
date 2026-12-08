@@ -64,7 +64,8 @@ Buttons, pills and avatars are fully round, as in the mobile app.
   (`lib/theme/app_colors.dart`, `soft_widget.dart`): seal green for actions, links and the current tab; gold only
   as an accent; the app's processing blue only as the "blue" status tone, never as a brand colour.
   The app's purple and indigo (`--purple*`, `--indigo*`) are for incident phases only (dispatched, closure review),
-  so every map pin reads apart (owner, 8 Dec 2026).
+  so every map pin reads apart (owner, 8 Dec 2026). The app's sky (`--sky*`) is the same: received only, so it reads
+  apart from responding's blue (batch 4 decisions, owner, 8 Dec 2026). No status word takes sky, purple or indigo.
 - Charts (Sakuna donuts, `pages/live/sakuna-charts.ts`) may use `--processing` blue as the third slice colour, after
   brand green and `--gold-600`, with `--slate` for "Other": every slice is named with its count and share beside it, so
   the blue is never a status cue there.
