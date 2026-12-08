@@ -128,6 +128,38 @@ async function ready(s: ReturnType<typeof setup>) {
 describe('empty batch creation and current identity safety', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => sessionStorage.clear());
+  it('fills the review beside the form as the person types and holds the create button there (board 34 B)', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    const text = () => {
+      s.fixture.detectChanges();
+      return (s.fixture.nativeElement as HTMLElement).textContent!;
+    };
+    const create = () =>
+      [...(s.fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+        b.textContent!.includes('Create this empty batch once'),
+      )!;
+    expect(text()).toContain('Updates as you type');
+    expect(s.page.missing()).toBe('Choose a warehouse');
+    expect(create().disabled).toBe(true);
+    await s.page.select('warehouse', 'item');
+    s.page.set('code', 'SAMPLE-BATCH-1');
+    expect(text()).toContain('SAMPLE-BATCH-1');
+    expect(s.page.missing()).toBe('Choose the expiry');
+    s.page.set('expiry', 'known');
+    expect(s.page.missing()).toBe('Choose the expiry date');
+    expect(text()).toContain('Known date · choose the date');
+    s.page.set('date', '2027-01-31');
+    expect(s.page.missing()).toBe('');
+    expect(s.page.review()).toBe(false);
+    expect(s.page.canSubmit()).toBe(true);
+    expect(text()).toContain('2027-01-31');
+    expect(create().disabled).toBe(false);
+  });
   it('creates metadata once then reads canonical current and unknown opening, never physical stock', async () => {
     const s = setup();
     await ready(s);

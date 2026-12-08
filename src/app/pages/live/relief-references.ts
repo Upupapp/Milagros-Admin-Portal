@@ -21,6 +21,8 @@ import type {
 } from '../../core/relief-api';
 import { Toasts } from '../../core/toast';
 import { dateTime } from '../../core/dates';
+import { Icon } from '../../core/ui';
+import { RELIEF_STYLES } from './relief-kit';
 
 /** Everything the three forms can hold. Each kind sends only its own fields. */
 export interface ReferenceDraft {
@@ -270,11 +272,28 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
 
 @Component({
   selector: 'app-relief-references',
-  imports: [FormsModule, NgTemplateOutlet],
+  imports: [FormsModule, NgTemplateOutlet, Icon],
   templateUrl: './relief-references.html',
-  styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2);align-items:end}fieldset{min-width:0}legend{font-weight:600}.field{min-width:0}input,select,textarea{min-width:0;max-width:100%}p,code{overflow-wrap:anywhere}[aria-pressed=true]{background:var(--brand-50);border-color:var(--brand)}[aria-invalid=true]{border-color:var(--rose)}input:disabled,select:disabled,textarea:disabled{opacity:.6;cursor:not-allowed}.list-head{align-items:center}.note{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);color:var(--text)}.note.warn{background:var(--gold-50);color:var(--gold-800)}.note.bad{background:var(--rose-50);color:var(--rose)}.muted{color:var(--slate)}table{width:100%}.scroll-x{overflow-x:auto}ul.records{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s-2)}ul.records li{display:flex;flex-wrap:wrap;gap:var(--s-2);justify-content:space-between;align-items:center;padding:var(--s-2) 0;border-bottom:1px solid var(--line)}`,
+    RELIEF_STYLES,
+    `:host{display:block}p,code{overflow-wrap:anywhere}legend{padding:0;font-size:var(--fs-md);font-weight:600;color:var(--ink)}[aria-invalid=true]{border-color:var(--rose)}
+    .rnote h3{margin:0 0 var(--s-1);font-size:var(--fs-sm);font-weight:600}.rnote{display:flex;flex-direction:column;gap:var(--s-2)}.rnote p{margin:0}
+    .ibtn{width:var(--ctl-sm);height:var(--ctl-sm);flex:none;border-radius:50%;border:1px solid var(--line);background:var(--white);color:var(--brand-700);display:grid;place-items:center;cursor:pointer}
+    .ibtn:disabled{opacity:.5;cursor:not-allowed}
+    .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-1);padding:var(--s-1);border-radius:var(--r-pill);background:var(--brand-50)}
+    .seg button{min-height:var(--ctl-sm);border:0;border-radius:var(--r-pill);background:transparent;color:var(--text);font:inherit;font-size:var(--fs-sm);cursor:pointer;white-space:nowrap}
+    .seg button[aria-pressed=true]{background:var(--white);color:var(--brand-700);font-weight:500;box-shadow:var(--shadow-sm)}
+    ul.records{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+    ul.records li{display:flex;gap:var(--s-2);justify-content:space-between;align-items:center;padding:var(--s-2) 0;border-bottom:1px solid var(--line)}
+    ul.records li>span{display:flex;flex-direction:column;min-width:0}ul.records b{font-size:var(--fs-sm);font-weight:500;color:var(--ink)}ul.records small{font-size:var(--fs-xs);color:var(--muted)}
+    ul.records .btn{display:inline-flex;align-items:center;gap:var(--s-1);flex:none}
+    .sub{display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line)}
+    .wide{grid-column:1/-1}.grow{flex:1 1 10rem}
+    .toggle{display:flex;align-items:center;gap:var(--s-2);align-self:end;min-height:var(--ctl);font-size:var(--fs-sm);font-weight:500;color:var(--text)}
+    .toggle input{appearance:none;width:2.25rem;height:1.25rem;border-radius:var(--r-pill);background:var(--brand-200);position:relative;cursor:pointer;margin:0;border:0}
+    .toggle input::after{content:'';position:absolute;top:2px;left:2px;width:1rem;height:1rem;border-radius:50%;background:var(--white);transition:left .15s ease}
+    .toggle input:checked{background:var(--brand)}.toggle input:checked::after{left:calc(100% - 1rem - 2px)}
+    .rgrid2 .rfield textarea{min-height:3.5rem}`,
   ],
 })
 export class ReliefReferencesPanel {
@@ -309,6 +328,11 @@ export class ReliefReferencesPanel {
   readonly pending = signal<ReferencePending | null>(null);
   readonly existing = signal<ReferenceRecord | null>(null);
   readonly saved = signal<{ kind: ReliefReferenceKind; record: ReferenceRecord } | null>(null);
+  /** Board 33 B: which saved list the panel shows, the form opened by New, and the Open by ID box. */
+  readonly list = signal<ReliefReferenceKind>('warehouse');
+  readonly formOpen = signal(false);
+  readonly lookupOpen = signal(false);
+  readonly listLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouses', item: 'Items', cycle: 'Cycles' };
   readonly lookupKind = signal<'warehouse' | 'item'>('warehouse');
   readonly lookupId = signal('');
   readonly found = signal<{ kind: ReliefReferenceKind; record: ReferenceRecord } | null>(null);
@@ -345,6 +369,40 @@ export class ReliefReferencesPanel {
   /** Staff with an explicit warehouse list cannot use a new warehouse until it is added to their relief access. */
   readonly needsAssignment = computed(() => this.context()?.warehouse_ids !== null);
   readonly formLocked = computed(() => this.writing() || !!this.pending());
+  /** The form shows when opened, while editing or unconfirmed, and while it holds entries or a problem. */
+  readonly formShown = computed(
+    () =>
+      this.formOpen() ||
+      !!this.editing() ||
+      !!this.pending() ||
+      this.invalid().length > 0 ||
+      JSON.stringify(this.draft()) !== JSON.stringify(blankReferenceDraft()),
+  );
+  count(kind: ReliefReferenceKind) {
+    const n = kind === 'warehouse' ? this.warehouses().length : kind === 'item' ? this.items().length : this.cycles().length;
+    return kind === 'cycle' && this.cycleCursor() ? n + '+' : String(n);
+  }
+  /** New for the list on show. */
+  startNew() {
+    if (this.formLocked() || this.editing()) return;
+    this.choose(this.list());
+  }
+  closeForm() {
+    if (this.formLocked()) return;
+    if (this.editing()) this.cancelEdit();
+    else {
+      this.draft.set(blankReferenceDraft());
+      this.invalid.set([]);
+      this.error.set('');
+    }
+    this.formOpen.set(false);
+  }
+  /** The office's short name in a list row: the acronym in brackets if the name has one, else the name. */
+  officeShort(id: string) {
+    const name = this.officeLabel(id),
+      acronym = /\(([A-Z]{2,})\)\s*$/.exec(name)?.[1];
+    return acronym ?? name;
+  }
   private epoch = 0;
   private controller: AbortController | null = null;
   private key: { scope: string; payload: string; uuid: string } | null = null;
@@ -400,6 +458,9 @@ export class ReliefReferencesPanel {
     this.saved.set(null);
     this.found.set(null);
     this.lookupId.set('');
+    this.list.set('warehouse');
+    this.formOpen.set(false);
+    this.lookupOpen.set(false);
     this.busy.set(false);
     this.writing.set(false);
     this.error.set('');
@@ -462,6 +523,7 @@ export class ReliefReferencesPanel {
   }
   async cyclesFor(office: string) {
     if (this.busy()) return;
+    this.list.set('cycle');
     this.cycleOffice.set(office);
     this.cycles.set([]);
     this.cycleCursor.set(null);
@@ -491,6 +553,8 @@ export class ReliefReferencesPanel {
   choose(kind: ReliefReferenceKind) {
     if (this.formLocked() || this.editing()) return;
     this.kind.set(kind);
+    this.list.set(kind);
+    this.formOpen.set(true);
     this.error.set('');
     this.notice.set('');
     this.invalid.set([]);
@@ -676,6 +740,7 @@ export class ReliefReferencesPanel {
     this.existing.set(null);
     this.key = null;
     this.saved.set({ kind, record });
+    this.formOpen.set(false);
     this.draft.set(blankReferenceDraft());
     this.editing.set(null);
     this.lock.set(null);
@@ -759,6 +824,7 @@ export class ReliefReferencesPanel {
       if (epoch !== this.epoch) return;
       this.key = null;
       this.kind.set(kind);
+      this.list.set(kind);
       this.editing.set({ kind, record });
       this.draft.set(referenceDraftOf(kind, record));
       this.lock.set(null);

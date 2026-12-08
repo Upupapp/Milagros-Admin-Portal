@@ -112,13 +112,66 @@ describe('ReliefProgramRulesPage', () => {
       server_time: '2026-11-10T02:00:00Z',
     } as never);
     x.render();
-    const cards = [...x.el().querySelectorAll('article')];
-    const pension = cards.find((c) => c.textContent!.includes('Social Pension'))!;
-    expect(pension.querySelector('.note.warn')?.textContent).toContain('Office for Senior Citizens Affairs');
+    const rows = [...x.el().querySelectorAll('tbody tr')];
+    const pension = rows.find((c) => c.textContent!.includes('Social Pension'))!;
+    expect(pension.querySelector('.why')?.textContent).toContain('Office for Senior Citizens Affairs');
+    expect(pension.textContent).toContain('Not open');
     expect(pension.querySelector('a')).toBeNull();
-    const medical = cards.find((c) => c.textContent!.includes('Medical Assistance'))!;
+    const medical = rows.find((c) => c.textContent!.includes('Medical Assistance'))!;
     expect(medical.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/tulong_medical"]')).not.toBeNull();
-    expect(medical.querySelector('.note.warn')).toBeNull();
+    expect(medical.textContent).toContain('Open to you');
+    expect(medical.querySelector('.why')).toBeNull();
+  });
+
+  it('shows each program as a row with its assignment, and Details opens the full reason (board 37 A)', async () => {
+    const x = await setup();
+    x.page.model.programs.set({
+      items: [
+        {
+          program: { key: 'tulong_medical', label: 'Medical Assistance (AICS)' },
+          applicable_assignment: {
+            id: 'a1',
+            version: 1,
+            scope: { kind: 'program', program: { key: 'tulong_medical', label: 'Medical Assistance (AICS)' } },
+          },
+          can_open: { allowed: true, reasons: [] },
+        },
+        {
+          program: { key: 'tulong_burial', label: 'Burial Assistance (AICS)' },
+          applicable_assignment: { id: 'a2', version: 1, scope: { kind: 'tulong_overall' } },
+          can_open: { allowed: true, reasons: [] },
+        },
+        {
+          program: { key: 'closed-program', label: 'Sample closed program' },
+          applicable_assignment: null,
+          can_open: { allowed: false, reasons: [{ code: 'RULE_ASSIGNMENT_REQUIRED', detail: 'An assignment is required.' }] },
+        },
+      ],
+      next_cursor: 'next',
+      server_time: '2026-11-10T02:00:00Z',
+    } as never);
+    x.render();
+    const rows = [...x.el().querySelectorAll('tbody tr')];
+    expect(rows.map((r) => r.querySelector('td')!.textContent!.trim())).toEqual(['This program', 'All of Tulong', 'None']);
+    const closed = rows[2]!;
+    const details = closed.querySelector('button') as HTMLButtonElement;
+    expect(details.textContent).toContain('Details');
+    details.click();
+    x.render();
+    expect(closed.querySelector('.rules.open')).not.toBeNull();
+    expect(details.getAttribute('aria-expanded')).toBe('true');
+    expect(x.render()).toContain('Next program page');
+    expect(x.render()).toContain('Checked');
+  });
+
+  it('shows the empty state with its reason and Refresh programs', async () => {
+    const x = await setup();
+    x.page.model.programs.set({ items: [], next_cursor: null, server_time: '2026-11-10T02:00:00Z' } as never);
+    const text = x.render();
+    expect(text).toContain('No programs are open to you yet');
+    expect(text).toContain('Programs show here once you hold a program or Tulong assignment.');
+    const refresh = [...x.el().querySelectorAll('button')].filter((b) => b.textContent!.includes('Refresh programs'));
+    expect(refresh.length).toBeGreaterThan(0);
   });
   it('sends save, publish and revoke with the reviewed versions', async () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/program-rules/sample-program' });

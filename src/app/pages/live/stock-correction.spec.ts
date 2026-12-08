@@ -292,3 +292,65 @@ describe('stock correction original/current and command protection', () => {
     expect(s.fixture.nativeElement.textContent).not.toContain('SYNTHETIC_PRIVATE_COUNT_SOURCE');
   });
 });
+
+describe('board 35 A: the correction stepper', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
+  const text = (s: ReturnType<typeof setup>) => {
+    s.fixture.detectChanges();
+    return (s.fixture.nativeElement as HTMLElement).textContent!;
+  };
+  it('goes Choose batch › Count › Review and record, with the batch balances beside the steps', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.page.step()).toBe(1);
+    expect(text(s)).toContain('No batch chosen yet');
+    await s.page.filters('warehouse', '');
+    await s.page.pickBatch('lot');
+    expect(s.page.step()).toBe(2);
+    const t = text(s);
+    expect(t).toContain('Ledger unheld');
+    expect(t).toContain('Synthetic batch');
+    expect(t).toContain('Count everything in the batch, held and quarantined included.');
+    expect(t).not.toContain('You can read, not record.');
+    s.page.choosing.set(true);
+    expect(s.page.step()).toBe(1);
+    expect(s.page.selected()?.lot_id).toBe('lot');
+    s.page.choosing.set(false);
+    s.page.set('count', '8.250');
+    s.page.set('occurred', new Date(Date.now() - 1000).toISOString());
+    s.page.set('source', 'Counted by MDRRMO Staff 1');
+    s.page.set('reason', 'Sample recount');
+    s.page.prepareReview();
+    expect(s.page.step()).toBe(3);
+    const r = text(s);
+    expect(r).toContain('Recorded → counted');
+    expect(r).toContain('10.000 → 8.250 kg');
+    expect(r).toContain('Record this reviewed correction');
+    s.page.review.set(false);
+    expect(s.page.step()).toBe(2);
+  });
+  it('says in one line why a person without Adjust stock can read but not record, and keeps the count locked', async () => {
+    const s = setup();
+    s.who.set({
+      ...structuredClone(actor),
+      tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View'] } } },
+    });
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    expect(text(s)).toContain('You can read, not record.');
+    await s.page.pickBatch('lot');
+    expect(s.page.step()).toBe(2);
+    text(s);
+    const fieldset = (s.fixture.nativeElement as HTMLElement).querySelector('form.count fieldset') as HTMLFieldSetElement;
+    expect(fieldset.disabled).toBe(true);
+    expect(s.page.canAdjust()).toBe(false);
+  });
+});

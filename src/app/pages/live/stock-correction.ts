@@ -17,6 +17,8 @@ import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countT
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { Icon } from '../../core/ui';
+import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 type Input = { count: string; occurred: string; source: string; reason: string };
 type Pending = {
@@ -60,11 +62,20 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
 }
 @Component({
   selector: 'app-stock-correction',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Icon, ReliefTabs],
   templateUrl: './stock-correction.html',
-  styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    ':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}fieldset{min-width:0}input,select,textarea{min-width:0;max-width:100%}p,code{overflow-wrap:anywhere}.balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s-3)}.balances strong{display:block}',
+    RELIEF_STYLES,
+    `p,code{overflow-wrap:anywhere}
+    .cogrid{display:grid;grid-template-columns:minmax(16rem,19rem) minmax(0,1fr);gap:var(--s-3);align-items:stretch}
+    @media (max-width:1000px){.cogrid{grid-template-columns:minmax(0,1fr)}}
+    .cogrid>.rcard:nth-child(n+3){grid-column:2}@media (max-width:1000px){.cogrid>.rcard:nth-child(n+3){grid-column:auto}}
+    .who{display:flex;flex-direction:column;gap:var(--s-0)}.who b{font-size:var(--fs-md);font-weight:500;color:var(--ink)}
+    .lockline{align-items:center}.lockline app-icon{margin-top:0}
+    .count{display:flex;flex-direction:column;gap:var(--s-3);flex:1 1 auto}
+    .steps .rrows>div{grid-template-columns:10rem minmax(0,1fr)}
+    .reasons{margin:0;padding-left:var(--s-5);font-size:var(--fs-sm);color:var(--gold-800)}
+    .move{padding:var(--s-3) 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:var(--s-1)}.move p{margin:0}`,
   ],
 })
 export class StockCorrectionPage {
@@ -109,6 +120,10 @@ export class StockCorrectionPage {
       this.context()?.capabilities.adjust_stock === true,
   );
   readonly preview = computed(() => previewCount(this.selected(), this.input().count));
+  /** Board 35 A: the stepper. "Change" or "Back" from the count reopens step 1 without dropping the chosen batch. */
+  readonly choosing = signal(false);
+  readonly stepNames = ['Choose batch', 'Count', 'Review and record'];
+  readonly step = computed<1 | 2 | 3>(() => (!this.selected() || this.choosing() ? 1 : this.review() && this.preview() ? 3 : 2));
   readonly locked = computed(() => this.busy() || this.writing() || !!this.pending() || this.conflict());
   readonly valid = computed(() => {
     const d = this.input(),
@@ -187,6 +202,7 @@ export class StockCorrectionPage {
     this.item.set('');
     this.input.set(blank());
     this.review.set(false);
+    this.choosing.set(false);
     this.pending.set(null);
     this.outcome.set(null);
     this.entries.set([]);
@@ -302,6 +318,11 @@ export class StockCorrectionPage {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** Choosing a batch in step 1 moves on to the count once its current balances are read. */
+  async pickBatch(id: string) {
+    await this.choose(id);
+    if (this.selected()) this.choosing.set(false);
   }
   set(key: keyof Input, value: string) {
     if (this.locked()) return;

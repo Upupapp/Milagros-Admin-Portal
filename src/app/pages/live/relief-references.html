@@ -1,81 +1,84 @@
-<section class="card stack" aria-labelledby="references-heading">
- <h2 id="references-heading">Warehouses, items and relief cycles</h2>
+<section class="rcard" aria-labelledby="references-heading">
+ <div class="rtitle"><h2 id="references-heading">Warehouses, items &amp; cycles</h2><span class="sp"></span>@if(!sample&&canManage()&&context()){<button type="button" class="ibtn" aria-label="Refresh lists" title="Refresh lists" [disabled]="busy()||writing()" (click)="refreshLists()"><app-icon name="rotate" [size]="16" /></button>}</div>
  @if(sample){
-  <p class="note" role="note"><b>Sample data.</b> Warehouses, items and relief cycles are saved on the live system. This sample cannot create or edit them.</p>
+  <p class="rnote" role="note"><b>Sample data.</b> Warehouses, items and relief cycles are saved on the live system. This sample cannot create or edit them.</p>
  }@else if(!canManage()){
-  <p>Adding or editing warehouses, items and relief cycles needs Relief &amp; logistics with the Manage relief catalog action, on your own account (not while viewing as someone else).</p>
+  <p class="rhint">Adding or editing warehouses, items and relief cycles needs Relief &amp; logistics with the Manage relief catalog action, on your own account (not while viewing as someone else).</p>
  }@else{
-  <p>Set up the records that stock batches and relief requests point to. Use sample names until the LGU confirms its real warehouses and stock.</p>
-  @if(error()){<p id="ref-error" class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}
-  @if(busy()||writing()){<p role="status" aria-live="polite">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
-  @if(!context()&&!busy()){<p>Your relief access could not be read.</p><button type="button" class="btn" (click)="load()">Try again</button>}
+  @if(error()){<p id="ref-error" class="rnote bad" role="alert">{{error()}}</p>}@if(notice()){<p class="rnote" role="status">{{notice()}}</p>}
+  @if(busy()||writing()){<p role="status" aria-live="polite" class="rhint">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
+  @if(!context()&&!busy()){<p>Your relief access could not be read.</p><button type="button" class="btn small" (click)="load()">Try again</button>}
   @if(context()){
-   @if(!editing()){<div class="wrap" role="group" aria-label="Record type">@for(k of kinds;track k){<button type="button" class="btn" [attr.aria-pressed]="kind()===k" [disabled]="formLocked()" (click)="choose(k)">{{kindLabel[k]}}</button>}</div>}
+   <div class="seg" role="group" aria-label="Record lists">@for(k of kinds;track k){<button type="button" [attr.aria-pressed]="list()===k" (click)="list.set(k)">{{listLabel[k]}} · {{count(k)}}</button>}</div>
+   @switch(list()){
+    @case('warehouse'){<ul class="records" aria-label="Warehouses you can use for stock">@for(w of warehouses();track w.id){<li><span><b>{{w.name}}</b><small>{{officeShort(w.office_id)}} · {{barangayName(w.barangay_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('warehouse',w.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">No warehouse is assigned to you yet.</li>}</ul>}
+    @case('item'){<ul class="records" aria-label="Items">@for(i of items();track i.id){<li><span><b>{{i.name}}</b><small>{{i.unit_code}} · {{i.precision}} decimal places · {{officeShort(i.office_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">No items in the offices of your warehouses yet.</li>}</ul>}
+    @case('cycle'){
+     <label class="rfield">Office<select name="ref-cycle-office" [ngModel]="cycleOffice()" (ngModelChange)="cyclesFor($event)" [disabled]="busy()"><option value="">All your relief offices</option>@for(o of offices();track o.id){<option [value]="o.id">{{officeName(o)}}</option>}</select></label>
+     <ul class="records" aria-label="Relief cycles">@for(c of cycles();track c.id){<li><span><b>{{c.name}}</b><small>{{c.code}} · {{shownTime(c.opens_at)}} to {{shownTime(c.closes_at)}} · {{c.active?'Active':'Inactive'}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('cycle',c.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">{{cyclesRead()?'No relief cycles in this scope yet.':'Relief cycles are not loaded.'}}</li>}</ul>
+     @if(cycleCursor()){<button type="button" class="btn small" [disabled]="busy()" (click)="moreCycles()">Load more cycles</button>}
+    }
+   }
+   <div class="racts"><button type="button" class="rlink" [attr.aria-expanded]="lookupOpen()" (click)="lookupOpen.set(!lookupOpen())"><app-icon name="search" [size]="14" />Open by ID</button><span class="sp"></span>@if(!formShown()){<button type="button" class="btn small" [disabled]="formLocked()" (click)="startNew()"><app-icon name="plus" [size]="14" />New {{kindLabel[list()].toLowerCase()}}</button>}</div>
+   @if(lookupOpen()){
+    <form class="sub" (ngSubmit)="lookup()" aria-label="Open a warehouse or item by ID">
+     <p class="rhint">For a warehouse not yet assigned to you, or an item outside these lists.</p>
+     <div class="racts"><label class="rfield">Type<select name="ref-lookup-kind" [ngModel]="lookupKind()" (ngModelChange)="lookupKind.set($event)"><option value="warehouse">Warehouse</option><option value="item">Item</option></select></label><label class="rfield grow">Record ID<input name="ref-lookup-id" maxlength="36" autocomplete="off" [ngModel]="lookupId()" (ngModelChange)="lookupId.set($event)" /></label></div>
+     <div class="racts"><button class="btn small" type="submit" [disabled]="busy()||writing()">Open record</button></div>
+     @if(found();as f){<div class="rnote" aria-label="Opened record"><h3>{{kindLabel[f.kind]}}: {{f.record.name}}</h3><ng-container *ngTemplateOutlet="details;context:{$implicit:f}" /><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit(f.kind,f.record.id)">Edit</button></div>}
+    </form>
+   }
    @if(pending();as p){
-    <section class="note warn stack" aria-labelledby="references-pending"><h3 id="references-pending">{{kindLabel[p.kind]}} {{p.op==='edit'?'change':''}} not confirmed</h3>
+    <section class="rnote warn" aria-labelledby="references-pending"><h3 id="references-pending">{{kindLabel[p.kind]}} {{p.op==='edit'?'change':''}} not confirmed</h3>
      <p>"{{p.body.data.name}}" was sent, but no clear answer came back. Check it before doing anything else.</p>
-     <div class="wrap"><button type="button" class="btn primary" [disabled]="busy()||writing()" (click)="confirm()">Check whether it was saved</button><button type="button" class="btn" [disabled]="busy()||writing()" (click)="resend()">Send the same request again</button><button type="button" class="btn" [disabled]="busy()||writing()" (click)="discard()">Set it aside</button></div>
+     <div class="racts"><button type="button" class="btn small primary" [disabled]="busy()||writing()" (click)="confirm()">Check whether it was saved</button><button type="button" class="btn small" [disabled]="busy()||writing()" (click)="resend()">Send the same request again</button><button type="button" class="btn small" [disabled]="busy()||writing()" (click)="discard()">Set it aside</button></div>
      @if(existing();as x){<p>The record already saved under this reference:</p><ng-container *ngTemplateOutlet="details;context:{$implicit:{kind:p.kind,record:x}}" />}
     </section>
    }
    @if(conflictRows().length){
-    <section class="note warn stack" aria-labelledby="references-conflict"><h3 id="references-conflict">Changed by someone else</h3>
+    <section class="rnote warn" aria-labelledby="references-conflict"><h3 id="references-conflict">Changed by someone else</h3>
      <div class="scroll-x" tabindex="0"><table><caption class="sr-only">Changed by someone else</caption><thead><tr><th scope="col">Field</th><th scope="col">Saved now</th><th scope="col">Your change</th></tr></thead><tbody>@for(r of conflictRows();track r.field){<tr><th scope="row">{{r.field}}</th><td>{{r.server}}</td><td>{{r.mine}}</td></tr>}</tbody></table></div>
     </section>
    }
-   @let d=draft();
-   <form class="stack" (ngSubmit)="save()">
-    <fieldset class="member stack" [disabled]="formLocked()">
-     <legend>{{editing()?'Edit '+kindLabel[kind()].toLowerCase():'New '+kindLabel[kind()].toLowerCase()}}</legend>
-     @if(lock();as l){@if(editing()){<p id="ref-lock" class="note warn">Fixed while in use: {{l.fields.map(fieldName).join(', ')}}.</p>}}
-     <label class="field">Office<select name="ref-office" required [disabled]="fixed('office_id')" [attr.aria-invalid]="bad('office_id')" [attr.aria-describedby]="described('office_id')" [ngModel]="d.office_id" (ngModelChange)="set('office_id',$event)"><option value="">Choose the office</option>@for(o of offices();track o.id){<option [value]="o.id">{{officeName(o)}}</option>}</select></label>
-     @if(!offices().length){<p>No office is in your relief access yet. Ask a Super Admin to add one.</p>}
-     <label class="field">Name<input name="ref-name" maxlength="2000" required [attr.aria-invalid]="bad('name')" [attr.aria-describedby]="described('name')" [ngModel]="d.name" (ngModelChange)="set('name',$event)" /></label>
-     @switch(kind()){
-      @case('warehouse'){<label class="field">Barangay<select name="ref-barangay" required [attr.aria-invalid]="bad('barangay_id')" [attr.aria-describedby]="described('barangay_id')" [ngModel]="d.barangay_id" (ngModelChange)="set('barangay_id',$event)"><option value="">Choose the barangay</option>@for(b of barangays();track b.id){<option [value]="b.id">{{b.name}}</option>}</select></label>}
-      @case('item'){
-       <label class="field">Unit<input name="ref-unit" maxlength="40" required [disabled]="fixed('unit_code')" [attr.aria-invalid]="bad('unit_code')" [attr.aria-describedby]="described('unit_code','ref-unit-help')" [ngModel]="d.unit_code" (ngModelChange)="set('unit_code',$event)" /></label><p id="ref-unit-help">Quantities for this item are always counted in this unit. There is no unit conversion.</p>
-       <label class="field">Decimal places<select name="ref-precision" [disabled]="fixed('precision')" [attr.aria-invalid]="bad('precision')" [attr.aria-describedby]="described('precision')" [ngModel]="d.precision" (ngModelChange)="set('precision',$event)">@for(p of precisions;track p){<option [value]="p">{{p}}</option>}</select></label>
-       <label class="field">Low-stock level ({{d.unit_code||'unit'}})<input name="ref-buffer" inputmode="decimal" maxlength="25" required [attr.aria-invalid]="bad('low_buffer')" [attr.aria-describedby]="described('low_buffer')" [ngModel]="d.low_buffer" (ngModelChange)="set('low_buffer',$event)" /></label>
+   @if(formShown()){@let d=draft();
+   <form class="sub" (ngSubmit)="save()">
+    <fieldset [disabled]="formLocked()">
+     <div class="rtitle"><legend>{{editing()?'Edit '+kindLabel[kind()].toLowerCase():'New '+kindLabel[kind()].toLowerCase()}}</legend><span class="sp"></span><button type="button" class="rlink" (click)="closeForm()">Cancel</button></div>
+     @if(lock();as l){@if(editing()){<p id="ref-lock" class="rnote warn">Fixed while in use: {{l.fields.map(fieldName).join(', ')}}.</p>}}
+     <div class="rgrid2">
+      <label class="rfield">Office<select name="ref-office" required [disabled]="fixed('office_id')" [attr.aria-invalid]="bad('office_id')" [attr.aria-describedby]="described('office_id')" [ngModel]="d.office_id" (ngModelChange)="set('office_id',$event)"><option value="">Choose the office</option>@for(o of offices();track o.id){<option [value]="o.id">{{officeName(o)}}</option>}</select></label>
+      @switch(kind()){
+       @case('warehouse'){<label class="rfield">Barangay<select name="ref-barangay" required [attr.aria-invalid]="bad('barangay_id')" [attr.aria-describedby]="described('barangay_id')" [ngModel]="d.barangay_id" (ngModelChange)="set('barangay_id',$event)"><option value="">Choose the barangay</option>@for(b of barangays();track b.id){<option [value]="b.id">{{b.name}}</option>}</select></label><label class="rfield">Name<input name="ref-name" maxlength="2000" required placeholder="A sample name for now" [attr.aria-invalid]="bad('name')" [attr.aria-describedby]="described('name')" [ngModel]="d.name" (ngModelChange)="set('name',$event)" /></label><label class="check toggle"><input name="ref-active" type="checkbox" [ngModel]="d.active" (ngModelChange)="set('active',$event)" />Active</label>}
+       @case('item'){<label class="rfield">Name<input name="ref-name" maxlength="2000" required placeholder="A sample name for now" [attr.aria-invalid]="bad('name')" [attr.aria-describedby]="described('name')" [ngModel]="d.name" (ngModelChange)="set('name',$event)" /></label>
+        <label class="rfield">Unit<input name="ref-unit" maxlength="40" required [disabled]="fixed('unit_code')" [attr.aria-invalid]="bad('unit_code')" [attr.aria-describedby]="described('unit_code','ref-unit-help')" [ngModel]="d.unit_code" (ngModelChange)="set('unit_code',$event)" /></label>
+        <label class="rfield">Decimal places<select name="ref-precision" [disabled]="fixed('precision')" [attr.aria-invalid]="bad('precision')" [attr.aria-describedby]="described('precision')" [ngModel]="d.precision" (ngModelChange)="set('precision',$event)">@for(p of precisions;track p){<option [value]="p">{{p}}</option>}</select></label>
+        <p id="ref-unit-help" class="rhint wide">Quantities for this item are always counted in this unit. There is no unit conversion.</p>
+        <label class="rfield">Low-stock level ({{d.unit_code||'unit'}})<input name="ref-buffer" inputmode="decimal" maxlength="25" required [attr.aria-invalid]="bad('low_buffer')" [attr.aria-describedby]="described('low_buffer')" [ngModel]="d.low_buffer" (ngModelChange)="set('low_buffer',$event)" /></label>
+               <label class="check toggle"><input name="ref-active" type="checkbox" [ngModel]="d.active" (ngModelChange)="set('active',$event)" />Active</label>
+       }
+       @case('cycle'){<label class="rfield">Name<input name="ref-name" maxlength="2000" required placeholder="A sample name for now" [attr.aria-invalid]="bad('name')" [attr.aria-describedby]="described('name')" [ngModel]="d.name" (ngModelChange)="set('name',$event)" /></label>
+        <label class="rfield">Cycle code<input name="ref-code" maxlength="80" required [disabled]="fixed('code')" [attr.aria-invalid]="bad('code')" [attr.aria-describedby]="described('code')" [ngModel]="d.code" (ngModelChange)="set('code',$event)" /></label>
+        <label class="rfield">Damage event ID (optional)<input name="ref-event" maxlength="36" autocomplete="off" [attr.aria-invalid]="bad('event_id')" [attr.aria-describedby]="described('event_id')" [ngModel]="d.event_id" (ngModelChange)="set('event_id',$event)" /></label>
+        <label class="rfield">Opens<input name="ref-opens" type="datetime-local" step="1" required [attr.aria-invalid]="bad('opens_at')" [attr.aria-describedby]="described('opens_at')" [ngModel]="localTime(d.opens_at)" (ngModelChange)="time('opens_at',$event)" /></label>
+        <label class="rfield">Closes<input name="ref-closes" type="datetime-local" step="1" required [attr.aria-invalid]="bad('closes_at')" [attr.aria-describedby]="described('closes_at')" [ngModel]="localTime(d.closes_at)" (ngModelChange)="time('closes_at',$event)" /></label>
+               <label class="check toggle wide"><input name="ref-active" type="checkbox" [ngModel]="d.active" (ngModelChange)="set('active',$event)" />Active</label>
+       }
       }
-      @case('cycle'){
-       <label class="field">Cycle code<input name="ref-code" maxlength="80" required [disabled]="fixed('code')" [attr.aria-invalid]="bad('code')" [attr.aria-describedby]="described('code')" [ngModel]="d.code" (ngModelChange)="set('code',$event)" /></label>
-       <label class="field">Opens<input name="ref-opens" type="datetime-local" step="1" required [attr.aria-invalid]="bad('opens_at')" [attr.aria-describedby]="described('opens_at')" [ngModel]="localTime(d.opens_at)" (ngModelChange)="time('opens_at',$event)" /></label>
-       <label class="field">Closes<input name="ref-closes" type="datetime-local" step="1" required [attr.aria-invalid]="bad('closes_at')" [attr.aria-describedby]="described('closes_at')" [ngModel]="localTime(d.closes_at)" (ngModelChange)="time('closes_at',$event)" /></label>
-       <label class="field">Damage event ID (optional)<input name="ref-event" maxlength="36" autocomplete="off" [attr.aria-invalid]="bad('event_id')" [attr.aria-describedby]="described('event_id')" [ngModel]="d.event_id" (ngModelChange)="set('event_id',$event)" /></label>
-      }
-     }
-     <label class="check"><input name="ref-active" type="checkbox" [ngModel]="d.active" (ngModelChange)="set('active',$event)" />Active</label>
-     <label class="field">Where these details come from<textarea name="ref-source" maxlength="2000" required [attr.aria-invalid]="bad('source')" [attr.aria-describedby]="described('source')" [ngModel]="d.source" (ngModelChange)="set('source',$event)"></textarea></label>
-     <label class="field">Details checked<input name="ref-checked" type="datetime-local" step="1" required [attr.aria-invalid]="bad('checked_at')" [attr.aria-describedby]="described('checked_at')" [ngModel]="localTime(d.checked_at)" (ngModelChange)="time('checked_at',$event)" /></label>
-     <label class="field">Check again by<input name="ref-expires" type="datetime-local" step="1" required [attr.aria-invalid]="bad('expires_at')" [attr.aria-describedby]="described('expires_at')" [ngModel]="localTime(d.expires_at)" (ngModelChange)="time('expires_at',$event)" /></label>
-     <div class="wrap"><button class="btn primary" type="submit" [disabled]="busy()">{{editing()?'Save changes':'Save '+kindLabel[kind()].toLowerCase()}}</button>@if(editing()){<button class="btn" type="button" (click)="cancelEdit()">Cancel editing</button>}</div>
+      <label class="rfield wide">Where these details come from<textarea name="ref-source" maxlength="2000" required placeholder="Source" [attr.aria-invalid]="bad('source')" [attr.aria-describedby]="described('source')" [ngModel]="d.source" (ngModelChange)="set('source',$event)"></textarea></label>
+      <label class="rfield">Details checked<input name="ref-checked" type="datetime-local" step="1" required [attr.aria-invalid]="bad('checked_at')" [attr.aria-describedby]="described('checked_at')" [ngModel]="localTime(d.checked_at)" (ngModelChange)="time('checked_at',$event)" /></label>
+      <label class="rfield">Check again by<input name="ref-expires" type="datetime-local" step="1" required [attr.aria-invalid]="bad('expires_at')" [attr.aria-describedby]="described('expires_at')" [ngModel]="localTime(d.expires_at)" (ngModelChange)="time('expires_at',$event)" /></label>
+     </div>
+     @if(!offices().length){<p class="rhint">No office is in your relief access yet. Ask a Super Admin to add one.</p>}
+     <div class="racts"><span class="sp"></span><button class="btn small primary" type="submit" [disabled]="busy()">{{editing()?'Save changes':'Save '+kindLabel[kind()].toLowerCase()}}</button></div>
     </fieldset>
    </form>
+   }
    @if(saved();as s){
-    <section class="note stack" aria-labelledby="references-saved"><h3 id="references-saved">{{kindLabel[s.kind]}} saved</h3>
+    <section class="rnote" aria-labelledby="references-saved"><h3 id="references-saved">{{kindLabel[s.kind]}} saved</h3>
      <ng-container *ngTemplateOutlet="details;context:{$implicit:s}" />
-     <div class="wrap"><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit(s.kind,s.record.id)">Edit this {{kindLabel[s.kind].toLowerCase()}}</button></div>
+     <button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit(s.kind,s.record.id)">Edit this {{kindLabel[s.kind].toLowerCase()}}</button>
     </section>
    }
-   <section class="stack" aria-labelledby="references-lists">
-    <div class="wrap list-head"><h3 id="references-lists">Saved records</h3><button type="button" class="btn" [disabled]="busy()||writing()" (click)="refreshLists()">Refresh lists</button></div>
-    <h4>Warehouses you can use for stock</h4>
-    <ul class="records">@for(w of warehouses();track w.id){<li><span>{{w.name}} <small>{{officeLabel(w.office_id)}} · {{barangayName(w.barangay_id)}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('warehouse',w.id)">Edit</button></li>}@empty{<li>No warehouse is assigned to you yet.</li>}</ul>
-    <h4>Items</h4>
-    <ul class="records">@for(i of items();track i.id){<li><span>{{i.name}} <small>{{i.unit_code}} · {{i.precision}} decimal places · {{officeLabel(i.office_id)}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)">Edit</button></li>}@empty{<li>No items in the offices of your warehouses yet.</li>}</ul>
-    <h4>Relief cycles</h4>
-    <label class="field">Office<select name="ref-cycle-office" [ngModel]="cycleOffice()" (ngModelChange)="cyclesFor($event)" [disabled]="busy()"><option value="">All your relief offices</option>@for(o of offices();track o.id){<option [value]="o.id">{{officeName(o)}}</option>}</select></label>
-    <ul class="records" aria-label="Relief cycles">@for(c of cycles();track c.id){<li><span>{{c.name}} <small>{{c.code}} · {{shownTime(c.opens_at)}} to {{shownTime(c.closes_at)}} · {{c.active?'Active':'Inactive'}} · {{officeLabel(c.office_id)}}</small></span><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit('cycle',c.id)">Edit</button></li>}@empty{<li>{{cyclesRead()?'No relief cycles in this scope yet.':'Relief cycles are not loaded.'}}</li>}</ul>
-    @if(cycleCursor()){<button type="button" class="btn" [disabled]="busy()" (click)="moreCycles()">Load more cycles</button>}
-   </section>
-   <form class="stack" (ngSubmit)="lookup()">
-    <h3>Open a warehouse or item by ID</h3>
-    <p>For a warehouse not yet assigned to you, or an item outside these lists.</p>
-    <div class="wrap"><label class="field">Type<select name="ref-lookup-kind" [ngModel]="lookupKind()" (ngModelChange)="lookupKind.set($event)"><option value="warehouse">Warehouse</option><option value="item">Item</option></select></label><label class="field">Record ID<input name="ref-lookup-id" maxlength="36" autocomplete="off" [ngModel]="lookupId()" (ngModelChange)="lookupId.set($event)" /></label></div>
-    <button class="btn" type="submit" [disabled]="busy()||writing()">Open record</button>
-   </form>
-   @if(found();as f){<section class="note stack" aria-label="Opened record"><h3>{{kindLabel[f.kind]}}: {{f.record.name}}</h3><ng-container *ngTemplateOutlet="details;context:{$implicit:f}" /><div class="wrap"><button type="button" class="btn" [disabled]="busy()||formLocked()" (click)="edit(f.kind,f.record.id)">Edit</button></div></section>}
   }
  }
 </section>

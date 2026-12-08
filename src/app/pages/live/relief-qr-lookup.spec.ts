@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { until } from '../../../testing/until';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -8,6 +9,8 @@ import { ReliefQrApi } from '../../core/relief-qr';
 import { ReliefPhysicalApi } from '../../core/relief-physical-api';
 import { ReliefQrModel } from '../../core/relief-qr-model';
 import { ReliefQrLookupPage } from './relief-qr-lookup';
+import { ReliefApi } from '../../core/relief-api';
+import { ReliefOperationsApi } from '../../core/relief-operations-api';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -18,7 +21,25 @@ const person = (actions = ['View'], id = 'staff-person'): Person => ({
   tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } },
 });
 const cycle = '00000000-0000-4000-8000-0000000000c1';
-async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; query?: string } = {}) {
+const programPage = {
+  items: [
+    {
+      program: { key: 'tulong_medical', label: 'Medical Assistance (AICS)' },
+      applicable_assignment: null,
+      can_open: { allowed: true, reasons: [] },
+    },
+  ],
+  next_cursor: null,
+  server_time: '2026-11-10T02:00:00Z',
+};
+const cyclePage = {
+  items: [{ id: cycle, name: 'Sample relief cycle', code: 'SAMPLE-RELIEF-R2' }],
+  next_cursor: null,
+  server_time: '2026-11-10T02:00:00Z',
+};
+async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; query?: string; listsFail?: boolean } = {}) {
+  const programs = opts.listsFail ? vi.fn().mockRejectedValue(new Error('refused')) : vi.fn().mockResolvedValue(programPage),
+    cycles = opts.listsFail ? vi.fn().mockRejectedValue(new Error('refused')) : vi.fn().mockResolvedValue(cyclePage);
   const who = opts.who ?? person(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
@@ -35,6 +56,8 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
       },
       { provide: ReliefQrApi, useValue: {} },
       { provide: ReliefPhysicalApi, useValue: {} },
+      { provide: ReliefOperationsApi, useValue: { programs } },
+      { provide: ReliefApi, useValue: { cycles } },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -45,7 +68,7 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
     return el().textContent ?? '';
   };
   render();
-  return { harness, page, lookup, current, signedIn, render, el };
+  return { harness, page, lookup, current, signedIn, render, el, programs, cycles };
 }
 
 describe('ReliefQrLookupPage', () => {
@@ -56,6 +79,36 @@ describe('ReliefQrLookupPage', () => {
     expect(x.page.model.program()).toBe('sample-program');
     expect(x.page.model.cycle()).toBe(cycle);
     expect(x.render()).toContain('Check current request');
+  });
+
+  it('offers Program and Cycle as pickers from the program and relief-cycle lists, keeping a linked value', async () => {
+    const x = await setup({ query: '?program=sample-program' });
+    await until(
+      () => x.page.listsRead(),
+      () => x.render(),
+    );
+    const text = x.render();
+    const program = x.el().querySelector('select[name=program]') as HTMLSelectElement,
+      cycleSelect = x.el().querySelector('select[name=cycle]') as HTMLSelectElement;
+    expect(program).not.toBeNull();
+    expect(cycleSelect).not.toBeNull();
+    expect(text).toContain('Medical Assistance (AICS)');
+    expect(text).toContain('Sample relief cycle · SAMPLE-RELIEF-R2');
+    expect(text).toContain('sample-program (from the request link)');
+    expect([...cycleSelect.options].map((o) => o.value)).toContain(cycle);
+    expect(x.cycles).toHaveBeenCalledWith({ cursor: undefined, limit: 50 }, expect.anything());
+  });
+
+  it('keeps Program and Cycle typed when the lists cannot be read', async () => {
+    const x = await setup({ listsFail: true });
+    await until(
+      () => x.page.listsRead(),
+      () => x.render(),
+    );
+    const text = x.render();
+    expect(x.el().querySelector('input[name=program]')).not.toBeNull();
+    expect(x.el().querySelector('input[name=cycle]')).not.toBeNull();
+    expect(text).toContain('could not be read with your access');
   });
 
   it('caps the prefilled values at the field lengths', async () => {

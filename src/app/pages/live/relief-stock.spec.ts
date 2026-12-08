@@ -631,3 +631,76 @@ describe('Final-QA L-1 and L-3: a refused opening count', () => {
     expect(page.input().confirmed).toBe(false);
   });
 });
+
+describe('board 33 B: stock actions in the header and a batch row that opens in place', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+  it('opens the chosen row in place with its balance and Receive, and a second press closes it', async () => {
+    const current = signal(person(['View'])),
+      signedIn = signal({ id: 'staff-person' }),
+      viewingAs = signal<string | null>(null);
+    const context: InventoryContext = {
+      contract: 'S07-STOCK-1',
+      capabilities: { view_inventory: true, receive_stock: false, declare_opening: false, view_ledger: true, recover_own_commands: true },
+      dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
+      warehouses: [lot().warehouse],
+      items: [lot().item],
+    };
+    const unknown = lot(1, false);
+    const api = {
+      context: vi.fn().mockResolvedValue(context),
+      inventory: vi.fn().mockResolvedValue({ items: [unknown], next_cursor: null, server_time: serverTime }),
+      ledger: vi.fn(),
+      balance: vi.fn().mockResolvedValue(unknown),
+      opening: vi.fn(),
+      receive: vi.fn(),
+      recover: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [ReliefStockPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn, viewingAs, mode: 'api' } },
+        { provide: ReliefStockApi, useValue: api },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'inventory' }, queryParamMap: { get: () => null } } } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ReliefStockPage),
+      el = fixture.nativeElement as HTMLElement,
+      page = fixture.componentInstance;
+    const text = () => {
+      fixture.detectChanges();
+      return el.textContent!;
+    };
+    await until(
+      () => !page.busy() && page.lots().length === 1,
+      () => fixture.detectChanges(),
+    );
+    const head = el.querySelector('.rhead')!;
+    expect([...head.querySelectorAll('a')].map((a) => a.textContent!.trim())).toEqual([
+      'Physical correction',
+      'New empty batch',
+      'Receive stock',
+    ]);
+    expect(text()).toContain('Stock recording: Available');
+    expect(el.querySelector('tr.exp')).toBeNull();
+    (el.querySelector('.rowbtn') as HTMLButtonElement).click();
+    await until(
+      () => !page.busy() && !!page.selected(),
+      () => fixture.detectChanges(),
+    );
+    text();
+    const exp = el.querySelector('tr.exp')!;
+    expect(exp.textContent).toContain('On hand');
+    expect(exp.textContent).toContain('Opening count unknown');
+    expect(exp.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?lot=lot');
+    expect(head.querySelector('a.primary')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?lot=lot');
+    expect(el.querySelector('.rowbtn')!.getAttribute('aria-expanded')).toBe('true');
+    page.pick('lot');
+    text();
+    expect(el.querySelector('tr.exp')).toBeNull();
+  });
+});

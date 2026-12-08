@@ -1,0 +1,208 @@
+import { Component, ElementRef, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Icon } from '../../core/ui';
+
+const BASE = '/sakuna/relief-and-logistics';
+
+export type ReliefTabKey = 'overview' | 'requests' | 'inventory' | 'handoff' | 'ledger';
+/** One page of the relief section: its words, its route under the section, and an optional fragment or query. */
+export interface ReliefPageLink {
+  key: string;
+  label: string;
+  path: string;
+  fragment?: string;
+}
+/** The pages inside each relief tab, in the order of the sub-row and the "All relief pages" menu. */
+export const RELIEF_PAGES: { group: 'requests' | 'inventory' | 'handoff'; heading: string; pages: ReliefPageLink[] }[] = [
+  {
+    group: 'requests',
+    heading: 'Requests',
+    pages: [
+      { key: 'needs', label: 'Submitted needs', path: 'needs' },
+      { key: 'drafts', label: 'Family drafts', path: 'request' },
+      { key: 'reviews', label: 'Staff draft reviews', path: 'approval' },
+      { key: 'rules', label: 'Program rules', path: 'program-rules' },
+    ],
+  },
+  {
+    group: 'inventory',
+    heading: 'Inventory',
+    pages: [
+      { key: 'stock', label: 'Stock', path: 'inventory' },
+      { key: 'receive', label: 'Receive stock', path: 'stock-receive' },
+      { key: 'correction', label: 'Physical correction', path: 'stock-adjust' },
+      { key: 'batch', label: 'New empty batch', path: 'batch-create' },
+      { key: 'setup', label: 'Warehouses, items & cycles', path: 'inventory', fragment: 'relief-references' },
+    ],
+  },
+  { group: 'handoff', heading: 'Handoff', pages: [{ key: 'lookup', label: 'QR distribution lookup', path: 'distribution-lookup' }] },
+];
+
+/**
+ * Round 5 (owner's picks for the relief boards 32–37): the relief section's own tab row, the same five tabs as the
+ * Relief & logistics board (Overview, Requests, Inventory, Handoff, Ledger), shared by every relief page so the old rows
+ * of link pills are gone. `sub` adds the quieter row of the pages inside the active tab; `menu` adds one "All relief
+ * pages" menu at the right. Pages only show it to people with relief View, which every relief page needs; `stock`
+ * false (no stock recording on this server) leaves out Inventory and Ledger, as the board does.
+ */
+@Component({
+  selector: 'app-relief-tabs',
+  imports: [RouterLink, Icon],
+  host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'open.set(false)' },
+  template: `
+    <div class="rtrow">
+      <nav class="rtabs" aria-label="Relief views">
+        @for (t of tabs(); track t.key) {
+          <a [routerLink]="t.link" [class.on]="t.key === active()" [attr.aria-current]="t.key === active() ? 'page' : null">{{ t.label }}</a>
+        }
+      </nav>
+      @if (menu()) {
+        <div class="rmenu">
+          <button type="button" class="btn small" [class.open]="open()" [attr.aria-expanded]="open()" aria-controls="relief-pages" (click)="open.set(!open())">
+            <app-icon name="list" [size]="16" />All relief pages
+          </button>
+          @if (open()) {
+            <div class="rpop" id="relief-pages" role="group" aria-label="All relief pages">
+              @for (g of groups(); track g.group) {
+                <p class="rgh">{{ g.heading }}</p>
+                @for (p of g.pages; track p.key) {
+                  <a [routerLink]="base + '/' + p.path" [fragment]="p.fragment" [class.on]="p.key === sub()" [attr.aria-current]="p.key === sub() ? 'page' : null" (click)="open.set(false)">
+                    <span>{{ p.label }}</span>@if (p.key === sub()) { <app-icon name="check" [size]="14" /> }
+                  </a>
+                }
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+    @if (subRow(); as row) {
+      <nav class="rsub" [attr.aria-label]="row.heading + ' pages'">
+        @for (p of row.pages; track p.key) {
+          <a [routerLink]="base + '/' + p.path" [fragment]="p.fragment" [class.on]="p.key === sub()" [attr.aria-current]="p.key === sub() ? 'page' : null">{{ p.label }}</a>
+        }
+      </nav>
+    }
+  `,
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .rtrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .rtabs { display: flex; flex-wrap: wrap; gap: var(--s-2); flex: 1 1 auto; min-width: 0; }
+    .rtabs a { min-height: var(--ctl-sm); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--ink);
+      font-size: var(--fs-sm); font-weight: 500; display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
+    @media (hover: hover) and (pointer: fine) { .rtabs a:hover { background: var(--brand-wash); border-color: var(--brand-200); } }
+    .rtabs a.on, .rtabs a.on:hover { background: var(--brand); border-color: var(--brand); color: var(--white); box-shadow: var(--shadow-brand); }
+    .rmenu { position: relative; }
+    .rmenu .btn { display: inline-flex; align-items: center; gap: var(--s-2); }
+    .rmenu .btn.open { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
+    .rpop { position: absolute; right: 0; top: calc(100% + var(--s-1)); z-index: 20; width: 16rem; padding: var(--s-2); background: var(--white); border: 1px solid var(--line);
+      border-radius: var(--r-lg); box-shadow: var(--shadow-lift); display: flex; flex-direction: column; }
+    .rgh { margin: 0; padding: var(--s-2) var(--s-3) var(--s-0); font-size: var(--fs-xs); font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .rpop a { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-sm); display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
+      color: var(--text); font-size: var(--fs-sm); text-decoration: none; }
+    .rpop a:hover { background: var(--paper); }
+    .rpop a.on { background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+    .rsub { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); border-bottom: 1px solid var(--line); }
+    .rsub a { padding: var(--s-1) 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; white-space: nowrap; }
+    .rsub a:hover { color: var(--ink); }
+    .rsub a.on { color: var(--brand-700); border-bottom-color: var(--brand); }
+  `,
+})
+export class ReliefTabs {
+  readonly active = input.required<ReliefTabKey>();
+  /** The page that is open, by its key in {@link RELIEF_PAGES}: marks it in the sub-row and the menu. */
+  readonly sub = input('');
+  /** Show the sub-row of the active tab's pages. */
+  readonly row = input(false);
+  /** Show the "All relief pages" menu. */
+  readonly menu = input(false);
+  /** False when the server has no stock recording: Inventory and Ledger are left out (as on the board). */
+  readonly stock = input<boolean | undefined>(undefined);
+  protected readonly base = BASE;
+  protected readonly open = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  protected readonly tabs = computed(() => {
+    const stock = this.stock() !== false;
+    return [
+      { key: 'overview', label: 'Overview', link: BASE },
+      { key: 'requests', label: 'Requests', link: BASE + '/needs' },
+      ...(stock ? [{ key: 'inventory', label: 'Inventory', link: BASE + '/inventory' }] : []),
+      { key: 'handoff', label: 'Handoff', link: BASE + '/distribution-lookup' },
+      ...(stock ? [{ key: 'ledger', label: 'Ledger', link: BASE + '/stock-ledger' }] : []),
+    ];
+  });
+  protected readonly groups = computed(() => (this.stock() === false ? RELIEF_PAGES.filter((g) => g.group !== 'inventory') : RELIEF_PAGES));
+  protected readonly subRow = computed(() => (this.row() ? (this.groups().find((g) => g.group === this.active()) ?? null) : null));
+  protected outside(e: Event) {
+    if (this.open() && !this.host.contains(e.target as Node)) this.open.set(false);
+  }
+}
+
+/**
+ * Layout shared by the relief pages (add to a page's `styles`): the page head (`.rhead`: H1, a status pill, actions at
+ * the right), white cards (`.rcard`), a numbered stepper (`.rsteps`), two-column grey tiles (`.rkv`), label–value rows
+ * (`.rrows`), a one-line hint (`.rhint`), and the coloured notes (`.rnote`, `.warn`, `.info`, `.bad`).
+ */
+export const RELIEF_STYLES = `
+  :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+  .rhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+  .rhead h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); letter-spacing: -.01em; }
+  .rhead .sp { flex: 1 1 auto; }
+  .rhead .lead { color: var(--muted); font-size: var(--fs-sm); }
+  .rhead .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  .rhead .btn, .racts .btn, .rbtn { display: inline-flex; align-items: center; gap: var(--s-2); }
+  .rlink { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+  .rlink:hover { text-decoration: underline; }
+  .rcard { padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+  .rcard h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
+  .rcard h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+  .rcard p { margin: 0; }
+  .rtitle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .rtitle .sp { flex: 1 1 auto; }
+  .rsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); gap: var(--s-3); align-items: start; }
+  @media (max-width: 1100px) { .rsplit { grid-template-columns: minmax(0, 1fr); } }
+  .rsteps { list-style: none; margin: 0; padding: 0 0 var(--s-3); display: flex; align-items: center; gap: var(--s-3); border-bottom: 1px solid var(--line); }
+  .rsteps li { display: flex; align-items: center; gap: var(--s-2); color: var(--text); font-size: var(--fs-md); white-space: nowrap; }
+  .rsteps li:not(:last-child)::after { content: ''; width: 4rem; flex: 1 1 auto; height: 2px; background: var(--brand-100); margin-left: var(--s-2); }
+  .rsteps li:not(:last-child) { flex: 1 1 auto; }
+  .rsteps .n { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 1px solid var(--brand-200); display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; color: var(--text); background: var(--white); }
+  .rsteps .now { color: var(--ink); font-weight: 500; }
+  .rsteps .now .n { background: var(--brand); border-color: var(--brand); color: var(--white); }
+  .rsteps .done .n { background: var(--brand); border-color: var(--brand); color: var(--white); }
+  @media (max-width: 640px) { .rsteps li:not(.now) .lab { display: none; } }
+  .rkv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }
+  .rkv > div { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+  .rkv dt { font-size: var(--fs-xs); color: var(--muted); }
+  .rkv dd { margin: 0; font-size: var(--fs-md); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+  .rkv dd small { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+  .rrows { margin: 0; display: flex; flex-direction: column; }
+  .rrows > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+  .rrows dt { font-size: var(--fs-xs); color: var(--muted); }
+  .rrows dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); overflow-wrap: anywhere; }
+  .rrows dd.later { color: var(--muted); }
+  .rhint { font-size: var(--fs-xs); color: var(--muted); }
+  .rmono { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
+  .rnote { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); color: var(--text); font-size: var(--fs-sm); }
+  .rnote.warn { background: var(--gold-50); color: var(--gold-800); }
+  .rnote.info { background: var(--processing-50); color: var(--processing-700); }
+  .rnote.bad { background: var(--rose-50); color: var(--rose); }
+  .rnote b { font-weight: 500; }
+  .rline { display: flex; align-items: flex-start; gap: var(--s-2); }
+  .rline app-icon { flex: none; margin-top: var(--s-0); }
+  .racts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .racts .sp { flex: 1 1 auto; }
+  .rfoot { margin-top: auto; padding-top: var(--s-3); border-top: 1px solid var(--line); }
+  .rgrid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  @media (max-width: 640px) { .rgrid2 { grid-template-columns: minmax(0, 1fr); } }
+  .rfield { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; font-size: var(--fs-sm); color: var(--text); }
+  .rfield input, .rfield select, .rfield textarea { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white);
+    color: var(--ink); font: inherit; font-size: var(--fs-md); min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; }
+  .rfield textarea { padding: var(--s-2) var(--s-3); min-height: 4.5rem; resize: vertical; }
+  .rfield input:disabled, .rfield select:disabled, .rfield textarea:disabled { opacity: .6; cursor: not-allowed; }
+  .runit { position: relative; display: flex; align-items: center; }
+  .runit input { padding-right: 6rem; }
+  .runit .u { position: absolute; right: var(--s-2); padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); }
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+  table { width: 100%; border-collapse: collapse; }
+  .scroll-x { overflow-x: auto; }
+`;

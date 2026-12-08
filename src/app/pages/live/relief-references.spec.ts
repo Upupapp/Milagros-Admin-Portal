@@ -277,6 +277,29 @@ describe('ReliefReferencesPanel', () => {
     expect(x.api.createWarehouse).toHaveBeenCalledOnce();
   });
 
+  it('shows one list at a time, and New opens the form inside the panel (board 33 B)', async () => {
+    const x = await setup();
+    const seg = () => [...x.el().querySelectorAll<HTMLButtonElement>('.seg button')];
+    x.render();
+    expect(seg().map((b) => b.textContent!.trim().replace(/ ·.*$/, ''))).toEqual(['Warehouses', 'Items', 'Cycles']);
+    expect(seg()[0]!.getAttribute('aria-pressed')).toBe('true');
+    expect(x.el().querySelector('input[name=ref-name]')).toBeNull();
+    seg()[1]!.click();
+    x.render();
+    expect(x.panel.list()).toBe('item');
+    const add = [...x.el().querySelectorAll('button')].find((b) => b.textContent!.includes('New item'))!;
+    add.click();
+    const text = x.render();
+    expect(x.panel.kind()).toBe('item');
+    expect(text).toContain('New item');
+    expect(x.el().querySelector('input[name=ref-unit]')).not.toBeNull();
+    const cancel = [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Cancel')!;
+    cancel.click();
+    x.render();
+    expect(x.panel.formShown()).toBe(false);
+    expect(x.el().querySelector('input[name=ref-name]')).toBeNull();
+  });
+
   it('names offices from the relief context, without the fallback office list', async () => {
     const staff = await setup();
     expect(staff.panel.offices()).toEqual([{ id: office, name: 'Sample office' }]);

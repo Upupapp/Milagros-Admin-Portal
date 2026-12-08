@@ -23,13 +23,31 @@ import {
 import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { Icon } from '../../core/ui';
+import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import type { ReliefBarangayOption } from '../../core/relief-api';
+
+/** The three steps of a family draft (board 32 B, owner's pick, Dec 2026). */
+export type DraftStep = 1 | 2 | 3;
+const UNAVAILABLE: Record<string, string> = { distribution: 'Distribution', delivery: 'Delivery', receipt: 'Receipt' };
+
 @Component({
   selector: 'app-live-relief',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Icon, ReliefTabs],
   templateUrl: './relief-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}fieldset{min-width:0}pre{white-space:pre-wrap;overflow-wrap:anywhere}input,textarea,select{min-width:0;max-width:100%}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}`,
+    RELIEF_STYLES,
+    `pre{white-space:pre-wrap;overflow-wrap:anywhere}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}
+    .picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-3)}@media (max-width:900px){.picks{grid-template-columns:minmax(0,1fr)}}
+    .pcol{display:flex;flex-direction:column;gap:var(--s-2);min-width:0}.plab{display:flex;align-items:center;gap:var(--s-1);font-size:var(--fs-sm);color:var(--text);margin:0}.plab app-icon{color:var(--brand-700)}
+    .opt{display:flex;flex-direction:column;gap:var(--s-2);padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--white);cursor:pointer;min-width:0}
+    .opt.on{background:var(--brand-50);border-color:var(--brand-200)}.opt .top{display:flex;align-items:flex-start;gap:var(--s-2)}.opt input{margin:var(--s-0) 0 0;accent-color:var(--brand);flex:none}
+    .opt b{font-size:var(--fs-sm);font-weight:500;color:var(--ink);overflow-wrap:anywhere}.opt dl{margin:0}.opt dl>div{display:grid;grid-template-columns:4rem minmax(0,1fr);gap:var(--s-2);padding:var(--s-1) 0;border-top:1px solid var(--brand-100);font-size:var(--fs-xs)}
+    .opt dt{color:var(--muted)}.opt dd{margin:0;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .steps-body{display:flex;flex-direction:column;gap:var(--s-3);flex:1 1 auto}.main{min-height:28rem}.side{position:sticky;top:var(--s-4)}
+    .lock{display:flex;align-items:flex-start;gap:var(--s-3)}.lock .ic{width:var(--ctl-sm);height:var(--ctl-sm);flex:none;border-radius:50%;background:var(--slate-50);color:var(--slate);display:grid;place-items:center}
+    .grow{flex:1 1 16rem}.goldtx{color:var(--gold-800)}.lock b{display:block;font-size:var(--fs-md);font-weight:600;color:var(--ink)}.lock p{color:var(--text);font-size:var(--fs-sm)}`,
   ],
 })
 export class LiveReliefPage {
@@ -64,6 +82,21 @@ export class LiveReliefPage {
   readonly error = signal('');
   readonly supportingError = signal('');
   readonly notice = signal('');
+  /** The open step of the draft form, whether the supplies are typed as IDs, and the "Open a saved draft" box. */
+  readonly step = signal<DraftStep>(1);
+  readonly stepNames: { n: DraftStep; label: string }[] = [
+    { n: 1, label: 'Supplies' },
+    { n: 2, label: 'Family and need' },
+    { n: 3, label: 'Notes and save' },
+  ];
+  readonly paste = signal(false);
+  readonly openBox = signal(false);
+  /** Relief cycles the person can use (the relief-cycle list) and barangay names for the warehouse cards. */
+  readonly cycleList = signal<ReliefCycle[]>([]);
+  readonly cycleCursor = signal<string | null>(null);
+  readonly barangayList = signal<ReliefBarangayOption[]>([]);
+  readonly listsRead = signal(false);
+  readonly unavailable = UNAVAILABLE[this.view] ?? '';
   private epoch = 0;
   private controller: AbortController | null = null;
   private keys = new Map<string, { payload: string; uuid: string }>();
@@ -75,6 +108,29 @@ export class LiveReliefPage {
   );
   readonly notesAllowed = computed(() => this.permission('View relief notes'));
   readonly json = (v: unknown) => JSON.stringify(v, null, 2);
+  readonly warehouses = computed(() => this.context()?.inventory?.warehouses ?? []);
+  /** Items of the chosen warehouse's office (a draft's item must share it); every item until a warehouse is chosen. */
+  readonly items = computed(() => {
+    const all = this.context()?.inventory?.items ?? [],
+      w = this.warehouses().find((x) => x.id === this.fields().warehouse_id);
+    return w ? all.filter((i) => i.office_id === w.office_id) : all;
+  });
+  readonly chosenItem = computed(() => (this.context()?.inventory?.items ?? []).find((i) => i.id === this.fields().item_id) ?? null);
+  readonly supplies = computed(() => {
+    const d = this.fields();
+    return !!d.warehouse_id.trim() && !!d.item_id.trim() && !!d.cycle_id.trim();
+  });
+  readonly listCount = computed(() => {
+    const n = (k: number, one: string) => k + ' ' + one + (k === 1 ? '' : 's');
+    return (
+      n(this.warehouses().length, 'warehouse') +
+      ' · ' +
+      n(this.items().length, 'item') +
+      ' · ' +
+      n(this.cycleList().length, 'cycle') +
+      ' in your offices'
+    );
+  });
   readonly views = [
     ['overview', 'Relief overview'],
     ['inventory', 'Stock inventory'],
@@ -134,6 +190,13 @@ export class LiveReliefPage {
     this.error.set('');
     this.supportingError.set('');
     this.notice.set('');
+    this.step.set(1);
+    this.paste.set(false);
+    this.openBox.set(false);
+    this.cycleList.set([]);
+    this.cycleCursor.set(null);
+    this.barangayList.set([]);
+    this.listsRead.set(false);
   }
   private handle(e: unknown) {
     if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.clear();
@@ -162,6 +225,7 @@ export class LiveReliefPage {
     this.cycle.set(null);
     this.history.set([]);
     this.historyCursor.set(null);
+    this.matchLists();
   }
   async load() {
     const epoch = this.epoch;
@@ -170,6 +234,7 @@ export class LiveReliefPage {
       const context = await this.api.context(this.controller?.signal);
       if (epoch !== this.epoch) return;
       this.context.set(context);
+      if (this.view === 'request') await this.readLists(epoch);
       if (this.routeId()) {
         const r = await this.api.get(this.routeId()!, this.controller?.signal);
         if (epoch !== this.epoch) return;
@@ -181,6 +246,69 @@ export class LiveReliefPage {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** The cycle and barangay lists the supply cards are drawn from. A failure only means typing the IDs instead. */
+  private async readLists(epoch: number, more = false) {
+    try {
+      const [page, barangays] = await Promise.all([
+        this.api.cycles({ limit: 50, cursor: more ? (this.cycleCursor() ?? undefined) : undefined }, this.controller?.signal),
+        more ? Promise.resolve(this.barangayList()) : this.api.barangays(this.controller?.signal).catch(() => [] as ReliefBarangayOption[]),
+      ]);
+      if (epoch !== this.epoch) return;
+      this.cycleList.set(more ? [...this.cycleList(), ...page.items] : page.items);
+      this.cycleCursor.set(page.next_cursor);
+      this.barangayList.set(barangays);
+      this.listsRead.set(true);
+    } catch (e) {
+      if (epoch !== this.epoch) return;
+      this.listsRead.set(false);
+      this.paste.set(true);
+      this.supportingError.set('Relief cycles could not be listed, so the supplies are typed as IDs. ' + describeError(e));
+    }
+  }
+  async moreCycles() {
+    if (!this.cycleCursor() || this.busy()) return;
+    await this.readLists(this.epoch, true);
+  }
+  /** A saved draft whose supplies are not in the lists opens with the IDs typed. */
+  private matchLists() {
+    const d = this.fields();
+    if (!d.warehouse_id && !d.item_id && !d.cycle_id) return;
+    const known =
+      this.warehouses().some((w) => w.id === d.warehouse_id) &&
+      (this.context()?.inventory?.items ?? []).some((i) => i.id === d.item_id) &&
+      this.cycleList().some((c) => c.id === d.cycle_id);
+    if (!known) this.paste.set(true);
+  }
+  officeName(id: string) {
+    return this.context()?.offices?.find((o) => o.id === id)?.name ?? 'Office ' + id.slice(0, 8);
+  }
+  barangayName(id: string) {
+    return this.barangayList().find((b) => b.id === id)?.name ?? '';
+  }
+  /** What the summary shows for a supply: the name from the lists or the checked record, else the typed ID. */
+  supplyName(kind: 'warehouse' | 'item' | 'cycle') {
+    const d = this.fields(),
+      id = kind === 'warehouse' ? d.warehouse_id : kind === 'item' ? d.item_id : d.cycle_id;
+    if (!id) return '';
+    const named =
+      kind === 'warehouse'
+        ? (this.warehouses().find((w) => w.id === id)?.name ?? this.warehouse()?.name)
+        : kind === 'item'
+          ? (this.chosenItem()?.name ?? this.item()?.name)
+          : (this.cycleList().find((c) => c.id === id)?.name ?? this.cycle()?.name);
+    return named ?? 'ID ' + id;
+  }
+  /** Picking a warehouse in another office drops an item that no longer fits it. */
+  pickWarehouse(id: string) {
+    const w = this.warehouses().find((x) => x.id === id),
+      item = this.chosenItem();
+    this.setField('warehouse_id', id);
+    if (w && item && item.office_id !== w.office_id) this.setField('item_id', '');
+  }
+  goTo(step: DraftStep) {
+    if (step > 1 && !this.supplies()) return;
+    this.step.set(step);
   }
   setField<K extends keyof ReliefFields>(key: K, value: ReliefFields[K]) {
     this.fields.update((d) => ({ ...d, [key]: value }));

@@ -1,18 +1,255 @@
-<header class="hero"><h1>Create inventory batch</h1><p>Add empty batch metadata for an existing warehouse and item. Record physical stock separately.</p></header>
-<nav class="wrap"><a class="btn" routerLink="/sakuna/relief-and-logistics/inventory">Stock inventory</a></nav>
-@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(busy()||writing()){<p role="status" aria-busy="true">{{writing()?'Creating once and reading current metadata…':'Reading current records…'}}</p>}
-@if(!canView()||authorityLost()){<section class="card"><h2>Sign in with your own staff account</h2><p>You need the Relief View permission and access to this warehouse. You can’t create batches while viewing as someone else.</p></section>}@else{
-<aside class="note">Manage relief catalog is required to create metadata. Receive, Adjust and Declare opening are separate permissions.</aside>
-@if(pending();as p){<section class="card stack"><h2>Submitted batch reference retained</h2><p>Batch {{p.body.data.lot_code}} · expiry {{p.body.data.expiry_kind==='known'?p.body.data.expires_on:p.body.data.expiry_kind==='unknown'?'Unknown':'Not applicable'}}</p><p>Another create request is blocked.</p>@if(received()){<p>A creation response was received. A failed later read does not undo creation; do not submit again.</p>}@else{<p>A matching batch shows only that it exists, not which request made it. A missing record does not prove it was not saved. Sending this again is not protected against duplicates.</p>}<button class="btn" [disabled]="busy()||writing()" (click)="readCurrent()">Read current submitted batch</button></section>}
-@if(!context()&&!busy()){<section class="card"><h2>Current references unavailable</h2><p>No sample reference or successful creation is substituted.</p><button class="btn" (click)="load()">Read current references</button></section>}
-@if(!pending()&&!current()&&context();as c){
- @if(!canCreate()){<section class="note warn"><h2>Catalog creation permission required</h2><p>Your current account does not have Manage relief catalog. Role titles and stock-receipt authority do not grant it.</p></section>}
- <form class="card stack" (ngSubmit)="prepareReview()"><h2>1. Existing references and batch details</h2><fieldset class="stack" [disabled]="!canCreate()||busy()||writing()||storageError()"><label class="field">Existing warehouse<select name="batch-warehouse" required [ngModel]="form().warehouse" (ngModelChange)="select($event,'')"><option value="">Choose a warehouse</option>@for(w of c.warehouses;track w.id){<option [value]="w.id">{{w.name}}</option>}</select></label><label class="field">Existing same-office item<select name="batch-item" required [ngModel]="form().item" (ngModelChange)="select(form().warehouse,$event)"><option value="">Choose an item</option>@for(i of items();track i.id){<option [value]="i.id">{{i.name}} · {{i.unit_code}}</option>}</select></label>
- @if(warehouse();as w){@if(item();as i){<p>Current warehouse reference: {{w.active?'Active':'Inactive'}}. Item: {{i.active?'Active':'Inactive'}} · server source unit {{i.unit_code}}, precision {{i.precision}}.</p><p>Unit is captured by the server at creation. This form has no unit/version precondition; current captured unit can differ if the source changes.</p>@if(!w.active||!i.active){<p class="note warn">A selected reference is inactive. Empty metadata does not activate it or authorize stock recording.</p>}}}
- <label class="field">Batch code<input name="batch-code" maxlength="2000" required [ngModel]="form().code" (ngModelChange)="set('code',$event)" /></label><label class="field">Expiry kind<select name="batch-expiry" required [ngModel]="form().expiry" (ngModelChange)="set('expiry',$event)"><option value="">Choose expiry</option><option value="known">Known date</option><option value="unknown">Unknown</option><option value="not_applicable">Not applicable</option></select></label>@if(form().expiry==='known'){<label class="field">Batch expiry date<input name="batch-date" type="date" required [ngModel]="form().date" (ngModelChange)="set('date',$event)" /></label>}<button class="btn" [disabled]="!valid()">Review batch metadata</button></fieldset></form>
- @if(review()){<section class="card stack"><h2>2. Review before creating</h2><p>{{warehouse()?.name}} · {{item()?.name}} · batch {{form().code.trim()}}</p><p>Reviewed source unit {{item()?.unit_code}}, precision {{item()?.precision}} · expiry {{form().expiry==='known'?form().date:form().expiry==='unknown'?'Unknown':'Not applicable'}}</p><p>This creates one empty batch. Its opening count and balance stay unknown until staff record them. A code or reference ID that already exists is refused.</p><button class="btn primary" [disabled]="!canSubmit()" (click)="submit()">Create this empty batch once</button></section>}
+<header class="rhead">
+  <h1>Create inventory batch</h1>
+  <span class="sp"></span>
+  <a class="rlink" routerLink="/sakuna/relief-and-logistics/inventory"><app-icon name="back" [size]="14" />Stock inventory</a>
+</header>
+@if (canView()) {
+  <app-relief-tabs active="inventory" sub="batch" [row]="true" />
 }
-@if(current();as c){<section class="card stack"><h2>Current matching batch metadata</h2><p>{{c.lot_code}}</p><p>Actual server-captured unit {{c.unit_code}}, precision {{c.precision}} · expiry {{c.expiry_kind==='known'?c.expires_on:c.expiry_kind==='unknown'?'Unknown':'Not applicable'}}</p>@if(unitDrift()){<aside class="note warn"><h3>Server-captured unit differs from the review</h3><p>Reviewed {{reviewedUnit()?.unit_code}} / precision {{reviewedUnit()?.precision}}. Current batch captured {{c.unit_code}} / precision {{c.precision}}. No quantity was converted. Review the actual unit before opening or receiving stock.</p><button class="btn" (click)="unitAcknowledged.set(true)">I reviewed the server-captured unit</button></aside>}
- @if(balance();as b){<h3>Separate current stock read</h3><p>Opening {{b.opening.state==='unknown'?'Unknown':'Declared by a separate stock command'}} · on hand {{b.balance.on_hand===null?'Unknown':b.balance.on_hand}} · held {{b.balance.reserved===null?'Unknown':b.balance.reserved}} · quarantined {{b.balance.quarantined===null?'Unknown':b.balance.quarantined}} · available {{b.balance.available===null?'Unknown':b.balance.available}} {{b.unit.unit_code}}</p>@if(unitAcknowledged()){<a class="btn primary" routerLink="/sakuna/relief-and-logistics/stock-receive" [queryParams]="{lot:c.id}">Review opening / receiving for this batch</a>}@if(pending()){<button class="btn" [disabled]="!unitAcknowledged()||busy()||writing()" (click)="useCurrent()">Use matching current metadata and clear submitted status</button>}}@else{<p>Current stock read is unavailable. No zero, opening or available stock is inferred.</p>}
- @if(!pending()){<button class="btn" [disabled]="busy()||writing()||!canCreate()" (click)="another()">Prepare another empty batch</button>}</section>}
+@if (error()) {
+  <p class="rnote bad" role="alert">{{ error() }}</p>
+}
+@if (notice()) {
+  <p class="rnote" role="status">{{ notice() }}</p>
+}
+@if (busy() || writing()) {
+  <p class="rhint" role="status" aria-busy="true">{{ writing() ? 'Creating once and reading current metadata…' : 'Reading current records…' }}</p>
+}
+@if (!canView() || authorityLost()) {
+  <section class="rcard">
+    <h2>Sign in with your own staff account</h2>
+    <p>You need the Relief View permission and access to this warehouse. You can’t create batches while viewing as someone else.</p>
+  </section>
+} @else {
+  @if (!context() && !busy()) {
+    <section class="rcard">
+      <h2>Current references unavailable</h2>
+      <p>No sample reference or successful creation is substituted.</p>
+      <div class="racts"><button class="btn" (click)="load()">Read current references</button></div>
+    </section>
+  }
+  @if (context() || pending() || current()) {
+    <div class="rsplit batchgrid">
+      @if (context(); as c) {
+      <form class="rcard" (ngSubmit)="prepareReview()">
+        <h2>Batch details</h2>
+        <fieldset [disabled]="!canCreate() || busy() || writing() || storageError() || !!pending() || !!current()">
+          <label class="rfield"
+            >Warehouse<select name="batch-warehouse" required [ngModel]="form().warehouse" (ngModelChange)="select($event, '')">
+              <option value="">Choose a warehouse</option>
+              @for (w of c.warehouses; track w.id) {
+                <option [value]="w.id">{{ w.name }}</option>
+              }
+            </select></label
+          >
+          <label class="rfield"
+            >Item · same office<select name="batch-item" required [ngModel]="form().item" (ngModelChange)="select(form().warehouse, $event)">
+              <option value="">{{ form().warehouse ? 'Choose an item' : 'Choose a warehouse first' }}</option>
+              @for (i of items(); track i.id) {
+                <option [value]="i.id">{{ i.name }} · {{ i.unit_code }}</option>
+              }
+            </select></label
+          >
+          <div class="rgrid2">
+            <label class="rfield">Batch code<input name="batch-code" maxlength="2000" required [ngModel]="form().code" (ngModelChange)="set('code', $event)" /></label>
+            <label class="rfield"
+              >Expiry<select name="batch-expiry" required [ngModel]="form().expiry" (ngModelChange)="set('expiry', $event)">
+                <option value="">Choose expiry</option>
+                <option value="known">Known date</option>
+                <option value="unknown">Unknown</option>
+                <option value="not_applicable">Not applicable</option>
+              </select></label
+            >
+          </div>
+          @if (form().expiry === 'known') {
+            <label class="rfield"
+              >Batch expiry date<input name="batch-date" type="date" required [ngModel]="form().date" (ngModelChange)="set('date', $event)"
+            /></label>
+          }
+          @if (warehouse(); as w) {
+            @if (item(); as i) {
+              @if (!w.active || !i.active) {
+                <p class="rnote warn">A selected reference is inactive. Empty metadata does not activate it or authorize stock recording.</p>
+              }
+            }
+          }
+        </fieldset>
+        @if (canCreate()) {
+          <p class="rline perm"><app-icon name="shield" [size]="16" />Manage relief catalog: you can create. Receiving and counts are separate.</p>
+        } @else {
+          <section class="rnote warn">
+            <h3>Catalog creation permission required</h3>
+            <p>Your current account does not have Manage relief catalog. Role titles and stock-receipt authority do not grant it.</p>
+          </section>
+        }
+      </form>
+      }
+      @if (pending(); as p) {
+        <section class="rcard" aria-labelledby="batch-pending">
+          <h2 id="batch-pending">Submitted batch reference retained</h2>
+          <dl class="rrows">
+            <div>
+              <dt>Batch code</dt>
+              <dd>{{ p.body.data.lot_code }}</dd>
+            </div>
+            <div>
+              <dt>Expiry</dt>
+              <dd>{{ expiryText(p.body.data.expiry_kind, p.body.data.expires_on) }}</dd>
+            </div>
+          </dl>
+          <p>Another create request is blocked.</p>
+          @if (received()) {
+            <p class="rnote">A creation response was received. A failed later read does not undo creation; do not submit again.</p>
+          } @else {
+            <p class="rnote warn">
+              A matching batch shows only that it exists, not which request made it. A missing record does not prove it was not saved. Sending this again is not
+              protected against duplicates.
+            </p>
+          }
+          <div class="racts">
+            <span class="sp"></span><button class="btn" [disabled]="busy() || writing()" (click)="readCurrent()">Read current submitted batch</button>
+          </div>
+        </section>
+      }
+      @if (current(); as cur) {
+        <section class="rcard" aria-labelledby="batch-current">
+          <h2 id="batch-current">Current matching batch metadata</h2>
+          <dl class="rrows">
+            <div>
+              <dt>Batch code</dt>
+              <dd>{{ cur.lot_code }}</dd>
+            </div>
+            <div>
+              <dt>Unit</dt>
+              <dd>{{ cur.unit_code }} · {{ cur.precision }} decimal places (captured by the server)</dd>
+            </div>
+            <div>
+              <dt>Expiry</dt>
+              <dd>{{ expiryText(cur.expiry_kind, cur.expires_on) }}</dd>
+            </div>
+          </dl>
+          @if (unitDrift()) {
+            <aside class="rnote warn">
+              <h3>Server-captured unit differs from the review</h3>
+              <p>
+                Reviewed {{ reviewedUnit()?.unit_code }} / precision {{ reviewedUnit()?.precision }}. Current batch captured {{ cur.unit_code }} / precision
+                {{ cur.precision }}. No quantity was converted. Review the actual unit before opening or receiving stock.
+              </p>
+              <div class="racts"><button class="btn" (click)="unitAcknowledged.set(true)">I reviewed the server-captured unit</button></div>
+            </aside>
+          }
+          @if (balance(); as b) {
+            <h3>Separate current stock read</h3>
+            <dl class="rkv">
+              <div>
+                <dt>Opening</dt>
+                <dd>{{ b.opening.state === 'unknown' ? 'Unknown' : 'Declared by a separate stock command' }}</dd>
+              </div>
+              <div>
+                <dt>On hand</dt>
+                <dd>{{ b.balance.on_hand === null ? 'Unknown' : b.balance.on_hand }} <small>{{ b.unit.unit_code }}</small></dd>
+              </div>
+              <div>
+                <dt>Held</dt>
+                <dd>{{ b.balance.reserved === null ? 'Unknown' : b.balance.reserved }} <small>{{ b.unit.unit_code }}</small></dd>
+              </div>
+              <div>
+                <dt>Quarantined</dt>
+                <dd>{{ b.balance.quarantined === null ? 'Unknown' : b.balance.quarantined }} <small>{{ b.unit.unit_code }}</small></dd>
+              </div>
+              <div>
+                <dt>Available</dt>
+                <dd>{{ b.balance.available === null ? 'Unknown' : b.balance.available }} <small>{{ b.unit.unit_code }}</small></dd>
+              </div>
+            </dl>
+            <div class="racts">
+              @if (pending()) {
+                <button class="btn" [disabled]="!unitAcknowledged() || busy() || writing()" (click)="useCurrent()">
+                  Use matching current metadata and clear submitted status
+                </button>
+              }
+              <span class="sp"></span>
+              @if (unitAcknowledged()) {
+                <a class="btn primary" routerLink="/sakuna/relief-and-logistics/stock-receive" [queryParams]="{ lot: cur.id }"
+                  >Review opening / receiving for this batch</a
+                >
+              }
+            </div>
+          } @else {
+            <p>Current stock read is unavailable. No zero, opening or available stock is inferred.</p>
+          }
+          @if (!pending()) {
+            <div class="racts">
+              <button class="btn" [disabled]="busy() || writing() || !canCreate()" (click)="another()">Prepare another empty batch</button>
+            </div>
+          }
+        </section>
+      }
+      @if (!pending() && !current() && context()) {
+        <section class="rcard review" aria-labelledby="batch-review">
+          <div class="rtitle">
+            <h2 id="batch-review">Review</h2>
+            <span class="sp"></span><span class="pill plain tone-slate">Updates as you type</span>
+          </div>
+          <dl class="rrows">
+            <div>
+              <dt>Warehouse</dt>
+              @if (warehouse(); as w) {
+                <dd>{{ w.name }} · {{ w.active ? 'active' : 'inactive' }}</dd>
+              } @else {
+                <dd class="later">{{ chosenWarehouse()?.name ?? 'Choose a warehouse' }}</dd>
+              }
+            </div>
+            <div>
+              <dt>Item</dt>
+              @if (item(); as i) {
+                <dd>{{ i.name }} · {{ i.active ? 'active' : 'inactive' }}</dd>
+              } @else {
+                <dd class="later">{{ chosenItem()?.name ?? 'Choose an item' }}</dd>
+              }
+            </div>
+            <div>
+              <dt>Unit</dt>
+              @if (item(); as i) {
+                <dd>{{ i.unit_code }} · {{ i.precision }} decimal places</dd>
+              } @else {
+                <dd class="later">Set by the item</dd>
+              }
+            </div>
+            <div>
+              <dt>Batch code</dt>
+              @if (form().code.trim()) {
+                <dd>{{ form().code.trim() }}</dd>
+              } @else {
+                <dd class="later">Enter a batch code</dd>
+              }
+            </div>
+            <div>
+              <dt>Expiry</dt>
+              @if (form().expiry) {
+                <dd>
+                  {{ form().expiry === 'known' ? (form().date ? form().date : 'Known date · choose the date') : expiryText(form().expiry, null) }}
+                </dd>
+              } @else {
+                <dd class="later">Choose expiry</dd>
+              }
+            </div>
+          </dl>
+          <p class="rnote info">
+            Creates one empty batch. Its opening count and balance stay unknown until staff record them. A code or reference ID that already exists is refused.
+          </p>
+          <p class="rhint">
+            Unit is captured by the server at creation. This form has no unit/version precondition; current captured unit can differ if the source changes.
+          </p>
+          <div class="racts rfoot">
+            <span class="sp"></span>
+            @if (missing()) {
+              <span class="rhint">{{ missing() }}</span>
+            }
+            <button class="btn primary" type="button" [disabled]="!canSubmit()" (click)="submit()">Create this empty batch once</button>
+          </div>
+        </section>
+      }
+    </div>
+  }
 }

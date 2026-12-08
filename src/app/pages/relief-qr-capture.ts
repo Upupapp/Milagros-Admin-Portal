@@ -1,24 +1,77 @@
 import { Component, DestroyRef, ElementRef, ViewChild, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { QrReader } from '../core/qr-reader';
+import { Icon } from '../core/ui';
 
 @Component({
   selector: 'app-relief-qr-capture',
+  imports: [Icon],
   template: `
- <section class="card stack" aria-labelledby="qr-capture-title">
-  <h2 id="qr-capture-title">Scan a relief reference</h2>
-  <p>Ask the resident to show their relief request QR. Scanning only reads a reference. Staff must check its current record and confirm any physical action separately.</p>
-  <video #preview muted playsinline [hidden]="!active()" aria-label="Relief QR camera preview"></video>
-  <div class="actions"><button type="button" class="btn" [disabled]="disabled()||working()||active()" (click)="start()">Start camera</button>
-  <button type="button" class="btn" [disabled]="!active()&&!working()" (click)="stop()">Stop camera</button></div>
-  <label class="field">Or read a QR image on this device<input type="file" accept="image/png,image/jpeg,image/webp" [disabled]="disabled()||working()||active()" (change)="readImage($event)" /></label>
-  <p class="muted">The image is decoded on this device. It is not uploaded. You can also enter the readable reference below.</p>
-  @if(active()){<p role="status">Point the camera at one QR. It will stop after a code is read.</p>}
-  @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
-  @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}
- </section>
- `,
-  styleUrl: './relief-rule-editor.css',
-  styles: `h1,h2,h3,label,dt,dd{overflow-wrap:anywhere}.btn{white-space:normal;max-width:100%;overflow-wrap:anywhere;min-width:0}:host{display:block;min-width:0}video{display:block;width:100%;max-height:320px;object-fit:contain;background:var(--ink);border-radius:var(--r-md)}video[hidden]{display:none}.actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}input{max-width:100%;min-width:0}p{overflow-wrap:anywhere}`,
+    <section class="cap" aria-labelledby="qr-capture-title">
+      <div class="ttl"><app-icon name="qr" [size]="18" /><h2 id="qr-capture-title">Scan the request QR</h2></div>
+      <div class="vf" [class.live]="active()">
+        <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+        <video #preview muted playsinline [hidden]="!active()" aria-label="Relief QR camera preview"></video>
+        @if (!active()) {
+          <app-icon name="qr" [size]="40" class="big" />
+          <p>{{ working() ? 'Opening camera or reading image…' : 'Point the camera at the request QR' }}</p>
+        }
+      </div>
+      @if (active()) {
+        <p class="hint" role="status">Point the camera at one QR. It will stop after a code is read.</p>
+      }
+      <div class="acts">
+        @if (active() || working()) {
+          <button type="button" class="btn" (click)="stop()"><app-icon name="x" [size]="16" />Stop camera</button>
+        } @else {
+          <button type="button" class="btn primary" [disabled]="disabled()" (click)="start()"><app-icon name="camera" [size]="16" />Start camera</button>
+        }
+        <label class="btn file" [class.off]="disabled() || working() || active()"
+          ><app-icon name="image" [size]="16" />QR image<input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-label="Read a QR image on this device"
+            [disabled]="disabled() || working() || active()"
+            (change)="readImage($event)"
+        /></label>
+      </div>
+      <p class="hint lockl"><app-icon name="lock" [size]="14" />Images are read on this device, not uploaded.</p>
+      <p class="hint">Scanning only reads a reference. Check its current record before any physical step; nothing is recorded by a scan.</p>
+      @if (message()) {
+        <p class="msg" role="status" aria-live="polite">{{ message() }}</p>
+      }
+    </section>
+  `,
+  styles: `
+    :host { display: block; min-width: 0; }
+    .cap { height: 100%; box-sizing: border-box; padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line);
+      box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .ttl { display: flex; align-items: center; gap: var(--s-2); color: var(--brand-700); }
+    h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+    p { margin: 0; overflow-wrap: anywhere; }
+    .vf { position: relative; min-height: 12rem; border-radius: var(--r-lg); background: var(--brand-wash); border: 1px dashed var(--brand-200);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-4); text-align: center;
+      color: var(--muted); font-size: var(--fs-sm); overflow: hidden; }
+    .vf.live { padding: 0; background: var(--ink); border-style: solid; border-color: var(--brand); }
+    .vf .big { color: var(--brand-300); }
+    .c { position: absolute; width: 1.4rem; height: 1.4rem; border: 0 solid var(--brand-300); z-index: 1; }
+    .vf.live .c { border-color: var(--brand); }
+    .tl { left: var(--s-2); top: var(--s-2); border-width: 3px 0 0 3px; border-top-left-radius: var(--r-sm); }
+    .tr { right: var(--s-2); top: var(--s-2); border-width: 3px 3px 0 0; border-top-right-radius: var(--r-sm); }
+    .bl { left: var(--s-2); bottom: var(--s-2); border-width: 0 0 3px 3px; border-bottom-left-radius: var(--r-sm); }
+    .br { right: var(--s-2); bottom: var(--s-2); border-width: 0 3px 3px 0; border-bottom-right-radius: var(--r-sm); }
+    video { display: block; width: 100%; max-height: 20rem; object-fit: contain; }
+    video[hidden] { display: none; }
+    .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+    .acts .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); white-space: nowrap; min-width: 0; }
+    .file { position: relative; cursor: pointer; }
+    .file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .file.off { opacity: .55; cursor: not-allowed; }
+    .file.off input { cursor: not-allowed; }
+    .file:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .hint { font-size: var(--fs-xs); color: var(--muted); }
+    .lockl { display: flex; align-items: center; gap: var(--s-1); }
+    .msg { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); color: var(--text); font-size: var(--fs-sm); }
+  `,
 })
 export class ReliefQrCapture {
   readonly disabled = input(false);

@@ -24,6 +24,8 @@ import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { Icon } from '../../core/ui';
+import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 type Input = { quantity: string; source: string; provider: string; reason: string; occurred_at: string; confirmed: boolean };
 type Pending = {
@@ -87,11 +89,34 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
 
 @Component({
   selector: 'app-relief-stock',
-  imports: [FormsModule, RouterLink, ReliefReferencesPanel, OfficeAssignmentHint],
+  imports: [FormsModule, RouterLink, ReliefReferencesPanel, OfficeAssignmentHint, Icon, ReliefTabs],
   templateUrl: './relief-stock.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}fieldset{min-width:0}input,textarea,select{min-width:0;max-width:100%}.balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--s-3)}small{display:block}code{overflow-wrap:anywhere}table{width:100%;min-width:760px}.balances strong{display:block;margin-top:var(--s-1)}.field{min-width:0}td,th{vertical-align:top}.scroll-x{overflow-x:auto}`,
+    RELIEF_STYLES,
+    `code{overflow-wrap:anywhere}
+    .stockgrid{grid-template-columns:minmax(0,1fr) minmax(20rem,24rem)}.stockgrid.solo{grid-template-columns:minmax(0,1fr)}
+    @media (max-width:1100px){.stockgrid{grid-template-columns:minmax(0,1fr)}}
+    .tcard{padding:var(--s-4) 0 var(--s-3);gap:var(--s-2)}.tcard>*{margin-left:var(--s-4);margin-right:var(--s-4)}.tcard>.scroll-x{margin:0}
+    .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-2)}.filters .wh{flex:1 1 12rem;max-width:16rem}.filters .it{flex:1 1 10rem;max-width:13rem}
+    .filters .rfield select{min-height:var(--ctl-sm)}.filters .btn{min-height:var(--ctl-sm)}
+    table{min-width:40rem}th,td{padding:var(--s-2) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
+    th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
+    thead th{font-size:var(--fs-xs);font-weight:500;color:var(--muted);padding-top:var(--s-1)}
+    tbody tr{border-top:1px solid var(--line)}.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+    tr.lot{cursor:pointer}tr.lot:hover{background:var(--paper)}tr.lot.on{background:var(--brand-50);box-shadow:inset 3px 0 0 var(--brand)}
+    tbody th{display:table-cell}tbody th .rmono{display:block;color:var(--muted)}
+    .rowbtn{padding:0;border:0;background:none;font:inherit;font-size:var(--fs-sm);font-weight:500;color:var(--ink);text-align:left;cursor:pointer}
+    tr.lot.on .rowbtn{color:var(--brand-700)}.rowbtn:disabled{cursor:not-allowed}
+    tr.exp{border-top:0;background:var(--brand-50)}tr.exp td{padding-top:0}
+    .expin{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3)}.expin .rkv{flex:0 1 16rem}.expin .rkv>div{background:var(--white)}
+    .expnote{flex:1 1 12rem;display:flex;flex-direction:column;gap:var(--s-0);min-width:0}.expnote p{margin:0}
+    .goldtx{color:var(--gold-800);font-size:var(--fs-sm)}
+    .empty{color:var(--muted)}
+    .rkv.four{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:640px){.rkv.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .rnote h3{margin:0 0 var(--s-1);font-size:var(--fs-sm);font-weight:600;color:inherit}.rnote p{margin:0}.rnote{display:flex;flex-direction:column;gap:var(--s-1)}
+    .move{padding:var(--s-3) 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:var(--s-1)}.move p{margin:0}
+    .check{display:flex;gap:var(--s-2);align-items:flex-start;font-size:var(--fs-sm)}`,
   ],
 })
 export class ReliefStockPage {
@@ -159,6 +184,18 @@ export class ReliefStockPage {
   }
   link(view: string) {
     return ['/sakuna/relief-and-logistics', view];
+  }
+  expiry(l: StockLot) {
+    return l.expiry_kind === 'known' ? l.expires_on : l.expiry_kind === 'not_applicable' ? 'Not applicable' : 'Unknown';
+  }
+  /** A row of the table: on the inventory view it opens in place (a second press closes it); elsewhere it selects the batch. */
+  pick(id: string) {
+    if (this.locked() || this.busy()) return;
+    if (this.view === 'inventory' && this.selected()?.lot_id === id) {
+      this.selected.set(null);
+      return;
+    }
+    void this.choose(id);
   }
   quantity(value: string | null) {
     return value === null ? 'Unknown' : value;

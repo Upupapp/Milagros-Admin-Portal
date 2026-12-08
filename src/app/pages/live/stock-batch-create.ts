@@ -8,6 +8,8 @@ import { ReliefApi, ReliefItem, ReliefLot, ReliefWarehouse } from '../../core/re
 import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
 import { Toasts } from '../../core/toast';
+import { Icon } from '../../core/ui';
+import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
 type Pending = { schema: 1; actor: string; body: CreateBatch; preview: UnitPreview; received: boolean };
@@ -55,11 +57,16 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
 }
 @Component({
   selector: 'app-stock-batch-create',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Icon, ReliefTabs],
   templateUrl: './stock-batch-create.html',
-  styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    ':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}fieldset{min-width:0}.field{min-width:0;max-width:100%}input,select{min-width:0;max-width:100%}p,code{overflow-wrap:anywhere}',
+    RELIEF_STYLES,
+    `p,code{overflow-wrap:anywhere}
+    .batchgrid{grid-template-columns:minmax(0,1fr) minmax(20rem,27rem);align-items:stretch}
+    @media (max-width:1100px){.batchgrid{grid-template-columns:minmax(0,1fr)}}
+    .perm{font-size:var(--fs-sm);color:var(--text);margin-top:auto}.perm app-icon{color:var(--green)}
+    .rnote h3{margin:0 0 var(--s-1);font-size:var(--fs-sm);font-weight:600;color:inherit}.rnote{display:flex;flex-direction:column;gap:var(--s-1)}.rnote p{margin:0}
+    .review .rrows>div{grid-template-columns:6rem minmax(0,1fr)}`,
   ],
 })
 export class StockBatchCreatePage {
@@ -128,9 +135,29 @@ export class StockBatchCreatePage {
       w.version > 0
     );
   });
+  /**
+   * Board 34 B: the review sits beside the form and fills in as the person types, so the create button is in the review
+   * itself; there is no separate "Review batch" press before it.
+   */
   readonly canSubmit = computed(
-    () => this.canCreate() && this.valid() && this.review() && !this.pending() && !this.busy() && !this.writing() && !this.storageError(),
+    () => this.canCreate() && this.valid() && !this.pending() && !this.busy() && !this.writing() && !this.storageError(),
   );
+  /** The warehouse and item named in the lists while the current records are still being read. */
+  readonly chosenWarehouse = computed(() => this.context()?.warehouses.find((w) => w.id === this.form().warehouse) ?? null);
+  readonly chosenItem = computed(() => this.items().find((i) => i.id === this.form().item) ?? null);
+  /** What is still needed before the batch can be created, in the order of the form. */
+  readonly missing = computed(() => {
+    const f = this.form();
+    if (!f.warehouse) return 'Choose a warehouse';
+    if (!f.item) return 'Choose an item';
+    if (!f.code.trim()) return 'Enter a batch code';
+    if (!f.expiry) return 'Choose the expiry';
+    if (f.expiry === 'known' && !batchDateValid(f.date)) return 'Choose the expiry date';
+    return '';
+  });
+  expiryText(kind: string, on: string | null) {
+    return kind === 'known' ? (on ?? '') : kind === 'unknown' ? 'Unknown' : 'Not applicable';
+  }
   private epoch = 0;
   private controller: AbortController | null = null;
   constructor() {
