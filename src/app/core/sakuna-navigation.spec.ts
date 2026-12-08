@@ -285,16 +285,16 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     expect(body.querySelector('main nav.grouptabs a.active')?.textContent?.trim()).toBe('Centers');
     // Owner, 3 Dec 2026: no practice row above the page; the tools sit at the bottom in Training and drills.
     expect(body.querySelector('main p.tools')).toBeNull();
-    const drills = body.querySelector('main details.drills') as HTMLDetailsElement;
-    expect(drills.open).toBe(true);
-    expect(drills.querySelector('summary')?.textContent).toContain('Training and drills');
-    expect(drills.textContent).toContain('Practice only: nothing here changes real records, centers or families.');
-    expect(Array.from(drills.querySelectorAll('li b')).map((x) => x.textContent!.trim())).toEqual([
+    // Owner's pick (Profiles B, 8 Dec 2026): one line of links, marked Practice only.
+    const drills = body.querySelector('main nav.drills') as HTMLElement;
+    expect(drills.querySelector('.dt')?.textContent).toContain('Training and drills');
+    expect(drills.querySelector('.dpill')?.textContent).toBe('Practice only');
+    expect(Array.from(drills.querySelectorAll('a')).map((x) => x.textContent!.trim())).toEqual([
       'Sample arrival',
       'Sample checkout',
       'Evacuation planning',
     ]);
-    expect(Array.from(drills.querySelectorAll('li a')).map((x) => x.getAttribute('href'))).toEqual([
+    expect(Array.from(drills.querySelectorAll('a')).map((x) => x.getAttribute('href'))).toEqual([
       '/sakuna/synthetic-arrival',
       '/sakuna/synthetic-checkout',
       '/sakuna/evacuation-planning',

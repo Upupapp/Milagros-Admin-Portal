@@ -75,6 +75,55 @@ const blankPreparation = (): EvacPreparationFields => ({
   styles: [
     'pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}',
     BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES + '.fam .btn{min-height:var(--ctl)}',
+    // Family lookup B and Family registry A (owner, 8 Dec 2026).
+    `.fine { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+    .grow { flex: 1; }
+    .btn.link { min-height: var(--ctl-sm); padding: 0; border: 0; background: none; box-shadow: none; color: var(--brand-700); font-weight: 500; }
+    .btn.link:disabled { color: var(--muted); }
+    .lhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+    .lhead h2, .lhead h3, .lhead p { margin: 0; }
+    .lrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+    .lfield { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
+    .lfield select { width: auto; min-width: 16rem; min-height: var(--ctl); }
+    .sbox { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-1); border-radius: var(--r-pill); border: 1px solid var(--brand); background: var(--white); }
+    .sinput { flex: 1 1 14rem; display: flex; align-items: center; gap: var(--s-2); padding-left: var(--s-3); color: var(--muted); min-width: 0; }
+    .sbox .sinput input:not([type='checkbox']) { min-height: var(--ctl); border: 0; padding: 0; background: none; }
+    .sbox .btn { min-height: var(--ctl); }
+    .lsplit { display: grid; grid-template-columns: minmax(16rem, 2fr) minmax(0, 3fr); gap: var(--s-4); align-items: start; }
+    .fsplit { display: grid; grid-template-columns: minmax(17rem, 2fr) minmax(0, 3fr); gap: var(--s-4); align-items: start; }
+    @media (max-width: 1000px) { .lsplit, .fsplit { grid-template-columns: minmax(0, 1fr); } }
+    .flist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .fpick { width: 100%; display: flex; align-items: center; gap: var(--s-3); min-height: var(--ctl-lg); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+    .fpick .t { flex: 1; font-weight: 500; }
+    .fpick .s { font-size: var(--fs-xs); color: var(--muted); }
+    .fpick .dot { width: var(--s-4); height: var(--s-4); border-radius: var(--r-pill); border: 2px solid var(--muted); flex: none; }
+    .fpick.on { border-color: var(--brand); background: var(--brand-50); }
+    .fpick.on .dot { border: 5px solid var(--brand); }
+    .hint { padding-top: var(--s-2); border-top: 1px solid var(--line); }
+    .fname { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+    .fname .bnote { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+    .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .chips li { padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--brand-wash); font-size: var(--fs-sm); }
+    .lact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+    .lact .check { flex: 1 1 16rem; min-height: 0; }
+    .fam { position: sticky; top: var(--s-4); }
+    .fstate { margin: 0; padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-sm); align-self: flex-start; }
+    .sub { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
+    .mlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .mlist li { display: flex; align-items: center; gap: var(--s-2); }
+    .mlist .t { flex: 1; }
+    .av { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; flex: none; }
+    .fsteps { display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+    .fsteps .btn { justify-content: center; text-align: center; }
+    .aidform > summary { list-style: none; align-self: flex-start; display: inline-flex; }
+    .aidform > summary::-webkit-details-marker { display: none; }
+    .aidform[open] > summary { margin-bottom: var(--s-3); }
+    .agrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--s-3); }
+    .agrid textarea { min-height: var(--ctl-lg); }
+    .arow { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); }
+    .arow h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
+    .arow p { margin: 0; }
+    .links { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); }`,
   ],
 })
 export class LiveEvacuees {
@@ -282,6 +331,29 @@ export class LiveEvacuees {
       this.identity.set(f);
       this.locatorNotice.set('Current family record loaded.');
     });
+  }
+  /** The assistance form opens by itself while it holds typed input, so retained input is never hidden. */
+  readonly aidStarted = computed(() => Object.values(this.aid()).some((v) => !!String(v ?? '').trim()));
+  /**
+   * Family lookup B (owner, 8 Dec 2026): one box takes a reference or a family name. A full reference or family ID is
+   * checked as one record (Check); anything else filters the families already loaded for the chosen office, by name.
+   */
+  readonly nameQuery = computed(() => {
+    const q = this.locator().trim();
+    return q && this.locatorMode() === 'manual' && !parseFamilyRecordLocator(q, 'manual').ok ? q : '';
+  });
+  readonly familyMatches = computed(() => {
+    const q = this.nameQuery().toLowerCase();
+    return q ? this.identities().filter((f) => f.display.family_name.toLowerCase().includes(q)) : this.identities();
+  });
+  /** Check: a reference is looked up as before; a name with one match opens that family's review, several ask for a pick. */
+  check() {
+    if (this.busy() || this.pendingRef() || !this.office() || !this.canLocate()) return;
+    const matches = this.familyMatches();
+    if (!this.nameQuery() || !matches.length) return this.lookupLocator();
+    if (matches.length === 1) return this.chooseFamily(matches[0].family_id, this.nameQuery());
+    this.error.set('');
+    this.locatorNotice.set(matches.length + ' families match. Choose one in the list.');
   }
   findRegistry() {
     const f = this.identity();
@@ -621,9 +693,11 @@ export class LiveEvacuees {
       }
     });
   }
-  chooseFamily(id: string) {
+  /** `keepName`: a name typed in the lookup box stays, so the list stays filtered to it while the family is reviewed. */
+  chooseFamily(id: string, keepName = '') {
     if (this.busy() || this.pendingRef()) return;
     this.clearLocatorFields();
+    if (keepName) this.locator.set(keepName);
     this.identity.set(null);
     this.reviewed.set(false);
     const office = this.office();

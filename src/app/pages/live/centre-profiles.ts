@@ -27,13 +27,34 @@ import { SavedCentreLocationView } from './saved-centre-location';
 import { PageParts } from '../page-parts';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { Pager, pageOf } from '../pager';
+import { toneOf } from '../../core/status';
+import { barangayShort } from '../../core/barangays';
 @Component({
   selector: 'app-live-centre-profiles',
-  imports: [PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary],
+  imports: [PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary, Pager],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
     '.twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:var(--s-3)} .twocol>:not(label){grid-column:1/-1} pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}',
+    `.phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+    .phead h1 { margin: 0; }
+    .hact { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .ptable { padding: 0; overflow: hidden; }
+    .plist { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+    .plist th { text-align: left; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); }
+    .plist td { padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); vertical-align: middle; color: var(--text); }
+    .plist td b { display: block; font-weight: 500; color: var(--ink); }
+    .plist .s { display: block; font-size: var(--fs-xs); color: var(--muted); }
+    .plist .r { text-align: right; white-space: nowrap; }
+    .plist td:nth-child(n + 3) { white-space: nowrap; overflow-wrap: normal; }
+    .plist td:first-child { min-width: 12rem; }
+    .plist a { color: var(--brand-700); font-weight: 500; text-decoration: none; }
+    .plist a:hover { text-decoration: underline; }
+    .pfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); padding: var(--s-2) var(--s-4) var(--s-3); }
+    .pfoot app-pager { flex: 1 1 auto; }
+    .pfoot:empty { display: none; }
+    .pfoot .fine { margin-right: auto; font-size: var(--fs-xs); color: var(--muted); }`,
   ],
 })
 export class LiveCentreProfiles {
@@ -72,6 +93,14 @@ export class LiveCentreProfiles {
   readonly publicRecord = signal<PublicCentre | null>(null);
   readonly publicNotice = signal('Public profile not loaded.');
   readonly statuses = ['Standby', 'Open', 'Full', 'Closed'] as const;
+  /** Profiles B (owner, 8 Dec 2026): the centers as a table, 10 a page. */
+  readonly tablePage = signal(0);
+  readonly page = computed(() => pageOf(this.rows(), this.tablePage()));
+  readonly tone = toneOf;
+  brgy(id: string) {
+    const name = this.barangays().find((b) => b.id === id)?.name;
+    return name ? barangayShort(name) : 'Barangay not recorded';
+  }
   readonly serviceFields = reportedServiceFields;
   readonly services = normalizedReportedServices;
   serviceLabel(status: ReportedServiceStatus) {

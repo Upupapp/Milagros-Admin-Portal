@@ -1,11 +1,12 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { NormalCheckoutApi, NCContext, NCCurrent, NCOriginal, NCOutcome } from '../../core/normal-checkout-api';
-import { NCPending } from '../../core/normal-checkout-model';
+import { NCPending, checkoutDeparture } from '../../core/normal-checkout-model';
+import { NCOptions, NCDraft } from '../../core/normal-checkout-api';
 import { NormalCheckoutPage } from './normal-checkout';
 const actor = { user_id: '62000000-0000-4000-8000-000000000001', person_id: 'staff-person' };
 const person = (manage = true): Person => ({
@@ -30,7 +31,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
   let current: ReturnType<typeof signal<Person>>,
     signedIn: ReturnType<typeof signal<Person | null>>,
     viewingAs: ReturnType<typeof signal<string | null>>;
-  async function setup(manage = true, renderEmptyStatus = false) {
+  async function setup(manage = true, renderEmptyStatus = false, realTemplate = false) {
     current = signal(person(manage));
     signedIn = signal<Person | null>(person(manage));
     viewingAs = signal<string | null>(null);
@@ -46,6 +47,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     TestBed.configureTestingModule({
       imports: [NormalCheckoutPage],
       providers: [
+        provideRouter([]),
         { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter: signal('ALL') } },
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://generated.test/api/v1' } },
         { provide: NormalCheckoutApi, useValue: api },
@@ -54,14 +56,16 @@ describe('normal checkout page deliberate staff boundaries', () => {
           useValue: { paramMap: new BehaviorSubject(convertToParamMap({ id: '62000000-0000-4000-8000-000000000010' })) },
         },
       ],
-    }).overrideComponent(NormalCheckoutPage, {
-      set: {
-        template: renderEmptyStatus
-          ? '@if(knownEmptyPresentSet()){<p role="status">{{knownEmptyStatus()}}</p>}@else{<p>Contact the authorized coordinator to reconcile the records.</p>}'
-          : '',
-        imports: [],
-      },
     });
+    if (!realTemplate)
+      TestBed.overrideComponent(NormalCheckoutPage, {
+        set: {
+          template: renderEmptyStatus
+            ? '@if(knownEmptyPresentSet()){<p role="status">{{knownEmptyStatus()}}</p>}@else{<p>Contact the authorized coordinator to reconcile the records.</p>}'
+            : '',
+          imports: [],
+        },
+      });
     fixture = TestBed.createComponent(NormalCheckoutPage);
     page = fixture.componentInstance;
     fixture.detectChanges();
@@ -424,5 +428,171 @@ describe('normal checkout page deliberate staff boundaries', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(api.options).toHaveBeenCalledTimes(1);
+  });
+  /** Owner's pick (Record selected departures B, 8 Dec 2026): sections on the left, a fixed checkout summary on the right. */
+  function presentCurrent(): NCCurrent {
+    const c = emptyCurrent(),
+      place = { centre_id: 'centre', room_id: 'room' };
+    c.aggregate.state.stays = [
+      { member_id: 'a', family_id: 'family', state: 'present', placement: place },
+      { member_id: 'b', family_id: 'family', state: 'present', placement: place },
+      { member_id: 'c', family_id: 'family', state: 'departed', placement: null },
+    ];
+    c.display.members = [
+      { member_id: 'a', name: 'Sample head', is_head: true },
+      { member_id: 'b', name: 'Sample child', is_head: false },
+      { member_id: 'c', name: 'Sample elder', is_head: false },
+    ];
+    c.authority = { status: 'available', reasons: [] };
+    c.capabilities.checkout = true;
+    const counts = { present: 2, present_families: 1, reserved: 0, reserved_families: 0 };
+    c.counter_reads = [
+      {
+        centre_id: 'centre',
+        status: 'current',
+        binding: { centre_id: 'centre', counter_id: 'counter', opening_generation: 1, counter_version: 1, population_hash: 'p' },
+        result: {
+          centre_id: 'centre',
+          opening_generation: 1,
+          counter_version: 1,
+          counts: { ...counts, rooms: [{ room_id: 'room', ...counts }] },
+        },
+        reasons: [],
+        checked_at: 'now',
+      },
+    ];
+    return c;
+  }
+  const source = {
+    centre_id: 'centre',
+    room_id: 'room',
+    centre_label: 'Sample center A (test only)',
+    room_label: 'Sample room 1',
+    label_source: 'recorded_snapshot' as const,
+    inventory_status: 'current' as const,
+    readonly: true as const,
+  };
+  const row = (dt: string) => {
+    const d = Array.from(fixture.nativeElement.querySelectorAll('aside.csum dl.kv > div') as NodeListOf<HTMLElement>).find(
+      (x) => x.querySelector('dt')!.textContent === dt,
+    );
+    return d!.querySelector('dd')!.textContent!.replace(/\s+/g, ' ').trim();
+  };
+  const recordButton = () =>
+    Array.from(fixture.nativeElement.querySelectorAll('aside.csum button') as NodeListOf<HTMLButtonElement>).find(
+      (b) => b.textContent === 'Record departures',
+    )!;
+  it('the checkout summary follows the selection: leaving, stays, source room, room now, draft and confirmation', async () => {
+    await setup(true, false, true);
+    const c = presentCurrent();
+    page.model.current.set(c);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(Array.from(el.querySelectorAll('.cmain > section h2')).map((h) => h.textContent!.replace(/^\d\s*/, ''))).toEqual([
+      'People',
+      'Departure notes',
+      'Confirm',
+    ]);
+    expect(el.querySelector('.cgrid > aside.csum h2')!.textContent).toBe('Checkout summary');
+    expect(row('Leaving')).toBe('0 of 3');
+    expect(row('Stays')).toBe('Sample head, Sample child, Sample elder');
+    // Everyone present is in one room: the summary names it once and the rows don't repeat it.
+    expect(row('Source room')).toBe('Recorded center and room (names unavailable)');
+    expect(row('Room now')).toBe('2 present / 1 families');
+    expect(el.querySelector('.plist .member .block')).toBeNull();
+    expect(row('Draft')).toBe('Not saved');
+    expect(row('Physical confirmation')).toBe('Not attested');
+    const boxes = Array.from(el.querySelectorAll('.plist input[type="checkbox"]')) as HTMLInputElement[];
+    expect(boxes.map((b) => b.disabled)).toEqual([false, false, true]);
+    boxes[0].click();
+    fixture.detectChanges();
+    expect(page.model.selected()).toEqual(['a']);
+    expect(row('Leaving')).toBe('1 of 3Sample head');
+    expect(Array.from(el.querySelectorAll('aside.csum .lchip')).map((x) => x.textContent)).toEqual(['Sample head']);
+    expect(row('Stays')).toBe('Sample child, Sample elder');
+    boxes[1].click();
+    fixture.detectChanges();
+    expect(row('Leaving')).toBe('2 of 3Sample headSample child');
+    expect(Array.from(el.querySelectorAll('aside.csum .lchip')).map((x) => x.textContent)).toEqual(['Sample head', 'Sample child']);
+    expect(row('Stays')).toBe('Sample elder');
+    page.model.options.set({ source, counter_reads: c.counter_reads, authority: c.authority } as unknown as NCOptions);
+    fixture.detectChanges();
+    expect(row('Source room')).toBe('Sample center A (test only) / Sample room 1 · read only');
+    expect(row('Room now')).toBe('2 present / 1 families');
+    page.model.draft.set({
+      id: 'draft',
+      consumed_at: null,
+      confirmation: null,
+      selection: { member_ids: ['a', 'b'], source },
+      departure: {
+        reported_destination: { status: 'recorded', detail: 'Sample relative’s house' },
+        follow_up_note: { status: 'not_known_or_not_provided', detail: '' },
+      },
+    } as unknown as NCDraft);
+    fixture.detectChanges();
+    expect(row('Draft')).toBe('Saved · not consumed');
+    expect(row('Notes')).toBe('Destination: Sample relative’s houseFollow-up: Not known or not provided');
+    page.model.confirmation.set({ token_id: 'token', expires_at: '2099-01-01T00:00:00Z' });
+    fixture.detectChanges();
+    expect(row('Physical confirmation')).toContain('Expires');
+  });
+  it('Record departures stays disabled until the final checkbox is ticked, and records only then', async () => {
+    await setup(true, false, true);
+    const c = presentCurrent(),
+      selection = { member_ids: ['a', 'b'], source },
+      departure = {
+        reported_destination: { status: 'recorded' as const, detail: 'Sample relative’s house' },
+        follow_up_note: { status: 'not_known_or_not_provided' as const, detail: '' },
+      };
+    page.model.context.set(context);
+    page.model.current.set(c);
+    page.model.selected.set(['a', 'b']);
+    page.model.departure.set(departure);
+    page.model.options.set({
+      aggregate_id: c.aggregate.id,
+      aggregate_version: c.aggregate.version,
+      member_ids: ['a', 'b'],
+      source,
+      authority: c.authority,
+      selection,
+      counters: [],
+      counter_reads: c.counter_reads,
+      counters_complete: true,
+    } as unknown as NCOptions);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      final = el.querySelector('aside.csum input[name="final-reviewed"]') as HTMLInputElement;
+    expect(recordButton().disabled).toBe(true);
+    expect(final.disabled).toBe(true);
+    const expires_at = '2099-01-01T00:00:00Z';
+    page.model.draft.set({
+      id: 'draft',
+      consumed_at: null,
+      confirmation: { token_id: 'token', expires_at },
+      selection,
+      departure: checkoutDeparture(departure),
+    } as unknown as NCDraft);
+    page.model.confirmation.set({ token_id: 'token', expires_at });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.model.canCheckout()).toBe(true);
+    expect(final.disabled).toBe(false);
+    expect(recordButton().disabled).toBe(true);
+    const checkout = vi.spyOn(page.model, 'checkout').mockResolvedValue();
+    recordButton().click();
+    expect(checkout).not.toHaveBeenCalled();
+    final.click();
+    fixture.detectChanges();
+    expect(page.finalReviewed()).toBe(true);
+    expect(recordButton().disabled).toBe(false);
+    recordButton().click();
+    await fixture.whenStable();
+    expect(checkout).toHaveBeenCalledOnce();
+    final.click();
+    fixture.detectChanges();
+    expect(recordButton().disabled).toBe(true);
   });
 });

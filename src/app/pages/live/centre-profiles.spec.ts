@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { AccessService } from '../../core/access';
@@ -7,6 +7,8 @@ import { ApiClient, ApiError } from '../../core/api-client';
 import { CentreProfilesApi, blankCentreProfile, unknownReportedServices } from '../../core/centre-profiles-api';
 import { LiveCentreProfiles } from './centre-profiles';
 import { API_CONFIG } from '../../core/api-config';
+import { CentreSummary } from './centre-summary';
+import { until } from '../../../testing/until';
 const centre = (version = 1) => ({
   id: 'centre',
   version,
@@ -239,5 +241,92 @@ describe('S05-A1 connected center screens', () => {
     expect(page.receipt()?.version).toBe(2);
     page.save();
     expect(api.edit).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Owner's pick (Profiles B, 8 Dec 2026): one header row of actions, the summary as a bar, the centers as a table 10 a page. */
+describe('Evacuation-center profiles registry table', () => {
+  @Component({ selector: 'app-centre-summary', template: '<ng-content select="[summaryStart]" />' })
+  class SummaryStub {
+    readonly layout = input('card');
+  }
+  async function registry(n: number, nextCursor: string | null) {
+    const listed = Array.from({ length: n }, (_, i) => ({
+      ...centre(),
+      id: 'centre-' + i,
+      state: { ...centre().state, profile: { ...blankCentreProfile(), name: 'Sample center ' + i, address: 'Sample address ' + i } },
+    }));
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        actions: ['View', 'Edit centre profiles', 'Import centre profiles', 'View centre private'],
+      }),
+      barangays: vi.fn().mockResolvedValue({ items: [] }),
+      list: vi
+        .fn()
+        .mockResolvedValueOnce({ items: listed, next_cursor: nextCursor })
+        .mockResolvedValue({ items: [{ ...listed[0], id: 'centre-more' }], next_cursor: null }),
+    };
+    const me = { id: 'actor', superAdmin: true };
+    TestBed.configureTestingModule({
+      imports: [LiveCentreProfiles],
+      providers: [
+        provideRouter([]),
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } },
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: new BehaviorSubject(new Map()), snapshot: { data: { view: 'registry' }, paramMap: new Map() } },
+        },
+        { provide: AccessService, useValue: { current: signal(me), signedIn: signal(me), viewingAs: signal(false) } },
+        { provide: CentreProfilesApi, useValue: api },
+      ],
+    }).overrideComponent(LiveCentreProfiles, { remove: { imports: [CentreSummary] }, add: { imports: [SummaryStub] } });
+    const fixture = TestBed.createComponent(LiveCentreProfiles);
+    fixture.detectChanges();
+    await until(
+      () => !fixture.componentInstance.busy() && fixture.componentInstance.rows().length > 0,
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { fixture, page: fixture.componentInstance, api, el: fixture.nativeElement as HTMLElement };
+  }
+  const names = (el: HTMLElement) => Array.from(el.querySelectorAll('table.plist tbody tr b')).map((b) => b.textContent);
+  it('has one set of header actions: Add center, Upload center profiles and Refresh', async () => {
+    const { el } = await registry(3, null);
+    const head = el.querySelector('header nav.hact')!;
+    expect(Array.from(head.querySelectorAll('a,button')).map((b) => b.textContent!.trim())).toEqual([
+      'Add center',
+      'Upload center profiles',
+      'Refresh',
+    ]);
+  });
+  it('shows 10 centers a page, pages through them, and each row opens its profile', async () => {
+    const { fixture, el } = await registry(23, null);
+    expect(names(el)).toHaveLength(10);
+    expect(names(el)[0]).toBe('Sample center 0');
+    expect(el.querySelector('app-pager')!.textContent).toContain('1 to 10 of 23');
+    const next = Array.from(el.querySelectorAll('app-pager button')).find((b) => b.textContent === 'Next') as HTMLButtonElement;
+    next.click();
+    fixture.detectChanges();
+    expect(names(el)[0]).toBe('Sample center 10');
+    next.click();
+    fixture.detectChanges();
+    expect(names(el)).toEqual(['Sample center 20', 'Sample center 21', 'Sample center 22']);
+    expect(next.disabled).toBe(true);
+    const review = el.querySelector('table.plist tbody a[aria-label="Review Sample center 20"]') as HTMLAnchorElement;
+    expect(review.getAttribute('href')).toBe('/sakuna/centre-profiles/profile/centre-20');
+    expect(Array.from(el.querySelectorAll('table.plist tbody tr')).every((r) => r.textContent!.includes('Not shared'))).toBe(true);
+  });
+  it('loads more centers from the server only when there are more, and keeps one page shown', async () => {
+    const { fixture, page, api, el } = await registry(10, 'cursor-2');
+    const more = Array.from(el.querySelectorAll('.pfoot button')).find((b) => b.textContent === 'More centers') as HTMLButtonElement;
+    more.click();
+    await until(
+      () => page.rows().length === 11,
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(api.list.mock.calls[1][0]).toBe('cursor-2');
+    expect(names(el)).toHaveLength(10);
+    expect(Array.from(el.querySelectorAll('.pfoot button')).some((b) => b.textContent === 'More centers')).toBe(false);
   });
 });

@@ -80,6 +80,27 @@ export class NormalArrivalPage {
       f.selection_revision === d.selection_revision
     );
   });
+  /** Record physical arrival A (owner, 8 Dec 2026): People → Room → Confirm → Record, one part at a time. */
+  readonly stepNames = ['People', 'Room', 'Confirm', 'Record'] as const;
+  private readonly wantStep = signal(1);
+  /** The furthest step the current records allow: people chosen, then a room with its draft saved, then an attestation. */
+  readonly reachable = computed(() => {
+    if (!this.model.selected().length) return 1;
+    if (!this.model.placement() || !this.draftSelectionCurrent()) return 2;
+    if (!this.model.confirmation()) return 3;
+    return 4;
+  });
+  /** The step shown: the one asked for, never past what the records allow (Back keeps every choice). */
+  readonly step = computed(() => Math.min(this.wantStep(), this.reachable()));
+  /** Moves to a step the records already allow, so a later change never jumps the page forward by itself. */
+  goStep(n: number) {
+    this.wantStep.set(Math.max(1, Math.min(this.reachable(), n)));
+  }
+  resume(id: string) {
+    this.clearAttestation();
+    this.model.resumeDraft(id);
+    this.goStep(3);
+  }
   readonly canAttest = computed(
     () =>
       this.canManage() &&
@@ -215,6 +236,21 @@ export class NormalArrivalPage {
       (/^[A-Z][A-Z0-9_]+$/.test(value) ? 'Arrival could not be confirmed. Recheck the current source, support needs and access.' : value)
     );
   }
+  /** Opening generations of the reviewed sources, each once ("1", or "1, 2"). */
+  openings(sources: { opening_generation: number }[] | null | undefined) {
+    return [...new Set((sources ?? []).map((s) => s.opening_generation))].join(', ');
+  }
+  /** What every row would repeat, said once for the list: a shared support-needs line, and each reason with its people. */
+  readonly memberNotes = computed(() => {
+    const members = this.model.context()?.members ?? [],
+      needs = new Set(members.map((m) => m.needs_summary)),
+      reasons = new Map<string, string[]>();
+    for (const m of members) for (const r of m.reasons) reasons.set(r, [...(reasons.get(r) ?? []), m.name]);
+    return {
+      sharedNeeds: members.length > 1 && needs.size === 1 ? members[0].needs_summary : '',
+      reasons: [...reasons].map(([r, names]) => ({ text: this.reasonLabel(r), names: names.join(', ') })),
+    };
+  });
   count(value: number | null | undefined) {
     return value === null || value === undefined ? 'Unknown' : String(value);
   }

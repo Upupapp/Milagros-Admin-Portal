@@ -3,7 +3,20 @@ import { QrReader } from '../core/qr-reader';
 
 @Component({
   selector: 'app-family-record-capture',
+  host: { '[class.compact]': 'compact()' },
   template: `
+ @if(compact()){
+ <!-- Family lookup B (owner, 8 Dec 2026): Scan QR and QR image as two buttons beside the search box; the camera and the messages open under it. -->
+ <button type="button" class="btn" [disabled]="disabled()||(working()&&!active())" [attr.aria-pressed]="active()" (click)="active()?stop():start()">{{active()?'Stop camera':'Scan QR'}}</button>
+ <button type="button" class="btn" [disabled]="disabled()||working()||active()" (click)="file.click()">QR image</button>
+ <input #file type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Read a QR image on this device" [disabled]="disabled()||working()||active()" (change)="readImage($event)" />
+ <div class="extra" [hidden]="!active()&&!working()&&!message()">
+  <video #preview muted playsinline [hidden]="!active()" aria-label="Family record camera preview"></video>
+  @if(active()){<p role="status">Point the camera at one QR. It stops after a code is read.</p>}
+  @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
+  @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}
+ </div>
+ }@else{
  <section class="card stack" aria-labelledby="family-capture-title">
   <h2 id="family-capture-title">Read a family record QR</h2>
   <p>Ask the resident to show their family record reference. Verify each person and confirm normal admission separately.</p>
@@ -16,12 +29,15 @@ import { QrReader } from '../core/qr-reader';
   @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
   @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}
  </section>
+ }
  `,
   styleUrl: './relief-rule-editor.css',
-  styles: `h1,h2,h3,label,dt,dd{overflow-wrap:anywhere}.btn{white-space:normal;max-width:100%;overflow-wrap:anywhere;min-width:0}:host{display:block;min-width:0}video{display:block;width:100%;max-height:320px;object-fit:contain;background:var(--ink);border-radius:var(--r-md)}video[hidden]{display:none}.actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}input{max-width:100%;min-width:0}p{overflow-wrap:anywhere}`,
+  styles: `h1,h2,h3,label,dt,dd{overflow-wrap:anywhere}.btn{white-space:normal;max-width:100%;overflow-wrap:anywhere;min-width:0}:host{display:block;min-width:0}video{display:block;width:100%;max-height:320px;object-fit:contain;background:var(--ink);border-radius:var(--r-md)}video[hidden]{display:none}:host(.compact){display:contents}.extra{order:10;flex:1 1 100%;display:flex;flex-direction:column;gap:var(--s-2);padding:var(--s-2) var(--s-3)}.extra[hidden]{display:none}.extra p{margin:0;font-size:var(--fs-sm)}.actions{display:flex;flex-wrap:wrap;gap:var(--s-2)}input{max-width:100%;min-width:0}p{overflow-wrap:anywhere}`,
 })
 export class FamilyRecordCapture {
   readonly disabled = input(false);
+  /** Two buttons for a search row (Scan QR, QR image) instead of the card. */
+  readonly compact = input(false);
   readonly context = input('');
   readonly decoded = output<string>();
   readonly active = signal(false);
@@ -31,7 +47,7 @@ export class FamilyRecordCapture {
   private generation = 0;
   private stream: MediaStream | null = null;
   private stopReader: (() => void) | null = null;
-  @ViewChild('preview', { static: true }) private preview!: ElementRef<HTMLVideoElement>;
+  @ViewChild('preview') private preview?: ElementRef<HTMLVideoElement>;
   constructor() {
     effect(() => {
       this.disabled();
@@ -67,7 +83,11 @@ export class FamilyRecordCapture {
         return;
       }
       this.stream = stream;
-      const video = this.preview.nativeElement;
+      const video = this.preview?.nativeElement;
+      if (!video) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       video.srcObject = stream;
       await video.play();
       if (generation !== this.generation) return;

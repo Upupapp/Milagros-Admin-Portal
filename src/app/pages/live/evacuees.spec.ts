@@ -627,3 +627,118 @@ describe('AC 1.3 office assignment hint on the family registry', () => {
     expect(hintText(fixture)).toBe('');
   });
 });
+
+/** Owner's picks (8 Dec 2026): Family lookup B (one search box) and Family registry A (two columns). */
+describe('family lookup: one search box, matches on the left, identity review on the right', () => {
+  const second = {
+    family_id: 'family-b',
+    display: { family_name: 'Sample second household', members: [{ member_id: 'member-b', name: 'Sample head', is_head: true }] },
+  };
+  async function lookup() {
+    const s = await setup('identity');
+    s.api.identities.mockResolvedValue({ items: [{ family_id: 'family-a', display }, second], next_cursor: null });
+    s.page.chooseOffice('office-a');
+    await waitIdle(s.page);
+    s.fixture.detectChanges();
+    return { ...s, el: s.fixture.nativeElement as HTMLElement };
+  }
+  const listed = (el: HTMLElement) => Array.from(el.querySelectorAll('.lsplit ul.flist button.fpick .t')).map((t) => t.textContent);
+  const checkButton = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('.sbox > button')).find((b) => b.textContent === 'Check') as HTMLButtonElement;
+  it('has one box with Scan QR, QR image and Check beside it', async () => {
+    const { el } = await lookup();
+    const box = el.querySelector('.sbox')!;
+    expect(box.querySelector('input[name="family-record"]')!.getAttribute('placeholder')).toBe('Reference, family ID or family name');
+    expect(Array.from(box.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Scan QR', 'QR image', 'Check']);
+    expect(box.querySelector('app-family-record-capture input[type="file"]')).not.toBeNull();
+    expect(checkButton(el).disabled).toBe(true);
+    expect(listed(el)).toEqual(['Synthetic canonical family', 'Sample second household']);
+    expect(el.querySelector('.lsplit .bempty')!.textContent).toBe('Choose a family on the left, or check a reference.');
+  });
+  it('a name filters the families already loaded, and Check opens the one match for review', async () => {
+    const { page, api, fixture, el } = await lookup();
+    api.identity.mockResolvedValue({ ...locatorIdentity(), family_id: 'family-b', member_ids: ['member-b'], display: second.display });
+    page.updateLocator('second');
+    fixture.detectChanges();
+    expect(listed(el)).toEqual(['Sample second household']);
+    expect(el.textContent).toContain('matching “second”');
+    expect(api.identities).toHaveBeenCalledTimes(1);
+    checkButton(el).click();
+    await waitIdle(page);
+    fixture.detectChanges();
+    expect(api.identity).toHaveBeenCalledWith('family-b', 'office-a', expect.any(AbortSignal));
+    expect(el.querySelector('.lsplit h3.fname')!.textContent).toContain('Sample second household');
+    expect(page.locator()).toBe('second');
+    expect(listed(el)).toEqual(['Sample second household']);
+    expect(api.register).not.toHaveBeenCalled();
+  });
+  it('a name with several matches asks for a pick and reads nothing; no match says so', async () => {
+    const { page, api, fixture, el } = await lookup();
+    page.updateLocator('s');
+    fixture.detectChanges();
+    checkButton(el).click();
+    fixture.detectChanges();
+    expect(api.identity).not.toHaveBeenCalled();
+    expect(page.locatorNotice()).toBe('2 families match. Choose one in the list.');
+    page.updateLocator('nobody here');
+    fixture.detectChanges();
+    expect(listed(el)).toEqual([]);
+    expect(el.textContent).toContain('No family here matches that name.');
+  });
+  it('a reference or family ID checks that one record, as before', async () => {
+    const { page, api, fixture, el } = await lookup();
+    api.identity.mockResolvedValue(locatorIdentity());
+    page.updateLocator('MLG-EVAC-FAMILY1:' + locatorFamily);
+    fixture.detectChanges();
+    expect(page.nameQuery()).toBe('');
+    expect(listed(el)).toHaveLength(2);
+    checkButton(el).click();
+    await waitIdle(page);
+    fixture.detectChanges();
+    expect(api.identity).toHaveBeenCalledWith(locatorFamily, 'office-a', expect.any(AbortSignal));
+    expect(el.querySelector('.lsplit h3.fname')!.textContent).toContain('Synthetic reference family');
+    page.updateLocator('not-a-reference:123');
+    fixture.detectChanges();
+    expect(page.nameQuery()).toBe('not-a-reference:123');
+  });
+});
+describe('family registry: two columns, the three next steps on the left', () => {
+  it('puts the family card with members and the next steps beside assistance, requests and history', async () => {
+    const { fixture } = await setup('family');
+    await until(
+      () => !!fixture.nativeElement.querySelector('.fsplit aside.fam'),
+      () => fixture.detectChanges(),
+    );
+    const el = fixture.nativeElement as HTMLElement,
+      aside = el.querySelector('.fsplit > aside.fam') as HTMLElement,
+      main = el.querySelector('.fsplit > .bmain') as HTMLElement;
+    expect(aside.querySelector('h2')!.textContent).toBe('Synthetic canonical family');
+    expect(Array.from(aside.querySelectorAll('.mlist .t')).map((t) => t.textContent)).toEqual(['Synthetic head']);
+    const steps = Array.from(aside.querySelectorAll('.fsteps a')) as HTMLAnchorElement[];
+    expect(steps.map((a) => a.textContent)).toEqual([
+      'Check arrival',
+      'Prepare arrival / departure · no physical submit',
+      'Review family transfer',
+    ]);
+    expect(steps.map((a) => a.getAttribute('href'))).toEqual([
+      '/sakuna/evacuee-monitoring/registry-a/arrival',
+      '/sakuna/evacuee-monitoring/preparation/registry-a',
+      '/sakuna/evacuee-monitoring/transfer/registry-a',
+    ]);
+    const headings = Array.from(main.querySelectorAll('h2')).map((h) => h.textContent!.trim());
+    expect(headings).toEqual(expect.arrayContaining(['Administrative assistance', 'Registry history']));
+    expect(headings.some((h) => h.startsWith('Resident assistance requests'))).toBe(true);
+    expect(main.querySelector('.fsteps')).toBeNull();
+  });
+  it('shows no next step to a person without Manage evacuation', async () => {
+    const { fixture, current, signedIn } = await setup('family');
+    const viewer = person('actor', ['View', 'Record evacuee assistance']);
+    current.set(viewer);
+    signedIn.set(viewer);
+    await until(
+      () => !!fixture.nativeElement.querySelector('.fsplit aside.fam'),
+      () => fixture.detectChanges(),
+    );
+    expect(fixture.nativeElement.querySelector('.fsteps')).toBeNull();
+  });
+});

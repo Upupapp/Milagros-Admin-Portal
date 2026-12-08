@@ -77,8 +77,8 @@ export function localReadinessDate(s: string): string {
 }
 export function readinessExecutionCopy(value: RPhysicalExecution): string {
   return value === 'arrival_only'
-    ? 'Arrival-only operation support is available. Staff must separately recheck access, current source, selected people, capacity and physical attestation in the arrival workflow. Transfers and checkout remain unavailable.'
-    : 'Arrival authority is unavailable for this center. Transfers and checkout remain unavailable.';
+    ? 'Arrivals only; each arrival is rechecked when recorded. Transfers and checkout unavailable.'
+    : 'No arrivals at this center yet. Transfers and checkout unavailable.';
 }
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({

@@ -52,6 +52,37 @@ export class NormalCheckoutPage {
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.aggregate_id !== this.aggregateId());
   readonly pendingFamilyRoute = computed(() => ['/sakuna/evacuee-monitoring/checkout', this.model.pending()?.aggregate_id ?? '']);
   readonly selectedSource = computed(() => this.model.options()?.source ?? this.model.draft()?.selection.source ?? null);
+  /** Names in the checkout summary: who leaves and who stays, in family order. */
+  readonly leaving = computed(() => {
+    const chosen = this.model.selected();
+    return (this.model.current()?.display.members ?? []).filter((m) => chosen.includes(m.member_id)).map((m) => m.name);
+  });
+  readonly staying = computed(() => {
+    const chosen = this.model.selected();
+    return (this.model.current()?.display.members ?? []).filter((m) => !chosen.includes(m.member_id)).map((m) => m.name);
+  });
+  /** The one recorded room every present member is in, or null when they are in different rooms (or none is present). */
+  readonly commonPlace = computed(() => {
+    const places = (this.model.current()?.aggregate.state.stays ?? [])
+      .filter((s) => s.state === 'present' && s.placement)
+      .map((s) => s.placement!);
+    const first = places[0];
+    return first && places.every((p) => p.centre_id === first.centre_id && p.room_id === first.room_id) ? first : null;
+  });
+  /** The counts block shows only what the summary's Room now can't: several rooms, unknown counts or missing checks. */
+  readonly countsShown = computed(() => {
+    const c = this.model.current();
+    return !!c && (!this.commonPlace() || !c.counters_complete || c.counter_reads.some((r) => r.status !== 'current'));
+  });
+  /** The source room's checked counts, from the latest source review (or the family read). Never inferred. */
+  readonly roomNow = computed(() => {
+    const s = this.selectedSource() ?? this.commonPlace();
+    if (!s) return 'Not reviewed';
+    const reads = this.model.options()?.counter_reads ?? this.model.current()?.counter_reads ?? [];
+    const read = reads.find((r) => r.centre_id === s.centre_id);
+    const room = read?.status === 'current' ? read.result?.counts.rooms.find((r) => r.room_id === s.room_id) : undefined;
+    return room ? `${this.count(room.present)} present / ${this.count(room.present_families)} families` : 'Unknown';
+  });
   readonly confirmationLive = computed(() => {
     this.now();
     const f = this.model.confirmation();

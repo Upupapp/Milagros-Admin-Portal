@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { AccessService } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
@@ -43,6 +43,69 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
   selector: 'app-centre-summary',
   imports: [BarList, TrendColumns, ExportButtons, Donut],
   template: `
+    @if (layout() === 'bar') {
+      <!-- Owner's pick (Profiles B, 8 Dec 2026): the figures as one slim bar; the date range, Breakdown and Export sit in
+           the list's toolbar, the breakdown and the exports folded into two menus. -->
+      <div class="stack" style="gap: var(--s-3)" [attr.aria-busy]="loading()">
+        @if (error()) {
+          <p class="note bad" role="alert">{{ error() }}</p>
+        } @else if (loading() && !data()) {
+          <p class="muted" role="status">Loading the summary…</p>
+        } @else if (data()) {
+          <div class="sbar" role="list" aria-label="Center figures">
+            @for (f of figures(); track f[0]) {
+              <div class="fig" role="listitem"><b>{{ f[1] }}</b><span>{{ f[0] }}</span></div>
+            }
+          </div>
+          @for (n of blockNotes(); track n) { <p class="note warn" role="status">{{ n }}</p> }
+          @if (excluded().length) {
+            <div class="note warn xnote" role="status">
+              <span>Capacity leaves out {{ excluded().length }} {{ excluded().length === 1 ? 'center' : 'centers' }}: {{ excludedNames() }}.</span>
+              <details><summary>Why</summary><ul>@for (c of excluded(); track $index) { <li><b>{{ c.label }}</b>: {{ c.why }}</li> }</ul></details>
+            </div>
+          }
+        }
+        <div class="tbar">
+          <div class="tstart"><ng-content select="[summaryStart]" /></div>
+          <div class="pick range" role="group" aria-label="Arrivals date range">
+            <span>Arrivals</span>
+            <input type="date" aria-label="Arrivals from" [value]="from()" [max]="to()" (change)="from.set($any($event.target).value || defaults.from)" />
+            <span aria-hidden="true">–</span>
+            <input type="date" aria-label="Arrivals to" [value]="to()" [min]="from()" (change)="to.set($any($event.target).value || defaults.to)" />
+          </div>
+          @if (data() && !error()) {
+            <details class="menu">
+              <summary class="btn">Breakdown <span class="caret" aria-hidden="true">▾</span></summary>
+              <div class="panel wide">
+                <div class="grid2">
+                  <app-bar-list caption="People recorded present, by center" unit="people, your evacuation offices and barangays" [rows]="presentRows()" [note]="rosterNote()" empty="No one is recorded present." />
+                  <div class="stack" style="gap: var(--s-2)">
+                    @if (capacity(); as c) {
+                      <figure class="stack meter" style="gap: var(--s-1); margin: 0">
+                        <figcaption class="cap">Approved capacity in use</figcaption>
+                        <div class="track" role="img" [attr.aria-label]="c.used + ' of ' + c.total + ' places in use'"><span [style.width.%]="c.pct"></span></div>
+                        <p class="muted">{{ c.used }} of {{ c.total }} places in use ({{ c.present }} present{{ c.reserved ? ', ' + c.reserved + ' reserved' : '' }}) · {{ c.left }} left, {{ c.centres }} approved {{ c.centres === 1 ? 'center' : 'centers' }}</p>
+                      </figure>
+                    }
+                    <app-bar-list caption="Capacity left, approved centers" unit="people" [rows]="residualRows()" [note]="managedNote()" empty="No center has approved readiness." />
+                  </div>
+                  <app-donut caption="Center profiles by reported status" unit="centers" [rows]="statusSplit()" [note]="profilesNote()" [fallback]="statusFallback()" />
+                  <app-trend-columns caption="People arriving" [bucket]="flowBucket()" [points]="arrivals()" [note]="flowsNote()" />
+                </div>
+                <p class="muted">{{ rangeText() }}@if (departed() !== null) { · {{ departed() }} people checked out or transferred out in this range }</p>
+              </div>
+            </details>
+            <details class="menu">
+              <summary class="btn">Export <span class="caret" aria-hidden="true">▾</span></summary>
+              <div class="panel">
+                <app-export-buttons dataset="centre-analytics" [query]="query()" label="This summary" />
+                @if (canExport()) { <app-export-buttons dataset="evacuation-centres" [query]="query()" label="Center list" /> }
+              </div>
+            </details>
+          }
+        </div>
+      </div>
+    } @else {
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="cs-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="cs-h">Summary</h2>
@@ -87,6 +150,7 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
         </div>
       }
     </section>
+    }
   `,
   styles: `
     :host { display: block; }
@@ -99,6 +163,28 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
     .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     summary { cursor: pointer; font-size: var(--fs-sm); color: var(--brand-700); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .sbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) 0; padding: var(--s-2) var(--s-2); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+    .sbar .fig { flex-direction: row; align-items: baseline; gap: var(--s-2); padding: 0 var(--s-4); background: none; border-radius: 0; border-right: 1px solid var(--line); }
+    .sbar .fig:last-child { border-right: 0; }
+    .sbar .fig span { font-size: var(--fs-sm); color: var(--muted); }
+    .xnote { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); }
+    .xnote details { font-size: var(--fs-sm); }
+    .xnote summary { cursor: pointer; font-weight: 500; }
+    .xnote details[open] { flex-basis: 100%; }
+    .xnote ul { margin: var(--s-1) 0 0; padding-left: var(--s-5); }
+    .tbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .tstart { flex: 1 1 200px; min-width: 0; font-size: var(--fs-sm); color: var(--muted); }
+    .range { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); }
+    .range input { border: 0; min-height: var(--ctl-sm); padding: 0 var(--s-1); }
+    .range:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .menu { position: relative; }
+    .menu > summary { list-style: none; }
+    .menu > summary::-webkit-details-marker { display: none; }
+    .caret { font-size: var(--fs-xs); color: var(--muted); }
+    .panel { position: absolute; right: 0; top: calc(100% + var(--s-1)); z-index: 6; display: flex; flex-direction: column; gap: var(--s-3); width: max-content; max-width: calc(100vw - 2 * var(--s-4)); padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow); }
+    .panel.wide { width: min(880px, calc(100vw - 2 * var(--s-4))); }
+    .panel .grid2 { padding-top: 0; }
+    @media (max-width: 640px) { .sbar .fig { border-right: 0; flex: 1 1 45%; } .panel { position: static; width: auto; } }
   `,
 })
 export class CentreSummary {
@@ -116,6 +202,8 @@ export class CentreSummary {
   });
   readonly loading = signal(false);
   readonly error = signal('');
+  /** 'card' (default): the summary card. 'bar': the slim figures bar and a toolbar with the Breakdown and Export menus. */
+  readonly layout = input<'card' | 'bar'>('card');
 
   private readonly profiles = computed(() => usable(this.data()?.profiles));
   private readonly roster = computed(() => usable(this.data()?.roster));
@@ -140,15 +228,32 @@ export class CentreSummary {
       ],
     ];
   });
-  readonly notes = computed(() => {
+  /** The notes for blocks that could not be read. */
+  readonly blockNotes = computed(() => {
     const a = this.data();
     if (!a) return [];
-    const out = [
+    return [
       blockNote(a.profiles, 'Center profiles'),
       blockNote(a.roster, 'People present'),
       blockNote(a.managed, 'Readiness and capacity'),
       blockNote(a.flows, 'Arrivals and departures'),
     ].filter(Boolean);
+  });
+  /** Assigned centers the capacity figures leave out, each with its reasons in plain words. */
+  readonly excluded = computed(() =>
+    this.data()?.managed?.status === 'partial'
+      ? (this.managed()?.excluded ?? []).map((c) => ({ label: c.label, why: c.reasons.map(excludedReason).join(' ') }))
+      : [],
+  );
+  readonly excludedNames = computed(() =>
+    this.excluded()
+      .map((c) => c.label)
+      .join(', '),
+  );
+  readonly notes = computed(() => {
+    const a = this.data();
+    if (!a) return [];
+    const out = [...this.blockNotes()];
     const left = this.managed()?.excluded ?? [];
     if (a.managed?.status === 'partial' && left.length)
       out.push(

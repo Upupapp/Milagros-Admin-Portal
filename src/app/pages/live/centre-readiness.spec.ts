@@ -1,7 +1,8 @@
 import { inZone } from '../../../testing/in-zone';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { until } from '../../../testing/until';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -235,14 +236,14 @@ describe('normal center readiness boundaries', () => {
     api.get.mockResolvedValue(d);
     await mount();
     expect(page.detail()?.applicability.physical_execution).toBe('arrival_only');
-    expect(readinessExecutionCopy('arrival_only')).toContain('separately recheck access');
+    expect(readinessExecutionCopy('arrival_only')).toContain('each arrival is rechecked when recorded');
     expect(readinessExecutionCopy('arrival_only')).not.toContain('approval alone grants no admission');
-    expect(readinessExecutionCopy('arrival_only')).toContain('Transfers and checkout remain unavailable');
+    expect(readinessExecutionCopy('arrival_only')).toContain('Transfers and checkout unavailable');
     const unavailable = view();
     api.get.mockResolvedValue(unavailable);
     await page.open(id);
     expect(page.detail()?.applicability.physical_execution).toBe('unavailable');
-    expect(readinessExecutionCopy('unavailable')).toContain('Arrival authority is unavailable');
+    expect(readinessExecutionCopy('unavailable')).toContain('No arrivals at this center yet');
     expect(api.save).not.toHaveBeenCalled();
     expect(api.decide).not.toHaveBeenCalled();
   });
@@ -272,7 +273,7 @@ describe('normal center readiness boundaries', () => {
       return Promise.resolve(outcome(body.client_uuid, 'material', d));
     });
     await page.save();
-    expect(page.notice()).toContain('Arrival-only operation support');
+    expect(page.notice()).toContain('Arrivals only; each arrival is rechecked when recorded');
     expect(page.notice()).not.toContain('physical execution remains unavailable');
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(api.submit).not.toHaveBeenCalled();
@@ -480,5 +481,110 @@ describe('normal center readiness boundaries', () => {
       expect(page.draft().effective).toBe('2026-10-17T12:00');
       expect(page.draft().expires).toBe('2026-10-18T08:30');
     });
+  });
+});
+
+/** Owner's pick (Readiness B, 8 Dec 2026): the summary card stays on the left whatever tab is open on the right. */
+describe('center readiness summary and tabs', () => {
+  async function render(d: RView) {
+    sessionStorage.clear();
+    const me = person();
+    TestBed.configureTestingModule({
+      imports: [LiveCentreReadiness],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current: signal(me), signedIn: signal<Person | null>(me), viewingAs: signal(null) } },
+        {
+          provide: CentreReadinessApi,
+          useValue: {
+            centres: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            get: vi.fn().mockResolvedValue(d),
+            history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            save: vi.fn(),
+            submit: vi.fn(),
+            decide: vi.fn(),
+            receipt: vi.fn(),
+          },
+        },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveCentreReadiness);
+    await until(
+      () => !!fixture.componentInstance.detail() && !fixture.componentInstance.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { fixture, page: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
+  }
+  const tabs = (el: HTMLElement) => Array.from(el.querySelectorAll('[role="tablist"] [role="tab"]')) as HTMLButtonElement[];
+  const tab = (el: HTMLElement, name: string) => tabs(el).find((t) => t.textContent!.trim() === name)!;
+  function summary(el: HTMLElement) {
+    const aside = el.querySelector('.rgrid > aside.rsum') as HTMLElement;
+    expect(aside).not.toBeNull();
+    expect(aside.querySelector('h2')!.textContent).toBe('Generated center');
+    expect(Array.from(aside.querySelectorAll('.tiles dt')).map((t) => t.textContent)).toEqual([
+      'Declaration state',
+      'Source authority',
+      'Opening generation',
+    ]);
+    expect(aside.querySelector('.warnbox')!.textContent).toBe(readinessExecutionCopy('unavailable'));
+    expect(aside.textContent).toContain('Why');
+    return aside;
+  }
+  afterEach(() => sessionStorage.clear());
+  it('opens on Readiness & source, gates Review material until reviewed, and keeps the summary on every tab', async () => {
+    const { fixture, page, el } = await render(saved());
+    expect(tabs(el).map((t) => t.textContent!.trim())).toEqual([
+      'Readiness & source',
+      'Opening counts',
+      'Review material',
+      'MDRRMO decision',
+      'Declaration history',
+    ]);
+    expect(tab(el, 'Readiness & source').getAttribute('aria-selected')).toBe('true');
+    expect(tab(el, 'Review material').disabled).toBe(true);
+    expect(tab(el, 'MDRRMO decision').disabled).toBe(false);
+    summary(el);
+    expect(el.querySelector('table.facts')).not.toBeNull();
+    for (const name of ['Opening counts', 'MDRRMO decision', 'Declaration history', 'Readiness & source']) {
+      tab(el, name).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(tab(el, name).getAttribute('aria-selected')).toBe('true');
+      expect(tabs(el).filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+      summary(el);
+    }
+    page.update('source', 'Private generated source');
+    page.update('source_revision', 'r1');
+    page.update('evidence', ['evidence-one']);
+    page.update('effective', '2026-10-17T12:00');
+    page.update('centre_limit', '0');
+    page.update('ready', 'yes');
+    page.update('opening_source', 'Private opening source');
+    page.update('remaining_present', '0');
+    page.update('remaining_reserved', '0');
+    page.update('basis_reviewed', true);
+    page.update('non_overlap', true);
+    page.room(room, 'limit', '0');
+    page.room(room, 'ready', 'yes');
+    page.room(room, 'accessible', 'yes');
+    page.room(room, 'medical', 'no');
+    page.room(room, 'assisted', 'yes');
+    tab(el, 'Opening counts').click();
+    fixture.detectChanges();
+    (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Review sourced material') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(page.reviewed()).not.toBeNull();
+    expect(tab(el, 'Review material').disabled).toBe(false);
+    expect(tab(el, 'Review material').getAttribute('aria-selected')).toBe('true');
+    summary(el);
+  });
+  it('without a saved declaration the MDRRMO decision tab cannot open', async () => {
+    const { el } = await render(view());
+    expect(tab(el, 'MDRRMO decision').disabled).toBe(true);
+    summary(el);
   });
 });

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { FamilyRecordCapture } from './family-record-capture';
 import { QrReader } from '../core/qr-reader';
+import { until } from '../../testing/until';
 async function setup() {
   const reader = { camera: vi.fn(), image: vi.fn() };
   TestBed.configureTestingModule({ imports: [FamilyRecordCapture], providers: [{ provide: QrReader, useValue: reader }] });
@@ -40,5 +41,34 @@ describe('family record local capture privacy', () => {
     await x.page.start();
     expect(x.page.message()).toContain('permission was denied');
     expect(x.decoded).not.toHaveBeenCalled();
+  });
+  it('as two buttons beside the lookup box: Scan QR opens the camera, QR image opens the device picker', async () => {
+    const x = await setup();
+    x.fixture.componentRef.setInput('compact', true);
+    x.fixture.detectChanges();
+    const el = x.fixture.nativeElement as HTMLElement;
+    expect(el.classList).toContain('compact');
+    expect(el.querySelector('section.card')).toBeNull();
+    const [scan, image] = Array.from(el.querySelectorAll('button')) as HTMLButtonElement[];
+    expect([scan.textContent, image.textContent]).toEqual(['Scan QR', 'QR image']);
+    const file = el.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(file.hidden).toBe(true);
+    const picked = vi.spyOn(file, 'click').mockImplementation(() => {});
+    image.click();
+    expect(picked).toHaveBeenCalledOnce();
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError')) },
+    });
+    scan.click();
+    await until(
+      () => x.page.message().includes('permission was denied'),
+      () => x.fixture.detectChanges(),
+    );
+    expect((el.querySelector('.extra') as HTMLElement).hidden).toBe(false);
+    expect(el.querySelector('.extra')!.textContent).toContain('permission was denied');
+    x.reader.image.mockResolvedValue('MLG-EVAC-FAMILY1:00000000-0000-4000-8000-000000000001');
+    await x.page.readImage(event());
+    expect(x.decoded).toHaveBeenCalledOnce();
   });
 });

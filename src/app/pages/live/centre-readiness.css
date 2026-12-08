@@ -25,3 +25,212 @@ h4 {
 a {
   overflow-wrap: anywhere;
 }
+/* Owner's pick (Readiness B, 8 Dec 2026): the declaration summary on the left, the sections as tabs on the right. */
+.rhead {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+.rhead h1 {
+  margin: 0;
+}
+.rgrid {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: start;
+}
+.rgrid > .card {
+  margin-block: 0;
+  min-width: 0;
+}
+.rsum {
+  position: sticky;
+  top: var(--s-4);
+}
+.rsum h2 {
+  margin: 0;
+}
+.tiles {
+  display: grid;
+  gap: var(--s-2);
+}
+.tiles.two {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.tiles > div {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+}
+.tiles dt {
+  font-size: var(--fs-xs);
+}
+.tiles dd {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 500;
+}
+.warnbox {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--gold-50);
+  color: var(--gold-800);
+  font-size: var(--fs-sm);
+}
+.why {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.whylist {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-4);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rlinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  font-size: var(--fs-sm);
+}
+.rlinks summary {
+  color: var(--brand-700);
+  font-weight: 500;
+}
+.rtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  border-bottom: 1px solid var(--line);
+}
+.rtabs button {
+  min-height: var(--ctl);
+  padding: 0 var(--s-1);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+.rtabs button.on {
+  color: var(--brand-700);
+  border-bottom-color: var(--brand);
+  font-weight: 500;
+}
+.rtabs button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.grid4 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--s-3);
+}
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--s-3);
+}
+.evid h3 {
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-md);
+}
+.eline {
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.eline p {
+  margin: var(--s-1) 0 0;
+}
+.facts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.facts caption {
+  text-align: left;
+  font-weight: 500;
+  padding-bottom: var(--s-2);
+}
+.facts th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  padding: var(--s-1) var(--s-2) var(--s-1) 0;
+}
+.facts tbody th {
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.facts td {
+  padding: var(--s-1) var(--s-2) var(--s-1) 0;
+  min-width: 7rem;
+}
+.ract {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.ract .fine {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+.grow {
+  flex: 1;
+}
+.plists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--s-3);
+}
+.plists h4 {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  font-weight: 500;
+}
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--s-3);
+}
+textarea.short {
+  min-height: 3rem;
+}
+.kvs {
+  display: grid;
+  gap: var(--s-2);
+}
+.kvs > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) 1fr;
+  gap: var(--s-3);
+}
+.kvs dd {
+  margin: 0;
+}
+.ev + .ev::before {
+  content: ' · ';
+}
+@media (max-width: 900px) {
+  .rgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rsum {
+    position: static;
+  }
+}

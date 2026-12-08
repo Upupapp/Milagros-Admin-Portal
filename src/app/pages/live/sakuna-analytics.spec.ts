@@ -307,6 +307,30 @@ describe('Sakuna v2 §3 Evacuation centers summary', () => {
     expect(f.nativeElement.querySelector('.meter')).toBeNull();
   });
 
+  it('as a bar (Profiles B): the figures in one row, the breakdown and the exports folded into two menus', async () => {
+    stubs({ centres: vi.fn().mockResolvedValue(CENTRES) });
+    const f = TestBed.createComponent(CentreSummary);
+    f.componentRef.setInput('layout', 'bar');
+    f.detectChanges();
+    await until(
+      () => !!f.componentInstance.data(),
+      () => f.detectChanges(),
+    );
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('section.card')).toBeNull();
+    expect(words(el.querySelector('.sbar')!)).toContain('3 Center profiles');
+    const menus = Array.from(el.querySelectorAll('details.menu')) as HTMLDetailsElement[];
+    expect(menus.map((m) => words(m.querySelector('summary')!))).toEqual(['Breakdown ▾', 'Export ▾']);
+    expect(menus.every((m) => !m.open)).toBe(true);
+    expect(menus[0].querySelector('app-bar-list')).not.toBeNull();
+    expect(words(menus[0])).toContain('1 people checked out or transferred out');
+    expect(words(menus[1])).toContain('This summary');
+    menus[0].querySelector('summary')!.click();
+    expect(menus[0].open).toBe(true);
+    expect(el.querySelector('input[aria-label="Arrivals from"]')).not.toBeNull();
+    expect(el.querySelector('input[aria-label="Arrivals to"]')).not.toBeNull();
+  });
+
   it('a refused read shows a message, not figures', async () => {
     const { ApiError } = await import('../../core/api-client');
     stubs({ centres: vi.fn().mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'no')) });

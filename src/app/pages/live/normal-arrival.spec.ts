@@ -1,6 +1,7 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { until } from '../../../testing/until';
 import { BehaviorSubject } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -449,5 +450,172 @@ describe('normal arrival integrated page boundaries', () => {
     expect(page.model.confirmation()).toBeNull();
     expect(page.model.current()?.draft_conflicts[0].draft_version).toBe(3);
     expect(api.draft).not.toHaveBeenCalled();
+  });
+});
+
+/** Owner's pick (Record physical arrival A, 8 Dec 2026): People → Room → Confirm → Record, one step at a time. */
+describe('normal arrival stepper', () => {
+  let fixture: ComponentFixture<NormalArrivalPage>, page: NormalArrivalPage;
+  let api: Record<string, ReturnType<typeof vi.fn>>;
+  beforeEach(() => {
+    sessionStorage.clear();
+    api = {
+      context: vi.fn().mockResolvedValue(globalContext()),
+      current: vi.fn().mockImplementation(async (id: string) => currentRecord(id)),
+      options: vi.fn().mockImplementation(async (_id: string, ids: string[]) => options(ids)),
+      draft: vi.fn().mockImplementation(async (_id: string, body: NADraftBody) => outcome(body)),
+      confirm: vi.fn(),
+      arrive: vi.fn(),
+      receipt: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [NormalArrivalPage],
+      providers: [
+        provideRouter([]),
+        {
+          provide: AccessService,
+          useValue: {
+            current: signal(person()),
+            signedIn: signal<Person | null>(person()),
+            viewingAs: signal(null),
+            scopeFilter: signal('ALL'),
+          },
+        },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
+        { provide: NormalArrivalApi, useValue: api },
+        { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap({ id: 'aggregate' })).asObservable() } },
+      ],
+    });
+  });
+  afterEach(() => {
+    fixture?.destroy();
+    sessionStorage.clear();
+  });
+  async function mount() {
+    fixture = TestBed.createComponent(NormalArrivalPage);
+    page = fixture.componentInstance;
+    await until(
+      () => !page.starting() && !!page.model.current(),
+      () => fixture.detectChanges(),
+    );
+    await render();
+  }
+  async function render() {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+  const el = () => fixture.nativeElement as HTMLElement;
+  const button = (text: string) =>
+    Array.from(el().querySelectorAll('.panel button')).find((b) => b.textContent!.trim() === text) as HTMLButtonElement | undefined;
+  const heading = () => el().querySelector('.panel h2')!.textContent;
+  const stepButtons = () => Array.from(el().querySelectorAll('ol.steps button')) as HTMLButtonElement[];
+  async function click(text: string) {
+    const b = button(text);
+    expect(b, text).toBeDefined();
+    b!.click();
+    await render();
+  }
+  function confirm() {
+    const d = page.model.draft()!,
+      expires_at = new Date(Date.now() + 120000).toISOString();
+    page.model.draft.set({ ...d, confirmation: { token_id: 'confirmation', expires_at } });
+    page.model.confirmation.set({
+      id: 'confirmation',
+      draft_id: d.id,
+      draft_version: d.version,
+      selection_revision: d.selection_revision,
+      actor,
+      binding: d.selection,
+      expires_at,
+    });
+  }
+  it('cannot advance without people, then without a room and a saved draft', async () => {
+    await mount();
+    expect(heading()).toBe('1. People physically arriving');
+    expect(stepButtons().map((b) => b.textContent!.replace(/^\d/, ''))).toEqual(['People', 'Room', 'Confirm', 'Record']);
+    expect(stepButtons().map((b) => b.disabled)).toEqual([false, true, true, true]);
+    expect(button('Next: Room')!.disabled).toBe(true);
+    page.goStep(4);
+    await render();
+    expect(heading()).toBe('1. People physically arriving');
+    (el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).click();
+    await render();
+    expect(page.model.selected()).toEqual(['member']);
+    await click('Next: Room');
+    expect(heading()).toBe('2. Center and room');
+    expect(el().querySelector('.arriving')!.textContent).toContain('✓ Current person');
+    expect(button('Next: Confirm')!.disabled).toBe(true);
+    await click('Check rooms');
+    await until(
+      () => !page.model.busy() && !!page.model.context()?.options_complete,
+      () => fixture.detectChanges(),
+    );
+    page.chooseRoom('centre', 'room');
+    await render();
+    expect(button('Next: Confirm')!.disabled).toBe(true);
+    await click('Save draft');
+    await until(
+      () => !!page.model.draft() && !page.model.busy(),
+      () => fixture.detectChanges(),
+    );
+    await render();
+    expect(button('Next: Confirm')!.disabled).toBe(false);
+    expect(stepButtons().map((b) => b.disabled)).toEqual([false, false, false, true]);
+  });
+  it('Back keeps the people and the room chosen', async () => {
+    await mount();
+    page.chooseMember('member', true);
+    await page.model.options();
+    page.chooseRoom('centre', 'room');
+    page.goStep(2);
+    await render();
+    const radio = () => el().querySelector('.panel input[type="radio"]') as HTMLInputElement;
+    expect(heading()).toBe('2. Center and room');
+    expect(radio().checked).toBe(true);
+    await click('‹ Back');
+    expect(heading()).toBe('1. People physically arriving');
+    expect((el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).checked).toBe(true);
+    await click('Next: Room');
+    expect(radio().checked).toBe(true);
+    await page.save();
+    page.goStep(3);
+    await render();
+    expect(heading()).toBe('3. Confirm physical presence');
+    await click('‹ Back');
+    expect(heading()).toBe('2. Center and room');
+    expect(page.model.placement()).toEqual({ centre_id: 'centre', room_id: 'room' });
+    expect(el().querySelector('.panel .notice')!.textContent).toContain('Saved draft room: Original center / Original room.');
+    expect(button('Next: Confirm')!.disabled).toBe(false);
+    expect(page.model.selected()).toEqual(['member']);
+  });
+  it('shows Record arrival only at step 4, after attestation, and enables it only after the final review', async () => {
+    await mount();
+    page.chooseMember('member', true);
+    await page.model.options();
+    page.chooseRoom('centre', 'room');
+    await page.save();
+    for (const n of [1, 2, 3]) {
+      page.goStep(n);
+      await render();
+      expect(button('Record arrival')).toBeUndefined();
+    }
+    expect(button('Next: Record')!.disabled).toBe(true);
+    page.goStep(4);
+    await render();
+    expect(heading()).toBe('3. Confirm physical presence');
+    confirm();
+    await render();
+    await click('Next: Record');
+    expect(heading()).toBe('4. Record arrival');
+    expect(button('Record arrival')!.disabled).toBe(true);
+    const review = el().querySelector('.panel label.check input[type="checkbox"]') as HTMLInputElement;
+    review.click();
+    await render();
+    expect(page.arrivalReviewed()).toBe(true);
+    expect(button('Record arrival')!.disabled).toBe(false);
+    await click('‹ Back');
+    expect(heading()).toBe('3. Confirm physical presence');
+    expect(button('Record arrival')).toBeUndefined();
   });
 });
