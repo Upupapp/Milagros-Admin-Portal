@@ -836,7 +836,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     { id: 'e-old', version: 1, name: 'Sample flood (test)', started_on: '2026-09-24' },
     { id: 'e-new', version: 1, name: 'Sample typhoon (test)', started_on: '2026-11-01' },
   ];
-  async function render(actions: string[], start: CommandCase) {
+  async function render(actions: string[], start: CommandCase, view = 'incident') {
     localStorage.clear();
     const current = signal<Person>({
       id: 'staff',
@@ -865,7 +865,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         provideRouter([]),
         { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
         { provide: CommandApi, useValue: api },
-        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'incident' } }, paramMap: of(convertToParamMap({ id: 'a' })) } },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({ id: 'a' })) } },
       ],
     });
     const fixture = TestBed.createComponent(LiveCommandPage);
@@ -932,6 +932,90 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       false,
     );
     expect(el.textContent).not.toContain('e-unlisted');
+  });
+  // Redesign 2 (designer, 8 Dec 2026, boards RD2-07 to RD2-13b).
+  const click = (el: HTMLElement, name: string) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim().startsWith(name))!
+      .click();
+  const heads = (el: HTMLElement) => Array.from(el.querySelectorAll('h2')).map((h) => h.textContent!.trim());
+  it('Redesign 2: opens on a plain header with the incident name, a back link and one row of stages', async () => {
+    const { el } = await render(['View', 'Edit'], caseAt('received', null));
+    expect(el.querySelector('app-page-frame')).toBeNull();
+    expect(el.querySelector('.pagehead h1')!.textContent).toBe('Sample flood report (test)');
+    expect(el.querySelector('.pagehead .csub')!.textContent).toContain('IR-2026-0010 · Brgy. Tawad');
+    expect(el.querySelector('app-page-parts')).toBeNull();
+    const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
+    // A received report: Report is done (a tick), Validate is the step it waits for.
+    expect(Array.from(nav.querySelectorAll('a.st:not(.tl)')).map((a) => a.textContent!.trim())).toEqual([
+      'Report',
+      '2Validate',
+      '3Dispatch',
+      '4Response',
+      '5Closure',
+      '6Review',
+    ]);
+    expect(nav.querySelector('a.st.done app-icon')).not.toBeNull();
+    expect(nav.querySelector('button')!.textContent!.trim()).toBe('Timeline');
+  });
+  it('Redesign 2: Correct details swaps the report for its form, and closing it brings the report back', async () => {
+    const { fixture, el } = await render(['View', 'Edit'], caseAt('received', null));
+    expect(heads(el)).toContain('What the resident reported');
+    expect(heads(el)).not.toContain('Correct the report details');
+    click(el, 'Correct details');
+    fixture.detectChanges();
+    expect(heads(el)).toContain('Correct the report details');
+    expect(heads(el)).not.toContain('What the resident reported');
+    expect(el.querySelector('app-command-fields')).not.toBeNull();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Close without saving"]')!.click();
+    fixture.detectChanges();
+    expect(heads(el)).toContain('What the resident reported');
+  });
+  it('Redesign 2: Timeline swaps the stage for the evidence and history, and Back returns to it', async () => {
+    const { fixture, el, api } = await render(['View', 'Edit'], caseAt('received', null));
+    expect(heads(el)).not.toContain('Incident history');
+    click(el, 'Timeline');
+    fixture.detectChanges();
+    await until(
+      () => heads(el).includes('Incident history'),
+      () => fixture.detectChanges(),
+    );
+    expect(heads(el)).toContain('Evidence and timeline');
+    expect(heads(el)).not.toContain('What the resident reported');
+    expect(api.history).toHaveBeenCalled();
+    click(el, 'Back to Report');
+    fixture.detectChanges();
+    expect(heads(el)).toContain('What the resident reported');
+  });
+  it('Redesign 2: Response shows one panel at a time: post an update, hand over, or the receiving inbox', async () => {
+    const { fixture, el } = await render(['View', 'Respond'], caseAt('responding', null), 'response');
+    const panels = el.querySelector('[aria-label="Response panels"]')!;
+    expect(Array.from(panels.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual([
+      'Post an update',
+      'Hand over',
+      'Receiving inbox',
+    ]);
+    expect(el.querySelector('#cl-people')).not.toBeNull();
+    expect(heads(el)).not.toContain('Hand over to another office');
+    click(panels as HTMLElement, 'Hand over');
+    fixture.detectChanges();
+    expect(heads(el)).toContain('Hand over to another office');
+    expect(heads(el)).toContain('Sent to you');
+    expect(el.querySelector('#cl-people')).toBeNull();
+    click(panels as HTMLElement, 'Receiving inbox');
+    fixture.detectChanges();
+    expect(heads(el)).toEqual(expect.arrayContaining(['Sent to you']));
+    expect(heads(el)).not.toContain('Hand over to another office');
+    expect(heads(el)).toContain('So far');
+  });
+  it('Redesign 2: the people count steps from blank to one and back to blank', async () => {
+    const { fixture, el, page } = await render(['View', 'Respond'], caseAt('responding', null), 'response');
+    el.querySelector<HTMLButtonElement>('button[aria-label="One more person"]')!.click();
+    fixture.detectChanges();
+    expect(page.response().people).toBe(1);
+    el.querySelector<HTMLButtonElement>('button[aria-label="One fewer person"]')!.click();
+    el.querySelector<HTMLButtonElement>('button[aria-label="One fewer person"]')!.click();
+    expect(page.response().people).toBeNull();
   });
 });
 

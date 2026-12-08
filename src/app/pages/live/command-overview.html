@@ -1,18 +1,16 @@
 <section class="card stack" aria-labelledby="overview-title">
-  <header class="ohead"><h2 id="overview-title">Incidents by phase</h2>@if(supported()){<p class="source-meta live"><span class="dot" aria-hidden="true"></span>Live · checked {{time(overview().checked_at!)}}</p>}</header>
+  <header class="ohead"><h2 id="overview-title">Incidents by phase</h2></header>
   @if(!supported()){<p class="note warn" role="status">Cross-module monitoring is unavailable from this connection. Existing incident and resource counts are shown below.</p>}
   <!-- UI review FE-06 (3 Dec 2026): a figure nobody has reported is "—" with "Not reported yet" under it, never "Unavailable" in display type. -->
-  <ol class="pipeline" aria-label="Incidents by phase">@for(phase of phases;track phase[0]){<li [attr.data-phase]="phase[0]" [class.hot]="phase[0]==='received'&&(overview().phases[phase[0]]??0)>0"><span class="pl">{{phase[1]}}</span><b>{{overview().phases[phase[0]]??0}}</b>@if(rise(phase[0]);as n){<span class="pill tone-gold rise">+{{n}} more in this phase than when you looked</span>}</li>}</ol>
-  <p class="source-meta">Active incidents: <b [class.nr]="!countsCurrent()||!known(overview().active_incidents)">{{countsCurrent()?fig(overview().active_incidents):'not reported yet'}}</b> · Barangays with active incidents: <b [class.nr]="!countsCurrent()||!known(overview().affected_barangays)">{{countsCurrent()?fig(overview().affected_barangays):'not reported yet'}}</b></p>
+  <ol class="pipeline" aria-label="Incidents by phase">@for(phase of phases;track phase[0]){<li [attr.data-phase]="phase[0]" [class.hot]="phase[0]==='received'&&(overview().phases[phase[0]]??0)>0"><span class="pl"><span class="pdot" aria-hidden="true"></span>{{phase[1]}}</span><b>{{overview().phases[phase[0]]??0}}</b>@if(rise(phase[0]);as n){<span class="pill tone-gold rise">+{{n}} more in this phase than when you looked</span>}</li>}</ol>
  @for(reason of overview().command_counts_reasons??[];track $index){<p class="note warn">{{reasonText(reason)}}</p>}
   @if(overview().dependencies.length){<details><summary>Additional monitoring limits</summary>@for(reason of overview().dependencies;track $index){<p>{{reason}}</p>}</details>}
 </section>
 
 <div class="overview-grid">
-  <section class="card stack wide" aria-labelledby="resources-title">
-    <header><h2 id="resources-title">Response resources</h2></header>
-    @if(overview().resources;as resources){<div class="scroll-x"><table class="rtable"><caption class="sr-only">Response resources by kind</caption><thead><tr><th scope="col">Kind</th><th scope="col">Records</th><th scope="col">Units</th><th scope="col">Assigned</th><th scope="col">Free</th><th scope="col">Out</th><th scope="col">Unknown</th></tr></thead><tbody>@for(kind of kinds;track kind){@if(resources[kind];as r){<tr><th scope="row">{{kindLabel(kind)}}</th><td>{{r.records}}</td><td>{{r.total_units}}</td><td>{{r.allocated_units}}</td><td>{{r.available_units}}</td><td>{{r.unavailable_units}}</td><td>{{r.unknown_units}}</td></tr>}}</tbody></table></div>}@else{<p>Resource quantities are unavailable.</p>}
-    <a class="source-link" routerLink="/sakuna/command-and-response/resources">Open resources</a>
+  <section class="card stack" aria-labelledby="resources-title">
+    <header><h2 id="resources-title">Response resources</h2><a class="source-link" routerLink="/sakuna/command-and-response/resources">Open resources</a></header>
+    @if(overview().resources;as resources){<div class="scroll-x"><table class="rtable"><caption class="sr-only">Response resources by kind</caption><thead><tr><th scope="col">Kind</th><th scope="col">Records · units</th><th scope="col">Assigned</th><th scope="col">Free</th><th scope="col">Out</th><th scope="col">Unknown</th></tr></thead><tbody>@for(kind of kinds;track kind){@if(resources[kind];as r){<tr><th scope="row">{{kindLabel(kind)}}</th><td>{{r.records}} · {{r.total_units}} {{r.total_units===1?'unit':'units'}}</td><td>{{r.allocated_units}}</td><td>{{r.available_units}}</td><td>{{r.unavailable_units}}</td><td>{{r.unknown_units}}</td></tr>}}</tbody></table></div>}@else{<p>Resource quantities are unavailable.</p>}
   </section>
 
   <section class="card stack" aria-labelledby="centres-title">

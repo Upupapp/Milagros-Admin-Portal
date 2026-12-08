@@ -176,3 +176,107 @@ summary:focus-visible {
 .overview-grid > .wide {
   grid-column: 1 / -1;
 }
+
+/* Redesign 2 (designer, 8 Dec 2026, board RD2-05): three cards in a row (resources, centers, stock), advisories under
+   them; each card's state is a small pill at its right; a coloured dot names each phase. */
+.overview-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  align-items: start;
+  margin-top: var(--s-4);
+}
+.overview-grid > .card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.overview-grid > .card > header .source-link {
+  margin-top: 0;
+}
+.source-link {
+  font-weight: 500;
+  text-decoration: none;
+}
+.source-link::after {
+  content: ' →';
+}
+.source-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 0 var(--s-2);
+  min-height: var(--s-6);
+  border-radius: var(--r-pill);
+  background: var(--green-50);
+  color: var(--green);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.source-state::before {
+  content: '';
+  width: var(--s-2);
+  height: var(--s-2);
+  border-radius: var(--r-pill);
+  background: currentColor;
+}
+.source-state[data-state='partial'],
+.source-state[data-state='unavailable'] {
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.metrics {
+  gap: var(--s-3);
+  margin-block: var(--s-2);
+}
+.metrics dt {
+  font-size: var(--fs-xs);
+}
+.metrics dd {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  margin: 0;
+}
+.metrics dd.nr {
+  font-size: var(--fs-md);
+}
+.pipeline .pl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.pipeline .pdot {
+  width: var(--s-2);
+  height: var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--slate);
+}
+.pipeline [data-phase='received'] .pdot {
+  background: var(--gold);
+}
+.pipeline [data-phase='validated'] .pdot {
+  background: var(--green);
+}
+.pipeline [data-phase='dispatched'] .pdot {
+  background: var(--purple);
+}
+.pipeline [data-phase='responding'] .pdot {
+  background: var(--processing);
+}
+.pipeline [data-phase='closure_review'] .pdot {
+  background: var(--indigo);
+}
+.pipeline [data-phase='closed'] .pdot {
+  background: var(--brand-300);
+}
+summary {
+  font-weight: 500;
+  font-size: var(--fs-sm);
+  color: var(--brand-700);
+  min-height: var(--ctl-sm);
+}
+.rtable th,
+.rtable td {
+  padding: var(--s-2) var(--s-1);
+  white-space: nowrap;
+}

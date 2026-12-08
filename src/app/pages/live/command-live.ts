@@ -4,6 +4,7 @@ import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, 
 import { FormsModule, NgModel } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub, canReadIncidentChat } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -52,7 +53,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
-import { dateTime, ManilaPipe } from '../../core/dates';
+import { dateTime, dayLabel, dayTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { PHASE_LABELS } from '../../core/status';
 const CR = '/sakuna/command-and-response';
@@ -192,6 +193,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
     ManilaPipe,
     FormsModule,
     RouterLink,
+    NgTemplateOutlet,
     PageParts,
     CommandFieldsSummary,
     CommandClosureSummary,
@@ -431,6 +433,97 @@ export class LiveCommandPage {
       .slice(0, 2)
       .map((w) => w[0]!.toUpperCase())
       .join('');
+  }
+  /**
+   * Redesign 2 (designer, 8 Dec 2026, boards RD2-05 to RD2-13b): an incident's screens show one stage at a time under a
+   * plain header. Timeline swaps the stage for the evidence and history; Correct details swaps the report for its form;
+   * Response has three panels (post, hand over, inbox). Nothing is taken away: each is one press from the stage.
+   */
+  readonly timeline = signal(false);
+  readonly correcting = signal(false);
+  readonly showReport = signal(false);
+  readonly respTab = signal<'post' | 'handover' | 'inbox'>('post');
+  readonly respTabs = [
+    ['post', 'Post an update', 'rotate'],
+    ['handover', 'Hand over', 'send'],
+    ['inbox', 'Receiving inbox', 'mail'],
+  ] as const;
+  /** Stages in order, without Chat (it sits at the right of the row, with Timeline). */
+  stageTabs(id: string): BoardTab[] {
+    return this.caseTabs(id).filter((t) => t.value !== 'chat');
+  }
+  chatTab(id: string): BoardTab | undefined {
+    return this.caseTabs(id).find((t) => t.value === 'chat');
+  }
+  toggleTimeline() {
+    this.timeline.update((v) => !v);
+    if (this.timeline()) void this.loadHistory();
+  }
+  startCorrecting() {
+    this.correcting.set(true);
+    this.host.nativeElement.querySelector('main')?.scrollTo?.({ top: 0 });
+  }
+  /** One line under "Is this a real request?": what was asked, where, for how many, how urgent. */
+  reportGist(): string {
+    const i = this.bundle()?.incident;
+    if (!i) return '';
+    const a = i.assessment;
+    const where = a.location.description ? ` at ${a.location.description}` : '';
+    const who =
+      a.people === null || a.people === undefined ? 'number of people not given' : `${a.people} ${a.people === 1 ? 'person' : 'people'}`;
+    return `${typeLabel(a.type)}${where}. ${who}, resident says urgency ${urgencyWord(i.intake.reported_urgency).toLowerCase()}.`;
+  }
+  /** The Command overview's line under its title: live, when it was read, and how many barangays have incidents. */
+  overviewLine(o: CommandOverview): string {
+    const parts = ['Live'];
+    if (o.checked_at) parts[0] += ' · checked ' + this.time(o.checked_at);
+    const n = o.affected_barangays;
+    if (o.command_counts_complete === true && typeof n === 'number' && Number.isSafeInteger(n))
+      parts.push(`${n} ${n === 1 ? 'barangay' : 'barangays'} with active incidents`);
+    return parts.join(' · ');
+  }
+  /** "So far" on the Response screen: the latest saved steps, oldest first, then the next one. */
+  readonly soFar = computed(() =>
+    [...this.history()]
+      .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
+      .slice(-5)
+      .map((h) => ({ id: h.id, label: this.historyWord(h.action), when: dayTime(h.occurred_at) })),
+  );
+  /** A saved step in the words the stage row uses ("response:en_route" reads "En route"). */
+  historyWord(action: string): string {
+    const words: Record<string, string> = {
+      create: 'Received',
+      edit: 'Report corrected',
+      verify: 'Validated',
+      dispatch: 'Dispatched',
+      cancel: 'Dispatch cancelled',
+      closure: 'Closure proposed',
+      review: 'Closure reviewed',
+      disaster: 'Disaster link changed',
+      handoff_requested: 'Hand over requested',
+      handoff_acknowledged: 'Hand over confirmed',
+    };
+    if (action.startsWith('response:')) {
+      const key = action.slice('response:'.length);
+      return this.responseActions.find((a) => a[0] === key)?.[1] ?? this.w(key);
+    }
+    return words[action] ?? this.w(action);
+  }
+  /** − and + beside a number field: never below the minimum (or the maximum when there is one). */
+  step(value: number | null | undefined, delta: number, min: number, max = Infinity): number {
+    const v = typeof value === 'number' && Number.isFinite(value) ? value : min - (delta > 0 ? 1 : 0);
+    return Math.min(max, Math.max(min, v + delta));
+  }
+  /** "checked today", "checked yesterday" or the date, for a team's readiness pill. */
+  checkedWhen(at: string | null | undefined): string {
+    if (!at) return 'checked';
+    const d = dayLabel(at);
+    return 'checked ' + (d === 'Today' || d === 'Yesterday' ? d.toLowerCase() : d);
+  }
+  stepPeople(delta: number) {
+    const now = this.response().people;
+    if (delta < 0 && (now === null || now === undefined || now <= 0)) return this.setResponse('people', null);
+    this.setResponse('people', now === null || now === undefined ? 1 : this.step(now, delta, 0));
   }
   /** The Command overview's "Receiving inbox" button brings the inbox into view. */
   showInbox() {
@@ -1987,6 +2080,7 @@ export class LiveCommandPage {
     void this.executeCase('review', 'Close', payload, (key) => this.api.review(b.incident.id, { ...key, ...payload }));
   }
   async reload() {
+    this.correcting.set(false);
     this.readPending();
     if (this.pending() || this.pendingStorageError()) {
       this.error.set('Keep the unresolved submission. Compare current data without replacing its draft.');

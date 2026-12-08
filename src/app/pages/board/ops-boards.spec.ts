@@ -182,9 +182,11 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(api.get).toHaveBeenCalledWith('a', expect.anything());
     const panel = el.querySelector('aside.bpanel')!;
     expect(panel.getAttribute('aria-label')).toBe('Selected report');
-    expect(panel.querySelector('.ref')?.textContent).toBe('IR-2026-0010');
-    // The group chips mark Reports; the incident's own screens are chips too, the open one marked.
-    expect(el.querySelector('app-board-tabs[label="Incident reports sections"] a.on')?.childNodes[0].textContent?.trim()).toBe('Reports');
+    // Redesign 2 (8 Dec 2026): the reference heads the page, under the incident's name; a back link to the Incident
+    // reports list replaces the group chips; the incident's own screens are one row of stages, the open one marked.
+    expect(el.querySelector('.pagehead .csub')?.textContent).toContain('IR-2026-0010');
+    expect(el.querySelector('.pagehead a.back')?.getAttribute('href')).toBe('/sakuna/incident-reports');
+    expect(el.querySelector('app-board-tabs')).toBeNull();
     const steps = el.querySelector('nav[aria-label="Selected incident screens"]')!;
     expect(steps.querySelector('a.on')?.getAttribute('href')).toBe('/sakuna/command-and-response/incident/a');
     // The six workflow screens, then the report's chat with its resident (23 Nov 2026).

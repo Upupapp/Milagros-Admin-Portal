@@ -150,7 +150,8 @@ describe("an incident report's Chat screen in Command & response", () => {
     const steps = t.el.querySelector('nav[aria-label="Selected incident screens"]')!;
     expect(text(steps.querySelector('a.on'))).toBe('Chat');
     expect(steps.querySelector('a.on')!.getAttribute('href')).toBe('/sakuna/command-and-response/chat/inc-1');
-    expect(text(t.el.querySelector('aside.bpanel .ref'))).toBe('IR-2026-0001');
+    expect(text(t.el.querySelector('.pagehead .csub'))).toContain('IR-2026-0001');
+    expect(t.el.querySelector('aside.bpanel[aria-label="Selected report"]')).not.toBeNull();
     expect(text(t.el)).toContain('For emergencies call 911.');
     expect(t.el.querySelector('app-request-chat textarea')).not.toBeNull();
     // The chat screen is the chat: no evidence, timeline or history cards, and they are not read.
