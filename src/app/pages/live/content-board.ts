@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
@@ -10,6 +11,7 @@ import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { AnnounceNotice } from '../announce-notice';
 import { PageFrame } from '../page-frame';
+import { Pager, pageOf } from '../pager';
 import { A5_AREAS } from './admin-areas';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
@@ -30,8 +32,75 @@ const PAGE = 50;
 
 @Component({
   selector: 'app-live-content-board',
-  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments, AnnounceNotice],
+  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments, AnnounceNotice, NgTemplateOutlet, RouterLink, Pager],
   template: `
+    @if (area.master; as m) {
+    <header class="mhead rise">
+      <h1>{{ area.title }}</h1><span class="pill plain tone-brand-soft">Live data</span><span class="muted count">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
+      <span class="sp"></span>
+      @if (m.link; as l) { <a class="lnk" [routerLink]="l.to"><app-icon name="chevron" [size]="14" />{{ l.label }}</a> }
+      @if (canCreate()) { <button type="button" class="btn primary" (click)="startNew()"><app-icon name="plus" [size]="16" />New {{ area.noun }}</button> }
+    </header>
+    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
+    @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
+    <div class="master rise d2">
+      <section class="card mlist" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
+        <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
+        <label class="srch msearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" [placeholder]="m.search" /></label>
+        <div class="seg" role="group" [attr.aria-label]="m.filter.label">
+          @for (o of ['All'].concat(m.filter.options); track o) { <button type="button" [class.on]="level() === o" [attr.aria-pressed]="level() === o" (click)="setLevel(o)">{{ o }}</button> }
+        </div>
+        <app-list-state [loading]="loading()" [error]="error()" [count]="levelRows().length" [what]="area.title.toLowerCase()" [empty]="filtered() || level() !== 'All' ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
+        @if (levelRows().length) {
+          <ul class="mrows">
+            @for (x of masterPage(); track x.id) {
+              <li><button type="button" class="mrow" [class.on]="x.id === picked()?.id" [attr.aria-pressed]="x.id === picked()?.id" (click)="pick(x)">
+                <span class="mt"><span class="mname">{{ area.name(x) || 'Untitled' }}</span><span class="msub">{{ m.sub(x) }}</span></span>
+                <span class="mcount" [attr.aria-label]="m.count(x) + ' ' + (m.count(x) === 1 ? m.countLabel : plural(m.countLabel))"><app-icon name="user" [size]="14" />{{ m.count(x) }}</span>
+              </button></li>
+            }
+          </ul>
+          <app-pager [total]="levelRows().length" [size]="m.pageSize" [(page)]="mpage" [label]="'Pages of ' + plural(area.noun)" />
+          @if (next()) { <div class="wrap" style="justify-content: center"><button type="button" class="btn" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button></div> }
+        }
+      </section>
+      <div class="mside">
+        @if (editing(); as ed) {
+          <ng-container [ngTemplateOutlet]="editorTpl" [ngTemplateOutletContext]="{ $implicit: ed }" />
+        } @else if (picked(); as x) {
+          <section class="card side big" aria-labelledby="pk-h">
+            <div class="dtop">
+              <span class="dic" aria-hidden="true"><app-icon [name]="m.icon" [size]="20" /></span>
+              <div class="dtitle">
+                <h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2>
+                <div class="chips">@for (c of m.chips(x); track c.text) { <span [class]="'pill plain tone-' + c.tone">{{ c.text }}</span>@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> } }</div>
+              </div>
+              <div class="dact">
+                @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)"><app-icon name="edit" [size]="16" />Edit</button> }
+                @for (a of actionsFor(x); track a.label) {
+                  <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> } @else if (a.danger) { <app-icon name="trash" [size]="16" /> }{{ a.label }}</button>
+                }
+              </div>
+            </div>
+            <dl class="boxes">
+              @for (c of m.boxes; track c.label) { <div><dt>{{ c.label }}</dt><dd [class.unset]="['Not recorded', 'Nobody yet'].includes(show(c, x))">{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
+            </dl>
+            @if (m.tags; as t) {
+              <div class="tags"><h3>{{ t.label }}@if (isUpdated(x, t.keys)) { <span class="pill tone-gold upd">Updated</span> }</h3>
+                <div class="chips">@for (g of t.of(x); track g) { <span class="pill plain tone-brand-soft tag">{{ g }}</span> } @empty { <span class="muted">{{ t.none }}</span> }</div>
+              </div>
+            }
+            @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
+            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">Nothing to do on this {{ area.noun }} right now.</p> }
+            @if (m.foot) { <p class="muted mfoot">{{ m.foot }}</p> }
+          </section>
+        } @else if (levelRows().length) {
+          <section class="card side"><p class="muted">Choose a {{ area.noun }} to see it here.</p></section>
+        }
+      </div>
+    </div>
+    } @else {
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()" />
     @if (tab.key === 'settings' && area.sub === 'barangays') { <app-announce-notice /> }
     @if (area.statuses || area.search) {
@@ -79,6 +148,41 @@ const PAGE = 50;
       </section>
 
       @if (editing(); as ed) {
+        <ng-container [ngTemplateOutlet]="editorTpl" [ngTemplateOutletContext]="{ $implicit: ed }" />
+      } @else if (picked(); as x) {
+        <section class="card stack side" aria-labelledby="pk-h">
+          @if (area.image; as im) {
+            @if (changedPicture(x)) {
+              <div class="pair">
+                <figure><app-content-thumb [fileId]="img(x, 'live')" [expiresAt]="exp(x, 'live')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Live in the app" [builtIn]="builtIn(x)" /><figcaption>Live in the app</figcaption></figure>
+                <figure><app-content-thumb [fileId]="img(x, 'draft')" [expiresAt]="exp(x, 'draft')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Not published yet" /><figcaption><b>Not published yet</b></figcaption></figure>
+              </div>
+            } @else {
+              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></figure>
+            }
+          }
+          <div class="title"><h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span></div>
+          <dl class="kv">
+            @for (c of area.facts; track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
+          </dl>
+          @if (history(x).length) {
+            <h3>History</h3>
+            <ol class="hist">@for (h of history(x); track $index) { <li><span>{{ h.what }}</span><span class="muted">{{ h.by }} · {{ date(h.at) }}</span></li> }</ol>
+          }
+          @if (area.key === 'posts') { <app-post-comments [postId]="x.id" [canModerate]="mayPublish()" /> }
+          <div class="stack" style="gap: var(--s-2)">
+            @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)">Edit</button> }
+            @for (a of actionsFor(x); track a.label) {
+              <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
+            }
+            @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
+            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">Nothing to do on this {{ area.noun }} right now.</p> }
+          </div>
+        </section>
+      }
+    </div>
+    }
+    <ng-template #editorTpl let-ed>
         <section class="card stack side" aria-labelledby="ed-h">
           <h2 id="ed-h">{{ ed.id ? 'Edit ' + area.noun : 'New ' + area.noun }}</h2>
           @if (area.image; as im) {
@@ -118,38 +222,7 @@ const PAGE = 50;
           </div>
           @if (ed.id && area.drafts) { <p class="muted">Saving keeps it as it is in the app until it is published.</p> }
         </section>
-      } @else if (picked(); as x) {
-        <section class="card stack side" aria-labelledby="pk-h">
-          @if (area.image; as im) {
-            @if (changedPicture(x)) {
-              <div class="pair">
-                <figure><app-content-thumb [fileId]="img(x, 'live')" [expiresAt]="exp(x, 'live')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Live in the app" [builtIn]="builtIn(x)" /><figcaption>Live in the app</figcaption></figure>
-                <figure><app-content-thumb [fileId]="img(x, 'draft')" [expiresAt]="exp(x, 'draft')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Not published yet" /><figcaption><b>Not published yet</b></figcaption></figure>
-              </div>
-            } @else {
-              <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></figure>
-            }
-          }
-          <div class="title"><h2 id="pk-h">{{ area.name(x) || 'Untitled' }}</h2><span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span></div>
-          <dl class="kv">
-            @for (c of area.facts; track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
-          </dl>
-          @if (history(x).length) {
-            <h3>History</h3>
-            <ol class="hist">@for (h of history(x); track $index) { <li><span>{{ h.what }}</span><span class="muted">{{ h.by }} · {{ date(h.at) }}</span></li> }</ol>
-          }
-          @if (area.key === 'posts') { <app-post-comments [postId]="x.id" [canModerate]="mayPublish()" /> }
-          <div class="stack" style="gap: var(--s-2)">
-            @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)">Edit</button> }
-            @for (a of actionsFor(x); track a.label) {
-              <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
-            }
-            @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
-            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">Nothing to do on this {{ area.noun }} right now.</p> }
-          </div>
-        </section>
-      }
-    </div>
+    </ng-template>
 
     @if (acting(); as ac) {
       <app-confirm-dialog [title]="ac.a.label + ': ' + (area.name(ac.x) || area.noun)" [confirmLabel]="ac.a.label" [danger]="!!ac.a.danger" [busy]="busy()" [disabled]="askMissing().length > 0" (confirm)="run(ac.x, ac.a)" (cancel)="acting.set(null)">
@@ -187,7 +260,53 @@ const PAGE = 50;
     .field textarea { resize: vertical; }
     .lbl { white-space: normal; } .req { color: var(--rose); } .hint { font-size: var(--fs-xs); }
     .field.full { width: 100%; }
-    .btn.step, .side .btn { justify-content: center; } .btn.off { background: var(--paper); color: var(--muted); }`,
+    .btn.step, .side .btn { justify-content: center; } .btn.off { background: var(--paper); color: var(--muted); }
+    /* List and detail (owner's board 27 B, 8 Dec 2026). */
+    .mhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+    .mhead h1 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -0.3px; color: var(--ink); }
+    .mhead .count { font-size: var(--fs-sm); }
+    .mhead .btn { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); }
+    .sp { flex: 1; }
+    .lnk { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand-700); font-weight: 500; text-decoration: none; }
+    .lnk:hover { text-decoration: underline; }
+    .master { display: grid; grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+    .mlist { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .msearch { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
+    .msearch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .mlist .msearch input[type='search'] { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); }
+    .srch input:focus { outline: none; }
+    .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-pill); background: var(--brand-50); }
+    .seg button { min-height: var(--ctl-sm); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+    .seg button.on { background: var(--white); color: var(--brand-700); font-weight: 500; box-shadow: var(--shadow-sm); }
+    .mrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+    .mrow { width: 100%; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+    .mrow:hover { background: var(--brand-50); }
+    .mrow.on { background: var(--brand-50); border-color: var(--brand-200); }
+    .mrow.on .mname { color: var(--brand-700); }
+    .mt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
+    .mname { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .msub { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mcount { flex: none; display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
+    .mside { min-width: 0; display: flex; flex-direction: column; }
+    .big { gap: var(--s-4); }
+    .dtop { display: flex; align-items: flex-start; gap: var(--s-3); padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); }
+    .dic { flex: none; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-pill); display: inline-flex; align-items: center; justify-content: center; background: var(--brand-50); color: var(--brand-700); }
+    .dtitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+    .dtitle h2 { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+    .dact { flex: none; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .dact .btn { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); }
+    .boxes { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+    .boxes > div { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); min-width: 0; }
+    .boxes dt { font-size: var(--fs-xs); color: var(--muted); }
+    .boxes dd { margin: 0; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+    .boxes dd.unset { font-weight: 400; color: var(--slate); }
+    .tags { display: flex; flex-direction: column; gap: var(--s-2); }
+    .tags h3 { font-size: var(--fs-sm); font-weight: 500; color: var(--slate); }
+    .tag { font-size: var(--fs-sm); }
+    .mfoot { margin-top: var(--s-2); font-size: var(--fs-xs); }
+    @media (max-width: 960px) { .master { grid-template-columns: minmax(0, 1fr); } .dtop { flex-wrap: wrap; } }
+    @media (max-width: 600px) { .boxes { grid-template-columns: minmax(0, 1fr); } }`,
 })
 export class LiveContentBoard {
   private readonly access = inject(AccessService);
@@ -249,6 +368,21 @@ export class LiveContentBoard {
     !this.area.image ? null : this.area.image.shape >= 1 ? '96px' : this.area.image.shape > 0.6 ? '60px' : '44px',
   );
   protected readonly filtered = computed(() => this.status() !== 'All' || !!this.q().trim());
+  /** List and detail (owner's board 27 B): the level filter, and the page of the two-line list. */
+  protected readonly level = signal('All');
+  protected readonly mpage = signal(0);
+  /** The loaded rows that match the search (name or second line; also here, as the list reads them all) and the level. */
+  protected readonly levelRows = computed(() => {
+    const m = this.area.master;
+    if (!m) return this.items();
+    const q = this.q().trim().toLocaleLowerCase();
+    return this.items().filter(
+      (x) =>
+        (this.level() === 'All' || m.filter.of(x) === this.level()) &&
+        (!q || `${this.area.name(x)} ${m.sub(x)}`.toLocaleLowerCase().includes(q)),
+    );
+  });
+  protected readonly masterPage = computed(() => pageOf(this.levelRows(), this.mpage(), this.area.master?.pageSize ?? 10).rows);
   private readonly me = computed(() => this.access.current());
   protected readonly canCreate = computed(() => !!this.area.createNeed && !!this.area.fields && this.may(this.area.createNeed));
   protected readonly missing = computed(() =>
@@ -269,8 +403,16 @@ export class LiveContentBoard {
       this.q();
       this.me();
       if (this.area.scoped) this.access.scopeFilter();
-      untracked(() => void this.load());
+      untracked(() => {
+        this.mpage.set(0);
+        void this.load();
+      });
     });
+  }
+
+  protected setLevel(o: string) {
+    this.level.set(o);
+    this.mpage.set(0);
   }
 
   /** The next page (v1.1.3 paging). */
@@ -316,7 +458,7 @@ export class LiveContentBoard {
       else if (dl?.id) {
         const hit = rows.find((x) => x.id === dl.id) ?? (await this.api.fresh(this.area.path, dl.id).catch(() => null));
         if (hit && current()) this.pick(hit);
-      }
+      } else if (this.area.master && !this.picked() && !this.editing() && rows.length) this.picked.set(rows[0]);
     } catch (e) {
       if (!current()) return;
       if (!cursor) this.items.set([]);

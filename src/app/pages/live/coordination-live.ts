@@ -28,21 +28,97 @@ import {
 } from '../../core/coordination-api';
 
 import { PageParts } from '../page-parts';
+import { NotHere } from '../not-here';
+import { ContactTimeline } from './contact-timeline';
 import { printSheet } from '../../core/print';
 import { localPhone } from '../../core/phone';
-import { dateTime } from '../../core/dates';
+import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { Icon, ROW_FILTER_CSS } from '../../core/ui';
+import {
+  AVAILABILITY_LABELS,
+  CONTACT_FIELD_LABELS,
+  CONTACT_KIND,
+  CONTACT_LABELS,
+  CONTACT_SECTIONS,
+  ContactKey,
+  VISIBILITY_LABELS,
+  auditActor,
+  auditVerb,
+  contactValue,
+} from '../../core/coordination-words';
+type TextKey =
+  | 'name'
+  | 'organization'
+  | 'office_id'
+  | 'private_location'
+  | 'public_location'
+  | 'phone'
+  | 'website'
+  | 'public_source_label'
+  | 'source_evidence'
+  | 'source_checked_at'
+  | 'source_expires_at'
+  | 'fallback'
+  | 'private_note';
+type IdsKey = 'barangay_ids' | 'event_ids' | 'centre_ids';
+type DateKey = 'source_checked_at' | 'source_expires_at';
+/** Codes that mean the contact is outside what this person may open (403s from the directory's scope checks). */
+const OUTSIDE = ['DIRECTORY_OBJECT_SCOPE', 'DIRECTORY_OFFICE_SCOPE'];
 @Component({
   selector: 'app-coordination-live',
-  imports: [PageParts, FormsModule, RouterLink],
+  imports: [PageParts, FormsModule, RouterLink, NotHere, ContactTimeline, Icon],
   templateUrl: './coordination-live.html',
-  styleUrls: ['../vulnerability.css', '../centres.css'],
-  styles: ['pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}'],
+  styleUrls: ['../vulnerability.css', '../centres.css', './coordination-live.css'],
+  styles: [ROW_FILTER_CSS, 'pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}'],
 })
 export class LiveCoordinationPage {
   /** QA9-02: tab names, sub-function names and keys in plain words. */
   readonly w = plainKey;
   readonly when = dateTime;
+  /** Owner's redesign (8 Dec 2026): the contact's fields in three groups with plain labels. */
+  readonly sections = CONTACT_SECTIONS;
+  readonly labels = CONTACT_LABELS;
+  readonly kinds = CONTACT_KIND;
+  readonly visibilityLabels = VISIBILITY_LABELS;
+  visibility(v: string) {
+    return VISIBILITY_LABELS[v as keyof typeof VISIBILITY_LABELS] ?? v;
+  }
+  availability(v: string) {
+    return AVAILABILITY_LABELS[v] ?? plainKey(v);
+  }
+  verbOf(action: string) {
+    return auditVerb(action).verb;
+  }
+  /** "MDRRMO Staff 1 · MDRRMO staff", "Unknown staff" without a name. */
+  actorOf(a: CoordinationAudit) {
+    const who = auditActor(a);
+    return who.name + (who.role ? ' · ' + who.role : '');
+  }
+  /** A date for a datetime-local input, to the minute (Manila time); the saved value is kept until the person changes it. */
+  local(iso: string | null | undefined) {
+    return manilaInput(iso).slice(0, 16);
+  }
+  /** What is typed is read as Manila time. */
+  fromLocal(v: string) {
+    return v ? (fromManilaInput(v) ?? '') : '';
+  }
+  textKey(k: ContactKey) {
+    return k as TextKey;
+  }
+  idsKey(k: ContactKey) {
+    return k as IdsKey;
+  }
+  dateKey(k: ContactKey) {
+    return k as DateKey;
+  }
+  value(k: ContactKey) {
+    return contactValue(k, this.draft()[k], this.names());
+  }
+  isUnset(k: ContactKey) {
+    const v = this.draft()[k];
+    return Array.isArray(v) ? !v.length : !String(v ?? '').trim();
+  }
   tabLabel(k: string) {
     return tabByKey(k)?.label ?? plainKey(k);
   }
@@ -91,12 +167,52 @@ export class LiveCoordinationPage {
   readonly history = signal<CoordinationHistory[]>([]);
   readonly historyNext = signal<string | null>(null);
   readonly publicContact = signal<PublicCoordinationContact | null>(null);
-  readonly publicNotice = signal('Public projection not loaded.');
+  readonly publicNotice = signal('Not read yet.');
   readonly availabilityValue = signal<CoordinationAvailability['value']>('unknown');
   readonly availabilityEvidence = signal('');
   readonly availabilityChecked = signal('');
   readonly availabilityExpires = signal('');
   private leaseTimer?: ReturnType<typeof setTimeout>;
+  /** Barangay names by id, from the public barangay list (a contact's office is shown by its ID: no list of those offices is open to this page). */
+  readonly names = signal<ReadonlyMap<string, string>>(new Map());
+  /** The saved versions are listed once the person asks for them (the timeline reads them too, for its before → after). */
+  readonly versionsShown = signal(false);
+  /** History step (board 31 A): views fold into one line while this is on. */
+  readonly hideViews = signal(true);
+  /** The contact whose history the timeline has read (it reads when the History step first opens). */
+  private timelineFor: string | null = null;
+  /** The last read of the contact finished, and why it failed (the error code). */
+  readonly readDone = signal(false);
+  readonly failCode = signal('');
+  readonly failText = signal('');
+  /** Board 30 A: a contact that could not be read shows the not-here card instead of the page. */
+  readonly notHere = computed(() => this.view === 'verify' && this.id !== 'new' && !this.contact() && this.readDone() && !this.receipt());
+  readonly notHereWhy = computed(() => {
+    const code = this.failCode();
+    if (code === 'OUT_OF_SCOPE') return 'It belongs to a barangay outside your access. Nothing was changed.';
+    if (OUTSIDE.includes(code)) return 'It is outside your directory access. Nothing was changed.';
+    if (code === 'NOT_FOUND') return 'It may have been removed, or the link may be wrong. Nothing was changed.';
+    if (code === 'NO_ACCESS' || code === 'MISSING_ACTION') return 'Your access does not include it. Nothing was changed.';
+    return (this.failText() || 'It could not be read just now.') + ' Nothing was changed.';
+  });
+  /** The views a person can switch between here; the row shows only when there is more than one. */
+  readonly views = computed(() => {
+    const me = this.access.current();
+    return [
+      {
+        key: 'directory',
+        label: 'Directory',
+        link: '/sakuna/hotlines/coordination',
+        ok: canOpenSub(me, 'sakuna', 'coordination-directory'),
+      },
+      { key: 'roles', label: 'Roles', link: '/access/roles/disaster', ok: canOpenSub(me, 'access', 'roles') },
+      { key: 'matrix', label: 'Directory access', link: '/access/permissions/operational', ok: canOpenSub(me, 'access', 'permissions') },
+      { key: 'audit', label: 'Audit', link: '/access/audit-log/operational', ok: canOpenSub(me, 'access', 'audit-log') },
+    ].filter((v) => v.ok);
+  });
+  currentView() {
+    return this.view;
+  }
   readonly textFields = [
     'name',
     'organization',
@@ -153,7 +269,12 @@ export class LiveCoordinationPage {
     this.receipt.set(null);
     this.draft.set(emptyCoordinationData());
     this.pending = null;
-    this.publicNotice.set('Public projection not loaded.');
+    this.timelineFor = null;
+    this.versionsShown.set(false);
+    this.readDone.set(false);
+    this.failCode.set('');
+    this.failText.set('');
+    this.publicNotice.set('Not read yet.');
     this.next.set(null);
     this.auditNext.set(null);
     this.search.set('');
@@ -173,7 +294,9 @@ export class LiveCoordinationPage {
       await task(generation);
     } catch (e) {
       if (generation === this.generation) {
-        this.error.set(describeError(e));
+        this.error.set(describeError(e, CONTACT_FIELD_LABELS));
+        this.failCode.set(e instanceof ApiError ? e.code : '');
+        this.failText.set(describeError(e));
         if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
         if (e instanceof ApiError && [401, 403].includes(e.status)) {
           this.contact.set(null);
@@ -216,6 +339,57 @@ export class LiveCoordinationPage {
         if (g === this.generation) this.apply(c);
       }
     });
+    if (this.view === 'verify') {
+      this.readDone.set(true);
+      void this.readNames();
+    }
+  }
+  /** Board 30 A, Try again: reads the contact again (nothing is written). */
+  retry() {
+    if (!this.id || this.id === 'new') return;
+    this.error.set('');
+    void this.initial();
+  }
+  /** Barangay names for the ids, read once per page; a failure leaves the ids showing. Not through run(), so a failure never clears the contact. */
+  private async readNames() {
+    if (this.names().size) return;
+    const g = this.generation;
+    const barangays = await Promise.resolve()
+      .then(() => this.api.barangays(this.controller?.signal))
+      .catch(() => null);
+    if (g !== this.generation) return;
+    this.names.set(new Map((barangays?.items ?? []).map((b) => [String(b.id), String(b.name)] as const)));
+  }
+  /** The History step reads the contact's audit and saved versions the first time it opens. */
+  stepShown(label: string) {
+    const id = this.contact()?.id;
+    if (label !== 'History' || !id || this.timelineFor === id || !this.allowed('Audit')) return;
+    this.loadTimeline();
+  }
+  /** The contact's audit (the timeline) with its saved versions (for an edit's before → after), or their next pages. */
+  loadTimeline(more = false) {
+    const id = this.contact()?.id;
+    if (!id) return;
+    if (!more) this.timelineFor = id;
+    void this.run(async (g) => {
+      const [a, h] = await Promise.all([
+        more && !this.auditNext()
+          ? null
+          : this.api.audit(id, more ? (this.auditNext() ?? undefined) : undefined, this.controller?.signal, 50),
+        more && !this.historyNext()
+          ? null
+          : this.api.history(id, more ? (this.historyNext() ?? undefined) : undefined, this.controller?.signal, 50),
+      ]);
+      if (g !== this.generation || id !== this.contact()?.id) return;
+      if (a) {
+        this.audit.set(more ? [...this.audit(), ...a.items] : a.items);
+        this.auditNext.set(a.next_cursor);
+      }
+      if (h) {
+        this.history.set(more ? [...this.history(), ...h.items] : h.items);
+        this.historyNext.set(h.next_cursor);
+      }
+    });
   }
   /** E2E1-19: a link to an Access control page is shown only to someone who can open it. */
   openAccess(sub: string) {
@@ -228,6 +402,7 @@ export class LiveCoordinationPage {
       Publish: 'Publish coordination contacts',
       Availability: 'Report contact availability',
       Revoke: 'Revoke coordination contacts',
+      Audit: 'View coordination audit',
     };
     const actions = this.context()?.actions ?? [];
     return (
@@ -252,12 +427,22 @@ export class LiveCoordinationPage {
     this.publicContact.set(null);
     this.history.set([]);
     this.historyNext.set(null);
+    this.audit.set([]);
+    this.auditNext.set(null);
+    this.timelineFor = null;
     this.contact.set(c);
     this.draft.set(structuredClone(c.state.data));
     this.latest.set(null);
     this.conflict.set(false);
     this.clearActionInputs();
     this.pending = null;
+  }
+  setChoice<K extends 'group' | 'visibility'>(key: K, value: CoordinationData[K]) {
+    this.draft.update((d) => ({ ...d, [key]: value }));
+    this.attested.set(false);
+  }
+  setDate(key: DateKey, value: string) {
+    this.setField(key, this.fromLocal(value));
   }
   setField(key: (typeof this.textFields)[number], value: string) {
     this.draft.update((d) => ({ ...d, [key]: ['phone', 'website', 'public_location'].includes(key) ? value || null : value }));
@@ -293,6 +478,7 @@ export class LiveCoordinationPage {
   loadHistory(more = false) {
     const id = this.contact()?.id;
     if (!id) return;
+    this.versionsShown.set(true);
     void this.run(async (g) => {
       const p = await this.api.history(id, more ? (this.historyNext() ?? undefined) : undefined, this.controller?.signal);
       if (g === this.generation && id === this.contact()?.id) {
@@ -306,7 +492,7 @@ export class LiveCoordinationPage {
     if (!id) return;
     clearTimeout(this.leaseTimer);
     this.publicContact.set(null);
-    this.publicNotice.set('Reading the current public projection…');
+    this.publicNotice.set('Reading what residents see…');
     void this.run(async (g) => {
       try {
         const started = performance.now(),
@@ -314,19 +500,19 @@ export class LiveCoordinationPage {
         if (g !== this.generation) return;
         const remaining = coordinationLeaseRemaining(c, started, performance.now());
         if (!remaining) {
-          this.publicNotice.set('The resident view has expired or can’t be shown. Refresh to check again.');
+          this.publicNotice.set('This view has expired or can’t be shown. Show it again to check.');
           return;
         }
         this.publicContact.set(c);
-        this.publicNotice.set('Fresh guest projection. No call or website navigation is performed.');
+        this.publicNotice.set('Read just now, as a resident would. Nothing is dialled or opened.');
         this.leaseTimer = setTimeout(() => {
           this.publicContact.set(null);
-          this.publicNotice.set('The resident view has expired. Refresh to check again.');
+          this.publicNotice.set('This view has expired. Show it again to check.');
         }, remaining);
       } catch (e) {
         if (g === this.generation) {
           this.publicContact.set(null);
-          this.publicNotice.set('Public projection unavailable. No fallback contact is substituted.');
+          this.publicNotice.set('Residents can’t see this contact now. No other contact is shown in its place.');
         }
         throw e;
       }
@@ -365,18 +551,18 @@ export class LiveCoordinationPage {
       const receipt = await request(key);
       if (g !== this.generation) return;
       this.receipt.set(receipt);
-      this.notice.set('Command recorded. Reading the current contact separately.');
+      this.notice.set('Saved. Reading the contact again…');
       this.toasts.success('Contact saved.');
       try {
         const current = await this.api.get(receipt.entity_id, this.controller?.signal);
         if (g === this.generation) {
           this.apply(current);
-          this.notice.set('Current contact loaded after the command receipt.');
+          this.notice.set('Saved. This is the contact as it is now.');
         }
       } catch (e) {
         if (g === this.generation) {
           this.contact.set(null);
-          this.notice.set('Command recorded; current contact could not be loaded. Reload before another action.');
+          this.notice.set('Saved, but the contact could not be read again. Reload before doing anything else.');
         }
         throw e;
       }

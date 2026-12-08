@@ -25,13 +25,21 @@ const KIND_LABELS: Record<string, string> = {
 };
 const ACTION_LABELS: Record<string, string> = { archive: 'Archive', delete: 'Delete', keep: 'Keep' };
 const toNum = (v: unknown) => (s(v).trim() === '' ? undefined : Number(v));
-/** "Residents (2 lists), Dokyu (5 lists)…" from a role's grant tree. */
-function grantSummary(g: unknown): string {
-  if (!g || typeof g !== 'object' || !Object.keys(g).length) return 'No access yet';
-  return Object.entries(g as Record<string, { subs?: string[] }>)
-    .map(([tab, v]) => (tabByKey(tab)?.label ?? tab) + ' (' + (v.subs?.length ?? 0) + ')')
-    .join(', ');
+/** ["Residents (2)", "Dokyu (5)"…] from a role's grant tree: each tab and how many of its pages. */
+function grantList(g: unknown): string[] {
+  if (!g || typeof g !== 'object') return [];
+  return Object.entries(g as Record<string, { subs?: string[] }>).map(
+    ([tab, v]) => (tabByKey(tab)?.label ?? tab) + ' (' + (v.subs?.length ?? 0) + ')',
+  );
 }
+/** "Residents (2), Dokyu (5)…", or "No access yet". */
+function grantSummary(g: unknown): string {
+  return grantList(g).join(', ') || 'No access yet';
+}
+const scopeText = (x: ContentItem) => (x['scope'] === 'barangay' ? 'Own barangays' : 'Whole LGU');
+const holdersOf = (x: ContentItem) => (Array.isArray(x['holders']) ? (x['holders'] as Record<string, unknown>[]) : []);
+const kindText = (x: ContentItem) =>
+  x['built_in'] ? (x['customized_at'] ? 'Built-in, changed here on ' + fmtDate(s(x['customized_at'])) : 'Built-in') : 'Added here';
 
 const del = (noun: string, need: string) => ({
   verb: 'delete',
@@ -60,9 +68,41 @@ export const A5_AREAS: Record<string, Area> = {
       { label: 'Role', keys: ['title'], value: (x) => s(x['title']) },
       { label: 'Office', keys: ['office'], value: (x) => s(x['office']) },
       { label: 'Level', keys: ['level'], value: (x) => s(x['level']), nowrap: true },
-      { label: 'Scope', keys: ['scope'], value: (x) => (x['scope'] === 'barangay' ? 'Own barangays' : 'Whole LGU'), nowrap: true },
-      { label: 'Holders', keys: ['holders'], value: (x) => String(Array.isArray(x['holders']) ? x['holders'].length : 0), nowrap: true },
+      { label: 'Scope', keys: ['scope'], value: scopeText, nowrap: true },
+      { label: 'Holders', keys: ['holders'], value: (x) => String(holdersOf(x).length), nowrap: true },
     ],
+    // Owner's board 27 B (8 Dec 2026): a two-line list with a level filter; the chosen role large on the right.
+    master: {
+      sub: (x) => [s(x['office']).trim(), s(x['level']).trim()].filter(Boolean).join(' · '),
+      count: (x) => holdersOf(x).length,
+      countLabel: 'holder',
+      filter: { label: 'Filter by level', options: ['Elected', 'Head', 'Staff'], of: (x) => s(x['level']) },
+      chips: (x) => [
+        { text: kindText(x), tone: x['built_in'] ? 'slate' : 'gold', keys: ['built_in', 'customized_at'] },
+        ...(s(x['level']) ? [{ text: s(x['level']), tone: 'slate', keys: ['level'] }] : []),
+        { text: scopeText(x), tone: 'brand-soft', keys: ['scope'] },
+      ],
+      boxes: [
+        { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
+        { label: 'Group', keys: ['group'], value: (x) => orNot(x['group']) },
+        { label: 'Basis', keys: ['basis'], value: (x) => orNot(x['basis']) },
+        {
+          label: 'Held by',
+          keys: ['holders'],
+          value: (x) =>
+            holdersOf(x)
+              .map((h) => s(h['name'] ?? h))
+              .join(', ') || 'Nobody yet',
+        },
+        { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
+      ],
+      tags: { label: 'Access', keys: ['grant'], of: (x) => grantList(x['grant']), none: 'No access yet' },
+      icon: 'shield',
+      link: { label: 'Operational scope review screens', to: '/access/roles/disaster' },
+      search: 'Search roles or offices',
+      pageSize: 8,
+      foot: 'Delete shows only on roles added here.',
+    },
     facts: [
       { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
       { label: 'Group', keys: ['group'], value: (x) => orNot(x['group']) },

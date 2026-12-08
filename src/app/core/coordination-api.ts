@@ -136,6 +136,10 @@ export interface CoordinationAudit {
   at: string;
   actor_user_id: string | null;
   acting_person_id: string | null;
+  /** Who acted, by their staff display name (owner, 8 Dec 2026); null or absent when the server has none. */
+  actor_name?: string | null;
+  /** The role they held when they acted; null on entries recorded before the server kept it. */
+  actor_role?: string | null;
   action: string;
   revision: unknown;
 }
@@ -262,15 +266,15 @@ export class CoordinationApi {
   availability(id: string, body: CoordinationKey & { availability: CoordinationAvailability }) {
     return this.client.post<CoordinationReceipt>(this.root + '/' + encodeURIComponent(id) + '/availability', body);
   }
-  history(id: string, cursor?: string, signal?: AbortSignal) {
+  history(id: string, cursor?: string, signal?: AbortSignal, limit?: number) {
     return this.client.get<CoordinationPage<CoordinationHistory>>(this.root + '/' + encodeURIComponent(id) + '/history', {
-      query: { cursor },
+      query: { cursor, limit },
       signal,
     });
   }
-  audit(id: string, cursor?: string, signal?: AbortSignal) {
+  audit(id: string, cursor?: string, signal?: AbortSignal, limit?: number) {
     return this.client.get<CoordinationPage<CoordinationAudit>>(this.root + '/' + encodeURIComponent(id) + '/audit', {
-      query: { cursor },
+      query: { cursor, limit },
       signal,
     });
   }
@@ -279,6 +283,10 @@ export class CoordinationApi {
   }
   assign(personId: string, body: CoordinationScope & { expected_version: number }) {
     return this.client.put<CoordinationAssignment>('/staff/coordination-access/' + encodeURIComponent(personId), body);
+  }
+  /** The public barangay list, for barangay names in place of ids on the contact. */
+  barangays(signal?: AbortSignal) {
+    return this.client.get<{ items: { id: string; name: string }[] }>('/barangays', { anonymous: true, signal });
   }
   catalogue(signal?: AbortSignal) {
     return this.client.get<CoordinationCatalogue>('/staff/operational-access-catalogue', { signal });

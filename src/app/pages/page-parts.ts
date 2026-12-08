@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, DestroyRef, ElementRef, computed, inject, input, signal } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, computed, inject, input, output, signal } from '@angular/core';
 
 interface Part {
   el: HTMLElement;
@@ -56,6 +56,9 @@ export class PageParts implements AfterViewInit {
   readonly label = input('Steps');
   /** The step shown first, by the start of its heading (the page's main task); otherwise the first step. */
   readonly open = input('');
+  /** The heading of the step now shown, each time it changes (a page can read a step's records when it opens). */
+  readonly shown = output<string>();
+  private told = '';
   private readonly host = inject(ElementRef<HTMLElement>);
   protected readonly parts = signal<Part[]>([]);
   /** The step shown: kept by its element, and by its heading when the element is drawn again. */
@@ -159,5 +162,10 @@ export class PageParts implements AfterViewInit {
       if (parts.length < 2 || i === at) p.el.style.removeProperty('display');
       else p.el.style.setProperty('display', 'none');
     });
+    const label = parts.length > 1 ? (parts[at]?.label ?? '') : '';
+    if (label !== this.told) {
+      this.told = label;
+      if (label) this.shown.emit(label);
+    }
   }
 }

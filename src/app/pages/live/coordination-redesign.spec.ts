@@ -1,0 +1,432 @@
+import { BehaviorSubject } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { Component, signal } from '@angular/core';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { LiveCoordinationPage } from './coordination-live';
+import { timeRange } from './contact-timeline';
+import { NotHere } from '../not-here';
+import {
+  CoordinationApi,
+  CoordinationAudit,
+  CoordinationContact,
+  CoordinationData,
+  CoordinationHistory,
+  emptyCoordinationData,
+} from '../../core/coordination-api';
+import { AccessService } from '../../core/access';
+import { ApiError } from '../../core/api-client';
+import { auditActor, auditVerb, contactValue, editChanges } from '../../core/coordination-words';
+
+/** Owner's redesign boards 28–31 A (8 Dec 2026): the directory table, the grouped contact, not-here, the history timeline. */
+
+const ALL = [
+  'View',
+  'Edit coordination contacts',
+  'Verify coordination contacts',
+  'Publish coordination contacts',
+  'Report contact availability',
+  'Revoke coordination contacts',
+  'View coordination private',
+  'View coordination audit',
+];
+const SUPER = { id: 'actor', name: 'Super Admin', role: 'Super Admin', superAdmin: true, scope: { kind: 'lgu' }, tabs: {} };
+const DIRECTORY_ONLY = {
+  id: 'staff',
+  name: 'MDRRMO Staff 1',
+  role: 'MDRRMO staff',
+  superAdmin: false,
+  scope: { kind: 'lgu' },
+  tabs: { sakuna: { subs: ['coordination-directory'], items: {} } },
+};
+const data = (over: Partial<CoordinationData> = {}): CoordinationData => ({
+  ...emptyCoordinationData(),
+  name: 'Sample Rescue Desk',
+  organization: 'Sample responder group',
+  group: 'MDRRMO',
+  office_id: 'off-1',
+  barangay_ids: ['bg1'],
+  phone: '09170000000',
+  visibility: 'internal',
+  private_location: 'Sample staff room',
+  public_source_label: 'Sample source',
+  source_evidence: 'Called the desk (sample)',
+  source_checked_at: '2026-12-08T03:59:00.000Z',
+  source_expires_at: '2027-06-08T03:59:00.000Z',
+  fallback: 'Call the sample desk line',
+  private_note: '',
+  ...over,
+});
+const contact = (id = 'contact', over: Partial<CoordinationData> = {}, version = 1): CoordinationContact =>
+  ({
+    id,
+    version,
+    created_at: '2026-12-01T02:00:00.000Z',
+    updated_at: '2026-12-08T03:59:00.000Z',
+    server_time: '2026-12-08T04:00:00.000Z',
+    state: { data: data(over), content_revision: 1, availability: { value: 'unknown' } },
+    verification_current: false,
+    publication_current: false,
+  }) as unknown as CoordinationContact;
+
+async function setup(view = 'verify', opts: { actions?: string[]; person?: object; get?: () => Promise<unknown> } = {}) {
+  const params = new BehaviorSubject(new Map([['id', 'contact']]));
+  const current = signal<object>(opts.person ?? SUPER);
+  const api = {
+    context: vi.fn().mockResolvedValue({
+      actions: opts.actions ?? ALL,
+      person_id: 'actor',
+      super_admin: false,
+      scope: { lgu: true, office_ids: [], barangay_ids: [], event_ids: [], centre_ids: [] },
+      centre_authority: 'unavailable',
+      server_time: '',
+    }),
+    get: vi.fn(opts.get ?? (() => Promise.resolve(contact()))),
+    list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    barangays: vi.fn().mockResolvedValue({ items: [{ id: 'bg1', name: 'Tawad' }] }),
+    audit: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    edit: vi.fn(),
+  };
+  TestBed.configureTestingModule({
+    imports: [LiveCoordinationPage],
+    providers: [
+      provideRouter([]),
+      { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { data: { view }, paramMap: new Map([['id', 'contact']]) } } },
+      { provide: AccessService, useValue: { current, signedIn: signal({ id: 'actor' }), viewingAs: signal(false) } },
+      { provide: CoordinationApi, useValue: api },
+    ],
+  });
+  const fixture = TestBed.createComponent(LiveCoordinationPage);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  await vi.waitFor(() => expect(fixture.componentInstance.busy()).toBe(false));
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  const text = () => (el.textContent ?? '').replace(/\s+/g, ' ');
+  const button = (label: string) => Array.from(el.querySelectorAll<HTMLElement>('button, a')).find((b) => b.textContent!.trim() === label);
+  const settle = async (ready: () => boolean) =>
+    vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(ready()).toBe(true);
+    });
+  return { page: fixture.componentInstance, fixture, api, el, text, button, settle, current };
+}
+
+describe('Board 28 A: the coordination directory as a table', () => {
+  it('searches on Enter, reads again from the arrow, prints from beside the title and loads more at the foot', async () => {
+    const { page, api, el, text, button, settle } = await setup('directory');
+    api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: 'c2' });
+    const input = el.querySelector<HTMLInputElement>('form.dsearch input[type=search]')!;
+    expect(input.placeholder).toBe('Search contacts');
+    input.value = 'rescue';
+    input.dispatchEvent(new Event('input'));
+    el.querySelector('form.dsearch')!.dispatchEvent(new Event('submit'));
+    await settle(() => el.querySelectorAll('tbody tr').length === 1 && !!el.querySelector('tbody td.main'));
+    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: undefined }, expect.anything());
+    // One row per contact: name, organization · service, the two status chips, and Review.
+    const row = el.querySelector('tbody tr')!;
+    expect(row.querySelector('td.main')!.textContent!.trim()).toBe('Sample Rescue Desk');
+    expect(row.textContent).toContain('Sample responder group · MDRRMO');
+    expect(Array.from(row.querySelectorAll('.pill')).map((p) => p.textContent!.trim())).toEqual(['Not published', 'Needs verification']);
+    const review = row.querySelector<HTMLAnchorElement>('a.lnk')!;
+    expect(review.textContent!.trim()).toBe('Review');
+    expect(review.getAttribute('aria-label')).toBe('Review Sample Rescue Desk');
+    expect(review.getAttribute('href')).toBe('/sakuna/hotlines/verify/a');
+    expect(text()).toContain('1 contact');
+    // The arrow reads the same search again.
+    const calls = api.list.mock.calls.length;
+    api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: 'c2' });
+    el.querySelector<HTMLButtonElement>('form.dsearch .ibtn')!.click();
+    await settle(() => api.list.mock.calls.length === calls + 1 && !page.busy());
+    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: undefined }, expect.anything());
+    expect(el.querySelector('.ibtn')!.getAttribute('aria-label')).toBe('Read again');
+    // Print sits in the title row.
+    const print = vi.spyOn(page, 'print').mockImplementation(() => undefined);
+    const printButton = button('Print contacts')!;
+    expect(printButton.closest('header.dhead')).not.toBeNull();
+    printButton.click();
+    expect(print).toHaveBeenCalledTimes(1);
+    // Load more contacts reads the next page and appends it.
+    api.list.mockResolvedValueOnce({ items: [contact('b', { name: 'Sample Health Desk' })], next_cursor: null });
+    button('Load more contacts')!.click();
+    await settle(() => el.querySelectorAll('tbody tr').length === 2);
+    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: 'c2' }, expect.anything());
+    expect(button('Load more contacts')).toBeUndefined();
+    expect(text()).toContain('2 contacts');
+  });
+
+  it('shows the Directory row of views only to someone with more than one view to switch between', async () => {
+    const one = await setup('directory', { person: DIRECTORY_ONLY });
+    expect(one.page.views().map((v) => v.label)).toEqual(['Directory']);
+    expect(one.el.querySelector('nav[aria-label="Coordination views"]')).toBeNull();
+    one.current.set(SUPER);
+    await one.settle(() => !!one.el.querySelector('nav[aria-label="Coordination views"]'));
+    const links = Array.from(one.el.querySelectorAll('nav[aria-label="Coordination views"] a')).map((a) => a.textContent!.trim());
+    expect(links).toEqual(['Directory', 'Roles', 'Directory access', 'Audit']);
+    expect(one.el.querySelector('nav[aria-label="Coordination views"] a[aria-current=page]')!.textContent!.trim()).toBe('Directory');
+  });
+});
+
+describe('Board 29 A: the contact in three groups', () => {
+  /** The control of the form field whose label starts with `label`. */
+  const control = <T extends HTMLElement>(el: HTMLElement, label: string) =>
+    Array.from(el.querySelectorAll('label.field'))
+      .find((l) => l.firstChild!.textContent!.trim() === label)
+      ?.querySelector<T>('input, select, textarea') ?? null;
+  const stepNames = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('.steps a')).map((a) => a.textContent!.replace(/^\s*\d+/, '').trim());
+
+  it('gives editors every field as an input in Contact, Location and Source, with plain labels and human dates', async () => {
+    const { el, text, settle } = await setup('verify');
+    await settle(() => stepNames(el).length === 6);
+    expect(stepNames(el)).toEqual(['Summary', 'Details', 'Verify', 'Availability', 'Resident view', 'History']);
+    expect(text()).toContain('Step 2 of 6');
+    const form = el.querySelector('form')!;
+    expect(Array.from(form.querySelectorAll('.group h3')).map((h) => h.textContent!.trim())).toEqual(['Contact', 'Location', 'Source']);
+    // All 18 fields stay editable.
+    expect(form.querySelectorAll('input, select, textarea').length).toBe(18);
+    const labels = Array.from(form.querySelectorAll('label.field')).map((l) => l.firstChild!.textContent!.trim());
+    expect(labels).toContain('If unreachable');
+    expect(labels).toContain('Shown to');
+    expect(labels).not.toContain('fallback');
+    // The office by its ID (no list of those offices is open to this page); barangay names as chips.
+    await settle(() => control<HTMLInputElement>(form, 'Office ID')?.value === 'off-1');
+    expect(form.querySelector('.chips')!.textContent).toContain('Tawad');
+    // Dates are inputs in Manila time, and read as people write them on the Summary; no ISO timestamp anywhere.
+    const checked = control<HTMLInputElement>(form, 'Checked')!;
+    expect(checked.type).toBe('datetime-local');
+    await settle(() => checked.value.startsWith('2026-12-08T11:59'));
+    const summary = Array.from(el.querySelectorAll('dl.facts > div')).map(
+      (d) => d.querySelector('dt')!.textContent + ': ' + d.querySelector('dd')!.textContent,
+    );
+    expect(summary).toContain('Last saved: 8 Dec 2026, 11:59 AM');
+    expect(summary).toContain('Shown to: Staff only (internal)');
+    expect(text()).not.toMatch(/\d{4}-\d\d-\d\dT\d\d:\d\d/);
+    expect(text()).not.toContain('View only');
+    expect(form.textContent).toContain('Save proposal');
+  });
+
+  it('says View only once to someone who can only read it, and shows the same groups as text', async () => {
+    const { el, text, settle } = await setup('verify', { actions: ['View', 'View coordination private'] });
+    await settle(() => text().includes('Tawad'));
+    expect(text().match(/View only/g)?.length).toBe(1);
+    const details = Array.from(el.querySelectorAll('app-page-parts section')).find(
+      (s) => s.querySelector(':scope > h2')?.textContent === 'Details',
+    )!;
+    expect(details.querySelectorAll('input, select, textarea').length).toBe(0);
+    expect(Array.from(details.querySelectorAll('.group h3')).map((h) => h.textContent!.trim())).toEqual(['Contact', 'Location', 'Source']);
+    const facts = Object.fromEntries(
+      Array.from(details.querySelectorAll('dl.ro > div')).map((d) => [
+        d.querySelector('dt')!.textContent!.trim(),
+        d.querySelector('dd')!.textContent!.trim(),
+      ]),
+    );
+    expect(facts).toMatchObject({
+      Name: 'Sample Rescue Desk',
+      'Office ID': 'off-1',
+      'Shown to': 'Staff only (internal)',
+      Barangays: 'Tawad',
+      Checked: '8 Dec 2026, 11:59 AM',
+      Expires: '8 Jun 2027, 11:59 AM',
+      'If unreachable': 'Call the sample desk line',
+      'Private note · staff only': 'Not set',
+      Events: 'None',
+    });
+    expect(Object.keys(facts).length).toBe(18);
+    expect(text()).not.toMatch(/\d{4}-\d\d-\d\dT\d\d:\d\d/);
+    expect(text()).not.toContain('Save proposal');
+  });
+});
+
+describe('Board 30 A: a contact outside your access', () => {
+  it('says why, offers Back to directory, and Try again reads the contact again', async () => {
+    let calls = 0;
+    const { el, text, api, button, settle } = await setup('verify', {
+      get: () => (++calls === 1 ? Promise.reject(new ApiError(403, 'OUT_OF_SCOPE', 'server words')) : Promise.resolve(contact())),
+    });
+    await settle(() => text().includes('That contact is not here'));
+    expect(text()).toContain('It belongs to a barangay outside your access. Nothing was changed.');
+    expect(text()).not.toContain('server words');
+    const back = button('Back to directory') as HTMLAnchorElement;
+    expect(back.getAttribute('href')).toBe('/sakuna/hotlines/coordination');
+    button('Try again')!.click();
+    await settle(() => !text().includes('That contact is not here'));
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('h1')!.textContent).toContain('Sample Rescue Desk');
+  });
+
+  it('says a contact outside directory access in the same card', async () => {
+    const { text, settle } = await setup('verify', { get: () => Promise.reject(new ApiError(403, 'DIRECTORY_OBJECT_SCOPE', 'x')) });
+    await settle(() => text().includes('That contact is not here'));
+    expect(text()).toContain('It is outside your directory access. Nothing was changed.');
+  });
+});
+
+@Component({
+  imports: [NotHere],
+  template: `<app-not-here what="resident" [retryLabel]="label()" (retry)="tries = tries + 1" />`,
+})
+class NotHereHost {
+  label = signal('');
+  tries = 0;
+}
+
+describe('app-not-here', () => {
+  it('shows Try again only when a page asks for it, and the button asks the page to read again', async () => {
+    TestBed.configureTestingModule({ imports: [NotHereHost], providers: [provideRouter([])] });
+    const f = TestBed.createComponent(NotHereHost);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('button').length).toBe(0);
+    expect(el.querySelector('a')!.textContent!.trim()).toBe('Go to my first page');
+    f.componentInstance.label.set('Try again');
+    f.detectChanges();
+    el.querySelector<HTMLButtonElement>('button')!.click();
+    expect(f.componentInstance.tries).toBe(1);
+  });
+});
+
+const entry = (id: string, at: string, action: string, over: Partial<CoordinationAudit> = {}): CoordinationAudit => ({
+  id,
+  at,
+  actor_user_id: null,
+  acting_person_id: null,
+  actor_name: 'MDRRMO Staff 1',
+  actor_role: 'MDRRMO staff',
+  action,
+  revision: null,
+  ...over,
+});
+const version = (v: number, over: Partial<CoordinationData>): CoordinationHistory =>
+  ({
+    id: 'h' + v,
+    version: 1,
+    created_at: '',
+    updated_at: '',
+    contact_id: 'contact',
+    action: 'edit',
+    actor_user_id: null,
+    recorded_at: '',
+    reason: null,
+    snapshot: { ...contact('contact', over, v) },
+  }) as CoordinationHistory;
+const AUDIT: CoordinationAudit[] = [
+  // Oldest first, as the server pages them.
+  entry('a1', '2026-12-07T01:00:00.000Z', 'coordination.create', { revision: { version: 1 }, actor_name: null, actor_role: null }),
+  entry('a2', '2026-12-08T03:59:00.000Z', 'coordination.edit', { revision: { version: 2 } }),
+  entry('a3', '2026-12-08T04:00:10.000Z', 'coordination.read', { actor_name: 'Auditor', actor_role: null }),
+  entry('a4', '2026-12-08T04:00:40.000Z', 'coordination.history_read', { actor_name: 'Auditor', actor_role: null }),
+  entry('a5', '2026-12-08T04:01:00.000Z', 'coordination.audit_read', { actor_name: 'Auditor', actor_role: null }),
+  entry('a6', '2026-12-08T05:00:00.000Z', 'coordination.verify', { revision: { version: 3 }, actor_role: null }),
+];
+const VERSIONS = [version(1, { phone: '09170000000' }), version(2, { phone: '09171111111' })];
+
+describe('Board 31 A: the contact history as a timeline', () => {
+  it('reads when History opens, newest first, with plain verbs, who and their role then, and edits before → after', async () => {
+    const { page, el, text, api, settle } = await setup('verify');
+    api.audit.mockResolvedValue({ items: AUDIT, next_cursor: 'n2' });
+    api.history.mockResolvedValue({ items: VERSIONS, next_cursor: null });
+    await settle(() => el.querySelectorAll('.steps a').length === 6);
+    expect(api.audit).not.toHaveBeenCalled();
+    Array.from(el.querySelectorAll<HTMLElement>('.steps a'))
+      .find((a) => a.textContent!.includes('History'))!
+      .click();
+    await settle(() => el.querySelectorAll('app-contact-timeline li.ev').length > 0);
+    expect(api.audit).toHaveBeenCalledWith('contact', undefined, expect.anything(), 50);
+    const tl = el.querySelector('app-contact-timeline')!;
+    expect(Array.from(tl.querySelectorAll('h3.day')).map((d) => d.textContent!.trim())).toEqual(['8 Dec 2026', '7 Dec 2026']);
+    const verbs = () => Array.from(tl.querySelectorAll('li.ev:not(.fold) .verb')).map((v) => v.textContent!.trim());
+    // Views are folded by default.
+    expect(verbs()).toEqual(['Verified', 'Edited', 'Created']);
+    const fold = tl.querySelector('li.fold')!;
+    expect(fold.textContent!.replace(/\s+/g, ' ')).toContain('3 views hidden · Auditor · 12:00–12:01 PM');
+    // Who and their role at the time; no role when none was recorded; "Unknown staff" without a name.
+    const who = Array.from(tl.querySelectorAll('li.ev:not(.fold) .who')).map((w) => w.textContent!.replace(/\s+/g, ' ').trim());
+    expect(who).toEqual(['by MDRRMO Staff 1', 'by MDRRMO Staff 1 · MDRRMO staff', 'by Unknown staff']);
+    // The edit's changed field, before → after; the time.
+    const edit = Array.from(tl.querySelectorAll('li.ev')).find((li) => li.querySelector('.verb')?.textContent === 'Edited')!;
+    expect(edit.querySelector('.diff dt')!.textContent).toBe('Phone');
+    expect(edit.querySelector('.diff s')!.textContent).toBe('09170000000');
+    expect(edit.querySelector('.diff .after')!.textContent).toBe('09171111111');
+    expect(edit.querySelector('.time')!.textContent).toBe('11:59 AM');
+    // The raw audit record behind a closed Technical entry.
+    const tech = edit.querySelector<HTMLDetailsElement>('details.tech')!;
+    expect(tech.open).toBe(false);
+    expect(tech.querySelector('summary')!.textContent!.trim()).toBe('Technical entry');
+    expect(tech.querySelector('pre')!.textContent).toContain('"action": "coordination.edit"');
+    // Show opens the fold; Hide closes it again.
+    fold.querySelector<HTMLButtonElement>('button')!.click();
+    await settle(() => verbs().length === 6);
+    expect(verbs()).toEqual(['Verified', 'Viewed history', 'Viewed saved versions', 'Viewed', 'Edited', 'Created']);
+    expect(tl.textContent).toContain('3 views shown');
+    Array.from(tl.querySelectorAll<HTMLButtonElement>('li.fold button'))
+      .find((b) => b.textContent!.trim() === 'Hide')!
+      .click();
+    await settle(() => verbs().length === 3);
+    // The Hide views switch, on by default, turns the folding off.
+    const sw = el.querySelector<HTMLInputElement>('input[role=switch]')!;
+    expect(sw.checked).toBe(true);
+    sw.click();
+    await settle(() => verbs().length === 6);
+    expect(tl.querySelector('li.fold')).toBeNull();
+    // Load more history reads the next page; the saved versions stay where they were.
+    expect(text()).toContain('Saved contact history');
+    expect(text()).toContain('Read saved versions');
+    Array.from(tl.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Load more history')!
+      .click();
+    await settle(() => api.audit.mock.calls.length === 2);
+    expect(api.audit).toHaveBeenLastCalledWith('contact', 'n2', expect.anything(), 50);
+    // The saved versions the timeline read are listed only when the person asks for them.
+    await settle(() => !page.busy());
+    expect(el.querySelectorAll('article.member').length).toBe(0);
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Read saved versions')!
+      .click();
+    await settle(() => el.querySelectorAll('article.member').length === 2);
+    expect(api.history).toHaveBeenLastCalledWith('contact', undefined, expect.anything());
+  });
+
+  it('says so without the audit grant, and reads nothing', async () => {
+    const { el, text, api, settle } = await setup('verify', { actions: ALL.filter((a) => a !== 'View coordination audit') });
+    await settle(() => el.querySelectorAll('.steps a').length === 6);
+    Array.from(el.querySelectorAll<HTMLElement>('.steps a'))
+      .find((a) => a.textContent!.includes('History'))!
+      .click();
+    await settle(() => text().includes("Your access does not include this contact's history."));
+    expect(api.audit).not.toHaveBeenCalled();
+    expect(el.querySelector('input[role=switch]')).toBeNull();
+  });
+});
+
+describe('contact words', () => {
+  it('gives a time range in one AM/PM when it can', () => {
+    expect(timeRange('2026-12-08T04:00:00Z', '2026-12-08T04:01:00Z')).toBe('12:00–12:01 PM');
+    expect(timeRange('2026-12-08T03:59:00Z', '2026-12-08T04:01:00Z')).toBe('11:59 AM–12:01 PM');
+    expect(timeRange('2026-12-08T04:00:00Z', '2026-12-08T04:00:20Z')).toBe('12:00 PM');
+  });
+  it('names actions with plain verbs, and folds only reads', () => {
+    expect(auditVerb('coordination.publish')).toMatchObject({ verb: 'Published', view: false });
+    expect(auditVerb('coordination.read')).toMatchObject({ verb: 'Viewed', view: true });
+    expect(auditVerb('coordination.history_read')).toMatchObject({ verb: 'Viewed saved versions', view: true });
+    expect(auditVerb('coordination.something_new').view).toBe(false);
+  });
+  it('falls back to Unknown staff and leaves out a role it does not have', () => {
+    expect(auditActor({ actor_name: null, actor_role: null })).toEqual({ name: 'Unknown staff', role: '' });
+    expect(auditActor({ actor_name: '  ', actor_role: 'MDRRMO staff' })).toEqual({ name: 'Unknown staff', role: 'MDRRMO staff' });
+    expect(auditActor({})).toEqual({ name: 'Unknown staff', role: '' });
+  });
+  it('diffs an edit against the version before it, and nothing when a version is missing', () => {
+    const edit = entry('e', '2026-12-08T03:59:00Z', 'coordination.edit', { revision: { version: 2 } });
+    expect(editChanges(edit, VERSIONS)).toEqual([{ key: 'phone', label: 'Phone', before: '09170000000', after: '09171111111' }]);
+    expect(editChanges(edit, [VERSIONS[1]])).toEqual([]);
+    expect(editChanges({ ...edit, revision: null }, VERSIONS)).toEqual([]);
+  });
+  it('reads values as people do', () => {
+    expect(contactValue('source_checked_at', '2026-12-08T03:59:00.000Z')).toBe('8 Dec 2026, 11:59 AM');
+    expect(contactValue('barangay_ids', ['bg1', 'bg9'], new Map([['bg1', 'Tawad']]))).toBe('Tawad, bg9');
+    expect(contactValue('event_ids', [])).toBe('None');
+    expect(contactValue('fallback', '')).toBe('Not set');
+    expect(contactValue('visibility', 'public')).toBe('Residents, once published');
+  });
+});

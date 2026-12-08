@@ -106,6 +106,33 @@ export interface Area {
   body?: (v: Record<string, unknown>, creating: boolean) => unknown;
   actions: Action[];
   empty: string;
+  /** A list + detail page (owner's board 27 B, roles): two-line rows, a filter, the chosen record large on the right. */
+  master?: MasterLayout;
+}
+
+/** How a list + detail page shows its records ({@link Area.master}). */
+export interface MasterLayout {
+  /** The row's second line ("Office · Level"). */
+  sub: (x: ContentItem) => string;
+  /** The count at the row's end (holders) and what it counts ("holder"), for screen readers. */
+  count: (x: ContentItem) => number;
+  countLabel: string;
+  /** One filter above the list (All plus these options), on the loaded rows. */
+  filter: { label: string; options: readonly string[]; of: (x: ContentItem) => string };
+  /** Chips under the detail's title. */
+  chips: (x: ContentItem) => { text: string; tone: string; keys: string[] }[];
+  /** The detail's facts as large boxes. */
+  boxes: Column[];
+  /** A fact shown as chips under the boxes ("Access"), with its keys for the Updated tag. */
+  tags?: { label: string; keys: string[]; of: (x: ContentItem) => string[]; none: string };
+  /** The detail's icon. */
+  icon: string;
+  /** A link at the head's right ("Operational scope review screens"). */
+  link?: { label: string; to: string };
+  search: string;
+  pageSize: number;
+  /** A line at the detail's foot ("Delete shows only on roles added here."). */
+  foot?: string;
 }
 
 export const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));

@@ -1,0 +1,329 @@
+/* Access and hotlines redesign (owner's boards 28, 29 and 31 A, 8 Dec 2026). */
+.sp {
+  flex: 1;
+}
+.dhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.dhead h1,
+.chead h1 {
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dhead .btn,
+.chead .btn {
+  min-height: var(--ctl);
+}
+.dhead .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.chead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.chead h1 {
+  font-size: var(--fs-xl);
+}
+.chead .back {
+  align-self: center;
+}
+.vr {
+  width: 1px;
+  height: var(--s-5);
+  background: var(--line);
+}
+
+/* Directory: one search box (Enter searches, the arrow reads again), then the table. */
+/* Not a row filter here: the page is a column, so the search keeps its own height. */
+.srch.dsearch {
+  flex: none;
+  width: min(100%, 26rem);
+  min-height: var(--ctl);
+  padding-right: var(--s-1);
+}
+.srch.dsearch input[type='search'] {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--fs-sm);
+}
+.ibtn {
+  flex: none;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  min-height: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--brand-700);
+  cursor: pointer;
+}
+.ibtn:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.dtable {
+  padding: var(--s-2) 0;
+}
+.dtable table {
+  min-width: 640px;
+  width: 100%;
+}
+.dtable th,
+.dtable td {
+  vertical-align: middle;
+  padding: var(--s-2) var(--s-4);
+}
+.dtable td.main {
+  color: var(--ink);
+  font-weight: 500;
+}
+.dtable td.go {
+  text-align: right;
+  white-space: nowrap;
+}
+.dtable td p {
+  margin: 0;
+}
+.lnk {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--brand-700);
+  font-weight: 500;
+  text-decoration: none;
+}
+.lnk:hover {
+  text-decoration: underline;
+}
+.dfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4) 0;
+  border-top: 1px solid var(--line);
+}
+.dfoot .btn {
+  min-height: var(--ctl);
+}
+
+/* The contact: Summary facts, the three groups (Contact, Location, Source), the actions. */
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.facts dt,
+.ro dt {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  color: var(--ink);
+}
+.groups {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: var(--s-3);
+}
+/* Details: the three groups are the cards (board 29 A); the step's heading is for screen readers and the step list. */
+.details {
+  gap: var(--s-3);
+  min-width: 0;
+}
+.group {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+.group h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-lg);
+  color: var(--ink);
+}
+.group h3 app-icon {
+  color: var(--brand-700);
+}
+.group .field {
+  gap: var(--s-1);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.group input:not([type='checkbox']):not([type='radio']),
+.group select,
+.group textarea,
+.card .two input:not([type='checkbox']),
+.card > .field input:not([type='checkbox']),
+.card > .field select,
+.card > .field textarea {
+  min-height: var(--ctl);
+  padding: var(--s-1) var(--s-3);
+  font-size: var(--fs-sm);
+}
+.group textarea {
+  min-height: calc(var(--ctl) * 1.6);
+}
+.mono {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: var(--fs-xs);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.ro {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ro > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-0);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.ro dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ro dd.unset {
+  color: var(--muted);
+}
+.viewonly {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--slate-50);
+  color: var(--slate);
+  font-size: var(--fs-sm);
+}
+.viewonly b {
+  font-weight: 500;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.card .btn {
+  min-height: var(--ctl);
+}
+
+/* History: the timeline's head (newest first, Hide views). */
+.bhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.switch .track {
+  position: relative;
+  width: var(--s-7);
+  height: var(--s-4);
+  flex: none;
+  border-radius: var(--r-pill);
+  background: var(--brand-200);
+  transition: background 120ms ease-out;
+}
+.switch .track::after {
+  content: '';
+  position: absolute;
+  top: var(--s-0);
+  left: var(--s-0);
+  width: calc(var(--s-4) - var(--s-1));
+  height: calc(var(--s-4) - var(--s-1));
+  border-radius: var(--r-pill);
+  background: var(--white);
+  transition: transform 120ms ease-out;
+}
+.switch input:checked + .track {
+  background: var(--brand);
+}
+.switch input:checked + .track::after {
+  transform: translateX(calc(var(--s-7) - var(--s-4)));
+}
+.switch input:focus-visible + .track {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch .track,
+  .switch .track::after {
+    transition: none;
+  }
+}
+.hist > h3 {
+  margin-top: var(--s-2);
+}
+
+@media (max-width: 960px) {
+  .groups,
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

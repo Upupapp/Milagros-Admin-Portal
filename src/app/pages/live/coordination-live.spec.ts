@@ -225,7 +225,7 @@ it('clears action evidence on signed-in session identity refresh and view-as cha
   expect(page.allowed('Publish')).toBe(false);
 });
 
-it('FE-40: directory actions without a directory scope say why the list is empty and offer no Add contact proposal', async () => {
+it('FE-40: directory actions without a directory scope say why the list is empty and offer no Add contact', async () => {
   const { page, api, fixture } = await setup('directory');
   page.context.set({
     actions: ['View', 'Edit coordination contacts'],
@@ -241,7 +241,7 @@ it('FE-40: directory actions without a directory scope say why the list is empty
   expect(page.noScope()).toBe(true);
   expect(text).toContain('You have no directory scope yet');
   expect(text).not.toContain('No contacts match this search');
-  expect(text).not.toContain('Add contact proposal');
+  expect(text).not.toContain('Add contact');
   page.context.set({
     actions: ['View', 'Edit coordination contacts'],
     person_id: 'mdrrmo-head',
@@ -252,6 +252,6 @@ it('FE-40: directory actions without a directory scope say why the list is empty
   });
   fixture.detectChanges();
   expect(page.noScope()).toBe(false);
-  expect((fixture.nativeElement as HTMLElement).textContent).toContain('Add contact proposal');
+  expect((fixture.nativeElement as HTMLElement).textContent).toContain('Add contact');
   void api;
 });

@@ -46,6 +46,12 @@ export const ICONS: Record<string, string> = {
   close: 'M6 6l12 12M18 6 6 18',
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   rotate: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5',
+  print: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
+  code: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
+  'plus-circle': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v8M8 12h8',
   minus: 'M5 12h14',
   // The household page (owner-approved redesign, 7 Dec 2026): sectors and the Home strip.
   senior: 'M12 4a2 2 0 1 0 0 .01M10 22l1-7-3-3 3-4h2l2 4v4M15 22v-6M6 22l2-5',
