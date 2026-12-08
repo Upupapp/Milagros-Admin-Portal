@@ -66,4 +66,11 @@ export const ICONS: Record<string, string> = {
   drop: 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z',
   toilet: 'M6 4h6v6H6zM4 10h14a6 6 0 0 1-6 6H9l-1 4',
   wifi: 'M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01',
+  // Evacuation practice pages (round 5, owner's picks, 8 Dec 2026): the sample chip, a file, a compare arrow, a browser.
+  flask: 'M9 3h6M10 3v6l-5.5 10a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7.5 15h9',
+  file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6',
+  compare: 'M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7',
+  browser: 'M2 4h20v16H2zM2 9h20M6 6.5h.01M9 6.5h.01',
+  layers: 'M12 2l10 5-10 5L2 7zM2 17l10 5 10-5M2 12l10 5 10-5',
+  inbox: 'M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13L22 12v7H2v-7z',
 };

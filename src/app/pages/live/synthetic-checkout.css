@@ -1,34 +1,83 @@
-.checkout-page {
-  display: grid;
-  gap: var(--s-5);
+/* Sample checkout B (owner, 8 Dec 2026): the family and its recorded presence as one strip. The rest is practice.css. */
+.fbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+}
+.fstrip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  color: var(--brand-700);
+}
+.row.nw {
+  flex-wrap: nowrap;
+  gap: var(--s-1);
+}
+.row.nw .pill {
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.checkout-page header {
-  display: grid;
-  gap: var(--s-3);
+.row.nw .linkbtn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
-.checkout-page .banner {
+.fstrip b {
   color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
 }
-.checkout-page .warning {
-  color: var(--gold-800);
-}
-.checkout-page .danger {
-  color: var(--rose);
-}
-.identity {
-  overflow-wrap: anywhere;
-}
-.checkout-page .stats {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.checkout-page .summary-line {
+.mchips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-3);
+  gap: var(--s-2);
 }
-@media (max-width: 700px) {
-  .checkout-page .stats {
-    grid-template-columns: 1fr;
+.mchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  font-size: var(--fs-sm);
+}
+.mchip b {
+  font-weight: 500;
+}
+.cols.even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lastread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+.lastread .tile {
+  background: var(--white);
+}
+.grid4 {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+.danger {
+  color: var(--rose);
+}
+.sgonly {
+  margin-top: auto;
+}
+@media (max-width: 900px) {
+  .cols.even,
+  .grid4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

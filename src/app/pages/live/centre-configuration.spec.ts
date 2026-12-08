@@ -588,4 +588,51 @@ describe('UX-S05-O-002 same-actor private permission invalidation', () => {
     expect(protectedState(c)).not.toContain(privacyCanary);
     expect(f.nativeElement.textContent).not.toContain('Source / evidence reference · no uploads');
   });
+  it('Overview (owner pick A): picker bar with the availability chips, underline tabs, figure tiles, rooms and what is withheld', async () => {
+    const { f, c } = await setup(true, 'overview');
+    const r = oFixture();
+    r.inventory = {
+      zones: [{ id: 'z', name: 'Sample zone 1', archived: false }],
+      rooms: [
+        { id: 'a', zone_id: 'z', name: 'Main hall', people: 300, accessible: 'Yes', restrictions: '', archived: false },
+        { id: 'b', zone_id: 'z', name: 'Sample room 2', people: null, accessible: 'Unknown', restrictions: '', archived: false },
+      ],
+    };
+    c.record.set(r);
+    f.detectChanges();
+    const el: HTMLElement = f.nativeElement;
+    const txt = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const bar = el.querySelector('.pbar')!;
+    expect(txt(bar)).toContain('Managed center');
+    expect(txt(bar)).toContain('Approval unavailable');
+    expect(txt(bar)).toContain('Admission unavailable');
+    expect(txt(bar)).toContain('Read again');
+    expect([...el.querySelectorAll('.utabs a')].map(txt)).toEqual([
+      'Overview',
+      'Rooms and zones',
+      'Capacity evidence',
+      'Assessments',
+      'Service gaps',
+      'Draft policy',
+      'Review and history',
+    ]);
+    expect(txt(el.querySelector('.utabs a[aria-current="page"]'))).toBe('Overview');
+    expect([...el.querySelectorAll('.tiles dt')].map(txt)).toEqual([
+      'Proposal',
+      'Reported capacity',
+      'Usable capacity',
+      'Occupancy',
+      'Reservations',
+    ]);
+    const rows = [...el.querySelectorAll('.ov table tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map(txt));
+    expect(rows).toEqual([
+      ['Sample zone 1', 'Main hall', '300', 'Yes', 'Proposed active'],
+      ['Sample zone 1', 'Sample room 2', 'Unknown', 'Unknown', 'Proposed active'],
+    ]);
+    const held = el.querySelector('.withheld-set')!;
+    expect(txt(held)).toContain('Withheld until set');
+    expect(txt(held)).toContain('Source authority is unverified');
+    expect(txt(held)).toContain('Applies to Super Admin too');
+    expect(held.querySelector('a')?.getAttribute('href')).toContain('/sakuna/centre-configuration/policy');
+  });
 });

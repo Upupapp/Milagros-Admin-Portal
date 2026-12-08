@@ -1,12 +1,22 @@
-<header class="rhead"><h1>Center readiness declarations</h1>@if(detail()){<a class="btn" routerLink="/sakuna/centre-readiness">‹ Assigned centers</a>}</header>
+<!-- Owner's pick (Readiness B, 8 Dec 2026): the assigned centers on the left; on the right, until a center is chosen, what a declaration is as its four sections; once one is chosen, its readiness detail. -->
+<header class="rhead"><h1>Center readiness declarations</h1>@if(detail()){<a class="btn small backlist" routerLink="/sakuna/centre-readiness">‹ Assigned centers</a>}</header>
 @if(!canView()){<section class="card"><h2>Readiness access unavailable</h2><p>Your current access does not include this function.</p></section>}@else{
 @if(error()){<p class="note" role="alert">{{error()}}</p>}@if(diagnosticCode()){<details><summary>Error diagnostics</summary><code>{{diagnosticCode()}}</code></details>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}
 @if(pending();as p){<section class="card stack"><h2>Earlier command needs a status check</h2><p>{{p.kind==='material'?'Material save':p.kind==='submit'?'Submission':'MDRRMO decision'}}@if(centreLabel(p.centre)){<br />Center {{centreLabel(p.centre)}}}</p><p>A missing or denied result doesn't prove it failed.</p><button class="btn" type="button" [disabled]="busy()||writing()" (click)="recover()">Check status</button></section>}
 @if(storageError()){<p role="alert">Save-status protection is unavailable. Writes are paused; do not clear browser storage to get around it.</p>}
 @if(busy()){<p role="status">Loading…</p>}@if(writing()){<p role="status">Recording… wait for the receipt.</p>}
-@if(!detail()){
-<section class="card stack"><h2>Assigned centers</h2><label class="field">Search centers<input maxlength="120" [ngModel]="query()" (ngModelChange)="query.set($event)" (keydown.enter)="load()" /></label><button class="btn" type="button" [disabled]="busy()||writing()" (click)="load()">Search</button>@if(loaded()&&!rows().length){<p>No assigned centers match.</p>}<ul class="list">@for(c of rows();track c.id){<li><a [routerLink]="['/sakuna/centre-readiness',c.id]">{{c.name}}</a><p>{{c.barangay}}</p></li>}</ul>@if(cursor()){<button class="btn" type="button" [disabled]="busy()||writing()" (click)="load(true)">More centers</button>}</section>
-}
+<div class="rlay" [class.chosen]="!!detail()">
+<section class="card rlist" aria-labelledby="rl-h"><h2 id="rl-h" class="lab">Assigned centers</h2>
+<form class="rsearch" role="search" (ngSubmit)="load()"><app-icon name="search" [size]="16"/><input aria-label="Search centers" placeholder="Search centers" maxlength="120" [ngModel]="query()" (ngModelChange)="query.set($event)" [ngModelOptions]="{standalone:true}" />@if(query()){<button type="button" class="x" aria-label="Clear search" (click)="clearSearch()"><app-icon name="x" [size]="14"/></button>}<button class="btn small" type="submit" [disabled]="listBusy()||writing()">Search</button></form>
+@if(listBusy()){<p class="fine" role="status">Loading centers…</p>}
+@if(loaded()&&!rows().length){<div class="rempty">@if(searched()){<span class="ico"><app-icon name="search" [size]="18"/></span><b>No assigned centers match “{{searched()}}”</b><p>Only centers assigned to you are listed here.</p><div class="row"><button class="btn small" type="button" [disabled]="listBusy()||writing()" (click)="clearSearch()"><app-icon name="x" [size]="14"/>Clear search</button>@if(canOpenDirectory()){<a class="btn small" routerLink="/sakuna/centre-profiles"><app-icon name="list" [size]="14"/>Open center directory</a>}</div>}@else{<span class="ico"><app-icon name="inbox" [size]="18"/></span><b>No centers are assigned to you yet</b><p>Readiness is declared for centers you manage or approve for MDRRMO.</p>}</div>}
+<ul class="rcentres">@for(c of rows();track c.id){<li><a [routerLink]="['/sakuna/centre-readiness',c.id]" [attr.aria-current]="detail()?.centre?.id===c.id?'page':null"><b>{{c.name}}</b><small>{{c.barangay}}</small></a></li>}</ul>
+@if(cursor()){<button class="btn small" type="button" [disabled]="listBusy()||writing()" (click)="load(true)">More centers</button>}
+<span class="grow"></span>
+@if(canOpenDirectory()&&!(loaded()&&!rows().length&&searched())){<a class="linkbtn" routerLink="/sakuna/centre-profiles"><app-icon name="chevron" [size]="12"/>Open center directory</a>}
+</section>
+<div class="rright">
+@if(!detail()){<section class="card rguide" aria-labelledby="rg-h"><span class="ico"><app-icon name="shield" [size]="22"/></span><h2 id="rg-h">Choose a center to declare its readiness</h2><p>A declaration admits, moves or transfers no one.</p><ol class="rsteps"><li><span class="n">1</span><b>Readiness &amp; source</b><small>Source, evidence, room facts</small></li><li><span class="n">2</span><b>Opening counts</b><small>Who is present and reserved</small></li><li><span class="n">3</span><b>Review material</b><small>Check, save, submit</small></li><li><span class="n">4</span><b>MDRRMO decision</b><small>Approve or request changes</small></li></ol></section>}
 @if(detail();as d){
 <!-- Owner's pick (Readiness B, 8 Dec 2026): the declaration summary stays on the left; the sections are tabs on the right. -->
 <div class="rgrid">
@@ -52,4 +62,7 @@
 @if(step()==='history'){<section class="stack"><h2>Declaration history</h2>@if(historyBusy()){<p role="status">Loading history…</p>}@if(historyError()){<p role="alert">{{historyError()}}</p>}@for(h of history();track h.id){<details><summary>{{actionLabel(h.action)}} · {{when(h.recorded_at)}}</summary><p>State {{stateLabel(h.snapshot.state)}}</p>@if(h.snapshot.material;as m){<p>Source {{m.source}} / {{m.source_revision}} · opening {{w(m.opening.intent)}} · {{m.opening.source}}</p>}@else{<p>Private material withheld.</p>}@if(h.snapshot.decision;as decision){<p>{{stateLabel(decision.kind)}} · {{decision.reason}}</p>}</details>}@if(historyCursor()){<button class="btn" type="button" [disabled]="historyBusy()||writing()" (click)="loadHistory(true)">More declaration history</button>}</section>}
 </div>
 </div>
-}}
+}
+</div>
+</div>
+}

@@ -236,7 +236,7 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
       ['/sakuna/centre-readiness'],
       ['/sakuna/synthetic-checkout', '/sakuna/synthetic-checkout/checkout'],
       ['/sakuna/synthetic-arrival', '/sakuna/synthetic-arrival/arrival'],
-      ['/sakuna/evacuation-planning', '/sakuna/evacuation-planning/capacity'],
+      ['/sakuna/evacuation-planning', '/sakuna/evacuation-planning/access'],
       ['/sakuna/centre-administrative-review', '/sakuna/centre-administrative-review/overview'],
       ['/sakuna/centre-configuration', '/sakuna/centre-configuration/overview'],
       ['/sakuna/centre-profiles'],

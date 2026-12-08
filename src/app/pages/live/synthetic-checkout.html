@@ -1,493 +1,543 @@
-<section class="page checkout-page" aria-label="Sample checkout and my results">
-  <header>
-    <p class="eyebrow">MILAGROS · Sample checkout</p>
+<!-- Owner's pick (Sample checkout B, 8 Dec 2026): the checks live in a session panel on the left (the browser check with them), the family and its recorded presence sit in one strip, the checkout is three steps. -->
+<section class="pr checkout-page" aria-label="Sample checkout and my results">
+  <header class="prhead">
     <h1>Sample checkout</h1>
-    <p class="banner"><strong>Sample checkout — no real departure recorded</strong></p>
-    <p>
-      Permanent checkout of selected people from one recorded source room. No transfer, receiving
-      placement, arrival elsewhere, return, correction or resident self-checkout is recorded.
-    </p>
-  </header>
-  <section class="card" aria-labelledby="resume-boundary-title">
-    <h2 id="resume-boundary-title">Continuing after browser loss</h2>
-    <p>
-      The earlier recovery check matched the named records only. The old browser's storage is still unavailable and is not certified clean. No old request or recovery reference is restored here.
-    </p>
-    <h3>This browser profile</h3>
-    <p role="status" aria-live="polite">
-      @switch (profileKeys()) {
-        @case ('none') { No checkout recovery references were found the last time you checked this browser. }
-        @case ('present') { This browser has recovery references. Keep them and use the recovery steps below. }
-        @case ('unavailable') { This browser's storage could not be checked. New actions stay unavailable. }
-        @default { This browser has not been checked for recovery references yet. }
-      }
-    </p>
-    <button (click)="observeProfileKeys()" [disabled]="model.busy()">
-      Check this browser for recovery references
-    </button>
-    <p>
-      This observation says nothing about the lost browser and does not authorize checkout. Current
-      access, the current family and draft, and a new explicit departure observation are still required.
-      An expired observation remains historical; it is never renewed by reading or using a draft.
-    </p>
-  </section>
-  @if (!model.target.commandsReleased) {
-    <section class="card">
-      <h2>View-only review</h2>
-      <p>
-        Saving is paused for new drafts, edits, observations, checkouts and close actions. You can still view the current family and your own past results.
-      </p>
-    </section>
-  }
-  @if (model.target.commandsReleased) {
-    <section class="card">
-      <h2>Turn on sample test controls</h2>
-      <label class="check"
-        ><input
-          type="checkbox"
-          [checked]="armed()"
-          (change)="armed.set($any($event.target).checked)"
-          [disabled]="!model.action('Prepare checkout') && !model.action('Close checkout commands')"
-        />Show controls for the approved sample test window</label
-      >
-      <p>
-        Off by default. It turns off again if your access, scope or test window changes, or you go offline. Turning it on does not approve any action. New drafts, departure observations and checkout also require the separate profile
-        check above. Existing reference recovery remains available under its own checks.
-      </p>
-    </section>
-  }
-  <section class="card">
-    <h2>Your account and sample group</h2>
-    <button (click)="readAccess()" [disabled]="model.busy() || !model.online()">
-      Read current checkout access
-    </button>
-    @if (model.context(); as c) {
-      <p>Current actions: {{ c.actions.join(', ') }}.</p>
-      <label
-        >Family<select
-          [(ngModel)]="model.aggregateId"
-          (ngModelChange)="model.readFamily()"
-          [disabled]="model.busy() || !!model.pending()"
-        >
-          <option value="">Choose a current scoped family</option>
-          @for (f of model.choices(); track f.aggregate_id) {
-            <option [value]="f.aggregate_id">{{ f.label }}</option>
-          }
-        </select></label
-      ><button
-        (click)="model.readFamily()"
-        [disabled]="!model.aggregateId || model.busy() || !model.online()"
-      >
-        Read current family and recorded presence
-      </button>
-      <p class="muted">
-        Only families in your area are listed. Missing, denied or withheld choices do
-        not prove no family or outcome exists.
-      </p>
-    }
-  </section>
-  <nav aria-label="Sample checkout views">
-    <a
-      routerLink="/sakuna/synthetic-checkout/checkout"
-      [attr.aria-current]="view() === 'checkout' ? 'page' : null"
-      >Checkout</a
-    ><a
-      routerLink="/sakuna/synthetic-checkout/outcome"
-      [attr.aria-current]="view() === 'outcome' ? 'page' : null"
-      >My results and the current family</a
+    <span class="schip"><app-icon name="flask" [size]="14" />Sample checkout — no real departure recorded</span>
+    <app-why
+      ><p>
+        Permanent checkout of selected people from one recorded source room. No transfer, receiving placement, arrival elsewhere, return, correction or resident self-checkout is recorded.
+      </p></app-why
     >
-  </nav>
-  <p class="notice" role="status" aria-live="polite">
-    {{ model.busy() ? 'Loading or resolving the requested action…' : model.notice() }}
-  </p>
-  @if (model.fault()) {
-    <section class="card danger">
-      <h2>Recovery storage blocked</h2>
-      <p>
-        Damaged or changed saved references are kept as they are. Known results may still show, but no new action, replacement or repair is allowed.
-      </p>
-    </section>
-  }
-  @if (model.pending(); as p) {
-    <section class="card recovery">
-      <h2>Pending operation — do not repeat</h2>
-      <p>
-        Every action and every close attempt needs its own known result. Closing a close attempt does not settle the original. A missing result stays unknown.
-      </p>
-      @for (ref of model.references(); track ref.uuid) {
-        <div class="reference">
-          <strong>{{ plain(ref.kind) }}</strong
-          ><details><summary>Receipt reference</summary><code>{{ ref.uuid }}</code></details
-          ><span>{{
-            model.resolvedUuid(ref.uuid) ? 'Own outcome known' : 'Outcome unresolved'
-          }}</span>
-          <div class="actions">
-            <button
-              (click)="model.recover(ref.uuid)"
-              [disabled]="
-                !model.online() || model.busy() || !model.action('Recover checkout outcomes')
-              "
-            >
-              Check this reference</button
-            ><button
-              (click)="model.recoveryTarget = ref.uuid; command('fence')"
-              [disabled]="!armed() || !model.canFence(ref.uuid)"
-            >
-              Close this unresolved target
+  </header>
+  <div class="prgrid">
+    <aside class="card side" aria-label="Your session">
+      <div class="sec">
+        @if (model.context(); as c) {
+          <div class="row">
+            <span class="lab">Your access</span><span class="sp"></span
+            ><button type="button" class="linkbtn" (click)="readAccess()" [disabled]="model.busy() || !model.online()">
+              <app-icon name="rotate" [size]="14" />Read again
             </button>
           </div>
-        </div>
-      }
-    </section>
-  }
-  @if (model.family(); as f) {
-    <section class="card">
-      <div class="section-head">
-        <div>
-          <p class="eyebrow">CURRENT RECORD</p>
-          <h2>Family and recorded presence</h2>
-        </div>
-      </div>
-      <p class="muted identity">
-        Checked {{ when(f.server_time) }}.
-      </p>
-      <div class="member-list">
-        @for (member of f.members; track member.member_id) {
-          <div class="member">
-            <strong>{{ member.label }}</strong
-            ><span>{{ plain(stay(member.member_id)?.state) || 'No recorded present stay' }}</span
-            ><span class="identity">{{
-              stay(member.member_id)?.placement ? roomLabel(stay(member.member_id)?.placement?.room_id) : 'No current placement'
-            }}</span>
+          <p class="val">Read {{ when(c.server_time) }}</p>
+          <div class="acts" aria-label="Your actions">
+            @for (a of c.actions; track a) {
+              <span>{{ short(a) }}</span>
+            }
           </div>
+        } @else {
+          <span class="lab">Your account and sample group</span>
+          <button type="button" class="btn primary small full" (click)="readAccess()" [disabled]="model.busy() || !model.online()">
+            <app-icon name="rotate" [size]="16" />Read current checkout access
+          </button>
         }
       </div>
-      @for (s of f.sources; track s.source.id) {
-        <div class="room">
-          <h3 class="identity">Recorded center {{ $index + 1 }}</h3>
-          <div class="stats">
-            <div>
-              <strong>{{ s.counter.present }}</strong
-              ><span>present people</span>
-            </div>
-            <div>
-              <strong>{{ s.counter.present_families }}</strong
-              ><span>distinct present families</span>
-            </div>
-            <div>
-              <strong>{{ s.counter.reserved }}</strong
-              ><span>reserved people</span>
-            </div>
-          </div>
-          @for (room of s.counter.rooms; track room.room_id) {
-            <p class="identity">
-              {{ roomLabel(room.room_id) }}: {{ room.present }} people /
-              {{ room.present_families }} distinct families / {{ room.reserved }} reserved.
-            </p>
-          }
-          @for (w of s.warnings; track w) {
-            <p class="banner warning">{{ warning(w) }}</p>
-          }
-          @if (s.policy; as policy) {
-            <p class="identity">
-              Exit policy · {{ plain(policy.purpose) }} · {{ when(policy.effective) }} to {{ when(policy.expires) }} ·
-              {{ policy.revoked ? 'Revoked' : 'Not revoked' }}.
-            </p>
-          } @else {
-            <p class="banner danger">Exit policy missing.</p>
-          }
-          <p class="banner" [class.danger]="!s.exit_applicable">
-            Source-level exit applicability:
-            {{
-              s.exit_applicable
-                ? 'Current sample policy; presence and observation are still checked again'
-                : 'Unavailable — new preparation/observation/checkout blocked'
-            }}.
-          </p>
-        </div>
-      }
-    </section>
-    @if (view() === 'checkout') {
-      <section class="card">
-        <p class="eyebrow">1 / EXPLICIT ONE-ROOM SELECTION</p>
-        <h2>Selected people checking out</h2>
-        <label
-          >Recorded source center<select
-            [(ngModel)]="model.sourceId"
-            (ngModelChange)="model.chooseSource()"
-            [disabled]="model.busy() || !!model.pending() || !model.action('Prepare checkout')"
+      <div class="sec">
+        <div class="row">
+          <span class="lab">Family</span><span class="sp"></span
+          ><app-why align="right"
+            ><p>Only families in your area are listed. Missing, denied or withheld choices do not prove no family or outcome exists.</p></app-why
           >
-            <option value="">Choose a recorded source</option>
-            @for (s of f.sources; track s.source.id) {
-              <option [value]="s.source.id">
-                Recorded center {{ $index + 1 }}
-              </option>
+        </div>
+        <label class="fld"
+          ><span class="sr-only">Family</span
+          ><select
+            [(ngModel)]="model.aggregateId"
+            (ngModelChange)="model.readFamily()"
+            [disabled]="!model.context() || model.busy() || !!model.pending()"
+          >
+            <option value="">Choose a current scoped family</option>
+            @for (f of model.choices(); track f.aggregate_id) {
+              <option [value]="f.aggregate_id">{{ f.label }}</option>
             }
           </select></label
         >
-        @if (model.source(); as s) {
-          <label
-            >Recorded source room<select
-              [(ngModel)]="model.roomId"
-              (ngModelChange)="model.chooseRoom()"
-              [disabled]="model.busy() || !!model.pending() || !model.action('Prepare checkout')"
+        <button type="button" class="btn small full" (click)="model.readFamily()" [disabled]="!model.aggregateId || model.busy() || !model.online()">
+          Read family and presence
+        </button>
+      </div>
+      <div class="sec">
+        @if (model.target.commandsReleased) {
+          <div class="row">
+            <span class="lab">Sample test controls</span><span class="sp"></span
+            ><app-why align="right"
+              ><p>
+                Off by default. It turns off again if your access, scope or test window changes, or you go offline. Turning it on does not approve any action. New drafts, departure observations and checkout also require the browser check below. Existing reference recovery remains available under its own checks.
+              </p></app-why
             >
-              <option value="">Select one recorded room</option>
-              @for (room of s.source.rooms; track room.room_id; let index = $index) {
-                <option [value]="room.room_id">
-                  Recorded room {{ index + 1 }}
-                </option>
-              }
-            </select></label
+          </div>
+          <label class="switch"
+            ><input
+              type="checkbox"
+              role="switch"
+              [checked]="armed()"
+              (change)="armed.set($any($event.target).checked)"
+              [disabled]="!model.action('Prepare checkout') && !model.action('Close checkout commands')"
+            />Show controls for the approved sample test window</label
           >
-          <fieldset
-            [disabled]="model.busy() || !!model.pending() || !model.action('Prepare checkout')"
-          >
-            <legend>Choose 1 to 31 members who are present</legend>
-            @for (member of f.members; track member.member_id) {
-              @if (
-                stay(member.member_id)?.state === 'present' &&
-                stay(member.member_id)?.placement?.room_id === model.roomId &&
-                stay(member.member_id)?.placement?.centre_id === s.source.centre_id
-              ) {
-                <label class="check"
-                  ><input
-                    type="checkbox"
-                    [checked]="model.selected.includes(member.member_id)"
-                    (change)="model.select(member.member_id, $any($event.target).checked)"
-                  />{{ member.label }}</label
-                >
-              }
-            }
-            <p class="muted">
-              Other rooms and unselected people remain read-only. No automatic whole-family
-              selection.
-            </p>
-          </fieldset>
+        } @else {
+          <span class="lab">View-only review</span>
+          <p class="fine">
+            Saving is paused for new drafts, edits, observations, checkouts and close actions. You can still view the current family and your own past results.
+          </p>
         }
-        <div class="grid">
-          <label
-            >Destination status<select
-              [(ngModel)]="model.destination.status"
-              (ngModelChange)="model.changed()"
-              [disabled]="!!model.pending() || model.busy() || !model.action('Prepare checkout')"
-            >
-              <option value="stated">Stated destination</option>
-              <option value="unknown">Explicitly unknown · reason required</option>
-              <option value="refused">Explicitly refused · reason required</option>
-            </select></label
-          ><label
-            >Follow-up status<select
-              [(ngModel)]="model.followUp.status"
-              (ngModelChange)="model.changed()"
-              [disabled]="!!model.pending() || model.busy() || !model.action('Prepare checkout')"
-            >
-              <option value="stated">Stated follow-up</option>
-              <option value="unknown">Explicitly unknown · reason required</option>
-              <option value="refused">Explicitly refused · reason required</option>
-            </select></label
+      </div>
+      <div class="sec" aria-labelledby="resume-boundary-title">
+        <div class="row">
+          <span class="lab" id="resume-boundary-title">This browser</span><span class="sp"></span
+          ><app-why align="right"
+            ><p>
+              Continuing after browser loss: the earlier recovery check matched the named records only. The old browser's storage is still unavailable and is not certified clean. No old request or recovery reference is restored here.
+            </p>
+            <p>
+              This check says nothing about the lost browser and does not authorize checkout. Current access, the current family and draft, and a new explicit departure observation are still required. An expired observation remains historical; it is never renewed by reading or using a draft.
+            </p></app-why
           >
         </div>
-        <div class="grid">
-          <label
-            >{{
-              model.destination.status === 'stated'
-                ? 'Private destination detail'
-                : 'Private destination reason'
-            }}<textarea
-              rows="3"
-              maxlength="2000"
-              [(ngModel)]="model.destination.detail"
-              (ngModelChange)="model.changed()"
-              [disabled]="!!model.pending() || model.busy() || !model.action('Prepare checkout')"
-            ></textarea></label
-          ><label
-            >{{
-              model.followUp.status === 'stated'
-                ? 'Private follow-up detail'
-                : 'Private follow-up reason'
-            }}<textarea
-              rows="3"
-              maxlength="2000"
-              [(ngModel)]="model.followUp.detail"
-              (ngModelChange)="model.changed()"
-              [disabled]="!!model.pending() || model.busy() || !model.action('Prepare checkout')"
-            ></textarea>
-          </label>
-        </div>
-        <p>
-          Explicitly selected: {{ model.selected.length }}. Nonblank details or explicit
-          unknown/refused reasons required, maximum2,000 characters each. This never verifies
-          arrival elsewhere.
-        </p>
-        <div class="actions">
-          <button
-            (click)="command('save')"
-            [disabled]="!armed() || profileKeys() !== 'none' || !model.canNew('Prepare checkout') || !model.validSelection()"
-          >
-            Save checkout draft or edit</button
-          ><button
-            (click)="model.adoptDraft()"
-            [disabled]="!model.draft() || !!model.pending() || model.busy()"
-          >
-            Use your current draft</button
-          ><button (click)="model.newForm()" [disabled]="!!model.pending() || model.busy()">
-            New explicit selection
+        <div class="row nw">
+          <span role="status" aria-live="polite" [title]="browserLine()" [class]="'pill plain tone-' + browserTone()">{{ browserLine() }}</span><span class="sp"></span
+          ><button type="button" class="linkbtn" (click)="observeProfileKeys()" [disabled]="model.busy()">
+            <app-icon name="rotate" [size]="14" />{{ profileKeys() === 'not_observed' ? 'Check this browser' : 'Check again' }}
           </button>
         </div>
-      </section>
-      <section class="card">
-        <p class="eyebrow">2 / OWN DEPARTURE OBSERVATION</p>
-        <h2>Observe the exact saved selection</h2>
-        @if (model.draft(); as d) {
-          <p>
-            Own saved draft · {{ d.consumed_at ? 'Consumed' : 'Unconsumed' }}.
-          </p>
-          @if (d.observation) {
-            <p>
-              Original issuance expires {{ when(d.observation.expires_at) }}. Current applicability:
-              {{
-                model.observationCurrent()
-                  ? 'Current exact observation'
-                  : 'Not applicable; never renewed by this receipt'
-              }}.
+      </div>
+    </aside>
+    <div class="card main">
+      <div class="row">
+        <nav class="seg" aria-label="Sample checkout views">
+          <a routerLink="/sakuna/synthetic-checkout/checkout" [attr.aria-current]="view() === 'checkout' ? 'page' : null">Checkout</a
+          ><a routerLink="/sakuna/synthetic-checkout/outcome" [attr.aria-current]="view() === 'outcome' ? 'page' : null"
+            >My results and the current family</a
+          >
+        </nav>
+        <span class="sp"></span>
+        @if (model.family(); as f) {
+          <span class="fine">Checked {{ when(f.server_time) }}</span>
+        }
+      </div>
+      <p class="note warn" role="status" aria-live="polite">
+        <app-icon name="rotate" [size]="14" />{{ model.busy() ? 'Loading or resolving the requested action…' : model.notice() }}
+      </p>
+      @if (model.fault()) {
+        <p class="note bad" role="alert">
+          <span
+            ><b>Recovery storage blocked.</b> Damaged or changed saved references are kept as they are. Known results may still show, but no new action, replacement or repair is allowed.</span
+          >
+        </p>
+      }
+      @if (model.pending()) {
+        <section class="stack recovery" aria-labelledby="co-pending">
+          <div class="row">
+            <h2 id="co-pending">Pending operation — do not repeat</h2>
+            <span class="sp"></span
+            ><app-why align="right"
+              ><p>
+                Every action and every close attempt needs its own known result. Closing a close attempt does not settle the original. A missing result stays unknown.
+              </p></app-why
+            >
+          </div>
+          <div class="tablewrap">
+            <table class="tbl">
+              <caption class="sr-only">Saved references</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Saved reference</th>
+                  <th scope="col">Result</th>
+                  <th scope="col"><span class="sr-only">Check</span></th>
+                  <th scope="col"><span class="sr-only">Close</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (ref of model.references(); track ref.uuid) {
+                  <tr>
+                    <td><b>{{ plain(ref.kind) }}</b><small>Reference {{ $index + 1 }}</small></td>
+                    <td>
+                      <span [class]="'pill tone-' + (model.resolvedUuid(ref.uuid) ? 'green' : 'gold')">{{
+                        model.resolvedUuid(ref.uuid) ? 'Own outcome known' : 'Outcome unresolved'
+                      }}</span>
+                    </td>
+                    <td class="r">
+                      <button
+                        type="button"
+                        class="btn small"
+                        (click)="model.recover(ref.uuid)"
+                        [disabled]="!model.online() || model.busy() || !model.action('Recover checkout outcomes')"
+                      >
+                        Check result
+                      </button>
+                    </td>
+                    <td class="r">
+                      <button
+                        type="button"
+                        class="btn small"
+                        (click)="model.recoveryTarget = ref.uuid; command('fence')"
+                        [disabled]="!armed() || !model.canFence(ref.uuid)"
+                      >
+                        Close with a new reference
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+      @if (model.family(); as f) {
+        <div class="fbox">
+        @for (s of f.sources; track s.source.id) {
+          <div class="fstrip">
+            <div class="row">
+              <app-icon name="users" [size]="16" /><b>Recorded center {{ $index + 1 }}</b
+              ><span class="val">{{ s.counter.present }} present · {{ s.counter.present_families }} {{ s.counter.present_families === 1 ? 'family' : 'families' }} · {{ s.counter.reserved }} reserved</span
+              ><span class="sp"></span
+              ><span [class]="'pill plain tone-' + (s.exit_applicable ? 'green' : 'rose')">{{
+                s.exit_applicable ? 'Exit: current sample policy' : 'Exit unavailable'
+              }}</span>
+              <details class="disc">
+                <summary><app-icon name="chevron" [size]="12" />Policy</summary>
+                <div class="stack">
+                  @if (s.policy; as policy) {
+                    <p>
+                      Exit policy · {{ plain(policy.purpose) }} · {{ when(policy.effective) }} to {{ when(policy.expires) }} ·
+                      {{ policy.revoked ? 'Revoked' : 'Not revoked' }}.
+                    </p>
+                  } @else {
+                    <p class="danger">Exit policy missing.</p>
+                  }
+                  <p>
+                    Source-level exit applicability:
+                    {{
+                      s.exit_applicable
+                        ? 'Current sample policy; presence and observation are still checked again'
+                        : 'Unavailable — new preparation/observation/checkout blocked'
+                    }}.
+                  </p>
+                  @for (room of s.counter.rooms; track room.room_id) {
+                    <p>
+                      {{ roomLabel(room.room_id) }}: {{ room.present }} people / {{ room.present_families }} distinct families /
+                      {{ room.reserved }} reserved.
+                    </p>
+                  }
+                </div>
+              </details>
+            </div>
+            @for (w of s.warnings; track w) {
+              <p class="note warn warning">{{ warning(w) }}</p>
+            }
+          </div>
+        }
+        <div class="mchips" aria-label="Family and recorded presence">
+          @for (member of f.members; track member.member_id) {
+            <span class="mchip"
+              ><b>{{ member.label }}</b
+              ><span [class]="'pill tone-' + (stay(member.member_id)?.state === 'present' ? 'green' : 'slate')">{{
+                plain(stay(member.member_id)?.state) || 'No recorded present stay'
+              }}</span
+              ><span class="fine">{{
+                stay(member.member_id)?.placement ? roomLabel(stay(member.member_id)?.placement?.room_id) : 'No current placement'
+              }}</span></span
+            >
+          }
+        </div>
+        </div>
+        @if (view() === 'checkout') {
+          <ol class="steps" aria-label="Checkout steps">
+            @for (s of steps; track s; let i = $index) {
+              <li [class.now]="at() === i + 1" [class.done]="at() > i + 1">
+                <button type="button" [disabled]="i > 0 && !model.draft()" [attr.aria-current]="at() === i + 1 ? 'step' : null" (click)="step.set(i + 1)">
+                  <span class="n">{{ i + 1 }}</span>{{ s }}
+                </button>
+              </li>
+            }
+          </ol>
+          @if (at() === 1) {
+            <div class="cols even">
+              <div class="stack">
+                <div class="grid2">
+                  <label class="fld"
+                    >Recorded source center<select
+                      [(ngModel)]="model.sourceId"
+                      (ngModelChange)="model.chooseSource()"
+                      [disabled]="model.busy() || !!model.pending() || !model.action('Prepare checkout')"
+                    >
+                      <option value="">Choose a recorded source</option>
+                      @for (s of f.sources; track s.source.id) {
+                        <option [value]="s.source.id">Recorded center {{ $index + 1 }}</option>
+                      }
+                    </select></label
+                  >
+                  <label class="fld"
+                    >Recorded source room<select
+                      [(ngModel)]="model.roomId"
+                      (ngModelChange)="model.chooseRoom()"
+                      [disabled]="!model.source() || model.busy() || !!model.pending() || !model.action('Prepare checkout')"
+                    >
+                      <option value="">Select one recorded room</option>
+                      @for (room of model.source()?.source?.rooms ?? []; track room.room_id; let index = $index) {
+                        <option [value]="room.room_id">Recorded room {{ index + 1 }}</option>
+                      }
+                    </select></label
+                  >
+                </div>
+                @if (model.source(); as s) {
+                  <fieldset class="people" [disabled]="model.busy() || !!model.pending() || !model.action('Prepare checkout')">
+                    <legend class="row">
+                      <span class="lab">Present in this room · choose 1 to 31</span><span class="sp"></span
+                      ><span class="fine">Other rooms stay read-only</span>
+                    </legend>
+                    @for (member of f.members; track member.member_id) {
+                      @if (
+                        stay(member.member_id)?.state === 'present' &&
+                        stay(member.member_id)?.placement?.room_id === model.roomId &&
+                        stay(member.member_id)?.placement?.centre_id === s.source.centre_id
+                      ) {
+                        <label class="person" [class.on]="model.selected.includes(member.member_id)"
+                          ><input
+                            type="checkbox"
+                            [checked]="model.selected.includes(member.member_id)"
+                            (change)="model.select(member.member_id, $any($event.target).checked)"
+                          /><span class="who"><b>{{ member.label }}</b></span></label
+                        >
+                      }
+                    }
+                  </fieldset>
+                }
+              </div>
+              <div class="stack">
+                <div class="grid2">
+                  <label class="fld"
+                    >Destination status<select
+                      [(ngModel)]="model.destination.status"
+                      (ngModelChange)="model.changed()"
+                      [disabled]="!!model.pending() || model.busy() || !model.action('Prepare checkout')"
+                    >
+                      <option value="stated">Stated destination</option>
+                      <option value="unknown">Explicitly unknown · reason required</option>
+                      <option value="refused">Explicitly refused · reason required</option>
+                    </select></label
+                  >
+                  <label class="fld"
+                    >Follow-up status<select
+                      [(ngModel)]="model.followUp.status"
+                      (ngModelChange)="model.changed()"
+                      [disabled]="!!model.pending() || model.busy() || !model.action('Prepare checkout')"
+                    >
+                      <option value="stated">Stated follow-up</option>
+                      <option value="unknown">Explicitly unknown · reason required</option>
+                      <option value="refused">Explicitly refused · reason required</option>
+                    </select></label
+                  >
+                  <label class="fld"
+                    >{{ model.destination.status === 'stated' ? 'Private destination detail' : 'Private destination reason'
+                    }}<textarea
+                      rows="2"
+                      maxlength="2000"
+                      placeholder="Up to 2,000 characters"
+                      [(ngModel)]="model.destination.detail"
+                      (ngModelChange)="model.changed()"
+                      [disabled]="!!model.pending() || model.busy() || !model.action('Prepare checkout')"
+                    ></textarea></label
+                  >
+                  <label class="fld"
+                    >{{ model.followUp.status === 'stated' ? 'Private follow-up detail' : 'Private follow-up reason'
+                    }}<textarea
+                      rows="2"
+                      maxlength="2000"
+                      placeholder="Up to 2,000 characters"
+                      [(ngModel)]="model.followUp.detail"
+                      (ngModelChange)="model.changed()"
+                      [disabled]="!!model.pending() || model.busy() || !model.action('Prepare checkout')"
+                    ></textarea>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <p class="fine">Never verifies arrival elsewhere. No whole-family selection. Each detail or reason is required.</p>
+          }
+          @if (at() === 2) {
+            @if (model.draft(); as d) {
+              <div class="row">
+                <span class="val">Your saved draft · {{ d.member_ids.length }} people · {{ d.consumed_at ? 'Consumed' : 'Unconsumed' }}</span>
+                @if (d.observation) {
+                  <span class="fine"
+                    >Original issuance expires {{ when(d.observation.expires_at) }} ·
+                    {{ model.observationCurrent() ? 'Current exact observation' : 'Not applicable; never renewed by this receipt' }}</span
+                  >
+                }
+              </div>
+            }
+            <label class="fld"
+              >Private departure-observation source<textarea
+                rows="3"
+                maxlength="2000"
+                [(ngModel)]="model.manualSource"
+                (ngModelChange)="model.manualChanged()"
+                [disabled]="!!model.pending() || model.busy() || !model.action('Observe checkout')"
+              ></textarea
+            ></label>
+            <div class="row">
+              <label class="tick"
+                ><input
+                  type="checkbox"
+                  [(ngModel)]="model.observed"
+                  [disabled]="!!model.pending() || model.busy() || !model.draftMatches() || !model.action('Observe checkout')"
+                />I explicitly observed the departure of these saved selected people from their recorded room.</label
+              >
+              <app-why align="right"
+                ><p>
+                  User-entered source only; no manufactured default or QR verification. Private text stays in memory and clears on context/offline loss. The observation is tied to you, the departure purpose and this exact selection, and lasts 120 seconds. Relevant changes, including revert, require explicit saved edit and fresh observation.
+                </p></app-why
+              >
+            </div>
+          }
+          @if (at() === 3) {
+            <p class="val">Record permanent sample checkout once</p>
+            <p class="fine">
+              Only selected present people become departed with no placement. Their recorded-room and center counts go down; unselected people and history remain. This is not transfer departure or verified arrival elsewhere.
             </p>
           }
+          <div class="foot">
+            @if (at() === 1) {
+              <button type="button" class="btn small" (click)="model.adoptDraft()" [disabled]="!model.draft() || !!model.pending() || model.busy()">
+                Use your current draft
+              </button>
+              <button type="button" class="btn small" (click)="model.newForm()" [disabled]="!!model.pending() || model.busy()">New explicit selection</button>
+              <span class="sp"></span><span class="val">{{ model.selected.length }} selected</span>
+              <button
+                type="button"
+                class="btn primary small"
+                (click)="command('save')"
+                [disabled]="!armed() || profileKeys() !== 'none' || !model.canNew('Prepare checkout') || !model.validSelection()"
+              >
+                Save checkout draft
+              </button>
+            }
+            @if (at() === 2) {
+              <button type="button" class="btn small" (click)="step.set(1)">‹ Back</button>
+              <span class="sp"></span>
+              <button
+                type="button"
+                class="btn primary small"
+                (click)="command('observe')"
+                [disabled]="
+                  !armed() ||
+                  profileKeys() !== 'none' ||
+                  !model.canNew('Observe checkout') ||
+                  !model.draftMatches() ||
+                  model.formChanged ||
+                  !model.observed ||
+                  !model.manualSource.trim()
+                "
+              >
+                Save own departure observation
+              </button>
+            }
+            @if (at() === 3) {
+              <button type="button" class="btn small" (click)="step.set(2)">‹ Back</button>
+              <span class="sp"></span><span class="fine">Cannot be repeated, undone, returned or corrected; not a real departure.</span>
+              <button
+                type="button"
+                class="btn primary small"
+                (click)="command('checkout')"
+                [disabled]="!armed() || profileKeys() !== 'none' || !model.canNew('Execute checkout') || !model.observationCurrent()"
+              >
+                Record sample checkout once
+              </button>
+            }
+          </div>
         }
-        <label
-          >Private departure-observation source<textarea
-            rows="3"
-            maxlength="2000"
-            [(ngModel)]="model.manualSource"
-            (ngModelChange)="model.manualChanged()"
-            [disabled]="!!model.pending() || model.busy() || !model.action('Observe checkout')"
-          ></textarea></label
-        ><label class="check"
-          ><input
-            type="checkbox"
-            [(ngModel)]="model.observed"
-            [disabled]="
-              !!model.pending() ||
-              model.busy() ||
-              !model.draftMatches() ||
-              !model.action('Observe checkout')
-            "
-          />I explicitly observed the departure of these saved selected people from their recorded
-          room.</label
-        >
-        <p class="muted">
-          User-entered source only; no manufactured default or QR verification. Private text stays
-          in memory and clears on context/offline loss. The observation is tied to you, the departure purpose and this exact selection, and lasts 120 seconds. Relevant changes,
-          including revert, require explicit saved edit and fresh observation.
-        </p>
-        <button
-          (click)="command('observe')"
-          [disabled]="
-            !armed() ||
-            profileKeys() !== 'none' ||
-            !model.canNew('Observe checkout') ||
-            !model.draftMatches() ||
-            model.formChanged ||
-            !model.observed ||
-            !model.manualSource.trim()
-          "
-        >
-          Save own departure observation
-        </button>
-      </section>
-      <section class="card commit">
-        <p class="eyebrow">3 / SELECTED-MEMBER CHECKOUT</p>
-        <h2>Record permanent sample checkout once</h2>
-        <p>
-          Only selected present people become departed with no placement. Their recorded-room and
-          center counts go down; unselected people and history remain.
-          This is not transfer departure or verified arrival elsewhere.
-        </p>
-        <button
-          class="primary"
-          (click)="command('checkout')"
-          [disabled]="!armed() || profileKeys() !== 'none' || !model.canNew('Execute checkout') || !model.observationCurrent()"
-        >
-          Record sample checkout once
-        </button>
-        <p class="muted">
-          This cannot be repeated, undone, returned or corrected, and it is not a real departure.
-        </p>
-      </section>
-    }
-  } @else {
-    <section class="card">
-      <h2>Private current family withheld</h2>
-      <p>
-        Explicitly read current actual access and choose an available family.
-      </p>
-    </section>
-  }
-  @if (view() === 'outcome') {
-    <section class="card">
-      <h2>Look up a result you already have</h2>
-      <p>
-        Enter the action type and the reference, and choose the family above. This lookup never starts a recovery or sends anything again.
-      </p>
-      <label
-        >Action type<select
-          [(ngModel)]="model.knownKind"
-          (ngModelChange)="model.clearKnownResult()"
-        >
-          <option value="checkout_draft_create">Create checkout draft</option>
-          <option value="checkout_draft_edit">Edit checkout draft</option>
-          <option value="checkout_observe">Departure observation</option>
-          <option value="checkout">Checkout</option>
-        </select></label
-      ><label
-        >Receipt reference<input
-          [(ngModel)]="model.knownUuid"
-          (ngModelChange)="model.clearKnownResult()"
-          autocomplete="off"
-          spellcheck="false" /></label
-      ><button (click)="model.readKnownOriginal()" [disabled]="!model.canReadKnown()">
-        Look up result
-      </button>
-      @if (model.knownOutcome(); as known) {
-        <app-checkout-receipt [outcome]="known" [members]="model.family()?.members ?? []" />
+      } @else {
+        @if (view() === 'checkout') {
+          <ol class="steps off" aria-label="Checkout steps">
+            @for (s of steps; track s; let i = $index) {
+              <li [class.now]="i === 0">
+                <button type="button" disabled><span class="n">{{ i + 1 }}</span>{{ s }}</button>
+              </li>
+            }
+          </ol>
+          <hr class="div" />
+        }
+        <div class="withheld">
+          <span class="ico"><app-icon name="lock" [size]="16" /></span>
+          <div class="stack">
+            <div>
+              <b>Private current family withheld</b>
+              <p class="fine">Read your access, then choose an available family.</p>
+            </div>
+            <details class="disc">
+              <summary><app-icon name="chevron" [size]="12" />What is withheld</summary>
+              <p>The family's members, recorded presence, rooms and counts. Explicitly read current actual access and choose an available family.</p>
+            </details>
+          </div>
+        </div>
       }
-    </section>
-  }
-  @for (result of model.outcomes(); track result.original.client_uuid) {
-    <app-checkout-receipt [outcome]="result" [members]="model.family()?.members ?? []" />
-  }
-  @if (model.currentOutcomeSuperseded()) {
-    <section class="card" role="status">
-      <h2>Earlier outcome current details withheld</h2>
-      <p>
-        The family and the result were read at different versions. The original result above is unchanged. Explicitly reread the current family and this own outcome for
-        current draft and applicability details; no lookup or observation is renewed automatically.
-      </p>
-    </section>
-  } @else if (model.latestCurrent(); as latest) {
-    <section class="card">
-      <h2>Own-outcome applicability at last explicit read</h2>
-      <p>Read at {{ when(latest.server_time) }}. A later read may change these current values.</p>
-      <p>
-        Exit applicable: {{ latest.current.exit_applicable ? 'yes' : 'no' }} · observation current:
-        {{ latest.current.observation_current ? 'yes' : 'no' }}.
-      </p>
-      @if (latest.current.draft; as d) {
-        <p>
-          Current own draft · {{ d.consumed_at ? 'Consumed' : 'Unconsumed' }}.
-        </p>
+      @if (view() === 'outcome') {
+        <section class="stack" aria-labelledby="co-look">
+          <div class="row">
+            <h2 id="co-look">Look up a result you already have</h2>
+            <span class="sp"></span><span class="fine">Never starts a recovery or sends anything again</span
+            ><app-why align="right"><p>Enter the action type and the reference, and choose the family. This lookup never starts a recovery or sends anything again.</p></app-why>
+          </div>
+          <div class="row top lookup">
+            <label class="fld grow1"
+              >Action type<select [(ngModel)]="model.knownKind" (ngModelChange)="model.clearKnownResult()">
+                <option value="checkout_draft_create">Create checkout draft</option>
+                <option value="checkout_draft_edit">Edit checkout draft</option>
+                <option value="checkout_observe">Departure observation</option>
+                <option value="checkout">Checkout</option>
+              </select></label
+            >
+            <label class="fld grow2"
+              >Receipt reference<input
+                [(ngModel)]="model.knownUuid"
+                (ngModelChange)="model.clearKnownResult()"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="From your receipt"
+            /></label>
+            <button type="button" class="btn primary small" (click)="model.readKnownOriginal()" [disabled]="!model.canReadKnown()">
+              <app-icon name="search" [size]="16" />Look up result
+            </button>
+          </div>
+          @if (model.knownOutcome(); as known) {
+            <app-checkout-receipt [outcome]="known" [members]="model.family()?.members ?? []" />
+          }
+        </section>
       }
-      @if (latest.current.counter; as count) {
-        <p>
-          {{ count.present }} people / {{ count.present_families }} distinct families. Load the current family to see each member's state.
-        </p>
+      @for (result of model.outcomes(); track result.original.client_uuid) {
+        <app-checkout-receipt [outcome]="result" [members]="model.family()?.members ?? []" />
       }
-      @for (warning of latest.current.warnings; track warning) {
-        <p class="banner warning">{{ this.warning(warning) }}</p>
+      @if (model.currentOutcomeSuperseded()) {
+        <section class="note warn" role="status">
+          <span
+            ><b>Earlier outcome current details withheld.</b> The family and the result were read at different versions. The original result above is unchanged. Explicitly reread the current family and this own outcome for current draft and applicability details; no lookup or observation is renewed automatically.</span
+          >
+        </section>
+      } @else if (model.latestCurrent(); as latest) {
+        <section class="lastread" aria-labelledby="co-last">
+          <div class="row">
+            <h3 id="co-last">At the last read</h3>
+            <span class="fine">{{ when(latest.server_time) }} · a later read may differ</span>
+          </div>
+          <dl class="grid4">
+            <div class="tile"><dt>Exit applicable</dt><dd>{{ latest.current.exit_applicable ? 'Yes' : 'No' }}</dd></div>
+            <div class="tile"><dt>Observation current</dt><dd>{{ latest.current.observation_current ? 'Yes' : 'No' }}</dd></div>
+            <div class="tile">
+              <dt>Current own draft</dt>
+              <dd>{{ latest.current.draft ? (latest.current.draft.consumed_at ? 'Consumed' : 'Unconsumed') : 'None' }}</dd>
+            </div>
+            <div class="tile">
+              <dt>People / families</dt>
+              <dd>{{ latest.current.counter ? latest.current.counter.present + ' / ' + latest.current.counter.present_families : 'Not read' }}</dd>
+            </div>
+          </dl>
+          @for (warning of latest.current.warnings; track warning) {
+            <p class="note warn warning">{{ this.warning(warning) }}</p>
+          }
+        </section>
       }
-    </section>
-  }
-  <footer>
-    Sample group only. Real checkout is not available.
-  </footer>
+      <p class="fine sgonly">Sample group only. Real checkout is not available.</p>
+    </div>
+  </div>
 </section>

@@ -1,0 +1,707 @@
+/* Evacuation practice pages (round 5, owner's picks B, 8 Dec 2026): Sample arrival, Sample checkout, Evacuation planning.
+   A session panel on the left, the work on the right; a switch over the steps; long paragraphs behind Why?. Tokens only. */
+:host {
+  display: block;
+  min-width: 0;
+  color: var(--ink);
+}
+.pr {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.prhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.prhead h1 {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+.prhead .vr {
+  width: 1px;
+  height: var(--s-5);
+  background: var(--line);
+}
+.schip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--gold-50);
+  color: var(--gold-800);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.prgrid {
+  display: grid;
+  grid-template-columns: minmax(14rem, 16rem) minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: stretch;
+}
+.prgrid.rail {
+  grid-template-columns: minmax(13rem, 15rem) minmax(0, 1fr);
+}
+.prgrid > .card {
+  min-width: 0;
+  margin: 0;
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3);
+}
+.side .sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.side .sec + .sec {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  min-width: 0;
+}
+.row.top {
+  align-items: flex-start;
+}
+.sp {
+  flex: 1 1 0;
+}
+.lab {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+.val {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.fine {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+h2,
+h3 {
+  margin: 0;
+}
+.main h2 {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.main h3 {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+p {
+  margin: 0;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.acts span {
+  padding: var(--s-0) var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--slate-50);
+  color: var(--slate);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+.full {
+  width: 100%;
+  justify-content: center;
+}
+.linkbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-700);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.linkbtn:hover {
+  text-decoration: underline;
+}
+.linkbtn:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+/* Fields: the label above, the control outlined in --muted. */
+.fld {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+.fld select,
+.fld input,
+.fld textarea {
+  width: 100%;
+  min-height: var(--ctl);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+.fld textarea {
+  min-height: 4.5rem;
+  padding: var(--s-2) var(--s-3);
+  resize: vertical;
+}
+.fld select:disabled,
+.fld input:disabled,
+.fld textarea:disabled {
+  background: var(--paper);
+  color: var(--muted);
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-2) var(--s-3);
+}
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+.tile {
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+}
+.tile dt,
+.tile span {
+  display: block;
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+}
+.tile dd,
+.tile b {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--ink);
+}
+/* The switch for the sample test controls: a checkbox drawn as a toggle. */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+.switch input {
+  appearance: none;
+  flex: none;
+  width: var(--s-7);
+  height: var(--s-4);
+  margin: 0;
+  padding: var(--s-0);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--muted);
+  background: var(--slate-50);
+  cursor: pointer;
+  position: relative;
+}
+.switch input::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: calc(var(--s-4) - 4px);
+  height: calc(var(--s-4) - 4px);
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s ease-out;
+}
+.switch input:checked {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+.switch input:checked::after {
+  transform: translateX(calc(var(--s-7) - var(--s-4)));
+}
+.switch input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Arrival | My results: a segmented switch over the steps. */
+.seg {
+  display: inline-flex;
+  gap: var(--s-0);
+  padding: var(--s-0);
+  border-radius: var(--r-pill);
+  background: var(--brand-50);
+  border: 1px solid var(--brand-100);
+}
+.seg a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ctl-sm);
+  min-width: 7rem;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+.seg a[aria-current='page'] {
+  background: var(--white);
+  color: var(--brand-700);
+  box-shadow: var(--shadow-sm);
+}
+/* The horizontal stepper: numbered steps joined by a line. */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.steps li:not(:last-child) {
+  flex: 1 1 0;
+}
+.steps li:not(:last-child)::after {
+  content: '';
+  flex: 1 1 auto;
+  min-width: var(--s-4);
+  height: 1px;
+  background: var(--brand-200);
+}
+.steps button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--ctl-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.steps button:disabled {
+  cursor: default;
+}
+.steps .n {
+  width: var(--s-6);
+  height: var(--s-6);
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--brand-200);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+.steps .now button {
+  color: var(--ink);
+  font-weight: 500;
+}
+.steps .now .n,
+.steps .done .n {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--white);
+}
+.steps .done button {
+  color: var(--brand-700);
+}
+.steps.off {
+  opacity: 0.5;
+}
+/* The vertical step rail (Evacuation planning B). */
+.vrail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.vrail a {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--ctl);
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+.vrail a:hover {
+  background: var(--brand-wash);
+}
+.vrail a[aria-current='step'] {
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-weight: 500;
+}
+.vrail .n {
+  width: var(--s-6);
+  height: var(--s-6);
+  flex: none;
+  border-radius: 50%;
+  background: var(--slate-50);
+  color: var(--slate);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.vrail .done .n,
+.vrail a[aria-current='step'] .n {
+  background: var(--brand);
+  color: var(--white);
+}
+.vrail .done a {
+  color: var(--text);
+}
+/* Private data withheld: a lock, a line, and what is withheld behind a disclosure. */
+.withheld {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+.withheld .ico {
+  width: var(--ctl);
+  height: var(--ctl);
+  flex: none;
+  border-radius: 50%;
+  background: var(--slate-50);
+  color: var(--slate);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.withheld b {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+/* A plain disclosure: chevron and a short label; the detail opens under it. */
+.disc {
+  margin: 0;
+  min-width: 0;
+}
+.disc > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  list-style: none;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--brand-700);
+  white-space: nowrap;
+}
+.disc > summary::-webkit-details-marker {
+  display: none;
+}
+.disc > summary app-icon {
+  transition: transform 0.15s ease-out;
+}
+.disc[open] > summary app-icon {
+  transform: rotate(90deg);
+}
+.disc.quiet > summary {
+  color: var(--muted);
+}
+.disc > :not(summary) {
+  margin-top: var(--s-2);
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+.disc pre {
+  max-height: 16rem;
+  overflow: auto;
+  margin: var(--s-2) 0 0;
+  padding: var(--s-2);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  font-size: var(--fs-2xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Status lines. */
+.note {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-50);
+  color: var(--brand-800);
+  font-size: var(--fs-sm);
+}
+.note.warn {
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.note.bad {
+  background: var(--rose-50);
+  color: var(--rose);
+}
+.note.ok {
+  background: var(--green-50);
+  color: var(--green);
+}
+.note a {
+  color: inherit;
+  font-weight: 500;
+}
+/* A list of people to tick (arrival: members; checkout: present in the room). */
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-tile);
+  background: var(--paper);
+  cursor: pointer;
+}
+.person.on {
+  background: var(--brand-50);
+}
+.person input {
+  flex: none;
+  width: var(--s-4);
+  height: var(--s-4);
+  margin: 0;
+  accent-color: var(--brand);
+}
+.person .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.person .who b {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.person .who small,
+.person .st {
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+}
+.person .st {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.tick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.tick input {
+  flex: none;
+  width: var(--s-4);
+  height: var(--s-4);
+  margin: var(--s-0) 0 0;
+  accent-color: var(--brand);
+}
+/* Saved references and other small tables. */
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  font-size: var(--fs-sm);
+}
+.tbl th {
+  padding: var(--s-2) var(--s-3);
+  text-align: left;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--white);
+}
+.tbl td {
+  padding: var(--s-2) var(--s-3);
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+.tbl td b {
+  display: block;
+  font-weight: 500;
+}
+.tbl td small {
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+}
+.tbl tr.on td {
+  background: var(--brand-wash);
+}
+.tbl .r {
+  text-align: right;
+  white-space: nowrap;
+}
+.tablewrap {
+  overflow-x: auto;
+  min-width: 0;
+}
+/* The bar under a step: secondary links on the left, the step's actions on the right. */
+.foot {
+  margin-top: auto;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: start;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+}
+.result.ok {
+  border-color: var(--green-50);
+  background: var(--green-50);
+}
+.result.bad {
+  border-color: var(--rose-50);
+  background: var(--rose-50);
+}
+.result b {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.result.ok b {
+  color: var(--green);
+}
+.result.bad b {
+  color: var(--rose);
+}
+.result ul {
+  margin: 0;
+  padding-left: var(--s-4);
+  font-size: var(--fs-xs);
+}
+hr.div {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 900px) {
+  .prgrid,
+  .prgrid.rail,
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps {
+    flex-wrap: wrap;
+  }
+  .steps li:not(:last-child)::after {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .grid2,
+  .grid3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .seg a {
+    min-width: 0;
+  }
+}
+.people legend {
+  width: 100%;
+  padding: 0 0 var(--s-1);
+}
+.lookup {
+  align-items: flex-end;
+}
+.lookup .grow2 {
+  flex: 1.4 1 12rem;
+}
+.lookup .grow1 {
+  flex: 1 1 9rem;
+}

@@ -364,4 +364,45 @@ describe('S05-A2 private upload and recovery', () => {
     expect(page.csv()).toBe('');
     expect(page.fileName()).toBe('');
   });
+  it('steps through the file, the table of centers to save and the saved results (owner pick A)', async () => {
+    const { page, fixture } = await setup(many(3));
+    page.rows.update((rows) =>
+      rows.map((r) =>
+        r.preview.key === '3' ? { ...r, preview: { ...r.preview, errors: ['Capacity is not a number.'], row_token: null } } : r,
+      ),
+    );
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const txt = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    // The check moved the page to step 2, with step 1 done.
+    expect(page.at()).toBe(2);
+    expect(txt(el.querySelector('.steps li.now'))).toContain('Choose the centers to save');
+    expect(el.querySelector('.steps li.done')).toBeTruthy();
+    expect([...el.querySelectorAll('table.rows thead th')].map(txt)).toEqual([
+      'Tick',
+      'Line',
+      'Center',
+      'Status · capacity',
+      'Save as',
+      'Result',
+    ]);
+    const bad = el.querySelectorAll('table.rows tbody tr')[2];
+    expect(txt(bad)).toContain('Needs fixing in the file');
+    // The server's detail sits behind Why? (closed until asked).
+    const why = bad.querySelector('app-why details') as HTMLDetailsElement;
+    expect(why.open).toBe(false);
+    expect(txt(why)).toContain('Capacity is not a number.');
+    expect(txt(el)).toContain('Select all (2)');
+    page.selectAll();
+    fixture.detectChanges();
+    expect(txt(el)).toContain('Save 2 ticked centers');
+    expect(txt(el)).toContain('I checked the ticked centers and what each will do.');
+    // Saved results always opens; step 2 needs a checked file.
+    page.go(3);
+    fixture.detectChanges();
+    expect(txt(el)).toContain('Load the saved results');
+    page.discard();
+    page.go(2);
+    expect(page.at()).toBe(1);
+  });
 });

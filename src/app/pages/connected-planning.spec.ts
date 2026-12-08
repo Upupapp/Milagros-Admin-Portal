@@ -102,12 +102,49 @@ describe('connected planning privacy and pure comparison', () => {
     await f.componentInstance.readSource();
     return f;
   }
-  it('does not auto-fetch private context and offers three labeled views', () => {
+  it('does not auto-fetch private context and offers the five-step rail', () => {
     const f = TestBed.createComponent(ConnectedPlanning);
     f.detectChanges();
     expect(api.context).not.toHaveBeenCalled();
     expect(f.nativeElement.textContent).toContain('Sample planning only — no real operations');
-    expect(f.nativeElement.querySelectorAll('nav a')).toHaveLength(3);
+    const steps = [...f.nativeElement.querySelectorAll('nav .vrail a')].map((a: Element) => a.textContent!.replace(/\s+/g, ' ').trim());
+    expect(steps).toEqual([
+      '1 Access and source',
+      '2 Capacity & room source',
+      '3 Selected-member comparison',
+      '4 Receiving & reservations',
+      '5 Compare',
+    ]);
+    // Nothing read yet: the member step shows what is withheld and leads back to step 1.
+    expect(f.nativeElement.textContent).toContain('Private planning details withheld or not read');
+    expect(f.nativeElement.querySelector('a[href="/sakuna/evacuation-planning/access"]')).toBeTruthy();
+  });
+  it('shows the members as a table with Compare as a bar under it, and the result in place', async () => {
+    const f = await create(),
+      c = f.componentInstance;
+    f.detectChanges();
+    const el: HTMLElement = f.nativeElement;
+    expect(el.querySelector('[aria-current="step"]')?.textContent).toContain('Selected-member comparison');
+    expect(el.querySelector('table.members')?.textContent).toContain('SYNTHETIC person');
+    expect(el.querySelector('table.members')?.textContent).toContain('Select to map rooms');
+    const bar = el.querySelector('.cbar')!;
+    expect(bar.textContent).toContain('0 people / 0 family');
+    expect((bar.querySelector('button') as HTMLButtonElement).disabled).toBe(true);
+    c.select('member', true);
+    f.detectChanges();
+    await f.whenStable();
+    expect(el.querySelectorAll('table.members select')).toHaveLength(2);
+    expect(bar.textContent).toContain('1 person / 1 family');
+    (bar.querySelector('button') as HTMLButtonElement).click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(api.compare).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('.result.ok')?.textContent).toContain('Fit its sample constraints');
+    expect(bar.textContent).toContain('History · 1');
+    // The rail marks the source and the steps before this one done, and names the source at its foot.
+    expect(el.querySelectorAll('.vrail li.done')).toHaveLength(2);
+    expect(el.querySelector('.srcbox')?.textContent).toContain('NEW SYNTHETIC');
+    expect(el.querySelector('.srcbox')?.textContent).toContain('Assigned');
   });
   it('sends only canonical mapping, intent, family/source and expected hash; no counts/actor/UUID', async () => {
     const f = await create(),

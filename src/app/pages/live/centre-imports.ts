@@ -20,6 +20,8 @@ import { dateTime } from '../../core/dates';
 import { Pager } from '../pager';
 import { Toasts } from '../../core/toast';
 import { templateFileName } from '../../core/file-names';
+import { Icon } from '../../core/ui';
+import { WhyTip } from './why-tip';
 interface ReviewRow {
   preview: ImportPreviewRow;
   fields: IntakeFields;
@@ -64,20 +66,9 @@ const refusedWords = (e: NonNullable<BatchItem['error']>) => REFUSED_WORDS[e.cod
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 @Component({
   selector: 'app-live-centre-imports',
-  imports: [FormsModule, RouterLink, Pager],
+  imports: [FormsModule, RouterLink, Pager, Icon, WhyTip],
   templateUrl: './centre-imports.html',
-  styleUrls: ['../vulnerability.css', '../centres.css'],
-  styles: [
-    'pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0} input,textarea,select{max-width:100%}.import-id{overflow-wrap:anywhere}',
-    `.note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--brand-50); color: var(--brand-700); }
-    .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.ok { background: var(--green-50); color: var(--green); }
-    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .rows td { vertical-align: top; } .rows td.pick { width: var(--s-6); } .rows .nowrap { white-space: nowrap; } .rows select { min-width: 9rem; min-height: var(--ctl-sm); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); font: inherit; }
-    .rows .why { font-size: var(--fs-xs); } .rows .why.bad { color: var(--rose); } .rows .why.warn { color: var(--gold-800); }
-    .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
-    .tick input { flex-shrink: 0; margin: 0; accent-color: var(--brand); }
-    progress { width: 100%; accent-color: var(--brand); }`,
-  ],
+  styleUrls: ['./practice.css', './centre-imports.css'],
 })
 export class LiveCentreImports {
   readonly w = plainKey;
@@ -110,6 +101,9 @@ export class LiveCentreImports {
   readonly page = signal(0);
   readonly perPage = ROWS_PER_PAGE;
   readonly outcome = outcomeWords;
+  /** The three steps (owner's pick A, 8 Dec 2026). Step 2 opens once the file is checked; Saved results always opens. */
+  readonly steps = ['Choose the file', 'Choose the centers to save', 'Saved results'];
+  readonly step = signal<1 | 2 | 3>(1);
   private generation = 0;
   private fileGeneration = 0;
   private controller = new AbortController();
@@ -256,6 +250,27 @@ export class LiveCentreImports {
     ];
     return parts.join(' · ');
   }
+  /** The step shown: step 2 needs a checked file. */
+  at(): 1 | 2 | 3 {
+    return this.step() === 2 && !this.preview() ? 1 : this.step();
+  }
+  go(n: number) {
+    if (n === 2 && !this.preview()) return;
+    this.step.set(n as 1 | 2 | 3);
+  }
+  done(n: number) {
+    if (n === 1) return !!this.preview();
+    if (n === 2) return this.rows().some((r) => !!r.result);
+    return false;
+  }
+  /** "1–20 of 34": the rows on this page of the table. */
+  rangeLine() {
+    const total = this.rows().length;
+    if (!total) return '';
+    const pages = Math.max(1, Math.ceil(total / ROWS_PER_PAGE)),
+      at = Math.min(this.page(), pages - 1);
+    return at * ROWS_PER_PAGE + 1 + '–' + Math.min(total, (at + 1) * ROWS_PER_PAGE) + ' of ' + total;
+  }
   previewValid() {
     return !!this.preview() && performance.now() - this.elapsedStart < this.previewLifetime;
   }
@@ -334,6 +349,7 @@ export class LiveCentreImports {
         })),
       );
       this.notice.set('Nothing is saved yet. Tick the centers to save, then save them.');
+      this.step.set(2);
     });
   }
   choose(key: string, decision: ImportDecision) {
@@ -577,5 +593,6 @@ export class LiveCentreImports {
     this.progress.set(null);
     this.page.set(0);
     this.notice.set('The file was cleared from this page. Centers already saved stay saved; for a corrected file, leave them out.');
+    this.step.set(1);
   }
 }

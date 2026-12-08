@@ -1,396 +1,486 @@
-<section class="page" aria-label="Sample arrival and outcome recovery">
-  <header>
-    <p class="eyebrow">MILAGROS · Sample arrival rehearsal</p>
+<!-- Owner's pick (Sample arrival B, 8 Dec 2026): a session panel on the left; Arrival / My results as a switch over the three steps; saved references as rows with their own buttons. -->
+<section class="pr" aria-label="Sample arrival and outcome recovery">
+  <header class="prhead">
     <h1>Sample arrival</h1>
-    <p class="banner"><strong>Sample arrival — no real evacuation movement</strong></p>
-    <p>
-      This rehearsal uses a separate set of sample families, sources and counts. Real admission is not available. Transfer, checkout, correction and mobile updates are turned off.
-    </p>
-  </header>
-  @if (!model.target.commandsReleased) {
-    <section class="card">
-      <h2>View-only review</h2>
-      <p>
-        Saving is paused for drafts, confirmations, arrivals and close actions. You can still view the current source, counts and your own past results.
-      </p>
-    </section>
-  }
-  @if (model.target.commandsReleased) {
-    <section class="card" aria-label="Sample test controls">
-      <h2>Turn on sample test controls</h2>
-      <p>
-        Each action also needs an approved test window. This checkbox only shows the controls; it does not approve or open a test window.
-      </p>
-      <label
-        ><input
-          type="checkbox"
-          [checked]="armed()"
-          (change)="armed.set($any($event.target).checked)"
-          [disabled]="!model.action('Prepare arrival') && !model.action('Close arrival commands')"
-        />
-        Show controls for the approved sample test window</label
-      >
-      <p>Opt-in clears when access, scope, connectivity or window context changes.</p>
-    </section>
-  }
-  <section class="card">
-    <h2>Your account and sample group</h2>
-    <button (click)="model.readAccess()" [disabled]="model.busy() || !model.online()">
-      Read current arrival access
-    </button>
-    @if (model.context(); as c) {
-      <p>
-        Actions: {{ c.actions.join(', ') }}.
-      </p>
-      <label
-        >Existing registered family<select
-          [(ngModel)]="model.aggregateId"
-          [disabled]="model.busy() || !!model.pending()"
-          (ngModelChange)="model.readFamily()"
-        >
-          <option value="">Choose a current scoped registry</option>
-          @for (f of model.choices(); track f.aggregate_id) {
-            <option [value]="f.aggregate_id">{{ f.label }}</option>
-          }
-        </select></label
-      >
-      <p>
-        Choices are filtered by current access; missing/private/out-of-scope choices do not prove no
-        records exist. No registry is created by this view.
-      </p>
-      <button (click)="model.readFamily()" [disabled]="!model.aggregateId || model.busy()">
-        Read current family, sources and counters
-      </button>
-    }
-  </section>
-  <nav aria-label="Sample arrival views">
-    <a
-      routerLink="/sakuna/synthetic-arrival/arrival"
-      [attr.aria-current]="view() === 'arrival' ? 'page' : null"
-      >Arrival</a
-    ><a
-      routerLink="/sakuna/synthetic-arrival/outcome"
-      [attr.aria-current]="view() === 'outcome' ? 'page' : null"
-      >My results</a
+    <span class="schip"><app-icon name="flask" [size]="14" />Sample arrival — no real evacuation movement</span>
+    <app-why
+      ><p>
+        This rehearsal uses a separate set of sample families, sources and counts. Real admission is not available. Transfer, checkout, correction and mobile updates are turned off.
+      </p></app-why
     >
-  </nav>
-  <p class="notice" role="status" aria-live="polite">
-    {{ model.busy() ? 'Loading or resolving the requested action…' : model.notice() }}
-  </p>
-  @if (model.pending(); as p) {
-    <section class="card">
-      <h2>Recovery references remain retained</h2>
-      <p>
-        Original {{ w(p.root.kind) }}.
-        {{ p.fences.length }} close actions are also kept. A new action cannot replace these references.
-      </p>
-      <p>
-        A close action settles only itself and the one action it names. Closing a close action does not close the original. Resolve each reference one by one. A missing result does not mean the action failed, and nothing is retried or discarded automatically.
-      </p>
-      <div class="actions">
-        <a routerLink="/sakuna/synthetic-arrival/outcome">Open own outcome and recovery</a>
-      </div>
-    </section>
-  }
-  @if (model.fault()) {
-    <section class="card">
-      <h2>Saved references need checking</h2>
-      <p>
-        Some saved references are empty, damaged or changed. They are kept as they are. Known receipts may still show, but no new action or clean-up is allowed until each reference is checked. No private details are kept.
-      </p>
-    </section>
-  }
-  @if (!model.family()) {
-    <section class="card">
-      <h2>Private arrival data withheld or not read</h2>
-      <p>
-        Members, needs, room/source/counter details, manual observation input and protected outcomes
-        are unavailable or cleared. Read current actual access and a scoped registered family
-        explicitly.
-      </p>
-    </section>
-  }
-  @if (view() === 'arrival') {
-    @if (model.family(); as f) {
-      <section class="card">
-        <h2>Arrival for selected members</h2>
-        <p class="banner">Sample arrival — no real evacuation movement</p>
-        <p>
-          Last checked {{ when(f.server_time) }}.
-        </p>
-        <fieldset
-          [disabled]="model.busy() || !!model.pending() || !model.action('Prepare arrival')"
-        >
-          <legend>Choose 1 to 31 people for one room</legend>
-          @for (p of f.members; track p.member_id) {
-            <label
-              ><input
-                type="checkbox"
-                [checked]="model.selected.includes(p.member_id)"
-                (change)="model.select(p.member_id, $any($event.target).checked)"
-              />{{ p.label }}</label
-            >
-            <p>
-              Current selected-support fields: mobility {{ w(p.mobility) }} / medical {{ w(p.medical) }} /
-              assisted {{ w(p.assisted) }}. Current committed state
-              {{ w(present(p.member_id)?.state) || 'No current stay recorded' }}.
-            </p>
-          }
-        </fieldset>
-        <label
-          >Sample source<select
-            [(ngModel)]="model.sourceId"
-            (ngModelChange)="model.chooseSource()"
-            [disabled]="model.busy() || !!model.pending()"
-          >
-            <option value="">Choose source</option>
-            @for (s of f.sources; track s.source.id) {
-              <option [value]="s.source.id">
-                Sample source {{ $index + 1 }} ·
-                {{ s.qualified ? 'Sample: qualified' : 'Unavailable/expired' }}
-              </option>
+  </header>
+  <div class="prgrid">
+    <aside class="card side" aria-label="Your session">
+      <div class="sec">
+        @if (model.context(); as c) {
+          <div class="row">
+            <span class="lab">Your access</span><span class="sp"></span
+            ><button type="button" class="linkbtn" (click)="model.readAccess()" [disabled]="model.busy() || !model.online()">
+              <app-icon name="rotate" [size]="14" />Read again
+            </button>
+          </div>
+          <p class="val">Read {{ when(c.server_time) }}</p>
+          <div class="acts" aria-label="Your actions">
+            @for (a of c.actions; track a) {
+              <span>{{ short(a) }}</span>
             }
-          </select></label
-        ><label
-          >Destination room<select
-            [(ngModel)]="model.roomId"
-            (ngModelChange)="model.changed()"
-            [disabled]="model.busy() || !!model.pending() || !model.action('Prepare arrival')"
-          >
-            <option value="">Choose a room</option>
-            @for (r of model.source()?.source?.rooms ?? []; track r.room_id) {
-              <option [value]="r.room_id">
-                Room {{ $index + 1 }} · person limit {{ r.limit ?? 'Not recorded' }} · mobility
-                {{ r.mobility ?? 'Not recorded' }} / medical {{ r.medical ?? 'Not recorded' }} / assisted
-                {{ r.assisted ?? 'Not recorded' }}
-              </option>
-            }
-          </select></label
-        >
-        <p>
-          {{ model.selected.length }} selected people / {{ model.selected.length ? 1 : 0 }} family.
-          Each selected ID maps explicitly to this one room. Unselected needs do not veto the
-          selected subset.
-        </p>
-        @if (model.source(); as s) {
-          <h3>Sample source and starting count</h3>
-          <p>
-            Sample source · check code · {{ (s.source_sha256 ?? '').slice(0, 8) }}.
-            Room AND shared limits apply; shared limit {{ s.source.limit ?? 'Unknown' }} people.
-            Qualification {{ s.qualified ? 'Current (sample only)' : 'Unavailable' }}.
-          </p>
-          <p>
-            Current count:
-            {{ s.counter.present }} present people / {{ s.counter.present_families }} distinct
-            families / {{ s.counter.reserved }} reserved. Baseline {{ s.counter.baseline }} was set for this sample group and is never guessed from missing records.
-          </p>
-          <details>
-            <summary>
-              Purpose, source, period and profile details
-            </summary>
-            <pre>{{ json(s.source) }}</pre>
-          </details>
-          <details>
-            <summary>Room counters and distinct families</summary>
-            <pre>{{ json(s.counter.rooms) }}</pre>
-          </details>
+          </div>
+        } @else {
+          <span class="lab">Your account and sample group</span>
+          <button type="button" class="btn primary small full" (click)="model.readAccess()" [disabled]="model.busy() || !model.online()">
+            <app-icon name="rotate" [size]="16" />Read current arrival access
+          </button>
         }
-        <div class="actions">
-          <button
-            (click)="command('save')"
-            [disabled]="
-              !armed() ||
-              !model.canNew('Prepare arrival') ||
-              !model.selected.length ||
-              !model.roomId ||
-              !model.sourceId
-            "
+      </div>
+      <div class="sec">
+        <div class="row">
+          <span class="lab">Existing registered family</span><span class="sp"></span
+          ><app-why align="right"
+            ><p>
+              Choices are filtered by current access; missing/private/out-of-scope choices do not prove no records exist. No registry is created by this view.
+            </p></app-why
           >
-            {{
-              model.draft() && !model.draft()?.consumed_at
-                ? 'Save explicit arrival draft edit'
-                : 'Create own arrival draft'
-            }}</button
-          ><button (click)="model.newForm()" [disabled]="model.busy() || !!model.pending()">
-            Clear unsaved form for a new draft
-          </button>
         </div>
-        @if (model.draft(); as d) {
-          <h3>Own current draft as of original-outcome read</h3>
-          <p>
-            {{ d.consumed_at ? 'Consumed' : 'Not consumed as of this read' }}. Recovered original
-            confirmation never renews current validity.
-          </p>
-          <button (click)="model.adoptDraft()" [disabled]="model.busy() || !!model.pending()">
-            Use the current draft selection for review
-          </button>
-          <p>
-            Save an explicit edit after selection/source/room changes or value reversal. Everything, including your permissions, is checked again when you record.
-          </p>
-          <label
-            >Private manual physical-observation source<textarea
-              [(ngModel)]="model.manualSource"
-              [disabled]="!armed() || !model.canNew('Confirm arrival')"
-              maxlength="2000"
-            ></textarea></label
-          ><label
+        <label class="fld"
+          ><span class="sr-only">Existing registered family</span
+          ><select
+            [(ngModel)]="model.aggregateId"
+            [disabled]="!model.context() || model.busy() || !!model.pending()"
+            (ngModelChange)="model.readFamily()"
+          >
+            <option value="">Choose a current scoped registry</option>
+            @for (f of model.choices(); track f.aggregate_id) {
+              <option [value]="f.aggregate_id">{{ f.label }}</option>
+            }
+          </select></label
+        >
+        <button type="button" class="btn small full" (click)="model.readFamily()" [disabled]="!model.aggregateId || model.busy()">
+          Read family, sources and counters
+        </button>
+      </div>
+      <div class="sec">
+        @if (model.target.commandsReleased) {
+          <div class="row">
+            <span class="lab">Sample test controls</span><span class="sp"></span
+            ><app-why align="right"
+              ><p>
+                Each action also needs an approved test window. This switch only shows the controls; it does not approve or open a test window.
+              </p>
+              <p>Opt-in clears when access, scope, connectivity or window context changes.</p></app-why
+            >
+          </div>
+          <label class="switch"
             ><input
               type="checkbox"
-              [(ngModel)]="model.observed"
-              [disabled]="!armed() || !model.canNew('Confirm arrival')"
-            />I saw these selected people arrive in this sample rehearsal.</label
-          ><button
-            (click)="command('confirm')"
-            [disabled]="
-              !armed() ||
-              !model.canNew('Confirm arrival') ||
-              !model.draftMatches() ||
-              model.formChanged ||
-              !model.observed ||
-              !model.manualSource.trim()
-            "
+              role="switch"
+              [checked]="armed()"
+              (change)="armed.set($any($event.target).checked)"
+              [disabled]="!model.action('Prepare arrival') && !model.action('Close arrival commands')"
+            />Show controls for the approved sample test window</label
           >
-            Confirm sample observation
-          </button>
-          <p>
-            Manual only; QR verification unavailable. Current original-outcome confirmation expiry
-            {{ when(d.confirmation?.expires_at) || 'Not issued' }}. The confirmation lasts 120 seconds and does not reserve the room. Expiry and use are checked again when you record.
-          </p>
-          <button
-            (click)="command('arrive')"
-            [disabled]="
-              !armed() || !model.canNew('Execute arrival') || !model.confirmationCurrent()
-            "
-          >
-            Record sample arrival for the selected members
-          </button>
-        }
-        <h3>Recorded events</h3>
-        <details>
-          <summary>Technical details: recorded stays</summary>
-          <pre>{{ json(f.aggregate.state.stays) }}</pre>
-        </details>
-        <details>
-          <summary>Event history</summary>
-          <pre>{{ json(f.events) }}</pre>
-        </details>
-        <p>
-          A wrong person or room needs an authorized correction, which is not available here. Counts are never repaired, returned, checked out or transferred automatically.
-        </p>
-      </section>
-    }
-  }
-  @if (view() === 'outcome') {
-    <section class="card">
-      <h2>My action results</h2>
-      <section class="card" aria-label="Known original lookup">
-        <h3>Look up a result you already have</h3>
-        <p>
-          Enter the reference from your receipt and choose the same family above. This lookup does not settle an unfinished action. Use the recovery section below for unfinished references or storage problems.
-        </p>
-        <label
-          >Receipt reference<input
-            [(ngModel)]="model.knownUuid"
-            (ngModelChange)="model.clearKnownResult()"
-            [disabled]="!model.canReadKnown()"
-            maxlength="36"
-            autocomplete="off"
-        /></label>
-        <label
-          >Action type<select
-            [(ngModel)]="model.knownKind"
-            (ngModelChange)="model.clearKnownResult()"
-            [disabled]="!model.canReadKnown()"
-          >
-            <option value="draft_create">Create draft</option>
-            <option value="draft_edit">Edit draft</option>
-            <option value="confirm">Confirm</option>
-            <option value="arrive">Arrival</option>
-          </select></label
-        >
-        <button
-          (click)="model.readKnownOriginal()"
-          [disabled]="!model.canReadKnown() || !model.knownUuid.trim()"
-        >
-          Look up result
-        </button>
-        <p>
-          A denied, missing or damaged result stays unknown; it does not mean the action failed. Nothing you enter here is kept.
-        </p>
-        @if (model.knownOutcome(); as known) {
-          <h4>Original receipt (cannot be edited)</h4>
-          <details><summary>Technical details: original receipt</summary><pre>{{ json(known.original) }}</pre></details>
-          <h4>Current status at the time of this check</h4>
-          <details><summary>Technical details: current status</summary><pre>{{ json(known.current) }}</pre></details>
-          <p>
-            Current confirmation
-            {{ known.current.confirmation_current ? 'Current as of this read' : 'Not current' }};
-            source {{ known.current.source_current ? 'Current as of this read' : 'Unavailable' }}.
+        } @else {
+          <span class="lab">View-only review</span>
+          <p class="fine">
+            Saving is paused for drafts, confirmations, arrivals and close actions. You can still view the current source, counts and your own past results.
           </p>
         }
-      </section>
-      <p class="banner">Sample arrival — no real evacuation movement</p>
-      <p>
-        Every draft, edit, confirmation, arrival and close action can be recovered. A close action gets its own new reference and names the action it closes. All references are kept until the original and every close action have a known result. Up to 8 close actions are kept; beyond that, an authorized correction is needed.
-      </p>
-      <label
-        >Reference to check or close<select
-          [(ngModel)]="model.recoveryTarget"
-          [disabled]="model.busy()"
-        >
-          <option value="">Choose a reference</option>
-          @for (r of model.references(); track r.uuid) {
-            <option [value]="r.uuid">
-              {{ w(r.kind) }} · reference {{ $index + 1 }} ·
-              {{ model.resolvedUuid(r.uuid) ? 'Original known' : 'Unresolved' }}
-            </option>
-          }
-        </select></label
-      >
-      <div class="actions">
-        <button
-          (click)="model.recover()"
-          [disabled]="
-            !model.recoveryTarget || model.busy() || !model.action('Recover arrival outcomes')
-          "
-        >
-          Check the original result</button
-        ><button (click)="command('fence')" [disabled]="!armed() || !model.canFence()">
-          Close the selected action with a new reference
-        </button>
       </div>
-      <p>
-        If a close action is itself unclear, select it to settle it; its original stays as it is. Closing a close action does not settle the original. No new action is allowed while any reference is unresolved. You need current access to recover; an expired source does not remove that access.
+    </aside>
+    <div class="card main">
+      <div class="row">
+        <nav class="seg" aria-label="Sample arrival views">
+          <a routerLink="/sakuna/synthetic-arrival/arrival" [attr.aria-current]="view() === 'arrival' ? 'page' : null">Arrival</a
+          ><a routerLink="/sakuna/synthetic-arrival/outcome" [attr.aria-current]="view() === 'outcome' ? 'page' : null">My results</a>
+        </nav>
+        <span class="sp"></span>
+        @if (model.family(); as f) {
+          <span class="fine">Last checked {{ when(f.server_time) }}</span>
+        }
+      </div>
+      <p class="note warn" role="status" aria-live="polite">
+        <app-icon name="rotate" [size]="14" />{{ model.busy() ? 'Loading or resolving the requested action…' : model.notice() }}
       </p>
-      <details>
-        <summary>Saved references</summary>
-        <pre>{{ json(model.pending()) }}</pre>
-      </details>
-      <p>
-        Only your account, the sample group, the action and its references are kept here. Members, rooms, needs, evidence and QR details are never kept. Damaged or changed values are never erased automatically.
-      </p>
-    </section>
-  }
-  @for (o of model.outcomes(); track o.original.client_uuid) {
-    <section class="card">
-      <h2>Original (can't be changed) {{ w(o.original.kind) }} outcome</h2>
-      <p>
-        {{ w(o.original.state) }} · recorded
-        {{ when(o.original.recorded_at) }}.
-        {{
-          o.original.definitive_no_execution
-            ? 'This action was not recorded. The actions it closed are separate.'
-            : 'Original recorded result. Its current status is shown separately.'
-        }}
-      </p>
-      <details><summary>Technical details: original outcome</summary><pre>{{ json(o.original) }}</pre></details>
-      <h3>Current status as of {{ when(o.server_time) }}</h3>
-      <p>
-        Source current
-        {{ o.current.source_current ? 'Yes' : 'No' }} · confirmation current {{ o.current.confirmation_current ? 'Yes' : 'No' }}.
-        An old issued confirmation cannot be revived after edit, expiry or consumption.
-      </p>
-      <details><summary>Technical details: current status</summary><pre>{{ json(o.current) }}</pre></details>
-    </section>
-  }
+      @if (model.fault()) {
+        <section class="note bad" role="alert">
+          <span
+            ><b>Saved references need checking.</b> Some saved references are empty, damaged or changed. They are kept as they are. Known receipts may still show, but no new action or clean-up is allowed until each reference is checked. No private details are kept.</span
+          >
+        </section>
+      }
+      @if (view() === 'arrival') {
+        @if (model.pending(); as p) {
+          <p class="note warn">
+            <span
+              >Original {{ w(p.root.kind) }} and {{ p.fences.length }} close actions are kept: a new action cannot replace them.
+              <a routerLink="/sakuna/synthetic-arrival/outcome">Check them in My results</a></span
+            >
+          </p>
+        }
+        <ol class="steps" [class.off]="!model.family()" aria-label="Arrival steps">
+          @for (s of steps; track s; let i = $index) {
+            <li [class.now]="at() === i + 1" [class.done]="at() > i + 1">
+              <button type="button" [disabled]="!model.family() || (i > 0 && !model.draft())" [attr.aria-current]="at() === i + 1 ? 'step' : null" (click)="step.set(i + 1)">
+                <span class="n">{{ i + 1 }}</span>{{ s }}
+              </button>
+            </li>
+          }
+        </ol>
+        @if (!model.family()) {
+          <hr class="div" />
+          <div class="withheld">
+            <span class="ico"><app-icon name="lock" [size]="16" /></span>
+            <div class="stack">
+              <div>
+                <b>Private arrival data withheld or not read</b>
+                <p class="fine">Read your access, then choose a family. Step 1 opens.</p>
+              </div>
+              <details class="disc">
+                <summary><app-icon name="chevron" [size]="12" />What is withheld</summary>
+                <p>
+                  Members, needs, room/source/counter details, manual observation input and protected outcomes are unavailable or cleared. Read current actual access and a scoped registered family explicitly.
+                </p>
+              </details>
+            </div>
+          </div>
+        } @else if (model.family(); as f) {
+          @if (at() === 1) {
+            <div class="cols">
+              <fieldset class="people" [disabled]="model.busy() || !!model.pending() || !model.action('Prepare arrival')">
+                <legend class="row">
+                  <span class="lab">People · choose 1 to 31 for one room</span><span class="sp"></span
+                  ><span class="val">{{ model.selected.length }} people / {{ model.selected.length ? 1 : 0 }} family</span>
+                </legend>
+                @for (p of f.members; track p.member_id) {
+                  <label class="person" [class.on]="model.selected.includes(p.member_id)"
+                    ><input
+                      type="checkbox"
+                      [checked]="model.selected.includes(p.member_id)"
+                      (change)="model.select(p.member_id, $any($event.target).checked)"
+                    /><span class="who"
+                      ><b>{{ p.label }}</b><small>Mobility {{ w(p.mobility) }} · medical {{ w(p.medical) }} · assisted {{ w(p.assisted) }}</small></span
+                    ><span class="st">{{ w(present(p.member_id)?.state) || 'No current stay' }}</span></label
+                  >
+                }
+              </fieldset>
+              <div class="stack">
+                <label class="fld"
+                  >Sample source<select
+                    [(ngModel)]="model.sourceId"
+                    (ngModelChange)="model.chooseSource()"
+                    [disabled]="model.busy() || !!model.pending()"
+                  >
+                    <option value="">Choose source</option>
+                    @for (s of f.sources; track s.source.id) {
+                      <option [value]="s.source.id">
+                        Sample source {{ $index + 1 }} · {{ s.qualified ? 'Sample: qualified' : 'Unavailable/expired' }}
+                      </option>
+                    }
+                  </select></label
+                >
+                <label class="fld"
+                  >Destination room<select
+                    [(ngModel)]="model.roomId"
+                    (ngModelChange)="model.changed()"
+                    [disabled]="model.busy() || !!model.pending() || !model.action('Prepare arrival')"
+                  >
+                    <option value="">Choose a room</option>
+                    @for (r of model.source()?.source?.rooms ?? []; track r.room_id) {
+                      <option [value]="r.room_id">Room {{ $index + 1 }} · person limit {{ r.limit ?? 'Not recorded' }}</option>
+                    }
+                  </select></label
+                >
+                @if (room(); as r) {
+                  <p class="fine">
+                    Room support: mobility {{ yes(r.mobility) }} / medical {{ yes(r.medical) }} / assisted {{ yes(r.assisted) }}
+                  </p>
+                }
+                @if (model.source(); as s) {
+                  <dl class="grid3">
+                    <div class="tile"><dt>Present</dt><dd>{{ s.counter.present }}</dd></div>
+                    <div class="tile"><dt>Families</dt><dd>{{ s.counter.present_families }}</dd></div>
+                    <div class="tile"><dt>Reserved</dt><dd>{{ s.counter.reserved }}</dd></div>
+                  </dl>
+                  <div class="row">
+                    <details class="disc">
+                      <summary><app-icon name="chevron" [size]="12" />Source details</summary>
+                      <p>
+                        Sample source · check code · {{ (s.source_sha256 ?? '').slice(0, 8) }}. Room AND shared limits apply; shared limit
+                        {{ s.source.limit ?? 'Unknown' }} people. Qualification {{ s.qualified ? 'Current (sample only)' : 'Unavailable' }}.
+                        Baseline {{ s.counter.baseline }} was set for this sample group and is never guessed from missing records.
+                      </p>
+                      <pre>{{ json(s.source) }}</pre>
+                    </details>
+                    <details class="disc">
+                      <summary><app-icon name="chevron" [size]="12" />Room counters</summary>
+                      <pre>{{ json(s.counter.rooms) }}</pre>
+                    </details>
+                  </div>
+                }
+              </div>
+            </div>
+            <p class="fine">Unselected people’s needs do not block the selected ones. Each selected person goes to this one room.</p>
+          }
+          @if (at() === 2) {
+            @if (model.draft(); as d) {
+              <div class="row">
+                <span class="val"
+                  >Your draft · {{ d.member_ids.length }} people ·
+                  {{ d.consumed_at ? 'Consumed' : 'Not consumed as of this read' }}</span
+                ><span class="sp"></span
+                ><button type="button" class="btn small" (click)="model.adoptDraft()" [disabled]="model.busy() || !!model.pending()">
+                  Use the current draft selection for review
+                </button>
+                <app-why align="right"
+                  ><p>
+                    Save an explicit edit after selection/source/room changes or value reversal. Everything, including your permissions, is checked again when you record.
+                  </p>
+                  <p>Recovered original confirmation never renews current validity.</p></app-why
+                >
+              </div>
+              <label class="fld"
+                >Private manual physical-observation source<textarea
+                  [(ngModel)]="model.manualSource"
+                  [disabled]="!armed() || !model.canNew('Confirm arrival')"
+                  maxlength="2000"
+                ></textarea
+              ></label>
+              <label class="tick"
+                ><input type="checkbox" [(ngModel)]="model.observed" [disabled]="!armed() || !model.canNew('Confirm arrival')" />I saw these
+                selected people arrive in this sample rehearsal.</label
+              >
+              <p class="fine">
+                Manual only; QR verification unavailable. Confirmation expiry {{ when(d.confirmation?.expires_at) || 'Not issued' }}. It lasts
+                120 seconds and does not reserve the room; expiry and use are checked again when you record.
+              </p>
+            }
+          }
+          @if (at() === 3) {
+            @if (model.draft(); as d) {
+              <dl class="grid3">
+                <div class="tile"><dt>People</dt><dd>{{ d.member_ids.length }}</dd></div>
+                <div class="tile"><dt>Confirmation</dt><dd>{{ model.confirmationCurrent() ? 'Current' : 'Not current' }}</dd></div>
+                <div class="tile"><dt>Expires</dt><dd>{{ when(d.confirmation?.expires_at) || 'Not issued' }}</dd></div>
+              </dl>
+              <p class="fine">Records the sample arrival for the selected members only. Counts are never repaired, returned, checked out or transferred automatically.</p>
+            }
+          }
+          <div class="foot">
+            <details class="disc">
+              <summary><app-icon name="chevron" [size]="12" />Recorded events</summary>
+              <pre>{{ json(f.aggregate.state.stays) }}</pre>
+            </details>
+            <details class="disc">
+              <summary><app-icon name="chevron" [size]="12" />Event history</summary>
+              <pre>{{ json(f.events) }}</pre>
+            </details>
+            <app-why label="Wrong person or room?"
+              ><p>
+                A wrong person or room needs an authorized correction, which is not available here. Counts are never repaired, returned, checked out or transferred automatically.
+              </p></app-why
+            >
+            <span class="sp"></span>
+            @if (at() === 1) {
+              <button type="button" class="btn small" (click)="model.newForm()" [disabled]="model.busy() || !!model.pending()">Clear form</button>
+              <button
+                type="button"
+                class="btn primary small"
+                (click)="command('save')"
+                [disabled]="!armed() || !model.canNew('Prepare arrival') || !model.selected.length || !model.roomId || !model.sourceId"
+              >
+                {{ model.draft() && !model.draft()?.consumed_at ? 'Save explicit arrival draft edit' : 'Create own arrival draft' }}
+              </button>
+            }
+            @if (at() === 2) {
+              <button type="button" class="btn small" (click)="step.set(1)">‹ Back</button>
+              <button
+                type="button"
+                class="btn primary small"
+                (click)="command('confirm')"
+                [disabled]="
+                  !armed() ||
+                  !model.canNew('Confirm arrival') ||
+                  !model.draftMatches() ||
+                  model.formChanged ||
+                  !model.observed ||
+                  !model.manualSource.trim()
+                "
+              >
+                Confirm sample observation
+              </button>
+            }
+            @if (at() === 3) {
+              <button type="button" class="btn small" (click)="step.set(2)">‹ Back</button>
+              <button
+                type="button"
+                class="btn primary small"
+                (click)="command('arrive')"
+                [disabled]="!armed() || !model.canNew('Execute arrival') || !model.confirmationCurrent()"
+              >
+                Record sample arrival for the selected members
+              </button>
+            }
+          </div>
+        }
+      }
+      @if (view() === 'outcome') {
+        <section class="stack" aria-label="Known original lookup">
+          <div class="row">
+            <h2>Look up a result you already have</h2>
+            <span class="sp"></span><span class="fine">Unknown is not failed · nothing entered is kept</span
+            ><app-why align="right"
+              ><p>
+                Enter the reference from your receipt and choose the same family. This lookup does not settle an unfinished action; check unfinished references below.
+              </p>
+              <p>A denied, missing or damaged result stays unknown; it does not mean the action failed. Nothing you enter here is kept.</p></app-why
+            >
+          </div>
+          <div class="row top lookup">
+            <label class="fld grow2"
+              >Receipt reference<input
+                [(ngModel)]="model.knownUuid"
+                (ngModelChange)="model.clearKnownResult()"
+                [disabled]="!model.canReadKnown()"
+                maxlength="36"
+                autocomplete="off"
+                placeholder="From your receipt"
+            /></label>
+            <label class="fld grow1"
+              >Action type<select [(ngModel)]="model.knownKind" (ngModelChange)="model.clearKnownResult()" [disabled]="!model.canReadKnown()">
+                <option value="draft_create">Create draft</option>
+                <option value="draft_edit">Edit draft</option>
+                <option value="confirm">Confirm</option>
+                <option value="arrive">Arrival</option>
+              </select></label
+            >
+            <button
+              type="button"
+              class="btn primary small"
+              (click)="model.readKnownOriginal()"
+              [disabled]="!model.canReadKnown() || !model.knownUuid.trim()"
+            >
+              <app-icon name="search" [size]="16" />Look up result
+            </button>
+          </div>
+          @if (model.knownOutcome(); as known) {
+            <div class="result">
+              <b>Original receipt (cannot be edited)</b>
+              <p class="fine">
+                Current confirmation {{ known.current.confirmation_current ? 'Current as of this read' : 'Not current' }}; source
+                {{ known.current.source_current ? 'Current as of this read' : 'Unavailable' }}.
+              </p>
+              <div class="row">
+                <details class="disc quiet">
+                  <summary><app-icon name="chevron" [size]="12" />Technical details: original receipt</summary>
+                  <pre>{{ json(known.original) }}</pre>
+                </details>
+                <details class="disc quiet">
+                  <summary><app-icon name="chevron" [size]="12" />Technical details: current status</summary>
+                  <pre>{{ json(known.current) }}</pre>
+                </details>
+              </div>
+            </div>
+          }
+        </section>
+        <hr class="div" />
+        <section class="stack" aria-labelledby="ar-close">
+          <div class="row">
+            <h2 id="ar-close">Check or close an action</h2>
+            @if (unresolved(); as n) {
+              <span class="pill plain tone-gold">{{ n }} unresolved: no new action until {{ n === 1 ? 'it is' : 'they are' }}</span>
+            }
+            <span class="sp"></span
+            ><app-why align="right"
+              ><p>
+                Every draft, edit, confirmation, arrival and close action can be recovered. A close action gets its own new reference and names the action it closes. All references are kept until the original and every close action have a known result. Up to 8 close actions are kept; beyond that, an authorized correction is needed.
+              </p>
+              <p>
+                If a close action is itself unclear, select it to settle it; its original stays as it is. No new action is allowed while any reference is unresolved. You need current access to recover; an expired source does not remove that access.
+              </p></app-why
+            >
+          </div>
+          <div class="tablewrap">
+            <table class="tbl">
+              <caption class="sr-only">Saved references</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Saved reference</th>
+                  <th scope="col">Result</th>
+                  <th scope="col"><span class="sr-only">Check</span></th>
+                  <th scope="col"><span class="sr-only">Close</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of model.references(); track r.uuid) {
+                  <tr>
+                    <td><b>{{ w(r.kind) }}</b><small>Reference {{ $index + 1 }}</small></td>
+                    <td>
+                      <span [class]="'pill tone-' + (model.resolvedUuid(r.uuid) ? 'green' : 'gold')">{{
+                        model.resolvedUuid(r.uuid) ? 'Original known' : 'Unresolved'
+                      }}</span>
+                    </td>
+                    <td class="r">
+                      <button
+                        type="button"
+                        class="btn small"
+                        (click)="check(r.uuid)"
+                        [disabled]="model.busy() || !model.action('Recover arrival outcomes')"
+                      >
+                        Check result
+                      </button>
+                    </td>
+                    <td class="r">
+                      <button type="button" class="btn small" (click)="close(r.uuid)" [disabled]="!armed() || !model.canFence(r.uuid)">
+                        Close with a new reference
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4" class="fine">No saved references in this browser.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="row">
+            <p class="fine">Up to 8 close actions are kept. Closing a close action does not settle the original.</p>
+            <span class="sp"></span>
+            <details class="disc quiet">
+              <summary><app-icon name="chevron" [size]="12" />What is kept here</summary>
+              <p>
+                Only your account, the sample group, the action and its references are kept here. Members, rooms, needs, evidence and QR details are never kept. Damaged or changed values are never erased automatically.
+              </p>
+              <pre>{{ json(model.pending()) }}</pre>
+            </details>
+          </div>
+        </section>
+      }
+      @for (o of model.outcomes(); track o.original.client_uuid) {
+        <section class="result" [class.ok]="!o.original.definitive_no_execution">
+          <div class="row">
+            <b>{{ w(o.original.kind) }} · {{ w(o.original.state) }}</b><span class="fine">Original result, cannot change · {{ when(o.original.recorded_at) }}</span>
+          </div>
+          <p class="fine">
+            {{
+              o.original.definitive_no_execution
+                ? 'This action was not recorded. The actions it closed are separate.'
+                : 'Original recorded result. Its current status is shown separately.'
+            }}
+            Current status as of {{ when(o.server_time) }}: source current {{ o.current.source_current ? 'Yes' : 'No' }} · confirmation current
+            {{ o.current.confirmation_current ? 'Yes' : 'No' }}. An old issued confirmation cannot be revived after edit, expiry or consumption.
+          </p>
+          <div class="row">
+            <details class="disc quiet">
+              <summary><app-icon name="chevron" [size]="12" />Technical details: original outcome</summary>
+              <pre>{{ json(o.original) }}</pre>
+            </details>
+            <details class="disc quiet">
+              <summary><app-icon name="chevron" [size]="12" />Technical details: current status</summary>
+              <pre>{{ json(o.current) }}</pre>
+            </details>
+          </div>
+        </section>
+      }
+    </div>
+  </div>
 </section>

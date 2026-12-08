@@ -1,90 +1,303 @@
-<header class="page-head"><div><h1>Upload evacuation-center profiles</h1></div></header>
-<nav class="row wrap" aria-label="Center profiles"><a class="btn" routerLink="/sakuna/centre-profiles">Center directory</a><a class="btn" routerLink="/sakuna/centre-profiles/profile/new">Add center individually</a></nav>
-<p class="note warn">Uploaded centers are saved privately: residents don't see them until someone shares them. Changing a center that is shared stops the sharing.</p>
-@if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
-@if (notice()) { <p class="note" role="status">{{ notice() }}</p> }
-@if (!canImport() && !busy()) { <p class="note warn">Uploading needs your own account (not viewing as someone else) and these on Center profiles: View, Import center profiles, Edit center profiles and View center private.</p> }
+<!-- Owner's pick (Upload center profiles A, 8 Dec 2026): a horizontal stepper; step 2 is the table of centers to save. -->
+<section class="pr" aria-label="Upload evacuation-center profiles">
+  <header class="prhead">
+    <h1>Upload evacuation-center profiles</h1>
+    <span class="pill plain tone-gold">Saved privately</span>
+    <app-why
+      ><p>Uploaded centers are saved privately: residents don't see them until someone shares them. Changing a center that is shared stops the sharing.</p></app-why
+    >
+    <span class="sp"></span>
+    <nav class="row" aria-label="Center profiles">
+      <a class="btn small" routerLink="/sakuna/centre-profiles"><app-icon name="list" [size]="16" />Center directory</a>
+      <a class="btn small" routerLink="/sakuna/centre-profiles/profile/new"><app-icon name="plus" [size]="16" />Add center individually</a>
+    </nav>
+  </header>
 
-<section class="card stack" aria-labelledby="ci-1">
-  <h2 id="ci-1">1. Choose the file</h2>
-  <p>Use the CSV template: one center per row, at most 200 centers and 1 MB. Its first lines explain each column and show two examples; lines that start with # are not imported. Leave capacity blank if you don't know it (0 means none). Give both coordinates and their source, or neither.</p>
-  <p>To change a center already in the list, fill in its center ID and version from its page. A name alone never changes an existing center.</p>
-  <div class="bar"><button class="btn" (click)="template()">Download the CSV template</button>@if (csv() || preview()) { <button class="btn" [disabled]="busy() || unanswered().length > 0" (click)="discard()">Clear this file</button> }</div>
-  <label class="field">CSV file<input type="file" accept=".csv,text/csv" [disabled]="busy() || hasStarted() || !canImport()" (change)="pick($event)" /></label>
-  <p class="muted">{{ fileName() || 'No file chosen' }}</p>
-  <div class="bar"><button class="btn primary" [disabled]="busy() || !csv() || hasStarted() || !canImport()" (click)="requestPreview()">{{ busy() && !preview() ? 'Checking the file…' : 'Check the file (nothing is saved)' }}</button></div>
-</section>
-
-@if (preview(); as p) {
-  <section class="card stack" aria-labelledby="ci-2">
-    <h2 id="ci-2">2. Choose the centers to save</h2>
-    <p class="muted">{{ rows().length }} {{ rows().length === 1 ? 'centre' : 'centres' }} in the file{{ needsFixing() ? ' · ' + needsFixing() + (needsFixing() === 1 ? ' needs' : ' need') + ' fixing in the file first' : '' }}. This check is good until {{ when(p.expires_at) }}. Rows you don't tick are not sent; Skip records the row as skipped.</p>
-    <div class="bar" role="group" aria-label="Tick rows">
-      <button class="btn small" [disabled]="busy() || !selectable().length || !canImport()" (click)="selectAll()">Select all ({{ selectable().length }})</button>
-      <button class="btn small" [disabled]="busy() || !selectedCount()" (click)="clearSelection()">Clear</button>
-      <span class="muted">{{ selectedCount() }} ticked</span>
-    </div>
-    <div class="scroll-x">
-      <table class="rows" style="min-width: 680px"><caption class="sr-only">Centers in the file</caption>
-        <thead><tr><th><span class="sr-only">Tick</span></th><th class="nowrap">Line</th><th>Center</th><th>Status · capacity</th><th>Save as</th><th>Result</th></tr></thead>
-        <tbody>
-          @for (row of pageRows(); track row.preview.key) {
-            <tr>
-              <td class="pick"><input type="checkbox" [attr.aria-label]="'Tick line ' + row.preview.line" [disabled]="busy() || !!row.command || !row.preview.row_token || !canImport()" [ngModel]="row.selected" (ngModelChange)="select(row.preview.key, $event)" /></td>
-              <td>{{ row.preview.line }}</td>
-              <td><b>{{ row.fields.name }}</b><br /><span class="muted">{{ row.fields.barangay }} · {{ row.fields.address }}</span>
-                <details><summary class="why">Private details</summary><span class="why">Manager: {{ row.fields.manager }} · contact: {{ row.fields.contact || 'none' }}<br />Coordinates: {{ row.fields.latitude ? row.fields.latitude + ', ' + row.fields.longitude + ' (' + row.fields.location_source + ')' : 'none' }}<br />Center ID: {{ row.fields.centre_id || 'new center' }}@if (row.fields.centre_id) { · version {{ row.fields.expected_version }} }</span></details>
-              </td>
-              <td>{{ row.fields.status }} · {{ row.fields.capacity === '' ? 'capacity unknown' : row.fields.capacity + ' people' }}</td>
-              <td>
-                <select [attr.aria-label]="'Save line ' + row.preview.line + ' as'" [disabled]="busy() || !!row.command || !row.preview.row_token || !canImport()" [ngModel]="row.decision" (ngModelChange)="choose(row.preview.key, $event)"><option [value]="row.preview.suggested_decision">{{ row.preview.suggested_decision === 'Create' ? 'New center' : 'Update' }}</option><option value="Skip">Skip</option></select>
-                @if (row.decision === 'Update' && !row.command) { <label class="why"><input type="checkbox" [disabled]="busy() || !canImport()" [ngModel]="row.confirmed" (ngModelChange)="approveUpdate(row.preview.key, $event)" /> Yes, change this center</label> }
-              </td>
-              <td>
-                @if (row.preview.errors.length) { <span class="why bad">Needs fixing in the file: {{ row.preview.errors.join(' ') }}</span> }
-                @else if (row.sending) { <span class="why">Sending…</span> }
-                @else if (row.unresolved) { <span class="why warn">We didn't hear back from the server for this row. Send it again: if it was saved, it is not saved twice.</span> <button class="btn small" [disabled]="busy() || !canImport()" (click)="retry(row.preview.key)">Send line {{ row.preview.line }} again</button> }
-                @else if (row.refused) { <span class="why bad">{{ row.refused }}</span> }
-                @else if (row.result; as r) { <span [class]="'pill tone-' + (r.status === 'Saved' ? 'green' : r.status === 'Failed' ? 'rose' : 'slate')">{{ w(r.status) }}</span> @if (outcome(r)) { <span class="why bad">{{ outcome(r) }}</span> } @if (r.receipt; as receipt) { <a class="why" [routerLink]="['/sakuna/centre-profiles/profile', receipt.entity_id]">Open the center</a> } }
-                @else { <span class="muted">Not sent</span> }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-    <app-pager [total]="rows().length" [size]="perPage" [page]="page()" (pageChange)="page.set($event)" label="Pages of centers" />
-    @if (progress(); as pr) {
-      <div class="stack" aria-live="polite">
-        <p role="status">{{ progressLine() }}</p>
-        <progress [max]="pr.total" [value]="pr.done" aria-label="Rows saved"></progress>
-      </div>
-    }
-    @if (unanswered().length && !busy()) { <div class="note warn bar"><span>{{ unanswered().length }} {{ unanswered().length === 1 ? 'row' : 'rows' }} got no answer. Sending them again is safe: a row already saved is not saved twice.</span><button class="btn small" [disabled]="!canImport()" (click)="retryUnanswered()">Send the unanswered rows again</button></div> }
-    <label class="tick"><input type="checkbox" [disabled]="busy() || !canImport()" [ngModel]="confirmed()" (ngModelChange)="confirmed.set($event)" /> I checked the ticked centers and what each will do.</label>
-    <div class="bar"><button class="btn primary" [disabled]="busy() || !confirmed() || !!commitProblem() || !canImport()" (click)="commitSelected()">Save {{ selectedCount() }} ticked {{ selectedCount() === 1 ? 'centre' : 'centres' }}</button>@if (commitProblem() && !busy()) { <span class="muted">{{ commitProblem() }}</span> }</div>
-    <p class="muted">Each center is saved on its own: if one can't be saved, the others still are. To fix a row that wasn't saved, correct it in the file and check the file again, leaving out centers already saved.</p>
-  </section>
-}
-
-<section class="card stack" aria-labelledby="ci-3">
-  <h2 id="ci-3">3. Saved results</h2>
-  <p class="muted">The page keeps this upload's number for your account, so you can see what was saved after a reload or a lost connection. The file itself is not kept.</p>
-  <details [open]="!rows().length && (!!results().length || !!recoveryJob())">
-    <summary>Load the saved results of an upload</summary>
-    <div class="stack">
-      <label class="field">Upload number<input [disabled]="busy() || !!job()" [ngModel]="recoveryJob()" (ngModelChange)="recoveryJob.set($event)" /></label>
-      <div class="bar"><button class="btn" [disabled]="busy() || !canImport()" (click)="readResults()">Load the saved results</button>@if (hasMore()) { <button class="btn" [disabled]="busy()" (click)="readResults(true)">Load more</button> }</div>
-      @if (resultExpiry()) { <p class="muted">These results can be loaded until {{ when(resultExpiry()) }}. After that, check the center directory.</p> }
-      @if (rows().length && results().length) { <p class="muted">{{ results().length }} saved {{ results().length === 1 ? 'result is' : 'results are' }} shown in the table above.</p> }
-      @else {
-      @for (r of results(); track r.row_key) {
-        <p>Line {{ r.line }} · {{ w(r.status) }} · {{ when(r.recorded_at) }}@if (outcome(r)) { · {{ outcome(r) }} }@if (r.receipt; as receipt) { · <button class="btn small" [disabled]="busy()" (click)="readCurrent(receipt.entity_id)">Show line {{ r.line }} as saved now</button> }</p>
-      } @empty { <p class="muted">No saved results loaded. An empty list doesn't mean an upload failed: load the results to check.</p> }
+  <div class="card main up">
+    <ol class="steps" aria-label="Upload steps">
+      @for (s of steps; track s; let i = $index) {
+        <li [class.now]="at() === i + 1" [class.done]="done(i + 1)">
+          <button type="button" (click)="go(i + 1)" [disabled]="i === 1 && !preview()" [attr.aria-current]="at() === i + 1 ? 'step' : null">
+            <span class="n">
+              @if (done(i + 1)) {
+                <app-icon name="check" [size]="12" />
+              } @else {
+                {{ i + 1 }}
+              }
+            </span>
+            {{ s }}
+          </button>
+        </li>
       }
-    </div>
-  </details>
+    </ol>
+    <hr class="div" />
+    @if (error()) {
+      <p class="note bad" role="alert">{{ error() }}</p>
+    }
+    @if (notice()) {
+      <p class="note" role="status">{{ notice() }}</p>
+    }
+    @if (!canImport() && !busy()) {
+      <p class="note warn">
+        Uploading needs your own account (not viewing as someone else) and these on Center profiles: View, Import center profiles, Edit center
+        profiles and View center private.
+      </p>
+    }
+
+    @switch (at()) {
+      @case (1) {
+        <div class="cols up1">
+          <div class="stack">
+            <div class="row">
+              <h2>Choose the file</h2>
+              <span class="sp"></span>
+              <button type="button" class="btn small" (click)="template()"><app-icon name="download" [size]="16" />Download the CSV template</button>
+            </div>
+            <p class="val">
+              Use the CSV template: one center per row, at most 200 centers and 1 MB. Its first lines explain each column and show two examples;
+              lines that start with # are not imported. Leave capacity blank if you don't know it (0 means none). Give both coordinates and their
+              source, or neither.
+            </p>
+            <p class="val">To change a center already in the list, fill in its center ID and version from its page. A name alone never changes an existing center.</p>
+          </div>
+          <div class="stack">
+            <label class="fld"
+              >CSV file<input type="file" accept=".csv,text/csv" [disabled]="busy() || hasStarted() || !canImport()" (change)="pick($event)"
+            /></label>
+            <p class="fine">{{ fileName() || 'No file chosen' }}</p>
+            <div class="row">
+              @if (csv() || preview()) {
+                <button type="button" class="linkbtn" [disabled]="busy() || unanswered().length > 0" (click)="discard()">Clear this file</button>
+              }
+              <span class="sp"></span>
+              <button type="button" class="btn primary small" [disabled]="busy() || !csv() || hasStarted() || !canImport()" (click)="requestPreview()">
+                <app-icon name="check" [size]="16" />{{ busy() && !preview() ? 'Checking the file…' : 'Check the file (nothing is saved)' }}
+              </button>
+            </div>
+            @if (recoveryJob() && !rows().length) {
+              <p class="fine">
+                An earlier upload's results can be loaded.
+                <button type="button" class="linkbtn" (click)="go(3)">Open Saved results</button>
+              </p>
+            }
+          </div>
+        </div>
+      }
+      @case (2) {
+        @if (preview(); as p) {
+          <div class="row">
+            <app-icon name="file" [size]="16" />
+            <span class="val"
+              >{{ fileName() || 'The file' }} · {{ rows().length }} {{ rows().length === 1 ? 'center' : 'centers'
+              }}{{ needsFixing() ? ' · ' + needsFixing() + (needsFixing() === 1 ? ' needs' : ' need') + ' fixing in the file first' : '' }}</span
+            >
+            <span class="fine">Check good until {{ when(p.expires_at) }}</span>
+            <span class="sp"></span>
+            <span class="row" role="group" aria-label="Tick rows">
+              <button type="button" class="btn small" [disabled]="busy() || !selectable().length || !canImport()" (click)="selectAll()">
+                Select all ({{ selectable().length }})
+              </button>
+              <button type="button" class="btn small" [disabled]="busy() || !selectedCount()" (click)="clearSelection()">Clear</button>
+              <span class="val">{{ selectedCount() }} ticked</span>
+            </span>
+          </div>
+          <div class="tablewrap">
+            <table class="tbl rows">
+              <caption class="sr-only">Centers in the file</caption>
+              <thead>
+                <tr>
+                  <th><span class="sr-only">Tick</span></th>
+                  <th class="nowrap">Line</th>
+                  <th>Center</th>
+                  <th>Status · capacity</th>
+                  <th>Save as</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of pageRows(); track row.preview.key) {
+                  <tr [class.on]="row.selected && !row.command">
+                    <td class="pick">
+                      <input
+                        type="checkbox"
+                        [attr.aria-label]="'Tick line ' + row.preview.line"
+                        [disabled]="busy() || !!row.command || !row.preview.row_token || !canImport()"
+                        [ngModel]="row.selected"
+                        (ngModelChange)="select(row.preview.key, $event)"
+                      />
+                    </td>
+                    <td>{{ row.preview.line }}</td>
+                    <td>
+                      <b>{{ row.fields.name }}</b><small>{{ row.fields.barangay }} · {{ row.fields.address }}</small>
+                      <details class="disc quiet">
+                        <summary><app-icon name="chevron" [size]="12" />Private details</summary>
+                        <p>
+                          Manager: {{ row.fields.manager }} · contact: {{ row.fields.contact || 'none' }}<br />Coordinates:
+                          {{ row.fields.latitude ? row.fields.latitude + ', ' + row.fields.longitude + ' (' + row.fields.location_source + ')' : 'none' }}<br />Center
+                          ID: {{ row.fields.centre_id || 'new center' }}
+                          @if (row.fields.centre_id) {
+                            · version {{ row.fields.expected_version }}
+                          }
+                        </p>
+                      </details>
+                    </td>
+                    <td class="nowrap">{{ row.fields.status }} · {{ row.fields.capacity === '' ? 'capacity unknown' : row.fields.capacity + ' people' }}</td>
+                    <td>
+                      <select
+                        class="ctl"
+                        [attr.aria-label]="'Save line ' + row.preview.line + ' as'"
+                        [disabled]="busy() || !!row.command || !row.preview.row_token || !canImport()"
+                        [ngModel]="row.decision"
+                        (ngModelChange)="choose(row.preview.key, $event)"
+                      >
+                        <option [value]="row.preview.suggested_decision">{{ row.preview.suggested_decision === 'Create' ? 'New center' : 'Update' }}</option>
+                        <option value="Skip">Skip</option>
+                      </select>
+                      @if (row.decision === 'Update' && !row.command) {
+                        <label class="tick small"
+                          ><input
+                            type="checkbox"
+                            [disabled]="busy() || !canImport()"
+                            [ngModel]="row.confirmed"
+                            (ngModelChange)="approveUpdate(row.preview.key, $event)"
+                          />
+                          Yes, change this center</label
+                        >
+                      }
+                    </td>
+                    <td>
+                      @if (row.preview.errors.length) {
+                        <span class="row nowrap"
+                          ><span class="pill plain tone-rose">Needs fixing in the file</span
+                          ><app-why label="" align="right"
+                            ><p>Needs fixing in the file: {{ row.preview.errors.join(' ') }}</p></app-why
+                          ></span
+                        >
+                      } @else if (row.sending) {
+                        <span class="fine">Sending…</span>
+                      } @else if (row.unresolved) {
+                        <span class="why warn">We didn't hear back from the server for this row. Send it again: if it was saved, it is not saved twice.</span>
+                        <button type="button" class="btn small" [disabled]="busy() || !canImport()" (click)="retry(row.preview.key)">
+                          Send line {{ row.preview.line }} again
+                        </button>
+                      } @else if (row.refused) {
+                        <span class="why bad">{{ row.refused }}</span>
+                      } @else if (row.result; as r) {
+                        <span [class]="'pill plain tone-' + (r.status === 'Saved' ? 'green' : r.status === 'Failed' ? 'rose' : 'slate')">{{ w(r.status) }}</span>
+                        @if (outcome(r)) {
+                          <span class="why bad">{{ outcome(r) }}</span>
+                        }
+                        @if (r.receipt; as receipt) {
+                          <a class="linkbtn" [routerLink]="['/sakuna/centre-profiles/profile', receipt.entity_id]">Open the center</a>
+                        }
+                      } @else {
+                        <span class="pill plain tone-slate">Not sent</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="row">
+            <span class="fine">{{ rangeLine() }}</span>
+            <span class="sp"></span>
+            <span class="fine">Unticked rows are not sent; Skip records a row as skipped.</span>
+          </div>
+          <app-pager [total]="rows().length" [size]="perPage" [page]="page()" (pageChange)="page.set($event)" label="Pages of centers" />
+          @if (progress(); as pr) {
+            <div class="stack" aria-live="polite">
+              <p role="status" class="val">{{ progressLine() }}</p>
+              <progress [max]="pr.total" [value]="pr.done" aria-label="Rows saved"></progress>
+            </div>
+          }
+          @if (unanswered().length && !busy()) {
+            <div class="note warn">
+              <span
+                >{{ unanswered().length }} {{ unanswered().length === 1 ? 'row' : 'rows' }} got no answer. Sending them again is safe: a row already
+                saved is not saved twice.</span
+              ><span class="sp"></span><button type="button" class="btn small" [disabled]="!canImport()" (click)="retryUnanswered()">Send the unanswered rows again</button>
+            </div>
+          }
+          <div class="foot">
+            <label class="tick"
+              ><input type="checkbox" [disabled]="busy() || !canImport()" [ngModel]="confirmed()" (ngModelChange)="confirmed.set($event)" /> I checked
+              the ticked centers and what each will do.</label
+            >
+            <span class="sp"></span>
+            @if (commitProblem() && !busy()) {
+              <span class="fine">{{ commitProblem() }}</span>
+            }
+            <button type="button" class="linkbtn" [disabled]="busy() || unanswered().length > 0" (click)="discard()">Clear this file</button>
+            <button type="button" class="btn primary small" [disabled]="busy() || !confirmed() || !!commitProblem() || !canImport()" (click)="commitSelected()">
+              <app-icon name="check" [size]="16" />Save {{ selectedCount() }} ticked {{ selectedCount() === 1 ? 'center' : 'centers' }}
+            </button>
+          </div>
+          <p class="fine">
+            Each center is saved on its own: if one can't be saved, the others still are. To fix a row that wasn't saved, correct it in the file and
+            check the file again, leaving out centers already saved.
+          </p>
+        }
+      }
+      @case (3) {
+        <div class="cols">
+          <div class="stack">
+            <h2>Saved results</h2>
+            <p class="fine">
+              The page keeps this upload's number for your account, so you can see what was saved after a reload or a lost connection. The file itself
+              is not kept.
+            </p>
+            <label class="fld"
+              >Upload number<input [disabled]="busy() || !!job()" [ngModel]="recoveryJob()" (ngModelChange)="recoveryJob.set($event)"
+            /></label>
+            <div class="row">
+              <button type="button" class="btn small" [disabled]="busy() || !canImport()" (click)="readResults()">Load the saved results</button>
+              @if (hasMore()) {
+                <button type="button" class="btn small" [disabled]="busy()" (click)="readResults(true)">Load more</button>
+              }
+            </div>
+            @if (resultExpiry()) {
+              <p class="fine">These results can be loaded until {{ when(resultExpiry()) }}. After that, check the center directory.</p>
+            }
+          </div>
+          <div class="stack">
+            @if (rows().length && results().length) {
+              <p class="val">
+                {{ results().length }} saved {{ results().length === 1 ? 'result is' : 'results are' }} shown in the table in step 2.
+                <button type="button" class="linkbtn" (click)="go(2)">Open step 2</button>
+              </p>
+            } @else {
+              <ul class="saved">
+                @for (r of results(); track r.row_key) {
+                  <li>
+                    <span>Line {{ r.line }} · {{ w(r.status) }} · {{ when(r.recorded_at) }}</span>
+                    @if (outcome(r)) {
+                      <span class="why bad">{{ outcome(r) }}</span>
+                    }
+                    @if (r.receipt; as receipt) {
+                      <button type="button" class="btn small" [disabled]="busy()" (click)="readCurrent(receipt.entity_id)">Show line {{ r.line }} as saved now</button>
+                    }
+                  </li>
+                } @empty {
+                  <li class="fine">No saved results loaded. An empty list doesn't mean an upload failed: load the results to check.</li>
+                }
+              </ul>
+            }
+            @if (current(); as c) {
+              <div class="result">
+                <b>{{ c.state.profile.name }} as saved now</b>
+                <p class="val">{{ c.state.profile.address }}</p>
+                <p class="val">
+                  Status {{ c.state.profile.reported_status }} · capacity
+                  {{ c.state.profile.reported_capacity === null ? 'unknown' : c.state.profile.reported_capacity + ' people' }}
+                </p>
+                <p class="fine">{{ c.sharing_current ? 'Shared with residents' : 'Not shared with residents' }} · location not confirmed</p>
+                <a class="btn small" [routerLink]="['/sakuna/centre-profiles/profile', c.id]">Open the center and its history</a>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    }
+  </div>
 </section>
-@if (current(); as c) {
-  <section class="card stack" aria-labelledby="ci-4"><h2 id="ci-4">{{ c.state.profile.name }} as saved now</h2><p>{{ c.state.profile.address }}</p><p>Status {{ c.state.profile.reported_status }} · capacity {{ c.state.profile.reported_capacity === null ? 'unknown' : c.state.profile.reported_capacity + ' people' }}</p><p>{{ c.sharing_current ? 'Shared with residents' : 'Not shared with residents' }} · location not confirmed</p><a class="btn" [routerLink]="['/sakuna/centre-profiles/profile', c.id]">Open the center and its history</a></section>
-}

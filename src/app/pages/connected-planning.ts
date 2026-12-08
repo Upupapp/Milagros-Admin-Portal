@@ -1,4 +1,5 @@
 import { Component, HostListener, OnDestroy, effect, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -16,17 +17,29 @@ import {
   PlanningSummary,
 } from '../core/evacuation-planning-api';
 import { PlanIntent } from '../core/evacuation-planning';
+import { dateTime } from '../core/dates';
+import { plainKey } from '../core/plain-words';
+import { Icon } from '../core/ui';
+import { WhyTip } from './live/why-tip';
+/** The five steps of the rail (owner's pick B, 8 Dec 2026). The route keeps capacity as its default view. */
+export const PLANNING_STEPS: [string, string][] = [
+  ['access', 'Access and source'],
+  ['capacity', 'Capacity & room source'],
+  ['eligibility', 'Selected-member comparison'],
+  ['receiving', 'Receiving & reservations'],
+  ['compare', 'Compare'],
+];
 @Component({
   selector: 'app-connected-planning',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, Icon, WhyTip],
   templateUrl: './connected-planning.html',
-  styleUrls: ['./original-evidence.css', './authority-review.css', './evacuation-planning.css', './connected-planning.css'],
+  styleUrls: ['./live/practice.css', './planning-rail.css'],
 })
 export class ConnectedPlanning implements OnDestroy {
   readonly api = inject(EvacuationPlanningApi);
   readonly config = inject(CentreConfigurationApi);
   readonly access = inject(AccessService);
-  readonly view = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'capacity')), { initialValue: 'capacity' });
+  readonly view = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('view') ?? 'access')), { initialValue: 'access' });
   readonly context = signal<PlanningContext | null>(null);
   readonly offices = signal<{ id: string; name: string }[]>([]);
   readonly sources = signal<PlanningSummary[]>([]);
@@ -38,6 +51,10 @@ export class ConnectedPlanning implements OnDestroy {
   readonly online = signal(typeof navigator === 'undefined' || navigator.onLine);
   readonly notice = signal('Read current access explicitly to begin.');
   readonly stale = signal(true);
+  readonly steps = PLANNING_STEPS;
+  readonly sides = ['source', 'destination'] as const;
+  readonly intents: PlanIntent[] = ['arrival', 'reserve', 'depart', 'receive', 'cancel', 'checkout'];
+  readonly when = dateTime;
   office = '';
   sourceId = '';
   intent: PlanIntent = 'arrival';
@@ -264,8 +281,33 @@ export class ConnectedPlanning implements OnDestroy {
       this.result.set(structuredClone(result));
       this.history.update((v) => [structuredClone(result), ...v].slice(0, 10));
       this.stale.set(false);
-      this.notice.set('Saved-record comparison as of ' + result.server_time + '. Nothing is held, moved, saved or recorded.');
+      this.notice.set('Saved-record comparison as of ' + dateTime(result.server_time) + '. Nothing is held, moved, saved or recorded.');
     });
+  }
+  /** A rail step is done once the source is read and the person has moved past it. */
+  done(i: number) {
+    if (!this.detail()) return false;
+    const at = this.steps.findIndex((t) => t[0] === this.view());
+    return i === 0 || i < at;
+  }
+  bound() {
+    return Math.min(this.context()?.max_selected ?? 31, 31);
+  }
+  officeName() {
+    return this.offices().find((o) => o.id === this.office)?.name ?? '';
+  }
+  /** The center's name from the configuration records already read with the source; the sample id otherwise. */
+  centreName(id: string) {
+    return this.configurations().find((c) => c.centre_id === id)?.current_profile.name ?? 'Sample center ' + id;
+  }
+  yes(v: boolean | null) {
+    return v === null ? 'Not recorded' : v ? 'Yes' : 'No';
+  }
+  state(v: string) {
+    return plainKey(v);
+  }
+  intentLabel(i: string) {
+    return i.charAt(0).toUpperCase() + i.slice(1) + ' proposal';
   }
   json(v: unknown) {
     return JSON.stringify(v, null, 2);

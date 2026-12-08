@@ -1,0 +1,361 @@
+/* Center configuration A (owner, 8 Dec 2026): the picker bar, underline tabs and the Overview. These rules come after
+   ../centre-configuration.css (the sections' forms) and put the page on the shared tokens. */
+.cfg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+  color: var(--ink);
+}
+.cfghead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.cfghead h1 {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+.card {
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+.card.blank h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+.note {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--brand-50);
+  color: var(--brand-800);
+  font-size: var(--fs-sm);
+}
+.note.col {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.note.col p,
+.note ul {
+  margin: 0;
+}
+.note.warn {
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.note.bad {
+  background: var(--rose-50);
+  color: var(--rose);
+}
+.note b {
+  font-weight: 500;
+}
+.sp {
+  flex: 1 1 auto;
+}
+.fine {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.mut {
+  color: var(--muted);
+}
+.linkbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-700);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.linkbtn:hover {
+  text-decoration: underline;
+}
+.linkbtn:disabled {
+  color: var(--muted);
+  text-decoration: none;
+}
+/* The picker bar. */
+.pbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-4);
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  flex: 0 1 34rem;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.pick span {
+  white-space: nowrap;
+}
+.pick select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--ctl);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-md);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+/* The sections as underline tabs. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.utabs {
+  display: flex;
+  gap: var(--s-1) var(--s-5);
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+.utabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ctl);
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.utabs a:hover {
+  color: var(--ink);
+}
+.utabs a[aria-current='page'] {
+  border-bottom-color: var(--brand);
+  color: var(--brand-700);
+  font-weight: 500;
+}
+.blk {
+  padding: 0;
+  border: 0;
+  background: none;
+  min-width: 0;
+}
+.blk h2,
+.ov h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.ov h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.stack {
+  gap: var(--s-3);
+}
+/* Overview: figures and rooms on the left, what is withheld on the right. */
+.ov {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: var(--s-4);
+  align-items: start;
+}
+.rowx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  min-width: 0;
+}
+.disc {
+  position: relative;
+  margin: 0;
+}
+.disc > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  list-style: none;
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.disc > summary::-webkit-details-marker {
+  display: none;
+}
+.disc[open] > summary app-icon {
+  transform: rotate(90deg);
+}
+.disc .pop {
+  position: absolute;
+  z-index: 10;
+  right: 0;
+  top: calc(100% + var(--s-1));
+  width: min(26rem, 80vw);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--brand-200);
+  background: var(--white);
+  box-shadow: var(--shadow);
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+.disc .pop p {
+  margin: 0 0 var(--s-1);
+}
+.disc.quiet > :not(summary) {
+  margin-top: var(--s-2);
+}
+.tiles {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+.tiles div {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+.tiles dt {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+.tiles dd {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--ink);
+}
+.tablewrap {
+  overflow-x: auto;
+  min-width: 0;
+}
+.tbl {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+.tbl th {
+  padding: var(--s-2) var(--s-3);
+  text-align: left;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+.tbl td {
+  padding: var(--s-2) var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.tbl td b {
+  font-weight: 500;
+}
+.withheld-set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.withheld-set h2 {
+  color: var(--gold-800);
+}
+.withheld-set ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.withheld-set li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.withheld-set li app-icon {
+  color: var(--gold-800);
+}
+.withheld-set .fine {
+  color: var(--gold-800);
+}
+.withheld-set .dp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+@media (max-width: 1100px) {
+  .ov {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pick {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+/* The sections' forms: a tick sits beside its words, and a lone button keeps its own width. */
+label:has(> input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+input[type='checkbox'] {
+  width: auto;
+  flex: none;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.stack > .btn {
+  justify-self: start;
+}
+fieldset {
+  border-color: var(--line);
+  border-radius: var(--r-md);
+}
+.room {
+  border-color: var(--line);
+  border-radius: var(--r-md);
+}

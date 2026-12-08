@@ -10,11 +10,14 @@ import { checkoutWarning } from '../../core/checkout-warning';
 import { CheckoutReceipt } from './checkout-receipt';
 import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
+import { Icon } from '../../core/ui';
+import { WhyTip } from './why-tip';
+import { shortAction } from './synthetic-arrival';
 @Component({
   selector: 'app-live-synthetic-checkout',
-  imports: [FormsModule, RouterLink, CheckoutReceipt],
+  imports: [FormsModule, RouterLink, CheckoutReceipt, Icon, WhyTip],
   templateUrl: './synthetic-checkout.html',
-  styleUrls: ['../checkout-prototype.css', './synthetic-checkout.css'],
+  styleUrls: ['./practice.css', './synthetic-checkout.css'],
 })
 export class LiveSyntheticCheckout implements OnDestroy {
   readonly access = inject(AccessService);
@@ -37,6 +40,7 @@ export class LiveSyntheticCheckout implements OnDestroy {
       if (key !== this.key) {
         this.key = key;
         this.armed.set(false);
+        this.step.set(1);
         this.profileKeys.set('not_observed');
         this.model.clear();
         this.model.notice.set(
@@ -45,8 +49,42 @@ export class LiveSyntheticCheckout implements OnDestroy {
       }
     });
   }
+  /** Owner's pick (Sample checkout B): Choose people → Observe departure → Record checkout. */
+  readonly steps = ['Choose people', 'Observe departure', 'Record checkout'];
+  readonly step = signal(1);
+  readonly short = shortAction;
+  /** The step shown: steps 2 and 3 need your own saved draft. */
+  at() {
+    return this.model.draft() ? this.step() : 1;
+  }
   command(kind: 'save' | 'observe' | 'checkout' | 'fence') {
-    if (this.armed() && (kind === 'fence' || this.profileKeys() === 'none')) void this.model[kind]();
+    if (!(this.armed() && (kind === 'fence' || this.profileKeys() === 'none'))) return;
+    const done = this.model[kind]();
+    if (kind === 'save' || kind === 'observe')
+      void Promise.resolve(done)
+        .then(() => this.advance(kind))
+        .catch(() => undefined);
+  }
+  /** After a saved draft the next step is the observation; after a current observation, the checkout. */
+  private advance(kind: 'save' | 'observe') {
+    if (kind === 'save' && this.model.draft() && !this.model.pending()) this.step.set(2);
+    if (kind === 'observe' && this.model.observationCurrent()) this.step.set(3);
+  }
+  /** The browser check, as the chip in the session panel. */
+  browserLine() {
+    switch (this.profileKeys()) {
+      case 'none':
+        return 'No references found';
+      case 'present':
+        return 'Recovery references here';
+      case 'unavailable':
+        return 'Could not be checked';
+      default:
+        return 'Not checked yet';
+    }
+  }
+  browserTone() {
+    return { none: 'green', present: 'gold', unavailable: 'rose', not_observed: 'slate' }[this.profileKeys()];
   }
   observeProfileKeys() {
     this.armed.set(false);

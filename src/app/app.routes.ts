@@ -542,7 +542,7 @@ export const routes: Routes = [
         title: 'Sample arrival · Milagros',
         loadComponent: () => import('./pages/live/synthetic-arrival').then((m) => m.LiveSyntheticArrival),
       },
-      { path: 'sakuna/evacuation-planning', pathMatch: 'full', redirectTo: 'sakuna/evacuation-planning/capacity' },
+      { path: 'sakuna/evacuation-planning', pathMatch: 'full', redirectTo: 'sakuna/evacuation-planning/access' },
       {
         path: 'sakuna/evacuation-planning/:view',
         canMatch: [apiMode],

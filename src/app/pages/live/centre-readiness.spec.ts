@@ -588,3 +588,88 @@ describe('center readiness summary and tabs', () => {
     summary(el);
   });
 });
+
+/** Owner's pick (Readiness B, round 5, 8 Dec 2026): the list on the left with its empty state; the guide on the right until a center is chosen. */
+describe('center readiness list and guide', () => {
+  async function render(items: { id: string; name: string; barangay: string }[], directory: boolean, routeId: string | null = null) {
+    sessionStorage.clear();
+    const me = person();
+    if (directory) me.tabs['sakuna'].subs.push('centre-profiles');
+    const api = {
+      centres: vi.fn().mockResolvedValue({ items, next_cursor: null }),
+      get: vi.fn().mockResolvedValue(view()),
+      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      save: vi.fn(),
+      submit: vi.fn(),
+      decide: vi.fn(),
+      receipt: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveCentreReadiness],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current: signal(me), signedIn: signal<Person | null>(me), viewingAs: signal(null) } },
+        { provide: CentreReadinessApi, useValue: api },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap(routeId ? { id: routeId } : {})) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveCentreReadiness);
+    const page = fixture.componentInstance;
+    await until(
+      () => page.loaded() && !page.busy() && !page.listBusy() && (!routeId || !!page.detail()),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { fixture, page, api, el: fixture.nativeElement as HTMLElement };
+  }
+  const txt = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  afterEach(() => sessionStorage.clear());
+  it('with nothing assigned: the list says so and the right side explains the four sections', async () => {
+    const { el } = await render([], true);
+    expect(txt(el.querySelector('.rempty'))).toContain('No centers are assigned to you yet');
+    expect(txt(el.querySelector('.rempty'))).toContain('Readiness is declared for centers you manage or approve for MDRRMO.');
+    expect(txt(el.querySelector('.rguide h2'))).toBe('Choose a center to declare its readiness');
+    expect([...el.querySelectorAll('.rsteps b')].map(txt)).toEqual([
+      'Readiness & source',
+      'Opening counts',
+      'Review material',
+      'MDRRMO decision',
+    ]);
+    expect(el.querySelector('.rlist a[href="/sakuna/centre-profiles"]')).not.toBeNull();
+  });
+  it('a search with no match names the search and offers Clear search and the directory', async () => {
+    const { fixture, page, api, el } = await render([], true);
+    page.query.set('Tawad');
+    await page.load();
+    fixture.detectChanges();
+    const empty = el.querySelector('.rempty')!;
+    expect(txt(empty)).toContain('No assigned centers match “Tawad”');
+    expect(txt(empty)).toContain('Only centers assigned to you are listed here.');
+    expect(empty.querySelector('a[href="/sakuna/centre-profiles"]')).not.toBeNull();
+    const clear = [...empty.querySelectorAll('button')].find((b) => txt(b) === 'Clear search') as HTMLButtonElement;
+    clear.click();
+    await until(
+      () => !page.listBusy(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.query()).toBe('');
+    expect(api.centres).toHaveBeenLastCalledWith('', undefined, expect.anything());
+  });
+  it('the directory is offered only to someone who can open it', async () => {
+    const { fixture, page, el } = await render([], false);
+    page.query.set('Tawad');
+    await page.load();
+    fixture.detectChanges();
+    expect(el.querySelector('a[href="/sakuna/centre-profiles"]')).toBeNull();
+    expect(txt(el.querySelector('.rempty'))).toContain('Clear search');
+  });
+  it('a chosen center keeps the list beside its readiness detail, marked as the current one', async () => {
+    const { el } = await render([{ id, name: 'Generated center', barangay: 'Tawad' }], true, id);
+    expect(el.querySelector('.rguide')).toBeNull();
+    expect(el.querySelector('.rright .rgrid > aside.rsum')).not.toBeNull();
+    const current = el.querySelector('.rcentres a[aria-current="page"]');
+    expect(current?.querySelector('b')?.textContent).toBe('Generated center');
+    expect(current?.querySelector('small')?.textContent).toBe('Tawad');
+  });
+});

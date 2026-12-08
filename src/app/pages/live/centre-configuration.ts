@@ -26,19 +26,26 @@ import {
   configurationReason,
 } from '../../core/centre-configuration-api';
 import { LiveConfigurationSummary } from './configuration-summary';
-import { dateTime } from '../../core/dates';
+import { dateTime, timeOfDay } from '../../core/dates';
+import { Icon } from '../../core/ui';
+import { WhyTip } from './why-tip';
 type CommandKind = 'create' | 'inventory' | 'policy' | 'evidence' | 'submit' | 'withdraw' | 'rebind';
 type Pending = { uuid: string; kind: CommandKind | 'lookup'; centre_id: string };
 @Component({
   selector: 'app-live-centre-configuration',
-  imports: [FormsModule, RouterLink, LiveConfigurationSummary],
+  imports: [FormsModule, RouterLink, LiveConfigurationSummary, Icon, WhyTip],
   templateUrl: './centre-configuration.html',
-  styleUrls: ['../centre-configuration.css'],
+  styleUrls: ['../centre-configuration.css', './centre-configuration.css'],
 })
 export class LiveCentreConfiguration {
   readonly reasonLabel = configurationReason;
   readonly w = plainKey;
   readonly when = dateTime;
+  readonly time = timeOfDay;
+  /** A room's zone by name, from the record already read. */
+  zoneName(r: OView, id: string) {
+    return r.inventory.zones.find((z) => z.id === id)?.name ?? 'No zone';
+  }
   centreName(id: string) {
     return this.centres().find((c) => c.id === id)?.name ?? 'not in your current list';
   }

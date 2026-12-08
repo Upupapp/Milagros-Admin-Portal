@@ -1,0 +1,107 @@
+/* Upload center profiles A (owner, 8 Dec 2026): the stepper card and the table of centers to save. The rest is practice.css. */
+.prhead .sp {
+  flex: 1 1 auto;
+}
+.up h2 {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.up .steps .n {
+  background: var(--white);
+}
+.up .steps .now .n,
+.up .steps .done .n {
+  background: var(--brand);
+}
+.up1 {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+}
+.fld input[type='file'] {
+  padding: var(--s-1) var(--s-2);
+}
+.rows td {
+  vertical-align: middle;
+}
+.rows td.pick,
+.rows th:first-child {
+  width: var(--s-6);
+  padding-right: 0;
+}
+.rows td.pick input,
+.tick.small input {
+  width: var(--s-4);
+  height: var(--s-4);
+  margin: 0;
+  accent-color: var(--brand);
+}
+.rows td small {
+  display: block;
+}
+.rows .nowrap {
+  white-space: nowrap;
+}
+.rows select.ctl {
+  width: 100%;
+  min-width: 9rem;
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-2);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.tick.small {
+  margin-top: var(--s-1);
+  align-items: center;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.why {
+  display: block;
+  font-size: var(--fs-xs);
+}
+.why.bad {
+  color: var(--rose);
+}
+.why.warn {
+  color: var(--gold-800);
+}
+.foot {
+  margin-top: 0;
+}
+.foot .tick {
+  align-items: center;
+}
+.saved {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+}
+.saved li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+progress {
+  width: 100%;
+  accent-color: var(--brand);
+}
+@media (max-width: 900px) {
+  .up1 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps button {
+    white-space: normal;
+  }
+}

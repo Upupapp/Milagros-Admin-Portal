@@ -20,6 +20,7 @@ import {
 } from '../../core/centre-readiness-api';
 import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { Icon } from '../../core/ui';
 
 type Step = 'declaration' | 'opening' | 'review' | 'decision' | 'history';
 type Fact = 'unknown' | 'yes' | 'no';
@@ -83,7 +84,7 @@ export function readinessExecutionCopy(value: RPhysicalExecution): string {
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({
   selector: 'app-live-centre-readiness',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Icon],
   templateUrl: './centre-readiness.html',
   styleUrls: ['../readiness-opening.css', './centre-readiness.css'],
 })
@@ -106,6 +107,12 @@ export class LiveCentreReadiness {
   readonly cursor = signal<string | null>(null);
   readonly query = signal('');
   readonly loaded = signal(false);
+  /** The words the list was last searched with: the empty state names them. */
+  readonly searched = signal('');
+  /** The list loads on its own (beside a chosen center), so it never holds up a read or a write of that center. */
+  readonly listBusy = signal(false);
+  /** The empty state and the list offer the center directory only to someone who can open it. */
+  readonly canOpenDirectory = computed(() => canOpenSub(this.access.current(), 'sakuna', 'centre-profiles'));
   readonly detail = signal<RView | null>(null);
   readonly latest = signal<RView | null>(null);
   readonly draft = signal<Draft>(blank());
@@ -202,6 +209,7 @@ export class LiveCentreReadiness {
     this.pending.set(null);
     this.storageError.set(false);
     this.busy.set(false);
+    this.listBusy.set(false);
     this.writing.set(false);
     this.error.set('');
     this.diagnosticCode.set('');
@@ -227,9 +235,10 @@ export class LiveCentreReadiness {
       this.storageError.set(true);
       this.error.set('Save-status protection cannot be read safely. Writes are paused.');
     }
+    // Readiness B (owner, 8 Dec 2026): the assigned centers stay listed beside a chosen center.
     const id = this.params()?.get('id');
     if (id) void this.open(id);
-    else void this.load();
+    void this.load();
   }
   private clearPrivate() {
     this.detail.set(null);
@@ -263,15 +272,18 @@ export class LiveCentreReadiness {
     }
   }
   async load(more = false) {
-    if (!this.canView() || this.busy() || this.writing()) return;
+    if (!this.canView() || this.listBusy() || this.writing()) return;
     const epoch = this.epoch;
-    this.busy.set(true);
-    this.error.set('');
-    this.diagnosticCode.set('');
+    this.listBusy.set(true);
+    if (!this.detail() && !this.busy()) {
+      this.error.set('');
+      this.diagnosticCode.set('');
+    }
     if (!more) {
       this.rows.set([]);
       this.cursor.set(null);
       this.loaded.set(false);
+      this.searched.set(this.query().trim());
     }
     try {
       const p = await this.api.centres(this.query().trim(), more ? (this.cursor() ?? undefined) : undefined, this.controller.signal);
@@ -282,8 +294,12 @@ export class LiveCentreReadiness {
     } catch (e) {
       if (epoch === this.epoch) this.fail(e);
     } finally {
-      if (epoch === this.epoch) this.busy.set(false);
+      if (epoch === this.epoch) this.listBusy.set(false);
     }
+  }
+  clearSearch() {
+    this.query.set('');
+    void this.load();
   }
   async open(id: string, compare = false) {
     if (!this.canView() || this.busy() || this.writing()) return;

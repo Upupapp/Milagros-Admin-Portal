@@ -234,3 +234,241 @@ textarea.short {
     position: static;
   }
 }
+/* Readiness B, round 5 (owner, 8 Dec 2026): the assigned centers on the left; the guide or the chosen center on the right.
+   The page takes the content width like the other Evacuation centers pages (the list and the detail need it). */
+:host {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.rlay {
+  display: grid;
+  grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: stretch;
+}
+.rlay > .card,
+.rright > .card {
+  margin-block: 0;
+  min-width: 0;
+}
+.rright {
+  min-width: 0;
+  container-type: inline-size;
+}
+.backlist {
+  display: none;
+}
+.rlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-height: 24rem;
+}
+.lab {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+.rsearch {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--ctl);
+  padding: 0 var(--s-1) 0 var(--s-3);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  color: var(--muted);
+}
+.rsearch input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--ctl-sm);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.rsearch .x {
+  display: inline-flex;
+  padding: var(--s-1);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rsearch .btn {
+  min-height: var(--ctl-sm);
+}
+.rempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-4) var(--s-2);
+  text-align: center;
+}
+.rempty .ico,
+.rguide .ico {
+  width: var(--ctl-lg);
+  height: var(--ctl-lg);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--slate-50);
+  color: var(--slate);
+}
+.rempty b {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.rempty p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rempty .row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2);
+}
+.rcentres {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.rcentres:empty {
+  display: none;
+}
+.rcentres a {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  color: var(--ink);
+  text-decoration: none;
+}
+.rcentres a:hover {
+  background: var(--brand-wash);
+}
+.rcentres a[aria-current='page'] {
+  border-color: var(--brand-200);
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.rcentres b {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.rcentres small {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.rlist .grow {
+  flex: 1 1 auto;
+}
+.linkbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--brand-700);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+.linkbtn:hover {
+  text-decoration: underline;
+}
+.rguide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: 24rem;
+  height: 100%;
+  text-align: center;
+}
+.rguide .ico {
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.rguide h2 {
+  margin: 0;
+}
+.rguide p {
+  margin: 0;
+  color: var(--muted);
+}
+.rsteps {
+  list-style: none;
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-2);
+  text-align: left;
+}
+.rsteps li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+}
+.rsteps .n {
+  width: var(--s-5);
+  height: var(--s-5);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--white);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.rsteps b {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.rsteps small {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+/* A chosen center beside the list: its summary goes above the sections when the right side is narrow. */
+@container (max-width: 62rem) {
+  .rgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rsum {
+    position: static;
+  }
+}
+@media (max-width: 900px) {
+  .rlay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rlay.chosen .rlist {
+    display: none;
+  }
+  .backlist {
+    display: inline-flex;
+  }
+  .rsteps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -106,7 +106,7 @@ describe('connected checkout gate and private context', () => {
     const { f, c } = setup();
     expect(c.armed()).toBe(false);
     expect(c.model.target.commandsReleased).toBe(true);
-    expect(f.nativeElement.textContent).toContain('Turn on sample test controls');
+    expect(f.nativeElement.textContent).toContain('Sample test controls');
     expect(f.nativeElement.textContent).not.toContain('Dependency scenario');
     const send = vi.spyOn(c.model, 'save').mockResolvedValue();
     c.command('save');

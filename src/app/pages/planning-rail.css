@@ -1,0 +1,132 @@
+/* Evacuation planning B (owner, 8 Dec 2026): the rail, the source box at its foot, the member table and the compare bar.
+   The shared pieces are in live/practice.css. */
+li {
+  overflow-wrap: anywhere;
+}
+.back {
+  font-size: var(--fs-sm);
+}
+.side .sp {
+  flex: 1 1 auto;
+}
+.srcbox {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+  gap: var(--s-1);
+}
+.srcgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto;
+  gap: var(--s-3);
+  align-items: end;
+}
+.ctr {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.ctrhead {
+  padding: var(--s-2) var(--s-3);
+  color: var(--brand-700);
+}
+.ctrhead b {
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.tbl.flat {
+  border: 0;
+  border-radius: 0;
+}
+.tbl.flat th {
+  padding-top: 0;
+}
+.mut {
+  color: var(--muted);
+}
+.gold {
+  color: var(--gold-800);
+}
+.reported {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.reported > span:not(.pill):not(.fine) {
+  color: var(--text);
+}
+.disc.right {
+  text-align: left;
+}
+.members td:first-child,
+.members th:first-child {
+  width: var(--s-6);
+  padding-right: 0;
+}
+.members input[type='checkbox'] {
+  width: var(--s-4);
+  height: var(--s-4);
+  margin: 0;
+  accent-color: var(--brand);
+}
+.members td small {
+  display: block;
+}
+.members select.ctl {
+  width: 100%;
+  min-width: 10rem;
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-2);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.cbar {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--brand-wash);
+}
+.fld.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s-2);
+}
+.fld.inline select {
+  width: 12rem;
+  min-height: var(--ctl-sm);
+}
+.hist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.hist li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+}
+@media (max-width: 900px) {
+  .srcgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
