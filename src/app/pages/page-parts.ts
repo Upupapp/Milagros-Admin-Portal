@@ -79,6 +79,12 @@ export class PageParts implements AfterViewInit {
     this.scan();
   }
 
+  /** Shows the step whose heading starts with `label` (a button elsewhere on the page can open a step). */
+  show(label: string) {
+    const i = this.parts().findIndex((p) => p.label.startsWith(label));
+    if (i >= 0) this.go(i);
+  }
+
   protected go(i: number, e?: Event) {
     e?.preventDefault();
     this.picked = true;

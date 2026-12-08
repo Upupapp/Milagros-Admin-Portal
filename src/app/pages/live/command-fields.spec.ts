@@ -23,10 +23,10 @@ describe('command report summaries', () => {
       .map((d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent)
       .join(' · ')
       .replace(/\s+/g, ' ');
-    expect(t).toContain('Reported urgency Moderate');
-    expect(t).toContain('People / households 4 / Not recorded');
+    expect(t).toContain('Urgency Moderate');
+    expect(t).toContain('People · households 4 · not given');
     expect(t).toContain('Near the SAMPLE chapel (typed by the reporter, not confirmed)');
-    expect(t).toContain('Evidence files 1');
+    expect(t).toContain('Photos or files 1');
     expect(t).not.toMatch(/[{}"]|reported_urgency|moderate\b/);
   });
   it('words a closure proposal', () => {

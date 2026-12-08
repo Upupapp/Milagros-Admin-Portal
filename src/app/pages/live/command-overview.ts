@@ -151,6 +151,9 @@ export class CommandOverviewPanel {
     ['legacy_closed', 'Closed (older app)'],
   ];
   readonly kinds = ['team', 'vehicle', 'equipment'];
+  kindLabel(kind: string) {
+    return ({ team: 'Teams', vehicle: 'Vehicles', equipment: 'Equipment' } as Record<string, string>)[kind] ?? kind;
+  }
   /** UI review FE-06: times as the rest of the portal writes them, without the time zone. */
   readonly time = dateTime;
   readonly reasonText = commandOverviewReason;

@@ -127,7 +127,7 @@ describe('staff operational overview semantics', () => {
     ])
       expect(f.nativeElement.textContent).not.toContain(old);
     expect(section('centres-title').textContent).toContain('1 center has figures that can be added together');
-    expect(section('advisories-title').textContent).toContain('Municipality-public advisories');
+    expect(section('advisories-title').textContent).toContain('Municipality-wide');
     expect(section('advisories-title').textContent).not.toContain('does not mark every community as covered');
     expect(f.nativeElement.textContent).not.toContain('%');
   });
@@ -219,7 +219,7 @@ describe('staff operational overview semantics', () => {
     const { f, p, section } = await setup(o);
     expect(p.stock()).toBeNull();
     expect(section('centres-title').textContent).toContain('People checked in');
-    expect(section('advisories-title').textContent).toContain('Current communities targeted');
+    expect(section('advisories-title').textContent).toContain('Communities targeted');
     const badLot = overview();
     badLot.stock!.data!.groups[0].lots = [null] as unknown as Stock['groups'][number]['lots'];
     f.componentRef.setInput('overview', badLot);
@@ -232,7 +232,7 @@ describe('staff operational overview semantics', () => {
     expect(() => f.detectChanges()).not.toThrow();
     expect(p.centres()).toBeNull();
     expect(section('stock-title').textContent).toContain('7.000');
-    expect(section('advisories-title').textContent).toContain('Current communities targeted');
+    expect(section('advisories-title').textContent).toContain('Communities targeted');
     const badScope = overview();
     badScope.stock!.scope = { kind: 42, event_association: 'not_available' } as unknown as NonNullable<Source<Stock>['scope']>;
     f.componentRef.setInput('overview', badScope);
@@ -276,7 +276,7 @@ describe('staff operational overview semantics', () => {
     f.detectChanges();
     expect(p.rise('received')).toBe(2);
     expect(p.rise('responding')).toBe(0);
-    expect(f.nativeElement.textContent).toMatch(/Received: 3\s*\+2 more in this phase than when you looked/);
-    expect(f.nativeElement.textContent).not.toMatch(/Responding: 2\s*\+/);
+    expect(f.nativeElement.textContent).toMatch(/Received\s*3\s*\+2 more in this phase than when you looked/);
+    expect(f.nativeElement.textContent).not.toMatch(/Responding\s*2\s*\+/);
   });
 });

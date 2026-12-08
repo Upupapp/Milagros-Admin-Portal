@@ -1,8 +1,8 @@
 <section class="card stack" aria-labelledby="admission-title">
-  <header><h2 id="admission-title">Passenger list and admission record</h2><p>One recorded trip, one registered family subset and one completed physical admission.</p></header>
+  <header><h2 id="admission-title">Passengers and center admission</h2><p>One recorded trip, one registered family subset and one completed physical admission.</p></header>
   @if(busy()){<p class="note" role="status" aria-busy="true">Checking current admission evidence and authority…</p>}
   @if(error()){<p class="note bad" role="alert">{{error()}}</p>}
-  <button class="btn" type="button" [disabled]="busy()||locked()" (click)="load()">Read current admission evidence</button>
+  <button class="btn" type="button" [disabled]="busy()||locked()" (click)="load()">Check admission</button>
   @if(context();as c){
     <p class="note" role="status"><strong>{{statusLabel()}}</strong> · checked {{time(c.checked_at)}}</p>
     @if(c.incident_event;as event){<p>Current incident event: {{event.label}}.</p>}@else{<p>This incident is not linked to a disaster event.</p>}

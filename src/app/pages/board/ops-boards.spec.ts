@@ -151,9 +151,9 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(el.querySelector('app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Command queue');
     expect(Array.from(el.querySelectorAll('.bfig dt')).map((d) => d.textContent)).toEqual([
       'Active incidents',
-      'Received',
+      'Received, not validated',
       'Responding',
-      'Closure review',
+      'Waiting for closure review',
     ]);
     // Picking the second row moves the panel; Validated without Dispatch offers only the incident itself.
     el.querySelectorAll<HTMLButtonElement>('table.blist button.rowpick')[1].click();
@@ -185,7 +185,7 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(panel.querySelector('.ref')?.textContent).toBe('IR-2026-0010');
     // The group chips mark Reports; the incident's own screens are chips too, the open one marked.
     expect(el.querySelector('app-board-tabs[label="Incident reports sections"] a.on')?.childNodes[0].textContent?.trim()).toBe('Reports');
-    const steps = el.querySelector('app-board-tabs[label="Selected incident screens"]')!;
+    const steps = el.querySelector('nav[aria-label="Selected incident screens"]')!;
     expect(steps.querySelector('a.on')?.getAttribute('href')).toBe('/sakuna/command-and-response/incident/a');
     // The six workflow screens, then the report's chat with its resident (23 Nov 2026).
     expect(steps.querySelectorAll('a')).toHaveLength(7);

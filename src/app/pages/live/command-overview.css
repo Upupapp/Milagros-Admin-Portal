@@ -97,3 +97,82 @@ summary:focus-visible {
 .rise {
   margin-left: var(--s-2);
 }
+
+/* Redesign (8 Dec 2026): phases as one row of tiles, resources as a small table. */
+.ohead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.live .dot {
+  width: var(--s-2);
+  height: var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--green);
+}
+.pipeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--s-2);
+}
+.pipeline li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+}
+.pipeline li.hot {
+  background: var(--gold-50);
+}
+.pipeline .pl {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.pipeline b {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--ink);
+}
+.source-meta b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.source-meta b.nr {
+  color: var(--muted);
+}
+.rtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.rtable th,
+.rtable td {
+  text-align: left;
+  padding: var(--s-2) var(--s-1);
+  border-top: 1px solid var(--line);
+}
+.rtable thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: var(--fs-xs);
+}
+.rtable tbody th {
+  font-weight: 500;
+  color: var(--ink);
+}
+.overview-grid > .wide {
+  grid-column: 1 / -1;
+}

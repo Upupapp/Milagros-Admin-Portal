@@ -10,6 +10,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { CommandPendingReference, commandActionWords, commandPendingKey, readCommandPending } from '../../core/command-pending';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import {
+  CommandSeverity,
   CommandApi,
   CommandAssignment,
   CommandBundle,
@@ -77,45 +78,45 @@ interface UploadJob {
 }
 /** The four triage review boxes, with the label each shows and errors use (Final-QA L-3). */
 export const TRIAGE_CHECKS = [
-  ['location_reviewed', 'Location reviewed'],
-  ['source_checked', 'Source checked'],
-  ['needs_reviewed', 'Needs reviewed'],
-  ['duplicates_checked', 'Duplicates checked'],
+  ['location_reviewed', 'The location'],
+  ['source_checked', 'The source'],
+  ['needs_reviewed', 'What they need'],
+  ['duplicates_checked', 'Checked for duplicates'],
 ] as const;
 /** Each view's visible form labels by the server's `details[].path`, so a 400 names the field the person sees. */
 const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
   validate: {
-    '/triage/decision': 'Triage decision',
-    '/triage/severity': 'Reviewed severity',
-    '/triage/source': 'Triage source',
-    '/triage/notes': 'Private triage notes',
+    '/triage/decision': 'Decision',
+    '/triage/severity': 'How serious is it?',
+    '/triage/source': 'Who or what confirmed it?',
+    '/triage/notes': 'Private note',
     '/triage/duplicate_of': 'Duplicate of incident',
-    '/triage/requirements': 'Required capability',
+    '/triage/requirements': 'What’s needed to respond',
     '/triage/requirements/*/capability': 'Required capability {n}',
     '/triage/requirements/*/quantity': 'Required quantity {n}',
     '/triage/requirements/*/unit': 'Required unit {n}',
-    '/triage/location_reviewed': 'Location reviewed',
-    '/triage/source_checked': 'Source checked',
-    '/triage/needs_reviewed': 'Needs reviewed',
-    '/triage/duplicates_checked': 'Duplicates checked',
+    '/triage/location_reviewed': 'The location',
+    '/triage/source_checked': 'The source',
+    '/triage/needs_reviewed': 'What they need',
+    '/triage/duplicates_checked': 'Checked for duplicates',
   },
   dispatch: {
-    '/lead_person_id': 'Assignment lead from the roster',
-    '/instructions': 'Dispatch instructions',
-    '/proposed_destination': 'Proposed destination (unconfirmed)',
+    '/lead_person_id': 'Team lead',
+    '/instructions': 'Instructions',
+    '/proposed_destination': 'Going to',
     '/reason': 'Unstarted dispatch cancellation reason',
   },
   response: {
-    '/action': 'Response action',
-    '/occurred_at': 'Response occurred',
-    '/people': 'Response people (blank unknown)',
-    '/notes': 'Private response evidence / notes',
-    '/public_message': 'Citizen-safe response message (optional)',
-    '/destination_office_id': 'Receiving destination office',
-    '/receiver_person_id': 'Receiving staff member’s ID',
-    '/summary': 'Private handoff summary',
-    '/reference': 'Receiving coordination reference',
-    '/acknowledgement': 'Note for the receiving record',
+    '/action': 'What’s happening?',
+    '/occurred_at': 'When did it happen?',
+    '/people': 'Number of people',
+    '/notes': 'Note',
+    '/public_message': 'Message the resident sees',
+    '/destination_office_id': 'Receiving office',
+    '/receiver_person_id': 'Receiving staff ID',
+    '/summary': 'What they need to know',
+    '/reference': 'Coordination reference',
+    '/acknowledgement': 'Note for your confirmation',
   },
   closure: {
     '/closure/outcome': 'Proposed outcome',
@@ -327,9 +328,9 @@ export class LiveCommandPage {
     if (this.caseView && b)
       return [
         { label: 'Phase', value: this.w(b.incident.phase) },
-        { label: 'Reported urgency', value: urgencyWord(b.incident.intake.reported_urgency) },
+        { label: 'Resident says', value: urgencyWord(b.incident.intake.reported_urgency) },
         {
-          label: 'Staff triage',
+          label: 'Staff rating',
           value: this.w(b.incident.triage?.severity) || 'Not reviewed',
           tone: b.incident.triage ? 'info' : 'warning',
         },
@@ -341,12 +342,100 @@ export class LiveCommandPage {
       current
         ? { label: 'Active incidents', value: String(o.active_incidents) }
         : { label: 'Active incidents', value: 'Not reported yet', missing: true },
-      { label: 'Received', value: String(o.phases?.['received'] ?? 0), tone: 'warning' },
+      { label: 'Received, not validated', value: String(o.phases?.['received'] ?? 0), tone: 'warning' },
       { label: 'Responding', value: String(o.phases?.['responding'] ?? 0), tone: 'info' },
-      { label: 'Closure review', value: String(o.phases?.['closure_review'] ?? 0) },
+      { label: 'Waiting for closure review', value: String(o.phases?.['closure_review'] ?? 0) },
     ];
   });
   readonly casePhases = CASE_PHASES;
+  /** Redesign (8 Dec 2026): the incident's own name and reference head its screens. */
+  readonly frameTitle = computed(() => {
+    const b = this.bundle();
+    return this.caseView && b ? b.incident.assessment.title || b.incident.intake.title || b.incident.ref : this.titles[this.view];
+  });
+  readonly frameDesc = computed(() => {
+    const b = this.bundle();
+    return this.caseView && b
+      ? `${b.incident.ref} · Brgy. ${b.incident.barangay} · ${this.intakeSourceLabel(b.incident.intake_source)}, ${this.time(b.incident.created_at)}`
+      : this.desc;
+  });
+  /** The banner's next-step button: the screen the incident's phase calls for, when the person holds that action. */
+  readonly nextLabels: Record<string, string> = {
+    validate: 'Validate report',
+    dispatch: 'Dispatch a team',
+    response: 'Post an update',
+    closure: 'Propose closure',
+    'closure-review': 'Review the closure',
+  };
+  caseNext(phase: string): string | null {
+    const s =
+      phase === 'received' && this.permission('Verify')
+        ? 'validate'
+        : phase === 'validated' && this.permission('Dispatch')
+          ? 'dispatch'
+          : phase === 'dispatched' && this.permission('Respond')
+            ? 'response'
+            : phase === 'responding' && this.permission('Respond')
+              ? 'closure'
+              : phase === 'closure_review' && this.permission('Close')
+                ? 'closure-review'
+                : null;
+    return s && s !== this.view ? s : null;
+  }
+  /** Each stage tab against the incident's phase: done, the current one, or still to come. */
+  stageState(stage: string, phase: string): string {
+    const order = ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review'];
+    const at: Record<string, number> = { received: 1, validated: 2, dispatched: 3, responding: 3, closure_review: 5, closed: 6 };
+    const i = order.indexOf(stage),
+      n = at[phase];
+    if (i < 0 || n === undefined) return '';
+    return i < n ? 'done' : i === n ? 'now' : 'later';
+  }
+  readonly decisions = [
+    ['validate', 'Validate'],
+    ['needs_information', 'Needs more info'],
+    ['duplicate', 'Duplicate'],
+    ['not_actionable', 'Not actionable'],
+  ] as const;
+  readonly severities: CommandSeverity[] = ['unknown', 'low', 'moderate', 'high', 'critical'];
+  readonly responseActions = [
+    ['update', 'Update'],
+    ['en_route', 'En route'],
+    ['arrived', 'Arrived'],
+    ['assistance_started', 'Helping'],
+    ['evacuees_transported', 'Evacuees transported'],
+    ['escalation', 'Escalate'],
+  ] as const;
+  readonly urgency = urgencyWord;
+  /** "Now" (the default) leaves the time to the save; "Pick a time" shows the time field. */
+  readonly responseNow = signal(true);
+  useResponseNow(now: boolean) {
+    this.responseNow.set(now);
+    if (now) this.setResponse('occurred_at', '');
+  }
+  /** What the validated report needs, in words, for the dispatch screen. */
+  needsText(): string {
+    const r = this.bundle()?.incident.triage?.requirements ?? [];
+    return r
+      .map((n) => `${this.w(n.capability).toLowerCase()}, ${n.quantity} ${n.quantity === 1 ? n.unit.replace(/s$/, '') : n.unit}`)
+      .join('; ');
+  }
+  dispatchLabel(): string {
+    const n = this.selectedResources().length;
+    return n ? `Dispatch ${n} ${n === 1 ? 'team' : 'teams'}` : 'Dispatch';
+  }
+  initials(name: string): string {
+    return (name || '?')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join('');
+  }
+  /** The Command overview's "Receiving inbox" button brings the inbox into view. */
+  showInbox() {
+    this.host.nativeElement.querySelector('#inbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   readonly at = phaseAt;
   readonly sevTone = severityTone;
   bar(phase: string) {
@@ -713,14 +802,14 @@ export class LiveCommandPage {
     command: 'Command overview',
     queue: 'Incident & SOS queue',
     intake: 'Receive incident / SOS',
-    incident: 'Incident details',
-    validate: 'Validate incident evidence',
-    dispatch: 'Assign response resources',
+    incident: 'Report',
+    validate: 'Validate',
+    dispatch: 'Dispatch',
     resources: 'Response teams & assets',
     'resource-edit': 'Resource roster & readiness',
-    response: 'Response timeline & handoff',
-    closure: 'Propose incident closure',
-    'closure-review': 'Independent closure review',
+    response: 'Response',
+    closure: 'Closure',
+    'closure-review': 'Review',
     chat: 'Chat',
   };
   /** QA (1 Dec 2026): the resource screens say what they hold, not the incident screens' "One record per incident". */
@@ -741,13 +830,13 @@ export class LiveCommandPage {
   readonly openStep = computed(() => {
     switch (this.view) {
       case 'incident':
-        return 'Report as received';
+        return 'What the resident reported';
       case 'validate':
-        return 'Validate the report';
+        return 'Is this a real request?';
       case 'dispatch':
-        return 'Dispatch';
+        return 'Choose teams';
       case 'response':
-        return 'Record the response';
+        return 'Post an update';
       case 'closure':
         return 'Propose closure';
       case 'closure-review':
@@ -1672,12 +1761,12 @@ export class LiveCommandPage {
     const t = this.triage(),
       out: string[] = [];
     // QA (1 Dec 2026): every missing required field at once, in the form's order, not one per try.
-    if (t.decision === 'validate' && t.severity === 'unknown') out.push('Reviewed severity: choose a severity other than unknown.');
-    if (!t.source?.trim()) out.push('Triage source: say who or what confirmed the report.');
-    if (!t.notes?.trim()) out.push('Private triage notes: add your notes.');
+    if (t.decision === 'validate' && t.severity === 'unknown') out.push('How serious is it?: choose a level other than Unknown.');
+    if (!t.source?.trim()) out.push('Who or what confirmed it?: say who or what confirmed the report.');
+    if (!t.notes?.trim()) out.push('Private note: add your notes.');
     if (t.decision === 'duplicate' && !t.duplicate_of) out.push('Duplicate of incident: give the incident this report repeats.');
-    if (t.decision === 'validate' && !t.requirements.length) out.push('Capabilities needed: add at least one.');
-    if (!t.duplicates_checked) out.push('Duplicates checked: tick this box.');
+    if (t.decision === 'validate' && !t.requirements.length) out.push('What’s needed to respond: add at least one.');
+    if (!t.duplicates_checked) out.push('Checked for duplicates: tick this box.');
     if (t.decision === 'validate')
       for (const [key, label] of TRIAGE_CHECKS) if (key !== 'duplicates_checked' && !t[key]) out.push(label + ': tick this box.');
     return out;
@@ -1792,6 +1881,8 @@ export class LiveCommandPage {
   recordResponse() {
     const b = this.bundle();
     if (!b) return;
+    // "Now" stamps the time once, on the first save; a retry then sends the same command.
+    if (this.responseNow() && !this.response().occurred_at) this.setResponse('occurred_at', new Date().toISOString());
     const payload = structuredClone(this.response());
     void this.executeCase('response', 'Respond', payload, (key) => this.api.response(b.incident.id, { ...key, ...payload }));
   }

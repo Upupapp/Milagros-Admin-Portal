@@ -204,9 +204,9 @@ describe('S03 protected command state', () => {
         () => {},
       );
     await reject('Too small: expected string to have >=1 characters');
-    expect(page.error()).toBe('Some details need fixing. Private triage notes: fill this in.');
+    expect(page.error()).toBe('Some details need fixing. Private note: fill this in.');
     await reject('Add private triage notes');
-    expect(page.error()).toBe('Some details need fixing. Private triage notes: add private triage notes.');
+    expect(page.error()).toBe('Some details need fixing. Private note: add private triage notes.');
     expect(page.pending()).toBeNull();
   });
   it('releases a first explicit version rejection without enabling an automatic retry', async () => {
@@ -648,9 +648,9 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     expect(TRIAGE_CHECKS.map(([key]) => page.triage()[key])).toEqual([false, false, false, false]);
   });
   it('QA (1 Dec 2026): each screen opens on its own step; a resource without a current readiness check opens on the check', () => {
-    expect(setup('incident').page.openStep()).toBe('Report as received');
+    expect(setup('incident').page.openStep()).toBe('What the resident reported');
     TestBed.resetTestingModule();
-    expect(setup('dispatch').page.openStep()).toBe('Dispatch');
+    expect(setup('dispatch').page.openStep()).toBe('Choose teams');
     TestBed.resetTestingModule();
     const { page } = setup('resource-edit');
     expect(page.openStep()).toBe('Resource details');
@@ -671,7 +671,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.verify();
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Reviewed severity: choose a severity other than unknown. Triage source: say who or what confirmed the report. Private triage notes: add your notes. Capabilities needed: add at least one. Duplicates checked: tick this box. Source checked: tick this box. Needs reviewed: tick this box.',
+      'Some details need fixing. Nothing was sent; your entries are kept. How serious is it?: choose a level other than Unknown. Who or what confirmed it?: say who or what confirmed the report. Private note: add your notes. What’s needed to respond: add at least one. Checked for duplicates: tick this box. The source: tick this box. What they need: tick this box.',
     );
     expect(page.triage().location_reviewed).toBe(true);
     ticked(page);
@@ -680,7 +680,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.verify();
     expect(execute).not.toHaveBeenCalled(); // QA (1 Dec 2026): source and notes are required too, named in the same message
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Triage source: say who or what confirmed the report. Private triage notes: add your notes.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Who or what confirmed it?: say who or what confirmed the report. Private note: add your notes.',
     );
     page.setTriage('source', 'Barangay focal person by phone');
     page.setTriage('notes', 'Sample note: road blocked near the bridge.');
@@ -705,7 +705,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
         ),
       () => {},
     );
-    expect(page.error()).toBe('Some details need fixing. Duplicates checked: confirm duplicates were checked.');
+    expect(page.error()).toBe('Some details need fixing. Checked for duplicates: confirm duplicates were checked.');
   });
   it('offers dispatch leads by name, never by person ID', async () => {
     const { page, api } = setup('dispatch');
@@ -874,7 +874,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       () => !fixture.componentInstance.busy() && !!el.querySelector('#cl-disaster-now'),
       () => fixture.detectChanges(),
     );
-    const save = () => Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Save disaster');
+    const save = () =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent!.trim() === 'Save' && b.closest('.raildisaster'),
+      );
     return { fixture, el, api, page: fixture.componentInstance, save };
   }
   afterEach(() => {
@@ -925,7 +928,9 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const { el } = await render(['View'], caseAt('validated', 'e-unlisted'));
     expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Linked to a disaster not in your list');
     expect(el.querySelector('#cl-disaster')).toBeNull();
-    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Save disaster')).toBe(false);
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Save' && b.closest('.raildisaster'))).toBe(
+      false,
+    );
     expect(el.textContent).not.toContain('e-unlisted');
   });
 });
