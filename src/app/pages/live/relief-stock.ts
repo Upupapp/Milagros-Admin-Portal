@@ -97,7 +97,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
     `code{overflow-wrap:anywhere}
     .stockgrid{grid-template-columns:minmax(0,1fr) minmax(20rem,24rem)}.stockgrid.solo{grid-template-columns:minmax(0,1fr)}
     @media (max-width:1100px){.stockgrid{grid-template-columns:minmax(0,1fr)}}
-    .tcard{padding:var(--s-4) 0 var(--s-3);gap:var(--s-2)}.tcard>*{margin-left:var(--s-4);margin-right:var(--s-4)}.tcard>.scroll-x{margin:0}
+    .tcard{padding:var(--s-4) var(--s-4) var(--s-3);gap:var(--s-2)}.tcard>.scroll-x{margin:0 calc(-1 * var(--s-4))}
     .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-2)}.filters .wh{flex:1 1 12rem;max-width:16rem}.filters .it{flex:1 1 10rem;max-width:13rem}
     .filters .rfield select{min-height:var(--ctl-sm)}.filters .btn{min-height:var(--ctl-sm)}
     table{min-width:40rem}th,td{padding:var(--s-2) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
@@ -105,11 +105,11 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
     thead th{font-size:var(--fs-xs);font-weight:500;color:var(--muted);padding-top:var(--s-1)}
     tbody tr{border-top:1px solid var(--line)}.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
     tr.lot{cursor:pointer}tr.lot:hover{background:var(--paper)}tr.lot.on{background:var(--brand-50);box-shadow:inset 3px 0 0 var(--brand)}
-    tbody th{display:table-cell}tbody th .rmono{display:block;color:var(--muted)}
+    tbody th{display:table-cell;width:32%}.rowbtn{white-space:nowrap}tbody th .rmono{display:block;color:var(--muted)}
     .rowbtn{padding:0;border:0;background:none;font:inherit;font-size:var(--fs-sm);font-weight:500;color:var(--ink);text-align:left;cursor:pointer}
     tr.lot.on .rowbtn{color:var(--brand-700)}.rowbtn:disabled{cursor:not-allowed}
     tr.exp{border-top:0;background:var(--brand-50)}tr.exp td{padding-top:0}
-    .expin{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3)}.expin .rkv{flex:0 1 16rem}.expin .rkv>div{background:var(--white)}
+    .expin{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-5);padding-left:var(--s-1)}.expkv{display:flex;gap:var(--s-5);margin:0}.expkv dt{font-size:var(--fs-xs);color:var(--muted)}.expkv dd{margin:0;white-space:nowrap;font-size:var(--fs-md);font-weight:500;color:var(--ink)}.expkv small{font-size:var(--fs-xs);font-weight:400;color:var(--muted)}
     .expnote{flex:1 1 12rem;display:flex;flex-direction:column;gap:var(--s-0);min-width:0}.expnote p{margin:0}
     .goldtx{color:var(--gold-800);font-size:var(--fs-sm)}
     .empty{color:var(--muted)}

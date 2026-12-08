@@ -22,7 +22,7 @@ import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
         <h1>Relief program rules</h1>
         <span class="lead">Open a program to set its rules.</span>
         <span class="sp"></span>
-        @if (canView() && enabled) {
+        @if (canView() && enabled && model.programs()?.items?.length !== 0) {
           <button type="button" class="btn rbtn" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" />Refresh programs</button>
         }
       </header>
@@ -76,6 +76,7 @@ import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
                   <caption class="sr-only">
                     Relief programs
                   </caption>
+                  <colgroup><col class="c1" /><col class="c2" /><col /><col class="c4" /></colgroup>
                   <thead>
                     <tr>
                       <th scope="col">Program</th>
@@ -102,8 +103,7 @@ import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
                         <td class="act">
                           @if (row.can_open.allowed) {
                             <a class="rlink" [routerLink]="['/sakuna/relief-and-logistics/program-rules', row.program.key]"
-                              >Configure rules<app-icon name="chevron" [size]="14"
-                            /></a>
+                              ><app-icon name="chevron" [size]="14" />Configure rules</a>
                           } @else {
                             <button
                               type="button"
@@ -171,17 +171,17 @@ import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
   styles: [
     RELIEF_STYLES,
     `.tcard{padding:var(--s-3) 0;gap:0}
-    table{min-width:44rem}th,td{padding:var(--s-3) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
+    table{min-width:44rem;table-layout:fixed}col.c1{width:30%}col.c2{width:9.5rem}col.c4{width:10rem}th,td{padding:var(--s-3) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
     th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
     thead th{padding-top:0;font-size:var(--fs-xs);font-weight:500;color:var(--muted)}
-    tbody tr{border-top:1px solid var(--line)}tbody th{font-weight:500;color:var(--ink);width:30%}
-    td.none{color:var(--muted)}td.act{text-align:right;white-space:nowrap;width:10rem}
+    tbody tr{border-top:1px solid var(--line)}tbody th{font-weight:500;color:var(--ink);overflow-wrap:anywhere}
+    td.none{color:var(--muted)}td.act{text-align:right;white-space:nowrap}td.act .rlink{min-height:0;height:auto;padding:0}
     .rules{display:flex;align-items:center;gap:var(--s-2);min-width:0}.rules .pill{flex:none}
     .why{min-width:0;color:var(--muted);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .rules.open{align-items:flex-start}.rules.open .why{white-space:normal;overflow-wrap:anywhere}
     .tcard .rfoot{padding:var(--s-3) var(--s-4) 0}
     .emptyrow{flex-direction:row;align-items:center;gap:var(--s-3);color:var(--muted)}.emptyrow h2{font-size:var(--fs-md)}
-    .emptyrow>div{display:flex;flex-direction:column;gap:var(--s-0)}`,
+    .emptyrow>div{display:flex;flex-direction:column;gap:var(--s-0)}.emptyrow .sp{flex:1 1 auto}`,
   ],
 })
 export class ReliefProgramRulesPage {

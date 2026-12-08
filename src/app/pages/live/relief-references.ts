@@ -22,7 +22,7 @@ import type {
 import { Toasts } from '../../core/toast';
 import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
-import { RELIEF_STYLES } from './relief-kit';
+import { RELIEF_STYLES, officeShortName } from './relief-kit';
 
 /** Everything the three forms can hold. Each kind sends only its own fields. */
 export interface ReferenceDraft {
@@ -293,7 +293,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     .toggle input{appearance:none;width:2.25rem;height:1.25rem;border-radius:var(--r-pill);background:var(--brand-200);position:relative;cursor:pointer;margin:0;border:0}
     .toggle input::after{content:'';position:absolute;top:2px;left:2px;width:1rem;height:1rem;border-radius:50%;background:var(--white);transition:left .15s ease}
     .toggle input:checked{background:var(--brand)}.toggle input:checked::after{left:calc(100% - 1rem - 2px)}
-    .rgrid2 .rfield textarea{min-height:3.5rem}`,
+    .rgrid2 .rfield textarea{min-height:var(--ctl-sm)}.sub .rfield input,.sub .rfield select{min-height:var(--ctl-sm);font-size:var(--fs-sm);padding:0 var(--s-2)}.sub .rfield textarea{font-size:var(--fs-sm);padding:var(--s-1) var(--s-2)}.sub .rfield{font-size:var(--fs-xs)}`,
   ],
 })
 export class ReliefReferencesPanel {
@@ -399,10 +399,9 @@ export class ReliefReferencesPanel {
   }
   /** The office's short name in a list row: the acronym in brackets if the name has one, else the name. */
   officeShort(id: string) {
-    const name = this.officeLabel(id),
-      acronym = /\(([A-Z]{2,})\)\s*$/.exec(name)?.[1];
-    return acronym ?? name;
+    return officeShortName(this.officeLabel(id));
   }
+
   private epoch = 0;
   private controller: AbortController | null = null;
   private key: { scope: string; payload: string; uuid: string } | null = null;

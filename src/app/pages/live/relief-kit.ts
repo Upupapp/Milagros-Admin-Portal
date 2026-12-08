@@ -4,6 +4,22 @@ import { Icon } from '../../core/ui';
 
 const BASE = '/sakuna/relief-and-logistics';
 
+/**
+ * An office's short name for a tight row or card: the acronym in brackets when the name has one, else the initials of
+ * a "Municipal … Office" name (Municipal Disaster Risk Reduction and Management Office → MDRRMO), else the name.
+ */
+export function officeShortName(name: string) {
+  const bracket = /\(([A-Z]{2,})\)\s*$/.exec(name)?.[1];
+  if (bracket) return bracket;
+  if (!/^Municipal\b.*\bOffice$/.test(name.trim())) return name;
+  return name
+    .replace(/'s\b/g, '')
+    .split(/\s+/)
+    .filter((w) => /^[A-Z]/.test(w))
+    .map((w) => w[0])
+    .join('');
+}
+
 export type ReliefTabKey = 'overview' | 'requests' | 'inventory' | 'handoff' | 'ledger';
 /** One page of the relief section: its words, its route under the section, and an optional fragment or query. */
 export interface ReliefPageLink {
@@ -67,7 +83,7 @@ export const RELIEF_PAGES: { group: 'requests' | 'inventory' | 'handoff'; headin
                 <p class="rgh">{{ g.heading }}</p>
                 @for (p of g.pages; track p.key) {
                   <a [routerLink]="base + '/' + p.path" [fragment]="p.fragment" [class.on]="p.key === sub()" [attr.aria-current]="p.key === sub() ? 'page' : null" (click)="open.set(false)">
-                    <span>{{ p.label }}</span>@if (p.key === sub()) { <app-icon name="check" [size]="14" /> }
+                    <span>{{ p.label }}</span>@if (p.key === sub()) { <app-icon name="tick" [size]="14" /> }
                   </a>
                 }
               }

@@ -25,7 +25,7 @@ const LIST_PAGES = 5;
       <h1>QR distribution lookup</h1>
       <span class="sp"></span>
       @if (allowed() && enabled) {
-        <a class="rlink" routerLink="/sakuna/relief-and-logistics/program-rules">Program rules<app-icon name="chevron" [size]="14" /></a>
+        <a class="rlink" routerLink="/sakuna/relief-and-logistics/program-rules"><app-icon name="chevron" [size]="14" />Program rules</a>
       }
     </header>
     @if (canOpen()) {

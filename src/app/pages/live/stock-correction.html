@@ -3,8 +3,8 @@
   <span class="sp"></span>
   @if (canView() && !authorityLost()) {
     <a class="rlink" [routerLink]="link('stock-ledger')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
-      >Item ledger<app-icon name="chevron" [size]="14"
-    /></a>
+      ><app-icon name="chevron" [size]="14" />Item ledger</a
+    >
   }
 </header>
 @if (canView()) {
@@ -140,7 +140,7 @@
           <ol class="rsteps" aria-label="Steps">
             @for (n of stepNames; track n; let i = $index) {
               <li [class.now]="step() === i + 1" [class.done]="step() > i + 1" [attr.aria-current]="step() === i + 1 ? 'step' : null">
-                <span class="n">{{ i + 1 }}</span><span class="lab">{{ n }}</span>
+                <span class="n">@if (step() > i + 1) {<app-icon name="tick" [size]="14" />} @else { {{ i + 1 }} }</span><span class="lab">{{ n }}</span>
               </li>
             }
           </ol>
@@ -224,7 +224,7 @@
                       /></label>
                     </div>
                     <p id="count-unit-help" class="rhint">
-                      Up to {{ l.unit.precision }} decimal places, in {{ l.unit.unit_code }}. Type 0 if the count is zero. Numbers aren’t rounded or converted.
+                      {{ l.unit.precision ? 'Up to ' + l.unit.precision + ' decimal places' : 'A whole number' }}, in {{ l.unit.unit_code }}. Type 0 if the count is zero. Numbers aren’t rounded or converted.
                     </p>
                     <label class="rfield"
                       >Count source / evidence<textarea
