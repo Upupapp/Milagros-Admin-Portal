@@ -63,9 +63,9 @@ describe('Standards batch 4: one status table, the app’s colours', () => {
   });
   it('gives each incident phase one colour, the family the app shows it in', () => {
     // The app's commandPhaseStatus: Submitted, Under Review, Assigned, Processing, Under Verification, Completed, Archived.
-    expect(Object.keys(PHASE_LABELS).map(phaseTone)).toEqual(['blue', 'gold', 'blue', 'blue', 'blue', 'green', 'slate']);
+    expect(Object.keys(PHASE_LABELS).map(phaseTone)).toEqual(['blue', 'gold', 'purple', 'blue', 'indigo', 'green', 'slate']);
     // The words and an older-app status read the same as the phase.
-    expect(Object.values(PHASE_LABELS).map(phaseTone)).toEqual(['blue', 'gold', 'blue', 'blue', 'blue', 'green', 'slate']);
+    expect(Object.values(PHASE_LABELS).map(phaseTone)).toEqual(['blue', 'gold', 'purple', 'blue', 'indigo', 'green', 'slate']);
     expect(['New', 'Acknowledged', 'Closed'].map(phaseTone)).toEqual(['blue', 'gold', 'green']);
     expect(statusTone({ kind: 'command', phase: 'closed', legacy_status: null })).toBe('green');
     expect(statusTone({ kind: 'legacy', phase: null, legacy_status: 'Closed' })).toBe('green');

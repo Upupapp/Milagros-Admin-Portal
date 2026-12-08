@@ -13,14 +13,14 @@ import type { VerificationState } from './vulnerability-api';
  * | App colour (app_status.dart)                       | Portal tone |
  * |----------------------------------------------------|-------------|
  * | slate, muted grey (Draft, Cancelled, Archived)     | slate       |
- * | blue, indigo, purple, processing, sky, cyan        | blue        |
+ * | blue, indigo, purple, processing, sky, cyan        | blue (incident phases: purple and indigo, PHASE_TONE) |
  * | amber, orange (Pending Review, Under Review …)     | gold        |
  * | emerald, teal, green (Approved, Completed …)       | green       |
  * | rose (Rejected)                                    | rose        |
  *
  * Teal (Mark to Release) is nearer the portal's green and cyan (Released) nearer its blue, so they read green and blue.
  */
-export type Tone = 'green' | 'blue' | 'gold' | 'rose' | 'slate';
+export type Tone = 'green' | 'blue' | 'gold' | 'rose' | 'slate' | 'purple' | 'indigo';
 
 /** A tone as a solid colour, for chart bars, legend dots and map pins (the pill's own colours are `.tone-*`). */
 export const TONE_FILL: Record<Tone, string> = {
@@ -29,6 +29,8 @@ export const TONE_FILL: Record<Tone, string> = {
   gold: 'var(--gold-600)',
   green: 'var(--green)',
   rose: 'var(--rose)',
+  purple: 'var(--purple)',
+  indigo: 'var(--indigo)',
 };
 
 /** The app's status labels, in its order (`AppStatus` in app_status.dart), each with the tone of its StatusStyle. */
@@ -179,16 +181,16 @@ export const LEGACY_STATUSES = ['New', 'Acknowledged', 'Closed'] as const;
 
 /**
  * One colour per incident phase, the family the app shows it in (`commandPhaseStatus` in the app's
- * command_report_history.dart): received is Submitted (blue), validated Under Review (gold), dispatched Assigned (blue),
- * responding Processing (blue), closure review Under Verification (blue), closed Completed (green), closed before this
+ * command_report_history.dart): received is Submitted (blue), validated Under Review (gold), dispatched Assigned (purple),
+ * responding Processing (blue), closure review Under Verification (indigo), closed Completed (green), closed before this
  * system Archived (slate). An older-app report's New, Acknowledged and Closed read as received, validated and closed.
  */
 export const PHASE_TONE: Readonly<Record<string, Tone>> = {
   received: 'blue',
   validated: 'gold',
-  dispatched: 'blue',
+  dispatched: 'purple',
   responding: 'blue',
-  closure_review: 'blue',
+  closure_review: 'indigo',
   closed: 'green',
   legacy_closed: 'slate',
   New: 'blue',

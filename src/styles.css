@@ -44,6 +44,14 @@
   --processing: #2f62f5;
   --processing-700: #1836a8;
   --processing-50: #eef4ff;
+  /* The app's purple and indigo (app_colors.dart purple and indigo): incident phases only, so each map pin reads apart
+     (dispatched purple, closure review indigo; owner, 8 Dec 2026). */
+  --purple: #a855f7;
+  --purple-700: #7e22ce;
+  --purple-50: #faf5ff;
+  --indigo: #6366f1;
+  --indigo-700: #4338ca;
+  --indigo-50: #eef2ff;
   --ink: #1a2336;
   --text: #334155;
   --muted: #5f6a7d;
@@ -595,6 +603,14 @@ th.r,
 .tone-slate {
   background: var(--slate-50);
   color: var(--slate);
+}
+.tone-purple {
+  background: var(--purple-50);
+  color: var(--purple-700);
+}
+.tone-indigo {
+  background: var(--indigo-50);
+  color: var(--indigo-700);
 }
 .tone-brand {
   background: var(--brand);
