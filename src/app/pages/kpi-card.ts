@@ -29,6 +29,8 @@ const TONE: Record<string, string> = {
 const FLAT_Y = 74;
 const TOP = 14;
 const BOTTOM = 90;
+/** Each chart's own gradient id, so cards in different tones on one page never share one. */
+let chartIds = 0;
 
 /** A smooth line through the points that never overshoots them (monotone cubic, Fritsch–Carlson). */
 function smoothPath(p: { x: number; y: number }[]): string {
@@ -88,7 +90,10 @@ function smoothPath(p: { x: number; y: number }[]): string {
   template: `
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false" [class.empty]="!shape()" [attr.role]="name() ? 'img' : null" [attr.aria-label]="name() || null" [attr.aria-hidden]="name() ? null : 'true'">
       @if (shape(); as s) {
-        @for (a of s.areas; track $index) { <path class="area" [attr.d]="a" /> }
+        <defs>
+          <linearGradient [attr.id]="fillId" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="top" /><stop offset="1" class="end" /></linearGradient>
+        </defs>
+        @for (a of s.areas; track $index) { <path class="area" [attr.d]="a" [attr.fill]="'url(#' + fillId + ')'" /> }
         @for (l of s.lines; track $index) { <path class="line" [attr.d]="l" vector-effect="non-scaling-stroke" /> }
       } @else {
         <path class="none" [attr.d]="'M0 ' + flatY + ' L100 ' + flatY" vector-effect="non-scaling-stroke" />
@@ -105,7 +110,10 @@ function smoothPath(p: { x: number; y: number }[]): string {
     :host { position: relative; display: block; min-height: 0; }
     svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
     .line { fill: none; stroke: var(--kpi-tone, var(--brand)); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-    .area { fill: var(--kpi-tone, var(--brand)); fill-opacity: 0.14; }
+    /* Owner (9 Dec 2026): the shading under the line must not blend with the page's pale green. It is strong under the
+       line and fades to the card's white at the bottom edge. */
+    .top { stop-color: var(--kpi-tone, var(--brand)); stop-opacity: 0.38; }
+    .end { stop-color: var(--kpi-tone, var(--brand)); stop-opacity: 0; }
     .none { fill: none; stroke: var(--muted); stroke-opacity: 0.4; stroke-width: 1.5; stroke-dasharray: 4 5; }
     .dot, .lone { position: absolute; border-radius: 50%; background: var(--kpi-tone, var(--brand)); transform: translate(-50%, -50%); }
     .dot { width: 10px; height: 10px; box-shadow: 0 0 0 3px var(--white); }
@@ -121,6 +129,7 @@ export class KpiChart {
   /** Why there is no line, said over the dashed line ("Trend starts when claims are recorded"); empty: nothing. */
   readonly emptyText = input('');
   protected readonly flatY = FLAT_Y;
+  protected readonly fillId = 'kpi-fill-' + ++chartIds;
   /** Keeps the dot inside the card, clear of its rounded corners: its centre at least one corner radius from either edge. */
   protected at(x: number): string {
     return 'clamp(var(--r-lg), ' + x + '%, calc(100% - var(--r-lg)))';

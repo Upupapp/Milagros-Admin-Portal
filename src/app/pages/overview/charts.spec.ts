@@ -275,7 +275,11 @@ describe('GF-01 columns, lines and areas', () => {
       ],
     });
     expect(r.el.querySelectorAll('path[fill="none"]').length).toBe(3);
-    expect(r.el.querySelectorAll('path:not([fill])').length).toBe(1);
+    // The area fades from the series' tone to nothing at the base, through the chart's own gradient.
+    const areas = r.el.querySelectorAll('path[fill^="url(#line-fill-"]');
+    expect(areas.length).toBe(1);
+    const id = areas[0].getAttribute('fill')!.slice(5, -1);
+    expect(r.el.querySelector('linearGradient#' + id)).not.toBeNull();
     expect(r.el.querySelector('circle.ring')).not.toBeNull();
     expect(Array.from(r.el.querySelectorAll('text.xl')).map((t) => t.textContent)).toEqual(['Mon', 'Tue', 'Wed']);
     expect(r.aria()).toBe('Requests this week: Dokyu from 52 to 58, highest 70; Tulong from 30 to 29, highest 30.');

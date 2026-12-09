@@ -79,7 +79,8 @@ const sample = (pop: number) => ({
         </div>
         <svg viewBox="0 0 700 180" preserveAspectRatio="none" role="img" aria-label="Line chart of Dokyu requests and Tulong applications per day this week, sample data" style="width: 100%; height: 180px; display: block">
           <path d="M0 45H700M0 90H700M0 135H700" stroke="#F1F5F9" fill="none" />
-          <path [attr.d]="trend().area" fill="#EFF5E9" />
+          <defs><linearGradient id="dash-trend-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#347800" stop-opacity="0.3" /><stop offset="1" stop-color="#347800" stop-opacity="0" /></linearGradient></defs>
+          <path [attr.d]="trend().area" fill="url(#dash-trend-fill)" />
           <path class="draw" [attr.d]="trend().dokyu" fill="none" stroke="#347800" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
           <path class="draw" [attr.d]="trend().tulong" fill="none" stroke="#B48414" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
         </svg>

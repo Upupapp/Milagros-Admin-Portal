@@ -31,6 +31,8 @@ function hostWidth(fallback: number): Signal<number> {
 }
 
 const fmt = (n: number) => num(n);
+/** Each line chart's own gradient ids, so two charts on one page never share one. */
+let lineChartIds = 0;
 /** "4 Nov" and "4": the board's day labels (dates are Manila calendar days already). */
 /** "Nov 2026": the label of a monthly bucket. */
 export const monthShort = (d: string) => monthYear(d.slice(0, 10));
@@ -767,6 +769,8 @@ export interface LineSeries {
   name: string;
   tone: string;
   values: (number | null)[];
+  /** Any value shades under the line: the series' tone under the line, fading to nothing at the base (owner, 9 Dec 2026:
+   *  the shading must not blend with the page's pale green). The value itself no longer sets the colour. */
   area?: string;
   areaOpacity?: number;
   width?: number;
@@ -785,8 +789,13 @@ export interface LineSeries {
   template: `
     <svg [attr.width]="g().W" [attr.height]="height()" [attr.viewBox]="'0 0 ' + g().W + ' ' + height()" role="img" [attr.aria-label]="sentence()">
       @for (t of g().ticks; track t.v) { <line [attr.x1]="g().padL" [attr.x2]="g().W - g().padR" [attr.y1]="t.y" [attr.y2]="t.y" class="gl" /><text [attr.x]="g().padL - 8" [attr.y]="t.y + 4" text-anchor="end" class="yl">{{ t.label }}</text> }
-      @for (s of g().series; track s.name) {
-        @for (a of s.areas; track $index) { <path [attr.d]="a" [style.fill]="s.area" [attr.opacity]="s.areaOpacity" /> }
+      <defs>
+        @for (s of g().series; track s.name; let i = $index) {
+          @if (s.areas.length) { <linearGradient [attr.id]="fillId + '-' + i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="ft" [style.stop-color]="s.tone" /><stop offset="1" class="fe" [style.stop-color]="s.tone" /></linearGradient> }
+        }
+      </defs>
+      @for (s of g().series; track s.name; let i = $index) {
+        @for (a of s.areas; track $index) { <path [attr.d]="a" [attr.fill]="'url(#' + fillId + '-' + i + ')'" /> }
         @for (l of s.lines; track $index) { <path [attr.d]="l" fill="none" [style.stroke]="s.tone" [attr.stroke-width]="s.width" stroke-linejoin="round" stroke-linecap="round" /> }
         @if (s.end; as e) {
           @if (e.kind === 'ring') { <circle [attr.cx]="e.x" [attr.cy]="e.y" r="5" class="ring" [style.stroke]="s.tone" /> } @else { <circle [attr.cx]="e.x" [attr.cy]="e.y" r="3.5" [style.fill]="s.tone" /> }
@@ -797,10 +806,11 @@ export interface LineSeries {
     </svg>
     <app-chart-table [caption]="name()" [head]="['Day'].concat(seriesNames())" [rows]="tableRows()" />
   `,
-  styles: `:host { display: block; min-width: 0; } svg { display: block; overflow: visible; } .gl { stroke: var(--line); stroke-width: 1; } .yl { font-size: var(--fs-xs); fill: var(--muted); } .xl { font-size: var(--fs-xs); fill: var(--muted); } .el { font-size: var(--fs-md); font-weight: 600; fill: var(--ink); } .ring { fill: var(--white); stroke-width: 2.5; }`,
+  styles: `:host { display: block; min-width: 0; } svg { display: block; overflow: visible; } .gl { stroke: var(--line); stroke-width: 1; } .yl { font-size: var(--fs-xs); fill: var(--muted); } .xl { font-size: var(--fs-xs); fill: var(--muted); } .el { font-size: var(--fs-md); font-weight: 600; fill: var(--ink); } .ring { fill: var(--white); stroke-width: 2.5; } .ft { stop-opacity: 0.3; } .fe { stop-opacity: 0; }`,
 })
 export class LineChart {
   private readonly width = hostWidth(600);
+  protected readonly fillId = 'line-fill-' + ++lineChartIds;
   readonly series = input<LineSeries[]>([]);
   readonly labels = input<string[]>([]);
   readonly height = input(210);
