@@ -1031,3 +1031,20 @@ textarea.short {
   font: inherit;
   font-size: var(--fs-sm);
 }
+
+/* 9 Dec 2026: the summary card no longer stays put on scroll. With So far above it and the access note under it,
+   a sticky card slid over the note's text. The note is a card of its own in the column. */
+.railcol .bpanel {
+  position: static;
+}
+.railcol .bmeta {
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--white);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.railcol .bmeta p {
+  margin: var(--s-2) 0 0;
+}
