@@ -843,6 +843,55 @@ textarea.short {
   flex-wrap: nowrap;
   align-items: center;
 }
+/* Designer (9 Dec 2026): Choose teams says which barangay's teams these are, with Reload beside it, on one line. */
+.cardhead > .serves {
+  flex: 0 1 auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.servechip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-size: var(--fs-sm);
+}
+.servechip b {
+  font-weight: 500;
+}
+.cardhead .serves .btn app-icon {
+  margin-right: var(--s-1);
+}
+/* A team's kind and skills, then its office, on their own lines; how many are free in its own column. */
+.team .tinfo .toff {
+  color: var(--muted);
+}
+.team .free {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.team .free small {
+  display: block;
+  font-size: var(--fs-2xs);
+}
+.team .free b {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.team .free.none b {
+  color: var(--gold-800);
+}
 .filepick {
   position: relative;
 }
@@ -1047,4 +1096,37 @@ textarea.short {
 }
 .railcol .bmeta p {
   margin: var(--s-2) 0 0;
+}
+/* Phone (designer, 9 Dec 2026): the checkbox sits beside the team's name; the decorative icon steps aside, and how many
+   are free and whether it is ready go on the line below, lined up with the name. */
+@media (max-width: 520px) {
+  .team .ticon {
+    display: none;
+  }
+  .team .trow {
+    align-items: flex-start;
+    row-gap: var(--s-2);
+  }
+  .team {
+    position: relative;
+  }
+  .team .trow input[type='checkbox'] {
+    flex: none;
+    margin: var(--s-0) 0 0;
+  }
+  .team .tinfo {
+    flex: 1 1 calc(100% - var(--s-5) - var(--s-3));
+    min-width: 0;
+    padding-right: var(--s-7);
+  }
+  .team .trow > a.iconbtn {
+    position: absolute;
+    top: var(--s-2);
+    right: var(--s-2);
+  }
+  .team .free {
+    margin-left: calc(var(--s-5) + var(--s-3));
+    align-self: center;
+    text-align: left;
+  }
 }

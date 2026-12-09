@@ -44,7 +44,7 @@ import { ToastHost } from './toasts';
                 @if (t.key === activeTab()) {
                   <ul>
                     @for (s of t.links; track s.key) {
-                      <li [class.pin]="!!s.pin"><a [routerLink]="s.path" [class.active]="s.key === activeEntry()" [attr.aria-current]="s.key === activeEntry() ? 'page' : null">@if (s.pin) { <span [class]="'pdot ' + s.pin" aria-hidden="true"></span> }{{ s.label }}@if (s.pin) { <span class="sr-only">, {{ s.pin === 'active' ? 'active' : 'monitoring' }}</span> }</a></li>
+                      <li [class.pin]="!!s.pin" [class.more]="!!s.more"><a [routerLink]="s.path" [class.active]="s.key === activeEntry()" [attr.aria-current]="s.key === activeEntry() ? 'page' : null" [attr.title]="s.pin ? s.label : null">@if (s.pin) { <span [class]="'pdot ' + s.pin" aria-hidden="true"></span> }<span class="lbl">{{ s.label }}</span>@if (s.pin) { <span class="sr-only">, {{ s.pin === 'active' ? 'active' : 'monitoring' }}</span> }@if (s.count) { <span class="ncount" aria-hidden="true">{{ s.count }}</span><span class="sr-only">, {{ s.count }} open</span> }</a></li>
                     }
                   </ul>
                 }
@@ -178,6 +178,10 @@ import { ToastHost } from './toasts';
     ul { list-style: none; margin: var(--s-1) 0 var(--s-2) var(--s-5); padding: 0 0 0 var(--s-3); border-left: 1px solid var(--brand-100); display: flex; flex-direction: column; gap: 1px; }
     li a { display: flex; align-items: center; min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); text-decoration: none; font-size: var(--fs-sm); color: var(--muted); transition: background .15s ease, color .15s ease; }
     li.pin a { gap: var(--s-2); padding-left: var(--s-5); font-size: var(--fs-xs); }
+    /* A pinned disaster is one line, its full name in the tooltip; the count sits at the end of Disasters (designer, 9 Dec 2026). */
+    li a .lbl { min-width: 0; } li.pin a .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ncount { margin-left: auto; min-width: var(--s-5); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); font-weight: 500; text-align: center; }
+    li.more a { padding-left: var(--s-5); font-size: var(--fs-xs); font-weight: 500; color: var(--brand-700); }
     .pdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rose); } .pdot.monitoring { background: var(--gold); }
     li a:hover { background: var(--brand-wash); color: var(--ink); } li a.active { color: var(--brand-700); font-weight: 500; background: var(--brand-wash); }
     /* The app's pale green glow behind the top of every page. */
@@ -289,11 +293,16 @@ export class Shell {
           // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
           const sakuna = t.key === 'sakuna' ? sakunaEntries(me, this.mode, t.subs) : [];
           // FE-17: the staff Sakuna FAQ comes last, for anyone with a Sakuna page (canOpenSakunaFaq, its guard's rule).
-          const pins = this.pinnedDisasters
-            .items()
+          // Designer (9 Dec 2026): at most three open disasters are pinned, one line each; Disasters shows how many are open,
+          // and "All N open disasters" opens the rest. However many disasters there are, the sidebar keeps its length.
+          const open = this.pinnedDisasters.ordered().length;
+          const pins: { key: string; label: string; path: string; pin?: string; more?: boolean }[] = this.pinnedDisasters
+            .shown()
             .map((d) => ({ key: 'disaster:' + d.id, label: d.name, path: '/sakuna/disasters/' + d.id, pin: d.state }));
-          const withPins = sakuna.flatMap((e) => (e.key === 'disasters' ? [e, ...pins] : [e]));
-          const own: { key: string; label: string; path: string; pin?: string }[] =
+          if (open > pins.length)
+            pins.push({ key: 'disasters-more', label: 'All ' + open + ' open disasters', path: '/sakuna/disasters', more: true });
+          const withPins = sakuna.flatMap((e) => (e.key === 'disasters' ? [{ ...e, count: open || undefined }, ...pins] : [e]));
+          const own: { key: string; label: string; path: string; pin?: string; count?: number; more?: boolean }[] =
             t.key === 'sakuna'
               ? withPins.length
                 ? [...withPins, SAKUNA_FAQ_ENTRY]
@@ -325,7 +334,7 @@ export class Shell {
     if (this.activeTab() === 'residents') return residentGroupOfUrl(this.url())?.key ?? this.activeSub();
     if (this.activeTab() !== 'sakuna') return this.activeSub();
     const pinned = /^\/sakuna\/disasters\/([^/?#]+)/.exec(this.url())?.[1];
-    if (pinned && this.pinnedDisasters.items().some((d) => d.id === pinned)) return 'disaster:' + pinned;
+    if (pinned && this.pinnedDisasters.shown().some((d) => d.id === pinned)) return 'disaster:' + pinned;
     return groupOfUrl(this.url())?.key ?? this.activeSub();
   });
   /** FE-01: the open route is a board (`data.board`), which shows the group's tabs as its own chips. */

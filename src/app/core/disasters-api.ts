@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { AccessService, Person, can, canOpenSub } from './access';
 import { ApiClient } from './api-client';
 
@@ -353,4 +353,12 @@ export class PinnedDisasters {
   set(all: Disaster[]) {
     this.items.set(all.filter((d) => d.state !== 'completed'));
   }
+  /** Open disasters for the sidebar (designer, 9 Dec 2026): active first, then monitoring; newest start first in each. */
+  readonly ordered = computed(() =>
+    [...this.items()].sort((a, b) => (a.state === b.state ? b.started_on.localeCompare(a.started_on) : a.state === 'active' ? -1 : 1)),
+  );
+  /** The few pinned under Disasters, so the sidebar stays the same length however many disasters are open. */
+  readonly shown = computed(() => this.ordered().slice(0, PINNED_LIMIT));
 }
+/** How many open disasters the sidebar pins; the rest are one link away ("All N open disasters"). */
+export const PINNED_LIMIT = 3;

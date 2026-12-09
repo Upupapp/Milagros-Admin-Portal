@@ -232,7 +232,8 @@ describe('Sakuna step 2: Disasters', () => {
     const { text, el, pinned } = await setup({ list });
     const t = text();
     expect(t).toContain('Active and monitored disasters.');
-    expect(Array.from(el().querySelectorAll('.dcard h2')).map((h) => h.textContent!.trim())).toEqual(['Sample typhoon', 'Sample flood']);
+    // Designer (9 Dec 2026): open disasters are rows of a table, active first.
+    expect(Array.from(el().querySelectorAll('.drow .dname')).map((h) => h.textContent!.trim())).toEqual(['Sample typhoon', 'Sample flood']);
     expect(t).toContain('Signal no. 3');
     expect(t).toContain('Monitoring');
     expect(t).toContain('2 of 4');
@@ -402,10 +403,14 @@ describe('Sakuna step 2: Disasters', () => {
       ),
     ];
     const { el } = await setup({ list });
-    const lines = Array.from(el().querySelectorAll('.dcard .due')).map((p) => p.textContent!.replace(/\s+/g, ' ').trim());
-    expect(lines[0]).toMatch(/^Next SitRep in 3[45] min, at .+ · every 1 hour$/);
-    expect(lines[1]).toMatch(/^SitRep overdue, due 2[01] min ago · every 12 hours$/);
-    expect(el().querySelectorAll('.dcard .due.late').length).toBe(1);
+    // Designer (9 Dec 2026): the SitRep column shows when, with the time and how often under it.
+    const cell = (i: number) => el().querySelectorAll('.drow')[i].querySelector('td[data-label="SitRep"]')!;
+    const words = (e: Element | null) => e!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(words(cell(0).querySelector('.due'))).toMatch(/^Due in 3[45] min$/);
+    expect(words(cell(0).querySelector('.dmeta'))).toMatch(/^at .+ · every 1 hour$/);
+    expect(words(cell(1).querySelector('.due'))).toMatch(/^Overdue, due 2[01] min ago$/);
+    expect(words(cell(1).querySelector('.dmeta'))).toBe('every 12 hours');
+    expect(el().querySelectorAll('.drow .due.late').length).toBe(1);
   });
 
   it('lets the MDRRMO head or Super Admin change the SitRep schedule; others read it', async () => {
@@ -598,23 +603,23 @@ describe('Sakuna step 2: Disasters', () => {
     expect(none.text()).not.toContain('source:');
   });
 
-  it('shows the families on imported evacuee lists on the card and in the completed table, linked to the lists', async () => {
+  it('shows the families on imported evacuee lists in the open row and in the completed table, linked to the lists', async () => {
     const open = item(disaster());
     open.figures.evacuees_recorded = { families: 1, people: 4 };
     const past = item(disaster({ id: 'd3', name: 'Old typhoon', state: 'completed', started_on: '2022-08-01', ended_on: '2022-08-04' }));
     past.figures.evacuees_recorded = { families: 35, people: 140 };
     const s = await setup({ list: [open, past] });
-    expect(s.el().querySelector('.dcard .recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+    expect(s.el().querySelector('.drow .recorded')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
       '1 family · 4 people on imported evacuee lists',
     );
-    expect(s.el().querySelector('.dcard .recorded a')!.getAttribute('href')).toBe('/sakuna/disasters/d1/evacuee-lists');
+    expect(s.el().querySelector('.drow .recorded a')!.getAttribute('href')).toBe('/sakuna/disasters/d1/evacuee-lists');
     expect(s.text()).toContain('Families on imported evacuee lists');
     const cell = Array.from(s.el().querySelectorAll<HTMLAnchorElement>('table a')).find((a) => a.textContent!.trim() === '35')!;
     expect(cell.getAttribute('href')).toBe('/sakuna/disasters/d3/evacuee-lists');
     TestBed.resetTestingModule();
     // Without access to the lists (null), neither the line nor the column shows.
     const hidden = await setup({ list: [item(disaster()), item(disaster({ id: 'd3', state: 'completed', ended_on: '2026-09-30' }))] });
-    expect(hidden.el().querySelector('.dcard .recorded')).toBeNull();
+    expect(hidden.el().querySelector('.drow .recorded')).toBeNull();
     expect(hidden.text()).not.toContain('Families on imported evacuee lists');
   });
 

@@ -32,6 +32,7 @@ import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
+import { Pager, pageOf } from '../pager';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
 import { dayTime, manilaDay, fmtDate } from '../../core/dates';
@@ -110,7 +111,7 @@ const manilaToday = () => manilaDay(Date.now());
  */
 @Component({
   selector: 'app-disasters',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, IncidentMap],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, IncidentMap, Pager],
   template: `
     @if (!id()) {
       <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc">
@@ -137,30 +138,65 @@ const manilaToday = () => manilaDay(Date.now());
         </form>
       }
       <app-list-state [loading]="busy()" [error]="error()" [count]="items().length" what="disasters" empty="No disasters are recorded yet." (retry)="load()" />
-      @if (current().length) {
-        <div class="cards" role="list" aria-label="Active and monitoring disasters">
-          @for (i of current(); track i.disaster.id) {
-            <article class="bcard dcard rise" role="listitem">
-              <div class="row"><h2><a [routerLink]="[base, i.disaster.id]">{{ i.disaster.name }}</a></h2>
-                <span [class]="'tag ' + levelTone(i.disaster.level)">{{ levelLabel[i.disaster.level] }}</span><span [class]="'tag tone-' + stateTone[i.disaster.state]">{{ stateLabel[i.disaster.state] }}</span></div>
-              <p class="bnote">{{ hazardLabel[i.disaster.hazard] }} · started {{ day(i.disaster.started_on) }}</p>
-              <dl class="mini">
-                <!-- UI review FE-07 (3 Dec 2026): a figure nobody has counted says so in words, not as a dash. -->
-                <div><dt>Families affected</dt><dd [class.nc]="i.figures.damage?.families == null">{{ counted(i.figures.damage?.families) }}</dd></div>
-                <div><dt>People affected</dt><dd [class.nc]="i.figures.damage?.people == null">{{ counted(i.figures.damage?.people) }}</dd></div>
-                <div><dt>Open incidents</dt><dd [class.nc]="i.figures.incidents?.open == null">{{ counted(i.figures.incidents?.open) }}</dd></div>
-                <div><dt>Damage reports</dt><dd [class.nc]="!i.figures.damage">{{ i.figures.damage ? i.figures.damage.validated + ' of ' + i.figures.damage.assessments : 'Not counted yet' }}</dd></div>
-              </dl>
-              @if (onLists(i); as ev) {
-                <p class="recorded"><a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a><span class="bnote"> on imported evacuee lists</span></p>
-              }
-              @if (i.sitrep?.next_due_at; as due) {
-                <p [class]="'due ' + (i.sitrep!.overdue ? 'late' : '')">{{ i.sitrep!.overdue ? 'SitRep ' + lateLine(due) : 'Next SitRep ' + until(due) + ', at ' + short(due) }} · every {{ hours(i.sitrep!.every_hours) }}</p>
-              }
-              <div class="bfoot"><a class="btn primary" [routerLink]="[base, i.disaster.id]">Open</a></div>
-            </article>
-          }
-        </div>
+      <!-- Designer (9 Dec 2026): with many disasters, find one by name and show one state at a time; cards and the
+           completed table come a page at a time, so the page stays about one scroll however many there are. -->
+      @if (items().length) {
+        <section class="bcard dtools" aria-label="Find a disaster">
+          <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Find a disaster by name</span>
+            <input type="search" placeholder="Find a disaster by name" [value]="q()" (input)="find($any($event.target).value)" /></label>
+          <div class="dseg" role="group" aria-label="Show">
+            @for (o of showOptions(); track o.key) {
+              <button type="button" [class.on]="show() === o.key" [attr.aria-pressed]="show() === o.key" (click)="pick(o.key)">{{ o.label }} <span class="n">{{ o.n }}</span></button>
+            }
+          </div>
+        </section>
+        @if (q().trim() && !openShown().length && !doneShown().length) { <p class="bnote" role="status">No disaster’s name has “{{ q().trim() }}”.</p> }
+      }
+      @if (openShown().length) {
+        <!-- Designer (9 Dec 2026): one row per open disaster, every figure in its own column, so many disasters stay
+             easy to scan and compare. On a phone each row becomes a small card (table.as-cards). -->
+        <section class="bcard rise" aria-labelledby="dz-open-h">
+          <div class="bhead"><h2 id="dz-open-h">Open disasters</h2><span class="bnote">{{ openShown().length }}</span></div>
+          <div class="scroll-x fit" tabindex="0" role="region" aria-label="Open disasters; scroll sideways if needed"><table class="as-cards dtable"><caption class="sr-only">Active and monitoring disasters</caption>
+            <thead><tr><th scope="col">Disaster</th><th scope="col">Status</th><th scope="col" class="num">Open incidents</th><th scope="col">Damage reports</th><th scope="col">Affected</th><th scope="col">SitRep</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+            <tbody>@for (i of openPaged().rows; track i.disaster.id) {
+              <tr class="drow">
+                <th scope="row"><a class="dname" [routerLink]="[base, i.disaster.id]">{{ i.disaster.name }}</a><span class="dmeta">{{ hazardLabel[i.disaster.hazard] }} · started {{ day(i.disaster.started_on) }}</span></th>
+                <td data-label="Status"><span class="tags"><span [class]="'tag tone-' + stateTone[i.disaster.state]">{{ stateLabel[i.disaster.state] }}</span><span [class]="'tag ' + levelTone(i.disaster.level)">{{ levelLabel[i.disaster.level] }}</span></span></td>
+                <td data-label="Open incidents" class="num"><span [class.nc]="i.figures.incidents?.open == null">{{ counted(i.figures.incidents?.open) }}</span></td>
+                <td data-label="Damage reports">@if (i.figures.damage; as dm) { <b class="fig">{{ dm.validated }} of {{ dm.assessments }}</b><span class="dmeta">validated</span> } @else { <span class="nc">Not counted yet</span> }</td>
+                <td data-label="Affected">
+                  @if (affected(i); as a) { <span>{{ a }}</span> } @else { <span class="nc">Not counted yet</span> }
+                  @if (onLists(i); as ev) { <span class="dmeta recorded"><a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a> on imported evacuee lists</span> }
+                </td>
+                <td data-label="SitRep">
+                  @if (i.sitrep?.next_due_at; as due) {
+                    <span [class]="'due ' + (i.sitrep!.overdue ? 'late' : '')">{{ i.sitrep!.overdue ? cap(lateLine(due)) : 'Due ' + until(due) }}</span>
+                    <span class="dmeta">{{ i.sitrep!.overdue ? '' : 'at ' + short(due) + ' · ' }}every {{ hours(i.sitrep!.every_hours) }}</span>
+                  } @else { <span class="nc">None due</span> }
+                </td>
+                <td class="go"><a class="btn small" [routerLink]="[base, i.disaster.id]" [attr.aria-label]="'Open ' + i.disaster.name">Open</a></td>
+              </tr>
+            }</tbody>
+          </table></div>
+          <app-pager [total]="openShown().length" [size]="10" [(page)]="openPage" label="Pages of open disasters" />
+        </section>
+      }
+      @if (doneShown().length) {
+        <section class="bcard rise" aria-labelledby="dz-done-h">
+          <div class="bhead"><h2 id="dz-done-h">Completed disasters</h2><span class="bnote">{{ doneShown().length }}@if (q().trim()) { of {{ done().length }} }</span></div>
+          <div class="scroll-x" tabindex="0" aria-label="Completed disasters; scroll sideways if needed"><table><caption class="sr-only">Completed disasters</caption>
+            <thead><tr><th scope="col">Name</th><th scope="col">Dates</th><th scope="col" class="num">Families affected</th>@if (listsShown()) { <th scope="col" class="num">Families on imported evacuee lists</th> }<th scope="col" class="num">Incidents</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+            <tbody>@for (i of donePaged().rows; track i.disaster.id) {
+              <tr><td>{{ i.disaster.name }}</td><td>{{ day(i.disaster.started_on) }} to {{ day(i.disaster.ended_on) }}</td>
+                <td class="num">{{ shown(i.figures.damage?.families) }}</td>
+                @if (listsShown()) { <td class="num">@if (onLists(i); as ev) { <a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ shown(ev.families) }}</a> } @else { {{ shown(i.figures.evacuees_recorded?.families) }} }</td> }
+                <td class="num">{{ shown(i.figures.incidents?.total) }}</td>
+                <td><a [routerLink]="[base, i.disaster.id]">Open</a></td></tr>
+            }</tbody>
+          </table></div>
+          <app-pager [total]="doneShown().length" [size]="10" [(page)]="donePage" label="Pages of completed disasters" />
+        </section>
       }
       @if (schedule(); as sc) {
         <section class="bcard rise" aria-labelledby="dz-sched-h">
@@ -175,21 +211,6 @@ const manilaToday = () => manilaDay(Date.now());
           </form>
           @if (scheduleError()) { <p class="note bad" role="alert">{{ scheduleError() }}</p> }
           @if (!canSetSchedule()) { <p class="bnote">The MDRRMO head and the Super Admin set these.</p> }
-        </section>
-      }
-      @if (done().length) {
-        <section class="bcard rise" aria-labelledby="dz-done-h">
-          <div class="bhead"><h2 id="dz-done-h">Completed disasters</h2><span class="bnote">{{ done().length }}</span></div>
-          <div class="scroll-x" tabindex="0" aria-label="Completed disasters; scroll sideways if needed"><table><caption class="sr-only">Completed disasters</caption>
-            <thead><tr><th scope="col">Name</th><th scope="col">Dates</th><th scope="col" class="num">Families affected</th>@if (listsShown()) { <th scope="col" class="num">Families on imported evacuee lists</th> }<th scope="col" class="num">Incidents</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
-            <tbody>@for (i of done(); track i.disaster.id) {
-              <tr><td>{{ i.disaster.name }}</td><td>{{ day(i.disaster.started_on) }} to {{ day(i.disaster.ended_on) }}</td>
-                <td class="num">{{ shown(i.figures.damage?.families) }}</td>
-                @if (listsShown()) { <td class="num">@if (onLists(i); as ev) { <a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ shown(ev.families) }}</a> } @else { {{ shown(i.figures.evacuees_recorded?.families) }} }</td> }
-                <td class="num">{{ shown(i.figures.incidents?.total) }}</td>
-                <td><a [routerLink]="[base, i.disaster.id]">Open</a></td></tr>
-            }</tbody>
-          </table></div>
         </section>
       }
     } @else {
@@ -325,6 +346,18 @@ const manilaToday = () => manilaDay(Date.now());
     BOARD_STYLES +
     `
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--s-3); }
+    .dtable th[scope='row'] { min-width: 14rem; font-weight: 400; } .dtable td, .dtable th { vertical-align: top; }
+    .dname { display: block; color: var(--ink); font-weight: 600; text-decoration: none; } .dname:hover { text-decoration: underline; }
+    .dmeta { display: block; margin-top: var(--s-0); font-size: var(--fs-xs); color: var(--muted); } .dmeta a { font-weight: 500; }
+    .dtable .tags { display: flex; flex-wrap: wrap; gap: var(--s-1); } .dtable .fig { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .dtable .nc { color: var(--muted); font-size: var(--fs-sm); } .dtable .go { text-align: right; white-space: nowrap; }
+    .dtable .due { display: inline-block; }
+    .dtools { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+    .dtools .bsearch { flex: 1 1 18rem; } .dtools .bsearch input { min-height: var(--ctl); font-size: var(--fs-sm); }
+    .dseg { display: inline-flex; flex-wrap: wrap; gap: var(--s-1); padding: var(--s-1); border-radius: calc(var(--ctl-sm) / 2 + var(--s-1)); background: var(--paper); }
+    .dseg button { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
+    .dseg button.on { background: var(--white); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-sm); }
+    .dseg .n { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
     .dcard { display: flex; flex-direction: column; gap: var(--s-2); }
     .dcard .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .dcard h2 { font-size: var(--fs-lg); margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -504,7 +537,58 @@ export class Disasters {
   });
   protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
   protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
-  protected readonly done = computed(() => this.items().filter((i) => i.disaster.state === 'completed'));
+  protected readonly done = computed(() =>
+    this.items()
+      .filter((i) => i.disaster.state === 'completed')
+      .sort((a, b) => (b.disaster.ended_on ?? b.disaster.started_on).localeCompare(a.disaster.ended_on ?? a.disaster.started_on)),
+  );
+  /** Designer (9 Dec 2026): find a disaster by name, and show one state at a time (All, Active, Monitoring, Completed). */
+  protected readonly q = signal('');
+  protected readonly show = signal<'all' | DisasterState>('all');
+  protected readonly openPage = signal(0);
+  protected readonly donePage = signal(0);
+  protected find(v: string) {
+    this.q.set(v);
+    this.openPage.set(0);
+    this.donePage.set(0);
+  }
+  protected pick(k: 'all' | DisasterState) {
+    this.show.set(k);
+    this.openPage.set(0);
+    this.donePage.set(0);
+  }
+  private matches(i: DisasterItem) {
+    const q = this.q().trim().toLowerCase();
+    return !q || i.disaster.name.toLowerCase().includes(q);
+  }
+  protected readonly showOptions = computed(() => {
+    const n = (st: DisasterState) => this.items().filter((i) => i.disaster.state === st).length;
+    return [
+      { key: 'all' as const, label: 'All', n: this.items().length },
+      { key: 'active' as const, label: 'Active', n: n('active') },
+      { key: 'monitoring' as const, label: 'Monitoring', n: n('monitoring') },
+      { key: 'completed' as const, label: 'Completed', n: n('completed') },
+    ];
+  });
+  /** Open disasters shown: active first, then monitoring, newest start first in each. */
+  protected readonly openShown = computed(() =>
+    this.show() === 'completed'
+      ? []
+      : this.current()
+          .filter((i) => (this.show() === 'all' || i.disaster.state === this.show()) && this.matches(i))
+          .sort((a, b) =>
+            a.disaster.state === b.disaster.state
+              ? b.disaster.started_on.localeCompare(a.disaster.started_on)
+              : a.disaster.state === 'active'
+                ? -1
+                : 1,
+          ),
+  );
+  protected readonly openPaged = computed(() => pageOf(this.openShown(), this.openPage(), 10));
+  protected readonly doneShown = computed(() =>
+    this.show() === 'all' || this.show() === 'completed' ? this.done().filter((i) => this.matches(i)) : [],
+  );
+  protected readonly donePaged = computed(() => pageOf(this.doneShown(), this.donePage(), 10));
   protected opens(slug: string) {
     return canOpenSub(this.access.current(), 'sakuna', slug);
   }
@@ -565,6 +649,17 @@ export class Disasters {
   }
   protected peopleText(n: number) {
     return shown(n) + (n === 1 ? ' person' : ' people');
+  }
+  /** Families and people affected on one line, or '' when neither is counted yet (designer, 9 Dec 2026). */
+  protected affected(i: DisasterItem) {
+    const d = i.figures.damage,
+      parts: string[] = [];
+    if (d?.families !== null && d?.families !== undefined) parts.push(this.familiesText(d.families));
+    if (d?.people !== null && d?.people !== undefined) parts.push(this.peopleText(d.people));
+    return parts.join(' · ');
+  }
+  protected cap(t: string) {
+    return t.charAt(0).toUpperCase() + t.slice(1);
   }
   protected readonly views = computed<BoardTab[]>(() =>
     disasterViews(this.id() ?? '', (slug) => this.opens(slug), this.item()?.figures.incidents?.total ?? null, !!this.item()?.sitrep),
