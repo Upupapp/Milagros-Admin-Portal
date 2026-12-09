@@ -41,7 +41,7 @@ import {
 import { Icon } from '../../core/ui';
 import { IncidentMap, MapPin } from '../live/incident-map';
 import { waited } from '../board/board-kit';
-import { CHARTS, Column, Layer, LegendItem, Part, dayShort, monthShort } from './charts';
+import { CHARTS, ChartHover, ChartTip, Column, Layer, LegendItem, Part, dayShort, monthShort, shareText } from './charts';
 import { readableKeys, seriesOf, weekAgoChange, withSpark } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
@@ -106,7 +106,7 @@ const SECTION_ICON: Record<string, string> = {
  */
 @Component({
   selector: 'app-sakuna-overview',
-  imports: [OverviewFrame, OverviewBlock, RouterLink, IncidentMap, Icon, ...CHARTS],
+  imports: [OverviewFrame, OverviewBlock, RouterLink, IncidentMap, Icon, ChartTip, ...CHARTS],
   template: `
     <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="partKpis()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()"
       [parts]="parts" [part]="part()" (partChange)="setPart($event)" [sectionsFolded]="true">
@@ -165,12 +165,12 @@ const SECTION_ICON: Record<string, string> = {
       <app-overview-block heading="Incident trend" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" span="two"
         emptyText="No incident reports in this range.">
         <span head class="hx"><app-legend [items]="trendLegend()" /><button type="button" class="linkish" [attr.aria-expanded]="trendTable()" (click)="trendTable.set(!trendTable())">{{ trendTable() ? 'Hide the table' : 'View as table' }}</button></span>
-        <app-stacked-columns [name]="'Incident reports per ' + trend().bucket" [bucket]="headOf(trend().bucket)" [columns]="trendCols()" [layers]="trendLayers()" [table]="trendTable()" />
+        <app-stacked-columns [name]="'Incident reports per ' + trend().bucket" [bucket]="headOf(trend().bucket)" [columns]="trendCols()" [layers]="trendLayers()" [table]="trendTable()" [fill]="true" [height]="240" />
         <p class="muted">{{ trendLine() }}</p>
       </app-overview-block>
 
       <app-overview-block heading="By type and source" span="one" subject="Incident figures" [state]="incState()" [source]="cmd() ?? leg()" [error]="inc.error()" [filteredOut]="filteredOut()" [notes]="storeNotes()" (retry)="inc.retry()" aside="In range">
-        <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="180" />
+        <app-donut-chart name="Incident reports by type" unit="incidents" [parts]="typeParts()" [showPct]="true" [size]="148" />
         @if (otherLine()) { <p class="muted">{{ otherLine() }}</p> }
         <h3 class="cap">By source</h3>
         @if (sourceNote()) { <p class="muted" role="status">{{ sourceNote() }}</p> } @else {
@@ -186,9 +186,12 @@ const SECTION_ICON: Record<string, string> = {
         @if (tiles().length === 1) {
           <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ tiles()[0].name }}</b> · {{ reports(tiles()[0].count) }}</p>
         } @else {
-          <ul class="tiles" aria-label="Reports per barangay">
-            @for (t of tiles(); track t.name) { <li [class]="'b' + t.band" [class.zero]="!t.count"><span>{{ t.name }}</span><b>{{ t.count }}</b></li> }
-          </ul>
+          <div class="tilebox" #tb (mouseleave)="tileHv.hide()">
+            <ul class="tiles" aria-label="Reports per barangay" [class.hov]="tileHv.active() !== null">
+              @for (t of tiles(); track t.name; let i = $index) { <li [class]="'b' + t.band" [class.zero]="!t.count" [class.on]="tileHv.active() === i" (mouseenter)="tileTip(tb, i, $event)"><span>{{ t.name }}</span><b>{{ t.count }}</b></li> }
+            </ul>
+            <app-chart-tip [hover]="tileHv" />
+          </div>
           @if (zeroCount()) { <p class="muted zeros">{{ zeroCount() }} {{ zeroCount() === 1 ? 'barangay' : 'barangays' }}: none</p> }
           <p class="hkey" aria-hidden="true">@for (b of heatKey; track b; let i = $index) { <span [class]="'k b' + i"></span>{{ b }} }</p>
         }
@@ -198,11 +201,11 @@ const SECTION_ICON: Record<string, string> = {
         caption="App and staff (command) cases received in this range · median and 90th percentile, from recorded times">
         <span head><app-legend [items]="timeLegend" /></span>
         <dl class="kv stats">
-          <div><dt>Report to dispatch, median</dt><dd>{{ dispatchTile() }}</dd></div>
-          <div><dt>Report to responding, median</dt><dd>{{ respondTile() }}</dd></div>
+          <div><dt>Report to dispatch, median</dt><dd [class.few]="!isFigure(dispatchTile())">{{ dispatchTile() }}</dd></div>
+          <div><dt>Report to responding, median</dt><dd [class.few]="!isFigure(respondTile())">{{ respondTile() }}</dd></div>
           <div><dt>Cases with recorded times</dt><dd>{{ timedCases() }}</dd></div>
         </dl>
-        <app-dumbbell [rows]="stepRows()" />
+        <app-dumbbell [rows]="stepRows()" [spread]="true" />
       </app-overview-block>
       } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
       } @else {
@@ -290,9 +293,14 @@ const SECTION_ICON: Record<string, string> = {
     .hx { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
     .linkish { background: none; border: 0; padding: 0; min-height: var(--ctl-sm); color: var(--brand-700); font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
     .linkish:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
-    .tiles li { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); min-height: calc(var(--s-8) + var(--s-4)); padding: var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-xs); line-height: 1.2; border: 1px solid transparent; }
-    .tiles li span { overflow-wrap: normal; word-break: normal; hyphens: manual; } .tiles li b { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+    /* Designer (9 Dec 2026): one-line tiles (name, then the count at the right), so the map is as tall as the card beside it. */
+    /* When the card beside it is taller, the tile rows share the spare height evenly (auto rows stretch), so no blank strip is left under the key. */
+    .tilebox { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; }
+    .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); flex: 1 1 auto; grid-auto-rows: minmax(var(--ctl-sm), auto); align-content: stretch; }
+    .tiles li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--ctl-sm); padding: var(--s-1) var(--s-2) var(--s-1) calc(var(--s-2) + var(--s-0)); border-radius: var(--r-sm); font-size: var(--fs-xs); line-height: 1.2; border: 1px solid transparent; transition: opacity 0.15s ease, box-shadow 0.15s ease; }
+    .tiles li span { min-width: 0; overflow-wrap: normal; word-break: normal; hyphens: manual; } .tiles li b { flex: none; font-size: var(--fs-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .tiles.hov li:not(.on) { opacity: 0.55; } .tiles li.on { box-shadow: 0 0 0 2px var(--ink); }
+    @media (prefers-reduced-motion: reduce) { .tiles li { transition: none; } }
     .b0 { background: var(--white); border-color: var(--line) !important; color: var(--text); } .b1 { background: var(--brand-100); } .b2 { background: var(--brand-300); color: var(--ink); }
     .b3 { background: var(--brand); color: var(--white); } .b4 { background: var(--brand-800); color: var(--white); }
     .hkey { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; font-size: var(--fs-xs); color: var(--text); }
@@ -317,6 +325,8 @@ const SECTION_ICON: Record<string, string> = {
     .kv.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: var(--s-2); margin: 0; }
     .kv.stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: var(--s-0); padding: calc(var(--s-2) + var(--s-0)) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); }
     .kv.stats dt { font-size: var(--fs-xs); color: var(--muted); } .kv.stats dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+    /* Designer (9 Dec 2026): "Too few cases" is a note, not a figure: it reads quietly, so the measured figures stand out. */
+    .kv.stats dd.few { font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
     .rowfold { grid-column: 1 / -1; }
     .chipl { text-decoration: none; } .chipl:hover { text-decoration: underline; }
     .q { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
@@ -909,6 +919,32 @@ export class SakunaOverview {
     return [...m.entries()].map(([name, count]) => ({ name, count, band: heatBand(count) })).sort((a, b) => a.name.localeCompare(b.name));
   });
   protected readonly zeroCount = computed(() => this.tiles().filter((t) => !t.count).length);
+  /** Designer (9 Dec 2026): each barangay tile shows its count, its share and its rank under the pointer. */
+  protected readonly tileHv = new ChartHover();
+  protected tileTip(box: Element, i: number, ev: Event) {
+    const all = this.tiles(),
+      t = all[i];
+    if (!t) return;
+    const sum = all.reduce((n, x) => n + x.count, 0),
+      rank = t.count ? [...all].sort((a, b) => b.count - a.count).findIndex((x) => x === t) + 1 : 0;
+    const share = shareText(t.count, sum);
+    this.tileHv.showIn(
+      box,
+      i,
+      {
+        title: 'Brgy. ' + t.name,
+        rows: [{ label: 'Incident reports', value: String(t.count) }],
+        note: t.count
+          ? share + ' of the ' + sum + ' in range · rank ' + rank + ' of ' + all.filter((x) => x.count).length
+          : 'None in this range',
+      },
+      ev.currentTarget as Element,
+    );
+  }
+  /** A time ("29 min"), not a note ("Too few cases"). */
+  protected isFigure(v: string) {
+    return /\d/.test(v);
+  }
   protected readonly sourceNote = computed(() =>
     this.c() && this.l() ? '' : 'Not drawn: part of the whole is not in your access or not available, so the split would hide it.',
   );

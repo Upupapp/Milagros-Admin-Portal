@@ -73,4 +73,6 @@ export const ICONS: Record<string, string> = {
   browser: 'M2 4h20v16H2zM2 9h20M6 6.5h.01M9 6.5h.01',
   layers: 'M12 2l10 5-10 5L2 7zM2 17l10 5 10-5M2 12l10 5 10-5',
   inbox: 'M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13L22 12v7H2v-7z',
+  sliders:
+    'M4 6h9M17 6h3M15 4a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM4 12h3M11 12h9M9 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM4 18h9M17 18h3M15 16a2 2 0 1 0 0 4 2 2 0 1 0 0-4z',
 };

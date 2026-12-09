@@ -29,9 +29,12 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
   imports: [OverviewFrame, OverviewBlock, RouterLink, PairedBars, Legend, SemiGauge, StackedArea],
   template: `
     <app-overview-frame section="payments" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [testPayments]="testOnly()" [sectionFilter]="methodFilter" [sections]="sections()">
+      <!-- Designer (9 Dec 2026): a main and a side column on a wide screen, each card at its own height, so a short card is never
+           stretched beside a tall one (.ovcols in styles.css). Below 1000px the columns dissolve and the cards keep the board's order. -->
+      <div class="ovcols main">
       @if (rows()[0].show) {
       <!-- GF-32 (P-1, v0.9 GF-26): the board's stacked area per day with the stored methods (no bank transfer, Q-20), then its table. -->
-      <app-overview-block heading="Collections by method" span="two" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block style="order: 1" heading="Collections by method" span="two" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
         info="Paid in this range, net of refunds" emptyText="No payments in this range.">
         <span head><app-legend [items]="methodLegend()" /></span>
         @if (methodArea(); as m) { <app-stacked-area name="Collected per day by method" [layers]="m.layers" [labels]="m.labels" [yFormat]="pesoAxis" [valueFormat]="pesoFull" /> }
@@ -43,20 +46,9 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
           }</tbody>
         </table></div>
       </app-overview-block>
-
-      <!-- GF-11 (P-2): the board's paired bars per service, this range against the one before (read with the same filters). -->
-      <app-overview-block heading="This range against the one before" span="one" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
-        emptyText="No payments in this range." [notes]="prevNote()">
-        <span head><app-legend [items]="pairLegend()" /></span>
-        @if (c(); as cc) {
-          <p class="big"><b>{{ cash(cc.net_centavos) }}</b>@if (totalChange(); as t) { <span [class]="'dchip ' + t.tone" [attr.title]="t.words"><span aria-hidden="true">{{ t.arrow }} {{ t.short }}</span><span class="sr-only">{{ t.words }}</span></span> }@if (prevTotal() !== null) { <span class="muted">from {{ cash(prevTotal()!) }}</span> }</p>
-        }
-        <app-paired-bars name="Collected by service, this range and the one before" [rows]="pairRows()" [names]="pairNames()" />
-      </app-overview-block>
-      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
-
+      } @else if (rows()[0].note) { <p class="muted rowfold" style="order: 1">{{ rows()[0].note }}</p> }
       @if (rows()[1].show) {
-      <app-overview-block heading="Recent payments" subject="Recent payments" [state]="recentState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()" span="two"
+      <app-overview-block style="order: 3" heading="Recent payments" subject="Recent payments" [state]="recentState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()" span="two"
         emptyText="No payments in this range." [link]="txLink()">
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Recent payments table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Recent payments</caption>
           <thead><tr><th>Time</th><th>Payment ref</th><th>Request ref</th><th>For</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
@@ -66,9 +58,34 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
           }</tbody>
         </table></div>
       </app-overview-block>
-
+      } @else if (rows()[1].note) { <p class="muted rowfold" style="order: 3">{{ rows()[1].note }}</p> }
+      @if (rows()[2].show) {
+      <app-overview-block style="order: 5" heading="Pending, oldest first" subject="Pending payments" [state]="pendingState()" [source]="pend()" [error]="r.error()" (retry)="r.retry()"
+        info="Checkout started, not yet paid. Nothing here waits for the treasury." emptyText="No payment is pending.">
+        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Pending payments table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Pending payments, oldest first</caption>
+          <thead><tr><th>Payment ref</th><th>Request ref</th><th>Method</th><th>Started</th><th>Amount</th></tr></thead>
+          <tbody>@for (p of pendingRows(); track p.ref) {
+            <tr><td>{{ p.ref }}</td><td data-label="Request ref">{{ p.request_ref }}</td><td data-label="Method">{{ p.method }}</td><td data-label="Started">{{ when(p.created_at) }}</td><td data-label="Amount">{{ cash(p.amount_centavos) }}</td></tr>
+          }</tbody>
+        </table></div>
+      </app-overview-block>
+      } @else if (rows()[2].note) { <p class="muted rowfold" style="order: 5">{{ rows()[2].note }}</p> }
+      </div>
+      <div class="ovcols side">
+      @if (rows()[0].show) {
+      <!-- GF-11 (P-2): the board's paired bars per service, this range against the one before (read with the same filters). -->
+      <app-overview-block style="order: 2" heading="This range against the one before" span="one" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
+        emptyText="No payments in this range." [notes]="prevNote()">
+        <span head><app-legend [items]="pairLegend()" /></span>
+        @if (c(); as cc) {
+          <p class="big"><b>{{ cash(cc.net_centavos) }}</b>@if (totalChange(); as t) { <span [class]="'dchip ' + t.tone" [attr.title]="t.words"><span aria-hidden="true">{{ t.arrow }} {{ t.short }}</span><span class="sr-only">{{ t.words }}</span></span> }@if (prevTotal() !== null) { <span class="muted">from {{ cash(prevTotal()!) }}</span> }</p>
+        }
+        <app-paired-bars name="Collected by service, this range and the one before" [rows]="pairRows()" [names]="pairNames()" />
+      </app-overview-block>
+      }
+      @if (rows()[1].show) {
       <!-- GF-11 (P-3), Kim-approved substitute 3: two semicircle gauges from stored data and the discrepancy count (Q-20). -->
-      <app-overview-block heading="Reconciliation" span="one" subject="Reconciliation figures" [state]="reconState()" [source]="recon()" [error]="r.error()" (retry)="r.retry()" [aside]="rangeAside()"
+      <app-overview-block style="order: 4" heading="Reconciliation" span="one" subject="Reconciliation figures" [state]="reconState()" [source]="recon()" [error]="r.error()" (retry)="r.retry()" [aside]="rangeAside()"
         emptyText="No reconciliation recorded in this range." [link]="reconLink()">
         @if (rc(); as x) {
           <div class="gauges">
@@ -78,21 +95,10 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
           </div>
         }
       </app-overview-block>
-      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
-
+      }
       @if (rows()[2].show) {
-      <app-overview-block heading="Pending, oldest first" subject="Pending payments" [state]="pendingState()" [source]="pend()" [error]="r.error()" (retry)="r.retry()"
-        info="Checkout started, not yet paid. Nothing here waits for the treasury." emptyText="No payment is pending.">
-        <div class="scroll-x fit" tabindex="0" role="region" aria-label="Pending payments table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Pending payments, oldest first</caption>
-          <thead><tr><th>Payment ref</th><th>Request ref</th><th>Method</th><th>Started</th><th>Amount</th></tr></thead>
-          <tbody>@for (p of pendingRows(); track p.ref) {
-            <tr><td>{{ p.ref }}</td><td data-label="Request ref">{{ p.request_ref }}</td><td data-label="Method">{{ p.method }}</td><td data-label="Started">{{ when(p.created_at) }}</td><td data-label="Amount">{{ cash(p.amount_centavos) }}</td></tr>
-          }</tbody>
-        </table></div>
-      </app-overview-block>
-
       <!-- Not on the board: after the board's blocks (coordinator, 11 Nov 2026). -->
-      <app-overview-block heading="Problems" subject="Payment figures" [state]="problemState()" [source]="states()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block style="order: 6" heading="Problems" subject="Payment figures" [state]="problemState()" [source]="states()" [error]="r.error()" (retry)="r.retry()"
         [emptyText]="problemsEmpty()" [notes]="problemNotes()">
         <ul class="probs">
           @for (p of problems(); track p.label) {
@@ -100,7 +106,8 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
           }
         </ul>
       </app-overview-block>
-      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
+      }
+      </div>
     </app-overview-frame>
   `,
   styles: `
@@ -110,7 +117,9 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
     .prob { flex: 1; display: flex; flex-direction: column; gap: var(--s-0); min-height: var(--ctl-lg); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); color: var(--ink); text-decoration: none; } a.prob span { color: var(--brand-700); text-decoration: underline; } a.prob:hover { background: var(--brand-wash); }
     .probs b { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; }
-    .gauges { display: flex; flex-wrap: wrap; justify-content: space-around; gap: var(--s-4); } .gauges figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; min-width: 9rem; }
+    /* Designer (9 Dec 2026): the two gauges side by side, the discrepancy count under them, so the card is not taller than its column needs. */
+    .gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--s-4) var(--s-3); } .gauges figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; min-width: 0; }
+    .gauges .disc { grid-column: 1 / -1; }
     .gauges figcaption { display: flex; flex-direction: column; font-size: var(--fs-sm); } .gauges figcaption b { font-weight: 500; } .gauges .muted { font-size: var(--fs-xs); }
     .disc { justify-content: center; } .dn { font-size: var(--fs-4xl); font-weight: 600; color: var(--gold-800); line-height: 1.2; font-variant-numeric: tabular-nums; }
     .big { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); font-size: var(--fs-sm); } .big b { font-size: var(--fs-3xl); font-weight: 600; color: var(--ink); }

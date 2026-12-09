@@ -1,0 +1,136 @@
+/* Damage & needs, Capture (designer, 9 Dec 2026): one slim bar for the office line and Add a disaster event; the form's
+   six steps on even grids, so no step holds a long column of full-width boxes. Only layout: every field stays. */
+.ctxbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-3) var(--s-4);
+}
+.ctxline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.ctxline span {
+  color: var(--slate);
+}
+.addevent {
+  margin-left: auto;
+}
+.addevent summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.addevent[open] {
+  flex: 1 1 100%;
+  margin-left: 0;
+}
+.addevent[open] summary {
+  border-color: var(--brand);
+  background: var(--brand-50);
+}
+.addbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--white);
+}
+.addbody p {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--fs-sm);
+}
+.capture > .plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.grid {
+  display: grid;
+  gap: var(--s-3) var(--s-4);
+  min-width: 0;
+}
+.g2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+@media (max-width: 736px) {
+  .g2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.g3 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+.g4 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.fams {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+}
+.hint {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--fs-sm);
+}
+.cats textarea {
+  min-height: calc(var(--s-8) * 2);
+}
+.cat,
+.need,
+.fam {
+  background: var(--slate-50);
+  border-color: transparent;
+}
+.cat legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--s-2);
+}
+.owner .field {
+  margin-bottom: var(--s-2);
+}
+.owner .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.need > p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--slate);
+}
+.needfoot {
+  display: flex;
+  justify-content: flex-end;
+}
+.savebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+.savebar .muted {
+  font-size: var(--fs-sm);
+}

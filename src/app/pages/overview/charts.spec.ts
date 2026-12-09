@@ -28,6 +28,7 @@ import {
   largestRemainder,
   niceRange,
   niceTicks,
+  shareText,
 } from './charts';
 import { CLOSE_WORKING_DAYS, OCCUPANCY_BANDS, occupancyBand, pickupBand, targetBand, verifyBand } from './bands';
 import { PLAIN_CHANGE_BELOW, changeInWords, compareWords } from '../../core/overview';
@@ -215,7 +216,8 @@ describe('GF-01 columns, lines and areas', () => {
       ],
     });
     expect(Array.from(r.el.querySelectorAll('text.vl')).map((t) => t.textContent)).toEqual(['7', '20', '3']);
-    const rects = Array.from(r.el.querySelectorAll('rect')) as unknown as HTMLElement[];
+    // The marks only: the hover strips and the highlight band (9 Dec 2026) are rects too.
+    const rects = Array.from(r.el.querySelectorAll('g.mk rect')) as unknown as HTMLElement[];
     expect(rects.map((x) => x.style.fill)).toEqual([
       'var(--brand)',
       'var(--brand-300)',
@@ -233,7 +235,7 @@ describe('GF-01 columns, lines and areas', () => {
         { label: '5 Nov', parts: [0] },
       ],
     });
-    expect(z.el.querySelectorAll('rect').length).toBe(0);
+    expect(z.el.querySelectorAll('g.mk rect').length).toBe(0);
     expect(Array.from(z.el.querySelectorAll('text.vl')).map((t) => t.textContent)).toEqual(['0', '0']);
     expect(z.el.querySelectorAll('line.gl').length).toBe(3);
   });
@@ -458,5 +460,110 @@ describe('Q-67 to Q-70 (decided 11 Nov 2026): one constant each, every band with
     const w = compareWords('7', 7);
     expect(changeInWords(6, 2, { kind: 'count', words: w })).toMatchObject({ short: '4' });
     expect(changeInWords(30, 20, { kind: 'count', words: w })).toMatchObject({ short: '50%' });
+  });
+});
+
+describe('Chart details on hover and keyboard (9 Dec 2026)', () => {
+  function mount<T>(c: Type<T>, inputs: Record<string, unknown>) {
+    const f = TestBed.createComponent(c);
+    for (const [k, v] of Object.entries(inputs)) f.componentRef.setInput(k, v);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const fire = (target: Element, ev: Event) => {
+      target.dispatchEvent(ev);
+      f.detectChanges();
+    };
+    const key = (target: Element, k: string) => fire(target, new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const tip = () => el.querySelector('.tip');
+    return { el, fire, key, tip, tipText: () => (tip() ? words(tip()!) : '') };
+  }
+  const cols = [
+    { label: '4 Nov', parts: [5, 2] },
+    { label: '5 Nov', parts: [16, 4] },
+    { label: '6 Nov', parts: [3, 0] },
+  ];
+  const layers = [
+    { name: 'Command', tone: 'var(--brand)' },
+    { name: 'Older app', tone: 'var(--brand-300)' },
+  ];
+
+  it('shareText gives a whole percent, and nothing when there is no whole', () => {
+    expect(shareText(20, 30)).toBe('67%');
+    expect(shareText(0, 30)).toBe('0%');
+    expect(shareText(3, 0)).toBe('');
+  });
+
+  it('StackedColumns: pointing at a column names its layers, total and share; leaving clears it', () => {
+    const m = mount(StackedColumns, { name: 'Incident reports per day', columns: cols, layers });
+    expect(m.tip()).toBeNull();
+    m.fire(m.el.querySelectorAll('rect.hit')[1], new MouseEvent('mouseenter'));
+    expect(m.tipText()).toContain('5 Nov');
+    expect(m.tipText()).toContain('Command 16');
+    expect(m.tipText()).toContain('Older app 4');
+    expect(m.tipText()).toContain('Total 20');
+    expect(m.tipText()).toContain('67% of the 30 reports shown · the most');
+    expect(m.tip()!.getAttribute('role')).toBe('status');
+    expect(m.el.querySelectorAll('g.mk.on').length).toBe(1);
+    expect(m.el.querySelector('rect.band')).not.toBeNull();
+    m.fire(m.el.querySelector('svg')!, new MouseEvent('mouseleave'));
+    expect(m.tip()).toBeNull();
+    expect(m.el.querySelector('rect.band')).toBeNull();
+  });
+
+  it('StackedColumns: the keyboard walks the columns (arrows, Home, End) and Escape closes the card', () => {
+    const m = mount(StackedColumns, { name: 'Incident reports per day', columns: cols, layers });
+    const svg = m.el.querySelector('svg')!;
+    expect(svg.getAttribute('tabindex')).toBe('0');
+    m.key(svg, 'Home');
+    expect(m.tipText()).toContain('4 Nov');
+    m.key(svg, 'ArrowRight');
+    expect(m.tipText()).toContain('5 Nov');
+    m.key(svg, 'End');
+    expect(m.tipText()).toContain('6 Nov');
+    m.key(svg, 'ArrowRight');
+    expect(m.tipText()).toContain('6 Nov');
+    m.key(svg, 'Escape');
+    expect(m.tip()).toBeNull();
+  });
+
+  it('DonutChart: the part under the pointer takes the middle with its share; Escape puts the total back', () => {
+    const m = mount(DonutChart, {
+      name: 'Open work',
+      unit: 'open items',
+      showPct: true,
+      parts: [
+        { key: 'd', label: 'Dokyu', value: 373, tone: 'var(--brand)' },
+        { key: 'v', label: 'Verification', value: 256, tone: 'var(--gold-600)' },
+        { key: 't', label: 'Tulong', value: 171, tone: 'var(--processing)' },
+      ],
+    });
+    expect(m.el.querySelector('.tot')!.textContent).toBe('800');
+    m.fire(m.el.querySelectorAll('.lg li')[1], new MouseEvent('mouseenter'));
+    expect(m.el.querySelector('.tot')!.textContent).toBe('256');
+    expect(words(m.el.querySelector('svg')!)).toContain('Verification');
+    expect(words(m.el.querySelector('svg')!)).toContain('32%');
+    expect(m.el.querySelectorAll('.lg li.on').length).toBe(1);
+    expect(m.el.querySelectorAll('circle.arc.on').length).toBe(1);
+    m.key(m.el.querySelector('svg')!, 'ArrowRight');
+    expect(m.el.querySelector('.tot')!.textContent).toBe('171');
+    m.key(m.el.querySelector('svg')!, 'Escape');
+    expect(m.el.querySelector('.tot')!.textContent).toBe('800');
+    expect(m.el.querySelectorAll('.lg li.on').length).toBe(0);
+  });
+
+  it('Lollipop: a row under the pointer gives its count, share and rank', () => {
+    const m = mount(Lollipop, {
+      name: 'Registered residents by barangay',
+      unit: 'residents',
+      rows: [
+        { label: 'Tawad', value: 318 },
+        { label: 'Bara', value: 52 },
+      ],
+    });
+    m.fire(m.el.querySelectorAll('li.hv-row')[1], new MouseEvent('mouseenter'));
+    expect(m.tipText()).toContain('Bara');
+    expect(m.tipText()).toContain('residents 52');
+    expect(m.tipText()).toContain('14% of all 370 · rank 2 of 2');
+    expect(m.el.querySelectorAll('li.hv-row.on').length).toBe(1);
   });
 });

@@ -146,7 +146,16 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     }
     <!-- Q-56: who may export the Dokyu, Tulong and Payments overviews is not decided; Export is absent there (spec §1.6). -->
     <!-- Kim's boards: one row of pill filters. Each select keeps its name (aria-label). -->
-    <div class="fbar">
+    <!-- Designer (9 Dec 2026): a page in parts shows its part buttons at the start of the filter row, so both sit on one line. -->
+    <div class="fbar" [class.has-parts]="parts().length > 0">
+      @if (parts().length) {
+        <!-- Owner-approved boards (30 Nov 2026): a long overview in parts, each with its own four figures and blocks. -->
+        <div class="parts" role="group" aria-label="Overview parts">
+          @for (p of parts(); track p.key) {
+            <button type="button" [class.on]="p.key === part()" [attr.aria-pressed]="p.key === part()" (click)="partChange.emit(p.key)">{{ p.label }}</button>
+          }
+        </div>
+      }
       <form class="filters" role="search" aria-label="Filter the overview" (submit)="$event.preventDefault()">
         @if (shownPreset() === 'custom') {
           <label class="fp"><span class="pl">From</span><input type="date" [value]="customPicked() ? from() : ctl().filters().from" (change)="edit('from', $any($event.target).value)" /></label>
@@ -177,14 +186,6 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     @if (ctl().addressProblem() && !customProblem()) { <p class="note warn" role="status">{{ ctl().addressProblem() }}</p> }
     <p class="sr-only" role="status" aria-live="polite">{{ ctl().announce() }}</p>
 
-    @if (parts().length) {
-      <!-- Owner-approved boards (30 Nov 2026): a long overview in parts, each with its own four figures and blocks. -->
-      <div class="parts" role="group" aria-label="Overview parts">
-        @for (p of parts(); track p.key) {
-          <button type="button" [class.on]="p.key === part()" [attr.aria-pressed]="p.key === part()" (click)="partChange.emit(p.key)">{{ p.label }}</button>
-        }
-      </div>
-    }
     @if (kpis().length) {
       <!-- Option B (owner, 24 Nov 2026): the shared key-figure card, at the height these cards had before. -->
       <section class="kpis" [class.four]="shownKpis().length === 4" aria-label="Key figures" [style.--cols]="kpiCols()" [style.--kpi-h]="kpiHeight()">
@@ -235,6 +236,8 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .secs[open] > summary { border-bottom: 1px solid var(--line); }
     .secs > app-section-cards { display: block; padding: var(--s-4); }
     .parts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .fbar.has-parts { justify-content: flex-start; } .fbar.has-parts .filters { margin-left: auto; }
+    @media (max-width: 1000px) { .fbar.has-parts .filters { margin-left: 0; } }
     .parts button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--text); font-size: var(--fs-md); cursor: pointer; }
     .parts button:hover { background: var(--brand-wash); border-color: var(--brand-200); }
     .parts button.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); }

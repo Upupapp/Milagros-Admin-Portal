@@ -52,32 +52,20 @@ const SUPPRESSION =
   template: `
     <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [allTest]="allTest()" [sectionFilter]="sectorFilter" [generated]="[r.data()?.generated_at]" [sections]="sections()" sectionLook="kpi">
       @if (sectorNote()) { <p class="note warn rowfold" role="status">{{ sectorNote() }}</p> }
+      <!-- Designer (9 Dec 2026): a main and a side column on a wide screen, each card at its own height, so a short card is never
+           stretched beside a tall one (.ovcols in styles.css). Below 1000px the columns dissolve and the cards keep the board's order. -->
+      <div class="ovcols main">
       @if (rows()[0].show) {
-      <app-overview-block heading="Registered residents over time" span="two" subject="Registration figures" [state]="growthState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block style="order: 1" heading="Registered residents over time" span="two" subject="Registration figures" [state]="growthState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()"
         emptyText="No one registered in this range.">
         @if (trend()) { <span head><app-legend [items]="regLegend" /></span> }
         @if (trend(); as t) {
           <app-line-chart name="Registered residents over time" [series]="regSeries()" [labels]="regLabels()" [zero]="false" [height]="230" [bucket]="t.bucket === 'week' ? 'Week from' : 'Day'" />
         }
       </app-overview-block>
-
-      <app-overview-block heading="From sign-up to Resident ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" span="one">
-        <app-funnel name="From sign-up to Resident ID" [steps]="funnelSteps()" />
-      </app-overview-block>
-      } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
-
+      } @else if (rows()[0].note) { <p class="muted rowfold" style="order: 1">{{ rows()[0].note }}</p> }
       @if (rows()[1].show) {
-      <app-overview-block heading="Registered residents by barangay" span="one" subject="Barangay figures" [state]="barangayState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()" aside="Counts only"
-        emptyText="No registered residents in your barangays.">
-        @if (barangayRows().length === 1) {
-          <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ barangayRows()[0].label }}</b> · {{ plural(barangayRows()[0].value, 'registered resident', 'registered residents') }}</p>
-        } @else {
-          <app-lollipop name="Registered residents by barangay" unit="Registered residents" [rows]="barangayWith()" />
-          @if (barangayZero()) { <p class="muted">{{ barangayZero() }} {{ barangayZero() === 1 ? 'barangay' : 'barangays' }}: none</p> }
-        }
-      </app-overview-block>
-
-      <app-overview-block heading="Waiting for verification" span="two" subject="Residents waiting for verification" [state]="verState()" [source]="ver()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block style="order: 4" heading="Waiting for verification" span="two" subject="Residents waiting for verification" [state]="verState()" [source]="ver()" [error]="r.error()" (retry)="r.retry()"
         emptyText="No one is waiting for verification." [link]="queueLink()" [bareEmpty]="true">
         @if (v(); as d) {
           <p class="big"><b>{{ formatCount(d.waiting) }}</b> {{ d.waiting === 1 ? 'resident' : 'residents' }}@if (d.oldest_waiting_days !== null) {, oldest waiting {{ wait(d.oldest_waiting_days) }}}</p>
@@ -93,10 +81,9 @@ const SUPPRESSION =
           }
         }
       </app-overview-block>
-      } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
-
+      } @else if (rows()[1].note) { <p class="muted rowfold" style="order: 3">{{ rows()[1].note }}</p> }
       @if (rows()[2].show) {
-      <app-overview-block heading="Who is on the app" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [caption]="table()?.hidden_table ? '' : suppression">
+      <app-overview-block style="order: 5" heading="Who is on the app" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [caption]="table()?.hidden_table ? '' : suppression">
         @if (pyr()) { <span head><app-legend [items]="pyrLegend" /></span> }
         @if (table()?.hidden_table) {
           <p class="line" role="status">{{ hiddenSentence() }}</p>
@@ -122,8 +109,27 @@ const SUPPRESSION =
           <p class="muted">Age today, in Manila, of registered residents.</p>
         }
       </app-overview-block>
-
-      <app-overview-block heading="How residents registered" subject="Channel figures" [state]="channelState()" [source]="chan()" [error]="r.error()" (retry)="r.retry()"
+      } @else if (rows()[2].note) { <p class="muted rowfold" style="order: 5">{{ rows()[2].note }}</p> }
+      </div>
+      <div class="ovcols side">
+      @if (rows()[0].show) {
+      <app-overview-block style="order: 2" heading="From sign-up to Resident ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" span="one">
+        <app-funnel name="From sign-up to Resident ID" [steps]="funnelSteps()" />
+      </app-overview-block>
+      }
+      @if (rows()[1].show) {
+      <app-overview-block style="order: 3" heading="Registered residents by barangay" span="one" subject="Barangay figures" [state]="barangayState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()" aside="Counts only"
+        emptyText="No registered residents in your barangays.">
+        @if (barangayRows().length === 1) {
+          <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ barangayRows()[0].label }}</b> · {{ plural(barangayRows()[0].value, 'registered resident', 'registered residents') }}</p>
+        } @else {
+          <app-lollipop name="Registered residents by barangay" unit="Registered residents" [rows]="barangayWith()" />
+          @if (barangayZero()) { <p class="muted">{{ barangayZero() }} {{ barangayZero() === 1 ? 'barangay' : 'barangays' }}: none</p> }
+        }
+      </app-overview-block>
+      }
+      @if (rows()[2].show) {
+      <app-overview-block style="order: 6" heading="How residents registered" subject="Channel figures" [state]="channelState()" [source]="chan()" [error]="r.error()" (retry)="r.retry()"
         [info]="channelCaption()" emptyText="No registrations in this range.">
         <!-- GF-10 (R-6): the board's rows with a share bar, in the stored words (UX-42); the two kinds of record are never added. -->
         @for (g of channelGroups(); track g.key) {
@@ -143,7 +149,8 @@ const SUPPRESSION =
           }
         }
       </app-overview-block>
-      } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
+      }
+      </div>
     </app-overview-frame>
   `,
   styles: `
@@ -159,8 +166,9 @@ const SUPPRESSION =
     .ages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); gap: var(--s-2); }
     .ages li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); border-left: 4px solid var(--t); font-size: var(--fs-xs); color: var(--text); }
     .ages b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-    .wl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; } .wl li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); }
-    .who { display: flex; flex-direction: column; min-width: 0; } .who .muted { font-size: var(--fs-xs); } .tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); }
+    /* Designer (9 Dec 2026): two columns of oldest waiting on a wide card, so the row beside it is not stretched. */
+    .wl { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); column-gap: var(--s-5); } .wl li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); }
+    .who { display: flex; flex-direction: column; min-width: 0; } .who .muted { font-size: var(--fs-xs); } .tags { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1); flex: none; }
     .cap { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .added { display: flex; flex-direction: column; gap: var(--s-1); } .added .muted { font-size: var(--fs-xs); }
     details > summary { min-height: var(--ctl-sm); display: list-item; line-height: var(--ctl-sm); cursor: pointer; }

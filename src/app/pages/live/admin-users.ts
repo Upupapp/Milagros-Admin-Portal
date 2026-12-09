@@ -8,6 +8,7 @@ import { PageFrame } from '../page-frame';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { toneOf } from '../../core/status';
+import { Icon } from '../../core/ui';
 
 type Scope = 'lgu' | string[];
 export interface AdminUser {
@@ -46,7 +47,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
  */
 @Component({
   selector: 'app-live-admin-users',
-  imports: [PageFrame, ListState, ConfirmDialog, RouterLink],
+  imports: [PageFrame, ListState, ConfirmDialog, RouterLink, Icon],
   template: `
     <app-page-frame [tab]="tab" active="admin-users" title="Admin users" desc="Who can sign in to the portal." [live]="true" />
     @if(mayCreate()){<a class="btn primary" routerLink="/access/admin-users/create">Create staff account</a>}
@@ -75,11 +76,11 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
           @if (next()) { <button type="button" class="btn small more" [disabled]="loading()" (click)="load(next())">{{ loading() ? 'Loading…' : 'Show more people' }}</button> }
         }
       </section>
-      <aside class="card side stack" aria-label="Selected person">
+      <!-- Designer (9 Dec 2026): the person first, then their details, then the actions in groups with room between them:
+           change access, related pages, and the account actions (turn off, delete) set apart at the foot. -->
+      <aside class="card side" aria-label="Selected person">
         @if (picked(); as u) {
-          <h2>{{ u.name }}</h2>
-          @if (mayManageIntakeAssignments()) {<a class="btn" [routerLink]="['/access/admin-users',u.person_id,'relief-intake-assignments']">Manage relief review assignments</a>}
-          @if (mayOpenOfficeAccess() && !u.super_admin) {<a class="btn" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }">Office assignments</a>}
+          <div class="who"><span class="av" aria-hidden="true">{{ initials(u.name) }}</span><h2>{{ u.name }}</h2></div>
           <dl class="kv">
             <div><dt>Email</dt><dd>{{ u.email }}</dd></div>
             <div><dt>Role</dt><dd>{{ u.role }}@if (upd(u, 'role')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
@@ -89,16 +90,30 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
           </dl>
           @if (lockReason(u); as why) { <p class="muted">{{ why }}</p> }
           @else {
-            <div class="stack" style="gap: var(--s-2)">
-              @if (may('Grant')) {
+            @if (may('Grant')) {
+              <div class="grp" role="group" aria-label="Change access">
                 <button type="button" class="btn" (click)="start({ kind: 'role' })">Give a role</button>
                 <button type="button" class="btn" (click)="start({ kind: 'scope' })">Change barangays</button>
-              }
-              @if (u.disabled_at) { @if (may('Grant')) { <button type="button" class="btn" (click)="start({ kind: 'enable' })">Turn the account on</button> } }
-              @else if (may('Revoke')) { <button type="button" class="btn danger" (click)="start({ kind: 'disable' })">Turn the account off</button> }
-              @if (may('Revoke')) { <button type="button" class="btn danger" (click)="start({ kind: 'delete' })">Delete</button> }
-              @if (!may('Grant') && !may('Revoke')) { <p class="muted">Changing people needs the Grant or Revoke action on Admin users.</p> }
-            </div>
+              </div>
+            }
+            @if (!may('Grant') && !may('Revoke')) { <p class="muted">Changing people needs the Grant or Revoke action on Admin users.</p> }
+          }
+          @if (mayOpenOfficeAccess() && !u.super_admin || mayManageIntakeAssignments()) {
+            <nav class="rel" aria-label="Related pages">
+              @if (mayOpenOfficeAccess() && !u.super_admin) {<a routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }"><span>Office assignments</span><app-icon name="chevron" [size]="16" /></a>}
+              @if (mayManageIntakeAssignments()) {<a [routerLink]="['/access/admin-users',u.person_id,'relief-intake-assignments']"><span>Manage relief review assignments</span><app-icon name="chevron" [size]="16" /></a>}
+            </nav>
+          }
+          @if (!lockReason(u) && (may('Grant') || may('Revoke'))) {
+            @if (u.disabled_at ? may('Grant') : may('Revoke')) {
+              <div class="grp end" role="group" aria-label="Account">
+                @if (u.disabled_at) { @if (may('Grant')) { <button type="button" class="btn" (click)="start({ kind: 'enable' })">Turn the account on</button> } }
+                @else if (may('Revoke')) { <button type="button" class="btn danger" (click)="start({ kind: 'disable' })">Turn the account off</button> }
+                @if (may('Revoke')) { <button type="button" class="btn danger" (click)="start({ kind: 'delete' })">Delete</button> }
+              </div>
+            } @else if (may('Revoke')) {
+              <div class="grp end" role="group" aria-label="Account"><button type="button" class="btn danger" (click)="start({ kind: 'delete' })">Delete</button></div>
+            }
           }
         } @else { <p class="muted">Choose a person to see their access.</p> }
       </aside>
@@ -132,6 +147,20 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     .split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s-3); align-items: start; }
     .split > * { min-width: 0; overflow-wrap: anywhere; }
     .side .btn { white-space: normal; max-width: 100%; }
+    /* Designer (9 Dec 2026): room between the panel's parts, and nothing shrinks into its neighbour on a touch screen. */
+    .side { display: flex; flex-direction: column; gap: var(--s-4); }
+    .side > * { flex-shrink: 0; margin: 0; }
+    .who { display: flex; align-items: center; gap: var(--s-3); } .who h2 { margin: 0; font-size: var(--fs-lg); }
+    .av { flex: none; width: var(--ctl); height: var(--ctl); border-radius: 50%; display: grid; place-items: center; background: var(--brand-100); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 600; }
+    .side .kv { row-gap: var(--s-2); padding: var(--s-3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .grp { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--s-2); }
+    .grp .btn { justify-content: center; text-align: center; }
+    .grp.end { padding-top: var(--s-4); border-top: 1px solid var(--line); }
+    .grp.end .btn:only-child { grid-column: 1 / -1; }
+    .rel { display: flex; flex-direction: column; border-radius: var(--r-md); border: 1px solid var(--line); overflow: hidden; }
+    .rel a { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--ctl-lg); padding: 0 var(--s-3); color: var(--ink); text-decoration: none; font-size: var(--fs-sm); }
+    .rel a + a { border-top: 1px solid var(--line); }
+    .rel a:hover { background: var(--brand-wash); color: var(--brand-700); } .rel a app-icon { color: var(--muted); flex: none; }
     .tablewrap { max-width: 100%; overflow-x: auto; }
     .tablewrap table { min-width: 34rem; overflow-wrap: normal; }
     @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
@@ -146,6 +175,17 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
   `,
 })
 export class LiveAdminUsers {
+  /** "MS" for "MSWDO Staff 2": the panel's round badge. */
+  protected initials(name: string) {
+    return (
+      name
+        .split(/\s+/)
+        .filter((w) => /^[A-Za-z]/.test(w))
+        .slice(0, 2)
+        .map((w) => w[0].toUpperCase())
+        .join('') || '·'
+    );
+  }
   protected readonly tone = toneOf;
   private readonly api = inject(ApiClient);
   private readonly toasts = inject(Toasts);

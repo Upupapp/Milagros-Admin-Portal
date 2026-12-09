@@ -580,8 +580,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       };
     });
     const disasterSelect = (body: HTMLElement) =>
-      Array.from(body.querySelectorAll<HTMLLabelElement>('.toolbar label.pick'))
-        .find((l) => l.querySelector('span')?.textContent?.trim() === 'Disaster')!
+      Array.from(body.querySelectorAll<HTMLLabelElement>('.toolbar label.fp'))
+        .find((l) => l.querySelector('span.pl')?.textContent?.trim() === 'Disaster')!
         .querySelector('select')!;
 
     it("names each report's disaster, filters by a disaster or by not linked, and clears", async () => {

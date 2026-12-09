@@ -108,7 +108,7 @@ const WEEKDAY = (d: string) => weekday(d.slice(0, 10));
       caption="Filed per day, the last 7 days" emptyText="No requests filed this week.">
       @if (series(); as s) { <span head><app-legend [items]="legend()" /></span> }
       @if (series(); as s) {
-        <app-line-chart name="Requests filed per day, the last 7 days" [series]="lines()" [labels]="weekdays()" [height]="210" />
+        <app-line-chart name="Requests filed per day, the last 7 days" [series]="lines()" [labels]="weekdays()" [height]="250" />
         <p class="muted">{{ weekLine() }}</p>
       }
     </app-overview-block>
@@ -116,7 +116,7 @@ const WEEKDAY = (d: string) => weekday(d.slice(0, 10));
     <ng-content select="[between]" />
     <app-overview-block heading="Request pipeline" [aside]="title()" span="one" subject="Request figures" [state]="state()" [source]="src()" [error]="err()" (retry)="load(false)" [notes]="notes()"
       caption="Open now, by step; then the requests released this week" emptyText="No requests are open.">
-      <app-label-bars name="Request pipeline" [rows]="pipelineBars()" />
+      <app-label-bars name="Request pipeline" [rows]="pipelineBars()" [height]="10" [spread]="true" />
     </app-overview-block>
   `,
   styles: `:host { display: contents; }`,

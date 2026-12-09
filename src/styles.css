@@ -180,6 +180,7 @@ textarea {
   accent-color: var(--brand);
 }
 select {
+  max-width: 100%;
   min-height: var(--ctl-sm);
   padding: 0 var(--s-3);
   border-radius: var(--r-md);
@@ -190,6 +191,42 @@ select {
 }
 select:focus-visible {
   border-color: var(--brand);
+}
+/* Dropdowns (designer, 9 Dec 2026): every boxed dropdown draws one slim chevron 16px in from its right edge, with the
+   text kept clear of it, instead of the browser's arrow pressed against the border. Pickers that draw their own
+   chevron (a .chev beside the select, or the banner's date pill) keep theirs. High-contrast mode gets the browser's.
+   A picker may set --chev (its colour) and --chev-x (its distance from the right edge). */
+select:not([multiple]):not([size]):not(:has(~ .chev)):not(.datepill select) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: calc(var(--chev-x, var(--s-4)) + var(--s-5));
+  background-image:
+    linear-gradient(
+      45deg,
+      transparent calc(50% - 0.8px),
+      var(--chev, var(--slate)) calc(50% - 0.8px),
+      var(--chev, var(--slate)) calc(50% + 0.8px),
+      transparent calc(50% + 0.8px)
+    ),
+    linear-gradient(
+      -45deg,
+      transparent calc(50% - 0.8px),
+      var(--chev, var(--slate)) calc(50% - 0.8px),
+      var(--chev, var(--slate)) calc(50% + 0.8px),
+      transparent calc(50% + 0.8px)
+    );
+  background-repeat: no-repeat;
+  background-size: 6px 6px;
+  background-position:
+    right calc(var(--chev-x, var(--s-4)) + 5px) center,
+    right var(--chev-x, var(--s-4)) center;
+}
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]):not(:has(~ .chev)):not(.datepill select) {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background-image: none;
+  }
 }
 ::selection {
   background: var(--brand-100);
@@ -1292,5 +1329,68 @@ app-overview-block .body:has(> app-donut-chart) {
   }
   .print-sheet .ps-empty {
     color: var(--muted);
+  }
+}
+
+/*
+ * Designer (9 Dec 2026): an overview card's body takes the height its row gives it, so a chart can fill it
+ * (`[fill]`, `[spread]`), and a held-back or empty sentence sits in the middle of the card, not at the top of a tall
+ * empty one.
+ */
+app-overview-block .body {
+  flex: 1 1 auto;
+}
+app-overview-block .body:has(> p.line[role='status']:first-child) {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+app-overview-block .body > p.line[role='status']:first-child {
+  max-width: 28rem;
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--slate-50);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+app-overview-block .blk > p.say[role='status'] {
+  margin-block: auto;
+  align-self: center;
+  text-align: center;
+}
+
+/* Overview pages with a main and a side column (designer, 9 Dec 2026): on a wide screen each column stacks its cards at
+   their own height, so a short card is never stretched beside a tall one; the last card of each column takes up the
+   difference. Below 1000px the columns dissolve into the page's one column and each card keeps its place by its order. */
+.ovcols {
+  display: contents;
+}
+@media (min-width: 1000px) {
+  .ovcols {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    min-width: 0;
+  }
+  .ovcols.main {
+    grid-column: span 4;
+  }
+  .ovcols.side {
+    grid-column: span 2;
+  }
+  .ovcols > app-overview-block {
+    display: flex;
+    flex-direction: column;
+  }
+  .ovcols > app-overview-block:last-child {
+    flex: 1 1 auto;
+  }
+  .ovcols > app-overview-block > .blk {
+    flex: 1 1 auto;
+    height: auto;
+  }
+  .ovcols > .rowfold {
+    margin: 0;
   }
 }

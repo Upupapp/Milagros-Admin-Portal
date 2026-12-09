@@ -50,13 +50,20 @@ function ownText(head: Element): string {
     .steps { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .steps a { text-decoration: none; min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--ink);
       font: inherit; font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: var(--s-2); cursor: pointer; max-width: 100%; }
-    .steps a:hover { background: var(--brand-wash); }
+    /* The current step keeps its colours under the pointer, so its white name never sits on the pale hover (designer, 9 Dec 2026). */
+    .steps a:not(.on):hover { background: var(--brand-wash); }
     .steps .n { min-width: var(--s-6); height: var(--s-6); border-radius: var(--r-pill); display: inline-grid; place-items: center; background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); font-weight: 500; }
     .steps .on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; }
     .steps .on .n { background: var(--on-brand-soft); color: var(--white); }
     .pager a { text-decoration: none; }
     .pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); justify-content: space-between; }
     .where { font-size: var(--fs-xs); color: var(--muted); }
+    /* On a phone the steps stay on one line that scrolls sideways, and the current step is kept in view (designer, 9 Dec 2026). */
+    @media (max-width: 760px) {
+      .steps { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: var(--s-1) var(--s-0); }
+      .steps::-webkit-scrollbar { display: none; }
+      .steps a { flex: none; }
+    }
   `,
 })
 export class PageParts implements AfterViewInit {
@@ -87,6 +94,7 @@ export class PageParts implements AfterViewInit {
     this.observer = new MutationObserver(() => this.queue());
     this.observer.observe(box, { childList: true, subtree: true, characterData: true });
     this.scan();
+    this.later(() => this.keepStepInView());
   }
 
   /** Shows the step whose heading starts with `label` (a button elsewhere on the page can open a step). */
@@ -103,6 +111,22 @@ export class PageParts implements AfterViewInit {
     this.chosen.set({ el: p.el, label: p.label });
     this.apply();
     p.el.scrollIntoView?.({ block: 'nearest' });
+    this.later(() => this.keepStepInView());
+  }
+
+  /** On a phone the step row scrolls sideways: bring the current step into the row's view, without moving the page. */
+  private keepStepInView() {
+    const nav = (this.host.nativeElement as HTMLElement).querySelector(':scope > .steps') as HTMLElement | null;
+    const on = nav?.querySelector('.on') as HTMLElement | null;
+    if (!nav || !on || nav.scrollWidth <= nav.clientWidth) return;
+    const n = nav.getBoundingClientRect(),
+      r = on.getBoundingClientRect();
+    if (r.left < n.left) nav.scrollLeft += r.left - n.left - 8;
+    else if (r.right > n.right) nav.scrollLeft += r.right - n.right + 8;
+  }
+  private later(f: () => void) {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(f);
+    else setTimeout(f);
   }
 
   private box(): HTMLElement | null {

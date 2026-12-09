@@ -23,7 +23,8 @@ export const SAKUNA_BOARD_STYLES = `
   .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-1); }
   .filter:hover { background: var(--brand-wash); }
   .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
-  .seg { display: inline-flex; flex-wrap: wrap; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-pill); background: var(--paper); }
+  /* The corner is half of one row's height: a one-line switch is the same pill, and a switch that wraps keeps its options inside the track (designer, 9 Dec 2026). */
+  .seg { display: inline-flex; flex-wrap: wrap; gap: var(--s-1); padding: var(--s-1); border-radius: calc(var(--ctl-sm) / 2 + var(--s-1)); background: var(--paper); }
   .seg button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-1); }
   .seg button.on { background: var(--white); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-sm); }
   .seg .n { color: var(--muted); font-size: var(--fs-xs); }

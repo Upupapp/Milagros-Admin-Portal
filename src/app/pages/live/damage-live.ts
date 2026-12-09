@@ -51,7 +51,7 @@ const OPEN_PART: Record<string, string> = {
   selector: 'app-live-damage',
   imports: [ManilaPipe, FormsModule, RouterLink, DamageOriginal, OfficeAssignmentHint, PageParts, InfoTip],
   templateUrl: './damage-live.html',
-  styleUrls: ['../vulnerability.css', '../centres.css'],
+  styleUrls: ['../vulnerability.css', '../centres.css', './damage-live.css'],
 })
 export class LiveDamagePage {
   openPart() {

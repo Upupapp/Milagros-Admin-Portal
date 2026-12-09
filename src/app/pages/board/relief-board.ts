@@ -120,7 +120,7 @@ const day = (d: Date) => manilaDay(d);
     BOARD_STYLES +
     `
     .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
-    .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); }
+    .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); max-width: 100%; min-width: 0; } /* the period list never runs past a phone screen (designer, 9 Dec 2026) */ .fl select { flex: 1 1 auto; min-width: 0; text-overflow: ellipsis; }
     .fl select { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
     .rb td.w { width: 45%; } .rb .r { text-align: right; font-variant-numeric: tabular-nums; } .rb tbody tr { cursor: default; } .rb b { font-weight: 500; color: var(--ink); }
     .rb .bar { display: block; height: 10px; }

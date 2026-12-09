@@ -187,7 +187,7 @@ import { ToastHost } from './toasts';
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-5); background: var(--white); border-bottom: 1px solid var(--line); }
     .grow { flex: 1 1 0; min-width: 0; }
     .field { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--brand); background: var(--brand-50); color: var(--brand-700); }
-    .field select { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 190px; cursor: pointer; text-overflow: ellipsis; }
+    .field select { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 210px; cursor: pointer; text-overflow: ellipsis; --chev: var(--brand-700); --chev-x: var(--s-0); }
     .viewas { border-color: var(--muted); background: var(--white); color: var(--ink); padding-left: var(--s-1); }
     .menu { display: none; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); align-items: center; gap: var(--s-2); cursor: pointer; }
     @media (max-width: 1099px) {
@@ -200,7 +200,7 @@ import { ToastHost } from './toasts';
       .side.open { display: flex; }
       .menu { display: inline-flex; }
       .top { padding: var(--s-2) var(--s-3); }
-      .field select { max-width: 180px; }
+      .field select { max-width: 200px; }
       main { padding: var(--s-3) var(--s-3) var(--s-6); }
     }
     /* Phones: the banner carries the page title, so the top bar keeps two rows: menu and account, then scope and search. */
@@ -210,7 +210,7 @@ import { ToastHost } from './toasts';
       .top > .field:not(.viewas) { order: 8; }
       .gsearch { order: 9; flex: 1 1 0; min-width: 0; max-width: none; }
       .top > .field:not(.viewas) { min-width: 0; flex: 0 1 auto; }
-      .field select { max-width: 140px; }
+      .field select { max-width: 160px; }
     }
     main { padding: var(--s-4) var(--s-5) var(--s-7); display: flex; flex-direction: column; gap: var(--s-3); } main:focus { outline: none; }
     .grouptabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
