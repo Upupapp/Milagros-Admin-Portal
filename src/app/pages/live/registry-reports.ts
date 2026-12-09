@@ -95,7 +95,7 @@ import { InfoTip } from '../info-tip';
     .ttl { text-align: center; margin: var(--s-2) 0 0; text-transform: uppercase; } .per { text-align: center; margin: 0; }
     .paper h4 { margin: var(--s-2) 0 0; } .paper p { margin: 0; }
     .paper table, .cov { border-collapse: collapse; width: 100%; } .paper th, .paper td, .cov th, .cov td { border: 1px solid var(--muted); padding: var(--s-0) var(--s-1); text-align: left; }
-    .paper th, .cov th { background: var(--brand-50); } .num { text-align: right !important; font-variant-numeric: tabular-nums; } .tot td { font-weight: 700; background: var(--brand-wash); }
+    .paper th, .cov th { background: var(--brand-50); } .num { font-variant-numeric: tabular-nums; } .tot td { font-weight: 700; background: var(--brand-wash); }
     .nt { font-style: italic; color: var(--muted); font-size: var(--fs-xs); }
     .sigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s-3); margin-top: var(--s-3); }
     .sigs .nm { margin-top: var(--s-4); border-bottom: 1px solid var(--ink); text-align: center; font-weight: 700; text-transform: uppercase; min-height: 1.2em; } .sigs .pos { text-align: center; }

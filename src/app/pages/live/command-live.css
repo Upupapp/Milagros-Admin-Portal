@@ -872,12 +872,45 @@ textarea.short {
 .team .tinfo .toff {
   color: var(--muted);
 }
+/* Left aligned like every table column (designer, 9 Dec 2026). */
 .team .free {
   display: block;
   font-size: var(--fs-xs);
   color: var(--muted);
-  text-align: right;
   white-space: nowrap;
+}
+/* A wide team card lays its parts on one shared grid, so the counts and the readiness tags form straight, left-aligned
+   columns from card to card; a row with no count leaves its column empty. Narrow cards keep the wrapping row. */
+.team {
+  container: team / inline-size;
+}
+@container team (min-width: 600px) {
+  .team .trow {
+    display: grid;
+    grid-template-columns: var(--s-5) var(--ctl-lg) minmax(0, 1fr) 6rem 10.5rem var(--ctl);
+    column-gap: var(--s-2);
+  }
+  .team .trow > input {
+    grid-column: 1;
+  }
+  .team .trow > .ticon {
+    grid-column: 2;
+  }
+  .team .trow > .tinfo {
+    grid-column: 3;
+    min-width: 0;
+  }
+  .team .trow > .free {
+    grid-column: 4;
+  }
+  .team .trow > .tag {
+    grid-column: 5;
+    justify-self: start;
+  }
+  .team .trow > a.iconbtn {
+    grid-column: 6;
+    justify-self: end;
+  }
 }
 .team .free small {
   display: block;

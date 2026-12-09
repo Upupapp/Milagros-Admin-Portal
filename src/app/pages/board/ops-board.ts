@@ -41,7 +41,7 @@ export const OPS_BOARD_STYLES = `
   .toolbar .pick select { width: auto; max-width: 100%; }
   .bcard h2 .bnote { font-weight: 400; margin-left: var(--s-1); }
   .blist { min-width: 560px; }
-  .blist .r { text-align: right; white-space: nowrap; }
+  .blist .r { white-space: nowrap; }
   .blist td .tag { margin-top: var(--s-1); }
   .blist tr.fresh td:first-child { box-shadow: inset 3px 0 0 var(--gold-600); }
   .bar { display: flex; gap: var(--s-0); margin-bottom: var(--s-1); }

@@ -74,3 +74,24 @@ test('no focus rule takes the ring off a control (2.4.7), except where its wrapp
     .map((r) => r.f + ': ' + r.sel);
   assert.deepEqual(bad, []);
 });
+
+// Table columns (designer, 9 Dec 2026; docs/STYLE.md): every column and its header is left aligned, numbers included.
+// Only a row's own buttons sit at the right end: `.go` and `.act` cells, and the two `.r` action columns below.
+test('table columns are left aligned; only row actions sit at the right', () => {
+  const right = /text-align\s*:\s*(right|end)\b/;
+  const cell = /(^|[\s,>+~(])(td|th)\b|\.(num|r)(?![-\w])/;
+  const actions = /\.(go|act)(?![-\w])/;
+  const notCells = ['centre-profiles.ts: .plist .r', 'practice.css: .tbl .r', 'normal-arrival.css: .r', 'normal-checkout.css: .r'];
+  const bad = rules()
+    .map((r) => ({ ...r, sel: r.sel.replace(/\/\*[\s\S]*?\*\//g, '').trim() }))
+    .filter((r) => !/[<@]/.test(r.sel) && !r.body.includes('<') && right.test(r.body) && cell.test(r.sel))
+    .filter((r) => !r.sel.split(',').every((s) => actions.test(s)))
+    .map((r) => r.f + ': ' + r.sel)
+    .filter((x) => !notCells.some((n) => x.endsWith(n)));
+  const inline = cssFiles.flatMap((f) =>
+    [...readFileSync(f, 'utf8').matchAll(/<t[dh]\b[^>]*style="[^"]*text-align\s*:\s*(?:right|end)[^"]*"[^>]*>([\s\S]*?)<\/t[dh]>/g)]
+      .filter((m) => !/\bbtn\b|<button/.test(m[1]))
+      .map((m) => f + ': ' + m[0].slice(0, 80)),
+  );
+  assert.deepEqual([...bad, ...inline], []);
+});

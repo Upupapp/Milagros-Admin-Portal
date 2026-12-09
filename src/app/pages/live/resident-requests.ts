@@ -54,7 +54,7 @@ const day = (iso: string | null) => fmtDate(iso);
     </section>
   `,
   styles: `
-    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .num { font-variant-numeric: tabular-nums; }
     .err { color: var(--rose); margin: 0; }
     .line { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-1) 0; border-top: 1px solid var(--line); }
     .line small { display: block; color: var(--muted); }

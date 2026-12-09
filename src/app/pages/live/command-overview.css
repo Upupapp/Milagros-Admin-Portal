@@ -427,7 +427,6 @@ summary {
   color: var(--ink);
 }
 .rmini .r {
-  text-align: right;
   padding-left: var(--s-3);
 }
 .rmini .big {

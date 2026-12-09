@@ -71,7 +71,7 @@ const VULNERABILITY = '/residents/household-vulnerability';
     .needs b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
     .needs .tr { display: block; height: 6px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; } .needs .tr i { display: block; height: 100%; background: var(--brand); border-radius: var(--r-pill); }
     .needs .go { font-size: var(--fs-xs); color: var(--brand-700); font-weight: 500; }
-    .pc th.r, .pc td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pc th.r, .pc td.r { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .pc tbody tr { cursor: default; }
   `,
 })

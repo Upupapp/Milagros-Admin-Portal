@@ -103,7 +103,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
     table{min-width:40rem}th,td{padding:var(--s-2) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
     th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
     thead th{font-size:var(--fs-xs);font-weight:500;color:var(--muted);padding-top:var(--s-1)}
-    tbody tr{border-top:1px solid var(--line)}.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+    tbody tr{border-top:1px solid var(--line)}.num{font-variant-numeric:tabular-nums;color:var(--ink)}
     tr.lot{cursor:pointer}tr.lot:hover{background:var(--paper)}tr.lot.on{background:var(--brand-50);box-shadow:inset 3px 0 0 var(--brand)}
     tbody th{display:table-cell;width:32%}.rowbtn{white-space:nowrap}tbody th .rmono{display:block;color:var(--muted)}
     .rowbtn{padding:0;border:0;background:none;font:inherit;font-size:var(--fs-sm);font-weight:500;color:var(--ink);text-align:left;cursor:pointer}

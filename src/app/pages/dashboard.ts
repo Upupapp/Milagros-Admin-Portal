@@ -116,7 +116,7 @@ const sample = (pop: number) => ({
                 <tr>
                   <td><a class="rec" [routerLink]="q.page" [queryParams]="q.query"><span class="chip" [class]="'chip tone-' + tone(q.status)" style="width: var(--ctl-sm); height: var(--ctl-sm)"><app-icon [name]="q.icon" [size]="16" /></span><span class="stack" style="gap: var(--s-0)"><span style="font-weight: 500">{{ q.what }}</span><span class="muted">{{ q.id }} · {{ q.tabLabel }}</span></span></a></td>
                   <td style="color: var(--slate)">{{ q.barangay }}</td>
-                  <td style="text-align: right"><span class="pill" [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span></td>
+                  <td><span class="pill" [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span></td>
                 </tr>
               }
             </tbody>

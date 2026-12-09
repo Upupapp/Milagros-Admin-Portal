@@ -392,7 +392,7 @@ const manilaToday = () => manilaDay(Date.now());
     .state > .field { grid-row: 1 / 3; align-self: end; } .state > .acts { grid-row: 3; }
     .bcard > .btn.small { align-self: flex-start; }
     @media (max-width: 800px) { .state { grid-template-columns: minmax(0, 1fr); } .state > * { grid-column: 1 !important; } }
-    .q td { white-space: nowrap; } .q .r { text-align: right; } .q a { color: var(--ink); font-weight: 500; }
+    .q td { white-space: nowrap; } .q a { color: var(--ink); font-weight: 500; }
 
     .more { font-size: var(--fs-sm); font-weight: 500; align-self: flex-start; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
     .advs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -400,7 +400,7 @@ const manilaToday = () => manilaDay(Date.now());
     .advs a { display: flex; flex-direction: column; gap: var(--s-0); color: inherit; text-decoration: none; } .advs a:hover .t { text-decoration: underline; }
     .advs .t { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); } .advs .s { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .recorded { margin: 0; font-size: var(--fs-sm); } .recorded a { font-weight: 600; font-variant-numeric: tabular-nums; }
-    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.num, th.num { font-variant-numeric: tabular-nums; }
     .due { margin: 0; font-size: var(--fs-xs); color: var(--gold-800); background: var(--gold-50); border-radius: var(--r-md); padding: var(--s-1) var(--s-2); }
     .due.late { color: var(--rose); background: var(--rose-50); font-weight: 600; }
     .due.big { font-size: var(--fs-sm); padding: var(--s-2) var(--s-3); }

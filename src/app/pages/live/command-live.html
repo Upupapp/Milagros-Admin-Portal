@@ -77,15 +77,15 @@
       <tbody>@for(r of resources();track r.resource.id){
         <tr [class.on]="pickedResource()?.resource?.id===r.resource.id" (click)="pickedResourceId.set(r.resource.id)">
           <td><button type="button" class="rowpick" [attr.aria-pressed]="pickedResource()?.resource?.id===r.resource.id" (click)="pickedResourceId.set(r.resource.id);$event.stopPropagation()"><span class="t">{{r.resource.name}}</span></button><span class="s">{{w(r.resource.kind)}} · {{officeName(r.resource.office_id)}}</span></td>
-          <td><span [class]="'tag dot tone-'+(r.readiness_current?'green':'gold')">{{r.readiness_current?'current':'Unknown/stale'}}</span><span class="s">{{w(r.resource.readiness?.state)||'Not checked'}}</span></td>
-          <td class="r">{{r.available_quantity}} of {{r.resource.quantity}}<span class="s">reserved {{r.resource.reserved_quantity}}</span></td>
+          <td><span [class]="'tag dot tone-'+(r.readiness_current?'green':'gold')">{{r.readiness_current?'Current':'Not current'}}</span><span class="s">{{w(r.resource.readiness?.state)||'Not checked'}}</span></td>
+          <td class="r">{{r.available_quantity}} of {{r.resource.quantity}}<span class="s">{{r.resource.reserved_quantity}} reserved</span></td>
         </tr>}</tbody>
     </table></div>}@else{<p>No response teams or assets serve this barangay yet. Choose another barangay.</p>}
     <div class="bfoot">@if(resourceCursor()){<button class="btn" [disabled]="busy()||writing()" (click)="loadResources(true)">Load more resources</button>}<button class="btn" [disabled]="busy()||writing()" (click)="loadResources()">Reload resources</button></div>
   </section>
   <aside class="bcard bpanel" aria-label="Selected resource">
     @if(pickedResource();as r){
-      <div class="wrap"><span [class]="'tag dot tone-'+(r.readiness_current?'green':'gold')">readiness {{r.readiness_current?'current':'Unknown/stale'}}</span></div>
+      <div class="wrap"><span [class]="'tag dot tone-'+(r.readiness_current?'green':'gold')">{{r.readiness_current?'Readiness current':'Readiness not current'}}</span></div>
       <h2>{{r.resource.name}}</h2>
       <p class="bnote">{{w(r.resource.kind)}} · {{officeName(r.resource.office_id)}}</p>
       <dl class="kvs">
@@ -94,7 +94,7 @@
         <div><dt>Quantity</dt><dd>{{r.resource.quantity}}</dd></div>
         <div><dt>Reserved</dt><dd>{{r.resource.reserved_quantity}}</dd></div>
         <div><dt>Available</dt><dd>{{r.available_quantity}}</dd></div>
-        <div><dt>Capabilities</dt><dd>@for(n of r.resource.capabilities;track $index){ {{n.capability}} {{n.quantity}} {{n.unit}}@if(!$last){, }}@empty{None recorded}</dd></div>
+        <div><dt>Capabilities</dt><dd>@for(n of r.resource.capabilities;track $index){ {{$first?w(n.capability):w(n.capability).toLowerCase()}} {{n.quantity}} {{n.unit}}@if(!$last){, }}@empty{None recorded}</dd></div>
       </dl>
       <div class="bfoot"><a class="btn primary" [routerLink]="link('resource-edit',r.resource.id)">Open {{r.resource.name}} <app-icon name="arrow" [size]="16" /></a></div>
     }@else{<p class="bempty">Select a resource to see its readiness and quantities.</p>}

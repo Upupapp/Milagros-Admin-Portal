@@ -105,7 +105,7 @@ const notesOf = (r: EvacueeRecord) =>
     table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     th, td { text-align: left; padding: var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
     th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
-    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.num, th.num { font-variant-numeric: tabular-nums; }
     tr.head td:first-child { font-weight: 600; }
     td .tag { margin-left: var(--s-1); } td .tag:first-child { margin-left: 0; }
   `,

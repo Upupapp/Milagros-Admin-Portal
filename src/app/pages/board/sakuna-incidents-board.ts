@@ -303,7 +303,7 @@ const TYPE_ICON: Record<string, string> = {
     .ico { width: var(--ctl); height: var(--ctl); border-radius: var(--r-md); display: grid; place-items: center; }
     .blist a.ref { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); }
     .blist a.ref:hover { color: var(--brand-700); }
-    .blist .r { text-align: right; white-space: nowrap; }
+    .blist .r { white-space: nowrap; }
     .blist td.r .tag { margin-top: var(--s-1); }
     .w { display: block; color: var(--ink); font-variant-numeric: tabular-nums; }
     .bar { display: flex; gap: var(--s-0); margin-bottom: var(--s-1); }

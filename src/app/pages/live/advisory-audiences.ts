@@ -163,7 +163,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     .toolbar { margin-bottom: var(--s-2); }
     .side { gap: var(--s-2); } .side h2 { font-size: var(--fs-lg); font-weight: 600; } .side h3 { font-size: var(--fs-md); font-weight: 600; margin-top: var(--s-2); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
-    .t { font-weight: 500; color: var(--ink); } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; } .num { text-align: right; }
+    .t { font-weight: 500; color: var(--ink); } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
     tr.on td { background: var(--brand-50); }
     .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .rows li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-md); background: var(--paper); }

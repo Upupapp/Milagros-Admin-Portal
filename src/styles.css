@@ -1070,7 +1070,8 @@ svg.icon {
 }
 
 /* Overviews (OVERVIEW-SPEC §3): on a phone a table becomes one card per row, the first cell as the card title and the
-   rest as label–value pairs from each cell's data-label. */
+   rest as label–value pairs from each cell's data-label. A value in two parts ("0 of 4" and "validated", a tag and
+   its note) stays together at the right instead of being spread across the row (designer, 10 Dec 2026). */
 @media (max-width: 480px) {
   table.as-cards thead {
     display: none;
@@ -1089,6 +1090,7 @@ svg.icon {
   }
   table.as-cards td::before {
     content: attr(data-label);
+    margin-right: auto;
     color: var(--muted);
     font-size: var(--fs-xs);
   }
@@ -1128,6 +1130,7 @@ svg.icon {
   }
   table.as-cards td::before {
     content: attr(data-label);
+    margin-right: auto;
     color: var(--muted);
     font-size: var(--fs-xs);
   }
@@ -1157,6 +1160,7 @@ svg.icon {
   }
   table.as-cards td::before {
     content: attr(data-label);
+    margin-right: auto;
     color: var(--muted);
     font-size: var(--fs-xs);
   }

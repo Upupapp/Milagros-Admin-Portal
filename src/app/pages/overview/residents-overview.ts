@@ -76,7 +76,7 @@ const SUPPRESSION =
           @if (oldest().length) {
             <ul class="wl" aria-label="Oldest waiting verifications">@for (o of oldest(); track o.id) {
               <li><span class="who"><a class="ref" [routerLink]="['/residents/verification', o.id]">{{ o.resident_no }}</a><span class="muted">{{ o.barangay }}</span></span>
-                <span class="tags"><span [class]="'pill tone-' + tone(o.status)">{{ o.status }}</span><span [class]="'pill plain ' + vband(o.waiting_days).pill" [attr.title]="vband(o.waiting_days).word">{{ wait(o.waiting_days) }}</span></span></li>
+                <span class="tags"><span [class]="'pill tone-' + tone(o.status)">{{ o.status }}</span><span [class]="'pill plain ' + vband(o.waiting_days).pill" [attr.title]="vband(o.waiting_days).word">{{ waitPill(o.waiting_days) }}</span></span></li>
             }</ul>
           }
         }
@@ -154,7 +154,7 @@ const SUPPRESSION =
     </app-overview-frame>
   `,
   styles: `
-    :host { display: block; } /* UI review FE-14: figures only. */ td:not(:first-child) { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } table.age td:not(:first-child), table.age th:not(:first-child) { text-align: right; } td.num { white-space: nowrap; }
+    :host { display: block; } /* UI review FE-14: figures only. */ td:not(:first-child) { font-variant-numeric: tabular-nums; } .rowfold { grid-column: 1 / -1; } td.num { white-space: nowrap; }
     .line { font-size: var(--fs-sm); color: var(--text); } .line b { font-weight: 500; color: var(--ink); }
     .ref { white-space: nowrap; } .funnel { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
     .funnel li { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); }
@@ -180,6 +180,11 @@ export class ResidentsOverview {
   private readonly queueApi = inject(ResidentsApi);
   protected readonly tone = toneOf;
   protected readonly wait = waitDays;
+  /** On its own in a pill, the wait starts with a capital ("Under 1 hour"); in a sentence it stays as it is. */
+  protected waitPill(days: number) {
+    const t = waitDays(days);
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  }
   /** QA2-24: the oldest waiting verifications, oldest first, from the queue the block links to. */
   protected readonly oldest = signal<QueueRow[]>([]);
   private readonly access = inject(AccessService);

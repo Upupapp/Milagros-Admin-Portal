@@ -70,7 +70,7 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
     table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     th, td { text-align: left; padding: var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
     th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
-    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.num, th.num { font-variant-numeric: tabular-nums; }
     tr.tot td { font-weight: 600; border-bottom: 0; }
     .kvs { display: flex; flex-wrap: wrap; gap: var(--s-4); margin: 0; }
     .kvs dt { font-size: var(--fs-xs); color: var(--muted); } .kvs dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
