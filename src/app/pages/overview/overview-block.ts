@@ -1,5 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { InfoTip } from '../info-tip';
 import { BlockState, Source, blockSentence } from '../../core/overview';
 
 let nextId = 0;
@@ -11,12 +12,12 @@ let nextId = 0;
  */
 @Component({
   selector: 'app-overview-block',
-  imports: [RouterLink],
+  imports: [RouterLink, InfoTip],
   host: { '[class]': 'spanClass()', '[class.tight]': 'tight()' },
   template: `
     <section class="card blk" [attr.aria-labelledby]="id" [attr.aria-busy]="state() === 'loading' ? 'true' : null">
       <div class="head">
-        <h2 [id]="id">{{ heading() }}</h2>
+        <span class="hname"><h2 [id]="id">{{ heading() }}</h2>@if (info()) { <app-info [about]="heading()"><p>{{ info() }}</p></app-info> }</span>
         @if (state() === 'partial') { <span class="pill tone-gold">Partial data</span> }
         @if (state() === 'ok' || state() === 'partial') { @for (c of chips(); track c) { <span class="pill plain tone-slate">{{ c }}</span> } }
         <!-- GF-12: the boards' header extras (a legend, "View as table", a short caption at the right), only with figures. -->
@@ -57,7 +58,8 @@ let nextId = 0;
     @media (min-width: 1000px) { :host(.span-half) { grid-column: span 3; } :host(.span-two) { grid-column: span 4; } :host(.span-one) { grid-column: span 2; } :host(.span-full) { grid-column: 1 / -1; } }
     .blk { display: flex; flex-direction: column; gap: var(--s-3); min-height: calc(var(--s-8) * 4); height: 100%; padding: var(--s-4) calc(var(--s-4) + var(--s-0)); box-shadow: none; }
     .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .head h2 { font-size: var(--fs-lg); font-weight: 600; margin-right: auto; }
+    .hname { display: inline-flex; align-items: center; gap: var(--s-1); margin-right: auto; }
+    .head h2 { font-size: var(--fs-lg); font-weight: 600; }
     .aside { font-size: var(--fs-xs); color: var(--muted); }
     .body { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .say { font-size: var(--fs-sm); color: var(--text); }
@@ -77,6 +79,8 @@ export class OverviewBlock {
   protected readonly id = 'ovb-' + ++nextId;
   /** The h2. */
   readonly heading = input.required<string>();
+  /** Words for an "i" beside the h2 (pages/info-tip.ts, round 6): a rule the figures follow, not a caption. */
+  readonly info = input('');
   /** The plural noun phrase of the state sentences: "Incident figures", "Response times". */
   readonly subject = input.required<string>();
   readonly state = input.required<BlockState>();

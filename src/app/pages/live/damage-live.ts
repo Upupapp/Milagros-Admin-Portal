@@ -39,6 +39,7 @@ interface UploadJob {
 import { PageParts } from '../page-parts';
 import { dateTime, exactDateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { InfoTip } from '../info-tip';
 /** QA-04 M8: the step each view opens on (its main task). */
 const OPEN_PART: Record<string, string> = {
   capture: 'Assessment details',
@@ -48,7 +49,7 @@ const OPEN_PART: Record<string, string> = {
 };
 @Component({
   selector: 'app-live-damage',
-  imports: [ManilaPipe, FormsModule, RouterLink, DamageOriginal, OfficeAssignmentHint, PageParts],
+  imports: [ManilaPipe, FormsModule, RouterLink, DamageOriginal, OfficeAssignmentHint, PageParts, InfoTip],
   templateUrl: './damage-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
 })

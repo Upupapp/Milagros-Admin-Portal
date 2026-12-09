@@ -11,6 +11,7 @@ import { Icon } from '../../core/ui';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { manilaDay } from '../../core/dates';
+import { InfoTip } from '../info-tip';
 
 const BASE = '/sakuna/relief-and-logistics';
 /** Warehouses read for the stock block (each is one inventory read). */
@@ -25,7 +26,7 @@ const day = (d: Date) => manilaDay(d);
  */
 @Component({
   selector: 'app-relief-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, InfoTip],
   template: `
     <app-page-frame [tab]="tab" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()"
       desc="Requests from the centers and families, and the stock that answers them. Review requests, keep stock above its low-stock line, and release with a QR check at pickup.">
@@ -36,7 +37,7 @@ const day = (d: Date) => manilaDay(d);
     @if (canView()) {
       @if (error()) { <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
       <section class="bcard rise d1" aria-labelledby="rf-h">
-        <div><h2 id="rf-h">Relief flow</h2><p class="bnote">From a request to families receiving it, over the last seven days.</p></div>
+        <h2 id="rf-h">Relief flow</h2>
         @if (relief(); as r) {
           <ol class="flow">
             <li class="st1"><span class="n">1</span><span class="fl">Waiting for review</span><b>{{ r.pending_review ?? 'Not recorded' }}</b>
@@ -82,7 +83,7 @@ const day = (d: Date) => manilaDay(d);
       </div>
       <div class="bsplit">
         <section class="bcard rise d2" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
-          <div class="bhead"><div><h2 id="rs-h">Stock on hand</h2><p class="bnote">Free and held stock for each batch. The bar is the free share of what is on hand.</p></div>
+          <div class="bhead"><div class="named"><h2 id="rs-h">Stock on hand</h2><app-info about="Stock on hand"><p>Free and held stock for each batch. The bar is the free share of what is on hand.</p></app-info></div>
             @if (inv()?.capabilities?.view_inventory) { <a class="btn small" [routerLink]="[base, 'inventory']">Inventory</a> }</div>
           @if (lots().length) {
             <ul class="bars">@for (l of lots(); track l.lot_id) {

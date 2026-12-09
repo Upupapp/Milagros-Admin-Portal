@@ -14,6 +14,7 @@ import { PhoneFrame } from './phone-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { SAKUNA_BOARD_STYLES } from './sakuna-chips';
 import { num } from '../../core/money';
+import { InfoTip } from '../info-tip';
 
 const LEVEL: Record<string, string> = { danger: 'Danger', warning: 'Warning', info: 'Information' };
 const LEVEL_TONE: Record<string, string> = { danger: 'rose', warning: 'gold', info: 'blue' };
@@ -27,7 +28,7 @@ const BASE = '/sakuna/advisories-and-alerts';
  */
 @Component({
   selector: 'app-sakuna-advisories-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, PhoneFrame, OfficeAssignmentHint],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, PhoneFrame, OfficeAssignmentHint, InfoTip],
   template: `
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc()">
       @if (canCompose()) { <a inBanner class="btn light" [routerLink]="base + '/compose'"><app-icon name="plus" [size]="16" />New advisory</a> }
@@ -72,7 +73,6 @@ const BASE = '/sakuna/advisories-and-alerts';
               @if (canCompose() && live(a)) { <a class="btn" [routerLink]="base + '/compose'"><app-icon name="send" [size]="14" />Post an update</a> }
               @if (canPublish() && (a.state === 'Published' || a.state === 'Approved')) { <a class="btn danger" [routerLink]="[base, 'review', a.id]">Withdraw</a> }
             </div>
-            @if (canPublish() && live(a)) { <p class="bnote">Withdrawing, or replacing it with the update, is done on the advisory's page after a reason is given.</p> }
           </section>
 
           <section class="bcard" aria-labelledby="dg-h">
@@ -97,7 +97,11 @@ const BASE = '/sakuna/advisories-and-alerts';
           </section>
 
           <aside class="pv" aria-label="What residents get">
-            <p class="bsub">What residents get</p>
+            <div class="named"><p class="bsub">What residents get</p
+              ><app-info about="What residents get"
+                ><p>The lock screen shows the push as the phone draws it, cutting a long message. A push goes out only while advisory push is switched on.</p>
+                @if (a.content.level === 'danger') { <p>A danger advisory uses the Emergency channel and rings even in quiet hours.</p> }</app-info
+              ></div>
             <div class="seg" role="tablist" aria-label="Preview">
               <button type="button" role="tab" [attr.aria-selected]="pv() === 'lock'" [class.on]="pv() === 'lock'" (click)="pv.set('lock')">Lock screen</button>
               <button type="button" role="tab" [attr.aria-selected]="pv() === 'app'" [class.on]="pv() === 'app'" (click)="pv.set('app')">In the app</button>
@@ -112,7 +116,6 @@ const BASE = '/sakuna/advisories-and-alerts';
                 <div class="clock"><b>{{ clock() }}</b><span>{{ today() }}</span></div>
                 <div class="note"><span class="who"><span class="m" aria-hidden="true">M</span>Milagros</span><b>{{ a.content.title }}</b><span class="clip">{{ a.content.body }}</span></div>
               </app-phone-frame>
-              <p class="cap">The lock screen shows the push as the phone draws it, cutting a long message. A push goes out only while advisory push is switched on.@if (a.content.level === 'danger') { A danger advisory uses the Emergency channel and rings even in quiet hours. }</p>
             } @else {
               <app-phone-frame title="Notifications" [center]="true">
                 <div class="ichips"><span>All</span><span>Requests</span><span>Balita</span><span>Events</span><span class="on">Advisories</span></div>
@@ -128,7 +131,6 @@ const BASE = '/sakuna/advisories-and-alerts';
           </aside>
         </div>
       }
-      <p class="bnote"><a [routerLink]="base + '/operations'">Open the full advisory register</a> for every advisory and its filters.</p>
     }
   `,
   styles:

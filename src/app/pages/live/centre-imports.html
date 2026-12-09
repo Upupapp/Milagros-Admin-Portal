@@ -3,8 +3,7 @@
   <header class="prhead">
     <h1>Upload evacuation-center profiles</h1>
     <span class="pill plain tone-gold">Saved privately</span>
-    <app-why
-      ><p>Uploaded centers are saved privately: residents don't see them until someone shares them. Changing a center that is shared stops the sharing.</p></app-why
+    <app-info about="Saved privately"><p>Uploaded centers are saved privately: residents don't see them until someone shares them. Changing a center that is shared stops the sharing.</p></app-info
     >
     <span class="sp"></span>
     <nav class="row" aria-label="Center profiles">
@@ -51,18 +50,23 @@
             <div class="row">
               <h2>Choose the file</h2>
               <span class="sp"></span>
-              <button type="button" class="btn small" (click)="template()"><app-icon name="download" [size]="16" />Download the CSV template</button>
+              <button type="button" class="btn small" (click)="template()"><app-icon name="download" [size]="16" />Download the CSV template</button
+              ><app-info about="Download the CSV template"
+                ><p>To change a center already in the list, fill in its center ID and version from its page. A name alone never changes an existing center.</p></app-info
+              >
             </div>
-            <p class="val">
-              Use the CSV template: one center per row, at most 200 centers and 1 MB. Its first lines explain each column and show two examples;
-              lines that start with # are not imported. Leave capacity blank if you don't know it (0 means none). Give both coordinates and their
-              source, or neither.
-            </p>
-            <p class="val">To change a center already in the list, fill in its center ID and version from its page. A name alone never changes an existing center.</p>
           </div>
           <div class="stack">
             <label class="fld"
-              >CSV file<input type="file" accept=".csv,text/csv" [disabled]="busy() || hasStarted() || !canImport()" (change)="pick($event)"
+              ><span class="named"
+                >CSV file<app-info about="CSV file"
+                  ><p>
+                    Use the CSV template: one center per row, at most 200 centers and 1 MB. Its first lines explain each column and show two examples;
+                    lines that start with # are not imported. Leave capacity blank if you don't know it (0 means none). Give both coordinates and their
+                    source, or neither.
+                  </p></app-info
+                ></span
+              ><input type="file" accept=".csv,text/csv" [disabled]="busy() || hasStarted() || !canImport()" (change)="pick($event)"
             /></label>
             <p class="fine">{{ fileName() || 'No file chosen' }}</p>
             <div class="row">
@@ -169,8 +173,7 @@
                       @if (row.preview.errors.length) {
                         <span class="row nowrap"
                           ><span class="pill plain tone-rose">Needs fixing in the file</span
-                          ><app-why label="" align="right"
-                            ><p>Needs fixing in the file: {{ row.preview.errors.join(' ') }}</p></app-why
+                          ><app-info about="Needs fixing in the file"><p>Needs fixing in the file: {{ row.preview.errors.join(' ') }}</p></app-info
                           ></span
                         >
                       } @else if (row.sending) {

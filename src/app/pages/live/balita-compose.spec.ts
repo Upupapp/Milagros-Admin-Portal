@@ -245,7 +245,7 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     o.harness.detectChanges();
     expect(o.text()).toContain('At least 3 characters.');
     expect(o.text()).toContain('Write the text residents will read.');
-    expect(o.text()).toContain('Add a title (3 characters or more) and the text to publish.');
+    expect(o.text()).toContain('Add a title (3 characters or more) and the text.');
     expect(document.activeElement?.id).toBe('bl-title');
     expect(o.text()).not.toContain('Publish now?');
     expect(

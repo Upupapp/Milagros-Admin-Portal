@@ -84,7 +84,7 @@ describe('practice pages: session panel and steps', () => {
     expect(text(f.nativeElement.querySelector('table.tbl tbody'))).toBe('No saved references in this browser.');
     f.destroy();
   });
-  it('Sample checkout: the browser check sits in the session panel and keeps its rules behind Why?', () => {
+  it('Sample checkout: the browser check sits in the session panel and keeps its rules behind an "i"', () => {
     const f = mount(LiveSyntheticCheckout, 'checkout');
     const c = f.componentInstance as LiveSyntheticCheckout;
     const side: HTMLElement = f.nativeElement.querySelector('aside.side');

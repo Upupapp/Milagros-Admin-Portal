@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, Signal, computed, inject, input, signal } from '@angular/core';
 import { num } from '../../core/money';
 import { fmtDate, monthYear } from '../../core/dates';
+import { InfoTip } from '../info-tip';
 
 /**
  * GF-01 (GRAPH-FIDELITY §10): the chart kit of Kim's six dashboard boards. Inline SVG or plain HTML with the portal's
@@ -1258,11 +1259,12 @@ export class Pictogram {
  */
 @Component({
   selector: 'app-funnel',
+  imports: [InfoTip],
   template: `
     <ol class="fn" [attr.aria-label]="name()">
       @for (s of shown(); track s.label; let i = $index) {
         <li>
-          <span class="bar" [class.none]="s.value === null" [style.width.%]="s.width" [style.background]="s.value === null ? null : s.tone" [style.color]="s.ink"><span>{{ s.label }}</span><b>{{ s.display }}</b></span>
+          <span class="bar" [class.none]="s.value === null" [style.width.%]="s.width" [style.background]="s.value === null ? null : s.tone" [style.color]="s.ink"><span class="lb">{{ s.label }}@if (s.tip) { <app-info [about]="s.label"><p>{{ s.tip }}</p></app-info> }</span><b>{{ s.display }}</b></span>
           @if (s.note) { <span class="muted nt">{{ s.note }}</span> }
         </li>
       }
@@ -1276,10 +1278,12 @@ export class Pictogram {
     .bar b { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .bar.none { border: 1px dashed var(--line); background: var(--white); color: var(--text); } .bar.none b { font-size: var(--fs-sm); font-weight: 500; white-space: normal; text-align: right; }
     .nt { font-size: var(--fs-xs); }
+    .lb { display: inline-flex; align-items: center; gap: var(--s-1); --info-ink: currentColor; }
   `,
 })
 export class Funnel {
-  readonly steps = input<{ label: string; value: number | null; display: string; note?: string }[]>([]);
+  /** `tip`: words for an "i" beside the step's label (pages/info-tip.ts). */
+  readonly steps = input<{ label: string; value: number | null; display: string; note?: string; tip?: string }[]>([]);
   readonly tones = input<string[]>(['var(--brand-700)', 'var(--brand-600)', 'var(--brand)', 'var(--brand-300)', 'var(--brand-200)']);
   readonly name = input('');
   protected readonly shown = computed(() => {

@@ -28,12 +28,12 @@ import {
 import { LiveConfigurationSummary } from './configuration-summary';
 import { dateTime, timeOfDay } from '../../core/dates';
 import { Icon } from '../../core/ui';
-import { WhyTip } from './why-tip';
+import { InfoTip } from '../info-tip';
 type CommandKind = 'create' | 'inventory' | 'policy' | 'evidence' | 'submit' | 'withdraw' | 'rebind';
 type Pending = { uuid: string; kind: CommandKind | 'lookup'; centre_id: string };
 @Component({
   selector: 'app-live-centre-configuration',
-  imports: [FormsModule, RouterLink, LiveConfigurationSummary, Icon, WhyTip],
+  imports: [FormsModule, RouterLink, LiveConfigurationSummary, Icon, InfoTip],
   templateUrl: './centre-configuration.html',
   styleUrls: ['../centre-configuration.css', './centre-configuration.css'],
 })

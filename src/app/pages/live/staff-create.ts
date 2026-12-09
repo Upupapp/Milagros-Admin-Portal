@@ -8,6 +8,7 @@ import { StaffCreateApi, CreateStaffBody } from '../../core/staff-create-api';
 import type { PermissionCatalog, PermissionUserDetail } from '../../core/admin-permissions-api';
 import { plainKey } from '../../core/plain-words';
 import { Toasts } from '../../core/toast';
+import { InfoTip } from '../info-tip';
 type Pending = { schema: 1; actor: string; body: CreateStaffBody; person_id: string | null };
 const blank = () => ({ name: '', email: '', role_title: '' });
 export function validStaffCreatePending(value: unknown, actor: string): value is Pending {
@@ -33,7 +34,7 @@ export function validStaffCreatePending(value: unknown, actor: string): value is
 }
 @Component({
   selector: 'app-staff-create',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, InfoTip],
   templateUrl: './staff-create.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

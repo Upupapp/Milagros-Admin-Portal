@@ -10,6 +10,7 @@ import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { InfoTip } from '../info-tip';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
 type Pending = { schema: 1; actor: string; body: CreateBatch; preview: UnitPreview; received: boolean };
@@ -57,7 +58,7 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
 }
 @Component({
   selector: 'app-stock-batch-create',
-  imports: [FormsModule, RouterLink, Icon, ReliefTabs],
+  imports: [FormsModule, RouterLink, Icon, ReliefTabs, InfoTip],
   templateUrl: './stock-batch-create.html',
   styles: [
     RELIEF_STYLES,

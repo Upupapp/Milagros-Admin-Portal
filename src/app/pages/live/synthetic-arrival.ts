@@ -9,12 +9,12 @@ import { ConnectedArrival } from '../../core/connected-arrival';
 import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
-import { WhyTip } from './why-tip';
+import { InfoTip } from '../info-tip';
 /** "Prepare arrival" → "Prepare"; "View arrival private" → "View private": the access chips in the session panel. */
 export const shortAction = (a: string) => a.split(' ')[0] + (/\bprivate\b/.test(a) && !a.startsWith('View private') ? ' private' : '');
 @Component({
   selector: 'app-live-synthetic-arrival',
-  imports: [FormsModule, RouterLink, Icon, WhyTip],
+  imports: [FormsModule, RouterLink, Icon, InfoTip],
   templateUrl: './synthetic-arrival.html',
   styleUrls: ['./practice.css'],
 })

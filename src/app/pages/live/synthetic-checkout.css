@@ -72,9 +72,6 @@
 .danger {
   color: var(--rose);
 }
-.sgonly {
-  margin-top: auto;
-}
 @media (max-width: 900px) {
   .cols.even,
   .grid4 {

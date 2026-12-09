@@ -91,30 +91,11 @@ pre {
   font-weight: 600;
 }
 .why {
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-.why summary {
-  cursor: pointer;
-  list-style: none;
-}
-.why summary::-webkit-details-marker {
-  display: none;
-}
-.whyl {
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
-  margin-left: var(--s-1);
-  color: var(--brand-700);
-  font-weight: 500;
-}
-.why p {
-  margin: var(--s-2) 0 0;
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--r-md);
-  background: var(--brand-wash);
   font-size: var(--fs-sm);
+  color: var(--text);
 }
 .csecs {
   display: flex;

@@ -33,7 +33,7 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
       @if (rows()[0].show) {
       <!-- GF-32 (P-1, v0.9 GF-26): the board's stacked area per day with the stored methods (no bank transfer, Q-20), then its table. -->
       <app-overview-block heading="Collections by method" span="two" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
-        caption="Paid in this range, net of refunds" emptyText="No payments in this range.">
+        info="Paid in this range, net of refunds" emptyText="No payments in this range.">
         <span head><app-legend [items]="methodLegend()" /></span>
         @if (methodArea(); as m) { <app-stacked-area name="Collected per day by method" [layers]="m.layers" [labels]="m.labels" [yFormat]="pesoAxis" [valueFormat]="pesoFull" /> }
         <div class="scroll-x fit tight" tabindex="0" role="region" aria-label="Collections by method table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Collections by method</caption>
@@ -47,7 +47,7 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
 
       <!-- GF-11 (P-2): the board's paired bars per service, this range against the one before (read with the same filters). -->
       <app-overview-block heading="This range against the one before" span="one" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
-        caption="Paid, net of refunds, by service" emptyText="No payments in this range." [notes]="prevNote()">
+        emptyText="No payments in this range." [notes]="prevNote()">
         <span head><app-legend [items]="pairLegend()" /></span>
         @if (c(); as cc) {
           <p class="big"><b>{{ cash(cc.net_centavos) }}</b>@if (totalChange(); as t) { <span [class]="'dchip ' + t.tone" [attr.title]="t.words"><span aria-hidden="true">{{ t.arrow }} {{ t.short }}</span><span class="sr-only">{{ t.words }}</span></span> }@if (prevTotal() !== null) { <span class="muted">from {{ cash(prevTotal()!) }}</span> }</p>
@@ -58,7 +58,7 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
 
       @if (rows()[1].show) {
       <app-overview-block heading="Recent payments" subject="Recent payments" [state]="recentState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()" span="two"
-        caption="Newest paid first · request reference, no payer name" emptyText="No payments in this range." [link]="txLink()">
+        emptyText="No payments in this range." [link]="txLink()">
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Recent payments table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Recent payments</caption>
           <thead><tr><th>Time</th><th>Payment ref</th><th>Request ref</th><th>For</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody>@for (p of recent(); track p.ref) {
@@ -70,21 +70,20 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
 
       <!-- GF-11 (P-3), Kim-approved substitute 3: two semicircle gauges from stored data and the discrepancy count (Q-20). -->
       <app-overview-block heading="Reconciliation" span="one" subject="Reconciliation figures" [state]="reconState()" [source]="recon()" [error]="r.error()" (retry)="r.retry()" [aside]="rangeAside()"
-        caption="Days reconciled with the payment provider in this range" emptyText="No reconciliation recorded in this range." [link]="reconLink()">
+        emptyText="No reconciliation recorded in this range." [link]="reconLink()">
         @if (rc(); as x) {
           <div class="gauges">
             <figure><app-semi-gauge [share]="x.days_in_range ? x.days_reconciled / x.days_in_range : 0" tone="var(--green)" [label]="'Days reconciled: ' + x.days_reconciled + ' of ' + x.days_in_range" /><figcaption><b>Days reconciled</b><span class="muted">{{ x.days_reconciled }} of {{ x.days_in_range }} days</span></figcaption></figure>
             <figure><app-semi-gauge [share]="x.matched + x.discrepancies ? matchedShare(x) : null" tone="var(--brand)" [label]="matchedLabel(x)" /><figcaption><b>Matched with the provider's records</b><span class="muted">@if (x.matched + x.discrepancies) { {{ formatCount(x.matched) }} of {{ formatCount(x.matched + x.discrepancies) }} payments } @else { None to measure }</span></figcaption></figure>
             <figure class="disc"><b class="dn">{{ formatCount(x.discrepancies) }}</b><figcaption><b>{{ x.discrepancies === 1 ? 'Discrepancy' : 'Discrepancies' }}</b><span class="muted">{{ kinds(x.by_kind) }}</span></figcaption></figure>
           </div>
-          <p class="muted">{{ x.days_reconciled }} of the {{ x.days_in_range }} days were reconciled with the payment provider; {{ plural(x.discrepancies, 'payment differs', 'payments differ') }}.</p>
         }
       </app-overview-block>
       } @else if (rows()[1].note) { <p class="muted rowfold">{{ rows()[1].note }}</p> }
 
       @if (rows()[2].show) {
       <app-overview-block heading="Pending, oldest first" subject="Pending payments" [state]="pendingState()" [source]="pend()" [error]="r.error()" (retry)="r.retry()"
-        caption="Checkout started, not yet paid. Nothing here waits for the treasury." emptyText="No payment is pending.">
+        info="Checkout started, not yet paid. Nothing here waits for the treasury." emptyText="No payment is pending.">
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Pending payments table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Pending payments, oldest first</caption>
           <thead><tr><th>Payment ref</th><th>Request ref</th><th>Method</th><th>Started</th><th>Amount</th></tr></thead>
           <tbody>@for (p of pendingRows(); track p.ref) {
@@ -95,7 +94,7 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
 
       <!-- Not on the board: after the board's blocks (coordinator, 11 Nov 2026). -->
       <app-overview-block heading="Problems" subject="Payment figures" [state]="problemState()" [source]="states()" [error]="r.error()" (retry)="r.retry()"
-        caption="Payments started in this range, and the reconciled days" [emptyText]="problemsEmpty()" [notes]="problemNotes()">
+        [emptyText]="problemsEmpty()" [notes]="problemNotes()">
         <ul class="probs">
           @for (p of problems(); track p.label) {
             <li>@if (p.link) { <a class="prob" [routerLink]="p.link.path" [queryParams]="p.link.query ?? null"><span>{{ p.label }}</span><b>{{ p.value }}</b></a> } @else { <span class="prob"><span>{{ p.label }}</span><b>{{ p.value }}</b></span> }</li>

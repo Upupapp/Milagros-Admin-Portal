@@ -99,6 +99,12 @@ describe('FE-01 Dokyu › Fees board', () => {
     await until(() => t.text().includes('Live Birth copy'), t.tick);
     expect(t.hrefs()).toContain('/payments/transactions');
     expect(t.hrefs()).toContain('/services/dokyu_live_birth');
+    // The banner says requests already sent keep their fee; the "i" beside Change in Services adds only what is new.
+    const tip = [...t.el.querySelectorAll('app-info')].find(
+      (x) => x.querySelector('.i')!.getAttribute('aria-label') === 'About Change in Services',
+    )!;
+    expect(tip.querySelector('.tip')!.textContent!.trim()).toBe('A new fee applies to requests sent after the new version is published.');
+    expect(t.el.querySelector('aside')!.textContent).not.toContain('keep the fee');
   });
 });
 

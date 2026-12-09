@@ -75,6 +75,31 @@ function setup(get: () => Promise<DamageBundle>) {
   return { actor, fixture, page: fixture.componentInstance };
 }
 describe('connected damage actor boundary', () => {
+  it('shows a short visible lock line on a submitted assessment, with the longer reason in the "i"', async () => {
+    const b = bundle();
+    b.assessment.status = 'submitted';
+    const { fixture, page } = setup(async () => b);
+    fixture.detectChanges();
+    await until(
+      () => !!page.bundle() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    const head = (fixture.nativeElement as HTMLElement).querySelector('form .named')!;
+    expect(head.querySelector('.lockline')!.textContent!.trim()).toBe('Locked · Submitted');
+    expect(head.querySelector('app-info .i')!.getAttribute('aria-label')).toBe('About Assessment details');
+    expect(head.querySelector('app-info .tip')!.textContent).toContain('A municipal reviewer must request correction');
+  });
+  it('shows no lock line on a draft', async () => {
+    const { fixture, page } = setup(async () => bundle());
+    fixture.detectChanges();
+    await until(
+      () => !!page.bundle() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.lockline')).toBeNull();
+  });
   it('rechecks validation actor and evidence attestations immediately before dispatch', async () => {
     const b = bundle();
     b.assessment.status = 'submitted';

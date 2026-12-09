@@ -5,10 +5,9 @@
     <span class="vr" aria-hidden="true"></span>
     <h1>Center and family planning dependencies</h1>
     <span class="schip"><app-icon name="flask" [size]="14" />Sample planning only — no real operations</span>
-    <app-why
-      ><p>
+    <app-info about="Sample planning"><p>
         New sample sources are for comparison only. They give no real LGU qualification, live occupancy, saved placement, reservation, confirmation or action. Private planning data is not saved in this browser.
-      </p></app-why
+      </p></app-info
     >
   </header>
   <div class="prgrid rail">
@@ -201,17 +200,16 @@
           }
           @case ('eligibility') {
             <div class="row">
-              <h2>Selected-member comparison</h2>
-              <span class="fine">Family {{ d.identity.family_id }} · needs revision {{ d.identity.needs_revision }}</span>
-              <span class="sp"></span>
-              <app-why label="Which members count?" align="right"
-                ><p>
+              <h2>Selected-member comparison</h2><app-info about="Selected-member comparison"><p>
                   Identity {{ d.identity.identity_kind }}. Needs dependency revision {{ d.identity.needs_revision }} / row version
                   {{ d.identity.needs_row_version }}; revision 0 means unknown. Select only the members you mean, then choose each source and
                   destination. Needs of members not selected do not affect eligibility. Up to 31 selected members. Other actions need the exact
                   rooms and the reservation's members. Missing or mismatched input is blocked. No real action can be taken.
-                </p></app-why
+                </p></app-info
               >
+              <span class="fine">Family {{ d.identity.family_id }} · needs revision {{ d.identity.needs_revision }}</span>
+              <span class="sp"></span>
+              
             </div>
             <div class="tablewrap">
               <table class="tbl members">
@@ -275,16 +273,15 @@
           }
           @case ('receiving') {
             <div class="row">
-              <h2>Receiving &amp; reservations</h2>
-              <span class="sp"></span>
-              <app-why align="right"
-                ><p>
+              <h2>Receiving &amp; reservations</h2><app-info about="Receiving and reservations"><p>
                   The receiver's identity, current Receive action, assigned office or center, purpose and period are each checked. A role name,
                   editor rights or viewing as someone else gives no authority. Selected member IDs and both room mappings must match the
                   reservation. Receipt checks the room and shared limits again, even with a hold. Expired in-transit holds stay open until
                   someone checks them; nothing is released, returned or arrived automatically.
-                </p></app-why
+                </p></app-info
               >
+              <span class="sp"></span>
+              
             </div>
             <div class="grid2">
               <div class="tile">
@@ -318,26 +315,24 @@
           }
           @case ('compare') {
             <div class="row">
-              <h2>Compare</h2>
-              <span class="fine">Pure comparison — no saved movement</span>
-              <span class="sp"></span>
-              <app-why align="right"
-                ><p>
+              <h2>Compare</h2><app-info about="Compare"><p>
                   Choose members and rooms in Selected-member comparison. Arrival/reserve/receive recheck destination constraints; departure
                   retains the hold. Predeparture cancel and checkout are negative changes with separate checks.
-                </p></app-why
+                </p></app-info
               >
+              <span class="fine">Pure comparison — no saved movement</span>
+              <span class="sp"></span>
+              
             </div>
             <ng-container *ngTemplateOutlet="outcome" />
             <div class="row">
-              <h3>History · this page only</h3>
-              <span class="sp"></span>
-              <app-why align="right"
-                ><p>
+              <h3>History · this page only</h3><app-info about="History"><p>
                   Up to 10 comparisons are kept on this page only. They clear when you reload, go offline, or your source or access changes.
                   Nothing is saved or sent. A missing result never proves that nothing happened.
-                </p></app-why
+                </p></app-info
               >
+              <span class="sp"></span>
+              
             </div>
             <ul class="hist">
               @for (r of history(); track $index) {

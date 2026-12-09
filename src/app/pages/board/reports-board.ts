@@ -17,6 +17,7 @@ import {
 } from '../../core/sakuna-analytics-api';
 import { Icon } from '../../core/ui';
 import { KpiCard } from '../kpi-card';
+import { InfoTip } from '../info-tip';
 import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 
@@ -44,7 +45,7 @@ interface Line {
  */
 @Component({
   selector: 'app-reports-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, KpiCard],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, KpiCard, InfoTip],
   template: `
     <app-page-frame [tab]="tab" active="reports-and-executive" title="Reports & executive" [board]="true" [live]="true" icon="dash" [chip]="eventChip()"
       desc="What the Mayor and the council need right now. Build situation reports from live figures, freeze them at a cutoff, and track what to fix after the event.">
@@ -66,13 +67,18 @@ interface Line {
             <ul class="lines">@for (l of slow(); track l.title) {
               <li><span [class]="'ic ' + l.tone"><app-icon [name]="l.icon" [size]="16" /></span><span><span class="t">{{ l.title }}</span><span class="s">{{ l.sub }}</span></span></li>
             }</ul>
-          } @else if (!busy()) { <p class="bempty">Nothing is slowing the response in the figures you can see. Step times show once enough cases are timed.</p> }
+          } @else if (!busy()) { <p class="bempty">Nothing is slowing the response in the figures you can see.</p> }
         </section>
         <section class="bcard rise d3" aria-labelledby="nk-h">
-          <h2 id="nk-h">What we do not know yet</h2>
+          <!-- Round 6 (owner, 9 Dec 2026): the server's caveats sit in one "i" beside the heading; the list keeps their names. -->
+          <div class="named"><h2 id="nk-h">What we do not know yet</h2>
+            @if (unknowns().length) {
+              <app-info about="What we do not know yet"><ul>@for (l of unknowns(); track l.title) { <li><b>{{ l.title }}</b>: {{ l.sub }}</li> }</ul></app-info>
+            }
+          </div>
           @if (unknowns().length) {
             <ul class="lines">@for (l of unknowns(); track l.title) {
-              <li><span [class]="'ic ' + l.tone"><app-icon [name]="l.icon" [size]="16" /></span><span><span class="t">{{ l.title }}</span><span class="s">{{ l.sub }}</span></span></li>
+              <li><span [class]="'ic ' + l.tone"><app-icon [name]="l.icon" [size]="16" /></span><span class="t">{{ l.title }}</span></li>
             }</ul>
           } @else if (!busy()) { <p class="bempty">The server reported no missing figures.</p> }
         </section>
@@ -90,7 +96,7 @@ interface Line {
     .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); align-items: start; }
     @media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
     .lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .lines li { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+    .lines li { display: flex; gap: var(--s-3); align-items: center; padding: var(--s-3) 0; border-top: 1px solid var(--line); }
     .lines li:first-child { border-top: 0; }
     .lines .t { display: block; font-weight: 500; color: var(--ink); font-size: var(--fs-md); } .lines .s { display: block; font-size: var(--fs-xs); color: var(--muted); }
   `,

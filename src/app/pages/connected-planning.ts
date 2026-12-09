@@ -20,7 +20,7 @@ import { PlanIntent } from '../core/evacuation-planning';
 import { dateTime } from '../core/dates';
 import { plainKey } from '../core/plain-words';
 import { Icon } from '../core/ui';
-import { WhyTip } from './live/why-tip';
+import { InfoTip } from './info-tip';
 /** The five steps of the rail (owner's pick B, 8 Dec 2026). The route keeps capacity as its default view. */
 export const PLANNING_STEPS: [string, string][] = [
   ['access', 'Access and source'],
@@ -31,7 +31,7 @@ export const PLANNING_STEPS: [string, string][] = [
 ];
 @Component({
   selector: 'app-connected-planning',
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, Icon, WhyTip],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, Icon, InfoTip],
   templateUrl: './connected-planning.html',
   styleUrls: ['./live/practice.css', './planning-rail.css'],
 })

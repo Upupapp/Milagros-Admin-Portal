@@ -11,11 +11,11 @@ import { CheckoutReceipt } from './checkout-receipt';
 import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
-import { WhyTip } from './why-tip';
+import { InfoTip } from '../info-tip';
 import { shortAction } from './synthetic-arrival';
 @Component({
   selector: 'app-live-synthetic-checkout',
-  imports: [FormsModule, RouterLink, CheckoutReceipt, Icon, WhyTip],
+  imports: [FormsModule, RouterLink, CheckoutReceipt, Icon, InfoTip],
   templateUrl: './synthetic-checkout.html',
   styleUrls: ['./practice.css', './synthetic-checkout.css'],
 })

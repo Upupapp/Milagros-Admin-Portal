@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Shape, serverSummary } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
-import { daysIn, rowRuns, rowBlock, seriesLine, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
+import { daysIn, rowRuns, rowBlock, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
 import { QueueRow, ResidentsApi } from '../../core/residents-api';
 import { toneOf } from '../../core/status';
@@ -54,35 +54,31 @@ const SUPPRESSION =
       @if (sectorNote()) { <p class="note warn rowfold" role="status">{{ sectorNote() }}</p> }
       @if (rows()[0].show) {
       <app-overview-block heading="Registered residents over time" span="two" subject="Registration figures" [state]="growthState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()"
-        caption="Resident accounts in your access at the end of each {{ trend()?.bucket ?? 'week' }}" emptyText="No one registered in this range.">
+        emptyText="No one registered in this range.">
         @if (trend()) { <span head><app-legend [items]="regLegend" /></span> }
         @if (trend(); as t) {
           <app-line-chart name="Registered residents over time" [series]="regSeries()" [labels]="regLabels()" [zero]="false" [height]="230" [bucket]="t.bucket === 'week' ? 'Week from' : 'Day'" />
-          @if (growthLine()) { <p class="muted">{{ growthLine() }}</p> }
         }
       </app-overview-block>
 
-      <app-overview-block heading="From sign-up to Resident ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" span="one"
-        caption="Accounts created in this range, followed through each step">
+      <app-overview-block heading="From sign-up to Resident ID" subject="Funnel figures" [state]="funnelState()" [source]="fun()" [error]="r.error()" (retry)="r.retry()" span="one">
         <app-funnel name="From sign-up to Resident ID" [steps]="funnelSteps()" />
-        @if (claimNote()) { <p class="muted">{{ claimNote() }}</p> }
       </app-overview-block>
       } @else if (rows()[0].note) { <p class="muted rowfold">{{ rows()[0].note }}</p> }
 
       @if (rows()[1].show) {
       <app-overview-block heading="Registered residents by barangay" span="one" subject="Barangay figures" [state]="barangayState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()" aside="Counts only"
-        caption="Registered residents in your barangays, biggest first" emptyText="No registered residents in your barangays.">
+        emptyText="No registered residents in your barangays.">
         @if (barangayRows().length === 1) {
           <p class="line"><b>{{ ctl.choices().fixed ? 'Your barangay' : 'Barangay' }}: {{ barangayRows()[0].label }}</b> · {{ plural(barangayRows()[0].value, 'registered resident', 'registered residents') }}</p>
         } @else {
           <app-lollipop name="Registered residents by barangay" unit="Registered residents" [rows]="barangayWith()" />
           @if (barangayZero()) { <p class="muted">{{ barangayZero() }} {{ barangayZero() === 1 ? 'barangay' : 'barangays' }}: none</p> }
-          <p class="muted">Registered residents in each barangay, biggest first; counts only.</p>
         }
       </app-overview-block>
 
       <app-overview-block heading="Waiting for verification" span="two" subject="Residents waiting for verification" [state]="verState()" [source]="ver()" [error]="r.error()" (retry)="r.retry()"
-        caption="Pending Review and Resubmitted now, by how long they have waited" emptyText="No one is waiting for verification." [link]="queueLink()" [bareEmpty]="true">
+        emptyText="No one is waiting for verification." [link]="queueLink()" [bareEmpty]="true">
         @if (v(); as d) {
           <p class="big"><b>{{ formatCount(d.waiting) }}</b> {{ d.waiting === 1 ? 'resident' : 'residents' }}@if (d.oldest_waiting_days !== null) {, oldest waiting {{ wait(d.oldest_waiting_days) }}}</p>
           <!-- GF-10, GF-31 (R-4): age tiles over one stacked bar in the board's bands (Today / 1 day / 2 days or more, Q-68). -->
@@ -128,7 +124,7 @@ const SUPPRESSION =
       </app-overview-block>
 
       <app-overview-block heading="How residents registered" subject="Channel figures" [state]="channelState()" [source]="chan()" [error]="r.error()" (retry)="r.retry()"
-        [caption]="channelCaption()" emptyText="No registrations in this range.">
+        [info]="channelCaption()" emptyText="No registrations in this range.">
         <!-- GF-10 (R-6): the board's rows with a share bar, in the stored words (UX-42); the two kinds of record are never added. -->
         @for (g of channelGroups(); track g.key) {
           @if (g.missing) { <p class="line"><b>{{ g.caption }}:</b> {{ g.missing }}</p> }
@@ -509,6 +505,8 @@ export class ResidentsOverview {
         value: raw === undefined || raw === null ? null : raw,
         display: s.count,
         note: s.share || (i === 4 && s.since ? 'Recorded since ' + s.since : ''),
+        // Round 6: why the claimed step has no share sits in an "i" beside "Claimed".
+        tip: i === 4 ? this.claimNote() : '',
       };
     });
   });
@@ -630,11 +628,6 @@ export class ResidentsOverview {
   /** UX-16 */
   protected readonly barangayWith = computed(() => this.barangayRows().filter((b) => b.value > 0));
   protected readonly barangayZero = computed(() => this.barangayRows().filter((b) => b.value === 0).length);
-  /** UX-23 */
-  protected readonly growthLine = computed(() => {
-    const t = this.trend();
-    return t ? seriesLine(t.points, ['new account', 'new accounts'], t.bucket) : '';
-  });
   /** UX-20: desktop rows. */
   protected readonly rows = computed(() =>
     rowRuns([

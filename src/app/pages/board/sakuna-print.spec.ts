@@ -237,11 +237,13 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
     await t.settle(() => (t.main().textContent ?? '').includes('TEST new desk') && !!button(t.main(), 'Print list'));
     button(t.main(), 'Print list')!.click();
     expect(sheet()!.querySelector('h1')!.textContent).toBe('Hotlines');
-    expect(cells().map((r) => [r[0], r[1], r[3], r[5]])).toEqual([
-      ['1', 'National emergency hotline', '911', 'Always shown in the app'],
-      ['2', 'TEST live desk', '0917 000 0000', 'Live in the app'],
-      ['3', 'TEST new desk', '0917 000 0000', 'Needs verification'],
-      ['4', 'TEST other office', 'https://example.test', 'Live in the app'],
+    // Round 6: on screen the source sits in an "i" beside the name; the printed list prints it.
+    expect(sheet()!.querySelector('thead')!.textContent).toContain('Source');
+    expect(cells().map((r) => [r[0], r[1], r[3], r[5], r[6]])).toEqual([
+      ['1', 'National emergency hotline', '911', '', 'Always shown in the app'],
+      ['2', 'TEST live desk', '0917 000 0000', 'Synthetic source', 'Live in the app'],
+      ['3', 'TEST new desk', '0917 000 0000', 'Synthetic source', 'Needs verification'],
+      ['4', 'TEST other office', 'https://example.test', 'Synthetic source', 'Live in the app'],
     ]);
   });
 

@@ -21,7 +21,7 @@ import { Pager } from '../pager';
 import { Toasts } from '../../core/toast';
 import { templateFileName } from '../../core/file-names';
 import { Icon } from '../../core/ui';
-import { WhyTip } from './why-tip';
+import { InfoTip } from '../info-tip';
 interface ReviewRow {
   preview: ImportPreviewRow;
   fields: IntakeFields;
@@ -66,7 +66,7 @@ const refusedWords = (e: NonNullable<BatchItem['error']>) => REFUSED_WORDS[e.cod
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 @Component({
   selector: 'app-live-centre-imports',
-  imports: [FormsModule, RouterLink, Pager, Icon, WhyTip],
+  imports: [FormsModule, RouterLink, Pager, Icon, InfoTip],
   templateUrl: './centre-imports.html',
   styleUrls: ['./practice.css', './centre-imports.css'],
 })

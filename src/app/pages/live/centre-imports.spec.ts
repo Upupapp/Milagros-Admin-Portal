@@ -388,10 +388,11 @@ describe('S05-A2 private upload and recovery', () => {
     ]);
     const bad = el.querySelectorAll('table.rows tbody tr')[2];
     expect(txt(bad)).toContain('Needs fixing in the file');
-    // The server's detail sits behind Why? (closed until asked).
-    const why = bad.querySelector('app-why details') as HTMLDetailsElement;
-    expect(why.open).toBe(false);
-    expect(txt(why)).toContain('Capacity is not a number.');
+    // The server's detail sits in the "i" beside the status (closed until asked).
+    const tip = bad.querySelector('app-info') as HTMLElement;
+    expect(tip.querySelector('.i')?.getAttribute('aria-label')).toBe('About Needs fixing in the file');
+    expect(tip.querySelector('.tip')?.classList.contains('open')).toBe(false);
+    expect(txt(tip)).toContain('Capacity is not a number.');
     expect(txt(el)).toContain('Select all (2)');
     page.selectAll();
     fixture.detectChanges();

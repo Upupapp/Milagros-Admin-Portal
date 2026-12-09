@@ -18,6 +18,13 @@ interface Part {
  * With fewer than two steps the wrapper shows everything and draws nothing. The step controls are links acting as
  * buttons, so a locked form (a disabled fieldset) can still be read step by step.
  */
+/** A heading's own words, without the words of an "i" (pages/info-tip.ts) inside it. */
+function ownText(head: Element): string {
+  const copy = head.cloneNode(true) as Element;
+  copy.querySelectorAll('app-info').forEach((n) => n.remove());
+  return copy.textContent ?? '';
+}
+
 @Component({
   selector: 'app-page-parts',
   template: `
@@ -116,8 +123,8 @@ export class PageParts implements AfterViewInit {
     if (!box) return;
     const parts: Part[] = [];
     for (const el of Array.from(box.children) as HTMLElement[]) {
-      const head = el.querySelector(':scope > h2, :scope > legend, :scope > summary, :scope > .bhead > h2');
-      const label = (head?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const head = el.querySelector(':scope > h2, :scope > legend, :scope > summary, :scope > .bhead > h2, :scope > .named > h2');
+      const label = (head ? ownText(head) : '').replace(/\s+/g, ' ').trim();
       if (label) parts.push({ el, label: label.length > 48 ? label.slice(0, 46).trimEnd() + '…' : label });
       else el.style.removeProperty('display');
     }

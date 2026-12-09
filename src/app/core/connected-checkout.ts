@@ -317,9 +317,8 @@ export class ConnectedCheckout {
     if (this.draft()?.observation) this.invalidObservations.add(this.draft()!.observation!.id);
     this.formChanged = true;
     this.observed = false;
-    this.notice.set(
-      'Unsaved input changed; original draft/receipt unchanged. Explicit new save/review required, including after value reversal.',
-    );
+    // Round 6: the rule ("save again, even after undoing") sits in the "i" beside Save checkout draft.
+    this.notice.set('');
   }
   chooseSource() {
     this.roomId = '';

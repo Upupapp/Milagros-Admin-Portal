@@ -3,10 +3,9 @@
   <header class="prhead">
     <h1>Sample checkout</h1>
     <span class="schip"><app-icon name="flask" [size]="14" />Sample checkout — no real departure recorded</span>
-    <app-why
-      ><p>
+    <app-info about="Sample checkout"><p>
         Permanent checkout of selected people from one recorded source room. No transfer, receiving placement, arrival elsewhere, return, correction or resident self-checkout is recorded.
-      </p></app-why
+      </p></app-info
     >
   </header>
   <div class="prgrid">
@@ -34,9 +33,8 @@
       </div>
       <div class="sec">
         <div class="row">
-          <span class="lab">Family</span><span class="sp"></span
-          ><app-why align="right"
-            ><p>Only families in your area are listed. Missing, denied or withheld choices do not prove no family or outcome exists.</p></app-why
+          <span class="lab">Family</span><app-info about="Family"><p>Only families in your area are listed. Missing, denied or withheld choices do not prove no family or outcome exists.</p></app-info
+          ><span class="sp"></span
           >
         </div>
         <label class="fld"
@@ -59,11 +57,10 @@
       <div class="sec">
         @if (model.target.commandsReleased) {
           <div class="row">
-            <span class="lab">Sample test controls</span><span class="sp"></span
-            ><app-why align="right"
-              ><p>
+            <span class="lab">Sample test controls</span><app-info about="Sample test controls"><p>
                 Off by default. It turns off again if your access, scope or test window changes, or you go offline. Turning it on does not approve any action. New drafts, departure observations and checkout also require the browser check below. Existing reference recovery remains available under its own checks.
-              </p></app-why
+              </p></app-info
+            ><span class="sp"></span
             >
           </div>
           <label class="switch"
@@ -84,14 +81,13 @@
       </div>
       <div class="sec" aria-labelledby="resume-boundary-title">
         <div class="row">
-          <span class="lab" id="resume-boundary-title">This browser</span><span class="sp"></span
-          ><app-why align="right"
-            ><p>
+          <span class="lab" id="resume-boundary-title">This browser</span><app-info about="This browser"><p>
               Continuing after browser loss: the earlier recovery check matched the named records only. The old browser's storage is still unavailable and is not certified clean. No old request or recovery reference is restored here.
             </p>
             <p>
               This check says nothing about the lost browser and does not authorize checkout. Current access, the current family and draft, and a new explicit departure observation are still required. An expired observation remains historical; it is never renewed by reading or using a draft.
-            </p></app-why
+            </p></app-info
+          ><span class="sp"></span
           >
         </div>
         <div class="row nw">
@@ -115,9 +111,11 @@
           <span class="fine">Checked {{ when(f.server_time) }}</span>
         }
       </div>
-      <p class="note warn" role="status" aria-live="polite">
-        <app-icon name="rotate" [size]="14" />{{ model.busy() ? 'Loading or resolving the requested action…' : model.notice() }}
-      </p>
+      @if (model.busy() || model.notice()) {
+        <p class="note warn" role="status" aria-live="polite">
+          <app-icon name="rotate" [size]="14" />{{ model.busy() ? 'Loading or resolving the requested action…' : model.notice() }}
+        </p>
+      }
       @if (model.fault()) {
         <p class="note bad" role="alert">
           <span
@@ -128,12 +126,11 @@
       @if (model.pending()) {
         <section class="stack recovery" aria-labelledby="co-pending">
           <div class="row">
-            <h2 id="co-pending">Pending operation — do not repeat</h2>
-            <span class="sp"></span
-            ><app-why align="right"
-              ><p>
+            <h2 id="co-pending">Pending operation — do not repeat</h2><app-info about="Pending operation"><p>
                 Every action and every close attempt needs its own known result. Closing a close attempt does not settle the original. A missing result stays unknown.
-              </p></app-why
+              </p></app-info
+            >
+            <span class="sp"></span
             >
           </div>
           <div class="tablewrap">
@@ -283,8 +280,7 @@
                 @if (model.source(); as s) {
                   <fieldset class="people" [disabled]="model.busy() || !!model.pending() || !model.action('Prepare checkout')">
                     <legend class="row">
-                      <span class="lab">Present in this room · choose 1 to 31</span><span class="sp"></span
-                      ><span class="fine">Other rooms stay read-only</span>
+                      <span class="lab">Present in this room · choose 1 to 31</span>
                     </legend>
                     @for (member of f.members; track member.member_id) {
                       @if (
@@ -353,7 +349,6 @@
                 </div>
               </div>
             </div>
-            <p class="fine">Never verifies arrival elsewhere. No whole-family selection. Each detail or reason is required.</p>
           }
           @if (at() === 2) {
             @if (model.draft(); as d) {
@@ -384,10 +379,9 @@
                   [disabled]="!!model.pending() || model.busy() || !model.draftMatches() || !model.action('Observe checkout')"
                 />I explicitly observed the departure of these saved selected people from their recorded room.</label
               >
-              <app-why align="right"
-                ><p>
+              <app-info about="the departure observation"><p>
                   User-entered source only; no manufactured default or QR verification. Private text stays in memory and clears on context/offline loss. The observation is tied to you, the departure purpose and this exact selection, and lasts 120 seconds. Relevant changes, including revert, require explicit saved edit and fresh observation.
-                </p></app-why
+                </p></app-info
               >
             </div>
           }
@@ -411,7 +405,10 @@
                 [disabled]="!armed() || profileKeys() !== 'none' || !model.canNew('Prepare checkout') || !model.validSelection()"
               >
                 Save checkout draft
-              </button>
+              </button
+              ><app-info about="Save checkout draft"
+                ><p>Unsaved input changed; original draft/receipt unchanged. Explicit new save/review required, including after value reversal.</p></app-info
+              >
             }
             @if (at() === 2) {
               <button type="button" class="btn small" (click)="step.set(1)">‹ Back</button>
@@ -475,9 +472,9 @@
       @if (view() === 'outcome') {
         <section class="stack" aria-labelledby="co-look">
           <div class="row">
-            <h2 id="co-look">Look up a result you already have</h2>
+            <h2 id="co-look">Look up a result you already have</h2><app-info about="Look up a result you already have"><p>Enter the action type and the reference, and choose the family. This lookup never starts a recovery or sends anything again.</p></app-info>
             <span class="sp"></span><span class="fine">Never starts a recovery or sends anything again</span
-            ><app-why align="right"><p>Enter the action type and the reference, and choose the family. This lookup never starts a recovery or sends anything again.</p></app-why>
+            >
           </div>
           <div class="row top lookup">
             <label class="fld grow1"
@@ -537,7 +534,6 @@
           }
         </section>
       }
-      <p class="fine sgonly">Sample group only. Real checkout is not available.</p>
     </div>
   </div>
 </section>

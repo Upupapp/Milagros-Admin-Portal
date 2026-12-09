@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
@@ -21,6 +22,7 @@ import { BOARD_STYLES, BoardTabs } from './board-kit';
 import { PhoneFrame } from './phone-frame';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 import { CONTACT_STATE } from '../../core/status';
+import { InfoTip } from '../info-tip';
 
 /** The app's Service names for a contact group (Milagros-Mobile connected_public_directory.dart `groups`). */
 const GROUP_LABEL: Record<CoordinationGroup, string> = {
@@ -43,7 +45,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
  */
 @Component({
   selector: 'app-sakuna-hotlines-board',
-  imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink, PhoneFrame],
+  imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink, PhoneFrame, InfoTip, NgTemplateOutlet],
   template: `
     <app-page-frame [tab]="tab" active="hotlines" title="Hotlines" [board]="true" [live]="true" icon="phone" [desc]="desc()">
       @if (canAdd()) { <a inBanner class="btn light" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="16" />Add contact</a> }
@@ -55,9 +57,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
     @if (conflict()) { <p class="notice warn" role="status">{{ conflict() }}</p> }
     <div class="hsplit">
       <section class="list" aria-labelledby="hl-h" [attr.aria-busy]="loading()">
-        <div class="bhead">
-          <h2 id="hl-h" class="bnote">The public contacts residents see in the app's Emergency contacts. A contact shows once it is verified and published.</h2>
-        </div>
+        <h2 id="hl-h" class="sr-only">Public contacts</h2>
         @if (national(); as n) {
           <!-- FE-03 (owner): the protected national 911 (GET /hotlines) is a fixed first line. Staff cannot hide,
                edit or move it; the app always shows its own Life in danger? Call 911 button. -->
@@ -67,7 +67,6 @@ const CONTACT = '/sakuna/hotlines/verify/';
             <div class="body">
               <h3><span>{{ n.name }}</span><span class="tag tone-slate">Emergency</span><span class="tag tone-green">Always shown in the app</span></h3>
               <p class="num">{{ n.number }}</p>
-              <p class="bnote">The app always shows "Life in danger? Call 911". Staff cannot hide, withdraw or move it.</p>
             </div>
           </article>
         }
@@ -81,9 +80,8 @@ const CONTACT = '/sakuna/hotlines/verify/';
               <div class="move"><span class="pos">{{ i + (national() ? 2 : 1) }}</span></div>
               <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
               <div class="body">
-                <h3><span>{{ p.name }}</span><span class="tag tone-slate">{{ groupLabel(p.group) }}</span><span class="tag tone-green">Live in the app</span></h3>
+                <h3><span>{{ p.name }}</span><ng-container [ngTemplateOutlet]="about" [ngTemplateOutletContext]="{ name: p.name, office: p.organization, source: p.public_source_label }" /><span class="tag tone-slate">{{ groupLabel(p.group) }}</span><span class="tag tone-green">Live in the app</span></h3>
                 @if (p.phone) { <p class="num">{{ phone(p.phone) }}</p> } @else if (p.website) { <p class="web">{{ p.website }}</p> }
-                <p class="bnote">{{ p.organization }}@if (p.public_source_label) { · Source: {{ p.public_source_label }} }</p>
               </div>
             </article>
           }
@@ -102,9 +100,8 @@ const CONTACT = '/sakuna/hotlines/verify/';
             </div>
             <span class="ico" aria-hidden="true"><app-icon name="phone" [size]="20" /></span>
             <div class="body">
-              <h3><span>{{ c.state.data.name }}</span><span class="tag tone-slate">{{ groupLabel(c.state.data.group) }}</span><span [class]="'tag ' + stateTone(c)">{{ stateWord(c) }}</span></h3>
+              <h3><span>{{ c.state.data.name }}</span><ng-container [ngTemplateOutlet]="about" [ngTemplateOutletContext]="{ name: c.state.data.name, office: c.state.data.organization, source: c.state.data.public_source_label }" /><span class="tag tone-slate">{{ groupLabel(c.state.data.group) }}</span><span [class]="'tag ' + stateTone(c)">{{ stateWord(c) }}</span></h3>
               @if (c.state.data.phone) { <p class="num">{{ phone(c.state.data.phone) }}</p> } @else if (c.state.data.website) { <p class="web">{{ c.state.data.website }}</p> }
-              <p class="bnote">{{ c.state.data.organization }}@if (c.state.data.public_source_label) { · Source: {{ c.state.data.public_source_label }} }</p>
               @if (askingWhy() === c.id) {
                 <form class="why" (submit)="$event.preventDefault(); hide(c)" [attr.aria-label]="'Hide ' + c.state.data.name + ' from the app'">
                   <label class="field"><span>Why is it hidden from the app?</span>
@@ -120,12 +117,12 @@ const CONTACT = '/sakuna/hotlines/verify/';
               @if (canPublish() && (isLive(c) || c.verification_current)) {
                 <label class="toggle">
                   <input type="checkbox" role="switch" [checked]="isLive(c)" [disabled]="busy()" (change)="flip(c, $any($event.target))" />
-                  <span class="track" aria-hidden="true"></span><span>Shown in app</span>
+                  <span class="track" aria-hidden="true"></span><span>Shown in app</span><ng-container [ngTemplateOutlet]="shownTip" />
                 </label>
               } @else if (!isLive(c) && !c.verification_current && canOpenContact()) {
                 <a class="btn small" [routerLink]="contactLink(c.id)">Verify to show it</a>
               } @else {
-                <span class="toggle locked"><span class="track" [class.on]="isLive(c)" aria-hidden="true"></span><span>{{ isLive(c) ? 'Shown in app' : 'Not shown' }}</span></span>
+                <span class="toggle locked"><span class="track" [class.on]="isLive(c)" aria-hidden="true"></span><span>{{ isLive(c) ? 'Shown in app' : 'Not shown' }}</span><ng-container [ngTemplateOutlet]="shownTip" /></span>
               }
               @if (canOpenContact()) { <a class="btn small" [routerLink]="contactLink(c.id)">{{ canEdit() ? 'Edit' : 'View' }}</a> }
             </div>
@@ -133,7 +130,6 @@ const CONTACT = '/sakuna/hotlines/verify/';
         }
         }
         @if (more()) { <p class="bnote">More contacts are in the <a routerLink="/sakuna/hotlines/coordination">Coordination directory</a>.</p> }
-        <p class="bnote">The app lists the public contacts in this order.@if (canMove() && items().length > 1) { Use the arrows to reorder. }</p>
       </section>
       <aside class="preview" aria-label="Preview in the resident app">
         <p class="bnote">Preview in the resident app</p>
@@ -157,9 +153,19 @@ const CONTACT = '/sakuna/hotlines/verify/';
           <span class="tbtn">Refresh contacts</span>
           <span>Listed availability does not confirm a connected call or dispatched help.</span>
         </app-phone-frame>
-        <p class="cap">The app's Emergency contacts screen.</p>
       </aside>
     </div>
+    <!-- Round 6 (owner, 9 Dec 2026): a contact's office and its source sit in an "i" beside its name; the printed list
+         still prints the source. -->
+    <ng-template #about let-name="name" let-office="office" let-source="source"
+      ><app-info [about]="name"
+        ><p>{{ office }}</p>
+        @if (source) { <p>Source: {{ source }}</p> }</app-info
+      ></ng-template
+    >
+    <ng-template #shownTip
+      ><app-info about="Shown in app"><p>The public contacts residents see in the app's Emergency contacts. A contact shows once it is verified and published.</p></app-info></ng-template
+    >
   `,
   styles:
     BOARD_STYLES +
@@ -386,7 +392,7 @@ export class SakunaHotlinesBoard {
   /** FE-27: the contacts on this board, in the app's order (911 first), as an A4 list. */
   protected print() {
     const n = this.national();
-    const rows: (string | number)[][] = n ? [[1, n.name, 'Emergency', n.number, '', 'Always shown in the app']] : [];
+    const rows: (string | number)[][] = n ? [[1, n.name, 'Emergency', n.number, '', '', 'Always shown in the app']] : [];
     const at = rows.length + 1;
     // The staff list with each contact's state, then any contact live in the app that the staff list did not include
     // (a directory scope can be narrower than the public list).
@@ -395,7 +401,14 @@ export class SakunaHotlinesBoard {
     const all: (string | number)[][] = [
       ...staff.map((c) => {
         const d = c.state.data;
-        return [d.name, this.groupLabel(d.group), d.phone ? this.phone(d.phone) : (d.website ?? ''), d.organization, this.stateWord(c)];
+        return [
+          d.name,
+          this.groupLabel(d.group),
+          d.phone ? this.phone(d.phone) : (d.website ?? ''),
+          d.organization,
+          d.public_source_label,
+          this.stateWord(c),
+        ];
       }),
       ...this.publicList()
         .filter((p) => !listed.has(p.id))
@@ -404,6 +417,7 @@ export class SakunaHotlinesBoard {
           this.groupLabel(p.group),
           p.phone ? this.phone(p.phone) : (p.website ?? ''),
           p.organization,
+          p.public_source_label,
           'Live in the app',
         ]),
     ];
@@ -417,7 +431,7 @@ export class SakunaHotlinesBoard {
           (rows.length === 1 ? ' contact' : ' contacts') +
           (this.more() ? '. More contacts are in the Coordination directory.' : ''),
       ],
-      heads: ['#', 'Contact', 'Service', 'Number or website', 'Office', 'In the app'],
+      heads: ['#', 'Contact', 'Service', 'Number or website', 'Office', 'Source', 'In the app'],
       rows,
     });
   }

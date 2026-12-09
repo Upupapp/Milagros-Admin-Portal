@@ -74,9 +74,7 @@
             }
           }
         </fieldset>
-        @if (canCreate()) {
-          <p class="rline perm"><app-icon name="shield" [size]="16" />Manage relief catalog: you can create. Receiving and counts are separate.</p>
-        } @else {
+        @if (!canCreate()) {
           <section class="rnote warn">
             <h3>Catalog creation permission required</h3>
             <p>Your current account does not have Manage relief catalog. Role titles and stock-receipt authority do not grant it.</p>
@@ -235,18 +233,17 @@
               }
             </div>
           </dl>
-          <p class="rnote info">
-            Creates one empty batch. Its opening count and balance stay unknown until staff record them. A code or reference ID that already exists is refused.
-          </p>
-          <p class="rhint">
-            Unit is captured by the server at creation. This form has no unit/version precondition; current captured unit can differ if the source changes.
-          </p>
           <div class="racts rfoot">
             <span class="sp"></span>
             @if (missing()) {
               <span class="rhint">{{ missing() }}</span>
             }
-            <button class="btn primary" type="button" [disabled]="!canSubmit()" (click)="submit()">Create this empty batch once</button>
+            <span class="named"
+              ><button class="btn primary" type="button" [disabled]="!canSubmit()" (click)="submit()">Create this empty batch once</button
+              ><app-info about="Create this empty batch once"
+                ><p>Creates one empty batch. Its opening count and balance stay unknown until staff record them. A code or reference ID that already exists is refused.</p></app-info
+              ></span
+            >
           </div>
         </section>
       }

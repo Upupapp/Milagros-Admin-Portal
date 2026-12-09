@@ -31,6 +31,7 @@ import { PageParts } from '../page-parts';
 import { Icon } from '../../core/ui';
 import { dateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { InfoTip } from '../info-tip';
 
 /** QA (1 Dec 2026): what a saved action means and what comes next, in place of "Reload before another action". */
 const NEXT_STEP: Record<string, string> = {
@@ -46,7 +47,7 @@ const NEXT_STEP: Record<string, string> = {
 
 @Component({
   selector: 'app-live-alerts',
-  imports: [ManilaPipe, PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary, Icon],
+  imports: [ManilaPipe, PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary, Icon, InfoTip],
   templateUrl: './alerts-live.html',
   styleUrls: ['../vulnerability.css', '../alerts.css', './alerts-live.css'],
 })

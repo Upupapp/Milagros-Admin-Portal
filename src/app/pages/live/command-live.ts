@@ -56,6 +56,7 @@ import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '
 import { dateTime, dayLabel, dayTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { PHASE_LABELS } from '../../core/status';
+import { InfoTip } from '../info-tip';
 const CR = '/sakuna/command-and-response';
 /**
  * UI review FE-02: a reply that says for certain the command was not done. Any 4xx with an error code counts (400, 403,
@@ -207,6 +208,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
     BoardTabs,
     Icon,
     RequestChat,
+    InfoTip,
   ],
   templateUrl: './command-live.html',
   styleUrls: ['../vulnerability.css', '../command.css', './command-live.css'],
@@ -1242,8 +1244,8 @@ export class LiveCommandPage {
     if (i.evacuees_transported && !a?.can_review)
       return 'Reviewing the closure of a transport needs a current MDRRMO review assignment for this incident.';
     if (this.reviewDecision() === 'reopen') return 'Reopening is available once the incident is closed.';
-    if (!['closure_review'].includes(i.phase))
-      return 'A closure decision can be recorded once a closure has been proposed for independent review.';
+    // Round 6: "No closure has been proposed." above already says why; the form needs no second sentence.
+    if (!['closure_review'].includes(i.phase)) return '';
     return 'Approving a transport closure needs the current complete admission evidence and your attestation above.';
   }
   closureEligible() {

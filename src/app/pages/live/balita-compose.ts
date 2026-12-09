@@ -29,6 +29,7 @@ import { ConfirmDialog } from './live-bits';
 import { PostComments } from './post-comments';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
+import { InfoTip } from '../info-tip';
 
 const KIND_HINT: Record<string, string> = { Abiso: 'Notice or advisory', Programa: 'Program or event', Barangay: 'Barangay update' };
 const TITLE_MAX = 200,
@@ -81,7 +82,7 @@ interface Form {
  */
 @Component({
   selector: 'app-balita-compose',
-  imports: [RouterLink, Icon, BalitaPhone, ContentThumb, ConfirmDialog, PostComments],
+  imports: [RouterLink, Icon, BalitaPhone, ContentThumb, ConfirmDialog, PostComments, InfoTip],
   template: `
     <a class="back" routerLink="/balita/balita-posts"><app-icon name="back" [size]="14" />Balita posts</a>
     <div class="head"><h1>{{ heading() }}</h1>@if (!missing()) { <span [class]="'st ' + chipTone()">{{ chip() }}</span> }</div>
@@ -99,19 +100,17 @@ interface Form {
 
         <section class="card" aria-labelledby="c-to">
           <h2 id="c-to">Post to</h2>
-          <div class="panel"><span class="m" aria-hidden="true">M</span><span><b>Milagros app · Balita</b><span class="muted">Residents see it in the Balita tab. Those who turned on Balita notifications also get one.</span></span></div>
+          <div class="panel"><span class="m" aria-hidden="true">M</span><span><b>Milagros app · Balita</b><app-info about="Milagros app · Balita"><p>Residents see it in the Balita tab. Those who turned on Balita notifications also get one.</p></app-info></span></div>
           @if (readOnly()) { <p class="ro"><span>Who should see it</span><b>{{ f().barangay || 'Whole LGU' }}</b></p> }
           @else {
             <label class="field">Who should see it
               <select [value]="f().barangay" (change)="set({ barangay: $any($event.target).value })"><option value="">Whole LGU</option>@for (b of barangays; track b) { <option [value]="b" [selected]="b === f().barangay">{{ b }}</option> }</select>
             </label>
           }
-          <p class="hint">Whole LGU reaches every resident; a barangay reaches only its residents.</p>
         </section>
 
         <section class="card" aria-labelledby="c-ph">
-          <h2 id="c-ph">Photos</h2>
-          <p class="muted">Up to {{ photoMax }} photos. With more than one, the app shows them as a grid with the first photo large; residents tap a photo to see them all full screen. Use only photos the LGU has approved for the app.</p>
+          <div class="named"><h2 id="c-ph">Photos</h2><app-info about="Photos"><p>Up to {{ photoMax }} photos. With more than one, the app shows them as a grid with the first photo large; residents tap a photo to see them all full screen. Use only photos the LGU has approved for the app.</p></app-info></div>
           @for (ph of f().photos; track ph; let i = $index) {
             <div class="file"><span class="fthumb" aria-hidden="true"><app-content-thumb [fileId]="ph" ratio="16 / 9" /></span>
               <span class="fname"><b>{{ meta()[ph]?.name || 'Photo ' + (i + 1) }}</b><span class="muted">{{ i === 0 ? 'First photo · ' : '' }}{{ meta()[ph]?.size ? meta()[ph]!.size + ' · ' : '' }}cropped to 16:9 in the app</span></span>
@@ -155,13 +154,12 @@ interface Form {
           @if (showErr() && !textOk()) { <p class="err" id="bl-text-e">Write the text residents will read.</p> }
           <p class="sr-only" aria-live="polite">{{ nearLimit() }}</p>
           <div class="two">
-            <label class="field">Official<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().official" placeholder="Optional" aria-describedby="bl-src-h" (input)="set({ official: $any($event.target).value })" /></label>
-            <label class="field">Author<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().author" [placeholder]="lguSource" aria-describedby="bl-src-h" (input)="set({ author: $any($event.target).value })" /></label>
+            <label class="field"><span class="lrow"><span>Official<app-info about="Official"><p>Residents see the Official, or else the Author, as the post's source. Name an office, not a person.</p></app-info></span></span><input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().official" placeholder="Optional" (input)="set({ official: $any($event.target).value })" /></label>
+            <label class="field">Author<input type="text" [maxLength]="nameMax" [readOnly]="readOnly()" [value]="f().author" [placeholder]="lguSource" (input)="set({ author: $any($event.target).value })" /></label>
           </div>
-          <p class="muted" id="bl-src-h">Residents see the Official, or else the Author, as the post's source. Name an office, not a person.</p>
           <div class="swrow">
-            <span class="swtext"><b id="bl-cm-l">Allow comments</b><span class="muted" id="bl-cm-d">Residents can comment on the post.</span></span>
-            <button type="button" role="switch" class="sw" [class.on]="f().comments" [attr.aria-checked]="f().comments" aria-labelledby="bl-cm-l" aria-describedby="bl-cm-d" [disabled]="readOnly()" (click)="set({ comments: !f().comments })"><span></span></button>
+            <span class="swtext"><b id="bl-cm-l">Allow comments</b></span>
+            <button type="button" role="switch" class="sw" [class.on]="f().comments" [attr.aria-checked]="f().comments" aria-labelledby="bl-cm-l" [disabled]="readOnly()" (click)="set({ comments: !f().comments })"><span></span></button>
           </div>
         </section>
 
@@ -171,11 +169,10 @@ interface Form {
             @if (canPublish() && !readOnly()) { <span class="swmini"><span id="bl-sc-l">Set date and time</span><button type="button" role="switch" class="sw" [class.on]="sched()" [attr.aria-checked]="sched()" aria-labelledby="bl-sc-l" [disabled]="busy()" (click)="toggleSched()"><span></span></button></span> }
           </div>
           @if (!canPublish() || readOnly()) {
-            <p class="muted">{{ canPublish() ? 'Publish now, or pick when residents get it, for example early morning before office hours.' : 'Scheduling needs Publish access.' }}</p>
+            @if (!canPublish()) { <p class="muted">Scheduling needs Publish access.</p> }
             @if (scheduledAt(); as at) { <p class="ro"><span>Scheduled for</span><b>{{ when(at) }}</b></p> }
             @if (scheduledAt() && !readOnly()) { <p class="note warn" role="note">Saving your changes cancels the schedule. Someone with Publish access needs to schedule it again.</p> }
           } @else {
-            <p class="muted">Publish now, or pick when residents get it, for example early morning before office hours.</p>
             @if (sched()) {
               <div class="two">
                 <label class="field">Date<input #dateEl type="date" [min]="today()" [value]="sDate()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sDate.set($any($event.target).value)" /></label>
@@ -205,7 +202,7 @@ interface Form {
 
         @if (!readOnly()) {
           <div class="card bar">
-            <p class="help" [class.need]="!ready()" role="status">{{ help() }}</p>
+            <p class="help" [class.need]="!ready()" role="status">@if (!ready()) { <app-icon name="alert" [size]="14" /> }{{ help() }}</p>
             <div class="acts">
               <a class="btn" routerLink="/balita/balita-posts">Cancel</a>
               @if (status() !== 'Published') { <button type="button" class="btn" [disabled]="busy() || uploading()" (click)="saveDraft()">{{ busy() && pending() === 'draft' ? 'Saving…' : 'Save as draft' }}</button> }
@@ -218,7 +215,7 @@ interface Form {
       </div>
 
       <aside class="card prev" id="bl-prev" aria-label="Preview">
-        <div class="hrow"><span><h2>Preview</h2><span class="muted">What residents see on their phones</span></span>
+        <div class="hrow"><h2>Preview</h2>
           <label class="psel"><span class="sr-only">Preview</span><select aria-label="Preview" [value]="mode()" (change)="mode.set($any($event.target).value)"><option value="feed">Balita feed preview</option><option value="opened">Opened post preview</option><option value="notification">Notification preview</option></select></label>
         </div>
         <p class="sr-only">{{ summary() }}</p>
@@ -256,7 +253,7 @@ interface Form {
     .card h2 { font-size: var(--fs-lg); font-weight: 600; }
     .hrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); } .hrow > span:first-child { display: flex; flex-direction: column; gap: var(--s-0); }
     .panel { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); font-size: var(--fs-sm); }
-    .panel > span:last-child { display: flex; flex-direction: column; gap: var(--s-0); } .panel b { color: var(--ink); font-weight: 600; }
+    .panel > span:last-child { display: flex; align-items: center; gap: var(--s-1); } .panel b { color: var(--ink); font-weight: 600; }
     .m { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--brand); color: var(--white); box-shadow: 0 0 0 2px var(--gold-300); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .field select, .field input, input#bl-title, textarea { width: 100%; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-md); font-weight: 400; }
@@ -290,7 +287,7 @@ interface Form {
     .say { font-size: var(--fs-sm); color: var(--text); }
     .hist { margin: 0; padding-left: var(--s-4); font-size: var(--fs-sm); color: var(--slate); display: flex; flex-direction: column; gap: var(--s-1); }
     .bar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); box-shadow: var(--shadow); }
-    .help { flex: 1 1 12rem; font-size: var(--fs-xs); color: var(--muted); } .help.need { color: var(--gold-800); }
+    .help { flex: 1 1 12rem; font-size: var(--fs-xs); color: var(--muted); } .help.need { display: flex; align-items: center; gap: var(--s-1); color: var(--rose); }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: flex-end; }
     .btn.main { border-color: var(--brand); background: var(--brand); color: var(--white); font-weight: 600; }
     .btn.main.off { border-color: var(--slate-50); background: var(--slate-50); color: var(--muted); }
@@ -545,7 +542,7 @@ export class BalitaCompose {
   });
   /** The action bar's help line (spec §4.6). */
   protected readonly help = computed(() => {
-    if (!this.ready()) return 'Add a title (3 characters or more) and the text to publish.';
+    if (!this.ready()) return 'Add a title (3 characters or more) and the text.';
     if (this.status() === 'Published') return 'This post is live. Saving changes updates it in the app at once.';
     if (!this.canPublish()) return 'Save it as a draft; someone with Publish access publishes it.';
     if (this.sched()) return this.schedErr() || 'Residents get it on ' + this.when(this.at()) + '.';
@@ -654,7 +651,7 @@ export class BalitaCompose {
             ? f.photos.length + ' photos · shown as a grid, the first one large'
             : f.photos.length
               ? 'Shown above the post'
-              : 'Optional · posts with a photo stand out in the feed',
+              : 'Optional',
       },
       { label: 'Who sees it', mark: 'ok', detail: this.whoDetail() },
       { label: 'Comments', mark: 'ok', detail: f.comments ? 'Residents can comment' : 'Turned off for this post' },

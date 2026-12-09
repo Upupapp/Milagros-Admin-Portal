@@ -233,11 +233,16 @@ describe('DB-31 Residents overview', () => {
   });
 
   it('carries "Recorded since" for Digital IDs claimed in the funnel (Q-53)', async () => {
-    const { block } = await render(ResidentsOverview, RESIDENTS);
+    const { block, el } = await render(ResidentsOverview, RESIDENTS);
     // The range starts before recording did, so the claimed step has no share.
+    // Round 6: why there is no share sits in an "i" beside "Claimed".
     expect(block('From sign-up to Resident ID')).toContain(
-      'ID issued 85 98% of the step before Claimed 40 Recorded since 11 Nov 2026 Claimed: recorded since 11 Nov 2026, so no share is shown.',
+      'ID issued 85 98% of the step before Claimed Claimed: recorded since 11 Nov 2026, so no share is shown. 40 Recorded since 11 Nov 2026',
     );
+    const blk = Array.from(el.querySelectorAll('app-overview-block')).find(
+      (b) => b.querySelector('h2')?.textContent === 'From sign-up to Resident ID',
+    )!;
+    expect(blk.querySelector('app-funnel app-info .i')?.getAttribute('aria-label')).toBe('About Claimed');
     // UX-42: accounts and household members are two lists.
     // GF-10 (R-6): each list's rows with their share of that list (UX-42 words).
     expect(block('How residents registered')).toContain('Resident accounts · created in the app App 10,359 100%');

@@ -249,6 +249,16 @@ th.r,
   position: absolute;
   left: -9999px;
 }
+/* A heading and the "i" (pages/info-tip.ts) right after it, outside the heading so its name stays the heading's words. */
+.named {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+}
+.named > :is(h1, h2, h3, h4) {
+  margin: 0;
+}
 
 /* motion */
 @keyframes rise {

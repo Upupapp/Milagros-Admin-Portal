@@ -365,16 +365,17 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
       .find((b) => b.textContent!.trim() === text)!
       .click();
 
-  it('turns the provider sentence into two chips and the long paragraph into a Why?', async () => {
+  it('turns the provider sentence into two chips and the long paragraph into an "i"', async () => {
     const { el } = await render();
     expect(Array.from(el.querySelectorAll('.chead .pchips .pill')).map((p) => p.textContent)).toEqual([
       'Text messages not connected yet',
       'Push goes out at publication, if advisory push is on',
     ]);
     expect(el.textContent).not.toContain('Push and text messages: text messages');
-    const why = el.querySelector('.cfhead details.why')!;
-    expect(why.querySelector('summary')!.textContent).toBe('Saving doesn’t publish or send. Why?');
-    expect(why.querySelector('p')!.textContent).toContain('invalidate review and approval');
+    const why = el.querySelector('.cfhead .why')!;
+    expect(why.childNodes[0].textContent).toBe('Saving doesn’t publish or send.');
+    expect(why.querySelector('app-info .i')!.getAttribute('aria-label')).toBe('About Saving a draft');
+    expect(why.querySelector('app-info .tip p')!.textContent).toContain('invalidate review and approval');
   });
   it('keeps every field in four short sections, Sources folded to one line', async () => {
     const { el, page, fixture } = await render();

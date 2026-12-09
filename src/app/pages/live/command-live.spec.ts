@@ -755,7 +755,7 @@ describe('QA follow-up: the closure review form says why it is locked', () => {
     vi.restoreAllMocks();
     localStorage.clear();
   });
-  it('names the missing Close permission, and why a decision cannot be recorded yet', () => {
+  it('names the missing Close permission; before a proposal the page says only that none is proposed', () => {
     const { page, current, fixture } = setup('closure-review');
     current.set(person(['View', 'Respond', 'Verify', 'Dispatch']));
     fixture.detectChanges();
@@ -766,7 +766,7 @@ describe('QA follow-up: the closure review form says why it is locked', () => {
     page.busy.set(false);
     page.bundle.set({ incident: { id: 'case', version: 4, phase: 'responding', evacuees_transported: false } } as CommandBundle);
     expect(page.formLock('Close')).toBe('');
-    expect(page.reviewWait()).toBe('A closure decision can be recorded once a closure has been proposed for independent review.');
+    expect(page.reviewWait()).toBe('');
     page.bundle.set({ incident: { id: 'case', version: 5, phase: 'closure_review', evacuees_transported: false } } as CommandBundle);
     expect(page.reviewWait()).toBe('');
   });
@@ -1283,7 +1283,13 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     fixture.detectChanges();
     return { fixture, page, el: fixture.nativeElement as HTMLElement };
   }
-  const labels = (root: Element) => Array.from(root.querySelectorAll('label.field')).map((l) => (l.childNodes[0].textContent ?? '').trim());
+  // A label's own words: its first text, without the words of an "i" beside it (round 6).
+  const labels = (root: Element) =>
+    Array.from(root.querySelectorAll('label.field')).map((l) => {
+      const first = l.childNodes[0].cloneNode(true) as Element;
+      first.querySelectorAll?.('app-info').forEach((n) => n.remove());
+      return (first.textContent ?? '').trim();
+    });
 
   it('keeps every intake field and option, what happened on the left and who, where and the location on the right', async () => {
     const { el } = await render('intake');
@@ -1292,6 +1298,11 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     const [left, right] = Array.from(card.querySelectorAll('.icols > .icol'));
     expect(left.querySelector('h3')!.textContent).toBe('What happened');
     expect(labels(left)).toEqual(['Type', 'Urgency', 'Title', 'Description', 'People', 'Households', 'Identity link']);
+    // Round 6: the counting rule sits in an "i" beside People, not as a sentence under the counts.
+    const people = Array.from(left.querySelectorAll('label.field')).find((l) => l.textContent!.startsWith('People'))!;
+    expect(people.querySelector('app-info .i')!.getAttribute('aria-label')).toBe('About People');
+    expect(people.querySelector('app-info .tip')!.textContent).toContain('Leave a count blank if unknown.');
+    expect(left.querySelector('p.fnote')).toBeNull();
     expect(right.querySelector('h3')!.textContent).toBe('Who and where');
     expect(labels(right)).toEqual([
       'Staff intake office',

@@ -9,6 +9,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { BOARD_STYLES } from './board-kit';
 import { dokyuCatalogue, feeText } from './dokyu-catalogue-data';
+import { InfoTip } from '../info-tip';
 
 /** Where each way to pay happens, in the words the portal uses elsewhere (Payments). */
 const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the app', Onsite: 'At the office, before release' };
@@ -21,7 +22,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
  */
 @Component({
   selector: 'app-dokyu-fees-board',
-  imports: [PageFrame, RouterLink, Icon, ListState, Pager],
+  imports: [PageFrame, RouterLink, Icon, ListState, Pager, InfoTip],
   template: `
     <app-page-frame [tab]="tab" active="fees" title="Fees" [board]="true" [live]="true" icon="peso" [figures]="figures()"
       desc="What each document costs and how residents can pay: in the app with GCash or Maya, or at the office (Onsite). Requests already sent keep the fee they started with.">
@@ -57,7 +58,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
           <h2>{{ s.name }}</h2>
           <p class="bnote">{{ s.office }} · {{ s.handledBy === 'barangay' ? 'Barangay' : 'Municipal' }}</p>
           <dl class="kvs">
-            <div><dt>Fee</dt><dd>{{ fee(s) }}</dd></div>
+            <div><dt>Fee@if (!canEdit()) { <app-info about="Fee"><p>A new fee applies to requests sent after the new version is published.</p></app-info> }</dt><dd>{{ fee(s) }}</dd></div>
             <div><dt>Processing time</dt><dd>{{ s.days || 'Not recorded' }}</dd></div>
           </dl>
           <h3 class="bsub">Residents can pay with</h3>
@@ -65,9 +66,8 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
           @else if (s.payment.methods.length) {
             <ul class="ways">@for (m of s.payment.methods; track m) { <li><span class="tag dot tone-green">{{ m }}</span><span class="bnote">{{ note(m) }}</span></li> }</ul>
           } @else { <p class="bempty">Not recorded.</p> }
-          <p class="bnote">Requests already sent keep the fee they started with. A new fee applies to requests sent after the new version is published.</p>
           @if (canEdit()) {
-            <div class="bfoot"><a class="btn primary" [routerLink]="['/services', s.key]">Change in Services</a></div>
+            <div class="bfoot"><a class="btn primary" [routerLink]="['/services', s.key]">Change in Services</a><app-info about="Change in Services"><p>A new fee applies to requests sent after the new version is published.</p></app-info></div>
           }
         } @else {
           <p class="bempty">Select a document to see its fee and how it is paid.</p>

@@ -10,6 +10,7 @@ import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
 import { exportFileName } from '../../core/file-names';
+import { InfoTip } from '../info-tip';
 
 /**
  * Residents › Resident registry › Reports (API mode): Esperanza's registry reports, tailored to Milagros (Kim, 24 Nov
@@ -18,15 +19,15 @@ import { exportFileName } from '../../core/file-names';
  */
 @Component({
   selector: 'app-registry-reports',
-  imports: [PageFrame, RouterLink, Icon],
+  imports: [PageFrame, RouterLink, Icon, InfoTip],
   template: `
     <app-page-frame [tab]="tab" active="resident-registry" title="Registry reports" desc="Population Summary and Profiling Coverage from the registry, as the LGU prints them." [live]="true">
       <a inBanner class="btn light" routerLink="/residents/resident-registry">Back to the registry</a>
     </app-page-frame>
     @if (!allowed()) { <p class="card" role="status">Your access does not include exporting the resident registry. Ask the person who manages Access control for Export on the Resident registry.</p> } @else {
     <section class="card stack rise" style="gap: var(--s-3)" aria-labelledby="ps-h">
-      <div class="stack" style="gap: var(--s-1)"><h2 id="ps-h">Population Summary</h2>
-        <p class="muted">Residents by age and sex, sectors, and households and families, as of today. For one barangay, or for every barangay you cover (then also by barangay). Everyone living in the registry is counted: registered residents and household members.</p></div>
+      <div class="named"><h2 id="ps-h">Population Summary</h2>
+        <app-info about="Population Summary"><p>Residents by age and sex, sectors, and households and families, as of today. For one barangay, or for every barangay you cover (then also by barangay). Everyone living in the registry is counted: registered residents and household members.</p></app-info></div>
       <div class="form">
         <label>Barangay<select [value]="psBrgy()" (change)="psBrgy.set($any($event.target).value); psPreview.set(null)">
           <option value="">All barangays you cover</option>@for (b of barangays; track b) { <option [value]="b">{{ b }}</option> }</select></label>
@@ -58,8 +59,8 @@ import { exportFileName } from '../../core/file-names';
       }
     </section>
     <section class="card stack rise d2" style="gap: var(--s-3)" aria-labelledby="pc-h">
-      <div class="stack" style="gap: var(--s-1)"><h2 id="pc-h">Resident Profiling Coverage</h2>
-        <p class="muted">Per barangay: residents and households in the registry, how many are fully profiled, and the coverage status (Not Started, In Progress, Complete).</p></div>
+      <div class="named"><h2 id="pc-h">Resident Profiling Coverage</h2>
+        <app-info about="Resident Profiling Coverage"><p>Per barangay: residents and households in the registry, how many are fully profiled, and the coverage status (Not Started, In Progress, Complete).</p></app-info></div>
       <div class="form">
         <label>Barangay<select [value]="pcBrgy()" (change)="pcBrgy.set($any($event.target).value); pcPreview.set(null)">
           <option value="">All barangays you cover</option>@for (b of barangays; track b) { <option [value]="b">{{ b }}</option> }</select></label>

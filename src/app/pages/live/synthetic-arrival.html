@@ -3,10 +3,9 @@
   <header class="prhead">
     <h1>Sample arrival</h1>
     <span class="schip"><app-icon name="flask" [size]="14" />Sample arrival — no real evacuation movement</span>
-    <app-why
-      ><p>
+    <app-info about="Sample arrival"><p>
         This rehearsal uses a separate set of sample families, sources and counts. Real admission is not available. Transfer, checkout, correction and mobile updates are turned off.
-      </p></app-why
+      </p></app-info
     >
   </header>
   <div class="prgrid">
@@ -34,11 +33,10 @@
       </div>
       <div class="sec">
         <div class="row">
-          <span class="lab">Existing registered family</span><span class="sp"></span
-          ><app-why align="right"
-            ><p>
+          <span class="lab">Existing registered family</span><app-info about="Existing registered family"><p>
               Choices are filtered by current access; missing/private/out-of-scope choices do not prove no records exist. No registry is created by this view.
-            </p></app-why
+            </p></app-info
+          ><span class="sp"></span
           >
         </div>
         <label class="fld"
@@ -61,12 +59,11 @@
       <div class="sec">
         @if (model.target.commandsReleased) {
           <div class="row">
-            <span class="lab">Sample test controls</span><span class="sp"></span
-            ><app-why align="right"
-              ><p>
+            <span class="lab">Sample test controls</span><app-info about="Sample test controls"><p>
                 Each action also needs an approved test window. This switch only shows the controls; it does not approve or open a test window.
               </p>
-              <p>Opt-in clears when access, scope, connectivity or window context changes.</p></app-why
+              <p>Opt-in clears when access, scope, connectivity or window context changes.</p></app-info
+            ><span class="sp"></span
             >
           </div>
           <label class="switch"
@@ -230,11 +227,10 @@
                 ><button type="button" class="btn small" (click)="model.adoptDraft()" [disabled]="model.busy() || !!model.pending()">
                   Use the current draft selection for review
                 </button>
-                <app-why align="right"
-                  ><p>
+                <app-info about="Use the current draft selection for review"><p>
                     Save an explicit edit after selection/source/room changes or value reversal. Everything, including your permissions, is checked again when you record.
                   </p>
-                  <p>Recovered original confirmation never renews current validity.</p></app-why
+                  <p>Recovered original confirmation never renews current validity.</p></app-info
                 >
               </div>
               <label class="fld"
@@ -273,10 +269,9 @@
               <summary><app-icon name="chevron" [size]="12" />Event history</summary>
               <pre>{{ json(f.events) }}</pre>
             </details>
-            <app-why label="Wrong person or room?"
-              ><p>
+            <span class="fine">Wrong person or room?</span><app-info about="Wrong person or room"><p>
                 A wrong person or room needs an authorized correction, which is not available here. Counts are never repaired, returned, checked out or transferred automatically.
-              </p></app-why
+              </p></app-info
             >
             <span class="sp"></span>
             @if (at() === 1) {
@@ -325,13 +320,12 @@
       @if (view() === 'outcome') {
         <section class="stack" aria-label="Known original lookup">
           <div class="row">
-            <h2>Look up a result you already have</h2>
-            <span class="sp"></span><span class="fine">Unknown is not failed · nothing entered is kept</span
-            ><app-why align="right"
-              ><p>
+            <h2>Look up a result you already have</h2><app-info about="Look up a result you already have"><p>
                 Enter the reference from your receipt and choose the same family. This lookup does not settle an unfinished action; check unfinished references below.
               </p>
-              <p>A denied, missing or damaged result stays unknown; it does not mean the action failed. Nothing you enter here is kept.</p></app-why
+              <p>A denied, missing or damaged result stays unknown; it does not mean the action failed. Nothing you enter here is kept.</p></app-info
+            >
+            <span class="sp"></span><span class="fine">Unknown is not failed · nothing entered is kept</span
             >
           </div>
           <div class="row top lookup">
@@ -384,18 +378,17 @@
         <hr class="div" />
         <section class="stack" aria-labelledby="ar-close">
           <div class="row">
-            <h2 id="ar-close">Check or close an action</h2>
-            @if (unresolved(); as n) {
-              <span class="pill plain tone-gold">{{ n }} unresolved: no new action until {{ n === 1 ? 'it is' : 'they are' }}</span>
-            }
-            <span class="sp"></span
-            ><app-why align="right"
-              ><p>
+            <h2 id="ar-close">Check or close an action</h2><app-info about="Check or close an action"><p>
                 Every draft, edit, confirmation, arrival and close action can be recovered. A close action gets its own new reference and names the action it closes. All references are kept until the original and every close action have a known result. Up to 8 close actions are kept; beyond that, an authorized correction is needed.
               </p>
               <p>
                 If a close action is itself unclear, select it to settle it; its original stays as it is. No new action is allowed while any reference is unresolved. You need current access to recover; an expired source does not remove that access.
-              </p></app-why
+              </p></app-info
+            >
+            @if (unresolved(); as n) {
+              <span class="pill plain tone-gold">{{ n }} unresolved: no new action until {{ n === 1 ? 'it is' : 'they are' }}</span>
+            }
+            <span class="sp"></span
             >
           </div>
           <div class="tablewrap">
