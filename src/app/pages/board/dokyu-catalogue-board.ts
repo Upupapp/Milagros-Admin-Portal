@@ -66,7 +66,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, ConfirmDialog, Pager, PhoneFrame],
   template: `
     <app-page-frame [tab]="tab" active="services-catalogue" [title]="title" [board]="true" [live]="true" icon="layout" [figures]="figures()"
-      desc="The documents residents can request in the app, and what each one needs. Pausing a service stops new requests right away; requests already sent keep moving.">
+      desc="The documents residents can request in the app.">
     </app-page-frame>
     @if (groups().length > 1) { <app-board-tabs label="Filter by office group" [tabs]="groups()" [(selected)]="group" /> }
     @if (notice()) { <p class="bnote ok" role="status">{{ notice() }}</p> }

@@ -28,7 +28,7 @@ import { toneOf } from '../../core/status';
 const LIMIT = 20;
 /** How many waiting updates the decision strip reads; the rest are behind "Show all pending". */
 const WAITING_LIMIT = 50;
-const DESC = 'Births, deaths and moves the barangays send. The registry changes only after the municipality approves them.';
+const DESC = 'Births, deaths and moves the barangays send.';
 
 /** Each kind's mark (stroke paths on a 24 grid), in the list, the tiles and the strip. */
 const KIND_ICON: Record<UpdateKind, string> = {

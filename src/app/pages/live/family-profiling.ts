@@ -36,7 +36,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
   imports: [PageFrame, Icon],
   template: `
     <app-page-frame [tab]="tab" active="evacuee-monitoring" title="Evacuee family profiling" [live]="true"
-      desc="The LGU's family profiling form (Pre-DisasterProfile), filled with the families recorded present in a center. Check the summary, then download." />
+      desc="The LGU's family profiling form for a center." />
 
     <section class="card stack" style="gap: var(--s-2)" aria-labelledby="fp-c" [attr.aria-busy]="loadingCentres()">
       <h2 id="fp-c">1. Choose a center</h2>

@@ -21,7 +21,7 @@ import { SampleNotice } from './sample-notice';
         <span class="chip"><app-icon name="card" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
           <h1>{{ t.label }}</h1>
-          <p>Issued by {{ t.agency }}. Residents add it to their wallet themselves, so it always shows as not verified.</p>
+          <p>Issued by {{ t.agency }}.</p>
         </div>
         @if (canList()) { <a class="btn" routerLink="/digital-id/government-id-wallet">Back to the wallet</a> }
       </section>

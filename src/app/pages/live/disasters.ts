@@ -113,7 +113,7 @@ const manilaToday = () => manilaDay(Date.now());
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, IncidentMap],
   template: `
     @if (!id()) {
-      <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc()">
+      <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc">
         @if (canManage()) { <button inBanner type="button" class="btn light" (click)="openForm()" [attr.aria-expanded]="formOpen()" aria-controls="dz-form"><app-icon name="plus" [size]="16" />Start a disaster record</button> }
         @if (canImport()) { <a inBanner class="btn light" routerLink="/sakuna/imports">Import past records</a> }
       </app-page-frame>
@@ -509,11 +509,7 @@ export class Disasters {
     return canOpenSub(this.access.current(), 'sakuna', slug);
   }
 
-  protected readonly dashDesc = computed(() => {
-    const a = this.current().filter((i) => i.disaster.state === 'active').length,
-      m = this.current().length - a;
-    return a || m ? `${a} active, ${m} monitoring. Open a disaster to see its figures.` : 'No disaster is active now.';
-  });
+  protected readonly dashDesc = 'Active and monitored disasters.';
   private total(pick: (i: DisasterItem) => number | null | undefined) {
     const v = this.current()
       .map(pick)

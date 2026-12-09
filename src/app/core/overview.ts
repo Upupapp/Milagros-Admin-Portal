@@ -360,10 +360,6 @@ export function kpi<T>(
   };
 }
 
-// ---------------------------------------------------------------- template-built summary (Q-51, §1.7)
-
-export const FIXED_SUMMARY = 'Figures from stored records, limited to your access.';
-
 /** One templated sentence: shown only when every block it uses is ok (a real zero counts). */
 export function sentence(uses: BlockState[], build: () => string | null): string | null {
   return uses.length && uses.every((s) => s === 'ok' || s === 'empty') ? build() : null;
@@ -640,13 +636,6 @@ export function seesAllItems(p: Person, tab: 'dokyu' | 'tulong'): boolean {
   return items.every((i) => p.tabs[tab]?.items[i]?.includes('View'));
 }
 
-/**
- * v0.7: the server's own template sentences (Q-51), so the page and the export say the same thing. Null until every
- * reply has arrived, or when the server sends none (an older backend), so the page falls back to its own templates.
- */
-export function serverSummary(replies: ({ summary?: string[] } | null | undefined)[]): string[] {
-  return replies.flatMap((r) => (r && Array.isArray(r.summary) ? r.summary : [])).slice(0, 3);
-}
 /** UX-48: a measured span named by the server's `basis`, so a tile says where it ends. */
 export function endPoint(basis: string | undefined, fallback: string): string {
   const words: Record<string, string> = {

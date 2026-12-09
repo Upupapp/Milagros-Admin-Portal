@@ -58,7 +58,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
       <span class="chip"><app-icon [name]="tab.icon" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
         <h1>{{ editing ? 'Change ' + original!.name : kind === 'dokyu' ? 'Add a Dokyu service' : 'Add a Tulong program' }}</h1>
-        <p>{{ editing && original!.status !== 'Draft' ? 'Publishing makes version ' + (original!.version + 1) + '. Requests already filed keep the form they started with.' : 'Eight short steps. Nothing reaches residents until you publish.' }}</p>
+        <p>{{ editing && original!.status !== 'Draft' ? 'Publishing makes version ' + (original!.version + 1) + '.' : 'Eight short steps to publish.' }}</p>
       </div>
       @if (dirty() && !sureCancel()) { <button type="button" class="btn" (click)="sureCancel.set(true)">Cancel</button> }
       @else { <a class="btn" [class.danger]="sureCancel()" [routerLink]="editing ? ['/services', original!.key] : ['/', kind, home]">{{ sureCancel() ? 'Discard what I entered' : 'Cancel' }}</a> }

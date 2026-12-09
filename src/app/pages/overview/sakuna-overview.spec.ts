@@ -721,15 +721,12 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Where it is happening')).not.toContain('Bara');
   });
 
-  it('v0.8: the banner is the server’s sentences only; a reply that failed adds none and nothing stands in', async () => {
+  it('the banner says only what the page is for (owner, 9 Dec 2026), whatever the replies hold', async () => {
     let r = await render();
-    expect(words(r.el.querySelector('.banner p')!)).toBe(
-      '7 incidents are active now: 4 in command and 3 from the older app. 982 people are checked in at evacuation centers now, plus 268 reported by hand. 6 advisories are in effect now.',
-    );
+    expect(words(r.el.querySelector('.banner p')!)).toBe('Incidents, evacuation centers and advisories.');
     TestBed.resetTestingModule();
-    // Under a filter the server leaves a sentence out (summary: []); the page never builds its own.
     r = await render({ incidents: { ...INCIDENTS, summary: [] }, advisories: new ApiError(503, 'UNAVAILABLE', 'down') });
-    expect(words(r.el.querySelector('.banner p')!)).toBe('982 people are checked in at evacuation centers now, plus 268 reported by hand.');
+    expect(words(r.el.querySelector('.banner p')!)).toBe('Incidents, evacuation centers and advisories.');
     TestBed.resetTestingModule();
     r = await render({ incidents: { ...INCIDENTS, legacy: { ...INCIDENTS.legacy, status: 'partial', reasons: ['X'], complete: false } } });
     expect(r.tile('Active incidents')).toContain('Partial data');

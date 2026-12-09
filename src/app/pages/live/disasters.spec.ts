@@ -231,7 +231,7 @@ describe('Sakuna step 2: Disasters', () => {
     ];
     const { text, el, pinned } = await setup({ list });
     const t = text();
-    expect(t).toContain('1 active, 1 monitoring');
+    expect(t).toContain('Active and monitored disasters.');
     expect(Array.from(el().querySelectorAll('.dcard h2')).map((h) => h.textContent!.trim())).toEqual(['Sample typhoon', 'Sample flood']);
     expect(t).toContain('Signal no. 3');
     expect(t).toContain('Monitoring');

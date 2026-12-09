@@ -47,7 +47,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
   selector: 'app-sakuna-hotlines-board',
   imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink, PhoneFrame, InfoTip, NgTemplateOutlet],
   template: `
-    <app-page-frame [tab]="tab" active="hotlines" title="Hotlines" [board]="true" [live]="true" icon="phone" [desc]="desc()">
+    <app-page-frame [tab]="tab" active="hotlines" title="Hotlines" [board]="true" [live]="true" icon="phone" [desc]="desc">
       @if (canAdd()) { <a inBanner class="btn light" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="16" />Add contact</a> }
       @if (!loading() && !error() && !publicLoading()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
     </app-page-frame>
@@ -303,18 +303,7 @@ export class SakunaHotlinesBoard {
           : 'Availability not confirmed';
   }
 
-  protected readonly desc = computed(() => {
-    const n = this.publicList().length;
-    const plus = !!this.national();
-    const live = this.publicLoading()
-      ? ''
-      : n === 0
-        ? plus
-          ? ' Besides 911, no contact is live in the app right now.'
-          : ' No contact is live in the app right now.'
-        : ' ' + (n === 1 ? '1 contact is' : n + ' contacts are') + ' live in the app' + (plus ? ', plus 911.' : '.');
-    return 'The emergency contacts residents see in the app, from the same list staff use to coordinate.' + live;
-  });
+  protected readonly desc = 'The emergency contacts residents see in the app.';
 
   constructor() {
     effect(() => {

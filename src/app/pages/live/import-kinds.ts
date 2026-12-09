@@ -90,7 +90,7 @@ export const IMPORT_AREAS: Record<ImportArea['key'], ImportArea> = {
     base: '/residents/imports',
     kinds: ['residents'],
     can: canImportResidents,
-    desc: 'Residents brought in from Excel or CSV files: each import, what it added and what needs fixing.',
+    desc: 'Residents brought in from Excel or CSV files.',
     back: {
       label: 'Resident registry',
       link: '/residents/resident-registry',
@@ -105,7 +105,7 @@ export const IMPORT_AREAS: Record<ImportArea['key'], ImportArea> = {
     base: '/tulong/imports',
     kinds: ['tulong_history'],
     can: canImportTulong,
-    desc: 'Assistance records from before the app, brought in from Excel or CSV files.',
+    desc: 'Assistance records from before the app.',
     back: { label: 'Applications', link: '/tulong/applications', opens: (p) => canOpenSub(p, 'tulong', 'applications') },
   },
   sakuna: {
@@ -116,7 +116,7 @@ export const IMPORT_AREAS: Record<ImportArea['key'], ImportArea> = {
     base: '/sakuna/imports',
     kinds: ['disasters', 'incidents', 'evacuees'],
     can: canImportSakuna,
-    desc: 'Past disasters, incident reports and evacuee lists brought in from Excel or CSV files.',
+    desc: 'Past disasters, incident reports and evacuee lists.',
     back: { label: 'Disasters', link: '/sakuna/disasters', opens: canReadDisasters },
   },
 };

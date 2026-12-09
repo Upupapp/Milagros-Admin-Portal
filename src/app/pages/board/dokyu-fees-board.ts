@@ -25,7 +25,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
   imports: [PageFrame, RouterLink, Icon, ListState, Pager, InfoTip],
   template: `
     <app-page-frame [tab]="tab" active="fees" title="Fees" [board]="true" [live]="true" icon="peso" [figures]="figures()"
-      desc="What each document costs and how residents can pay: in the app with GCash or Maya, or at the office (Onsite). Requests already sent keep the fee they started with.">
+      desc="Document fees and how residents pay.">
       @if (canPayments()) { <a inBanner class="btn ghost" routerLink="/payments/transactions"><app-icon name="card" [size]="16" />Open Payments</a> }
     </app-page-frame>
     <div class="bsplit">
@@ -58,7 +58,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
           <h2>{{ s.name }}</h2>
           <p class="bnote">{{ s.office }} · {{ s.handledBy === 'barangay' ? 'Barangay' : 'Municipal' }}</p>
           <dl class="kvs">
-            <div><dt>Fee@if (!canEdit()) { <app-info about="Fee"><p>A new fee applies to requests sent after the new version is published.</p></app-info> }</dt><dd>{{ fee(s) }}</dd></div>
+            <div><dt>Fee@if (!canEdit()) { <app-info about="Fee"><p>Requests already sent keep the fee they started with. A new fee applies to requests sent after the new version is published.</p></app-info> }</dt><dd>{{ fee(s) }}</dd></div>
             <div><dt>Processing time</dt><dd>{{ s.days || 'Not recorded' }}</dd></div>
           </dl>
           <h3 class="bsub">Residents can pay with</h3>
@@ -67,7 +67,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
             <ul class="ways">@for (m of s.payment.methods; track m) { <li><span class="tag dot tone-green">{{ m }}</span><span class="bnote">{{ note(m) }}</span></li> }</ul>
           } @else { <p class="bempty">Not recorded.</p> }
           @if (canEdit()) {
-            <div class="bfoot"><a class="btn primary" [routerLink]="['/services', s.key]">Change in Services</a><app-info about="Change in Services"><p>A new fee applies to requests sent after the new version is published.</p></app-info></div>
+            <div class="bfoot"><a class="btn primary" [routerLink]="['/services', s.key]">Change in Services</a><app-info about="Change in Services"><p>Requests already sent keep the fee they started with. A new fee applies to requests sent after the new version is published.</p></app-info></div>
           }
         } @else {
           <p class="bempty">Select a document to see its fee and how it is paid.</p>

@@ -15,7 +15,7 @@ import { PageFrame } from './page-frame';
   imports: [PageFrame, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="faq" title="Sakuna FAQ" pill="For staff"
-      desc="How to read Sakuna figures and records without misreading them. Residents do not see this page." />
+      desc="How to read Sakuna figures and records." />
 
     <section class="card stack find" aria-label="Find an answer">
       <label class="search">

@@ -93,9 +93,7 @@ export class DisasterAffectedPage {
   private epoch = 0;
 
   protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
-  protected readonly desc = computed(
-    () => 'People in the families named in this disaster’s validated damage assessments, by barangay and sector',
-  );
+  protected readonly desc = computed(() => 'People affected, by barangay and sector.');
   protected readonly figures = computed<BannerFigure[]>(() => {
     const a = this.data();
     if (!a) return [];

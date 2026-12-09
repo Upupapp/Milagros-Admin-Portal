@@ -33,7 +33,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
   imports: [PageFrame, ListState, ConfirmDialog, Pager, RouterLink, Icon],
   template: `
     <a class="back" [routerLink]="backLink()"><app-icon name="back" [size]="16" />{{ backLabel() }}</a>
-    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to, such as the households along a creek. Only the residents listed in a group get an advisory sent to it. A resident can be in more than one group and gets each advisory once." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()" />
+    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()" />
     @if (!canManage()) {
       <section class="card stack"><h2>Audiences are not in your access</h2><p class="muted">Setting up audiences needs {{ live ? 'Manage advisory targeting' : 'Publish' }} on Advisories & alerts.</p></section>
     } @else {

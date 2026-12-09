@@ -30,7 +30,7 @@ const BASE = '/sakuna/advisories-and-alerts';
   selector: 'app-sakuna-advisories-board',
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, PhoneFrame, OfficeAssignmentHint, InfoTip],
   template: `
-    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc()">
+    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc">
       @if (canCompose()) { <a inBanner class="btn light" [routerLink]="base + '/compose'"><app-icon name="plus" [size]="16" />New advisory</a> }
       @if (canView() && !loading() && !error() && !noOffice()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print live advisories</button> }
     </app-page-frame>
@@ -261,18 +261,7 @@ export class SakunaAdvisoriesBoard {
       { value: c('info'), label: 'Information', tone: 'info' },
     ];
   });
-  protected readonly desc = computed(() => {
-    const n = this.lists().live.length;
-    const lead =
-      this.loading() || this.error()
-        ? ''
-        : this.noOffice()
-          ? 'No advisory office is assigned to you, so no advisory is listed here. '
-          : n === 0
-            ? 'No advisory is reaching residents right now. '
-            : (n === 1 ? '1 advisory is' : n + ' advisories are') + ' reaching residents right now. ';
-    return lead + 'Each one shows what residents get on their lock screen and in the app before anything is sent.';
-  });
+  protected readonly desc = 'Advisories and alerts that reach residents.';
   protected readonly emptyText = computed(() =>
     this.noOffice()
       ? 'No advisory office is assigned to you.'

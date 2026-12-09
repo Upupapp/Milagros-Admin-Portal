@@ -1,4 +1,4 @@
-<app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [live]="true" desc="Review flagged accounts. Matching details are evidence to review, not proof of identity." />
+<app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [live]="true" desc="Review flagged accounts." />
 @if (!allowed() || denied()) {
   <p class="card" role="status">Your current access does not include these records. No account details are displayed.</p>
 } @else {

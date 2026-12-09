@@ -2,7 +2,6 @@ import { Component, ElementRef, computed, inject, input, output, signal } from '
 import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
-  FIXED_SUMMARY,
   Kpi,
   medianDays,
   moreDenied,
@@ -100,10 +99,19 @@ const WORSE_WHEN: Record<string, 'up' | 'down'> = {
 };
 
 /**
- * The shared frame of a section overview (OVERVIEW-SPEC §1, DB-01): banner with the template summary and Export, the
+ * The shared frame of a section overview (OVERVIEW-SPEC §1, DB-01): banner with its one-line purpose and Export, the
  * filter bar (dates, barangay, one section filter), the KPI row, the "Open a section" links and the
  * blocks (projected). Each page brings its own controller, tiles and blocks.
  */
+/** The banner's line: what the overview is for, nothing more (owner, 9 Dec 2026); the figures are in the cards. */
+const OVERVIEW_DESC: Record<OverviewSection, string> = {
+  residents: 'Registered residents, verification and Resident IDs.',
+  dokyu: 'Document requests, releases and pickups.',
+  tulong: 'Assistance applications, decisions and releases.',
+  sakuna: 'Incidents, evacuation centers and advisories.',
+  payments: 'Payments collected, pending and failed.',
+};
+
 /** The height each overview's key-figure cards had before Option B (1440 px wide, 24 Nov 2026); the chart takes what the text leaves. */
 const KPI_HEIGHT: Record<OverviewSection, string> = {
   residents: '194px',
@@ -342,8 +350,6 @@ export class OverviewFrame {
   readonly section = input.required<OverviewSection>();
   readonly ctl = input.required<OverviewController>();
   readonly kpis = input<Kpi[]>([]);
-  /** The template-built sentences (Q-51); none shows the fixed line. */
-  readonly summary = input<string[]>([]);
   /** "Test data" when every reply on the page says so; otherwise "Live data". */
   readonly allTest = input(false);
   readonly chip = input('');
@@ -366,7 +372,7 @@ export class OverviewFrame {
   protected readonly presets = PRESETS;
   protected readonly tab = computed(() => tabByKey(this.section())!);
   protected readonly title = computed(() => OVERVIEW_TITLE[this.section()]);
-  protected readonly desc = computed(() => (this.summary().length ? this.summary().join(' ') : FIXED_SUMMARY));
+  protected readonly desc = computed(() => OVERVIEW_DESC[this.section()]);
   protected readonly pill = computed(() => (this.allTest() ? 'Test data' : 'Live data'));
   protected readonly canExport = computed(() => {
     const s = this.serverExport();

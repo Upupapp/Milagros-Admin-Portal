@@ -113,7 +113,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       return undefined;
     });
     await t.settle(() => t.text().includes('1,590 residents'));
-    expect(t.text()).toContain('1 advisory is reaching residents right now');
+    expect(t.body.querySelector('.banner p')!.textContent!.trim()).toBe('Advisories and alerts that reach residents.');
     expect(t.text()).toContain('Delivery is not confirmed');
     expect(t.text()).not.toMatch(/SMS|focal/i);
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/review/a1');
@@ -141,8 +141,9 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       },
       'viewer',
     );
-    await t.settle(() => t.text().includes('No advisory office is assigned to you'));
-    expect(t.text()).toContain('No advisory office is assigned to you, so no advisory is listed here.');
+    await t.settle(() => t.text().includes('Why is this queue empty?'));
+    // The banner says only what the page is for; the empty list says why it is empty.
+    expect(t.text()).toContain('shows only records from the offices assigned to you, and you have none yet');
     expect(t.text()).not.toContain('No advisory is reaching residents');
     expect(t.text()).not.toContain('No advisory is in effect');
     expect(t.text()).toContain('Office assignments');
@@ -350,7 +351,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     await t.settle(
       () => t.text().includes('TEST verified desk') && (t.body.querySelector('.phone')?.textContent ?? '').includes('TEST live desk'),
     );
-    await t.settle(() => t.text().includes('1 contact is live in the app, plus 911.'));
+    expect(t.body.querySelector('.banner p')!.textContent!.trim()).toBe('The emergency contacts residents see in the app.');
     // FE-03: the protected national 911 is a fixed first line, with no switch, edit or arrows.
     await t.settle(() => !!t.body.querySelector('.hcard.fixed'));
     const fixed = t.body.querySelector('.hcard.fixed')!;

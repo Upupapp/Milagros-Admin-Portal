@@ -35,7 +35,7 @@ const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) =>
   selector: 'app-live-hours',
   imports: [PageFrame, ListState],
   template: `
-    <app-page-frame [tab]="tab" active="office-hours" title="Office hours" desc="When offices are open, as residents see it in the app directory." [live]="true" />
+    <app-page-frame [tab]="tab" active="office-hours" title="Office hours" desc="When offices are open." [live]="true" />
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
@@ -234,7 +234,7 @@ const DEFAULT_SEAL = 'img/seal.png';
   selector: 'app-live-branding',
   imports: [PageFrame, ListState],
   template: `
-    <app-page-frame [tab]="tab" active="branding" title="Branding" desc="The app name, the line under it, the main color and the seal residents see." [live]="true" />
+    <app-page-frame [tab]="tab" active="branding" title="Branding" desc="The app name, color and seal residents see." [live]="true" />
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }

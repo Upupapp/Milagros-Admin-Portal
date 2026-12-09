@@ -15,7 +15,7 @@ import { PageFrame } from '../page-frame';
   imports: [PageFrame, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centers" [live]="true"
-      desc="Evacuation-center profiles, their rooms, readiness and the families staying in them." />
+      desc="Evacuation-center profiles, rooms and readiness." />
     <section class="card stack" style="gap: var(--s-2); max-width: 640px" aria-labelledby="na-h">
       <h2 id="na-h">The center directory is not available to you</h2>
       <p>Evacuation-center profiles are kept in <b>Center profiles</b>, and your access does not include it. Nothing is wrong with the page.</p>

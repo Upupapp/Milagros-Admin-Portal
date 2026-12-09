@@ -33,7 +33,7 @@ export interface CatalogService {
   imports: [PageFrame, ListState, Pager, Icon, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="fees" title="Fees" [live]="true"
-      desc="What each Dokyu document costs and how it is paid, as residents see it in the app." />
+      desc="Dokyu document fees and how they are paid." />
     <div class="toolbar rise">
       <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search documents</span>
         <input type="search" placeholder="Search documents or offices" [value]="q()" (input)="q.set($any($event.target).value); page.set(0)" /></label>

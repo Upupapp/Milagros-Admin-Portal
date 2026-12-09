@@ -133,9 +133,7 @@ export class CentreTeamsPage {
   private epoch = 0;
 
   protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
-  protected readonly desc = computed(() =>
-    this.data() ? this.data()!.disaster.name + ' · a team for each evacuation center, fresh for this disaster' : '',
-  );
+  protected readonly desc = computed(() => (this.data() ? this.data()!.disaster.name + ' · a team for each evacuation center' : ''));
   protected readonly picked = computed(() => this.data()?.centres.find((c) => c.centre.id === this.pickedId()) ?? null);
   protected readonly withTeam = computed(() => (this.data()?.centres ?? []).filter((c) => c.team?.members.length).length);
   protected readonly figures = computed<BannerFigure[]>(() => {

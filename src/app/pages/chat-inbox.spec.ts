@@ -294,9 +294,7 @@ describe('the request chat inbox against the API', () => {
       expect(text(t.el)).not.toContain('XX-2026-0001');
       // The unread count leaves out the row that is not shown.
       expect(text(t.el)).toContain('Unread (3)');
-      expect(text(t.el)).toContain(
-        'Messages residents send about their Dokyu requests, Tulong applications and incident reports. Open one to answer it on its Chat tab.',
-      );
+      expect(text(t.el)).toContain('Messages residents send about their requests.');
       // Respond on Command & response sets up the MDRRMO's chat tools.
       expect(t.el.querySelector('a[href="/chats/settings"]')).not.toBeNull();
     });

@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { AGES_NEED_SERVER, Shape, serverSummary } from '../../core/overview';
+import { AGES_NEED_SERVER, Shape } from '../../core/overview';
 import { optionLabel } from '../../core/display-text';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { seesAllItems } from '../../core/overview';
@@ -69,7 +69,7 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
   template: `
     <!-- UI review FE-17 (owner-approved, 3 Dec 2026): the overview in three parts, as on the Sakuna overview, so each fits
          about one scroll. The four key figures stay at the top of every part; ?part=money or ?part=people keeps the part. -->
-    <app-overview-frame section="tulong" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()"
+    <app-overview-frame section="tulong" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [allTest]="allTest()" [sectionFilter]="programFilter()" [generated]="[r.data()?.generated_at]" [sections]="sections()"
       [parts]="parts" [part]="part()" (partChange)="setPart($event)">
 
       @if (part() === 'applications') {
@@ -506,7 +506,6 @@ export class TulongOverview {
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
-  readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
   /** Q-56: the server's export permission on this reply, when it sends one. */
   readonly canExportFlag = computed(() => (this.r.data() as { can_export?: boolean } | null | undefined)?.can_export);

@@ -48,7 +48,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
   selector: 'app-live-admin-users',
   imports: [PageFrame, ListState, ConfirmDialog, RouterLink],
   template: `
-    <app-page-frame [tab]="tab" active="admin-users" title="Admin users" desc="Who can sign in to the portal, which role and barangays each person has." [live]="true" />
+    <app-page-frame [tab]="tab" active="admin-users" title="Admin users" desc="Who can sign in to the portal." [live]="true" />
     @if(mayCreate()){<a class="btn primary" routerLink="/access/admin-users/create">Create staff account</a>}
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }

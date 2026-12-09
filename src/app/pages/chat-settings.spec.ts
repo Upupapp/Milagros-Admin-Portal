@@ -346,7 +346,7 @@ describe('chat settings for the MDRRMO (incident report chats, API builds, 23 No
       () => f.detectChanges(),
     );
     expect(text(el.querySelector('.office'))).toBe(MDRRMO);
-    expect(text(el)).toContain('Residents see them in their request and incident report chats.');
+    expect(text(el)).toContain('Quick replies and the after-hours reply.');
   });
 
   it('opens the page for Respond on Command & response, and not for View alone (the guard)', async () => {

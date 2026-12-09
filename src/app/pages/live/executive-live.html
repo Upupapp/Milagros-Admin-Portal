@@ -1,4 +1,4 @@
-<header class="banner"><div><h1>{{title()}}</h1><p>Saved evidence, a clear cutoff time and accountable improvements.</p></div></header>
+<header class="banner"><div><h1>{{title()}}</h1><p>Situation reports and after-action improvements.</p></div></header>
 <nav class="wrap section-nav" aria-label="Report screens">@for(v of views;track v[0]){<a class="btn" [routerLink]="link(v[0])">{{v[1]}}</a>}</nav>
 @if(!canView()){<section class="card"><h2>Dedicated report access required</h2><p>Viewing, generating and exporting reports are separate permissions, as is access to each office and barangay. Saved reports and private plans close when you switch accounts or your access changes.</p></section>}@else{
 @if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(busy()){<p class="note" role="status" aria-busy="true">Loading the records you may see…</p>}@if(writing()){<p class="note" role="status" aria-busy="true">Sending the report or plan…</p>}

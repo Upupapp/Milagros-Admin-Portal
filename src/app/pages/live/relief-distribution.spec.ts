@@ -122,6 +122,9 @@ describe('Relief distribution report (API mode)', () => {
     expect(t.block('Releases by item')).toContain('Sample food pack 4.625 pack 4 3 2');
     expect(t.block('Newest releases')).toContain('Bacolod Sample food pack 1.000 pack Sample warehouse');
     expect(words(t.main())).toContain('Not in these figures: 1 release has no barangay recorded.');
+    // Owner, 9 Dec 2026: the banner is one short line; the test-data note sits under the figures instead.
+    expect(words(t.main().querySelector('.banner p'))).toBe('Relief released to each barangay.');
+    expect(words(t.main())).toContain('Relief stock is test data until the LGU confirms the stock records.');
     // The last 90 days, every barangay in the person's access.
     expect(asked[0]).toMatch(/^\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$/);
     // The Super Admin holds Export reports: Excel and PDF are offered, beside Print.

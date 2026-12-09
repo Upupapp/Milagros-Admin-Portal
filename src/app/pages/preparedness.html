@@ -1,4 +1,4 @@
-<header class="banner"><div><h1>{{ title }}</h1><p>Evidence, household support and readiness gaps before operational decisions.</p></div></header>
+<header class="banner"><div><h1>{{ title }}</h1><p>Evidence, household support and readiness gaps.</p></div></header>
 <aside class="note warn"><strong>Practice review · sample data for this session only.</strong> All barangays start unassessed. These are not authoritative hazard rankings, available resources or live capacity. Do not enter real household data.</aside>
 <nav class="wrap section-nav" aria-label="Preparedness screens"><a class="btn" [routerLink]="link('registry')">Barangay profiles</a><a class="btn" [routerLink]="link('planning')">Preparedness actions</a>@if(canHouseholds()){<a class="btn" routerLink="/residents/household-vulnerability/assisted">Household assistance</a>}</nav>
 @if(!local){<section class="card"><h2>Integration pending</h2><p>Verified assessments and readiness records are not linked yet. No public risk context is available from this section.</p></section>}@else{

@@ -29,7 +29,7 @@ const day = (d: Date) => manilaDay(d);
   imports: [PageFrame, BoardTabs, RouterLink, Icon, InfoTip],
   template: `
     <app-page-frame [tab]="tab" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()"
-      desc="Requests from the centers and families, and the stock that answers them. Review requests, keep stock above its low-stock line, and release with a QR check at pickup.">
+      desc="Relief requests, stock and releases.">
       @if (canView()) { <a inBanner class="btn light" [routerLink]="[base, 'needs']"><app-icon name="mail" [size]="16" />Review requests</a> }
       @if (inv()?.capabilities?.receive_stock) { <a inBanner class="btn ghost" [routerLink]="[base, 'stock-receive']"><app-icon name="download" [size]="16" />Receive stock</a> }
     </app-page-frame>

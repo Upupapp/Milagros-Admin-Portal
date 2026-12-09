@@ -910,12 +910,12 @@ export class LiveCommandPage {
   /** QA (1 Dec 2026): the resource screens say what they hold, not the incident screens' "One record per incident". */
   readonly desc =
     this.view === 'resources'
-      ? 'Your offices’ response teams, vehicles and equipment, and whether each is ready to send.'
+      ? 'Your offices’ response teams, vehicles and equipment.'
       : this.view === 'resource-edit'
-        ? 'One team or asset: its details, who is on it and its readiness check.'
+        ? 'One team or asset and its readiness.'
         : this.view === 'command'
           ? // UI review FE-06 (3 Dec 2026): the Command overview says what it holds.
-            'Incidents, teams, centers, stock and advisories in your area.'
+            'Incidents, teams, centers, stock and advisories.'
           : 'One record per incident, with its original evidence.';
   /**
    * QA (1 Dec 2026): the step each screen opens on, by the start of its heading: the screen's own task, never the first

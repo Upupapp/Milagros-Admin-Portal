@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Shape, serverSummary } from '../../core/overview';
+import { Shape } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { daysIn, rowRuns, rowBlock, figuresOf, formatCount, plural, toWeeks } from '../../core/overview';
 import { PeopleAnalyticsApi } from '../../core/people-analytics-api';
@@ -50,7 +50,7 @@ const SUPPRESSION =
   selector: 'app-residents-overview',
   imports: [OverviewFrame, OverviewBlock, RouterLink, LineChart, Legend, Funnel, SegmentBar, LabelBars, Pyramid, Lollipop],
   template: `
-    <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="sectorFilter" [generated]="[r.data()?.generated_at]" [sections]="sections()" sectionLook="kpi">
+    <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [allTest]="allTest()" [sectionFilter]="sectorFilter" [generated]="[r.data()?.generated_at]" [sections]="sections()" sectionLook="kpi">
       @if (sectorNote()) { <p class="note warn rowfold" role="status">{{ sectorNote() }}</p> }
       @if (rows()[0].show) {
       <app-overview-block heading="Registered residents over time" span="two" subject="Registration figures" [state]="growthState()" [source]="reg()" [error]="r.error()" (retry)="r.retry()"
@@ -263,7 +263,6 @@ export class ResidentsOverview {
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
-  readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
   /** Q-56: the server's export permission on this reply, when it sends one. */
   readonly canExportFlag = computed(() => (this.r.data() as { can_export?: boolean } | null | undefined)?.can_export);

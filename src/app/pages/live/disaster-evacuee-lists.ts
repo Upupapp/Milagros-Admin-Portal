@@ -40,7 +40,7 @@ const notesOf = (r: EvacueeRecord) =>
   imports: [PageFrame, BoardTabs, Icon, ListState, CursorPager, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="disasters" title="Evacuee lists" [board]="true" [live]="true" icon="users" [figures]="figures()"
-      desc="Lists brought in from the Pre-Disaster Profile form. They are a record of who stayed where; live center check-ins are counted separately." />
+      desc="Lists from the Pre-Disaster Profile form." />
     <app-board-tabs label="Disaster views" [tabs]="views()" selected="evacuee-lists" />
     @if (denied()) {
       <p class="bempty" role="status">Past evacuee lists are shown to municipal staff who open Evacuee monitoring, Damage &amp; needs or Reports &amp; executive.</p>

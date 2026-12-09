@@ -13,7 +13,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'res',
     sub: 'Resident registry',
-    desc: 'Every account in the app and its profile. Search a resident, see their barangay and status, and open their requests.',
+    desc: 'Every resident account in the app.',
     stats: [
       ['Residents on the app', '10,359', 'users', 'blue'],
       ['Verified', '10,103', 'check', 'green'],
@@ -61,7 +61,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'res',
     sub: 'Households',
-    desc: 'Family and household records residents fill in on their profile. Used to check eligibility for Tulong programs.',
+    desc: 'Family and household records residents fill in.',
     stats: [
       ['Households', '2,840', 'home', 'blue'],
       ['Average members', '3.6', 'users', 'green'],
@@ -93,7 +93,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'res',
     sub: 'Rejected & appeals',
-    desc: 'Residents whose verification was rejected, with the reason they were given. A resubmission comes back to the verification queue.',
+    desc: 'Residents whose verification was rejected.',
     stats: [
       ['Rejected this month', '14', 'x', 'rose'],
       ['Resubmitted', '5', 'send', 'blue'],
@@ -124,7 +124,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'id',
     sub: 'Government ID wallet',
-    desc: 'The 14 government ID types residents can add to their wallet. These are typed in by the resident, so each shows as not verified.',
+    desc: 'ID types residents can add to their wallet.',
     stats: [
       ['ID types', '14', 'card', 'blue'],
       ['IDs added', '4,120', 'id', 'green'],
@@ -163,7 +163,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'id',
     sub: 'QR scan log',
-    desc: 'Each time a resident ID is shown and its QR is checked. Useful when an office needs to confirm who presented an ID.',
+    desc: "Each time a resident ID's QR is checked.",
     stats: [
       ['Checks today', '38', 'qr', 'blue'],
       ['Valid', '35', 'check', 'green'],
@@ -195,7 +195,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dokyu',
     sub: 'Services catalogue',
-    desc: "The documents residents can request in the app, and what each one needs: two certified copies from the Municipal Civil Registrar's Office. The others are switched off and kept with their history.",
+    desc: 'The documents residents can request in the app.',
     stats: [
       ['In the app', '2', 'doc', 'blue'],
       ['Open', '2', 'check', 'green'],
@@ -251,7 +251,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dokyu',
     sub: 'Fees',
-    desc: 'What each service costs and how it can be paid. Only three fees are confirmed in the app today; the rest wait for the LGU.',
+    desc: 'Service fees and how they are paid.',
     stats: [
       ['Services with a fee', '17', 'peso', 'blue'],
       ['Free services', '3', 'heart', 'green'],
@@ -278,7 +278,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dokyu',
     sub: 'Release & pickup',
-    desc: 'Documents that are ready, and who has claimed them. Mark a document released when the resident shows their ID at the counter.',
+    desc: 'Documents that are ready, and who claimed them.',
     stats: [
       ['Mark to Release', '52', 'box', 'green'],
       ['Released today', '11', 'check', 'blue'],
@@ -309,7 +309,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'tulong',
     sub: 'Programs',
-    desc: 'The assistance programs in the app. Open a program to edit its description, requirements and who can apply.',
+    desc: 'The assistance programs in the app.',
     stats: [
       ['Programs', '10', 'heart', 'blue'],
       ['Open now', '9', 'check', 'green'],
@@ -345,7 +345,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'tulong',
     sub: 'Windows & eligibility',
-    desc: 'When each program accepts applications, and the questions that decide whether a resident may apply.',
+    desc: 'When each program accepts applications.',
     stats: [
       ['Open windows', '9', 'check', 'green'],
       ['Closed', '1', 'x', 'slate'],
@@ -380,7 +380,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'tulong',
     sub: 'Payouts',
-    desc: 'Assistance that was approved and released. Record each release so the resident and the office have the same history.',
+    desc: 'Assistance that was approved and released.',
     stats: [
       ['Released this week', '18', 'box', 'green'],
       ['Approved, not yet released', '21', 'clock', 'gold'],
@@ -411,7 +411,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'sakuna',
     sub: 'Hotlines',
-    desc: 'The numbers on the Emergency screen of the app. Only numbers the LGU publishes are allowed here, because a wrong number can ring a stranger.',
+    desc: "The numbers on the app's Emergency screen.",
     stats: [
       ['Hotlines in the app', '3', 'phone', 'rose'],
       ['National', '1', 'alert', 'blue'],
@@ -439,7 +439,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'sakuna',
     sub: 'Evacuation centres',
-    desc: "Where residents can go, and how full each center is. The app lists a resident's own barangay first.",
+    desc: 'Evacuation centers and how full each is.',
     stats: [
       ['Centers listed', '5', 'home', 'blue'],
       ['Open', '2', 'check', 'green'],
@@ -470,7 +470,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'sakuna',
     sub: 'Advisories & alerts',
-    desc: 'Warnings sent to residents during a typhoon, flood or other emergency. Residents cannot mute these.',
+    desc: 'Warnings sent to residents during emergencies.',
     stats: [
       ['Active advisories', '0', 'megaphone', 'slate'],
       ['Sent this year', '6', 'send', 'blue'],
@@ -508,7 +508,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'pay',
     sub: 'Payment methods',
-    desc: 'The ways a resident can pay for a request in the app.',
+    desc: 'How residents can pay for requests.',
     stats: [
       ['Methods offered', '3', 'card', 'blue'],
       ['Online', '2', 'send', 'green'],
@@ -536,7 +536,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'pay',
     sub: 'Reconciliation',
-    desc: 'Each day, payments are matched to their requests and receipts. Anything unmatched needs a second look.',
+    desc: 'Payments matched to requests and receipts.',
     stats: [
       ['Days reconciled', '28', 'check', 'green'],
       ['Unmatched payments', '2', 'alert', 'rose'],
@@ -567,7 +567,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'news',
     sub: 'Categories & tags',
-    desc: 'How posts and events are grouped in the app, so residents can filter what they read.',
+    desc: 'How posts and events are grouped.',
     stats: [
       ['Categories', '6', 'tag', 'blue'],
       ['Posts tagged', '14', 'news', 'green'],
@@ -598,7 +598,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'content',
     sub: 'Tab pop-up posters',
-    desc: 'The poster a resident sees the first time they open each tab in a session. Emergency never has one, so nothing covers the 911 line.',
+    desc: 'The poster residents see on each tab.',
     stats: [
       ['Posters', '5 live', 'layout', 'blue'],
       ['Shown', 'Once per session', 'clock', 'gold'],
@@ -629,7 +629,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'content',
     sub: 'Welcome screens',
-    desc: 'The three screens a resident swipes through the first time they open the app.',
+    desc: 'The screens a resident swipes through first.',
     stats: [
       ['Screens', '3 live', 'home', 'blue'],
       ['Shown', 'First launch only', 'clock', 'gold'],
@@ -658,7 +658,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'content',
     sub: 'App text & labels',
-    desc: 'Sample wording residents read across the app. The app does not read these labels yet.',
+    desc: 'Sample wording residents read across the app.',
     stats: [
       ['Labels', '6 shown', 'tag', 'blue'],
       ['Screens covered', '5', 'layout', 'green'],
@@ -689,7 +689,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'notif',
     sub: 'Templates',
-    desc: 'The messages the app sends by itself when something changes, such as a request moving to Mark to Release.',
+    desc: 'Messages the app sends by itself.',
     stats: [
       ['Templates', '12', 'doc', 'blue'],
       ['Active', '12', 'check', 'green'],
@@ -720,7 +720,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'notif',
     sub: 'Delivery log',
-    desc: 'What was sent, to whom, and how many phones received it.',
+    desc: 'What was sent, and to whom.',
     stats: [
       ['Sent this month', '1,949', 'send', 'blue'],
       ['Delivered', '97%', 'check', 'green'],
@@ -751,7 +751,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dir',
     sub: 'Office hours',
-    desc: 'When the Municipal Hall is open. The app shows these hours on every office page.',
+    desc: 'When the Municipal Hall is open.',
     stats: [
       ['Work week', '4 days', 'calendar', 'blue'],
       ['Opens', '7:00 AM', 'clock', 'green'],
@@ -791,7 +791,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dir',
     sub: 'Barangay halls',
-    desc: 'One hall per barangay. Residents pick up barangay documents here, and barangay staff are scoped to their own hall.',
+    desc: 'One hall per barangay.',
     stats: [
       ['Barangay halls', '27', 'pin', 'blue'],
       ['With portal staff', '27', 'users', 'green'],
@@ -816,7 +816,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'support',
     sub: 'Help & FAQ',
-    desc: 'Answers shown under Help and Support in the app. Write them once here so staff answer the same question less often.',
+    desc: 'Answers shown under Help and Support.',
     stats: [
       ['Published answers', '6', 'help', 'blue'],
       ['Drafts', '1', 'doc', 'slate'],
@@ -847,7 +847,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'support',
     sub: 'Privacy requests',
-    desc: 'Requests from residents to see, correct or delete their data, as the Data Privacy Act (RA 10173) allows.',
+    desc: "Residents' requests to see, correct or delete data.",
     stats: [
       ['Open requests', '1', 'shield', 'gold'],
       ['Completed', '3', 'check', 'green'],
@@ -877,7 +877,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'access',
     sub: 'Roles',
-    desc: 'Ready-made bundles of access. Give a person a role as a starting point, then adjust their tabs, sub functions and items one by one.',
+    desc: 'Ready-made bundles of access.',
     stats: [
       ['Roles', '5', 'shield', 'blue'],
       ['People with a role', '49', 'users', 'green'],
@@ -915,7 +915,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'access',
     sub: 'Scopes',
-    desc: 'Who can see which barangay. A person scoped to a barangay sees only its residents, requests and reports.',
+    desc: 'Who can see which barangay.',
     stats: [
       ['Whole-LGU admins', '3', 'building', 'gold'],
       ['Barangay-scoped admins', '2', 'pin', 'blue'],
@@ -949,7 +949,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'access',
     sub: 'Audit log',
-    desc: 'Every change made in this portal: who did it, what changed, and when. Entries cannot be edited or deleted.',
+    desc: 'Every change made in this portal.',
     stats: [
       ['Entries today', '46', 'doc', 'blue'],
       ['Access changes', '3', 'shield', 'gold'],
@@ -980,7 +980,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'settings',
     sub: 'Status labels',
-    desc: 'The one list of status words used by the app and this portal. A request reads the same to the resident and to staff.',
+    desc: 'The status words the app and portal share.',
     stats: [
       ['Status labels', '18', 'tag', 'blue'],
       ['Used by Dokyu', '12', 'doc', 'green'],
@@ -1022,7 +1022,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'settings',
     sub: 'Data retention',
-    desc: 'How long each kind of record is kept before it is archived or deleted. These periods are a legal decision for the LGU.',
+    desc: 'How long each kind of record is kept.',
     stats: [
       ['Record types', '7', 'doc', 'blue'],
       ['Periods set', '0', 'clock', 'gold'],
@@ -1054,7 +1054,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dash',
     sub: 'My work queue',
-    desc: 'Everything waiting on you across the tabs you can open, oldest first.',
+    desc: 'Everything waiting on you, oldest first.',
     stats: [
       ['Waiting on me', '6', 'clock', 'gold'],
       ['Due today', '2', 'alert', 'rose'],
@@ -1086,7 +1086,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'dash',
     sub: 'Reports & exports',
-    desc: 'Monthly counts for the Office of the Mayor and each department, ready to download.',
+    desc: 'Monthly counts for the Mayor and departments.',
     stats: [
       ['Reports', '6', 'doc', 'blue'],
       ['Last export', 'Today, 7:30 AM', 'clock', 'green'],

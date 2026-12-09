@@ -56,7 +56,7 @@ export interface DisasterName {
   imports: [PageFrame, ListState, CursorPager, Icon, RouterLink, IncidentSummary, ExportButtons],
   template: `
     <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [live]="true" [stats]="figures()"
-      desc="Reports from residents (the app) and from staff (hotline, walk-in, responders), newest first. Open a report to review it and act. Nothing here replaces a call to 911." />
+      desc="Reports from residents and staff, newest first." />
 
     @if (figuresIgnore() && view() === 'list') { <p class="muted" role="status">{{ figuresIgnore() }}</p> }
     @if (aError() && view() === 'list') { <p class="muted" role="status">{{ aError() }}</p> }

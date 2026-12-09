@@ -38,7 +38,7 @@ const PAGE = 10;
   imports: [PageFrame, ListState, CursorPager, Icon, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="release-and-pickup" title="Release & pickup" [live]="true"
-      desc="Documents waiting at the counter, newest first. Open one to check the claim code or the ID and release it." />
+      desc="Documents waiting at the counter, newest first." />
     <div class="toolbar rise">
       <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
         @for (s of statuses; track s[0]) {

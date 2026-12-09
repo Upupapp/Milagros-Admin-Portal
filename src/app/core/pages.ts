@@ -12,7 +12,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'residents',
     sub: 'Verification queue',
-    desc: 'New residents wait here until someone checks their ID and address. Approving unlocks Dokyu, Tulong and the Resident ID in the app.',
+    desc: 'New residents waiting for ID and address checks.',
     stats: [
       ['Awaiting verification', '256', 'clock', 'gold'],
       ['Verified this week', '84', 'check', 'green'],
@@ -43,7 +43,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'residents',
     sub: 'Duplicate accounts',
-    desc: 'When a new sign-up looks like an existing resident, both appear here. Decide whether they are the same person.',
+    desc: 'Sign-ups that look like an existing resident.',
     stats: [
       ['Flagged pairs', '2', 'copy', 'rose'],
       ['Resolved this week', '5', 'check', 'green'],
@@ -67,7 +67,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'digital-id',
     sub: 'Resident IDs',
-    desc: 'Every verified resident carries a Resident ID in the app. Suspend one if it is misused, or reissue it after a correction.',
+    desc: 'The Resident ID of every verified resident.',
     stats: [
       ['Active resident IDs', '10,359', 'id', 'blue'],
       ['Suspended', '12', 'x', 'rose'],
@@ -97,7 +97,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'digital-id',
     sub: 'ID card templates',
-    desc: 'Which details the Resident ID shows in the app. Changes apply the next time a resident opens their ID.',
+    desc: 'Which details the Resident ID shows.',
     stats: [
       ['Templates', '1', 'id', 'blue'],
       ['Fields shown', '6', 'layout', 'green'],
@@ -126,7 +126,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'dokyu',
     sub: 'Request queue',
-    desc: 'Every document request from the app and the counter: certified copies of the Certificate of Live Birth and the Death Certificate. Open one to move it along; the resident sees each status change.',
+    desc: 'Document requests from the app and counter.',
     stats: [
       ['Open requests', '373', 'doc', 'blue'],
       ['Pending Review', '75', 'clock', 'gold'],
@@ -160,7 +160,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'tulong',
     sub: 'Applications',
-    desc: 'Assistance applications across the Tulong programs. Check eligibility, approve, and record the release so the resident knows when to claim.',
+    desc: 'Assistance applications across the Tulong programs.',
     stats: [
       ['Open applications', '171', 'heart', 'blue'],
       ['Under Review', '34', 'clock', 'gold'],
@@ -195,7 +195,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'sakuna',
     sub: 'Incident reports',
-    desc: 'Reports residents file from the Emergency screen. Nothing here replaces a call to 911.',
+    desc: 'Reports residents file from the Emergency screen.',
     stats: [
       ['Open reports', '5', 'alert', 'rose'],
       ['Acknowledged today', '3', 'check', 'green'],
@@ -230,7 +230,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'payments',
     sub: 'Transactions',
-    desc: 'What residents paid for their requests, by GCash, Maya or at the counter.',
+    desc: 'What residents paid for their requests.',
     stats: [
       ['Collected this month', '₱18,450.00', 'peso', 'green'],
       ['Paid', '312', 'check', 'blue'],
@@ -267,7 +267,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'balita',
     sub: 'Balita posts',
-    desc: 'News, notices and reminders residents read from the Balita disc in the middle of the app.',
+    desc: 'News, notices and reminders residents read.',
     stats: [
       ['Published posts', '12', 'news', 'blue'],
       ['Drafts', '2', 'doc', 'slate'],
@@ -329,7 +329,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'balita',
     sub: 'Events',
-    desc: 'What is happening in Milagros. Residents tap Interested in the app and get a reminder before the event.',
+    desc: 'What is happening in Milagros.',
     stats: [
       ['Upcoming events', '4', 'calendar', 'blue'],
       ['Past events', '9', 'clock', 'slate'],
@@ -374,7 +374,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'app-content',
     sub: 'Home banners',
-    desc: 'The three pictures in the Home carousel of the app, in the order residents see them.',
+    desc: "The pictures in the app's Home carousel.",
     stats: [
       ['Home banners', '3 live', 'image', 'blue'],
       ['Tab pop-up posters', '5 live', 'layout', 'gold'],
@@ -410,7 +410,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'notifications',
     sub: 'Broadcasts',
-    desc: 'Send a message to every resident, or only to chosen barangays. It lands in the Alerts inbox of the app.',
+    desc: 'Messages to every resident or chosen barangays.',
     stats: [
       ['Sent this month', '9', 'send', 'blue'],
       ['Residents reachable', '10,359', 'users', 'green'],
@@ -437,7 +437,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'directory',
     sub: 'Offices & heads',
-    desc: 'The offices residents can look up in the app. Names come from the LGU website.',
+    desc: 'Offices in the app, from the LGU website.',
     stats: [
       ['Offices listed', '8', 'building', 'blue'],
       ['Barangay halls', '27', 'pin', 'green'],
@@ -496,7 +496,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'directory',
     sub: 'Elected officials',
-    desc: 'The officials shown in the app directory. Names are taken from the LGU website.',
+    desc: 'Officials in the app, from the LGU website.',
     stats: [
       ['Executive', 'Mayor', 'building', 'blue'],
       ['Legislative', 'Vice Mayor and SB', 'users', 'gold'],
@@ -530,7 +530,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'support',
     sub: 'Problem reports',
-    desc: 'Problems residents report from Help and Support in the app. A reply appears in their Alerts inbox.',
+    desc: 'Problems residents report from the app.',
     stats: [
       ['Open reports', '7', 'mail', 'rose'],
       ['Replied', '12', 'send', 'blue'],
@@ -563,7 +563,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'settings',
     sub: 'Barangays',
-    desc: 'The 27 barangays every screen in the app and this portal share. Population is from the PSA 2020 census.',
+    desc: 'The 27 barangays the app and portal share.',
     stats: [
       ['Barangays', '27', 'pin', 'blue'],
       ['People, 2020 census', '57,538', 'users', 'green'],
@@ -584,7 +584,7 @@ const MAIN_PAGES: PageConfig[] = [
   {
     tab: 'settings',
     sub: 'Branding',
-    desc: 'The name and colors used across the app and this portal. The seal is government insignia and must not imply endorsement.',
+    desc: 'The name and colors of the app and portal.',
     stats: [
       ['App name', 'Milagros', 'tag', 'blue'],
       ['Product name', 'Milagros, Masbate Mobile', 'layout', 'gold'],

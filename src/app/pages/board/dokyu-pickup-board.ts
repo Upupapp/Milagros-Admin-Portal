@@ -27,7 +27,7 @@ const PAGE = 10;
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager],
   template: `
     <app-page-frame [tab]="tab" active="release-and-pickup" title="Release & pickup" [board]="true" [live]="true" icon="box" [figures]="figures()"
-      desc="Documents that are ready, waiting for the resident to claim them. Open one to check the claim code or the ID and record the hand-over; the resident's request closes as Released." />
+      desc="Documents ready for residents to claim." />
     <app-board-tabs label="Filter by status" [tabs]="chips()" [selected]="status()" (selectedChange)="status.set($any($event))" />
     <div class="bsplit">
       <section class="bcard rise d2" aria-labelledby="pk-h" [attr.aria-busy]="loading()">

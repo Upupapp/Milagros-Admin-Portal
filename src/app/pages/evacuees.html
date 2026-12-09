@@ -1,5 +1,5 @@
 <app-page-frame [tab]="tab" active="evacuee-monitoring" [board]="true" [title]="titles[view]" [figures]="figures()" icon="home"
-  desc="Match identity, confirm physical presence and reconcile each movement explicitly.">
+  desc="Match identity, presence and each movement.">
   @if(permission('Check in')){<a inBanner class="btn light" [routerLink]="link('checkin')"><app-icon name="search" [size]="16" />Identity lookup / arrival</a>}
   <a inBanner class="btn ghost" routerLink="/sakuna/evacuation-centres/operations">Center exercise directory</a>
 </app-page-frame>

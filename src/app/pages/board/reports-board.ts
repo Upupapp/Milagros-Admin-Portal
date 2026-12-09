@@ -48,7 +48,7 @@ interface Line {
   imports: [PageFrame, BoardTabs, RouterLink, Icon, KpiCard, InfoTip],
   template: `
     <app-page-frame [tab]="tab" active="reports-and-executive" title="Reports & executive" [board]="true" [live]="true" icon="dash" [chip]="eventChip()"
-      desc="What the Mayor and the council need right now. Build situation reports from live figures, freeze them at a cutoff, and track what to fix after the event.">
+      desc="What the Mayor and council need now.">
       @if (canGenerate()) { <a inBanner class="btn light" [routerLink]="[base, 'situation']"><app-icon name="doc" [size]="16" />Build a situation report</a> }
     </app-page-frame>
     <app-board-tabs label="Report views" [tabs]="views()" selected="board" />

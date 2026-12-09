@@ -33,7 +33,7 @@ const itemsLine = (items: ReliefItemFigures[]) => items.map((i) => i.item + ' ' 
   imports: [PageFrame, BoardTabs, KpiCard, OverviewBlock, ExportButtons],
   template: `
     <app-page-frame [tab]="tab" active="reports-and-executive" title="Relief distribution" [board]="true" [live]="true" icon="box"
-      desc="Relief released to each barangay in the period you choose: what went out, how many releases and how many families. Relief stock is test data until the LGU confirms the stock records." />
+      desc="Relief released to each barangay." />
     <app-board-tabs label="Report views" [tabs]="views" selected="relief" />
     @if (!canView()) {
       <p class="bempty">This page needs Reports &amp; executive access. Ask an administrator for it.</p>
@@ -101,6 +101,7 @@ const itemsLine = (items: ReliefItemFigures[]) => items.map((i) => i.item + ' ' 
         </app-overview-block>
       </div>
       @if (leftOut()) { <p class="bnote">{{ leftOut() }}</p> }
+      <p class="bnote">Relief stock is test data until the LGU confirms the stock records.</p>
     }
   `,
   styles:

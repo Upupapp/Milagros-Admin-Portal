@@ -1,5 +1,4 @@
 import { Component, computed, inject } from '@angular/core';
-import { serverSummary } from '../../core/overview';
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { Kpi, changeInWords, rowRuns, rowBlock, kpi, figuresOf, formatCount, plural } from '../../core/overview';
@@ -29,7 +28,7 @@ const time = (iso: string | null) => (iso ? dateTime(iso) : 'Not recorded');
   selector: 'app-payments-overview',
   imports: [OverviewFrame, OverviewBlock, RouterLink, PairedBars, Legend, SemiGauge, StackedArea],
   template: `
-    <app-overview-frame section="payments" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [summary]="summary()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [testPayments]="testOnly()" [sectionFilter]="methodFilter" [sections]="sections()">
+    <app-overview-frame section="payments" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="kpis()" [allTest]="allTest()" [generated]="[r.data()?.generated_at]" [testPayments]="testOnly()" [sectionFilter]="methodFilter" [sections]="sections()">
       @if (rows()[0].show) {
       <!-- GF-32 (P-1, v0.9 GF-26): the board's stacked area per day with the stored methods (no bank transfer, Q-20), then its table. -->
       <app-overview-block heading="Collections by method" span="two" subject="Payment figures" [state]="collectState()" [source]="coll()" [error]="r.error()" (retry)="r.retry()"
@@ -291,7 +290,6 @@ export class PaymentsOverview {
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
-  readonly summary = computed(() => serverSummary([this.r.data()]));
   readonly allTest = computed(() => this.r.data()?.test_data === true);
   /** Q-56: the server's export permission on this reply, when it sends one. */
   readonly canExportFlag = computed(() => (this.r.data() as { can_export?: boolean } | null | undefined)?.can_export);

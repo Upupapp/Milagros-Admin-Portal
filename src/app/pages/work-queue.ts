@@ -20,7 +20,7 @@ import { WorkBoard } from './work-board';
   imports: [PageFrame, NoticeTabs, WorkBoard, SystemNotices],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My notifications"
-      desc="Open records waiting in your queues, and notices about your imports, exports, advisories and access." />
+      desc="Open records waiting in your queues." />
     <app-notice-tabs [(tab)]="view" [waiting]="cards().length" [unread]="notices.summary()?.unread ?? 0" />
     @if (view() === 'work') {
       <section id="np-work" role="tabpanel" aria-labelledby="nt-work" class="stack panel">

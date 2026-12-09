@@ -101,7 +101,7 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     await settle(
       () => text().includes('Coastal cleanup this Saturday') && text().includes('Sample Resident 12') && q('.fig .val').length === 4,
     );
-    expect(text()).toContain('1 post is live and 1 draft is not published yet. Write a post and see how it will look');
+    expect(q('.banner p')[0].textContent!.trim()).toBe('News, notices and reminders residents read.');
     // The server says the figures are test data.
     expect(text()).toContain('Test data');
     expect(q('.fig .val').map((x) => x.textContent!.trim())).toEqual(['1', '1', '1', '0']);
@@ -172,7 +172,6 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     TestBed.resetTestingModule();
     o = await open('sa', '/balita/balita-posts?kind=Barangay&barangay=Tawad');
     await o.settle(() => o.text().includes('No posts match these filters.'));
-    expect(o.text()).toContain('No posts are live in Tawad.');
     o.click('Clear filters');
     await o.settle(() => o.text().includes('Free rabies shots'));
     expect(calls('/staff/posts').at(-1)!.search).not.toContain('kind=');

@@ -189,6 +189,6 @@ describe('the sample-data notice', () => {
     const text = h.body.textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('Home, Tulong, Balita, Events, Menu');
     expect(text).not.toContain('Home, Services');
-    expect(text).toContain('The app does not read these labels yet.');
+    expect(text).toContain('Sample wording residents read across the app.');
   });
 });

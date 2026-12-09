@@ -78,7 +78,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
       <span class="chip"><app-icon name="news" [size]="24" /></span>
       <div class="stack txt">
         <h1>Balita posts</h1>
-        <p>{{ bannerText() }}</p>
+        <p>{{ bannerText }}</p>
       </div>
       <div class="wrap pills">
         <span class="pill plain on-brand">{{ dataPill() }}</span>
@@ -658,21 +658,8 @@ export class BalitaPosts {
 
   /** "Test data" when the server says its figures are (spec §8); otherwise "Live data". */
   protected readonly dataPill = computed(() => (this.summary()?.test_data ? 'Test data' : 'Live data'));
-  /** Built from the figures only (spec §2.1); the middle sentence is left out while loading or on error. */
-  protected readonly bannerText = computed(() => {
-    const lead = 'News, notices and reminders residents read from the Balita disc in the middle of the app.';
-    const tail = this.canWrite() ? " Write a post and see how it will look on a resident's phone before it goes out." : '';
-    const s = this.summary(),
-      pub = s?.published.data,
-      dr = s?.drafts.data;
-    if (this.summaryState() !== 'ok' || !pub || !dr) return lead + tail;
-    const p = pub.now,
-      d = dr.now;
-    const where = this.f().barangay && this.f().barangay !== WHOLE_LGU ? ' in ' + this.f().barangay : '';
-    const live = p === 0 ? 'No posts are live' + where : p === 1 ? '1 post is live' + where : p + ' posts are live' + where;
-    const drafts = d === 0 ? '.' : d === 1 ? ' and 1 draft is not published yet.' : ' and ' + d + ' drafts are not published yet.';
-    return lead + ' ' + live + drafts + tail;
-  });
+  /** The banner says only what the page is for (owner, 9 Dec 2026); the figures are in the cards below. */
+  protected readonly bannerText = 'News, notices and reminders residents read.';
   protected readonly updated = computed(() => {
     const t = this.readAt();
     if (!t) return '';

@@ -25,7 +25,7 @@ const BASE = '/sakuna/barangay-preparedness';
   selector: 'app-preparedness-board',
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, Pager],
   template: `
-    <app-page-frame [tab]="tab" active="barangay-preparedness" title="Barangay preparedness" [board]="true" [live]="true" icon="check" [desc]="desc()">
+    <app-page-frame [tab]="tab" active="barangay-preparedness" title="Barangay preparedness" [board]="true" [live]="true" icon="check" [desc]="desc">
       @if (top(); as t) { <a inBanner class="btn light" [routerLink]="openLink(t)"><app-icon name="check" [size]="16" />Open the top priority</a> }
       <div bannerAside class="season" aria-label="Season progress">
         <div class="shead"><span>Season progress</span><span><b>{{ count('validated') }}</b> of {{ rows().length }} validated</span></div>
@@ -193,19 +193,7 @@ export class PreparednessBoard {
   /** The first barangay by risk that is not yet validated. */
   protected readonly top = computed(() => [...this.rows()].sort(byRisk).find((r) => r.assessment.validation.state !== 'validated') ?? null);
   protected readonly unassessed = computed(() => this.rows().filter((r) => r.assessment.risk === 'unassessed').length);
-  protected readonly desc = computed(() => {
-    if (!this.rows().length) return 'Each barangay’s hazards, exposed households, assets and preparedness actions for the season.';
-    return (
-      this.count('validated') +
-      ' of ' +
-      this.rows().length +
-      ' barangays are validated for this season. ' +
-      this.count('draft') +
-      ' drafts are open and ' +
-      this.count('pending') +
-      ' wait for validation. Start with the high-risk barangays.'
-    );
-  });
+  protected readonly desc = 'Each barangay’s preparedness for the season.';
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.epoch++);

@@ -42,7 +42,7 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
       <span class="chip"><app-icon name="chat" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
         <h1>Request chats</h1>
-        <p>Messages residents send about their Dokyu requests, Tulong applications@if (live) { and incident reports}. Open one to answer it on its Chat tab.</p>
+        <p>Messages residents send about their requests.</p>
       </div>
       <div class="wrap" style="gap: var(--s-2); align-items: center">
         <span class="pill plain on-brand">{{ live ? 'Live data' : 'Sample data' }}</span>

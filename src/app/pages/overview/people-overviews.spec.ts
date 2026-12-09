@@ -267,16 +267,15 @@ describe('DB-31 Residents overview', () => {
     expect(t).not.toMatch(/\b8\b/);
   });
 
-  it('follows the board’s block order and shows the server’s sentences', async () => {
+  it('follows the board’s block order, and the banner says only what the page is for', async () => {
     const { el, block } = await render(ResidentsOverview, RESIDENTS);
     // Kim's Residents board order: the registrations line and the funnel lead; the queue sits beside the barangay counts.
     expect(el.querySelector('app-overview-block h2')?.textContent).toBe('Registered residents over time');
     // GF-10 (R-4): the age tiles and the stacked bar; 3 to 6 days and 7 or more are added into "3 days or more", never split.
     expect(block('Waiting for verification')).toContain('80 Under 1 day 150 1 to 2 days 26 3 days or more');
     expect(block('Waiting for verification')).toContain('Part Count Under 1 day 80 1 to 2 days 150 3 days or more 26');
-    expect(words(el.querySelector('.banner p')!)).toBe(
-      '10,359 residents are registered. 256 residents are waiting for verification now; the oldest has waited 2 days. 300 residents were verified in this range.',
-    );
+    // Owner, 9 Dec 2026: a minimal banner line; the figures are in the cards.
+    expect(words(el.querySelector('.banner p')!)).toBe('Registered residents, verification and Resident IDs.');
   });
 
   it('a person without the verification queue sees that block denied, never 0', async () => {

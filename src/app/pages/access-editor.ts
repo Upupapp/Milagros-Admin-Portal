@@ -21,7 +21,7 @@ const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).j
   imports: [PageFrame, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="permissions" title="Permissions"
-      desc="Choose where a person works, which tabs they open, which sub functions and items inside each tab, and what they may do. Access is given tab by tab, never by cluster." />
+      desc="Choose a person's tabs, items and actions." />
 
     <section class="card wrap rise d1" style="align-items: center; gap: var(--s-2) var(--s-4)">
       <label class="stack" style="gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate)">Person

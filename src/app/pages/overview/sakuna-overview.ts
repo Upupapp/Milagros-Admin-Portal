@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { reasonText, serverSummary } from '../../core/overview';
+import { reasonText } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
 import { INCIDENT_TYPE_LABELS } from '../../core/incident-register-api';
 import {
@@ -108,7 +108,7 @@ const SECTION_ICON: Record<string, string> = {
   selector: 'app-sakuna-overview',
   imports: [OverviewFrame, OverviewBlock, RouterLink, IncidentMap, Icon, ...CHARTS],
   template: `
-    <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="partKpis()" [summary]="summary()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()"
+    <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="partKpis()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()"
       [parts]="parts" [part]="part()" (partChange)="setPart($event)" [sectionsFolded]="true">
 
       @if (part() === 'response') {
@@ -862,7 +862,6 @@ export class SakunaOverview {
 
   // ------------------------------------------------------------ the summary (Q-51)
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */
-  readonly summary = computed(() => serverSummary([this.inc.data(), this.cen.data(), this.adv.data()]));
   /** "Test stock" only when the server says so (reason TEST_STOCK); a demo staging server can turn the labels off. */
   protected readonly stockChips = computed(() => ((this.sum.data()?.test_data_reasons ?? []).includes('TEST_STOCK') ? ['Test stock'] : []));
   readonly allTest = computed(() => {

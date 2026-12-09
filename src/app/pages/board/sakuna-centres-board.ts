@@ -43,7 +43,7 @@ interface Card {
   selector: 'app-sakuna-centres-board',
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState],
   template: `
-    <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centers" [board]="true" [live]="true" icon="building" [desc]="desc()">
+    <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centers" [board]="true" [live]="true" icon="building" [desc]="desc">
       @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload center profiles</a> }
       @if (canCheckIn()) { <a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="qr" [size]="16" />Check in a family</a> }
       @if (!loading() && !error()) { <button inBanner type="button" class="btn light" [disabled]="counting()" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
@@ -193,21 +193,7 @@ export class SakunaCentresBoard {
       why,
     };
   });
-  protected readonly desc = computed(() => {
-    const all = this.cards(),
-      open = all.filter((c) => c.status === 'Open').length,
-      t = this.totals();
-    if (!all.length) return 'The evacuation centers on record, how full each one is and which services it reports.';
-    const lead = (open === 1 ? '1 center is' : open + ' centers are') + ' reported open';
-    return t.known
-      ? lead +
-          ' with ' +
-          this.fmt(t.present) +
-          ' people inside and ' +
-          this.fmt(Math.max(0, t.capacity - t.present - t.reserved)) +
-          ' places left in the centers with a count.'
-      : lead + ' out of ' + all.length + ' on record.';
-  });
+  protected readonly desc = 'Evacuation centers and how full each is.';
 
   constructor() {
     effect(() => {

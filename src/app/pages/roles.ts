@@ -13,7 +13,7 @@ import { Pager, pageOf } from './pager';
   imports: [PageFrame, RouterLink, Icon, Pager],
   template: `
     <app-page-frame [tab]="tab" active="roles" title="Roles" [stats]="stats()"
-      desc="Ready-made access for each office and position of the municipality and its barangays. Give a person a role as a starting point, then adjust their tabs, sub functions and items one by one." />
+      desc="Ready-made access for each office and position." />
 
     <div class="wrap rise" style="gap: var(--s-2); align-items: center">
       <label class="search">

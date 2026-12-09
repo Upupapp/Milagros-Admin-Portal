@@ -20,7 +20,7 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
   imports: [PageFrame, LiveUpdates, NoticeTabs, WorkBoard, SystemNotices],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My notifications" [live]="true"
-      desc="Records waiting for an action from you, and notices about your imports, exports, advisories and access." />
+      desc="Records waiting for an action from you." />
     <app-notice-tabs [(tab)]="view" [waiting]="result()?.total ?? null" [unread]="notices.summary()?.unread ?? 0" />
     @if (view() === 'work') {
       <section id="np-work" role="tabpanel" aria-labelledby="nt-work" class="stack panel" [attr.aria-busy]="loading()">

@@ -81,7 +81,7 @@ type Form = {
   host: { class: 'detail' },
   imports: [PageFrame, RouterLink, Icon],
   template: `
-    <app-page-frame [tab]="tab" active="resident-registry" title="Add resident" desc="One resident who has not signed up, entered by staff. They can sign up in the app later." [live]="true">
+    <app-page-frame [tab]="tab" active="resident-registry" title="Add resident" desc="One resident entered by staff." [live]="true">
       <a inBanner class="btn light" routerLink="/residents/resident-registry">Back to the registry</a>
     </app-page-frame>
     @if (!allowed()) {

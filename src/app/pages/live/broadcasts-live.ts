@@ -147,7 +147,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
   selector: 'app-live-broadcasts',
   imports: [PageFrame, ListState, ConfirmDialog, RouterLink],
   template: `
-    <app-page-frame [tab]="tab" active="broadcasts" title="Broadcasts" desc="Notices sent to residents' phones and app inbox. Emergency alerts go through Sakuna advisories." [live]="true" />
+    <app-page-frame [tab]="tab" active="broadcasts" title="Broadcasts" desc="Notices sent to residents' phones and app inbox." [live]="true" />
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <div class="split">
@@ -437,7 +437,7 @@ export interface DeliveryRow {
   selector: 'app-live-delivery-log',
   imports: [PageFrame, ListState, RouterLink, Pager],
   template: `
-    <app-page-frame [tab]="tab" active="delivery-log" title="Delivery log" desc="What happened to each phone notification: sent, no phone, turned off, held or failed." [live]="true" />
+    <app-page-frame [tab]="tab" active="delivery-log" title="Delivery log" desc="What happened to each phone notification." [live]="true" />
     @if (broadcastId()) { <div class="notice ok" role="status">Showing one broadcast. <a [routerLink]="['/notifications/delivery-log']">Show all notifications</a></div> }
     <div class="wrap chips" role="group" aria-label="Filter by result">
       <button type="button" class="fchip" [class.on]="!status()" (click)="setStatus('')">All · {{ total() }}</button>

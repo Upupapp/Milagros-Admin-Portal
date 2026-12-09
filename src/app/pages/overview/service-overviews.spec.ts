@@ -286,9 +286,9 @@ describe('DB-22 Dokyu overview', () => {
     expect(tile('Fees collected')).toBe('Fees collected Not in your access');
   });
 
-  it('v0.8: builds no sentence of its own; without the server’s, the banner says only the fixed line', async () => {
+  it('the banner says only what the page is for (owner, 9 Dec 2026)', async () => {
     const { el } = await render(DokyuOverview, DOKYU);
-    expect(words(el.querySelector('.banner p')!)).toBe('Figures from stored records, limited to your access.');
+    expect(words(el.querySelector('.banner p')!)).toBe('Document requests, releases and pickups.');
   });
 
   it('v0.8 (UX-48): each tile names its end point from the server’s basis', async () => {
@@ -303,7 +303,7 @@ describe('DB-22 Dokyu overview', () => {
     expect(r.tile('Median turnaround')).toContain('Request to Released · ');
   });
 
-  it('v0.7: uses the server summary, measures published time to Mark to Release, and shows the median change with n in both periods', async () => {
+  it('v0.7: keeps the server summary out of the banner, measures published time to Mark to Release, and shows the median change with n in both periods', async () => {
     const q = {
       ...QUEUE,
       services: [{ ...svc('dokyu_clearance', 10, 8, 2, 3, { n: 0, count: 0 }), ready_in_range: 0, median_working_days_to_ready: null }],
@@ -316,7 +316,7 @@ describe('DB-22 Dokyu overview', () => {
       compare: cmp({ queue: { released_in_range: 10, 'turnaround.median_working_days': 3, 'turnaround.n': 9 } }),
     };
     const { el, tile, block, card } = await render(DokyuOverview, reply);
-    expect(el.querySelector('.banner p')?.textContent?.trim()).toBe('Server sentence one. Server sentence two.');
+    expect(el.querySelector('.banner p')?.textContent?.trim()).toBe('Document requests, releases and pickups.');
     expect(tile('Median turnaround')).toContain('1 working day faster than the previous 7 days');
     expect(card('Document services')).toContain('None to measure');
     expect(block('How each document service is doing')).toContain('3 working days None to measure');

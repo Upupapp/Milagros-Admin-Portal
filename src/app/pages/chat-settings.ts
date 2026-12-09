@@ -53,7 +53,7 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
       <span class="chip"><app-icon name="gear" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
         <h1>Chat settings</h1>
-        <p>Quick replies and the after-hours automatic reply, for each office. Residents see them in their request{{ live ? ' and incident report' : '' }} chats.</p>
+        <p>Quick replies and the after-hours reply.</p>
       </div>
       <span class="pill plain on-brand">{{ live ? 'Live data' : 'Sample data' }}</span>
     </section>

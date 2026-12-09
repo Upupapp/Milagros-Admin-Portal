@@ -242,13 +242,12 @@ describe('Residents › Overview: the sectors filter (API build)', () => {
     expect(cards().map((c) => c.href)).toEqual(['/residents/resident-registry', '/residents/verification-queue', '/residents/households']);
   });
 
-  it('passes the sector to the server, shows its figures and sentences, and every link carries it', async () => {
+  it('passes the sector to the server, shows its figures, and every link carries it', async () => {
     const { harness, router } = await start();
     await open(harness, '/residents/overview');
     await choose(harness, 'solo_parent');
     expect(router.url).toContain('sector=solo_parent');
     expect(lastCall('/staff/resident-analytics')!.search).toContain('sector=solo_parent');
-    expect(document.body.querySelector('.banner p')!.textContent).toContain('12 solo parents are registered.');
     expect(sectorSelect().value).toBe('solo_parent');
     expect(document.body.textContent).not.toContain('did not apply');
     const c = cards();

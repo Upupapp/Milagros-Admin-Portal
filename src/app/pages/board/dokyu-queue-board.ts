@@ -193,7 +193,7 @@ export class DokyuQueueBoard {
   protected readonly desc =
     this.kind === 'tulong'
       ? (pageFor('tulong', 'applications')?.desc ?? 'Every assistance application from the app and the counter.')
-      : 'Every document request from the app and the counter. Open one to move it along; the resident sees each status change.';
+      : 'Document requests from the app and counter.';
   protected readonly stages = STAGES;
   /** §9: arriving from an overview tile, the list takes its status, service and barangay from the address. */
   private readonly fromOverview = readOverviewQuery(this.route, this.access, this.kind);

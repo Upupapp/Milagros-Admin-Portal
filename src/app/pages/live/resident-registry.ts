@@ -254,8 +254,7 @@ export class LiveResidentRegistry {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   protected readonly tab = tabByKey('residents')!;
-  protected readonly desc =
-    'Everyone in the registry: residents with a resident number and the members of their households. Filter by sector, sex or age, and export the list.';
+  protected readonly desc = 'Residents and the members of their households.';
   protected readonly allowed = computed(
     () => !!this.access.signedIn() && canOpenSub(this.access.current(), 'residents', 'resident-registry'),
   );

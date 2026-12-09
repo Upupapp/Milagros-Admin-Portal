@@ -21,7 +21,7 @@ import { InfoTip } from '../info-tip';
   selector: 'app-registry-reports',
   imports: [PageFrame, RouterLink, Icon, InfoTip],
   template: `
-    <app-page-frame [tab]="tab" active="resident-registry" title="Registry reports" desc="Population Summary and Profiling Coverage from the registry, as the LGU prints them." [live]="true">
+    <app-page-frame [tab]="tab" active="resident-registry" title="Registry reports" desc="Population Summary and Profiling Coverage reports." [live]="true">
       <a inBanner class="btn light" routerLink="/residents/resident-registry">Back to the registry</a>
     </app-page-frame>
     @if (!allowed()) { <p class="card" role="status">Your access does not include exporting the resident registry. Ask the person who manages Access control for Export on the Resident registry.</p> } @else {

@@ -156,9 +156,7 @@ describe('Sakuna history imports: a disaster’s evacuee lists', () => {
     const s = await open();
     expect(s.api.evacueeRecords).toHaveBeenCalledWith('d1', { centre: undefined, q: undefined, cursor: null, limit: 50 });
     const t = s.text();
-    expect(t).toContain(
-      'Lists brought in from the Pre-Disaster Profile form. They are a record of who stayed where; live center check-ins are counted separately.',
-    );
+    expect(t).toContain('Lists from the Pre-Disaster Profile form.');
     const figs = Array.from(s.el().querySelectorAll('.kvs > div')).map(words);
     expect(figs).toEqual(['Families 2', 'People 3', 'PWD 1', 'Solo parents 0', '4Ps 1', 'Pregnant 1', 'Lactating 1', 'Senior citizens 1']);
     const centres = Array.from(s.el().querySelectorAll('section[aria-labelledby=ev-c-h] tbody tr')).map(words);

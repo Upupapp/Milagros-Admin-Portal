@@ -28,7 +28,7 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
         <span class="chip"><app-icon name="check" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
           <h1>Review: {{ r.name }}</h1>
-          <p>Brgy. {{ r.barangay }} · {{ r.queue }}{{ r.waiting ? ' · waiting ' + r.waiting : '' }}. Approving unlocks Dokyu, Tulong and the Resident ID in the app.</p>
+          <p>Brgy. {{ r.barangay }} · {{ r.queue }}{{ r.waiting ? ' · waiting ' + r.waiting : '' }}</p>
         </div>
         <a class="btn" [routerLink]="['/residents/resident', r.id]" [queryParams]="{ view: 'verification' }">Cancel</a>
       </section>

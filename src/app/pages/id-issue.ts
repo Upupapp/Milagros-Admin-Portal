@@ -21,7 +21,7 @@ const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed 
       <span class="chip"><app-icon name="id" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
         <h1>Issue a Resident ID</h1>
-        <p>For a verified resident whose ID expired, was suspended, or needs a correction. A first ID is issued automatically when a resident is verified.</p>
+        <p>For an expired, suspended or corrected ID.</p>
       </div>
       <a class="btn" routerLink="/digital-id/resident-ids">Cancel</a>
     </section>

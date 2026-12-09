@@ -29,7 +29,7 @@ interface Tile {
   selector: 'app-damage-board',
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState],
   template: `
-    <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage & needs" [board]="true" [live]="true" icon="home" [figures]="figures()" [desc]="desc()">
+    <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage & needs" [board]="true" [live]="true" icon="home" [figures]="figures()" [desc]="desc">
       @if (canCapture()) { <a inBanner class="btn light" [routerLink]="[base, 'capture']"><app-icon name="plus" [size]="16" />Capture an assessment</a> }
     </app-page-frame>
     <app-board-tabs label="Damage views" [tabs]="views()" selected="board" />
@@ -214,21 +214,7 @@ export class DamageBoard {
       { value: this.sum(rows, 'houses_total'), label: 'houses totally damaged' },
     ];
   });
-  protected readonly desc = computed(() => {
-    const n = new Set(this.rows().map((r) => r.barangay_id)).size,
-      all = this.context()?.barangays.length;
-    if (!this.rows().length) return 'Barangay damage and needs reports for each disaster event, reviewed by the municipality.';
-    return (
-      n +
-      ' of ' +
-      (all ?? n) +
-      ' barangays have reported damage and ' +
-      this.waiting().length +
-      ' report' +
-      (this.waiting().length === 1 ? ' waits' : 's wait') +
-      ' for municipal review.'
-    );
-  });
+  protected readonly desc = 'Barangay damage and needs reports.';
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.epoch++);
