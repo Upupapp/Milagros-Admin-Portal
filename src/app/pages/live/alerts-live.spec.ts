@@ -304,3 +304,171 @@ describe('QA (1 Dec 2026): after a saved advisory action', () => {
     expect(page.isEnded('Withdrawn')).toBe(true);
   });
 });
+
+describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview', () => {
+  const community = (id: string, name: string, member_count: number) => ({
+    id,
+    name,
+    active: true,
+    member_count,
+    provenance: { expires_at: '2026-12-11T01:20:00Z' },
+  });
+  async function render(actions = ['View', 'Edit advisory', 'Manage advisory targeting'], id: string | null = null) {
+    const current = signal(actor(actions));
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        offices: [{ id: 'o1', name: 'Sample office' }],
+        barangays: [],
+        provider: 'unavailable',
+        server_time: new Date().toISOString(),
+        notice: 'Sample notice.',
+      }),
+      communities: vi.fn().mockResolvedValue({
+        items: [community('c1', 'Sample Tawad community', 1), community('c2', 'Sample Bacolod community', 3)],
+        next_cursor: null,
+      }),
+      get: vi.fn().mockResolvedValue({
+        ...bundle(),
+        advisory: { ...bundle().advisory, id: 'a', state: 'Draft', published_at: null, publication: null },
+        provider: { state: 'unavailable', delivery_proven: false },
+        outreach: [],
+      }),
+      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null, withheld: false }),
+      tasks: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      deliveries: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      create: vi.fn(),
+      edit: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveAlertsPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: AlertsApi, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { data: { view: 'compose' } }, paramMap: of(convertToParamMap(id ? { id } : {})) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveAlertsPage);
+    const page = fixture.componentInstance;
+    await until(
+      () => api.communities.mock.calls.length > 0 && !page.busy() && page.communities().length === 2 && (!id || !!page.bundle()),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { fixture, page, api, el: fixture.nativeElement as HTMLElement };
+  }
+  const click = (el: Element, text: string) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === text)!
+      .click();
+
+  it('turns the provider sentence into two chips and the long paragraph into a Why?', async () => {
+    const { el } = await render();
+    expect(Array.from(el.querySelectorAll('.chead .pchips .pill')).map((p) => p.textContent)).toEqual([
+      'Text messages not connected yet',
+      'Push goes out at publication, if advisory push is on',
+    ]);
+    expect(el.textContent).not.toContain('Push and text messages: text messages');
+    const why = el.querySelector('.cfhead details.why')!;
+    expect(why.querySelector('summary')!.textContent).toBe('Saving doesn’t publish or send. Why?');
+    expect(why.querySelector('p')!.textContent).toContain('invalidate review and approval');
+  });
+  it('keeps every field in four short sections, Sources folded to one line', async () => {
+    const { el, page, fixture } = await render();
+    const secs = Array.from(el.querySelectorAll<HTMLDetailsElement>('.cform details.csec'));
+    expect(secs.map((s) => s.querySelector('h3')!.textContent)).toEqual(['Message', 'Sources', 'Audience and time', 'Channels']);
+    expect(secs.map((s) => s.open)).toEqual([true, false, true, true]);
+    const fields = Array.from(el.querySelectorAll('.cform label.field')).map((l) => (l.childNodes[0].textContent ?? '').trim());
+    for (const f of [
+      'Title',
+      'Advisory office',
+      'Severity',
+      'Authoritative body',
+      'Protective action',
+      'Assistance path',
+      'Authority',
+      'Optional HTTPS source reference',
+      'Authority verification source',
+      'Assistance verification source',
+      'Audience',
+      'Issue time',
+      'Expiry time',
+      'Equivalent push text',
+      'Equivalent SMS text',
+    ])
+      expect(fields).toContain(f);
+    page.setField('authority', 'Sample authority');
+    page.setField('authority_source', 'Sample memo');
+    fixture.detectChanges();
+    expect(secs[1].querySelector('.csum')!.textContent).toBe('Authority Sample authority · authority source given · no HTTPS link');
+  });
+  it('shows chosen communities as chips; Add community opens the checklist and Manage audiences stays', async () => {
+    const { el, page, fixture } = await render();
+    expect(el.querySelector('#cf-communities')).toBeNull();
+    click(el, 'Add community');
+    fixture.detectChanges();
+    const boxes = el.querySelectorAll<HTMLInputElement>('#cf-communities input[type=checkbox]');
+    expect(boxes.length).toBe(2);
+    page.chooseCommunity('c2', true);
+    page.chooseCommunity('c1', true);
+    fixture.detectChanges();
+    expect(Array.from(el.querySelectorAll('.comrow .cchip')).map((c) => c.textContent!.trim())).toEqual([
+      'Sample Bacolod community · 3 residents',
+      'Sample Tawad community · 1 resident',
+    ]);
+    expect(Array.from(el.querySelectorAll('.comrow a')).map((a) => a.textContent!.trim())).toEqual(['Manage audiences']);
+    el.querySelector<HTMLButtonElement>('.cchip button[aria-label="Remove Sample Bacolod community"]')!.click();
+    fixture.detectChanges();
+    expect(page.draft().community_ids).toEqual(['c1']);
+  });
+  it('asks for a correction reason only when editing a saved advisory, the only time save() sends one', async () => {
+    const fresh = await render();
+    expect(fresh.el.querySelector('.cfoot textarea')).toBeNull();
+    expect(fresh.el.querySelector('.cfoot')!.textContent).toContain('Correction reason shows here when you edit a saved draft.');
+    TestBed.resetTestingModule();
+    const editing = await render(undefined, 'a');
+    expect(editing.el.querySelector('.cfoot label')!.textContent).toContain('Correction reason (required when editing)');
+  });
+  it('previews the draft from its own values only, as the app lays it out, and calls nothing', async () => {
+    const { el, page, fixture, api } = await render();
+    page.setField('title', 'Sample exercise — example only');
+    page.setField('authority', 'Sample authority');
+    page.setField('body', 'Sample body.');
+    page.setField('protective_action', 'Sample action.');
+    page.setField('assistance', 'Sample assistance.');
+    page.setField('push_text', 'Sample push.');
+    page.setField('sms_text', 'Sample SMS.');
+    page.chooseCommunity('c1', true);
+    page.chooseCommunity('c2', true);
+    fixture.detectChanges();
+    const calls = () => Object.values(api).reduce((n, f) => n + f.mock.calls.length, 0);
+    const before = calls();
+    const phone = () => el.querySelector('.cprev .phone')!.textContent!;
+    expect(phone()).toContain('Advisory');
+    expect(phone()).toContain('Sample exercise — example only');
+    expect(phone()).toContain('Affected area: Sample Bacolod community, Sample Tawad community');
+    expect(phone()).toContain('Source: Sample authority');
+    expect(phone()).toContain('What to doSample action.');
+    expect(phone()).toContain('Available assistanceSample assistance.');
+    expect(phone()).toContain('Emergency · Call 911');
+    expect(el.querySelector('.cprev .phone a')).toBeNull();
+    click(el, 'Push');
+    fixture.detectChanges();
+    expect(phone()).toContain('Sample push.');
+    click(el, 'SMS');
+    fixture.detectChanges();
+    expect(phone()).toContain('Sample SMS.');
+    click(el, 'In the app');
+    page.setAudience('municipality_public');
+    fixture.detectChanges();
+    expect(phone()).toContain('Affected area: Municipality-wide public advisory');
+    expect(calls()).toBe(before);
+  });
+  it('locks the fields without Edit advisory, as before', async () => {
+    const { el } = await render(['View']);
+    expect(el.querySelector<HTMLFieldSetElement>('.cform fieldset.csecs')!.disabled).toBe(true);
+  });
+});

@@ -28,6 +28,7 @@ import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { OfficeAssignmentHint } from './office-access';
 import { ComposeStash } from '../../core/audiences';
 import { PageParts } from '../page-parts';
+import { Icon } from '../../core/ui';
 import { dateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 
@@ -45,7 +46,7 @@ const NEXT_STEP: Record<string, string> = {
 
 @Component({
   selector: 'app-live-alerts',
-  imports: [ManilaPipe, PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary],
+  imports: [ManilaPipe, PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary, Icon],
   templateUrl: './alerts-live.html',
   styleUrls: ['../vulnerability.css', '../alerts.css', './alerts-live.css'],
 })
@@ -185,6 +186,54 @@ export class LiveAlertsPage {
         : provider === 'firebase-twilio'
           ? 'text messages go out through Firebase and Twilio; push goes out when the advisory is published'
           : 'text messages are not connected yet; push to phones goes out at publication only if advisory push is switched on';
+  }
+  /** Round 5 board 40 B: the provider sentence as two chips (what text messages do, what push does). */
+  providerChips(provider: string): { text: string; tone: string }[] {
+    if (provider === 'sandbox')
+      return [
+        { text: 'Test sending only', tone: 'tone-slate' },
+        { text: 'Nothing reaches a phone', tone: 'tone-slate' },
+      ];
+    if (provider === 'semaphore' || provider === 'firebase-twilio')
+      return [
+        {
+          text: provider === 'semaphore' ? 'Text messages go out through Semaphore' : 'Text messages go out through Firebase and Twilio',
+          tone: 'tone-green',
+        },
+        { text: 'Push goes out when the advisory is published', tone: 'tone-green' },
+      ];
+    return [
+      { text: 'Text messages not connected yet', tone: 'tone-slate' },
+      { text: 'Push goes out at publication, if advisory push is on', tone: 'tone-green' },
+    ];
+  }
+  /** Round 5 board 40 B: the preview tab (display only) and whether the community checklist is open. */
+  readonly previewTab = signal<'app' | 'push' | 'sms'>('app');
+  readonly addingCommunity = signal(false);
+  /** The folded Sources section in one line, from the form's own values. */
+  sourcesSummary(d: AlertContent) {
+    const given = [d.authority_source.trim() && 'authority', d.assistance_source.trim() && 'assistance'].filter(Boolean);
+    return [
+      d.authority.trim() ? 'Authority ' + d.authority.trim() : 'No authority yet',
+      given.length === 2 ? 'authority and assistance sources given' : given.length ? given[0] + ' source given' : 'no sources yet',
+      d.source_url ? 'HTTPS link given' : 'no HTTPS link',
+    ].join(' · ');
+  }
+  /** The chosen communities as chips: their name and resident count from the list the page already read. */
+  chosenCommunities(d: AlertContent) {
+    return d.community_ids.map((id) => {
+      const c = this.communities().find((x) => x.id === id);
+      return { id, name: c?.name ?? this.communityName(id), residents: c ? (c.member_count ?? 0) : null };
+    });
+  }
+  /** The preview's "Affected area": the app's whole-municipality label, or the chosen communities' names in order, as the server
+   *  words it for a resident (who sees only the communities they are in). */
+  affectedArea(d: AlertContent) {
+    if (d.audience === 'municipality_public') return 'Municipality-wide public advisory';
+    const names = this.chosenCommunities(d)
+      .map((c) => c.name)
+      .sort((x, y) => x.localeCompare(y, 'en'));
+    return names.join(', ');
   }
   /** A withdrawn or superseded advisory: its text is history, never current instructions. */
   isEnded(stage: string) {

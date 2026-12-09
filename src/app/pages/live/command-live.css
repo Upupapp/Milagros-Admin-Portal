@@ -859,3 +859,175 @@ textarea.short {
 .fplabel {
   align-self: flex-start;
 }
+
+/* Round 5 boards 38 and 39 (owner's picks): the "could not confirm" card in one row. */
+.recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--gold);
+}
+.ricon {
+  flex: none;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border-radius: var(--r-pill);
+  background: var(--gold-50);
+  color: var(--gold-800);
+  display: grid;
+  place-items: center;
+}
+.rtext {
+  flex: 1 1 22rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-0);
+}
+.rtext h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.rtext p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.rref summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--brand-700);
+}
+.rref p {
+  margin: var(--s-1) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.ractions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* Round 5 board 38 B: the staff intake in two columns, Proof and Submit in one foot row. */
+.intake > summary h2 {
+  margin: 0;
+}
+.intakeform {
+  gap: var(--s-3);
+}
+.icols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: var(--s-4);
+}
+.icol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.iright {
+  padding-left: var(--s-4);
+  border-left: 1px solid var(--line);
+}
+.ihead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.ihead app-icon {
+  color: var(--brand-700);
+}
+.ig2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.ifoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.ipick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.ipick .fplabel {
+  align-self: center;
+}
+.ftypes,
+.iwhy {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.iwhy {
+  font-size: var(--fs-sm);
+}
+.ifoot .grow {
+  flex: 1 1 0;
+}
+@media (max-width: 900px) {
+  .icols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .iright {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+@media (max-width: 560px) {
+  .ig2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Round 5 board 39 A: Sent to you in one row on the overview. */
+.sentrow .srow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.sentrow .srow > app-icon {
+  color: var(--brand-700);
+}
+.sentrow h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.sentrow .srow .muted {
+  margin: 0;
+  font-size: var(--fs-sm);
+  flex: 1 1 14rem;
+}
+.snote {
+  flex: 0 1 20rem;
+  min-width: 12rem;
+}
+.snote input {
+  width: 100%;
+  min-height: var(--ctl);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+}

@@ -1,6 +1,7 @@
 import { commandOverviewReason } from '../../core/command-overview-reasons';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Icon } from '../../core/ui';
 import { CommandOverview } from '../../core/command-api';
 import type { Source, SourceTimes, Centres, Stock, AdvisoryCoverage, Quantities } from '../../core/command-overview';
 import { dateTime } from '../../core/dates';
@@ -117,7 +118,7 @@ const advisoryData = (d: AdvisoryCoverage) =>
 
 @Component({
   selector: 'app-command-overview',
-  imports: [RouterLink],
+  imports: [RouterLink, Icon],
   templateUrl: './command-overview.html',
   styleUrls: ['../vulnerability.css', '../command.css', './command-overview.css'],
 })

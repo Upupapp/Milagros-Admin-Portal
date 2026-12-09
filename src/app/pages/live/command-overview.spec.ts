@@ -116,7 +116,7 @@ describe('staff operational overview semantics', () => {
     const { f, section } = await setup();
     expect(section('stock-title').textContent).toContain('7.000');
     expect(section('stock-title').textContent).toContain('opening stock known for 1 of 1 batches');
-    expect(section('stock-title').textContent).toContain('Free to release,');
+    expect(section('stock-title').textContent).toContain('Free to release');
     // UI review FE-06: none of the developer words are left.
     for (const old of [
       'Ledger unheld',
@@ -278,5 +278,38 @@ describe('staff operational overview semantics', () => {
     expect(p.rise('responding')).toBe(0);
     expect(f.nativeElement.textContent).toMatch(/Received\s*3\s*\+2 more in this phase than when you looked/);
     expect(f.nativeElement.textContent).not.toMatch(/Responding\s*2\s*\+/);
+  });
+
+  it('Round 5 board 39 A: each source is an equal card with large figures, a Details fold and its Open link', async () => {
+    const o = overview();
+    o.resources = {
+      team: { records: 2, total_units: 3, allocated_units: 1, available_units: 2, unavailable_units: 0, unknown_units: 0 },
+    } as unknown as CommandOverview['resources'];
+    const { f, section } = await setup(o);
+    const cards = Array.from(f.nativeElement.querySelectorAll('.overview-grid > section.src')) as HTMLElement[];
+    expect(cards.map((c) => c.querySelector('h2')!.textContent!.trim())).toEqual([
+      'Response resources',
+      'Evacuation centers',
+      'Relief stock',
+      'Published advisories',
+    ]);
+    // Every card ends with Details and its Open link, which still names where it goes.
+    expect(cards.map((c) => c.querySelector('.sfoot details summary')!.textContent)).toEqual(['Details', 'Details', 'Details', 'Details']);
+    expect(cards.map((c) => c.querySelector('.sfoot a')!.textContent)).toEqual([
+      'Open Resources',
+      'Open Center readiness',
+      'Open Stock inventory',
+      'Open Advisories',
+    ]);
+    // The state chip sits on each source that has one.
+    expect(cards.slice(1).map((c) => c.querySelector('.source-state')!.textContent)).toEqual(['Up to date', 'Up to date', 'Up to date']);
+    // Resources: units and assigned on the card, records, free, out and unknown in Details.
+    const res = section('resources-title');
+    expect(Array.from(res.querySelectorAll('.rmini tbody td')).map((t) => t.textContent)).toEqual(['3', '1']);
+    expect(res.querySelector('.sfoot details .rtable')!.textContent).toMatch(/Teams\s*2 · 3 units\s*1\s*2\s*0\s*0/);
+    // Today's sentences now sit in each card's Details.
+    expect(section('centres-title').querySelector('.sfoot details')!.textContent).toContain('Synthetic unknown center');
+    expect(section('stock-title').querySelector('.sfoot details')!.textContent).toContain('Synthetic lot');
+    expect(section('advisories-title').querySelector('.sfoot details')!.textContent).toContain('Barangays: 3 with current data');
   });
 });

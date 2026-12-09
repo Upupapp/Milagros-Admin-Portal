@@ -1213,6 +1213,19 @@ export class LiveCommandPage {
     if (this.busy() || this.writing()) return 'Wait for the current request to finish.';
     return '';
   }
+  /** Round 5 board 38 B: the staff intake's lock in a few words, for its header chip and beside the disabled Submit (null when
+   *  open). It mirrors the intake fieldset's lock in formLock's order; formLock keeps the full sentence. */
+  intakeLock(): { chip: string; why: string } | null {
+    if (this.pending()) return { chip: 'last action unconfirmed', why: 'Check your last action first' };
+    if (this.pendingStorageError()) return { chip: 'browser storage unavailable', why: 'Restore browser storage first' };
+    if (!this.permission('Edit')) return { chip: 'no Edit access', why: 'Needs Edit for Command & response' };
+    if (this.conflict()) return { chip: 'incident changed', why: 'Load the latest version first' };
+    if (this.requiresReload()) return { chip: 'reload needed', why: 'Reload before another command' };
+    if (this.uploading()) return { chip: 'uploading', why: 'Wait for the uploads to finish' };
+    if (this.busy() || this.writing()) return { chip: 'working', why: 'Wait for the current request' };
+    if (this.bundle()) return { chip: 'submitted', why: 'Submitted · prepare another below' };
+    return null;
+  }
   /** Why closure cannot be proposed yet, when the form is open but the proposal button is not. */
   closureWait() {
     const i = this.bundle()?.incident;

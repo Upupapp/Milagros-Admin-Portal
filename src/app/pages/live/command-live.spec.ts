@@ -1224,3 +1224,138 @@ describe('UI review FE-02: a definite refusal never leaves a pending card', () =
     expect(definiteRefusal(new Error('offline'))).toBe(false);
   });
 });
+
+describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you in one row', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const files = { count: 1, per_file_bytes: 1, total_bytes: 1, mimes: ['image/jpeg'] };
+  const context = {
+    person_id: 'staff',
+    offices: [{ id: 'o1', name: 'Sample office' }],
+    barangays: [{ id: 'b1', name: 'Sample barangay' }],
+    event_ids: null,
+    server_time: '2026-11-09T00:00:00Z',
+    media: {
+      citizen: files,
+      staff: files,
+      video: { max_seconds: 1, max_pixels: 1, codec: 'h264', decoder: 'sample' },
+      originals: 'private',
+      malware_scan: 'sample',
+    },
+  };
+  async function render(view: string, actions = ['View', 'Edit', 'Respond'], pending = false) {
+    const current = signal(person(actions));
+    const api = {
+      context: vi.fn().mockResolvedValue(context),
+      events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      legacy: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      overview: vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'offline')),
+      commandResult: vi.fn().mockResolvedValue({ found: false }),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveCommandPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: CommandApi, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({})) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveCommandPage);
+    const page = fixture.componentInstance;
+    await until(
+      () => api.context.mock.calls.length > 0 && !page.busy() && !!page.context(),
+      () => fixture.detectChanges(),
+    );
+    if (pending) {
+      localStorage.setItem(
+        page['pendingKey'](),
+        JSON.stringify({ action: 'review', target: 'case', client_uuid: 'kept', started_at: '2026-12-01T09:23:31Z' }),
+      );
+      page['readPending']();
+    }
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, page, el: fixture.nativeElement as HTMLElement };
+  }
+  const labels = (root: Element) => Array.from(root.querySelectorAll('label.field')).map((l) => (l.childNodes[0].textContent ?? '').trim());
+
+  it('keeps every intake field and option, what happened on the left and who, where and the location on the right', async () => {
+    const { el } = await render('intake');
+    const card = el.querySelector('details.intake')!;
+    expect(card.querySelector('summary h2')!.textContent).toBe('Staff intake');
+    const [left, right] = Array.from(card.querySelectorAll('.icols > .icol'));
+    expect(left.querySelector('h3')!.textContent).toBe('What happened');
+    expect(labels(left)).toEqual(['Type', 'Urgency', 'Title', 'Description', 'People', 'Households', 'Identity link']);
+    expect(right.querySelector('h3')!.textContent).toBe('Who and where');
+    expect(labels(right)).toEqual([
+      'Staff intake office',
+      'Reported barangay',
+      'Intake source',
+      'Disaster (optional)',
+      'Reporter attribution',
+      'Where it came from',
+      'Latitude',
+      'Longitude',
+      'Area or how unsure',
+      'Accuracy (m)',
+      'Seen at',
+    ]);
+    const source = Array.from(right.querySelectorAll('label.field')).find((l) => l.textContent!.startsWith('Intake source'))!;
+    expect(Array.from(source.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+      'Other',
+      'Hotline',
+      'Walk-in',
+      'Responder',
+      'Barangay',
+    ]);
+    // Proof and Submit share one foot row; the form is open, so nothing says it is locked.
+    const foot = card.querySelector('.ifoot')!;
+    expect(foot.textContent).toContain('Proof (optional)');
+    expect(foot.querySelector('input[type=file]')!.getAttribute('accept')).toBe(
+      'image/jpeg,image/png,image/webp,video/mp4,application/pdf',
+    );
+    expect(foot.querySelector<HTMLButtonElement>('button.primary')!.textContent!.trim()).toBe('Submit staff intake');
+    expect(card.querySelector<HTMLFieldSetElement>('fieldset.intakeform')!.disabled).toBe(false);
+    expect(card.querySelector('summary .pill')).toBeNull();
+    expect(foot.querySelector('.iwhy')).toBeNull();
+  });
+  it('asks for the reference ID and its source when an identity link is chosen', async () => {
+    const { el, page, fixture } = await render('intake');
+    page.setFields({ ...page.fields(), relation: { kind: 'household', reported_id: '', source: '' } });
+    fixture.detectChanges();
+    const left = el.querySelector('details.intake .icol')!;
+    expect(labels(left)).toEqual(expect.arrayContaining(['Reported reference ID', 'Reference source']));
+  });
+  it('stays locked while the last action is unconfirmed, and the disabled Submit says why in a few words', async () => {
+    const { el, page } = await render('intake', ['View', 'Edit'], true);
+    const card = el.querySelector('details.intake')!;
+    expect(card.querySelector<HTMLFieldSetElement>('fieldset.intakeform')!.disabled).toBe(true);
+    expect(card.querySelector('summary .pill')!.textContent).toBe('Locked · last action unconfirmed');
+    expect(card.querySelector('.iwhy')!.textContent).toBe('Check your last action first');
+    const submit = card.querySelector<HTMLButtonElement>('.ifoot button.primary')!;
+    expect(el.querySelector('#' + submit.getAttribute('aria-describedby'))!.textContent).toBe(page.formLock('Edit'));
+    // The recovery card is one row: its words, Reference for support, then the check.
+    const rec = el.querySelector('section.recovery')!;
+    expect(Array.from(rec.children).map((c) => c.className)).toEqual(['ricon', 'rtext', 'rref', 'ractions']);
+  });
+  it('says no Edit access when the person cannot submit', async () => {
+    const { el } = await render('intake', ['View']);
+    expect(el.querySelector('details.intake summary .pill')!.textContent).toBe('Locked · no Edit access');
+    expect(el.querySelector('details.intake .iwhy')!.textContent).toBe('Needs Edit for Command & response');
+  });
+  it('shows Sent to you on the overview as one row with the note and Show handovers', async () => {
+    const { el } = await render('command');
+    const sent = el.querySelector('#inbox.sentrow')!;
+    const row = sent.querySelector('.srow')!;
+    expect(row.querySelector('h2')!.textContent).toBe('Sent to you');
+    expect(row.querySelector('input')!.getAttribute('placeholder')).toBe('Note for your confirmation (optional)');
+    expect(row.querySelector('label')!.textContent).toContain('Note for your confirmation (optional)');
+    expect(row.querySelector('button')!.textContent!.trim()).toBe('Show handovers');
+  });
+});

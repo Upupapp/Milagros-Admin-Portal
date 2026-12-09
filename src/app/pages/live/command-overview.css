@@ -280,3 +280,205 @@ summary {
   padding: var(--s-2) var(--s-1);
   white-space: nowrap;
 }
+
+/* Round 5 board 39 A (owner's pick): a phase strip, then the four sources as equal cards with large figures; each card's
+   sentences fold into its Details, with its Open link beside it at the foot. */
+.phasecard {
+  gap: var(--s-2);
+}
+.ohead h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.ohint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.pipeline {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+}
+.pipeline li {
+  gap: var(--s-0);
+  padding: var(--s-2) var(--s-3);
+}
+.pipeline .pl {
+  font-size: var(--fs-xs);
+  color: var(--text);
+  white-space: nowrap;
+}
+.pn {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+.pipeline b {
+  font-size: var(--fs-2xl);
+}
+.rise {
+  margin-left: 0;
+}
+.pipeline [data-phase='legacy_closed'] .pdot {
+  background: var(--slate);
+}
+.overview-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+}
+@media (max-width: 1280px) {
+  .overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.overview-grid > .src {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+}
+.overview-grid > .src > header h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.overview-grid > .src > header app-icon {
+  color: var(--brand-700);
+}
+.smeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+}
+.smeta p {
+  margin: 0;
+}
+.source-meta {
+  font-size: var(--fs-xs);
+}
+.src .note {
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+.snote {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.src .metrics {
+  margin-block: 0;
+  gap: var(--s-2) var(--s-3);
+}
+.src .metrics dt {
+  line-height: 1.25;
+}
+.src .metrics dd {
+  font-size: var(--fs-xl);
+}
+.src .metrics dd.nr {
+  font-size: var(--fs-lg);
+}
+.src .group h3 {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink);
+}
+.src .group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.src .group + .group {
+  padding-top: var(--s-2);
+  margin-top: 0;
+}
+.rmini {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+}
+.rmini th,
+.rmini td {
+  padding: var(--s-1) 0;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+.rmini thead th {
+  border-top: 0;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+.rmini tbody th {
+  font-weight: 400;
+  color: var(--ink);
+}
+.rmini .r {
+  text-align: right;
+  padding-left: var(--s-3);
+}
+.rmini .big {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.sfoot {
+  margin-top: auto;
+  padding-top: var(--s-1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+}
+.sfoot details {
+  padding-block: 0;
+}
+.sfoot details[open] {
+  order: 2;
+  flex-basis: 100%;
+}
+.sfoot summary {
+  padding-block: 0;
+  display: list-item;
+  line-height: var(--ctl-sm);
+  min-height: var(--ctl-sm);
+}
+.sfoot details p,
+.sfoot details h4,
+.sfoot details h5 {
+  margin: var(--s-1) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+.sfoot details h4,
+.sfoot details h5,
+.sfoot .ldet {
+  font-weight: 500;
+  color: var(--ink);
+}
+.sfoot details .metrics {
+  margin-block: var(--s-2);
+}
+.sfoot .source-link {
+  margin: 0 0 0 auto;
+  font-size: var(--fs-sm);
+  line-height: var(--ctl-sm);
+}
+.sfoot .lot {
+  padding-block: var(--s-1);
+}
