@@ -183,12 +183,24 @@ describe('Add resident (four-step stepper)', () => {
     type(f, 'Education', 'High School');
     press(f, 'Next: Check and add');
     await onStep(f, 'Check and add');
-    const blocks = Array.from(el(f).querySelectorAll('.rv')).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
-    expect(blocks[0]).toContain('Sample Pedro Resident Jr. · born 8 Jun 1990 · Male · Single');
-    expect(blocks[1]).toContain('Purok 3, Barangay Tawad · 0917 000 0000');
-    expect(blocks[2]).toContain('Farmer · Occupation: Sample work · Education: High school · RSBSA no. SAMPLE-RSBSA-1');
+    // Check and add B (owner's pick, 10 Dec 2026): each step's fields with their values, beside a preview of the record.
+    const blocks = Array.from(el(f).querySelectorAll('.rv')).map((b) =>
+      Array.from(b.querySelectorAll('dl > div')).map(
+        (d) => d.querySelector('dt')!.textContent!.trim() + ': ' + d.querySelector('dd')!.textContent!.trim(),
+      ),
+    );
+    expect(blocks[0]).toEqual(['Full name: Sample Pedro Resident Jr.', 'Born: 8 Jun 1990', 'Sex: Male', 'Civil status: Single']);
+    expect(blocks[1]).toEqual(['Address: Purok 3, Barangay Tawad', 'Mobile: 0917 000 0000']);
+    expect(blocks[2]).toEqual(['Sectors: Farmer', 'Occupation: Sample work', 'Education: High school', 'RSBSA no. (DA): SAMPLE-RSBSA-1']);
+    const preview = el(f).querySelector('.pv')!.textContent!.replace(/\s+/g, ' ');
+    expect(preview).toContain('Sample P. Resident Jr.');
+    expect(preview).toContain('Male · Single');
+    expect(text(f)).toContain('11 of 12 fields');
+    expect(text(f)).toContain('Not given: Address');
+    // The summary panel gives way to the preview on this step.
+    expect(el(f).querySelector('.sum')).toBeNull();
 
-    // Change goes to the block's step.
+    // Edit goes to the block's step.
     el(f).querySelectorAll<HTMLButtonElement>('.rv .chg')[1].click();
     f.detectChanges();
     expect(heading(f)).toBe('Address and contact');
