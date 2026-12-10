@@ -56,7 +56,7 @@ import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
 import { dateTime, dayLabel, dayTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { PHASE_LABELS } from '../../core/status';
+import { PHASE_LABELS, RESIDENT_PHASE } from '../../core/status';
 import { InfoTip } from '../info-tip';
 const CR = '/sakuna/command-and-response';
 /**
@@ -206,8 +206,12 @@ const readinessDraft = (): CommandReadiness => ({
   comms_checked: false,
 });
 /** A new readiness check: checked a moment ago (never later than the server's clock), valid for just under 24 hours. */
-export const freshReadinessTimes = (now = Date.now()) => {
-  const checked = Math.floor((now - 60_000) / 60_000) * 60_000;
+export const freshReadinessTimes = (now = Date.now(), changedAt?: string) => {
+  let checked = Math.floor((now - 60_000) / 60_000) * 60_000;
+  // QA (10 Dec 2026): a check can't come before the resource's last change (the server refuses it), so a team
+  // that was just edited starts its check a second after that change.
+  const changed = changedAt ? Date.parse(changedAt) : NaN;
+  if (Number.isFinite(changed) && checked <= changed) checked = Math.ceil((changed + 1) / 1000) * 1000;
   return { checked_at: new Date(checked).toISOString(), expires_at: new Date(checked + 24 * 3_600_000 - 60_000).toISOString() };
 };
 const resourceFields = (r: CommandResource): CommandResourceFields => ({
@@ -1430,6 +1434,10 @@ export class LiveCommandPage {
     return 'Closure can be proposed once the response has started, or for a received report triaged as a duplicate or not actionable.';
   }
   /** Why a closure decision cannot be recorded yet, when the review form is open but its button is not (QA follow-up). */
+  /** QA (10 Dec 2026): the status and line the resident's app shows for this phase (RESIDENT_PHASE, from the app). */
+  residentSees(phase: string) {
+    return RESIDENT_PHASE[phase] ?? null;
+  }
   /** A sentence without its closing full stop, so the page can end it once. */
   noStop(text: string | null | undefined) {
     return (text ?? '').trim().replace(/[.\s]+$/, '');
@@ -1972,6 +1980,11 @@ export class LiveCommandPage {
         this.keys.clear();
         this.notice.set('');
         await this.supporting();
+        // QA (10 Dec 2026): after Validate or Dispatch, open the next step instead of leaving the finished form on screen.
+        if ((kind === 'verify' || kind === 'dispatch') && phase !== b.incident.phase) {
+          const next = this.caseNext(phase);
+          if (next) void this.router.navigate(this.link(next, result.incident.id)).catch(() => {});
+        }
       },
       () => this.conflict.set(true),
     );
@@ -2133,6 +2146,25 @@ export class LiveCommandPage {
     }
   }
   /** The lead picker's text for a person: their name, never their ID (Final-QA L-4). */
+  /**
+   * QA (10 Dec 2026): a person on the roster of a team that is out on an incident is reserved there, so the server
+   * refuses them as a lead. The list says so before anyone sends: the team they are out with, or '' when free.
+   */
+  busyWith(id: string) {
+    return (
+      this.resources().find(
+        (r) =>
+          !this.resourceSelected(r.resource.id) &&
+          r.resource.reserved_quantity > 0 &&
+          [r.resource.lead_person_id, ...r.resource.member_person_ids].includes(id),
+      )?.resource.name ?? ''
+    );
+  }
+  /** Every person who could lead the chosen teams is out with another team. */
+  readonly allLeadsBusy = computed(() => {
+    const people = this.dispatchPeople();
+    return people.length > 0 && people.every((id) => !!this.busyWith(id));
+  });
   dispatchPersonLabel(id: string, index: number) {
     const r = this.resources().find(
         (r) => this.resourceSelected(r.resource.id) && [r.resource.lead_person_id, ...r.resource.member_person_ids].includes(id),
@@ -2490,7 +2522,8 @@ export class LiveCommandPage {
         ) as unknown as CommandReadiness)
       : readinessDraft();
     // QA (10 Dec 2026): a new check starts at now and runs 24 hours, not at the old check's expired times.
-    if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now()) Object.assign(saved, freshReadinessTimes());
+    if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now())
+      Object.assign(saved, freshReadinessTimes(Date.now(), r.updated_at));
     this.readiness.set(saved);
     this.latestResource.set(null);
     this.resourceConflict.set(false);
@@ -2563,6 +2596,12 @@ export class LiveCommandPage {
     if (check && !r) return;
     if (check && Date.parse(readiness.checked_at) > Date.now() + 60_000) {
       this.error.set("The check time can't be later than now. Use the time the team was checked.");
+      return;
+    }
+    if (check && Date.parse(readiness.checked_at) < Date.parse(r!.updated_at)) {
+      this.error.set(
+        `This resource was changed at ${dateTime(r!.updated_at)}, after the check time. Check it again: set Readiness checked to that time or later.`,
+      );
       return;
     }
     if (check && JSON.stringify(resourceFields(r!)) !== JSON.stringify(data)) {

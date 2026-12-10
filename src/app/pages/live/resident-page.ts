@@ -71,7 +71,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
           @else if (p.movedOutOn) { <p class="wrap"><span class="pill tone-slate">Moved out · {{ date(p.movedOutOn) }}{{ p.movedTo ? ' · to ' + p.movedTo : '' }}</span></p> }
           @if (p.duplicate_status === 'open') { <p class="note warn">This account is in an open pair in Duplicate accounts.@if (canDuplicates()) { <a class="link" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> }</p> }
           <!-- QA (10 Dec 2026): a record staff added has no sign-in, so it can't be verified here; say how it gets there. -->
-          @if (statusLabel() === 'Unverified' && p.source !== 'Mobile App') { <p class="note">Unverified: this record has no sign-in, so it can't be verified from here. Residents are verified when they send their ID from the Milagros app and staff check it in Verification.</p> }
+          @if (statusLabel() === 'Unverified' && p.source !== 'Mobile App') { <p class="note">Unverified: staff added this record, so it has no sign-in and can't be verified from here. If this resident signs up in the Milagros app, the two records appear under Verification › Duplicates to be matched; their ID is then checked in Verification.</p> }
           @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
           @if (saved()) { <p id="rp-saved" class="note ok" role="status">{{ saved() }}</p> }
           @if (mode() === 'view') {

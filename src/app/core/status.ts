@@ -180,6 +180,20 @@ export const PHASE_LABELS: Record<string, string> = {
   closed: 'Closed',
   legacy_closed: 'Closed before this system',
 };
+/**
+ * QA (10 Dec 2026): what the resident's app shows for each phase, so staff and resident talk about the same thing.
+ * Copied from the app (`commandPhaseStatus` and `commandPhaseStep` in command_report_history.dart, owner wording 18 Nov
+ * 2026); the status words are the app's own labels.
+ */
+export const RESIDENT_PHASE: Record<string, { status: string; step: string }> = {
+  received: { status: 'Submitted', step: 'Report received. Staff have not checked it yet.' },
+  validated: { status: 'Under Review', step: 'The MDRRMO has checked your report and is reviewing it.' },
+  dispatched: { status: 'Assigned', step: 'A response team has been assigned to your report.' },
+  responding: { status: 'Processing', step: 'Responders are working on your report.' },
+  closure_review: { status: 'Under Verification', step: 'The response is finished and is being verified before your report is closed.' },
+  closed: { status: 'Completed', step: 'Your report is closed. Thank you for reporting.' },
+  legacy_closed: { status: 'Archived', step: 'Closed in an older record and not reviewed.' },
+};
 /** Older-app reports keep their own statuses (Incident reports' words). */
 export const LEGACY_STATUSES = ['New', 'Acknowledged', 'Closed'] as const;
 

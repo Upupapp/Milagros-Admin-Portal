@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle } from '../../core/command-api';
 import { ApiError } from '../../core/api-client';
-import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal } from './command-live';
+import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal, freshReadinessTimes } from './command-live';
 import { commandPendingKey } from '../../core/command-pending';
 import { API_CONFIG } from '../../core/api-config';
 import { Toasts } from '../../core/toast';
@@ -710,6 +710,19 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     );
     expect(page.error()).toBe('Some details need fixing. Checked for duplicates: confirm duplicates were checked.');
   });
+  it("a new readiness check never starts before the resource's last change (QA, 10 Dec 2026)", () => {
+    const now = Date.parse('2026-12-10T10:07:30.000Z');
+    // Changed long ago: the check starts a minute back, on the minute, and runs just under 24 hours.
+    expect(freshReadinessTimes(now, '2026-12-10T09:00:00.000Z')).toEqual({
+      checked_at: '2026-12-10T10:06:00.000Z',
+      expires_at: '2026-12-11T10:05:00.000Z',
+    });
+    // Changed 20 seconds ago: the check starts the second after that change, still not later than now.
+    const t = freshReadinessTimes(now, '2026-12-10T10:07:10.400Z');
+    expect(t.checked_at).toBe('2026-12-10T10:07:11.000Z');
+    expect(Date.parse(t.checked_at)).toBeLessThanOrEqual(now);
+    expect(Date.parse(t.expires_at) - Date.parse(t.checked_at)).toBeLessThanOrEqual(24 * 3_600_000);
+  });
   it('offers dispatch leads by name, never by person ID', async () => {
     const { page, api } = setup('dispatch');
     (api as unknown as { person: ReturnType<typeof vi.fn> }).person = vi.fn(async (id: string) => ({
@@ -735,6 +748,33 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     );
     page.people.set({});
     expect(page.dispatchPersonLabel('invited-member', 1)).toBe('Roster person 2 (name unavailable)');
+  });
+  it('marks a lead who is out with another team, and says when every lead is (QA, 10 Dec 2026)', () => {
+    const { page } = setup('dispatch');
+    const team = (id: string, reserved: number) =>
+      ({
+        resource: {
+          id,
+          name: 'Team ' + id,
+          version: 1,
+          office_id: 'office',
+          lead_person_id: 'lead',
+          member_person_ids: ['lead'],
+          reserved_quantity: reserved,
+        },
+        readiness_current: true,
+        reason: null,
+        available_quantity: reserved ? 0 : 1,
+      }) as unknown as Parameters<LiveCommandPage['selectResource']>[0];
+    const free = team('free', 0),
+      out = team('out', 1);
+    page.resources.set([free, out]);
+    page.selectResource(free, true);
+    expect(page.busyWith('lead')).toBe('Team out');
+    expect(page.allLeadsBusy()).toBe(true);
+    page.resources.set([free]);
+    expect(page.busyWith('lead')).toBe('');
+    expect(page.allLeadsBusy()).toBe(false);
   });
   it('says why the closure form or its proposal is locked', () => {
     const { page, current, fixture } = setup('closure');

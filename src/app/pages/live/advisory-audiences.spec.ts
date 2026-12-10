@@ -195,6 +195,52 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(api.setMember.mock.calls[1][2]).toMatchObject({ expected_version: 3, active: false });
   });
 
+  it('a member whose check ran out can be checked again, with a check made now and the audience Valid until', async () => {
+    const { f, el, api, text, button } = setup();
+    api.members.mockResolvedValue({
+      items: [
+        {
+          user_id: 'u1',
+          membership_id: 'm1',
+          version: 5,
+          display_name: 'Sample Resident One',
+          purok: 'Purok 1',
+          resident_no: 'MM-RES-2026-0001',
+          current: false,
+          checked_at: '',
+          expires_at: new Date(Date.now() - 86400000).toISOString(),
+        },
+      ],
+      next_cursor: null,
+      total: 1,
+    });
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
+    button('Tawad creekside households (sample)').click();
+    await until(
+      () => text().includes('Needs a new check'),
+      () => f.detectChanges(),
+    );
+    expect(text()).toContain('A resident marked Needs a new check gets no advisories sent to this audience.');
+    const before = Date.now();
+    button('Check again').click();
+    await until(
+      () => api.setMember.mock.calls.length === 1,
+      () => f.detectChanges(),
+    );
+    expect(api.setMember.mock.calls[0].slice(0, 2)).toEqual(['c1', 'u1']);
+    const body = api.setMember.mock.calls[0][2];
+    expect(body).toMatchObject({ expected_version: 5, active: true, provenance: { source: 'Sample list', expires_at: later } });
+    expect(Date.parse(body.provenance.checked_at)).toBeGreaterThanOrEqual(before - 1000);
+    await until(
+      () => text().includes('Sample Resident One was checked again.'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('aside li .acts')).not.toBeNull();
+  });
+
   it('names the field a VALIDATION_FAILED points at', async () => {
     const { f, el, api, text, button } = setup();
     await until(

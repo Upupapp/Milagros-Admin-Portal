@@ -1459,3 +1459,30 @@ app-overview-block .blk > p.say[role='status'] {
     animation: none;
   }
 }
+
+/* QA (10 Dec 2026): a card that is a fieldset shows its legend inside the card as its heading, like every other card's
+   title, instead of cut through by the card's top edge ("Check the resource"). */
+fieldset.card > legend {
+  float: left;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  grid-column: 1 / -1;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+fieldset.card > legend + * {
+  clear: both;
+}
+/* The same for a bordered group box inside a card ("Service barangays"): its title sits inside the box. */
+fieldset.member > legend {
+  float: left;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  grid-column: 1 / -1;
+}
+fieldset.member > legend + * {
+  clear: both;
+}

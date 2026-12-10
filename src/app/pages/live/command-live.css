@@ -1174,3 +1174,11 @@ textarea.short {
     text-align: left;
   }
 }
+/* QA (10 Dec 2026): says why no team lead can be chosen, under the list. */
+.leadbusy {
+  display: block;
+  margin-top: var(--s-1);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--gold-800);
+}
