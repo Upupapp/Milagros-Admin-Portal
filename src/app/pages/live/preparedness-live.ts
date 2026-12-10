@@ -18,13 +18,38 @@ import {
   preparednessError,
 } from '../../core/preparedness-api';
 import { supportTime } from '../../core/vulnerability-api';
-import { PageParts } from '../page-parts';
 import { Toasts } from '../../core/toast';
+import { barangayName, barangayShort } from '../../core/barangays';
+import { dateTime, fmtDate } from '../../core/dates';
+import { HISTORY_FIELD_LABELS, HistoryReason, readHistoryReason } from '../../core/preparedness-history';
+import { PREPAREDNESS_CHECK_TONE, PREPAREDNESS_STATE_TONE } from '../../core/status';
+import { Icon, ROW_FILTER_CSS } from '../../core/ui';
+import { Pager, pageOf } from '../pager';
+
+/** The record's five steps (Saved assessment A, owner, 10 Dec 2026). */
+const STEPS = ['Saved assessment', 'Evidence', 'Planning checks', 'Validate and publish', 'Audit history'];
+/** The thirteen evidence fields in the three short parts of Record evidence (Form A). Household references are kept as they are. */
+const EVIDENCE_PARTS: { title: string; group: string; keys: (keyof AssessmentFields)[] }[] = [
+  { title: 'Hazard and dates', group: 'Hazard', keys: ['hazard', 'risk', 'assessed_on', 'expires_on', 'method', 'source'] },
+  { title: 'People and capacity', group: 'People', keys: ['exposed_households', 'vulnerable_groups', 'capacity', 'capacity_source'] },
+  { title: 'Assets, sources and gaps', group: 'Assets', keys: ['assets', 'assets_source', 'gaps'] },
+];
+const EVIDENCE_KEYS = EVIDENCE_PARTS.flatMap((p) => p.keys);
+/** The four evidence groups as figures (Risk priorities A). */
+const GROUP_COPY: Record<string, { label: string; hint: string; dot: string }> = {
+  validated: { label: 'Validated', hint: 'Current and checked', dot: 'brand' },
+  pending: { label: 'Pending', hint: 'Waiting for validation', dot: 'gold' },
+  stale: { label: 'Stale', hint: 'Past its review date', dot: 'rose' },
+  unassessed: { label: 'Unassessed', hint: 'No evidence recorded yet', dot: 'slate' },
+};
+const RISK_TONE: Record<string, string> = { high: 'rose', moderate: 'gold', low: 'green', unassessed: 'slate' };
+
 @Component({
   selector: 'app-live-preparedness',
-  imports: [FormsModule, RouterLink, PageParts],
+  imports: [FormsModule, RouterLink, Icon, Pager],
   templateUrl: './preparedness-live.html',
-  styleUrls: ['../vulnerability.css', './vulnerability-live.css'],
+  styleUrl: './preparedness-live.css',
+  styles: [ROW_FILTER_CSS],
 })
 export class LivePreparednessPage {
   /** QA9-02: server keys in plain words. */
@@ -70,7 +95,7 @@ export class LivePreparednessPage {
   readonly time = supportTime;
   readonly fieldLabels: Record<keyof AssessmentFields, string> = {
     hazard: 'Recorded hazard',
-    risk: 'Recorded category',
+    risk: 'Recorded risk category',
     source: 'Evidence source',
     assessed_on: 'Assessed on',
     method: 'Recorded method',
@@ -85,6 +110,125 @@ export class LivePreparednessPage {
     gaps: 'Gaps',
   };
   readonly requiresReload = signal(false);
+  readonly steps = STEPS;
+  readonly parts = EVIDENCE_PARTS;
+  readonly evidenceCount = EVIDENCE_KEYS.length;
+  readonly groupCopy = GROUP_COPY;
+  readonly date = fmtDate;
+  readonly short = barangayShort;
+  /** The step shown: `?step=` (1 to 5) when a link names one, else Evidence when editing and the saved assessment otherwise. */
+  readonly step = signal(this.firstStep());
+  /** The part of Record evidence shown. */
+  readonly part = signal(0);
+  /** The planning area open for editing in Step 3. */
+  readonly openCheck = signal<string | null>(null);
+  readonly historyTab = signal<'all' | 'evidence' | 'publication'>('all');
+  /** The page of the barangay list shown (10 rows a page). */
+  readonly page = signal(0);
+  readonly ordered = computed(() => this.groups.flatMap((g) => this.rows().filter((r) => r.group === g)));
+  readonly pageGroups = computed(() => {
+    const rows = pageOf(this.ordered(), this.page()).rows;
+    return this.groups.map((g) => ({ g, rows: rows.filter((r) => r.group === g) })).filter((x) => x.rows.length);
+  });
+  readonly groupTotal = computed(() => this.groups.reduce((n, g) => n + (this.counts()[g] || 0), 0));
+  readonly supplied = computed(() => {
+    const b = this.bundle();
+    return b ? EVIDENCE_KEYS.filter((k) => this.has(b.assessment, k)).length : 0;
+  });
+  readonly checksDone = computed(() => this.bundle()?.assessment.actions.filter((a) => a.status === 'complete').length ?? 0);
+  /** "Relief is not complete yet." from the saved checks. */
+  readonly checksNote = computed(() => {
+    const rest = (this.bundle()?.assessment.actions ?? []).filter((a) => a.status !== 'complete').map((a) => this.w(a.domain));
+    if (!rest.length) return 'All five areas are complete.';
+    const names = rest.length > 1 ? rest.slice(0, -1).join(', ') + ' and ' + rest[rest.length - 1] : rest[0];
+    return (
+      'Each area needs its own owner and evidence to be complete. ' + names + (rest.length > 1 ? ' are' : ' is') + ' not complete yet.'
+    );
+  });
+  /** The saved record's state, for Step 1's status card. */
+  readonly summary = computed(() => {
+    const b = this.bundle();
+    if (!b) return null;
+    const a = b.assessment,
+      pub = a.publication;
+    const dates =
+      (a.assessed_on ? 'Assessed ' + fmtDate(a.assessed_on) : 'Assessment date not recorded') +
+      ' · ' +
+      (a.expires_on ? 'review by ' + fmtDate(a.expires_on) : 'review expiry not set');
+    if (pub && b.freshness === 'current')
+      return {
+        icon: 'check',
+        tone: 'green',
+        title: 'Published and current',
+        sub: 'Published ' + dateTime(pub.at) + (a.expires_on ? ' · next review by ' + fmtDate(a.expires_on) : ''),
+      };
+    if (pub)
+      return {
+        icon: 'alert',
+        tone: 'rose',
+        title: 'Published, past its review date',
+        sub: 'Published ' + dateTime(pub.at) + ' · ' + dates,
+      };
+    if (a.validation.state === 'validated') return { icon: 'clock', tone: 'gold', title: 'Validated, not published', sub: dates };
+    if (!this.supplied()) return { icon: 'doc', tone: 'slate', title: 'No evidence recorded yet', sub: dates };
+    return { icon: 'clock', tone: 'gold', title: this.w(a.validation.state) + ', not published', sub: dates };
+  });
+  readonly track = computed(() => {
+    const b = this.bundle();
+    if (!b) return [];
+    const a = b.assessment;
+    return [
+      { label: 'Assessed', note: a.assessed_on ? fmtDate(a.assessed_on) : 'Not recorded', on: !!a.assessed_on, late: false },
+      {
+        label: 'Validated',
+        note: a.validation.state === 'validated' ? 'Validation saved' : this.w(a.validation.state),
+        on: a.validation.state === 'validated',
+        late: false,
+      },
+      { label: 'Published', note: a.publication ? dateTime(a.publication.at) : 'Not published', on: !!a.publication, late: false },
+      { label: 'Review due', note: a.expires_on ? fmtDate(a.expires_on) : 'Not set', on: false, late: b.freshness === 'stale' },
+    ];
+  });
+  /** Step 1's "Jump to" rows (the list style of Saved assessment B). */
+  readonly jumps = computed(() => {
+    const a = this.bundle()?.assessment;
+    const events = this.history().length + (this.historyCursor() ? '+' : '');
+    return [
+      { step: 1, t: 'Evidence', v: 'Step 2 · ' + this.supplied() + ' of ' + EVIDENCE_KEYS.length + ' recorded' },
+      { step: 2, t: 'Planning checks', v: 'Step 3 · ' + this.checksDone() + ' of ' + (a?.actions.length ?? 0) + ' complete' },
+      {
+        step: 3,
+        t: 'Validate and publish',
+        v: 'Step 4 · ' + (a?.publication ? 'Published' : this.w(a?.validation.state) + ', not published'),
+      },
+      { step: 4, t: 'Audit history', v: 'Step 5 · ' + events + (events === '1' ? ' event' : ' events') },
+    ];
+  });
+  /** What publication needs, from the saved version (the server's own rule: hazard, category, source, method, current dates, validated). */
+  readonly gate = computed(() => {
+    const b = this.bundle();
+    if (!b) return null;
+    const a = b.assessment;
+    const missing = (['hazard', 'risk', 'source', 'method'] as const).filter((k) => !this.has(a, k)).map((k) => HISTORY_FIELD_LABELS[k]);
+    return {
+      sources: !missing.length,
+      sourcesNote: missing.length ? 'Missing: ' + missing.join(', ') : 'Saved evidence, version ' + a.version,
+      current: b.freshness === 'current',
+      currentNote: !a.expires_on
+        ? 'Review expiry not set'
+        : !a.assessed_on
+          ? 'Assessment date not set'
+          : 'Review expiry ' + fmtDate(a.expires_on) + (b.freshness === 'current' ? '' : ' · not current'),
+      validated: a.validation.state === 'validated',
+    };
+  });
+  readonly events = computed(() => this.history().map((e) => ({ ...e, r: readHistoryReason(e.reason) })));
+  readonly shownEvents = computed(() => {
+    const tab = this.historyTab();
+    return this.events().filter((e) =>
+      tab === 'all' ? true : tab === 'evidence' ? e.r.kind === 'evidence' : e.r.kind === 'publish' || e.r.kind === 'withdraw',
+    );
+  });
   private epoch = 0;
   private controller: AbortController | null = null;
   private actor = computed(() =>
@@ -103,6 +247,83 @@ export class LivePreparednessPage {
         if (this.canView()) void this.load();
       });
     });
+  }
+  private firstStep() {
+    const n = Number(this.route.snapshot.queryParamMap.get('step'));
+    return n >= 1 && n <= STEPS.length ? n - 1 : this.view === 'edit' ? 1 : 0;
+  }
+  go(i: number) {
+    this.step.set(Math.min(Math.max(0, i), STEPS.length - 1));
+  }
+  title() {
+    const b = this.bundle();
+    if (this.id()) return b ? barangayName(b.assessment.barangay) + ' preparedness profile' : 'Barangay preparedness profile';
+    return this.view === 'planning' ? 'Preparedness planning checks' : 'Barangay risk priorities';
+  }
+  /** A state figure picks its group; picking it again shows every group. */
+  pickGroup(g: string) {
+    this.group = this.group === g ? '' : g;
+    void this.load();
+  }
+  pct(g: string) {
+    const all = this.groupTotal();
+    return all ? Math.round(((this.counts()[g] || 0) / all) * 100) : 0;
+  }
+  riskTone(r: string) {
+    return 'tone-' + (RISK_TONE[r] ?? 'slate');
+  }
+  stateTone(s: string) {
+    return 'tone-' + (PREPAREDNESS_STATE_TONE[s] ?? 'slate');
+  }
+  checkTone(s: string) {
+    return 'tone-' + (PREPAREDNESS_CHECK_TONE[s] ?? 'slate');
+  }
+  /** Whether a saved evidence field holds something (an unassessed category does not count). */
+  has(a: LiveAssessment, k: keyof AssessmentFields) {
+    const v = a[k];
+    if (k === 'risk') return v !== 'unassessed';
+    return Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && v !== '';
+  }
+  partFields(i: number) {
+    return EVIDENCE_PARTS[i].keys.length;
+  }
+  eventIcon(r: HistoryReason) {
+    return r.kind === 'publish' ? 'check' : r.kind === 'withdraw' ? 'x' : r.kind === 'evidence' ? 'edit' : 'doc';
+  }
+  eventCount(tab: 'evidence' | 'publication') {
+    return this.events().filter((e) => (tab === 'evidence' ? e.r.kind === 'evidence' : e.r.kind === 'publish' || e.r.kind === 'withdraw'))
+      .length;
+  }
+  /** A validation picked or a source typed that is not the saved one. Publishing uses the saved validation only. */
+  validationDirty() {
+    const v = this.bundle()?.assessment.validation;
+    return !!v && (this.validation !== v.state || (this.source.trim() !== '' && this.source.trim() !== v.source));
+  }
+  discardValidation() {
+    const v = this.bundle()?.assessment.validation;
+    if (!v) return;
+    this.validation = v.state;
+    this.source = v.source;
+  }
+  validatedNote() {
+    const v = this.bundle()?.assessment.validation;
+    if (!v) return '';
+    if (this.validationDirty()) return 'Picked, not saved yet';
+    return v.state === 'validated' ? 'Saved' + (v.at ? ' ' + dateTime(v.at) : '') : 'Saved as ' + this.w(v.state);
+  }
+  /** Why Publish is off, first reason first; empty when it can be pressed. */
+  publishBlock() {
+    const b = this.bundle(),
+      g = this.gate();
+    if (!b || !g) return 'Load the assessment first.';
+    if (b.assessment.publication) return 'Published ' + dateTime(b.assessment.publication.at) + '.';
+    if (this.dirty()) return 'Save your evidence or planning changes first.';
+    if (this.requiresReload()) return 'Reload the assessment first.';
+    if (this.validationDirty()) return 'Save the validation first.';
+    if (!g.sources) return 'Record the hazard, category, source and method first.';
+    if (!g.current) return 'The assessment must be current to publish.';
+    if (!g.validated) return 'Save the validation as Validated first.';
+    return '';
   }
   link(view: string, id?: string) {
     return ['/sakuna/barangay-preparedness', view, ...(id ? [id] : [])];
@@ -169,6 +390,9 @@ export class LivePreparednessPage {
     this.latest.set(null);
     this.conflict.set(false);
     this.validation = b.assessment.validation.state;
+    // The saved validation source stays in its field, so what was saved is seen; a source being typed is kept.
+    if (!this.source.trim()) this.source = b.assessment.validation.source;
+    this.openCheck.set(b.assessment.actions.find((a) => a.status !== 'complete')?.id ?? b.assessment.actions[0]?.id ?? null);
   }
   async load(more = false) {
     if (!this.canView() || this.busy()) return;
@@ -216,6 +440,7 @@ export class LivePreparednessPage {
           );
           if (epoch !== this.epoch) return;
           this.rows.set(more ? [...this.rows(), ...r.items] : r.items);
+          if (!more) this.page.set(0);
           this.cursor.set(r.next_cursor);
           this.total.set(r.total);
           this.counts.set(r.groups);
@@ -308,7 +533,8 @@ export class LivePreparednessPage {
       if (epoch !== this.epoch) return;
       this.apply(r);
       this.requiresReload.set(kind === 'evidence' || kind === 'checks');
-      this.source = '';
+      // The saved validation stays visible after saving (Validate and publish A).
+      this.source = r.assessment.validation.source;
       this.notice.set('Saved. The current version is shown.');
       this.toasts.success('Preparedness record saved.');
       await this.loadHistory(epoch);

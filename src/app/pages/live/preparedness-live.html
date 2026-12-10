@@ -1,28 +1,894 @@
-<header class="banner"><div><h1>{{view==='planning'?'Preparedness planning checks':view==='edit'?'Update barangay assessment':view==='profile'?'Barangay preparedness profile':'Recorded barangay risk priorities'}}</h1><p>The barangay's hazard, risk and readiness, checked by a second person.</p></div></header>
-<aside class="note warn"><strong>Test system · sample records only.</strong> Do not enter real resident or hazard evidence.</aside>
-<nav class="wrap section-nav" aria-label="Preparedness screens"><a class="btn" [routerLink]="link('registry')">Barangay profiles</a><a class="btn" [routerLink]="link('planning')">Preparedness actions</a></nav>
-@if(!canView()){<section class="card"><h2>Dedicated preparedness access required</h2></section>}@else{
-@if(busy()){<p class="note" role="status" aria-busy="true">Working…</p>}
-@if(error()){<section class="note bad" role="alert"><h2>Request not completed</h2><p>{{error()}}</p>@if(!bundle()){<button class="btn" [disabled]="busy()" (click)="load()">Retry loading</button>}</section>}
-@if(notice()){<p class="note" role="status">{{notice()}}</p>}
-@if(conflict()){<section class="card stack"><h2>Newer assessment · draft preserved</h2><p>No change was applied. Compare saved evidence and checks before deliberately replacing your draft.</p><button class="btn" [disabled]="busy()" (click)="compare()">Load latest for comparison</button>@if(latest();as current){@if(draft();as local){<section aria-label="Assessment conflict comparison"><h3>Latest server versus your draft</h3>@for(field of fields;track field){<p><strong>{{fieldLabels[field]}}</strong><br />Latest server: {{value(current.assessment,field)}}<br />Your draft: {{value(local,field)}}</p>}@for(check of current.assessment.actions;track check.id){@for(proposed of local.actions;track proposed.id){@if(proposed.id===check.id){<p><strong>{{w(check.domain)}}</strong><br />Latest server: {{w(check.status)}} · {{check.owner||'Unassigned'}} · {{check.evidence||'Evidence not recorded'}}<br />Your draft: {{w(proposed.status)}} · {{proposed.owner||'Unassigned'}} · {{proposed.evidence||'Evidence not recorded'}}</p>}}}<p>Latest validation {{w(current.assessment.validation.state)}} · publication {{current.assessment.publication?'Recorded':'Not published'}} · {{w(current.freshness)}}</p></section><button class="btn" [disabled]="busy()" (click)="discard()">Discard draft and load latest</button>}}</section>}
-@if(!id()){
-<form class="card stack" (ngSubmit)="load()"><h2>{{view==='planning'?'Find planning work':'Filter recorded evidence'}}</h2><div class="filters"><label class="field">Search barangay or evidence<input name="query" [(ngModel)]="query" type="search" /></label>@if(view==='planning'){<label class="field">Planning domain<select name="domain" [(ngModel)]="domain"><option value="">All domains</option><option value="assistance">Assistance</option><option value="response">Response</option><option value="centres">Centers</option><option value="relief">Relief</option><option value="communication">Communication</option></select></label><label class="field">Planning status<select name="status" [(ngModel)]="status"><option value="unresolved">Unresolved</option><option value="">All</option><option value="unknown">Unknown</option><option value="open">Open</option><option value="complete">Complete</option></select></label>}@else{<label class="field">Evidence group<select name="group" [(ngModel)]="group"><option value="">All</option>@for(g of groups;track g){<option [value]="g">{{w(g)}}</option>}</select></label><label class="field">Validation state<select name="validation-filter" [(ngModel)]="validationFilter"><option value="">All</option><option value="draft">Draft</option><option value="pending">Pending</option><option value="validated">Validated</option></select></label><label class="field">Recorded category<select name="risk" [(ngModel)]="risk"><option value="">All</option><option value="high">High</option><option value="moderate">Moderate</option><option value="low">Low</option><option value="unassessed">Unassessed</option></select></label>}</div><button class="btn primary" [disabled]="busy()">Apply server filters</button></form>
-<p role="status">{{total()}} matching authorized {{view==='planning'?'checks':'barangays'}}.</p>
-<app-page-parts label="Steps on this page">@if(view==='registry'){@for(g of groups;track g){<section class="card stack"><h2>{{w(g)}} evidence · {{counts()[g]||0}}</h2><p>Recorded categories High → Moderate → Low; stable barangay-name ties. No calculated or official hazard score.</p><div class="scroll-x" tabindex="0" [attr.aria-label]="g+' evidence table'"><table><caption class="sr-only">{{w(g)}} evidence</caption><thead><tr><th scope="col">Barangay</th><th scope="col">Category / currentness</th><th scope="col">Source</th><th scope="col">Recorded counts</th><th scope="col">Action</th></tr></thead><tbody>@for(row of groupRows(g);track row.assessment.id){<tr><th scope="row">{{row.assessment.barangay}}</th><td>{{w(row.assessment.risk)}} · {{w(row.assessment.validation.state)}}<small>{{w(row.freshness)}} · expiry {{row.assessment.expires_on||'Not recorded'}}</small></td><td>{{row.assessment.source||'Source not supplied'}}<small>{{row.assessment.assessed_on||'Date not supplied'}} · {{row.assessment.method||'Method not supplied'}}</small></td><td>{{row.assessment.exposed_households??'Unknown'}} households<br />{{row.assessment.capacity??'Unknown'}} proposed places</td><td><a class="btn" [routerLink]="link('profile',row.assessment.barangay_id)" [attr.aria-label]="'Open '+row.assessment.barangay">View profile</a></td></tr>}</tbody></table></div>@if(!groupRows(g).length){<p>No matching records.</p>}</section>}}</app-page-parts>
-@if(view==='planning'){<section class="stack" aria-label="Planning checks">@for(check of actions();track check.id){<article class="card stack"><h2>{{check.barangay}} · {{w(check.domain)}}</h2><p>{{w(check.status)}} · Owner: {{check.owner||'Unassigned'}}</p><p>Evidence: {{check.evidence||'Not recorded'}}</p><p>Planning only · no operational availability confirmed.</p><a class="btn" [routerLink]="link('edit',check.barangay_id)">Review {{check.barangay}} checklist</a></article>}@empty{<p>No checks match the server filters.</p>}</section>}
-<nav class="wrap section-nav" aria-label="Server result pages"><button class="btn" [disabled]="busy()" (click)="load()">Refresh first page</button>@if(cursor()){<button class="btn" [disabled]="busy()" (click)="load(true)">{{view==='planning'?'Next eight checks':'Load more barangays'}}</button>}</nav>
-}
-@if(bundle();as b){@if(draft();as d){
-<app-page-parts label="Steps on this page" [open]="view==='edit'?'Record assessment evidence':view==='profile'?'Recorded evidence':''"><section class="card stack"><h2>{{b.assessment.barangay}} · saved assessment</h2><p>{{w(b.group)}} · {{w(b.freshness)}} · validation {{w(b.assessment.validation.state)}}</p><p>Assessment {{b.assessment.assessed_on||'Not recorded'}} · review expiry {{b.assessment.expires_on||'Not recorded'}}. Currentness includes the assessment and expiry dates in Asia/Manila.</p><p>Publication: {{b.assessment.publication?'Published at '+time(b.assessment.publication.at):'Not published'}}.</p><nav class="wrap section-nav" aria-label="Assessment actions"><a class="btn" [routerLink]="link('profile',d.barangay_id)">Profile</a>@if(canEdit()){<a class="btn" [routerLink]="link('edit',d.barangay_id)">Edit assessment</a>}</nav></section>
-@if(view==='profile'){<section class="card stack"><h2>Recorded evidence and planning references</h2><dl class="kv">@for(field of fields;track field){<div><dt>{{fieldLabels[field]}}</dt><dd>{{value(b.assessment,field)}}</dd></div>}</dl></section><section class="card stack"><h2>Five independent staff planning checks</h2>@for(check of b.assessment.actions;track check.id){<article class="member"><h3>{{w(check.domain)}} · {{w(check.status)}}</h3><p>{{check.owner||'Unassigned'}} · {{check.evidence||'Evidence not recorded'}}</p><p>Confirmation: {{check.confirmed?time(check.confirmed.at):'Unconfirmed'}}. Planning review only.</p></article>}</section>}
-@if(view==='edit'&&canEdit()){
-<form class="card stack" (ngSubmit)="save('evidence')"><h2>Record assessment evidence</h2><p>Saving changed evidence clears the earlier checks and takes the published assessment down until it is validated again.</p><fieldset class="member stack" [disabled]="busy()||conflict()||dirtyChecks()"><legend>Evidence and review expiry date</legend><div class="filters"><label class="field">Recorded hazard<input name="hazard" maxlength="200" [(ngModel)]="d.hazard" /></label><label class="field">Recorded risk category<select name="risk" [(ngModel)]="d.risk"><option value="unassessed">Unassessed</option><option value="high">High</option><option value="moderate">Moderate</option><option value="low">Low</option></select></label><label class="field">Assessed on<input type="date" name="assessed" [ngModel]="d.assessed_on||''" (ngModelChange)="d.assessed_on=$event||null" /></label><label class="field">Review expiry<input type="date" name="expiry" [ngModel]="d.expires_on||''" (ngModelChange)="d.expires_on=$event||null" /></label><label class="field">Exposed households (blank unknown)<input type="number" min="0" step="1" name="exposed" [(ngModel)]="d.exposed_households" /></label><label class="field">Proposed center capacity (blank unknown)<input type="number" min="0" step="1" name="capacity" [(ngModel)]="d.capacity" /></label></div><!-- QA (10 Dec 2026): the seven notes in two columns, so this step fits in about one scroll. -->
-<div class="filters"><label class="field">Evidence source<textarea name="source" maxlength="1000" [(ngModel)]="d.source"></textarea></label><label class="field">Recorded method<textarea name="method" maxlength="1000" [(ngModel)]="d.method"></textarea></label><label class="field">Vulnerable-group planning notes<textarea name="vulnerable" maxlength="1000" [(ngModel)]="d.vulnerable_groups"></textarea></label><label class="field">Proposed assets<textarea name="assets" maxlength="1000" [(ngModel)]="d.assets"></textarea></label><label class="field">Asset evidence source<textarea name="assets-source" maxlength="1000" [(ngModel)]="d.assets_source"></textarea></label><label class="field">Capacity evidence source<textarea name="capacity-source" maxlength="1000" [(ngModel)]="d.capacity_source"></textarea></label><label class="field">Gaps<textarea name="gaps" maxlength="1000" [(ngModel)]="d.gaps"></textarea></label></div><p>Household references are kept: {{d.household_refs.length?d.household_refs.length+' recorded':'None recorded'}}.</p><button class="btn primary" type="submit">Save evidence</button></fieldset></form>
-<form class="card stack" (ngSubmit)="save('checks')"><h2>Review the five planning areas</h2><p>Completion requires its own owner and evidence. Edited dependencies reopen checks.</p><fieldset class="member stack" [disabled]="busy()||conflict()||dirtyFields()"><legend>Staff planning reviews</legend>@for(check of d.actions;track check.id){<fieldset class="member stack"><legend>{{w(check.domain)}}</legend><label class="field">{{w(check.domain)}} owner<input [name]="check.id+'-owner'" maxlength="200" [(ngModel)]="check.owner" /></label><label class="field">{{w(check.domain)}} evidence<textarea [name]="check.id+'-evidence'" maxlength="1000" [(ngModel)]="check.evidence"></textarea></label><label class="field">{{w(check.domain)}} status<select [name]="check.id+'-status'" [(ngModel)]="check.status"><option value="unknown">Unknown</option><option value="open">Open</option><option value="complete">Complete</option></select></label></fieldset>}<button class="btn primary">Save planning checks</button></fieldset></form>
-}
-@if(canPublish()){
-<section class="card stack"><h2>Validate and publish</h2>@if(dirty()||requiresReload()){<p class="note warn">Unsaved draft. Save and reload evidence/checks before validation or publication.</p>}<form class="stack" (ngSubmit)="save('validation')"><fieldset class="member stack" [disabled]="busy()||conflict()||dirty()||requiresReload()"><legend>Current saved version only</legend><label class="field">Validation outcome<select name="validation" [(ngModel)]="validation"><option value="draft">Draft</option><option value="pending">Pending</option><option value="validated">Validated</option></select></label><label class="field">Validation source<input name="validation-source" maxlength="1000" [(ngModel)]="source" /></label><button class="btn">Save validation</button></fieldset></form><p>Only a validated, current assessment with complete sources can be published.</p><div class="wrap"><button class="btn primary" [disabled]="busy()||conflict()||dirty()||requiresReload()||b.freshness!=='current'||b.assessment.validation.state!=='validated'" (click)="save('publish')">Publish current assessment</button><button class="btn" [disabled]="busy()||conflict()||dirty()||requiresReload()||!b.assessment.publication" (click)="save('withdraw')">Withdraw publication</button></div></section>}
-<section class="card stack"><h2>Assessment audit history</h2><p>Sources only; household details before and after are not shown.</p>@if(historyError()){<p class="note bad" role="alert">{{historyError()}}</p>}@for(event of history();track event.id){<article class="member"><h3>{{time(event.created_at)}}</h3><p>{{w(event.reason)}} · {{event.actor_user_id?'Staff':'System'}}</p></article>}@empty{<p>No history yet.</p>}@if(historyCursor()){<button class="btn" [disabled]="busy()" (click)="olderHistory()">Load older history</button>}<button class="btn" [disabled]="busy()" (click)="load()">Reload assessment (discard draft)</button></section></app-page-parts>
-}}
+<!-- Owner's picks (10 Dec 2026): Risk priorities A for the lists; a record in five steps: Saved assessment A with the "Jump to" list of B, Evidence profile B, Record evidence A, Planning checks B, Validate and publish A, Audit history A. -->
+<header class="phead">
+  <div class="ttl">
+    @if (id()) {
+      <a class="back" [routerLink]="link('registry')">‹ Barangay profiles</a>
+    }
+    <h1>{{ title() }}</h1>
+    @if (!id()) {
+      <p class="muted">
+        {{ view === 'planning' ? 'Owners and evidence for the five planning areas of each barangay' : 'Recorded evidence and independent
+      planning reviews · no calculated hazard score' }}
+      </p>
+    }
+  </div>
+  @if (!id()) {
+    <nav class="seg" aria-label="Preparedness views">
+      <a [routerLink]="link('registry')" [attr.aria-current]="view === 'registry' ? 'page' : null">Barangay profiles</a>
+      <a [routerLink]="link('planning')" [attr.aria-current]="view === 'planning' ? 'page' : null">Preparedness actions</a>
+    </nav>
+  } @else if (bundle(); as b) {
+    <div class="chips">
+      <span
+        class="pill plain"
+        [class]="riskTone(b.assessment.risk)"
+        >{{ b.assessment.risk === 'unassessed' ? 'Unassessed' : w(b.assessment.risk) + ' risk' }}</span
+      >
+      <span class="pill plain" [class]="stateTone(b.assessment.validation.state)">{{ w(b.assessment.validation.state) }}</span>
+      @if (b.freshness !== 'unknown') {
+        <span class="pill plain" [class]="b.freshness === 'current' ? 'tone-green' : 'tone-rose'">{{ w(b.freshness) }}</span>
+      }
+      <span
+        class="pill plain"
+        [class]="b.assessment.publication ? 'tone-green' : 'tone-slate'"
+        >{{ b.assessment.publication ? 'Published' : 'Not published' }}</span
+      >
+    </div>
+  }
+</header>
+<p class="note warn"><b>Test system · sample records only.</b> Do not enter real resident or hazard evidence.</p>
+@if (!canView()) {
+  <section class="card"><h2>Dedicated preparedness access required</h2></section>
+} @else {
+  @if (busy()) {
+    <p class="muted" role="status" aria-busy="true">Working…</p>
+  }
+  @if (error()) {
+    <section class="note bad" role="alert">
+      <b>Request not completed.</b> {{ error() }}
+      @if (!bundle()) {
+        <button class="btn small" [disabled]="busy()" (click)="load()">Retry loading</button>
+      }
+    </section>
+  }
+  @if (notice()) {
+    <p class="note ok" role="status">{{ notice() }}</p>
+  }
+  @if (conflict()) {
+    <section class="card stack">
+      <h2>Newer assessment · draft preserved</h2>
+      <p>No change was applied. Compare saved evidence and checks before deliberately replacing your draft.</p>
+      <button class="btn" [disabled]="busy()" (click)="compare()">Load latest for comparison</button>
+      @if (latest(); as current) {
+        @if (draft(); as local) {
+          <section class="stack" aria-label="Assessment conflict comparison">
+            <h3>Latest server versus your draft</h3>
+            @for (field of fields; track field) {
+              <p>
+                <strong>{{ fieldLabels[field] }}</strong
+                ><br />Latest server: {{ value(current.assessment, field) }}<br />Your draft:
+                {{ value(local,
+      field) }}
+              </p>
+            }
+            @for (check of current.assessment.actions; track check.id) {
+              @for (proposed of local.actions; track proposed.id) {
+                @if (proposed.id
+    === check.id) {
+                  <p>
+                    <strong>{{ w(check.domain) }}</strong
+                    ><br />Latest server: {{ w(check.status) }} · {{ check.owner || 'Unassigned' }} ·
+                    {{
+      check.evidence || 'Evidence not recorded'
+                    }}<br />Your draft: {{ w(proposed.status) }} · {{ proposed.owner || 'Unassigned' }} ·
+                    {{
+      proposed.evidence || 'Evidence not recorded' }}
+                  </p>
+                }
+              }
+            }
+            <p>
+              Latest validation {{ w(current.assessment.validation.state) }} · publication
+              {{ current.assessment.publication ? 'Recorded' : 'Not
+      published' }}
+              · {{ w(current.freshness) }}
+            </p>
+          </section>
+          <button class="btn" [disabled]="busy()" (click)="discard()">Discard draft and load latest</button>
+        }
+      }
+    </section>
+  }
+  @if (!id()) {
+    @if (view === 'registry') {
+      <div class="states" aria-label="Evidence groups">
+        @for (g of groups; track g) {
+          <button
+            type="button"
+            class="state"
+            [class.on]="group === g"
+            [attr.aria-pressed]="group === g"
+            [disabled]="busy()"
+            (click)="pickGroup(g)"
+          >
+            <span class="shead"
+              ><span>{{ groupCopy[g].label }}</span
+              ><span class="dot" [class]="'dot-' + groupCopy[g].dot"></span
+            ></span>
+            <b>{{ counts()[g] || 0 }}</b>
+            <span class="meter"><span [class]="'dot-' + groupCopy[g].dot" [style.width.%]="pct(g)"></span></span>
+            <small>{{ groupCopy[g].hint }}</small>
+          </button>
+        }
+      </div>
+    }
+    <form class="card tools" role="search" (ngSubmit)="load()">
+      <label class="srch"
+        ><app-icon name="search" [size]="16" /><input
+          name="query"
+          [(ngModel)]="query"
+          type="search"
+          aria-label="Search barangay or evidence"
+          placeholder="Search barangay or evidence"
+      /></label>
+      <div class="filters">
+        @if (view === 'planning') {
+          <label class="fl"
+            >Area<select name="domain" [(ngModel)]="domain">
+              <option value="">All</option>
+              <option value="assistance">Assistance</option>
+              <option value="response">Response</option>
+              <option value="centres">Centers</option>
+              <option value="relief">Relief</option>
+              <option value="communication">Communication</option>
+            </select></label
+          >
+          <label class="fl"
+            >Status<select name="status" [(ngModel)]="status">
+              <option value="unresolved">Unresolved</option>
+              <option value="">All</option>
+              <option value="unknown">Unknown</option>
+              <option value="open">Open</option>
+              <option value="complete">Complete</option>
+            </select></label
+          >
+        } @else {
+          <label class="fl"
+            >Group<select name="group" [(ngModel)]="group">
+              <option value="">All</option>
+              @for (g of groups; track g) {
+                <option [value]="g">{{ w(g) }}</option>
+              }
+            </select></label
+          >
+          <label class="fl"
+            >Validation<select name="validation-filter" [(ngModel)]="validationFilter">
+              <option value="">All</option>
+              <option value="draft">Draft</option>
+              <option value="pending">Pending</option>
+              <option value="validated">Validated</option>
+            </select></label
+          >
+          <label class="fl"
+            >Category<select name="risk" [(ngModel)]="risk">
+              <option value="">All</option>
+              <option value="high">High</option>
+              <option value="moderate">Moderate</option>
+              <option value="low">Low</option>
+              <option value="unassessed">Unassessed</option>
+            </select></label
+          >
+        }
+      </div>
+      <button class="btn primary small" [disabled]="busy()">Apply</button>
+    </form>
+    @if (view === 'registry') {
+      <section class="card list" aria-labelledby="rp-h">
+        <h2 id="rp-h" class="sr-only">Barangays</h2>
+        @for (x of pageGroups(); track x.g) {
+          <div class="lhead">
+            <h3>{{ w(x.g) }} evidence · {{ counts()[x.g] || 0 }}</h3>
+            <span class="order"
+              ><span class="pill plain tone-rose">High</span>→<span class="pill plain tone-gold">Moderate</span>→<span
+                class="pill plain tone-green"
+                >Low</span
+              ></span
+            >
+          </div>
+          <div class="scroll-x">
+            <table>
+              <caption class="sr-only">
+                {{ w(x.g) }}
+                evidence
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Barangay</th>
+                  <th scope="col">Category / currentness</th>
+                  <th scope="col">Source</th>
+                  <th scope="col">Recorded counts</th>
+                  <th scope="col"><span class="sr-only">Action</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of x.rows; track row.assessment.id) {
+                  <tr>
+                    <th scope="row">{{ short(row.assessment.barangay) }}</th>
+                    <td>
+                      <span class="pill plain" [class]="riskTone(row.assessment.risk)">{{ w(row.assessment.risk) }}</span>
+                      <small
+                        >{{ w(row.freshness) }} ·
+                        {{ row.assessment.expires_on ? 'review by ' + date(row.assessment.expires_on) : 'No expiry'
+                        }}</small
+                      >
+                    </td>
+                    <td [class.none]="!row.assessment.source">
+                      {{ row.assessment.source || 'Source not supplied' }}
+                      @if (row.assessment.source) {
+                        <small
+                          >{{ row.assessment.assessed_on ? date(row.assessment.assessed_on) : 'Date not supplied' }} ·
+                          {{ row.assessment.method ||
+              'Method not supplied' }}</small
+                        >
+                      }
+                    </td>
+                    <td>
+                      <span [class.none]="row.assessment.exposed_households === null"
+                        >{{ row.assessment.exposed_households ?? 'Unknown' }} households</span
+                      >
+                      @if (row.assessment.capacity !== null) {
+                        <small>{{ row.assessment.capacity }} proposed places</small>
+                      }
+                    </td>
+                    <td class="act">
+                      <a
+                        class="go"
+                        [routerLink]="link('profile', row.assessment.barangay_id)"
+                        [attr.aria-label]="'View profile of ' + row.assessment.barangay"
+                        >View profile ›</a
+                      >
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @empty {
+          @if (!busy()) {
+            <p class="empty">No matching barangays. Change the search or filters.</p>
+          }
+        }
+        <div class="lfoot">
+          <span class="muted" role="status">Showing {{ rows().length }} of {{ total() }}</span>
+          <app-pager [total]="ordered().length" [(page)]="page" label="Pages of barangays" />
+          @if (cursor()) {
+            <button class="btn small" [disabled]="busy()" (click)="load(true)">Load more barangays</button>
+          }
+        </div>
+      </section>
+    } @else {
+      <section class="card list" aria-labelledby="pc-h">
+        <h2 id="pc-h" class="sr-only">Planning checks</h2>
+        @if (actions().length) {
+          <div class="scroll-x">
+            <table>
+              <caption class="sr-only">
+                Planning checks
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Barangay</th>
+                  <th scope="col">Area</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Evidence</th>
+                  <th scope="col"><span class="sr-only">Action</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (check of actions(); track check.id) {
+                  <tr>
+                    <th scope="row">{{ short(check.barangay) }}</th>
+                    <td>{{ w(check.domain) }}</td>
+                    <td>
+                      <span class="pill plain" [class]="checkTone(check.status)">{{ w(check.status) }}</span>
+                    </td>
+                    <td [class.none]="!check.owner">{{ check.owner || 'Unassigned' }}</td>
+                    <td [class.none]="!check.evidence">{{ check.evidence || 'Not recorded' }}</td>
+                    <td class="act">
+                      <a class="go" [routerLink]="link(canEdit() ? 'edit' : 'profile', check.barangay_id)" [queryParams]="{ step: 3 }"
+                        >Review {{ short(check.barangay) }} ›</a
+                      >
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else if (!busy()) {
+          <p class="empty">No checks match these filters.</p>
+        }
+        <div class="lfoot">
+          <span class="muted" role="status">{{ total() }} matching checks</span>
+          <span class="wrap gap">
+            <button class="btn small" [disabled]="busy()" (click)="load()">First page</button>
+            @if (cursor()) {
+              <button class="btn small" [disabled]="busy()" (click)="load(true)">Next eight checks</button>
+            }
+          </span>
+        </div>
+      </section>
+    }
+  }
+  @if (bundle(); as b) {
+    @if (draft(); as d) {
+      <nav class="steps" aria-label="Assessment steps">
+        @for (s of steps; track s; let i = $index) {
+          <a
+            href="#"
+            role="button"
+            [class.on]="i === step()"
+            [class.done]="i < step()"
+            [attr.aria-current]="i === step() ? 'step' : null"
+            (click)="$event.preventDefault(); go(i)"
+            ><span class="n">{{ i < step() ? '✓' : i + 1 }}</span
+            ><span class="t">{{ s }}</span></a
+          >
+        }
+      </nav>
+      @switch (step()) {
+        @case (0) {
+          @if (summary(); as st) {
+            <section class="card saved" aria-labelledby="s1-h">
+              <h2 id="s1-h" class="sr-only">Saved assessment</h2>
+              <div class="shead">
+                <span class="sico" [class]="'tone-' + st.tone"><app-icon [name]="st.icon" [size]="18" /></span>
+                <span class="stext"
+                  ><b>{{ st.title }}</b
+                  ><span class="muted">{{ st.sub }}</span></span
+                >
+                <span class="acts">
+                  @if (view === 'edit') {
+                    <a class="btn" [routerLink]="link('profile', d.barangay_id)">View profile</a>
+                  } @else if (canEdit()) {
+                    <a class="btn primary" [routerLink]="link('edit', d.barangay_id)">Edit assessment</a>
+                  }
+                </span>
+              </div>
+              <ol class="track" aria-label="Status">
+                @for (t of track(); track t.label) {
+                  <li [class.on]="t.on" [class.late]="t.late">
+                    <span class="bar"></span><b>{{ t.label }}</b
+                    ><small>{{ t.note }}</small>
+                  </li>
+                }
+              </ol>
+            </section>
+          }
+          <nav class="card jump" aria-labelledby="s1-j">
+            <h2 id="s1-j">Jump to</h2>
+            @for (j of jumps(); track j.step) {
+              <button type="button" (click)="go(j.step)">
+                <span
+                  ><span class="t">{{ j.t }}</span
+                  ><small>{{ j.v }}</small></span
+                ><span class="chev" aria-hidden="true">›</span>
+              </button>
+            }
+          </nav>
+        }
+        @case (1) {
+          @if (view === 'edit' && canEdit()) {
+            <form class="record" (ngSubmit)="save('evidence')">
+              <aside class="card pnav">
+                <h2>Record evidence</h2>
+                <ol aria-label="Evidence parts">
+                  @for (p of parts; track p.title; let i = $index) {
+                    <li>
+                      <button
+                        type="button"
+                        [class.on]="i === part()"
+                        [attr.aria-current]="i === part() ? 'step' : null"
+                        (click)="part.set(i)"
+                      >
+                        <span class="n">{{ i + 1 }}</span
+                        ><span
+                          ><span class="t">{{ p.title }}</span
+                          ><small>{{ partFields(i) }} fields{{ i === parts.length - 1 ? ' · Save evidence' : '' }}</small></span
+                        >
+                      </button>
+                    </li>
+                  }
+                </ol>
+              </aside>
+              <fieldset class="card pbody" [disabled]="busy() || conflict() || dirtyChecks()">
+                <legend class="sr-only">Evidence and review expiry date</legend>
+                <div class="phd">
+                  <h3>{{ parts[part()].title }}</h3>
+                  <span class="muted">Part {{ part() + 1 }} of {{ parts.length }}</span>
+                </div>
+                @if (dirtyChecks()) {
+                  <p class="note warn">The planning checks have unsaved changes. Save them in Step 3 before you edit evidence.</p>
+                }
+                @switch (part()) {
+                  @case (0) {
+                    <div class="fgrid">
+                      <label class="field">Recorded hazard<input name="hazard" maxlength="200" [(ngModel)]="d.hazard" /></label>
+                      <label class="field"
+                        >Recorded risk category<select name="risk" [(ngModel)]="d.risk">
+                          <option value="unassessed">Unassessed</option>
+                          <option value="high">High</option>
+                          <option value="moderate">Moderate</option>
+                          <option value="low">Low</option>
+                        </select></label
+                      >
+                      <label class="field"
+                        >Assessed on<input
+                          type="date"
+                          name="assessed"
+                          [ngModel]="d.assessed_on || ''"
+                          (ngModelChange)="d.assessed_on = $event || null"
+                      /></label>
+                      <label class="field"
+                        >Review expiry<input
+                          type="date"
+                          name="expiry"
+                          [ngModel]="d.expires_on || ''"
+                          (ngModelChange)="d.expires_on = $event || null"
+                      /></label>
+                      <label class="field"
+                        >Recorded method<textarea name="method" rows="2" maxlength="1000" [(ngModel)]="d.method"></textarea>
+                      </label>
+                      <label class="field"
+                        >Evidence source<textarea name="source" rows="2" maxlength="1000" [(ngModel)]="d.source"></textarea>
+                      </label>
+                    </div>
+                  }
+                  @case (1) {
+                    <div class="fgrid">
+                      <label class="field"
+                        >Exposed households<input type="number" min="0" step="1" name="exposed" [(ngModel)]="d.exposed_households" /><small
+                          >Leave blank if unknown</small
+                        ></label
+                      >
+                      <label class="field"
+                        >Proposed center capacity<input type="number" min="0" step="1" name="capacity" [(ngModel)]="d.capacity" /><small
+                          >Leave blank if unknown</small
+                        ></label
+                      >
+                      <label class="field"
+                        >Vulnerable-group planning notes<textarea
+                          name="vulnerable"
+                          rows="3"
+                          maxlength="1000"
+                          [(ngModel)]="d.vulnerable_groups"
+                        ></textarea>
+                      </label>
+                      <label class="field"
+                        >Capacity evidence source<textarea
+                          name="capacity-source"
+                          rows="3"
+                          maxlength="1000"
+                          [(ngModel)]="d.capacity_source"
+                        ></textarea>
+                      </label>
+                    </div>
+                  }
+                  @case (2) {
+                    <div class="fgrid">
+                      <label class="field"
+                        >Proposed assets<textarea name="assets" rows="3" maxlength="1000" [(ngModel)]="d.assets"></textarea>
+                      </label>
+                      <label class="field"
+                        >Asset evidence source<textarea
+                          name="assets-source"
+                          rows="3"
+                          maxlength="1000"
+                          [(ngModel)]="d.assets_source"
+                        ></textarea>
+                      </label>
+                      <label class="field">Gaps<textarea name="gaps" rows="3" maxlength="1000" [(ngModel)]="d.gaps"></textarea></label>
+                    </div>
+                    <p class="muted">
+                      Household references are kept:
+                      {{ d.household_refs.length ? d.household_refs.length + ' recorded' : 'none recorded' }}.
+                    </p>
+                  }
+                }
+                <p class="note" role="note">
+                  Saving changed evidence clears the earlier checks and takes the published assessment down until it is validated again.
+                </p>
+                <div class="pact">
+                  <a class="btn" [routerLink]="link('profile', d.barangay_id)">Cancel</a>
+                  @if (part() > 0) {
+                    <button type="button" class="btn" (click)="part.set(part() - 1)">‹ Back: {{ parts[part() - 1].title }}</button>
+                  }
+                  @if (part() < parts.length - 1) {
+                    <button type="button" class="btn primary" (click)="part.set(part() + 1)">
+                      Continue: {{ parts[part() + 1].title }} ›
+                    </button>
+                  } @else {
+                    <button class="btn primary" type="submit">Save evidence</button>
+                  }
+                </div>
+              </fieldset>
+            </form>
+          } @else {
+            <div class="stats">
+              @if (canEdit()) {
+                <a class="stat" [routerLink]="link('edit', d.barangay_id)"
+                  ><small>Category</small><b>{{ w(b.assessment.risk) }}</b></a
+                >
+              } @else {
+                <div class="stat">
+                  <small>Category</small><b>{{ w(b.assessment.risk) }}</b>
+                </div>
+              }
+              <button type="button" class="stat" (click)="go(3)">
+                <small>Validation</small><b>{{ w(b.assessment.validation.state) }}</b>
+              </button>
+              @if (canEdit()) {
+                <a class="stat" [routerLink]="link('edit', d.barangay_id)"
+                  ><small>Evidence fields</small><b>{{ supplied() }} / {{ evidenceCount }}</b></a
+                >
+              } @else {
+                <div class="stat">
+                  <small>Evidence fields</small><b>{{ supplied() }} / {{ evidenceCount }}</b>
+                </div>
+              }
+              <button type="button" class="stat" (click)="go(2)">
+                <small>Planning checks</small><b>{{ checksDone() }} / {{ b.assessment.actions.length }}</b>
+              </button>
+              <button type="button" class="stat" (click)="go(3)">
+                <small>Published</small><b>{{ b.assessment.publication ? 'Yes' : 'No' }}</b>
+              </button>
+            </div>
+            <div class="split">
+              <section class="card" aria-labelledby="s2-h">
+                <div class="phd">
+                  <h2 id="s2-h">Recorded evidence</h2>
+                  <span class="muted">{{ supplied() }} of {{ evidenceCount }} supplied</span>
+                </div>
+                <dl class="tiles">
+                  @for (p of parts; track p.title) {
+                    @for (k of p.keys; track k) {
+                      <div [class.none]="!has(b.assessment, k)">
+                        <dt>
+                          <small>{{ p.group }}</small
+                          >{{ fieldLabels[k] }}
+                        </dt>
+                        <dd>{{ has(b.assessment, k) ? value(b.assessment, k) : 'Not supplied' }}</dd>
+                      </div>
+                    }
+                  }
+                </dl>
+              </section>
+              <aside class="card need" aria-labelledby="s2-n">
+                <h2 id="s2-n">What's needed to publish</h2>
+                @if (gate(); as g) {
+                  <ol class="ticks">
+                    <li [class.ok]="g.sources">
+                      <span class="tick">
+                        @if (g.sources) {
+                          <app-icon name="tick" [size]="12" />
+                        }</span
+                      ><span
+                        ><span class="t">Save evidence with sources</span><small>Step 2 · {{ g.sourcesNote }}</small></span
+                      >
+                    </li>
+                    <li [class.ok]="g.current">
+                      <span class="tick">
+                        @if (g.current) {
+                          <app-icon name="tick" [size]="12" />
+                        }</span
+                      ><span
+                        ><span class="t">Assessment is current</span><small>{{ g.currentNote }}</small></span
+                      >
+                    </li>
+                    <li [class.ok]="g.validated">
+                      <span class="tick">
+                        @if (g.validated) {
+                          <app-icon name="tick" [size]="12" />
+                        }</span
+                      ><span
+                        ><span class="t">Validate the saved version</span
+                        ><small>Step 4 · {{ w(b.assessment.validation.state) }}</small></span
+                      >
+                    </li>
+                  </ol>
+                }
+                @if (canEdit()) {
+                  <a class="btn primary" [routerLink]="link('edit', d.barangay_id)">Record evidence</a>
+                }
+                <small>Recorded categories only. No calculated or official hazard score.</small>
+              </aside>
+            </div>
+          }
+        }
+        @case (2) {
+          @let editing = view === 'edit' && canEdit();
+          <form (ngSubmit)="save('checks')">
+            <fieldset class="checks" [disabled]="!editing || busy() || conflict() || dirtyFields()">
+              <legend class="sr-only">Staff planning reviews</legend>
+              <section class="card csum">
+                <div class="cbar">
+                  <div class="phd">
+                    <h2>Review the five planning areas</h2>
+                    <b class="cnt">{{ checksDone() }} of {{ b.assessment.actions.length }} complete</b>
+                  </div>
+                  <div class="segs" aria-hidden="true">
+                    @for (check of b.assessment.actions; track check.id) {
+                      <span [class]="'seg-' + check.status"></span>
+                    }
+                  </div>
+                  <small>{{ checksNote() }}</small>
+                </div>
+                @if (editing) {
+                  <button class="btn primary" type="submit">Save planning checks</button>
+                } @else if (canEdit()) {
+                  <a class="btn primary" [routerLink]="link('edit', d.barangay_id)" [queryParams]="{ step: 3 }">Review the checks</a>
+                }
+              </section>
+              @if (editing && dirtyFields()) {
+                <p class="note warn">The evidence has unsaved changes. Save it in Step 2 before you review the planning checks.</p>
+              }
+              <section class="card list" aria-label="Planning areas">
+                <div class="scroll-x">
+                  <table class="ctable">
+                    <caption class="sr-only">
+                      Planning areas
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Area</th>
+                        <th scope="col">Owner</th>
+                        <th scope="col">Evidence</th>
+                        <th scope="col">Status</th>
+                        @if (editing) {
+                          <th scope="col"><span class="sr-only">Action</span></th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (check of d.actions; track check.id) {
+                        @if (editing && openCheck() === check.id) {
+                          <tr class="open" [class]="'open-' + check.status">
+                            <th scope="row">{{ w(check.domain) }}</th>
+                            <td colspan="4">
+                              <div class="cedit">
+                                <label class="field"
+                                  >{{ w(check.domain) }} owner<input [name]="check.id + '-owner'" maxlength="200" [(ngModel)]="check.owner"
+                                /></label>
+                                <label class="field"
+                                  >{{ w(check.domain) }} evidence<textarea
+                                    [name]="check.id + '-evidence'"
+                                    rows="2"
+                                    maxlength="1000"
+                                    placeholder="Where the check is recorded"
+                                    [(ngModel)]="check.evidence"
+                                  ></textarea>
+                                </label>
+                                <div class="field" role="radiogroup" [attr.aria-label]="w(check.domain) + ' status'">
+                                  <span>Status</span>
+                                  <span class="segctl">
+                                    @for (o of ['unknown', 'open', 'complete']; track o) {
+                                      <label
+                                        ><input
+                                          type="radio"
+                                          [name]="check.id + '-status'"
+                                          [value]="o"
+                                          [(ngModel)]="check.status"
+                                        /><span>{{ w(o) }}</span></label
+                                      >
+                                    }
+                                  </span>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        } @else {
+                          <tr>
+                            <th scope="row">{{ w(check.domain) }}</th>
+                            <td [class.none]="!check.owner">{{ check.owner || 'Unassigned' }}</td>
+                            <td [class.none]="!check.evidence">{{ check.evidence || 'Not recorded' }}</td>
+                            <td>
+                              <span class="pill plain" [class]="checkTone(check.status)">{{ w(check.status) }}</span>
+                              <small>{{ check.confirmed ? 'Confirmed ' + time(check.confirmed.at) : 'Unconfirmed' }}</small>
+                            </td>
+                            @if (editing) {
+                              <td class="act">
+                                <button
+                                  type="button"
+                                  class="linkbtn"
+                                  (click)="openCheck.set(check.id)"
+                                  [attr.aria-label]="'Edit ' + w(check.domain)"
+                                >
+                                  Edit
+                                </button>
+                              </td>
+                            }
+                          </tr>
+                        }
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </fieldset>
+          </form>
+        }
+        @case (3) {
+          <div class="pub">
+            @if (gate(); as g) {
+              <section class="card gate" aria-labelledby="s4-g">
+                <h2 id="s4-g">Ready to publish?</h2>
+                <ul class="ticks">
+                  <li [class.ok]="g.sources">
+                    <span class="tick">
+                      @if (g.sources) {
+                        <app-icon name="tick" [size]="12" />
+                      }</span
+                    ><span
+                      ><span class="t">Sources complete</span><small>{{ g.sourcesNote }}</small></span
+                    >
+                  </li>
+                  <li [class.ok]="g.current">
+                    <span class="tick">
+                      @if (g.current) {
+                        <app-icon name="tick" [size]="12" />
+                      }</span
+                    ><span
+                      ><span class="t">Assessment is current</span><small>{{ g.currentNote }}</small></span
+                    >
+                  </li>
+                  <li [class.ok]="g.validated && !validationDirty()" [class.wait]="validationDirty()">
+                    <span class="tick">
+                      @if (g.validated && !validationDirty()) {
+                        <app-icon name="tick" [size]="12" />
+                      }</span
+                    ><span
+                      ><span class="t">Validation saved as Validated</span><small>{{ validatedNote() }}</small></span
+                    >
+                  </li>
+                </ul>
+                @if (canPublish()) {
+                  <div class="gacts">
+                    <button class="btn primary" [disabled]="busy() || conflict() || !!publishBlock()" (click)="save('publish')">
+                      Publish current assessment
+                    </button>
+                    @if (publishBlock(); as why) {
+                      <small>{{ why }}</small>
+                    }
+                    <button
+                      class="btn small"
+                      [disabled]="busy() || conflict() || dirty() || requiresReload() || !b.assessment.publication"
+                      (click)="save('withdraw')"
+                    >
+                      {{ b.assessment.publication ? 'Withdraw publication' : 'Withdraw publication (nothing published)' }}
+                    </button>
+                  </div>
+                } @else {
+                  <small>Validation and publication need the Publish permission.</small>
+                }
+              </section>
+            }
+            <section class="card vform" aria-labelledby="s4-v">
+              <div class="phd">
+                <h2 id="s4-v">Validate the saved version</h2>
+                <span class="muted">Current saved version only</span>
+              </div>
+              <p class="savedv">
+                <span class="pill plain" [class]="stateTone(b.assessment.validation.state)"
+                  >Saved: {{ w(b.assessment.validation.state) }}</span
+                >
+                {{ b.assessment.validation.source || 'No validation source saved' }}
+                @if (b.assessment.validation.at) {
+                  <small>{{ time(b.assessment.validation.at) }}</small>
+                }
+              </p>
+              @if (canPublish()) {
+                @if (dirty()) {
+                  <p class="note warn">The evidence or planning checks have unsaved changes. Save them before validating.</p>
+                } @else if (requiresReload()) {
+                  <p class="note warn">
+                    Reload the assessment before validating the saved version.
+                    <button type="button" class="btn small" [disabled]="busy()" (click)="load()">Reload assessment</button>
+                  </p>
+                }
+                <form class="stack" (ngSubmit)="save('validation')">
+                  <fieldset class="stack" [disabled]="busy() || conflict() || dirty() || requiresReload()">
+                    <legend class="sr-only">Current saved version only</legend>
+                    <div class="field" role="radiogroup" aria-label="Validation outcome">
+                      <span>Validation outcome</span>
+                      <span class="segctl">
+                        @for (o of ['draft', 'pending', 'validated']; track o) {
+                          <label
+                            ><input type="radio" name="validation" [value]="o" [(ngModel)]="validation" /><span>{{ w(o) }}</span></label
+                          >
+                        }
+                      </span>
+                    </div>
+                    <label class="field">Validation source<input name="validation-source" maxlength="1000" [(ngModel)]="source" /></label>
+                    @if (validationDirty()) {
+                      <p class="note warn" role="status">Unsaved draft. Publishing uses the saved validation, so save this first.</p>
+                    }
+                    <div class="pact">
+                      <button type="button" class="btn" [disabled]="!validationDirty()" (click)="discardValidation()">Discard</button>
+                      <button class="btn primary" type="submit">Save validation</button>
+                    </div>
+                  </fieldset>
+                </form>
+              }
+            </section>
+          </div>
+        }
+        @case (4) {
+          <section class="card audit" aria-labelledby="s5-h">
+            <div class="ahead">
+              <span
+                ><h2 id="s5-h">Assessment audit history</h2>
+                <small>Field names and sources only; household details before and after are not shown.</small></span
+              >
+              <span class="seg" role="group" aria-label="Show events">
+                <button type="button" [attr.aria-pressed]="historyTab() === 'all'" (click)="historyTab.set('all')">
+                  All {{ events().length }}
+                </button>
+                <button type="button" [attr.aria-pressed]="historyTab() === 'evidence'" (click)="historyTab.set('evidence')">
+                  Evidence {{ eventCount('evidence') }}
+                </button>
+                <button type="button" [attr.aria-pressed]="historyTab() === 'publication'" (click)="historyTab.set('publication')">
+                  Publication {{ eventCount('publication') }}
+                </button>
+              </span>
+            </div>
+            @if (historyError()) {
+              <p class="note bad" role="alert">{{ historyError() }}</p>
+            }
+            <ol class="events">
+              @for (event of shownEvents(); track event.id) {
+                <li>
+                  <span class="eico" [class]="'k-' + event.r.kind"><app-icon [name]="eventIcon(event.r)" [size]="16" /></span>
+                  <span class="ebody">
+                    <b>{{ event.r.title }}</b>
+                    @if (event.r.fields.length) {
+                      <span class="ftags">
+                        @for (f of event.r.fields; track $index) {
+                          <span class="pill plain tone-slate">{{ f }}</span>
+                        }
+                      </span>
+                    }
+                    @if (event.r.detail) {
+                      <small [class.reopen]="event.r.reopened.length">{{ event.r.detail }}</small>
+                    }
+                  </span>
+                  <small class="ewhen">{{ time(event.created_at) }}<br />{{ event.actor_user_id ? 'Staff' : 'System' }}</small>
+                </li>
+              } @empty {
+                <li class="empty">{{ history().length ? 'No events of this kind on the loaded pages.' : 'No history yet.' }}</li>
+              }
+            </ol>
+            <div class="afoot">
+              @if (historyCursor()) {
+                <button class="btn" [disabled]="busy()" (click)="olderHistory()">Load older history</button>
+              }
+              <button type="button" class="linkbtn danger" [disabled]="busy()" (click)="load()">Reload assessment (discard draft)</button>
+            </div>
+          </section>
+        }
+      }
+      <div class="pager">
+        @if (step() > 0) {
+          <button type="button" class="btn" (click)="go(step() - 1)">‹ Back: {{ steps[step() - 1] }}</button>
+        } @else {
+          <span></span>
+        }
+        <span class="muted">Step {{ step() + 1 }} of {{ steps.length }}</span>
+        @if (step() < steps.length - 1) {
+          <button type="button" class="btn primary" (click)="go(step() + 1)">Next: {{ steps[step() + 1] }} ›</button>
+        } @else {
+          <a class="btn primary" [routerLink]="link('registry')">Next: Back to profiles ›</a>
+        }
+      </div>
+    }
+  }
 }
