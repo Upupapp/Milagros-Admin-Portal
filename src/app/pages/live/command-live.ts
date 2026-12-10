@@ -50,6 +50,7 @@ import { Icon } from '../../core/ui';
 import { RequestChat } from '../request-chat';
 import { statusTone } from '../../core/incident-register-api';
 import { BannerFigure, PageFrame } from '../page-frame';
+import { BackLink } from '../back-link';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
@@ -206,6 +207,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
     OfficeAssignmentHint,
     PageFrame,
     BoardTabs,
+    BackLink,
     Icon,
     RequestChat,
     InfoTip,

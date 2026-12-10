@@ -1,3 +1,5 @@
+<!-- Owner (10 Dec 2026): Back returns to the page the overview was opened from (Incident reports when opened directly). -->
+@if(view==='command'){<a class="back" appBackLink="/sakuna/incident-reports"><app-icon name="back" [size]="16" />Back</a>}
 <app-page-frame [tab]="tab" active="command-and-response" [board]="true" [title]="title" [figures]="figures()"
   desc="Validate reports and coordinate resources." />
 <app-board-tabs label="Incident reports sections" [tabs]="chips()" [selected]="chipPath" />

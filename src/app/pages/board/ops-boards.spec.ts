@@ -173,6 +173,19 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(fixture.componentInstance.error()).toBe('');
   });
 
+  it('the Command overview has no chips, so it leads Back to the page it came from (Incident reports when opened directly)', async () => {
+    const { fixture, el } = await command('command', ['View']);
+    await until(
+      () => !fixture.componentInstance.busy() && !!el.querySelector('.pagehead h1'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('app-board-tabs')).toBeNull();
+    const back = el.querySelector<HTMLAnchorElement>('.pagehead .phtext > a.back')!;
+    expect(back.textContent?.trim()).toBe('Back');
+    expect(back.getAttribute('href')).toBe('/sakuna/incident-reports');
+    expect(back.nextElementSibling?.textContent).toBe('Command overview');
+  });
+
   it("opens an incident (the Incident reports board's Open report) with that report selected in the panel", async () => {
     const { fixture, el, api } = await command('incident', ['View', 'Verify'], 'a');
     await until(
@@ -311,6 +324,13 @@ describe('FE-06 boards in the sample-data build', () => {
     const panel = body.querySelector('main aside.bpanel')!;
     expect(panel.querySelector('.ref')?.textContent).toBe('INC-EX-001');
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/INC-EX-001');
+  });
+
+  it('the Command overview leads Back too (Incident reports when opened directly)', async () => {
+    const body = await open('/sakuna/command-and-response');
+    const back = body.querySelector<HTMLAnchorElement>('main a.back')!;
+    expect(back.textContent?.trim()).toBe('Back');
+    expect(back.getAttribute('href')).toBe('/sakuna/incident-reports');
   });
 
   it('an incident opens with its workflow chips and the report in the panel', async () => {
