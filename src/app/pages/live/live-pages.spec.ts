@@ -7,6 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeResidents } from '../../../testing/fake-residents';
 import { until } from '../../../testing/until';
+import { supportBundle } from '../../../testing/vulnerability.fixtures';
 
 const RESIDENT20 = '78712fa9-7646-478f-bec3-31e610f9b5ab';
 const RESIDENT19 = 'a824a0ef-f27e-446e-a23b-d8eaea101021';
@@ -655,10 +656,26 @@ describe('residents from the server (API mode, A2)', () => {
     expect(body.querySelectorAll('app-household-timeline a.mk')).toHaveLength(4);
     // Education and work: a bar each, with the same numbers in a table.
     expect(body.querySelector('app-segment-bar .bar')!.getAttribute('aria-label')).toContain('Senior high school 1');
-    // Members as a list: relationship, age and sex on one line, the sector chips, the occupation.
+    // Members as cards (Proposal B, owner, 10 Dec 2026): relationship, age and sex on one line, the sector chips as flags.
     const father = Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes('Sample Member 19-1'))!;
     expect(father.querySelector('.ln')!.textContent!.trim()).toBe('Father · 68 · Male');
-    expect(Array.from(father.querySelectorAll('.sx .pill')).map((c) => c.textContent!.trim())).toEqual(['Senior', 'PWD']);
+    expect(Array.from(father.querySelectorAll('.flags .pill')).map((c) => c.textContent!.trim())).toEqual(['Senior', 'PWD']);
+    // No vulnerability record for this family: no need marks on the cards and no Need help tile.
+    expect(father.querySelector('.needs')).toBeNull();
+    expect(Array.from(body.querySelectorAll('.hhead .counts li')).map((t) => t.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      '3 Members',
+      '4 Applications',
+      '1 4Ps',
+    ]);
+    expect(body.querySelector('.hhead .pill')!.textContent!.trim()).toBe('Head verified');
+    // The rail: the two open applications first, then the blank home details; each leads somewhere.
+    expect(body.querySelector('app-action-rail .nba h2')!.textContent!.trim()).toBe('Follow up 2 applications');
+    expect(Array.from(body.querySelectorAll('app-action-rail .also li .t')).map((t) => t.textContent!.trim())).toEqual([
+      'Update home details',
+    ]);
+    click('View');
+    expect(body.querySelectorAll('app-household-timeline ul.all li')).toHaveLength(4);
+    click('Show the timeline');
     // Home: a short word on the tile, the full value as its title and accessible name; blanks read "Not recorded".
     const tile = (k: string) => Array.from(body.querySelectorAll('.htiles li')).find((t) => t.querySelector('.k')!.textContent === k)!;
     expect(tile('Power').querySelector('b')!.textContent).toBe('Grid');
@@ -673,6 +690,61 @@ describe('residents from the server (API mode, A2)', () => {
       .click();
     harness.detectChanges();
     expect(body.querySelector('form #he-h')!.textContent).toBe('Edit the household');
+  });
+
+  it('marks each member card with the family’s needs and the head’s selfie, and puts the support review first (Proposal B)', async () => {
+    const fam = db.household.families[0];
+    const [m1, m2] = fam.members;
+    const base = supportBundle();
+    const need = (status: 'unknown' | 'none' | 'required') => ({ status, help: status === 'required' ? 'Synthetic help' : '' });
+    const member = (id: string, medical: 'unknown' | 'none' | 'required', other: 'unknown' | 'none') => ({
+      ...base.state.members[0],
+      individual_id: id,
+      medical: need(medical),
+      mobility: need(other),
+      assisted: need(other),
+    });
+    const bundle = {
+      ...base,
+      state: {
+        ...base.state,
+        family_id: fam.id,
+        members: [member('ind-head-19', 'required', 'none'), member(m1.id, 'none', 'none'), member(m2.id, 'unknown', 'unknown')],
+      },
+      member_ids: ['ind-head-19', m1.id, m2.id],
+      identity: { ...base.identity, head_individual_id: 'ind-head-19' },
+    };
+    api.on(
+      (c) => (c.method === 'GET' && c.path === '/staff/families/' + fam.id + '/vulnerability' ? { status: 200, body: bundle } : undefined),
+      true,
+    );
+    for (const v of db.queue.filter((q) => q.resident_id === RESIDENT19)) v.selfie_file_id = 'selfie-19';
+    const { settle, body } = await open('sa', '/residents/household/' + HOUSEHOLD);
+    await settle(() => body.querySelectorAll('.mlist .mrow .needs').length === 3 && !!body.querySelector('.mlist app-member-avatar img'));
+    const card = (name: string) => Array.from(body.querySelectorAll('.mlist .mrow')).find((r) => r.textContent!.includes(name))!;
+    const marks = (name: string) => Array.from(card(name).querySelectorAll('.need')).map((n) => n.getAttribute('aria-label'));
+    expect(marks('Sample Resident 19')).toEqual([
+      'Medical support: help needed',
+      'Mobility support: none needed',
+      'Assisted evacuation: none needed',
+    ]);
+    expect(marks('Sample Member 19-2')).toEqual([
+      'Medical support: not recorded',
+      'Mobility support: not recorded',
+      'Assisted evacuation: not recorded',
+    ]);
+    // The head's photo is her latest verification selfie, signed by the server; members without an account show initials.
+    expect(card('Sample Resident 19').querySelector('app-member-avatar img')).not.toBeNull();
+    expect(api.calls.some((c) => c.path === '/files/selfie-19/url')).toBe(true);
+    expect(card('Sample Member 19-1').querySelector('app-member-avatar img')).toBeNull();
+    expect(card('Sample Member 19-1').querySelector('app-member-avatar')!.textContent!.trim()).toBe('SM');
+    // The head card counts who needs help; the rail opens the family's vulnerability profile first.
+    expect(body.querySelector('.hhead .counts li.alert')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 Need help');
+    expect(body.querySelector('app-action-rail .nba h2')!.textContent!.trim()).toBe('Review support needs');
+    expect(body.querySelector('app-action-rail .nba .why')!.textContent!.trim()).toBe('Vulnerability profile awaits validation');
+    expect(body.querySelector('app-action-rail .nba a.btn')!.getAttribute('href')).toBe(
+      '/residents/household-vulnerability/profile/' + fam.id,
+    );
   });
 
   it('leaves out an application kind the person cannot open', async () => {

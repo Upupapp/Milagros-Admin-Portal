@@ -89,7 +89,7 @@ describe('a resident', () => {
     t.click(t.button('Household'));
     await t.nav(t.link('Open the household'));
     expect(t.router.url).toMatch(/^\/residents\/household\/HH-2026-\d+$/);
-    expect(text(t.q('.banner')[0])).toContain('19 household');
+    expect(text(t.q('.fhead h1')[0])).toContain('19 household');
     t.click(t.button('Residence and utilities'));
     expect(text(t.q('.facts')[0])).toContain('Housing ownership');
   });

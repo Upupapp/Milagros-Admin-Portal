@@ -45,6 +45,10 @@ import {
   statusParts,
   workOf,
 } from './household-view';
+import { FamilyHead, type CountTile } from '../family-head';
+import { MemberCard, type NeedMark } from '../member-card';
+import { ActionRail, type RailAction } from '../action-rail';
+import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerability-api';
 
 /**
  * One household from the server (API mode): its page, or (with `panel`) the side panel of the households list, which
@@ -70,6 +74,9 @@ import {
     SegmentBar,
     Legend,
     HouseholdTimeline,
+    FamilyHead,
+    MemberCard,
+    ActionRail,
   ],
   styles: [
     SPLIT_STYLES,
@@ -90,12 +97,6 @@ import {
     .link { color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; text-decoration: none; }
     button.link { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
     .link:hover { text-decoration: underline; }
-    .hhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); }
-    .hchip.big { width: var(--ctl-lg); height: var(--ctl-lg); }
-    .hhead h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; overflow-wrap: anywhere; }
-    .hhead .sub { font-size: var(--fs-sm); }
-    .hhead .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-left: auto; }
-    .hhead .wide { flex-basis: 100%; margin: 0; }
     .row3 { display: grid; gap: var(--s-3); }
     .r1 { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.8fr); }
     .r2 { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr); }
@@ -119,16 +120,17 @@ import {
     .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-1); }
     .end { align-self: flex-end; margin-top: auto; }
     .stk { display: flex; flex-direction: column; gap: var(--s-1); }
-    .members { gap: var(--s-2); }
+    /* Proposal B (owner, 10 Dec 2026): the head card and the member cards beside the next best action. */
+    .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: var(--s-3); align-items: start; }
+    .main { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); flex-basis: 100%; }
+    .hhead .wide { flex-basis: 100%; margin: 0; }
+    .members { display: flex; flex-direction: column; gap: var(--s-2); }
+    .mlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-3); }
+    .mrow { min-width: 0; }
+    .pl { display: contents; }
+    @media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } }
     .fam-h { margin: var(--s-2) 0 0; font-size: var(--fs-sm); font-weight: 600; }
-    .mlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: var(--ctl-sm) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.9fr) auto; column-gap: var(--s-3); }
-    .mrow { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-1); border-top: 1px solid var(--line); }
-    .av { display: flex; align-items: center; justify-content: center; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-xs); font-weight: 600; }
-    .av.head { background: var(--brand); color: var(--white); }
-    .nm { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
-    .ln { font-size: var(--fs-sm); color: var(--muted); } .job { font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
-    .sx { display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .act { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); }
     .homes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
     .htiles { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--s-2); }
     .htiles li { display: flex; flex-direction: column; align-items: center; gap: var(--s-0); min-width: 0; padding: var(--s-2) var(--s-1); border-radius: var(--r-tile); background: var(--brand-50); color: var(--brand-700); text-align: center; }
@@ -140,14 +142,8 @@ import {
       .r1, .r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .htiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
-    @media (max-width: 900px) {
-      .mlist { grid-template-columns: var(--ctl-sm) minmax(0, 1fr); }
-      .mrow > :not(.av) { grid-column: 2; }
-      .act { justify-content: flex-start; }
-    }
     @media (max-width: 720px) {
       .r1, .r2, .r2.denied { grid-template-columns: minmax(0, 1fr); }
-      .hhead .acts { margin-left: 0; }
     }
   `,
   ],
@@ -202,18 +198,41 @@ import {
       @let d = h()!;
       <div class="detail rise hh">
         <a class="back" routerLink="/residents/households"><app-icon name="back" [size]="16" />Households</a>
-        <section class="card hhead" aria-labelledby="hh-h">
-          <span class="hchip big" aria-hidden="true"><app-icon name="home" [size]="20" /></span>
-          <div class="ptitle"><h1 id="hh-h">{{ d.families[0]?.family_name || d.head?.name }} household</h1><span class="muted sub">{{ subline() }}</span></div>
-          <div class="acts">
-            @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
-            @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
-            @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
+        <div class="top">
+          <div class="main">
+            <app-family-head class="hhead" [level]="1" headingId="hh-h" [title]="(d.families[0]?.family_name || d.head?.name) + ' household'" [pill]="headPill()" [sub]="subline()" [tiles]="counts()">
+              <div acts class="acts">
+                @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
+                @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
+                @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
+              </div>
+              @if (saved()) { <p class="note ok wide" role="status">{{ saved() }}</p> }
+              @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+            </app-family-head>
+            @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
+            <section class="members" aria-labelledby="mb-h">
+              <div class="bar-h left"><h2 id="mb-h">Members</h2>@if (d.families[0]; as f) { <span class="muted">{{ f.family_name }} family</span> }</div>
+              @for (f of d.families.concat(d.other_families); track $index; let first = $first) {
+                @if (!first) { <h3 class="fam-h">{{ f.family_name }} family</h3> }
+                @let rows = rowsOf(f);
+                @if (rows.length) {
+                  <ul class="mlist" [attr.aria-label]="f.family_name + ' family'">
+                    @for (m of rows; track m.id) {
+                      <li class="mrow">
+                        <app-member-card [name]="m.full_name" [meta]="lineOf(m)" [note]="m.occupation ?? ''" [flags]="flagsOf(m)" [needs]="first ? needsOf(m) : null" [accountId]="m.linked_account_id" [head]="m.relationship_to_head === 'Head'" [link]="m.linked_account_id && canRegistry() ? ['/residents/resident', m.linked_account_id] : null">
+                          <span pills class="pl">@if (updated().has(m.id + ':new') || changedMember(m)) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</span>
+                          @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button><button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }
+                        </app-member-card>
+                      </li>
+                    }
+                  </ul>
+                } @else { <p class="muted">No members listed besides the head.</p> }
+              }
+              @if (canEdit() && d.families.length && (editing() === 'member' || editing() === 'add')) { <ng-container [ngTemplateOutlet]="memberForm" /> }
+            </section>
           </div>
-          @if (saved()) { <p class="note ok wide" role="status">{{ saved() }}</p> }
-          @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
-        </section>
-        @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
+          <app-action-rail [actions]="railActions()" calm="Nothing on this household needs your action." />
+        </div>
 
         <div class="row3 r1">
           <section class="card box" aria-labelledby="as-h">
@@ -271,30 +290,6 @@ import {
             <div class="stk"><span class="muted">Work</span><app-segment-bar name="Living members with an occupation recorded" [segments]="work()" [height]="16" /><app-legend [items]="workLegend()" /></div>
           </section>
         </div>
-
-        <section class="card stack members" aria-labelledby="mb-h">
-          <div class="bar-h left"><h2 id="mb-h">Members</h2>@if (d.families[0]; as f) { <span class="muted">{{ f.family_name }} family</span> }</div>
-          @for (f of d.families.concat(d.other_families); track $index; let first = $first) {
-            @if (!first) { <h3 class="fam-h">{{ f.family_name }} family</h3> }
-            @let rows = rowsOf(f);
-            @if (rows.length) {
-              <ul class="mlist" [attr.aria-label]="f.family_name + ' family'">
-                @for (m of rows; track m.id) {
-                  <li class="mrow">
-                    <span class="av" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ avatar(m.full_name) }}</span>
-                    <span class="nm">{{ m.full_name }}@if (updated().has(m.id + ':new') || changedMember(m)) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</span>
-                    <span class="ln">{{ lineOf(m) }}</span>
-                    <span class="sx">@for (c of chips(m); track c) { <span class="pill plain tone-brand-soft">{{ c }}</span> }</span>
-                    <span class="job">{{ m.occupation }}</span>
-                    <span class="act">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
-                      @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button><button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</span>
-                  </li>
-                }
-              </ul>
-            } @else { <p class="muted">No members listed besides the head.</p> }
-          }
-          @if (canEdit() && d.families.length && (editing() === 'member' || editing() === 'add')) { <ng-container [ngTemplateOutlet]="memberForm" /> }
-        </section>
 
         <section class="card homes" aria-labelledby="hm-h">
           <h2 id="hm-h">Home</h2>
@@ -406,6 +401,13 @@ export class LiveHouseholdPage {
   private readonly injector = inject(Injector);
   /** The Sectors card links to the family's vulnerability record for someone who may open it. */
   protected readonly canVulnerability = computed(() => canOpenSub(this.access.current(), 'residents', 'household-vulnerability'));
+  /** The first family's vulnerability record (the page only), for the need marks on the member cards and the rail. */
+  protected readonly support = signal<VulnerabilityBundle | null>(null);
+  private readonly vulnerability = inject(VulnerabilityApi);
+  /** Reading a family's vulnerability record needs that sub function and View on it (the family page's own rule). */
+  protected readonly canSupport = computed(
+    () => this.canVulnerability() && can(this.access.current(), 'residents', 'Household vulnerability', 'View'),
+  );
   /** The members' applications of the last 12 months (the page only; the panel does not show them). */
   protected readonly apps = signal<HouseholdApplications | null>(null);
   protected readonly appsError = signal('');
@@ -747,6 +749,7 @@ export class LiveHouseholdPage {
     this.loads++;
     this.h.set(null);
     this.headRecord.set(null);
+    this.support.set(null);
     this.apps.set(null);
     this.appsError.set('');
     this.listing.set(false);
@@ -768,7 +771,10 @@ export class LiveHouseholdPage {
       if (mine !== this.loads) return;
       this.headRecord.set(null);
       this.h.set(d);
-      if (!this.panel()) void this.loadApps();
+      if (!this.panel()) {
+        void this.loadApps();
+        void this.loadSupport(d, mine);
+      }
       if (d.head && this.canRegistry())
         this.api
           .resident(d.head.account_id)
@@ -781,6 +787,17 @@ export class LiveHouseholdPage {
       if (e instanceof ApiError && (e.status === 404 || e.status === 403))
         this.missing.set(e.status === 404 ? 'There is no household with this link.' : describeError(e));
       else this.error.set(describeError(e));
+    }
+  }
+  /** The first family's vulnerability record, when the person may read it; without it the cards have no need row. */
+  private async loadSupport(d: HouseholdDetail, mine: number) {
+    const f = d.families[0];
+    if (!f || !this.canSupport()) return;
+    try {
+      const b = await this.vulnerability.family(f.id);
+      if (mine === this.loads) this.support.set(b);
+    } catch {
+      if (mine === this.loads) this.support.set(null);
     }
   }
   /** The members' Dokyu requests and Tulong applications for the charts; the server leaves out a kind the person cannot open. */
@@ -804,6 +821,123 @@ export class LiveHouseholdPage {
       .filter((_, i, all) => i === 0 || i === all.length - 1)
       .join('')
       .toUpperCase();
+  }
+  /** A member's flags on their card: the sector chips, and Infant under one year old. */
+  protected flagsOf(m: HouseholdMember) {
+    return [...sectorChips(m), ...(ageOf(m) === 0 ? ['Infant'] : [])];
+  }
+  /** The member's three need marks from the family's vulnerability record; null when the record has no such member. */
+  protected needsOf(m: HouseholdMember): NeedMark[] | null {
+    const b = this.support();
+    if (!b) return null;
+    const id = m.id.startsWith('head-') ? b.identity.head_individual_id : m.id;
+    const s = b.state.members.find((x) => x.individual_id === id);
+    return s ? (['medical', 'mobility', 'assisted'] as const).map((domain) => ({ domain, status: s[domain].status })) : null;
+  }
+  /** Members of the first family whose vulnerability record marks any need as help needed. */
+  private readonly needHelp = computed(() => {
+    const b = this.support();
+    return b
+      ? b.state.members.filter(
+          (m) => m.medical.status === 'required' || m.mobility.status === 'required' || m.assisted.status === 'required',
+        ).length
+      : null;
+  });
+  protected readonly headPill = computed(() =>
+    this.headRecord()?.status === 'Verified' ? { label: 'Head verified', tone: 'green' } : null,
+  );
+  /** The head card's tiles: the household's own people and applications, counted from its records. */
+  protected readonly counts = computed((): CountTile[] => {
+    const people = this.people().length;
+    const a = this.apps();
+    const fourPs = this.sectors().tiles.find((t) => t.cls === '4Ps Beneficiary')?.n ?? 0;
+    const help = this.needHelp();
+    return [
+      { n: people, label: people === 1 ? 'Member' : 'Members' },
+      ...(a && a.withheld.length < 2 ? [{ n: a.items.length, label: 'Applications' }] : []),
+      ...(help === null ? [] : [{ n: help, label: 'Need help', alert: true }]),
+      { n: fourPs, label: '4Ps' },
+    ];
+  });
+  /**
+   * What the household asks for next, each only for someone who may open where it leads: the family's support needs
+   * (its vulnerability profile), the head's open verification, applications still open, and blank home details.
+   */
+  protected readonly railActions = computed((): RailAction[] => {
+    const d = this.h();
+    if (!d) return [];
+    const out: RailAction[] = [];
+    const b = this.support();
+    const f = d.families[0];
+    if (b && f && this.canSupport()) {
+      const unknown = b.state.members.filter((m) => [m.medical, m.mobility, m.assisted].some((x) => x.status === 'unknown')).length;
+      const state = b.state.validation.state;
+      const why =
+        state === 'needs_validation'
+          ? 'Vulnerability profile awaits validation'
+          : state === 'needs_correction'
+            ? 'Vulnerability profile needs correction'
+            : unknown
+              ? unknown + (unknown === 1 ? ' member is' : ' members are') + ' not assessed yet'
+              : '';
+      if (why)
+        out.push({
+          key: 'support',
+          title: 'Review support needs',
+          why,
+          label: 'Open profile',
+          short: 'Review support needs',
+          badge: '!',
+          tone: 'gold',
+          link: ['/residents/household-vulnerability/profile', f.id],
+        });
+    }
+    const r = this.headRecord();
+    if (
+      r?.latest_verification_id &&
+      ['Pending Review', 'Resubmitted'].includes(r.queue) &&
+      canOpenSub(this.access.current(), 'residents', 'verification-queue')
+    )
+      out.push({
+        key: 'verify',
+        title: 'Review the head’s verification',
+        why: 'Waiting in the verification queue',
+        label: 'Review',
+        short: 'Review the head’s verification',
+        badge: '✓',
+        link: ['/residents/verification', r.latest_verification_id],
+      });
+    const open = (this.apps()?.items ?? []).filter((a) => !a.closed_at);
+    if (open.length) {
+      const one = open.length === 1 ? open[0] : null;
+      out.push({
+        key: 'apps',
+        title: 'Follow up ' + open.length + (open.length === 1 ? ' application' : ' applications'),
+        why: 'Still open in Dokyu or Tulong',
+        label: 'View',
+        short: 'Follow up ' + open.length + (open.length === 1 ? ' application' : ' applications'),
+        badge: String(open.length),
+        tone: 'gold',
+        ...(one ? { link: ['/requests', one.kind, one.id] } : { run: () => this.showApplications() }),
+      });
+    }
+    const blank = this.homeStrip().filter((t) => !t.full).length;
+    if (blank && this.canEdit())
+      out.push({
+        key: 'home',
+        title: 'Update home details',
+        why: blank + (blank === 1 ? ' detail is' : ' details are') + ' not recorded',
+        label: 'Edit',
+        short: 'Update home details',
+        badge: '+',
+        run: () => this.editHome(),
+      });
+    return out;
+  });
+  /** "Follow up" with several applications: the timeline card lists them all. */
+  protected showApplications() {
+    this.listing.set(true);
+    afterNextRender(() => document.getElementById('tl-h')?.scrollIntoView?.({ block: 'start' }), { injector: this.injector });
   }
   /** Initials from the name's words, so "Sample Member 41-1" reads SM. */
   protected avatar = avatar;
