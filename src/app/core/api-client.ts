@@ -72,6 +72,8 @@ const COPY: Record<string, string> = {
     "The audience's check must be current: Valid until after today and at most a year away. If its check ran out, edit the audience and give a new Valid until first.",
   TARGETING_CHECK_PREDATES_CHANGE: 'This changed a moment ago. Try again.',
   COMMUNITY_PARENT_IMMUTABLE: "An audience's barangay cannot change. Make a new audience for another barangay.",
+  INVALID_COMMUNITY_MEMBER:
+    "This resident can't be in this audience now: their account is turned off or blocked, or they moved to another barangay. Remove them from this audience instead.",
   // QA (10 Dec 2026, live admin test): command and response, said in plain words instead of the server's internal terms.
   RESOURCE_ALLOCATED: 'This team is out on an incident right now. Release it from that incident first, then check or change it.',
   RESPONDER_ALREADY_ALLOCATED:

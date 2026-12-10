@@ -104,12 +104,20 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
             @if (membersError()) { <div class="notice bad" role="alert">{{ membersError() }} <button type="button" class="btn small" (click)="loadMembers()">Try again</button></div> }
             @else if (membersLoading() && !members().length) { <p class="muted small" role="status">Loading residents…</p> }
             @else if (!members().length) { <p class="muted small">No residents yet.{{ c.active ? ' Find them below.' : '' }}</p> }
+            @if (c.active && !expired(c) && staleCount()) {
+              <p class="muted small">{{ staleCount() === 1 ? 'A resident marked' : staleCount() + ' residents marked' }} Needs a new check {{ staleCount() === 1 ? 'gets' : 'get' }} no advisories sent to this audience. Once you have confirmed they still belong, press Check again; it keeps them until {{ day(c.provenance.expires_at) }}.</p>
+            }
             <ul class="rows">
               @for (m of memberRows(); track m.user_id) {
                 <li>
                   <div class="who"><span class="t">{{ m.display_name }}</span><span class="muted small">{{ detail(m.purok, m.resident_no) }}</span>
                     @if (!m.current) { <span class="pill tone-gold">Needs a new check</span> }</div>
-                  <button type="button" class="btn small danger" [disabled]="busy()" (click)="removing.set(m)">Remove</button>
+                  <div class="acts">
+                    @if (!m.current && c.active && !expired(c)) {
+                      <button type="button" class="btn small" [disabled]="busy()" (click)="recheck(m)">Check again</button>
+                    }
+                    <button type="button" class="btn small danger" [disabled]="busy()" (click)="removing.set(m)">Remove</button>
+                  </div>
                 </li>
               }
             </ul>
@@ -168,6 +176,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .rows li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-md); background: var(--paper); }
     .who { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; font-size: var(--fs-sm); } .who .pill { align-self: flex-start; }
+    .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); flex: none; }
     .find { display: flex; align-items: flex-end; gap: var(--s-2); } .find .field { flex: 1 1 auto; }
   `,
 })
@@ -225,6 +234,8 @@ export class AdvisoryAudiences {
   protected readonly pageRows = computed(() => pageOf(this.shown(), this.page()).rows);
   protected readonly selected = computed(() => this.rows().find((c) => c.id === this.selectedId()) ?? null);
   protected readonly memberRows = computed(() => pageOf(this.members(), this.memberPage(), 5).rows);
+  /** Members whose check no longer counts (it ran out, or their account changed since): they get no targeted advisory. */
+  protected readonly staleCount = computed(() => this.members().filter((m) => !m.current).length);
   protected readonly today = computed(() => manilaDay(this.now()));
   protected readonly lastDay = computed(() => manilaDay(this.now() + 365 * DAY));
   protected readonly formProblem = computed(() => {
@@ -489,6 +500,18 @@ export class AdvisoryAudiences {
       r.membership?.version ?? 0,
       true,
       `${r.display_name} was added to ${c.name}. They get the advisories published from now on.`,
+    );
+  }
+  /** Checks a member again: the same membership, saved with a check made now and the audience's Valid until. */
+  async recheck(m: AlertMember): Promise<void> {
+    const c = this.selected();
+    if (!c || this.busy()) return;
+    await this.member(
+      c,
+      m.user_id,
+      m.version,
+      true,
+      `${m.display_name} was checked again. They get ${c.name}'s advisories until ${this.day(c.provenance.expires_at)}.`,
     );
   }
   async remove(m: AlertMember): Promise<void> {
