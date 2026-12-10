@@ -370,9 +370,9 @@ export class NormalCheckoutModel {
       !keys(a, 'id,version,created_at,updated_at,family_id,household_id,owner_account_id,owner_user_id,barangay_id,office_id,state') ||
       a.id !== this.aggregate ||
       !pos(a.version) ||
-      !['family_id', 'household_id', 'owner_account_id', 'owner_user_id', 'barangay_id', 'office_id'].every((k) =>
-        id(a[k as 'family_id']),
-      ) ||
+      !['family_id', 'household_id', 'owner_account_id', 'barangay_id', 'office_id'].every((k) => id(a[k as 'family_id'])) ||
+      // A walk-in family has no app sign-in: its owner_user_id is null (owner, 11 Dec 2026).
+      !(a.owner_user_id === null || id(a.owner_user_id)) ||
       !time(a.created_at) ||
       !time(a.updated_at) ||
       !keys(a.state, 'stays,transfers') ||

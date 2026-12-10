@@ -1,0 +1,25 @@
+- generic [active] [ref=e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e895]
+              - heading "Create account" [level=2] [ref=e905]
+            - progressbar "43" [ref=e906]
+            - generic [ref=e898]: 3 / 7
+            - generic [ref=e907]: Hakbang 3 · Valid ID
+            - group:
+              - generic [ref=e908]: Upload a valid ID
+              - generic [ref=e909]: A clear photo of the front of your ID, for verification review.
+              - radio "PhilSys" [checked] [ref=e910]
+              - radio "Driver's license" [ref=e911]
+              - radio "UMID" [ref=e912]
+              - button "Choose a photo Clear front of ID · JPG or PNG, up to 8 MB" [ref=e913]
+              - button "Camera" [ref=e914]
+              - button "Gallery" [ref=e915]
+              - button "File" [ref=e916]
+              - generic [ref=e919]: Please add a photo of your ID to continue.
+            - button "Back" [ref=e917]
+            - button "Continue" [disabled] [ref=e918]

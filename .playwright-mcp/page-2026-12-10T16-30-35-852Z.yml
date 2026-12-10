@@ -1,0 +1,39 @@
+- generic [ref=e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e332]
+              - heading "Household information" [level=2] [ref=e333]
+            - group:
+              - generic [ref=e334]: A household represents the people who live together at the same residence. This is different from a family — one household can contain more than one family.
+              - generic [ref=e335]: Location
+              - button "Barangay Tawad" [ref=e336]
+              - textbox "Sitio / Purok Please enter your Sitio / Purok." [ref=e365]
+              - textbox "Complete address Please enter your complete address." [ref=e366]
+              - generic [ref=e341]: Residence
+              - button "Housing ownership Owned" [ref=e342]
+              - button "Housing type / material Concrete" [ref=e343]
+              - textbox "Number of rooms" [ref=e345]
+              - generic [ref=e346]: Utilities / services
+              - button "Water source Piped / communal system" [ref=e347]
+              - button "Toilet / sanitation Water-sealed (own use)" [ref=e348]
+              - button "Electricity Grid-connected (electric cooperative)" [ref=e349]
+              - generic [ref=e350]: Internet access
+              - switch [ref=e351]
+              - generic [ref=e352]: Household composition
+              - generic [ref=e353]: Based on your Family information — update that section to change these.
+              - generic [ref=e354]: People living in household
+              - generic [ref=e355]: "1"
+              - generic [ref=e356]: Families living in household
+              - generic [ref=e357]: "1"
+              - generic [ref=e358]: Families in this household
+              - generic [ref=e359]: A household can include more than one family living together.
+              - generic [ref=e360]: Lagdameo
+              - generic [ref=e361]: Your family
+              - button "Add another family" [disabled] [ref=e362]
+              - generic [ref=e367]: Please complete the 2 marked fields.
+              - button "Save & continue" [active] [ref=e363]
+              - button "Save for later" [ref=e364]

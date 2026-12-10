@@ -289,6 +289,18 @@ describe('the API client', () => {
     );
   });
 
+  it('never shows a field key the server names in brackets (final run, 11 Dec 2026)', () => {
+    const refused = new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+      { path: '/due_on', message: 'Give the due date (due_on) as YYYY-MM-DD' },
+    ]);
+    expect(describeError(refused, { '/due_on': 'Due date' })).toBe('Some details need fixing. Due date: choose a date.');
+    expect(describeError(refused)).toBe('Some details need fixing. Due on: choose a date.');
+    const keyed = new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+      { path: '/owner_person_id', message: 'Choose the owner (owner_person_id) from the list' },
+    ]);
+    expect(describeError(keyed)).toBe('Some details need fixing. Choose the owner from the list.');
+  });
+
   it('reads Retry-After on a 429', async () => {
     const api = client();
     s = stub(429, { error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { 'retry-after': '42' });

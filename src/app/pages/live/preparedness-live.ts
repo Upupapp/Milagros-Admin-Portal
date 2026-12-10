@@ -320,6 +320,16 @@ export class LivePreparednessPage {
   go(i: number) {
     this.step.set(Math.min(Math.max(0, i), STEPS.length - 1));
   }
+  /**
+   * Final run (11 Dec 2026): a step reads done (✓) only when its part is: Planning checks once every check is complete
+   * (saved), Validate and publish once the assessment is published; the others once passed.
+   */
+  stepDone(i: number) {
+    const a = this.bundle()?.assessment;
+    if (i === 2) return !!a && a.actions.length > 0 && this.checksDone() === a.actions.length;
+    if (i === 3) return !!a?.publication;
+    return i < this.step();
+  }
   title() {
     const b = this.bundle();
     if (this.id()) return b ? barangayName(b.assessment.barangay) + ' preparedness profile' : 'Barangay preparedness profile';

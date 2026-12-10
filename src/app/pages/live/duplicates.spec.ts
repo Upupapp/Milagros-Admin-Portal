@@ -398,3 +398,54 @@ describe('canonical duplicate review and write recovery', () => {
     );
   });
 });
+
+/** E2E 11 Dec 2026: "Match 100 · Same name, date of birth and barangay" beside two different names, after a rename. */
+describe('a pair whose residents changed their details since it was flagged', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+  const flagged = { rule: 'name_birthdate_barangay', fields: ['name', 'birthdate', 'barangay'], score: 100 };
+  const text = (s: ReturnType<typeof setup>) => (s.fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
+  const decisions = (s: ReturnType<typeof setup>) =>
+    Array.from(s.fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .map((b) => b.textContent?.trim())
+      .filter((t) => t === 'Same person: keep first account' || t === 'Different people');
+
+  it('says so and shows how the accounts compare now, keeping the decision buttons', async () => {
+    const s = setup();
+    await review(s, {
+      ...pair(),
+      match: flagged,
+      match_now: { rule: 'name_birthdate', fields: ['name', 'birthdate'], score: 80 },
+      details_changed: true,
+    });
+    expect(text(s)).toContain("The residents' details changed since this pair was flagged.");
+    expect(text(s)).toContain('When flagged: Match 100');
+    expect(text(s)).toContain('Now: Match 80 · Same name and date of birth (name and date of birth match).');
+    expect(decisions(s)).toEqual(['Same person: keep first account', 'Different people']);
+  });
+
+  it('says they no longer match when the server finds no rule that matches now', async () => {
+    const s = setup();
+    await review(s, { ...pair(), match: flagged, match_now: null, details_changed: true });
+    expect(text(s)).toContain("The residents' details changed since this pair was flagged.");
+    expect(text(s)).toContain('They no longer match by name and date of birth, by mobile number or by email.');
+    expect(text(s)).not.toContain('Now: Match');
+    expect(decisions(s)).toEqual(['Same person: keep first account', 'Different people']);
+  });
+
+  it('says nothing more when the details still match, or when an older server sends neither field', async () => {
+    const s = setup();
+    await review(s, { ...pair(), match: flagged, match_now: flagged, details_changed: false });
+    expect(text(s)).not.toContain('details changed');
+    expect(text(s)).not.toContain('When flagged');
+    expect(text(s)).toContain('Match 100');
+    expect(text(s)).toContain('Same name, date of birth and barangay');
+    s.api.duplicate.mockResolvedValue(pair());
+    await s.page.readDetail('pair-a');
+    s.fixture.detectChanges();
+    expect(text(s)).not.toContain('details changed');
+    expect(text(s)).not.toContain('When flagged');
+  });
+});

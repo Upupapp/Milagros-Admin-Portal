@@ -1,0 +1,220 @@
+- generic [ref=f3e104]:
+  - link "Skip to content" [ref=f3e105] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f3e106]:
+    - navigation "Portal sections" [ref=f3e107]:
+      - link "Seal of the Municipality of Milagros Milagros Admin Milagros, Masbate" [ref=f3e108] [cursor=pointer]:
+        - /url: /
+        - img "Seal of the Municipality of Milagros" [ref=f3e109]
+        - generic [ref=f3e110]:
+          - generic [ref=f3e111]: Milagros Admin
+          - generic [ref=f3e112]: Milagros, Masbate
+      - generic [ref=f3e113]:
+        - button "Overview" [expanded] [ref=f3e114] [cursor=pointer]
+        - link "Dashboard" [ref=f3e119] [cursor=pointer]:
+          - /url: /dashboard/overview
+      - generic [ref=f3e124]:
+        - button "People" [expanded] [ref=f3e125] [cursor=pointer]
+        - link "Residents" [ref=f3e130] [cursor=pointer]:
+          - /url: /residents/overview
+        - list [ref=f3e135]:
+          - listitem [ref=f3e136]:
+            - link "Overview" [ref=f3e137] [cursor=pointer]:
+              - /url: /residents/overview
+          - listitem [ref=f3e139]:
+            - link "Resident registry" [ref=f3e140] [cursor=pointer]:
+              - /url: /residents/resident-registry
+          - listitem [ref=f3e142]:
+            - link "Verification" [ref=f3e143] [cursor=pointer]:
+              - /url: /residents/verification-queue
+          - listitem [ref=f3e145]:
+            - link "Households" [ref=f3e146] [cursor=pointer]:
+              - /url: /residents/households
+          - listitem [ref=f3e148]:
+            - link "Barangay updates" [ref=f3e149] [cursor=pointer]:
+              - /url: /residents/barangay-updates
+        - link "Resident ID" [ref=f3e151] [cursor=pointer]:
+          - /url: /digital-id/resident-ids
+      - generic [ref=f3e156]:
+        - button "Services" [expanded] [ref=f3e157] [cursor=pointer]
+        - link "Dokyu" [ref=f3e162] [cursor=pointer]:
+          - /url: /dokyu/overview
+        - link "Tulong" [ref=f3e167] [cursor=pointer]:
+          - /url: /tulong/overview
+        - link "Sakuna" [ref=f3e172] [cursor=pointer]:
+          - /url: /sakuna/overview
+        - link "Payments" [ref=f3e177] [cursor=pointer]:
+          - /url: /payments/overview
+      - generic [ref=f3e182]:
+        - button "Communication" [expanded] [ref=f3e183] [cursor=pointer]
+        - link "Balita & Events" [ref=f3e188] [cursor=pointer]:
+          - /url: /balita/balita-posts
+        - link "App content" [ref=f3e193] [cursor=pointer]:
+          - /url: /app-content/home-banners
+        - link "Notifications" [ref=f3e198] [cursor=pointer]:
+          - /url: /notifications/broadcasts
+        - link "Directory" [ref=f3e203] [cursor=pointer]:
+          - /url: /directory/offices-and-heads
+        - link "Support" [ref=f3e208] [cursor=pointer]:
+          - /url: /support/problem-reports
+      - generic [ref=f3e213]:
+        - button "Administration" [expanded] [ref=f3e214] [cursor=pointer]
+        - link "Access control" [ref=f3e219] [cursor=pointer]:
+          - /url: /access/admin-users
+        - link "System settings" [ref=f3e224] [cursor=pointer]:
+          - /url: /settings/barangays
+    - generic [ref=f3e229]:
+      - banner [ref=f3e230]:
+        - generic [ref=f3e231]:
+          - generic [ref=f3e232]: Barangay filter
+          - combobox "Barangay filter" [ref=f3e236] [cursor=pointer]:
+            - option "Whole LGU · 27 barangays" [selected]
+            - option "Brgy. Bacolod"
+            - option "Brgy. Bangad"
+            - option "Brgy. Bara"
+            - option "Brgy. Bonbon"
+            - option "Brgy. Calasuche"
+            - option "Brgy. Calumpang"
+            - option "Brgy. Capaculan"
+            - option "Brgy. Cayabon"
+            - option "Brgy. Guinluthangan"
+            - option "Brgy. Jamorawon"
+            - option "Brgy. Magsalangi"
+            - option "Brgy. Matagbac"
+            - option "Brgy. Matanglad"
+            - option "Brgy. Matiporon"
+            - option "Brgy. Moises R. Espinosa"
+            - option "Brgy. Narangasan"
+            - option "Brgy. Pamangpangon"
+            - option "Brgy. Paraiso"
+            - option "Brgy. Poblacion East"
+            - option "Brgy. Poblacion West"
+            - option "Brgy. San Antonio"
+            - option "Brgy. San Carlos"
+            - option "Brgy. Sawmill"
+            - option "Brgy. Tagbon"
+            - option "Brgy. Tawad"
+            - option "Brgy. Tigbao"
+            - option "Brgy. Tinaclipan"
+        - search [ref=f3e237]:
+          - generic [ref=f3e238]: Search the portal
+          - combobox "Search the portal" [ref=f3e242]
+        - button "34 new notifications" [ref=f3e244] [cursor=pointer]:
+          - generic [ref=f3e248]: "34"
+        - link "Request chats" [ref=f3e249] [cursor=pointer]:
+          - /url: /chats
+        - generic [ref=f3e253]:
+          - generic [ref=f3e254]: View the portal as
+          - generic [ref=f3e255]: SA
+          - combobox "View the portal as SA" [ref=f3e256] [cursor=pointer]:
+            - option "Support Staff (Tawad)"
+            - option "Operations Officer"
+            - option "Transport Reviewer"
+            - option "Transport Resources Officer"
+            - option "Relief Stock Officer"
+            - option "Relief Allocation Officer"
+            - option "Damage Reviewer"
+            - option "Super Admin" [selected]
+            - option "DRRM Officer"
+            - option "MDRRMO Staff"
+            - option "Information Officer"
+            - option "MSWD Officer"
+            - option "Super Admin 2"
+            - option "Municipal Administrator"
+            - option "MSWDO Staff"
+            - option "Content Editor"
+            - option "Sample Responder Two (test)"
+        - button "Sign out" [ref=f3e257] [cursor=pointer]
+      - main [ref=f3e5]:
+        - generic [ref=f3e7]:
+          - link "Resident registry" [ref=f3e8] [cursor=pointer]:
+            - /url: /residents/resident-registry
+          - generic [ref=f3e12]:
+            - generic [aria-hidden] [ref=f3e13]: JL
+            - generic [ref=f3e14]:
+              - generic [ref=f3e15]:
+                - heading "Jenny Lagdameo" [level=1] [ref=f3e16]
+                - generic [ref=f3e17]: Verified
+              - generic [ref=f3e18]: MM-RES-2026-0004 · Brgy. Tawad · joined 2 Nov 2026 · signed up in the app
+            - generic [ref=f3e19]:
+              - link "Open the verification" [ref=f3e20] [cursor=pointer]:
+                - /url: /residents/verification/7c62170d-3359-4227-8e02-160eba5324f5
+              - button "Correct details" [ref=f3e21] [cursor=pointer]
+              - group [ref=f3e22]:
+                - generic "More actions" [active] [ref=f3e23] [cursor=pointer]
+                - generic [ref=f3e258]:
+                  - button "Move to another barangay" [ref=f3e259] [cursor=pointer]
+                  - button "Revoke verification" [ref=f3e260] [cursor=pointer]
+          - paragraph [ref=f3e27]:
+            - text: This account is in an open pair in Duplicate accounts.
+            - link "Open Duplicate accounts" [ref=f3e28] [cursor=pointer]:
+              - /url: /residents/duplicate-accounts
+          - tablist "Resident" [ref=f3e29]:
+            - tab "Overview" [selected] [ref=f3e30] [cursor=pointer]
+            - tab "Requests · 2" [ref=f3e31] [cursor=pointer]
+            - tab "History · 12" [ref=f3e32] [cursor=pointer]
+          - tabpanel "Overview" [ref=f3e33]:
+            - region "Profile complete" [ref=f3e34]:
+              - generic [ref=f3e35]:
+                - img "Profile 100 percent complete" [ref=f3e37]
+                - generic [aria-hidden] [ref=f3e40]: 100%
+              - generic [ref=f3e41]:
+                - heading "Profile complete" [level=2] [ref=f3e42]
+                - generic [ref=f3e43]: "Not recorded: Education"
+            - region "Contact" [ref=f3e44]:
+              - heading "Contact" [level=2] [ref=f3e45]
+              - generic [ref=f3e46]:
+                - generic [ref=f3e47]:
+                  - term [ref=f3e48]: Mobile
+                  - definition [ref=f3e49]:
+                    - text: "09990000042"
+                    - generic [ref=f3e50]: Unverified
+                - generic [ref=f3e51]:
+                  - term [ref=f3e52]: Email
+                  - definition [ref=f3e53]: resident4@milagros.invalid
+              - button "Change mobile number ›" [ref=f3e54] [cursor=pointer]
+            - region "Home" [ref=f3e55]:
+              - heading "Home" [level=2] [ref=f3e56]
+              - generic [ref=f3e62]:
+                - generic [ref=f3e63]:
+                  - term [ref=f3e64]: Address
+                  - definition [ref=f3e65]: Purok 1, Purok 2
+                - generic [ref=f3e66]:
+                  - term [ref=f3e67]: Housing ownership
+                  - definition [ref=f3e68]: Owned
+              - link "Open the household ›" [ref=f3e69] [cursor=pointer]:
+                - /url: /residents/household/0b91ea87-afb4-4bdf-ab22-8e6f3aab5f84
+            - region "About" [ref=f3e70]:
+              - heading "About" [level=2] [ref=f3e71]
+              - generic [ref=f3e72]:
+                - generic [ref=f3e73]:
+                  - term [ref=f3e74]: Date of birth
+                  - definition [ref=f3e75]: 15 Jun 1990 (36)
+                - generic [ref=f3e76]:
+                  - term [ref=f3e77]: Sex
+                  - definition [ref=f3e78]: Female
+                - generic [ref=f3e79]:
+                  - term [ref=f3e80]: Civil status
+                  - definition [ref=f3e81]: Single
+                - generic [ref=f3e82]:
+                  - term [ref=f3e83]: Occupation
+                  - definition [ref=f3e84]: QA test
+                - generic [ref=f3e85]:
+                  - term [ref=f3e86]: Education
+                  - definition [ref=f3e87]: Not recorded
+              - list "Sectors" [ref=f3e88]:
+                - listitem [ref=f3e89]: No sectors
+            - region "Latest changes" [ref=f3e90]:
+              - heading "Latest changes" [level=2] [ref=f3e91]
+              - generic [ref=f3e95]: Household 9 · Personal 3
+              - list [ref=f3e96]:
+                - listitem [ref=f3e97]:
+                  - generic [ref=f3e98]: Sitio / Purok changed
+                - listitem [ref=f3e99]:
+                  - generic [ref=f3e100]: Civil status changed
+                - listitem [ref=f3e101]:
+                  - generic [ref=f3e102]: Occupation changed
+              - button "All 12 in History ›" [ref=f3e103] [cursor=pointer]
+  - generic:
+    - status
+    - alert

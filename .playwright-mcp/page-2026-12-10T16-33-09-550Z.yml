@@ -1,0 +1,7 @@
+- generic [ref=e745]:
+  - generic "Dialog":
+    - group:
+      - generic [ref=e746]: Choose a document
+      - generic [ref=e747]: Your phone’s file picker opens. Milagros, Masbate gets only the file you choose, not your other files.
+    - button "Not Now" [ref=e748]
+    - button "Continue" [ref=e749]

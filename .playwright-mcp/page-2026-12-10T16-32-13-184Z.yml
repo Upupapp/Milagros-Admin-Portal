@@ -1,0 +1,41 @@
+- generic [ref=e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e505]
+              - heading "Create account" [level=2] [ref=e506]
+            - progressbar "14" [ref=e507]
+            - generic [ref=e508]: 1 / 7
+            - generic [ref=e509]: Hakbang 1 · Personal
+            - group:
+              - generic [ref=e510]: Tell us about you
+              - textbox "First name" [ref=e512]: QA
+              - textbox "Middle name (optional)" [ref=e514]
+              - textbox "Last name" [active] [ref=e516]
+              - textbox "Suffix (optional) Jr., Sr., III" [ref=e518]
+              - textbox "Date of birth 12 Apr 1992" [ref=e520]
+              - generic [ref=e521]: Sex
+              - radio "Male" [ref=e522]
+              - radio "Female" [ref=e523]
+              - radio "Prefer not to say" [ref=e524]
+              - textbox "Mobile 09XX XXX XXXX 11 digits, starts with 09" [ref=e526]
+              - textbox "Email About Email" [ref=e528]
+              - generic [ref=e529]:
+                - textbox "Create a password" [ref=e530]
+                - button "Show password" [ref=e531]
+              - generic [ref=e532]: "Your password needs:"
+              - generic [ref=e533]: 8 or more characters, still needed
+              - generic [ref=e534]: An uppercase letter, still needed
+              - generic [ref=e535]: A lowercase letter, still needed
+              - generic [ref=e536]: A number, still needed
+              - generic [ref=e537]: "A special character (! @ #), still needed"
+              - generic [ref=e538]:
+                - textbox "Confirm password" [ref=e539]
+                - button "Show password" [ref=e540]
+              - textbox "Barangay Choose your barangay" [ref=e542]
+              - textbox "House no. / Street / Purok Purok 3, Rizal St." [ref=e544]
+            - button "Back" [ref=e545]
+            - button "Continue" [disabled] [ref=e546]

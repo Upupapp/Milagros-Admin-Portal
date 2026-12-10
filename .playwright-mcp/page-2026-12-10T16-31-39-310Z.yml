@@ -1,0 +1,23 @@
+- generic [active] [ref=e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=e428]
+            - generic [ref=e429]: Resident ID
+            - group:
+              - generic [ref=e431]: Milagros, Masbate Resident summary
+              - generic [ref=e432]: Not an issued ID
+              - generic [ref=e433]: Jenny Lagdameo
+              - generic [ref=e434]: Verified
+              - generic [ref=e435]: Barangay
+              - generic [ref=e436]: Tawad
+              - generic [ref=e437]: 1 member
+              - generic [ref=e438]: Household size
+              - generic [ref=e439]: Family record QR
+              - img "Family record QR. The same reference is written beside it." [ref=e440]
+              - generic [ref=e441]: Current stay
+              - generic [ref=e442]: 1 of 1 present · Tawad Evacuation Centre
+              - generic [ref=e443]: Ipakita para ma-scan
+              - button "Enlarge QR" [ref=e444]

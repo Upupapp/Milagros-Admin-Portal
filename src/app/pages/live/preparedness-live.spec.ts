@@ -566,3 +566,36 @@ describe('E2E 10 Dec 2026 bug 6: the evidence form is checked before it is saved
     expect(validationGaps({ ...f, expires_on: '2026-12-01' }, '2026-12-10')).toEqual(['Review expiry (today or later)']);
   });
 });
+describe('Final run (11 Dec 2026): the steps and the reload say what is true', () => {
+  const stepMarks = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('nav.steps a')).map(
+      (a) => (a.classList.contains('done') ? '✓' : '') + a.querySelector('.n')!.textContent,
+    );
+  it('shows Planning checks done only when every check is complete, and Validate only once published', async () => {
+    const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null) };
+    const { h, page } = await setup(api);
+    page.go(4);
+    h.detectChanges();
+    const el = h.routeNativeElement as HTMLElement;
+    // 0 of 5 checks complete and not published: steps 3 and 4 keep their numbers though they were passed.
+    expect(stepMarks(el)).toEqual(['✓✓', '✓✓', '3', '4', '5']);
+    const done = bundle();
+    done.assessment.actions = done.assessment.actions.map((a) => ({ ...a, status: 'complete' as const }));
+    page.bundle.set(done);
+    page.go(0);
+    h.detectChanges();
+    expect(stepMarks(el)).toEqual(['1', '2', '✓✓', '4', '5']);
+  });
+  it('offers Reload assessment (discard draft) only when there is an unsaved draft', async () => {
+    const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null) };
+    const { h, page, text } = await setup(api);
+    page.go(4);
+    h.detectChanges();
+    expect(page.dirty()).toBe(false);
+    expect(text()).not.toContain('Reload assessment (discard draft)');
+    page.draft.update((d) => ({ ...d!, hazard: 'Synthetic changed hazard' }));
+    h.detectChanges();
+    expect(page.dirty()).toBe(true);
+    expect(text()).toContain('Reload assessment (discard draft)');
+  });
+});

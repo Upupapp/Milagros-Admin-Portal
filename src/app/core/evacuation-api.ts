@@ -35,7 +35,8 @@ export interface EvacAggregate extends EvacRow {
   family_id: string;
   household_id: string;
   owner_account_id: string;
-  owner_user_id: string;
+  /** The resident app user who owns the family; null for a walk-in family with no app sign-in (backend, 11 Dec 2026). */
+  owner_user_id: string | null;
   barangay_id: string;
   office_id: string;
   state: { stays: unknown[]; transfers: unknown[] };

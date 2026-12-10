@@ -117,13 +117,13 @@ const RECORD = '/residents/verification/';
         } @else if (d.submission.info_request; as ir) {
           <section class="card stack" style="gap: var(--s-1)"><h2>Info requested</h2><p>{{ ir.reason }}</p><p class="muted">Message to the resident: {{ ir.message }}</p><p class="muted">Asked by {{ ir.requested_by }} on {{ date(ir.requested_at) }}.@if (latest()) { The resident answers in the app, which opens a new attempt.}</p></section>
         } @else if (d.submission.rejection) {
-          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p></section>
+          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p>@if (decidedOn(d.submission); as when) { <p class="muted">{{ label(d.submission) }} on {{ date(when) }}{{ d.submission.decided_by ? ' by ' + d.submission.decided_by : '' }}.</p> }</section>
         }
 
         @for (g of attempts(); track g.id) {
           <section class="card stack" style="gap: var(--s-2)" [attr.aria-labelledby]="g.id">
             <h2 [id]="g.id">{{ g.title }}</h2>
-            @for (h of g.items; track h.id) { <div class="line"><span><b>Attempt {{ h.attempt }} · {{ label(h) }}</b><small>{{ date(h.submitted_at) }}@if (h.rejection) { · {{ h.rejection.reason }} }</small></span></div> }
+            @for (h of g.items; track h.id) { <div class="line"><span><b>Attempt {{ h.attempt }} · {{ label(h) }}</b><small>Submitted {{ date(h.submitted_at) }}@if (decidedOn(h); as when) { · {{ label(h) }} {{ date(when) }} }@if (h.rejection) { · {{ h.rejection.reason }} }</small></span></div> }
           </section>
         }
       </div>
@@ -180,7 +180,7 @@ export class LiveVerifyReview {
   /**
    * Where this verification belongs (E2E 10 Dec 2026): one waiting is To review; the resident's latest attempt, rejected
    * or with information asked, is in Rejected & appeals; any other decided one is in the queue's list of its status, under
-   * no tab. The back link and the highlighted tab follow it.
+   * To review. The back link and the highlighted tab follow it.
    */
   protected readonly place = computed(() => {
     const d = this.v();
@@ -189,7 +189,8 @@ export class LiveVerifyReview {
     const s = d.submission;
     if (s.status === 'Rejected' && this.latest() && canOpenSub(this.access.current(), 'residents', 'rejected-and-appeals'))
       return { tab: APPEALS, path: APPEALS, query: null, label: 'Rejected & appeals' };
-    return { ...queue, tab: '', query: { status: s.status } };
+    // A decided record (approved, revoked, replaced) lives in the queue's status filter on To review (E2E 10 Dec 2026).
+    return { ...queue, query: { status: s.status } };
   });
   protected readonly steps = computed(() => Array.from(new Set((this.v()?.checks ?? []).map((c) => c.step))));
   protected readonly allTicked = computed(() => (this.v()?.checks ?? []).every((c) => this.ticked()[c.key]));
@@ -341,6 +342,14 @@ export class LiveVerifyReview {
     } finally {
       this.busy.set(false);
     }
+  }
+  /**
+   * When an attempt was decided: a revocation's own date, not the day the attempt was sent (E2E 11 Dec 2026: an earlier
+   * attempt showed "2 Nov 2026" beside a revoke reason added on 11 Dec). Null while the attempt waits.
+   */
+  protected decidedOn(s: Submission): string | null {
+    if (s.status === 'Pending Review' || s.status === 'Resubmitted') return null;
+    return s.rejection?.when ?? s.info_request?.requested_at ?? s.decided_at ?? null;
   }
   protected initialsOf = initials;
   protected date = fmtDate;

@@ -244,9 +244,11 @@ describe('normal center readiness boundaries', () => {
     api.get.mockResolvedValue(d);
     await mount();
     expect(page.detail()?.applicability.physical_execution).toBe('arrival_only');
-    expect(readinessExecutionCopy('arrival_only')).toContain('each arrival is rechecked when recorded');
+    expect(readinessExecutionCopy('arrival_only')).toContain('each one is rechecked when it is recorded');
     expect(readinessExecutionCopy('arrival_only')).not.toContain('approval alone grants no admission');
-    expect(readinessExecutionCopy('arrival_only')).toContain('Transfers and checkout unavailable');
+    // Flow 06 final run (11 Dec 2026): checkout works with an approved readiness; the copy no longer says it is unavailable.
+    expect(readinessExecutionCopy('arrival_only')).toContain('Arrivals, transfers and checkouts can be recorded');
+    expect(readinessExecutionCopy('arrival_only')).not.toContain('unavailable');
     const unavailable = view();
     api.get.mockResolvedValue(unavailable);
     await page.open(id);
@@ -281,7 +283,7 @@ describe('normal center readiness boundaries', () => {
       return Promise.resolve(outcome(body.client_uuid, 'material', d));
     });
     await page.save();
-    expect(page.notice()).toContain('Arrivals only; each arrival is rechecked when recorded');
+    expect(page.notice()).toContain('Arrivals, transfers and checkouts can be recorded; each one is rechecked when it is recorded');
     expect(page.notice()).not.toContain('physical execution remains unavailable');
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(api.submit).not.toHaveBeenCalled();

@@ -153,6 +153,16 @@ export class NormalCheckoutPage {
     const c = this.model.current();
     return !!c && (c.authority.status === 'needs_reconciliation' || !c.counters_complete);
   });
+  /**
+   * Flow 06 final run (11 Dec 2026): POPULATION_RECONCILIATION_REQUIRED (readiness kept a count that no longer matches who
+   * is present) said only "Counts at this center aren't checked". The fix is a new, checked opening count approved in
+   * Center readiness: its page for the center the family is at, for someone who may open it; null otherwise.
+   */
+  readonly readinessLink = computed(() => {
+    if (!canOpenSub(this.access.current(), 'sakuna', 'centre-readiness')) return null;
+    const centre = this.model.current()?.aggregate.state.stays.find((s) => s.state === 'present' && s.placement)?.placement?.centre_id;
+    return centre ? ['/sakuna/centre-readiness', centre] : ['/sakuna/centre-readiness'];
+  });
   readonly blockedReason = computed(() =>
     (this.model.current()?.authority.reasons ?? [])
       .map((r) => r.detail.trim())

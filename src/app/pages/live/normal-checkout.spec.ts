@@ -9,13 +9,18 @@ import { NCPending, checkoutDeparture } from '../../core/normal-checkout-model';
 import { NCOptions, NCDraft } from '../../core/normal-checkout-api';
 import { NormalCheckoutPage } from './normal-checkout';
 const actor = { user_id: '62000000-0000-4000-8000-000000000001', person_id: 'staff-person' };
-const person = (manage = true): Person => ({
+const person = (manage = true, extraSubs: string[] = []): Person => ({
   id: actor.person_id,
   name: 'Generated staff',
   role: 'Test',
   superAdmin: false,
   scope: 'lgu',
-  tabs: { sakuna: { subs: ['evacuee-monitoring'], items: { 'Evacuee monitoring': manage ? ['View', 'Manage evacuation'] : ['View'] } } },
+  tabs: {
+    sakuna: {
+      subs: ['evacuee-monitoring', ...extraSubs],
+      items: { 'Evacuee monitoring': manage ? ['View', 'Manage evacuation'] : ['View'] },
+    },
+  },
 });
 const context: NCContext = {
   contract: 'S06-CHECKOUT-1',
@@ -31,9 +36,9 @@ describe('normal checkout page deliberate staff boundaries', () => {
   let current: ReturnType<typeof signal<Person>>,
     signedIn: ReturnType<typeof signal<Person | null>>,
     viewingAs: ReturnType<typeof signal<string | null>>;
-  async function setup(manage = true, renderEmptyStatus = false, realTemplate = false) {
-    current = signal(person(manage));
-    signedIn = signal<Person | null>(person(manage));
+  async function setup(manage = true, renderEmptyStatus = false, realTemplate = false, extraSubs: string[] = []) {
+    current = signal(person(manage, extraSubs));
+    signedIn = signal<Person | null>(person(manage, extraSubs));
     viewingAs = signal<string | null>(null);
     const api = {
       context: vi.fn().mockResolvedValue(context),
@@ -518,7 +523,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     const warn = el.querySelector('#nc-people ~ .warning')!;
     expect(warn.querySelector('h3')!.textContent).toBe('A center count needs checking');
     expect(warn.querySelector('p')!.textContent).toBe(
-      'A center this family is recorded in has no checked count yet, so departures can’t be recorded. Ask the center coordinator to check and approve that center’s count, then reload this page; no one has to stay meanwhile.',
+      'A center this family is recorded in has no checked count that matches who is present, so departures can’t be recorded. The MDRRMO must approve a new, checked opening count in Center readiness, then reload this page; no one has to stay meanwhile.',
     );
     expect(warn.querySelector('li')!.textContent).toBe(detail);
     expect(el.querySelector('.counts p')!.textContent).toBe('Recorded center · Count not recorded yet.');
@@ -639,6 +644,25 @@ describe('normal checkout page deliberate staff boundaries', () => {
     fixture.detectChanges();
     expect(recordButton().disabled).toBe(true);
   });
+  /** Flow 06 final run (11 Dec 2026): POPULATION_RECONCILIATION_REQUIRED says what to do and links to Center readiness. */
+  it('links a count that needs checking to Center readiness for someone who may open it', async () => {
+    await setup(true, false, true, ['centre-readiness']);
+    const c = presentCurrent();
+    c.authority = {
+      status: 'needs_reconciliation',
+      reasons: [{ code: 'POPULATION_RECONCILIATION_REQUIRED', source: 'population', detail: 'x' }],
+    };
+    page.model.current.set(c);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#nc-blocked')!.textContent).toBe('Counts at this center aren’t checked');
+    expect(el.querySelector('.blocked p')!.textContent).toContain(
+      'The MDRRMO must approve a new, checked opening count in Center readiness',
+    );
+    const link = Array.from(el.querySelectorAll('.blocked a')).find((a) => a.textContent === 'Open Center readiness');
+    const centre = c.aggregate.state.stays.find((s) => s.state === 'present')!.placement!.centre_id;
+    expect(link?.getAttribute('href')).toBe('/sakuna/centre-readiness/' + centre);
+  });
   /** Owner's pick (Record departures B, 10 Dec 2026): a blocked family shows the reason first and the steps greyed. */
   it('shows why departures cannot be recorded first, greys the steps, and opens them on Review source and counts', async () => {
     await setup(false, false, true);
@@ -656,9 +680,12 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(text('h1')).toBe('Record departures · Generated family');
     expect(text('.trow .pill')).toBe('View only');
     expect(text('#nc-blocked')).toBe('Counts at this center aren’t checked');
+    // Flow 06 final run (11 Dec 2026): say what to do, and who does it.
     expect(text('.blocked p')).toBe(
-      'Departures can be recorded once the center coordinator checks and approves the center’s count. No one has to stay.',
+      'The center’s approved count no longer matches who is present. The MDRRMO must approve a new, checked opening count in Center readiness; departures can be recorded after that. No one has to stay.',
     );
+    // This person cannot open Center readiness: no link to it.
+    expect(Array.from(el.querySelectorAll('.blocked a')).some((a) => a.textContent === 'Open Center readiness')).toBe(false);
     expect(text('.blocked small')).toBe('Recording needs your own account with Manage evacuation.');
     expect(Array.from(el.querySelectorAll('.gstep')).map((s) => s.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
       '1Who is leaving0 of 1 · Sample head, present',

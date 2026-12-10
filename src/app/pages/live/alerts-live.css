@@ -348,6 +348,10 @@ pre {
   color: var(--ink);
   font-weight: 600;
 }
+/* Final run (11 Dec 2026): the level as the app shows it on the advisory's page, a tinted label under its area. */
+.plv {
+  align-self: flex-start;
+}
 .p911 {
   display: inline-flex;
   align-items: center;
@@ -409,6 +413,13 @@ pre {
 .note.bad {
   background: var(--rose-50);
   color: var(--rose);
+}
+/* Final run (11 Dec 2026): the follow-up still needed for the current wording, with a button per community. */
+.fneed {
+  gap: var(--s-2);
+}
+.fneed p {
+  margin: 0;
 }
 
 /* The title row of an advisory's pages (boards AdvSum-A, AdvRev-B, Push-B, AHist-A): an icon tile, the title and its section. */

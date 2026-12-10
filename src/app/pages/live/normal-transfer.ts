@@ -11,6 +11,7 @@ import { NormalTransferModel } from '../../core/normal-transfer-model';
 import { counterText, physicalStageText, transferStateText } from '../../core/normal-transfer-presentation';
 import type { Phase, Kind, TransferState } from '../../core/normal-transfer-types';
 import { plainKey } from '../../core/plain-words';
+import { plural } from '../../core/overview';
 
 @Component({
   selector: 'app-normal-transfer',
@@ -205,6 +206,10 @@ export class NormalTransferPage {
   }
   stateText = transferStateText;
   count = counterText;
+  /** "1 family", "3 families", "Unknown families" (E2E 11 Dec 2026: "1 families"), as Record departures and arrivals say. */
+  counted(n: number | null | undefined, one: string, many: string) {
+    return n === null || n === undefined ? 'Unknown ' + many : plural(n, one, many);
+  }
   physicalText() {
     return physicalStageText(this.model.phase() as 'depart' | 'receive');
   }

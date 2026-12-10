@@ -190,3 +190,17 @@ describe('Final-QA L-7: transfer page landmarks and destination names', () => {
     ]);
   });
 });
+
+// E2E 11 Dec 2026: the transfer page still read "1 families"; its counts follow core/overview.ts plural(), as departures and
+// arrivals do.
+describe('normal transfer counts', () => {
+  it('says 1 person and 1 family, and Unknown when a count is withheld', () => {
+    const counted = NormalTransferPage.prototype.counted;
+    expect(counted(1, 'family', 'families')).toBe('1 family');
+    expect(counted(1, 'person', 'people')).toBe('1 person');
+    expect(counted(1, 'selected person', 'selected people')).toBe('1 selected person');
+    expect(counted(3, 'family', 'families')).toBe('3 families');
+    expect(counted(0, 'family', 'families')).toBe('0 families');
+    expect(counted(null, 'family', 'families')).toBe('Unknown families');
+  });
+});

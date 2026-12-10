@@ -33,7 +33,7 @@
             <button type="button" class="pick" [attr.aria-current]="selected() === p.id" [disabled]="writing()" (click)="select(p.id)">
               <span class="top"><span class="name">{{ p.sides[0]?.name || p.ref }}</span><small class="ref">{{ p.ref }}</small></span>
               @if (p.sides.length > 1) { <small>{{ p.sides[0].resident_no }} and {{ p.sides[1].resident_no }}</small> }
-              <span class="top"><span class="scorebar" aria-hidden="true"><i [style.width.%]="scoreWidth(p.match.score)"></i></span><small>Match {{ p.match.score }} · Brgy. {{ p.barangay }} · {{ w(p.status) }}</small></span>
+              <span class="top"><span class="scorebar" aria-hidden="true"><i [style.width.%]="scoreWidth(p.match.score)"></i></span><small>Match {{ p.match.score }} · Brgy. {{ p.barangay }} · {{ w(p.status) }}@if (p.details_changed) { · details changed}</small></span>
             </button>
           </li>
         }
@@ -60,10 +60,17 @@
           </div>
           <div class="panel-body">
             <div class="score">
-              <span class="muted">Match {{ d.match.score }}</span>
+              <span class="muted">@if (d.details_changed) {When flagged: }Match {{ d.match.score }}</span>
               <span class="scorebar" aria-hidden="true"><i [style.width.%]="scoreWidth(d.match.score)"></i></span>
-              <span class="muted">{{ w(d.match.rule) }} · fields: {{ d.match.fields.join(', ') }} · found by {{ w(d.detected_by) }}</span>
+              <span class="muted">{{ ruleWords(d.match.rule) }} · fields: {{ d.match.fields.join(', ') }} · found by {{ w(d.detected_by) }}</span>
             </div>
+            <!-- E2E 11 Dec 2026: the match is kept as flagged; when the residents' details changed since, say so and show how they compare now. Staff still decide. -->
+            @if (d.details_changed) {
+              <p class="changed" role="note">The residents' details changed since this pair was flagged.
+                @if (d.match_now; as now) { Now: Match {{ now.score }} · {{ ruleWords(now.rule) }} ({{ fieldWords(now.fields) }} match). }
+                @else { They no longer match by name and date of birth, by mobile number or by email. }
+                Compare the two accounts below before deciding.</p>
+            }
             <div class="sides">@for (side of d.sides; track side.account_id; let index = $index) {
               <section class="side stack" [class.second]="index > 0"><h3>{{ index === 0 ? 'First account (kept for Same person)' : 'Second sign-up' }}</h3><strong>{{ side.name }}</strong><span class="muted">{{ side.resident_no }} · {{ human(side.kind) }}</span><p class="muted">Status: {{ w(side.status) }} · {{ side.verified ? 'Verified' : 'Not verified' }} · {{ side.blocked ? 'Blocked from verification' : 'Not blocked' }}</p>
                 <dl>@for (field of side.fields; track $index; let fieldIndex = $index) { <div><dt>{{ fieldLabel(field[0]) }}</dt><dd [class.match]="d.same[fieldIndex]">{{ human(field[1]) || 'Not recorded' }}@if (d.same[fieldIndex]) { <span> (matches)</span> }</dd></div> }</dl>

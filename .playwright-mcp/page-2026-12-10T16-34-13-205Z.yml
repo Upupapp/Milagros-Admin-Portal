@@ -1,0 +1,19 @@
+- generic [active] [ref=e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e868]
+              - heading "Resident profile" [level=2] [ref=e869]
+            - generic:
+              - group:
+                - progressbar "100% Complete Verified Your resident profile has been verified. 100" [ref=e870]
+                - generic [ref=e872]: Sections
+                - button "Personal information Complete" [ref=e874]
+                - button "ID and photo" [ref=e876]
+                - button "Family information Complete" [ref=e878]
+                - button "Household information Complete" [ref=e880]
+                - button "Household readiness" [ref=e882]
+                - button "Review" [ref=e884]

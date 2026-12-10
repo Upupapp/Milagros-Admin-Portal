@@ -88,6 +88,7 @@ const BASE = '/sakuna/advisories-and-alerts';
             <div class="bfoot">
               <a class="btn primary" [routerLink]="[base, 'review', a.id]">Open advisory</a>
               @if (canCompose() && live(a)) { <a class="btn" [routerLink]="base + '/compose'"><app-icon name="send" [size]="14" />Post an update</a> }
+              @if (canFollowup() && followable(a)) { <a class="btn" [routerLink]="[base, 'coverage', a.id]" [queryParams]="{ step: 'Follow-up' }">Follow-up</a> }
               @if (canPublish() && (a.state === 'Published' || a.state === 'Approved')) { <a class="btn danger" [routerLink]="[base, 'review', a.id]" [queryParams]="{ step: 'Withdraw' }">Withdraw</a> }
             </div>
           </section>
@@ -246,11 +247,17 @@ export class SakunaAdvisoriesBoard {
   protected readonly canCompose = computed(() => this.may('Edit advisory'));
   protected readonly canPublish = computed(() => this.may('Publish'));
   protected readonly canCoverage = computed(() => this.may('View'));
+  /** Final run (11 Dec 2026): Follow-up opens Coverage & outreach at its Follow-up step, for people who manage follow-ups. */
+  protected readonly canFollowup = computed(() => this.may('View') && this.may('Manage advisory followup'));
   /** FE-24: Audiences writes communities and memberships, which the server checks with Manage advisory targeting. */
   protected readonly canAudiences = computed(() => this.may('View') && this.may('Manage advisory targeting'));
 
   protected live(a: CanonicalAlert) {
     return a.state === 'Published' && Date.parse(a.content.expires_at) > this.now() && Date.parse(a.content.issued_at) <= this.now();
+  }
+  /** An advisory a follow-up still applies to: not withdrawn or replaced, and not expired. */
+  protected followable(a: CanonicalAlert) {
+    return a.state !== 'Withdrawn' && a.state !== 'Superseded' && Date.parse(a.content.expires_at) > this.now();
   }
   protected readonly lists = computed(() => {
     const all = this.rows();

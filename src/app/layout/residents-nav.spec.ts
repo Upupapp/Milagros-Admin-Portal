@@ -127,18 +127,22 @@ describe('the Residents pages in the shell', () => {
     return { go, side, tabs, tabLinks, router, body, settle };
   }
 
-  it('API build: a decided verification is not under To review; one waiting is (E2E 10 Dec 2026)', async () => {
+  it('API build: a decided verification sits under To review, in the queue filtered to its status; one waiting is there too (E2E 10 Dec 2026)', async () => {
     const t = await harness('sa', 'api');
     const h1 = () => t.body.querySelector('main h1')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-    // An approved attempt: the row of tabs stays, none of them current.
+    const back = () => t.body.querySelector('main a.back')?.getAttribute('href') ?? '';
+    // An approved attempt: To review stays current, since the queue's status filter lives there, and the back link opens
+    // the queue filtered to Approved. (A latest rejection belongs to Rejected & appeals instead.)
     const approved = QUEUE.find((r) => r.status === 'Approved')!;
     const waiting = QUEUE.find((r) => r.status === 'Pending Review')!;
     await t.go('/residents/verification/' + approved.id);
-    await t.settle(() => h1().startsWith('Verification of') && !t.tabs().includes('To review*'));
-    expect(t.tabs()).toEqual(['To review', 'Rejected & appeals', 'Duplicates']);
+    await t.settle(() => h1().startsWith('Verification of') && back().includes('status=Approved'));
+    expect(t.tabs()).toEqual(['To review*', 'Rejected & appeals', 'Duplicates']);
+    expect(back()).toBe('/residents/verification-queue?status=Approved');
     await t.go('/residents/verification/' + waiting.id);
     await t.settle(() => h1().startsWith('Verify '));
     expect(t.tabs()).toEqual(['To review*', 'Rejected & appeals', 'Duplicates']);
+    expect(back()).toBe('/residents/verification-queue');
   });
 
   for (const mode of ['local', 'api'] as const) {

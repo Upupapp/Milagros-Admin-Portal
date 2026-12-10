@@ -114,7 +114,8 @@ export interface NAAggregate {
   family_id: string;
   household_id: string;
   owner_account_id: string;
-  owner_user_id: string;
+  /** The resident app user who owns the family; null for a walk-in family with no app sign-in (backend, 11 Dec 2026). */
+  owner_user_id: string | null;
   barangay_id: string;
   office_id: string;
   state: { stays: NAStay[]; transfers: NATransfer[] };
@@ -266,6 +267,7 @@ export class NormalArrivalApi {
     return this.client.get<NAOutcome>(this.root + '/commands/' + encodeURIComponent(uuid), { signal });
   }
 }
+export type NANeed = 'unknown' | 'none' | 'required';
 /** UI-only derived projection; never submitted as authority. */
 export interface NAMember {
   id: string;
@@ -273,6 +275,8 @@ export interface NAMember {
   eligible: boolean;
   reasons: string[];
   needs_summary: string;
+  /** The member's support needs from the last options read; null until they are selected and checked. */
+  needs?: { mobility: NANeed; medical: NANeed; assisted: NANeed } | null;
   state: 'none' | 'present' | 'in_transit' | 'departed';
   centre_id: string | null;
   centre_name: string | null;

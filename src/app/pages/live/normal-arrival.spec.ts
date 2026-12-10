@@ -530,6 +530,57 @@ describe('normal arrival stepper', () => {
       expires_at,
     });
   }
+  /** Flow 06 final run (11 Dec 2026): "Support needs … unknown" (ARRIVAL_NEEDS_UNKNOWN) said neither who nor how to fix it. */
+  async function checkUnknownNeeds() {
+    api['options'].mockImplementation(async (_id: string, ids: string[]) => ({
+      ...options(ids),
+      selected_needs: ids.map((member_id) => ({ member_id, mobility: 'none', medical: 'unknown', assisted: 'unknown' })),
+    }));
+    await mount();
+    (el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).click();
+    await render();
+    await click('Next: Room');
+    await click('Check rooms');
+    await until(
+      () => !page.model.busy() && !!page.model.context()?.options_complete,
+      () => fixture.detectChanges(),
+    );
+    await render();
+    return el().querySelector('#na-needs')?.closest('section') ?? null;
+  }
+  it('names whose support needs are not recorded, and who can record them when this person cannot', async () => {
+    const notice = await checkUnknownNeeds();
+    expect(notice).not.toBeNull();
+    const text = notice!.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('Current person: medical, assisted');
+    expect(text).not.toContain('mobility,');
+    expect(notice!.querySelector('a')).toBeNull();
+    expect(text).toContain('Ask the Super Admin, or staff with Household vulnerability access, to record them');
+  });
+  /** Flow 06 final run (11 Dec 2026): the receipt read "Recorded center (current label unavailable)". */
+  it('names the receipt’s center from the selection sent when the current options no longer list it', async () => {
+    await mount();
+    expect(page.model.context()?.centres.some((c) => c.id === 'centre')).toBe(false);
+    expect(page.currentCentreName('centre')).toBe('Recorded center (current label unavailable)');
+    page.model.receipt.set({ selection: selection() } as unknown as NonNullable<ReturnType<typeof page.model.receipt>>);
+    expect(page.currentCentreName('centre')).toBe('Original center');
+    expect(page.currentCentreName('another-centre')).toBe('Recorded center (current label unavailable)');
+  });
+  it("links to the family's needs record for someone who may record needs there", async () => {
+    const access = TestBed.inject(AccessService) as unknown as { current: { set(p: Person): void } };
+    const p = person();
+    access.current.set({
+      ...p,
+      tabs: {
+        ...p.tabs,
+        residents: { subs: ['household-vulnerability'], items: { 'Household vulnerability': ['View', 'Edit'] } },
+      },
+    });
+    const notice = await checkUnknownNeeds();
+    const link = notice!.querySelector('a') as HTMLAnchorElement;
+    expect(link.textContent!.trim()).toBe('Record their needs');
+    expect(link.getAttribute('href')).toBe('/residents/household-vulnerability/edit/family');
+  });
   it('cannot advance without people, then without a room and a saved draft', async () => {
     await mount();
     expect(heading()).toBe('1. People physically arriving');

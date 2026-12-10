@@ -25,7 +25,7 @@
       <section class="card"><h2>Recorded transfers</h2>
         @for (transfer of current.transfers; track transfer.id) {
           <article class="transfer-record"><h3>{{transfer.source.centre_label}} → {{transfer.destination.centre_label}}</h3>
-            <p>{{stateText(transfer.state)}}</p><p>{{transfer.member_ids.length}} selected people · {{transfer.source.room_label}} → {{transfer.destination.room_label}}</p>
+            <p>{{stateText(transfer.state)}}</p><p>{{counted(transfer.member_ids.length,'selected person','selected people')}} · {{transfer.source.room_label}} → {{transfer.destination.room_label}}</p>
             <ul>@for(id of transfer.member_ids;track id){<li>{{memberName(id)}}</li>}</ul>
             <div class="actions">
               @if(transfer.state==='reserved') {
@@ -45,7 +45,7 @@
       </section>
 
       @if(ownDrafts().length){<section class="card"><h2>Your saved physical-stage drafts</h2>
-        @for(draft of ownDrafts();track draft.id){<article class="transfer-record"><h3>{{draft.purpose==='departure'?'Departure draft':'Receiving draft'}}</h3><p>{{draft.selection.source.centre_label}} → {{draft.selection.destination.centre_label}}</p><p>{{draft.selection.member_ids.length}} selected people</p><button type="button" [disabled]="model.locked()" (click)="model.resumeDraft(draft.id)">Review this saved draft</button></article>}
+        @for(draft of ownDrafts();track draft.id){<article class="transfer-record"><h3>{{draft.purpose==='departure'?'Departure draft':'Receiving draft'}}</h3><p>{{draft.selection.source.centre_label}} → {{draft.selection.destination.centre_label}}</p><p>{{counted(draft.selection.member_ids.length,'selected person','selected people')}}</p><button type="button" [disabled]="model.locked()" (click)="model.resumeDraft(draft.id)">Review this saved draft</button></article>}
       </section>}
 
       @if(model.phase()==='reserve') {
@@ -94,12 +94,12 @@
       }
 
       <section class="card"><h2>Current checked counts</h2>
-        @for(counter of current.counters;track counter.centre_id){<article class="counter"><h3>{{centreName(counter.centre_id)}}</h3><p>Present {{counter.counts.present}} people / {{counter.counts.present_families}} families · Reserved {{counter.counts.reserved}} people / {{counter.counts.reserved_families}} families</p></article>}
+        @for(counter of current.counters;track counter.centre_id){<article class="counter"><h3>{{centreName(counter.centre_id)}}</h3><p>Present {{counted(counter.counts.present,'person','people')}} / {{counted(counter.counts.present_families,'family','families')}} · Reserved {{counted(counter.counts.reserved,'person','people')}} / {{counted(counter.counts.reserved_families,'family','families')}}</p></article>}
         @for(read of current.counter_reads;track read.centre_id){@if(read.status==='unavailable'){@for(reason of read.reasons;track $index){<p class="notice">{{reason.detail}}</p>}}}
       </section>
 
       @if(model.receipt();as receipt){<section class="card"><h2>Original command result</h2>@if(receipt.kind==='receive'){<label>Completed admission reference<input readonly [value]="'TRANSFER:'+receipt.client_uuid" /></label><p>Copy this reference into the incident’s transport section if you’re recording that trip. Its current status is checked again there.</p>}<h3>{{receiptName(receipt.kind)}}</h3><p>Recorded {{receipt.recorded_at|manila:'exact'}}</p><p>{{receiptState(receipt.transfer_state)}}</p><p>{{receipt.selection.source.centre_label}} / {{receipt.selection.source.room_label}} → {{receipt.selection.destination.centre_label}} / {{receipt.selection.destination.room_label}}</p><ul>@for(id of receipt.selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul><p class="hint">This is the original result and can't be changed. The current transfer records and counts above may have moved on.</p>
-        @if(receipt.counter_results.length){<h3>Counts recorded by this original command</h3>@for(counter of receipt.counter_results;track counter.centre_id){<article class="counter"><h4>{{centreName(counter.centre_id)}}</h4><p>Present {{counter.counts.present}} people / {{counter.counts.present_families}} families · Reserved {{counter.counts.reserved}} people / {{counter.counts.reserved_families}} families</p></article>}}@else{<p>This draft or attestation did not change recorded presence or reservations.</p>}
+        @if(receipt.counter_results.length){<h3>Counts recorded by this original command</h3>@for(counter of receipt.counter_results;track counter.centre_id){<article class="counter"><h4>{{centreName(counter.centre_id)}}</h4><p>Present {{counted(counter.counts.present,'person','people')}} / {{counted(counter.counts.present_families,'family','families')}} · Reserved {{counted(counter.counts.reserved,'person','people')}} / {{counted(counter.counts.reserved_families,'family','families')}}</p></article>}}@else{<p>This draft or attestation did not change recorded presence or reservations.</p>}
         </section>}
 
       <section class="card"><h2>Compare changed records</h2><p>Get current records before preparing another command after a conflict.</p><button type="button" [disabled]="model.busy()||!!model.pending()" (click)="model.compare()">Compare current records</button>

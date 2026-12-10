@@ -6,7 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, describeError, isStaleWrite } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
 import { plainKey } from '../../core/plain-words';
 import {
   AlertBundle,
@@ -52,6 +52,22 @@ const NEXT_STEP: Record<string, string> = {
   supersede: 'Replaced by the newer advisory.',
   outreach: 'Outreach recorded.',
   followup: 'Follow-up created.',
+};
+
+/** Final run (11 Dec 2026): the follow-up form's visible labels, so a server refusal names its fields, never their keys. */
+const FOLLOWUP_LABELS: FieldLabels = {
+  '/community_id': 'Follow-up community',
+  '/owner_person_id': 'Owner',
+  '/finding': 'Finding',
+  '/action': 'Action',
+  '/due_on': 'Due date',
+};
+
+/** Final run (11 Dec 2026): an advisory's level as the app shows it, a tinted label on its row and page (Info grey, Warning gold, Danger red). */
+const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
+  info: { text: 'Info', tone: 'tone-slate' },
+  warning: { text: 'Warning', tone: 'tone-gold' },
+  danger: { text: 'Danger', tone: 'tone-rose' },
 };
 
 @Component({
@@ -128,8 +144,15 @@ export class LiveAlertsPage {
   readonly owners = signal<AlertOwner[]>([]);
   readonly ownersFor = signal('');
   readonly ownersLoading = signal(false);
-  /** Why the owner list didn't load, or why the follow-up can't be created yet; shown beside the field. */
+  /** Why the owner list didn't load; shown beside the field. */
   readonly ownerError = signal('');
+  /** Final run (11 Dec 2026): what the follow-up form still needs, by its labels, said before anything is sent. */
+  readonly followupError = signal('');
+  /**
+   * Final run (11 Dec 2026): residents of each chosen audience whose membership needs a new check (`current` false on
+   * Audiences), read for Compose when the person can manage audiences. Missing means not known.
+   */
+  readonly staleMembers = signal<Record<string, number>>({});
   private ownersSeq = 0;
   readonly me = computed(() => this.access.signedIn());
   /** E2E (10 Dec 2026): Publish, Withdraw and Replace wait for a confirmation, as other irreversible actions do. */
@@ -144,11 +167,15 @@ export class LiveAlertsPage {
    * Flow 04 (10 Dec 2026): the communities the advisory can't fully reach (unresolved residents, or residents with no
    * phone or device) that have no open follow-up for this content due today or later. The server refuses Publish until
    * each has one (COVERAGE_FOLLOWUP_REQUIRED), so the page says so first.
+   * Final run (11 Dec 2026): the server ties each follow-up to the content revision it was created for (`content_revision`
+   * on POST …/followup) and counts only those of the current revision; it has no way to carry one over. `earlier` is the
+   * open follow-up set for an earlier wording there, so the page can say why it no longer counts and offer it again.
    */
-  readonly followupMissing = computed(() => {
+  readonly followupNeeds = computed(() => {
     const b = this.bundle();
     if (!b) return [];
-    const today = manilaDay(this.now());
+    const today = manilaDay(this.now()),
+      revision = b.advisory.content_revision;
     return (
       (b.audience.communities ?? [])
         // E2E (10 Dec 2026): each community by its own residents not reached, as the server's publish gate now does; a
@@ -157,16 +184,42 @@ export class LiveAlertsPage {
         .filter(
           (c) =>
             !this.tasks().some(
-              (t) =>
-                t.community_id === c.community_id &&
-                t.content_revision === b.advisory.content_revision &&
-                t.state === 'open' &&
-                t.due_on >= today,
+              (t) => t.community_id === c.community_id && t.content_revision === revision && t.state === 'open' && t.due_on >= today,
             ),
         )
-        .map((c) => this.communityName(c.community_id))
+        .map((c) => ({
+          id: c.community_id,
+          name: this.communityName(c.community_id),
+          earlier:
+            this.tasks().find((t) => t.community_id === c.community_id && t.state === 'open' && t.content_revision !== revision) ?? null,
+        }))
     );
   });
+  readonly followupMissing = computed(() => this.followupNeeds().map((n) => n.name));
+  /** What Publish and Coverage say while a follow-up is missing before publishing: where, and why an earlier one no longer counts. */
+  followupNeedWords() {
+    const a = this.bundle()?.advisory,
+      needs = this.followupNeeds();
+    if (!a || a.published_at || this.isEnded(a.state) || !needs.length) return '';
+    const earlier = needs.filter((n) => n.earlier).map((n) => n.name);
+    return (
+      `Before publishing, add a follow-up for residents this advisory can't reach in ${needs.map((n) => n.name).join(', ')}.` +
+      (earlier.length
+        ? ` The follow-up for ${earlier.join(', ')} was set for the earlier wording, before the latest edit. A follow-up counts only for the wording it was set for, so the current wording needs its own.`
+        : '')
+    );
+  }
+  /** A follow-up's wording in plain words, in place of its content revision number. */
+  taskWording(t: AlertTask) {
+    const a = this.bundle()?.advisory;
+    if (!a || t.content_revision === a.content_revision) return 'Set for the current wording';
+    return (
+      (t.content_revision === a.content_revision - 1
+        ? 'Set for the earlier wording (before the latest edit)'
+        : 'Set for an earlier wording (before later edits)') +
+      (t.state === 'open' && !a.published_at && !this.isEnded(a.state) ? '; it no longer counts for publishing' : '')
+    );
+  }
   private offset = 0;
   private epoch = 0;
   private listSequence = 0;
@@ -228,11 +281,73 @@ export class LiveAlertsPage {
   /** The approval in a few words: an approval of older content or an older audience no longer counts. */
   approvalWords() {
     const b = this.bundle();
+    // Final run (11 Dec 2026): a withdrawn or replaced advisory is history, not "outside its times".
+    if (b && this.isEnded(b.advisory.state))
+      return b.advisory.approval
+        ? `approved ${dateTime(b.advisory.approval.recorded_at)}, before it was ${this.endedHow()}`
+        : `not approved before it was ${this.endedHow()}`;
     if (this.approvedNow()) return 'approved for this content and audience';
     if (!b?.advisory.approval) return 'not approved yet';
     if (!this.validNow()) return 'not in effect: outside its issue and expiry times';
     if (!b.audience.current) return "on hold: an audience's source list has expired";
     return 'out of date: approve again after an up-to-date review';
+  }
+  /** "withdrawn" or "replaced", for the sentences about an ended advisory. */
+  endedHow() {
+    return this.bundle()?.advisory.state === 'Superseded' ? 'replaced' : 'withdrawn';
+  }
+  /**
+   * Final run (11 Dec 2026): "Withdrawn 11 Dec 2026, 2:05 AM by you", from the advisory's history (the server keeps no
+   * withdrawal time on the advisory itself). Who is named only when known: you, or a staff member the page has listed.
+   */
+  endedWords() {
+    const b = this.bundle();
+    if (!b || !this.isEnded(b.advisory.state)) return '';
+    const withdrawn = b.advisory.state === 'Withdrawn',
+      h = this.history().find((x) => (withdrawn ? /withdr/i : /supersed|replac/i).test(x.action)),
+      who = h ? this.personWord(h.acting_person_id) : '';
+    return (withdrawn ? 'Withdrawn' : 'Replaced') + (h ? ' ' + dateTime(h.recorded_at) : '') + (who ? ' by ' + who : '');
+  }
+  private personWord(id: string | null | undefined) {
+    if (!id) return '';
+    if (id === this.me()?.id) return 'you';
+    return this.owners().find((o) => o.person_id === id)?.display_name ?? '';
+  }
+  /** The Publication line: when it was published, as history once the advisory has ended. */
+  publicationWords() {
+    const a = this.bundle()?.advisory;
+    if (!a) return '';
+    if (this.isEnded(a.state))
+      return a.published_at
+        ? `Published ${dateTime(a.published_at)}, before it was ${this.endedHow()}`
+        : `Never published; it was ${this.endedHow()} first`;
+    return a.published_at ? 'Published ' + dateTime(a.published_at) : 'Not published yet';
+  }
+  /** Why nothing more can be done with a withdrawn or replaced advisory, or '' while it can (final run, 11 Dec 2026). */
+  endedReason() {
+    const s = this.bundle()?.advisory.state;
+    return s === 'Withdrawn'
+      ? "This advisory was withdrawn, so it can't be reviewed, approved, published or sent again. Write a new advisory if it is still needed."
+      : s === 'Superseded'
+        ? "This advisory was replaced by a newer one, so it can't be reviewed, approved, published or sent again."
+        : '';
+  }
+  /** One step of the review track once the advisory has ended: what happened before, or that it never will. */
+  endedStep(step: 'review' | 'approve' | 'publish') {
+    const a = this.bundle()?.advisory;
+    if (!a) return '';
+    const how = this.endedHow();
+    if (step === 'review')
+      return a.review
+        ? `Recorded ${dateTime(a.review.recorded_at)} · evidence: ${a.review.source}`
+        : `Not recorded before it was ${how}; it can't be reviewed now.`;
+    if (step === 'approve')
+      return a.approval
+        ? `Approved ${dateTime(a.approval.recorded_at)} · evidence: ${a.approval.source}`
+        : `Not approved before it was ${how}; it can't be approved now.`;
+    return a.published_at
+      ? `Published ${dateTime(a.published_at)}, before it was ${how}.`
+      : `Not published before it was ${how}; it can't be published now.`;
   }
   readonly localTime = reliefLocalTime;
   readonly fromPHT = reliefTimeFromPHT;
@@ -330,7 +445,7 @@ export class LiveAlertsPage {
   chosenCommunities(d: AlertContent) {
     return d.community_ids.map((id) => {
       const c = this.communities().find((x) => x.id === id);
-      return { id, name: c?.name ?? this.communityName(id), residents: c ? (c.member_count ?? 0) : null };
+      return { id, name: c?.name ?? this.communityName(id), residents: c ? (c.member_count ?? 0) : null, stale: this.needsCheck(id) ?? 0 };
     });
   }
   /** The preview's "Affected area": the app's whole-municipality label, or the chosen communities' names in order, as the server
@@ -363,6 +478,11 @@ export class LiveAlertsPage {
   trackBadge(step: 'review' | 'approve' | 'publish') {
     const b = this.bundle();
     if (!b) return 'Locked';
+    // Final run (11 Dec 2026): an ended advisory's steps are history: Done when they happened, Locked otherwise.
+    if (this.isEnded(b.advisory.state)) {
+      const a = b.advisory;
+      return (step === 'review' ? !!(a.review || a.approval) : step === 'approve' ? !!a.approval : !!a.published_at) ? 'Done' : 'Locked';
+    }
     const done =
       step === 'review' ? this.reviewed() || b.approval_current : step === 'approve' ? b.approval_current : !!b.advisory.published_at;
     if (done) return 'Done';
@@ -403,6 +523,7 @@ export class LiveAlertsPage {
   actionReason(kind: 'review' | 'approve' | 'publish') {
     const action = kind === 'review' ? 'Review advisory' : kind === 'approve' ? 'Approve advisory' : 'Publish',
       what = kind === 'review' ? 'Recording a review' : kind === 'approve' ? 'Approving' : 'Publishing';
+    if (this.endedReason()) return this.endedReason();
     if (kind === 'publish' && this.bundle()?.advisory.state === 'Published') return 'This advisory is already published.';
     if (this.access.viewingAs()) return what + ' uses your own signed-in access; View as cannot do it.';
     if (!this.permission(action))
@@ -419,6 +540,7 @@ export class LiveAlertsPage {
   sendLock() {
     const b = this.bundle();
     if (!b) return '';
+    if (this.endedReason()) return this.endedReason();
     if (!this.permission('Send advisory')) return 'Sending needs the Send advisory permission, which your current access does not include.';
     if (b.advisory.state !== 'Published')
       return 'Publish the advisory in the app first; push and SMS can only follow a published advisory.';
@@ -467,6 +589,8 @@ export class LiveAlertsPage {
     this.ownersFor.set('');
     this.ownersLoading.set(false);
     this.ownerError.set('');
+    this.followupError.set('');
+    this.staleMembers.set({});
     this.ask.set(null);
     this.replacements.set([]);
     this.replacementCursor.set(null);
@@ -489,11 +613,11 @@ export class LiveAlertsPage {
     this.offset = Date.parse(iso) - Date.now();
     this.now.set(Date.now() + this.offset);
   }
-  private handle(e: unknown) {
+  private handle(e: unknown, labels?: FieldLabels) {
     if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
       this.clear();
     }
-    this.error.set(describeError(e));
+    this.error.set(describeError(e, labels));
   }
   private uuid(action: string, payload: unknown) {
     const text = JSON.stringify(payload),
@@ -571,6 +695,7 @@ export class LiveAlertsPage {
             expires_at: d.expires_at || new Date(start + 24 * 3_600_000).toISOString(),
           }));
         }
+        for (const id of this.draft().community_ids) void this.loadStale(id);
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
@@ -624,6 +749,73 @@ export class LiveAlertsPage {
   chooseCommunity(id: string, value: boolean) {
     const d = this.draft();
     this.setField('community_ids', value ? [...new Set([...d.community_ids, id])] : d.community_ids.filter((x) => x !== id));
+    if (value) void this.loadStale(id);
+  }
+  /**
+   * Final run (11 Dec 2026): Compose reads a chosen audience's members (the list Audiences shows) to count the residents
+   * whose membership needs a new check; only for people who can manage audiences (the server's rule for that list).
+   */
+  private async loadStale(id: string) {
+    if (this.view !== 'compose' || !this.permission('Manage advisory targeting') || id in this.staleMembers()) return;
+    const epoch = this.epoch;
+    try {
+      let stale = 0,
+        cursor: string | undefined;
+      for (let page = 0; page < 20; page++) {
+        const r = await this.api.members(id, cursor, this.controller?.signal);
+        if (epoch !== this.epoch) return;
+        stale += r.items.filter((m) => !m.current).length;
+        if (!r.next_cursor) {
+          this.staleMembers.update((s) => ({ ...s, [id]: stale }));
+          return;
+        }
+        cursor = r.next_cursor;
+      }
+    } catch {
+      // Not known: the audience reads "list checked", never "up to date".
+    }
+  }
+  /**
+   * Residents of an audience whose membership needs a new check, or null when not known: from Compose's read of its
+   * members, else from this advisory's audience (its active members, the list's count, less the current ones it reaches
+   * now; a membership that needs a new check reaches no one). Only while the audience's own source list is current.
+   */
+  needsCheck(communityId: string): number | null {
+    const read = this.staleMembers()[communityId];
+    if (read !== undefined) return read;
+    const coverage = this.bundle()?.audience.communities?.find((c) => c.community_id === communityId),
+      listed = this.communities().find((c) => c.id === communityId)?.member_count;
+    if (!coverage?.current || listed === undefined) return null;
+    return Math.max(0, listed - coverage.known_registered_eligible);
+  }
+  /** "1 resident in Sample creekside needs a new check under Audiences; …", or '' when none is known to. */
+  staleWords(ids: string[]) {
+    const rows = ids.map((id) => ({ id, n: this.needsCheck(id) ?? 0 })).filter((x) => x.n > 0),
+      total = rows.reduce((s, x) => s + x.n, 0);
+    if (!total) return '';
+    return `${rows.map((x) => people(x.n) + ' in ' + this.communityName(x.id)).join(', ')} ${total === 1 ? 'needs' : 'need'} a new check under Audiences; the advisory doesn't reach ${total === 1 ? 'that resident' : 'them'} until then.`;
+  }
+  /** The summary's "Audience lists" line: never "Up to date" while a member needs a new check. */
+  audienceListWords(b: AlertBundle) {
+    if (!b.audience.current) return 'A source list has expired; update it under Audiences';
+    return this.staleWords((b.audience.communities ?? []).map((c) => c.community_id)) || 'Up to date';
+  }
+  /** One audience's source list on Coverage, with its members that need a new check. */
+  listWords(c: AlertCoverage) {
+    if (!c.current) return 'Source list expired or the audience is switched off: update it under Audiences, or choose another audience';
+    const n = this.needsCheck(c.community_id);
+    return n ? `Source list current; ${people(n)} ${n === 1 ? 'needs' : 'need'} a new check under Audiences` : 'Source list up to date';
+  }
+  /** An audience in Compose's checklist: switched off, check ran out, how many need a new check, or checked. */
+  communityCheck(c: AlertCommunity) {
+    if (!c.active) return 'switched off';
+    if (this.now() >= this.parseTime(c.provenance.expires_at)) return 'check ran out';
+    const n = this.needsCheck(c.id);
+    return n ? `${num(n)} ${n === 1 ? 'needs' : 'need'} a new check` : n === 0 ? 'checked' : 'list checked';
+  }
+  /** The level as the app's advisory row and page show it (a tinted label), for the preview. */
+  levelLook(level: string) {
+    return LEVEL_LOOK[level] ?? null;
   }
   setAudience(value: AlertContent['audience']) {
     this.setField('audience', value);
@@ -650,6 +842,7 @@ export class LiveAlertsPage {
     payload: object,
     task: (key: AlertKey, guard: () => boolean) => Promise<AlertBundle>,
     creating = false,
+    labels?: FieldLabels,
   ) {
     if (!this.allowed(action)) return;
     const b = this.bundle();
@@ -712,7 +905,7 @@ export class LiveAlertsPage {
       saved = true;
     } catch (e) {
       if (epoch === this.epoch) {
-        this.handle(e);
+        this.handle(e, labels);
         if (isStaleWrite(e)) this.conflict.set(true);
         // QA (10 Dec 2026): the message is at the top of a long form; take the reader to it.
         revealAlert(this.host, this.injector);
@@ -746,6 +939,10 @@ export class LiveAlertsPage {
   review(approve = false) {
     const b = this.bundle();
     if (!b) return;
+    if (this.endedReason()) {
+      this.error.set(this.endedReason());
+      return;
+    }
     if (!Object.values(this.checks()).every(Boolean)) {
       this.error.set('Explicitly confirm current audience, protective action and channel equivalence.');
       return;
@@ -764,13 +961,15 @@ export class LiveAlertsPage {
    */
   askDecision(kind: 'publish' | 'withdraw' | 'supersede') {
     this.error.set('');
-    const missing = !this.reason().trim()
-      ? 'Write the publication, withdrawal or replacement reason first.'
-      : kind === 'supersede' && !this.replacement()
-        ? 'Choose the advisory that replaces this one first.'
-        : kind === 'publish' && !this.approvedNow()
-          ? 'Publishing needs a current approval of this content, a current audience and an advisory that is within its issue and expiry times.'
-          : '';
+    const missing = this.endedReason()
+      ? this.endedReason()
+      : !this.reason().trim()
+        ? 'Write the publication, withdrawal or replacement reason first.'
+        : kind === 'supersede' && !this.replacement()
+          ? 'Choose the advisory that replaces this one first.'
+          : kind === 'publish' && !this.approvedNow()
+            ? 'Publishing needs a current approval of this content, a current audience and an advisory that is within its issue and expiry times.'
+            : '';
     if (missing) {
       this.error.set(missing);
       revealAlert(this.host, this.injector);
@@ -841,19 +1040,66 @@ export class LiveAlertsPage {
       );
     }
   }
+  /**
+   * Final run (11 Dec 2026): what the follow-up form still needs, named by its visible labels, as the server's own rules
+   * (every field required, a due date that is not before today in Manila) would refuse it.
+   */
+  followupProblems() {
+    const d = this.followupDraft(),
+      today = manilaDay(this.now());
+    return [
+      !d.community_id ? 'Follow-up community: choose one.' : '',
+      !d.owner_person_id ? 'Owner: choose who follows it up.' : '',
+      !d.finding.trim() ? 'Finding: fill this in.' : '',
+      !d.action.trim() ? 'Action: fill this in.' : '',
+      !d.due_on ? 'Due date: fill this in.' : d.due_on < today ? 'Due date: choose today or a later day.' : '',
+    ].filter(Boolean);
+  }
   followup() {
     const b = this.bundle(),
-      d = this.followupDraft();
-    if (!d.community_id || !d.owner_person_id) {
-      this.ownerError.set(!d.community_id ? 'Choose the follow-up community first.' : 'Choose who owns the follow-up.');
-      return;
-    }
-    if (b) {
-      const payload = structuredClone(d);
-      void this.run('followup', 'Manage advisory followup', payload, (key, guard) =>
-        this.api.followup(b.advisory.id, { ...key, ...payload }, guard),
-      );
-    }
+      d = this.followupDraft(),
+      problems = this.followupProblems();
+    this.followupError.set(problems.length ? 'Some details need fixing. ' + problems.join(' ') : '');
+    if (problems.length || !b) return;
+    const payload = structuredClone(d);
+    void this.run(
+      'followup',
+      'Manage advisory followup',
+      payload,
+      (key, guard) => this.api.followup(b.advisory.id, { ...key, ...payload }, guard),
+      false,
+      FOLLOWUP_LABELS,
+    );
+  }
+  /**
+   * Final run (11 Dec 2026): start a follow-up for a community that needs one for the current wording. An open follow-up
+   * set there for an earlier wording fills the form (owner, finding, action, a due date not yet past), since the server
+   * can't carry it over; it is created only when Create is pressed.
+   */
+  addFollowupFor(communityId: string) {
+    const earlier = this.followupNeeds().find((n) => n.id === communityId)?.earlier ?? null,
+      today = manilaDay(this.now());
+    this.followupError.set('');
+    this.followupDraft.set({
+      community_id: communityId,
+      owner_person_id: earlier?.owner_person_id ?? '',
+      finding: earlier?.finding ?? '',
+      action: earlier?.action ?? '',
+      due_on: earlier && earlier.due_on >= today ? earlier.due_on : '',
+    });
+    void this.loadOwners(communityId).then(() => {
+      const owner = this.followupDraft().owner_person_id;
+      if (this.ownersFor() === communityId && owner && !this.owners().some((o) => o.person_id === owner))
+        this.followupDraft.update((x) => ({ ...x, owner_person_id: '' }));
+    });
+    this.host.nativeElement.querySelector<HTMLElement>('select[name="followup-community"]')?.focus();
+  }
+  /** Why outreach and new follow-ups no longer apply on Coverage, or '' while they do. */
+  coverageClosed() {
+    const s = this.bundle()?.advisory.state;
+    return s === 'Withdrawn' || s === 'Superseded'
+      ? `This advisory was ${this.endedHow()}, so outreach and new follow-ups no longer apply. Open follow-ups can still be completed.`
+      : '';
   }
   /** A new follow-up community: its owner is chosen again from that community's own list. */
   chooseFollowupCommunity(communityId: string) {

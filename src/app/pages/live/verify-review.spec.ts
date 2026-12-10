@@ -138,6 +138,30 @@ it('splits later and earlier attempts around the one opened', async () => {
   expect(text().indexOf('Attempt 3 · Approved')).toBeLessThan(text().indexOf('Earlier attempts'));
 });
 
+/** E2E 11 Dec 2026: an earlier attempt showed only the day it was sent ("2 Nov 2026") beside a revoke reason added on 11 Dec. */
+const revokedLater = attempt({
+  status: 'Revoked',
+  submitted_at: '2026-11-02T01:00:00Z',
+  decided_at: '2026-12-11T01:00:00Z',
+  rejection: { reason: 'Verification revoked: synthetic reason', fixes: 'Submit again', when: '2026-12-11T01:00:00Z' },
+});
+
+it('dates an earlier attempt by when it was revoked, and labels the day it was sent', async () => {
+  const text = setup(attempt({ id: 'v2', attempt: 2, status: 'Pending Review', decided_at: null }), [
+    revokedLater,
+    attempt({ id: 'v2', attempt: 2 }),
+  ]);
+  await until(() => text().includes('Earlier attempts'));
+  const line = Array.from(page().querySelectorAll('.line')).find((l) => (l.textContent ?? '').includes('Attempt 1'));
+  expect(words(line ?? null)).toContain('Submitted 2 Nov 2026 · Revoked 11 Dec 2026 · Verification revoked: synthetic reason');
+});
+
+it('says when the verification on screen was revoked, and by whom', async () => {
+  const text = setup(revokedLater, [revokedLater]);
+  await until(() => text().includes('Verification revoked: synthetic reason'));
+  expect(text().replace(/\s+/g, ' ')).toContain('Revoked on 11 Dec 2026 by Synthetic verifier.');
+});
+
 it('titles a decided verification "Verification of", and one still waiting "Verify"', async () => {
   let text = setup(approved3, [asked, rejected2, approved3]);
   await until(() => text().includes('Synthetic citizen') && !!page().querySelector('h1'));
@@ -171,22 +195,22 @@ describe('the tab and the way back follow where the verification belongs', () =>
     expect([words(back()), back().getAttribute('href')]).toEqual(['Rejected & appeals', '/residents/rejected-and-appeals']);
   });
 
-  it('an approved one, or a rejection a later attempt replaced, is under no tab and goes back to its status in the queue', async () => {
+  it('an approved one, or a rejection a later attempt replaced, is under To review (its status filter) and goes back there', async () => {
     let text = setup(approved3, [asked, rejected2, approved3], withAppeals);
     await until(() => text().includes('Synthetic citizen') && tabOf('v3') !== undefined);
-    expect(tabOf('v3')).toBe('');
+    expect(tabOf('v3')).toBe('/residents/verification-queue');
     expect(back().getAttribute('href')).toBe('/residents/verification-queue?status=Approved');
     TestBed.resetTestingModule();
     text = setup(asked, [asked, rejected2, approved3], withAppeals);
     await until(() => text().includes('Synthetic citizen') && tabOf('v1') !== undefined);
-    expect(tabOf('v1')).toBe('');
+    expect(tabOf('v1')).toBe('/residents/verification-queue');
     expect(back().getAttribute('href')).toBe('/residents/verification-queue?status=Rejected');
   });
 
   it('without Rejected & appeals, a latest rejection goes back to the rejected list of the queue', async () => {
     const text = setup(rejected2, [asked, rejected2]);
     await until(() => text().includes('Synthetic citizen') && tabOf('v2') !== undefined);
-    expect(tabOf('v2')).toBe('');
+    expect(tabOf('v2')).toBe('/residents/verification-queue');
     expect(back().getAttribute('href')).toBe('/residents/verification-queue?status=Rejected');
   });
 });
