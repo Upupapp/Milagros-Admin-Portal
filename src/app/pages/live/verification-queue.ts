@@ -159,15 +159,18 @@ export class LiveVerificationQueue {
   private timer: ReturnType<typeof setTimeout> | undefined;
   protected readonly canVerify = computed(() => can(this.access.current(), 'residents', 'Verification queue', 'Verify'));
 
-  protected readonly list = new RemoteList<QueueRow>((cursor) =>
-    this.api.queue({
-      status: STATUS[this.status()],
-      q: this.query() || undefined,
-      barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
-      cursor,
-      sector: this.sector() || undefined,
-      limit: 20,
-    }),
+  protected readonly list = new RemoteList<QueueRow>((cursor, signal) =>
+    this.api.queue(
+      {
+        status: STATUS[this.status()],
+        q: this.query() || undefined,
+        barangay: this.access.scopeFilter() === 'ALL' ? undefined : this.access.scopeFilter(),
+        cursor,
+        sector: this.sector() || undefined,
+        limit: 20,
+      },
+      signal,
+    ),
   );
 
   constructor() {

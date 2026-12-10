@@ -25,7 +25,7 @@ import {
 import { SavedCentreLocationView } from './saved-centre-location';
 
 import { PageParts } from '../page-parts';
-import { dateTime } from '../../core/dates';
+import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Pager, pageOf } from '../pager';
 import { toneOf } from '../../core/status';
@@ -106,6 +106,14 @@ import { Icon } from '../../core/ui';
 export class LiveCentreProfiles {
   readonly w = plainKey;
   readonly when = dateTime;
+  /** A date for a datetime-local input, to the minute (Manila time). */
+  local(iso: string) {
+    return manilaInput(iso).slice(0, 16);
+  }
+  /** What is picked is read as Manila time and sent as an ISO instant. */
+  fromLocal(v: string) {
+    return v ? (fromManilaInput(v) ?? '') : '';
+  }
   readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private api = inject(CentreProfilesApi);
@@ -242,7 +250,8 @@ export class LiveCentreProfiles {
   };
   private clearActions() {
     this.shareEvidence.set('');
-    this.checked.set('');
+    // "Source checked at" starts at now, to the minute.
+    this.checked.set(this.fromLocal(this.local(new Date().toISOString())));
     this.expires.set('');
     this.attested.set(false);
   }

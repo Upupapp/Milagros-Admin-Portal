@@ -701,6 +701,44 @@ describe('family lookup: one search box, matches on the left, identity review on
     fixture.detectChanges();
     expect(page.nameQuery()).toBe('not-a-reference:123');
   });
+  it('says why the lookup is locked without Register evacuees, and the locked box looks locked', async () => {
+    const { page, fixture, el, current, signedIn } = await lookup();
+    expect(el.querySelector('.lfind .notice')).toBeNull();
+    expect(el.querySelector('.sbox')!.classList).not.toContain('off');
+    const viewer = person('actor', ['View']);
+    current.set(viewer);
+    signedIn.set(viewer);
+    await until(
+      () => !!page.context() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    page.chooseOffice('office-a');
+    await waitIdle(page);
+    fixture.detectChanges();
+    expect(el.querySelector('.lfind .notice')!.textContent).toBe(
+      "Your account can't register evacuees. Ask an administrator for the Register evacuees permission.",
+    );
+    const box = el.querySelector('.sbox')!;
+    expect(box.classList).toContain('off');
+    // ngModel applies [disabled] a tick later.
+    await until(
+      () => (box.querySelector('input[name="family-record"]') as HTMLInputElement).disabled,
+      () => fixture.detectChanges(),
+    );
+    expect(Array.from(box.querySelectorAll('button')).every((b) => b.disabled)).toBe(true);
+  });
+  it('says to return to your own account while viewing as someone else', async () => {
+    const { page, fixture, el, viewingAs } = await lookup();
+    viewingAs.set(true);
+    await until(
+      () => !!page.context() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('.lfind .notice')!.textContent).toBe(
+      'You are viewing as another person. Return to your own account to register evacuees.',
+    );
+  });
 });
 describe('family registry: two columns, the three next steps on the left', () => {
   it('puts the family card with members and the next steps beside assistance, requests and history', async () => {

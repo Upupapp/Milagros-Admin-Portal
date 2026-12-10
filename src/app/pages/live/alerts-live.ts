@@ -30,7 +30,7 @@ import { OfficeAssignmentHint } from './office-access';
 import { ComposeStash } from '../../core/audiences';
 import { PageParts } from '../page-parts';
 import { Icon } from '../../core/ui';
-import { dateTime, ManilaPipe } from '../../core/dates';
+import { dateTime, manilaDay, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { InfoTip } from '../info-tip';
 
@@ -109,8 +109,37 @@ export class LiveAlertsPage {
   readonly outreachDraft = signal({ community_id: '', source: '', occurred_at: '' });
   readonly followupDraft = signal({ community_id: '', owner_person_id: '', finding: '', action: '', due_on: '' });
   readonly ownerName = signal('');
+  /** Flow 04 (10 Dec 2026): the follow-up owner is the signed-in person unless "Someone else" is chosen and their ID found. */
+  readonly ownerOther = signal(false);
+  readonly me = computed(() => this.access.signedIn());
+  ownerId() {
+    return this.ownerOther() ? this.followupDraft().owner_person_id : (this.me()?.id ?? '');
+  }
   readonly completionSource = signal('');
   readonly now = signal(Date.now());
+  /**
+   * Flow 04 (10 Dec 2026): the communities the advisory can't fully reach (unresolved residents, or residents with no
+   * phone or device) that have no open follow-up for this content due today or later. The server refuses Publish until
+   * each has one (COVERAGE_FOLLOWUP_REQUIRED), so the page says so first.
+   */
+  readonly followupMissing = computed(() => {
+    const b = this.bundle();
+    if (!b) return [];
+    const today = manilaDay(this.now());
+    return (b.audience.communities ?? [])
+      .filter((c) => b.audience.unresolved_registered > 0 || c.missing_phone > 0 || c.missing_device > 0)
+      .filter(
+        (c) =>
+          !this.tasks().some(
+            (t) =>
+              t.community_id === c.community_id &&
+              t.content_revision === b.advisory.content_revision &&
+              t.state === 'open' &&
+              t.due_on >= today,
+          ),
+      )
+      .map((c) => this.communityName(c.community_id));
+  });
   private offset = 0;
   private epoch = 0;
   private listSequence = 0;
@@ -360,6 +389,7 @@ export class LiveAlertsPage {
     this.outreachDraft.set({ community_id: '', source: '', occurred_at: '' });
     this.followupDraft.set({ community_id: '', owner_person_id: '', finding: '', action: '', due_on: '' });
     this.ownerName.set('');
+    this.ownerOther.set(false);
     this.completionSource.set('');
     this.error.set('');
     this.notice.set('');
@@ -409,13 +439,20 @@ export class LiveAlertsPage {
     return true;
   }
   private apply(b: AlertBundle) {
+    const before = this.bundle();
     this.currentId.set(b.advisory.id);
     this.bundle.set(structuredClone(b));
     this.clock(b.server_time);
     this.draft.set(structuredClone(b.advisory.content));
     this.latest.set(null);
     this.conflict.set(false);
-    this.resetChecks();
+    // Flow 04 (10 Dec 2026): the three checks stay ticked after Record review, so Approve can follow at once; the
+    // server takes the same checks for both. A change of content or audience needs them ticked again.
+    const same =
+      before?.advisory.id === b.advisory.id &&
+      before.advisory.content_revision === b.advisory.content_revision &&
+      before.audience.fingerprint === b.audience.fingerprint;
+    if (!same) this.resetChecks();
     this.selectedDeliveries.set([]);
     this.ownerName.set('');
   }
@@ -589,7 +626,7 @@ export class LiveAlertsPage {
       );
       this.apply(r);
       this.requiresReload.set(true);
-      this.notice.set(NEXT_STEP[kind] ?? 'Saved.');
+      this.notice.set(this.nextStep(kind, r));
       if (kind === 'save' && this.view === 'compose') this.savedDraft.set(r.advisory.id);
       saved = true;
     } catch (e) {
@@ -605,6 +642,15 @@ export class LiveAlertsPage {
     // QA (1 Dec 2026): read the advisory again on its own after a saved action, so the next step is ready without a
     // manual reload. The saved copy stays on screen if that read fails, with the Reload button.
     if (saved && epoch === this.epoch) await this.reload();
+  }
+  /** What a saved action means and what comes next; Approve and Publish say when the next step can't happen yet (flow 04). */
+  nextStep(kind: string, r: AlertBundle) {
+    const missing = this.followupMissing();
+    if (kind === 'approve' && missing.length)
+      return `Approved. Before publishing, add a follow-up for residents it can't reach in ${missing.join(', ')} (Coverage & outreach › Follow-up).`;
+    if (kind === 'publish' && (r.advisory.publication?.recipient_count ?? r.audience.known_registered_eligible) === 0)
+      return 'Published. No residents in this audience can receive it yet. See Coverage & outreach.';
+    return NEXT_STEP[kind] ?? 'Saved.';
   }
   /** QA (10 Dec 2026): review and approval only work between the issue and expiry times; say so before anyone tries. */
   readonly reviewNotYet = computed(() => {
@@ -659,7 +705,7 @@ export class LiveAlertsPage {
   followup() {
     const b = this.bundle();
     if (b) {
-      const payload = structuredClone(this.followupDraft());
+      const payload = { ...structuredClone(this.followupDraft()), owner_person_id: this.ownerId() };
       void this.run('followup', 'Manage advisory followup', payload, (key, guard) =>
         this.api.followup(b.advisory.id, { ...key, ...payload }, guard),
       );

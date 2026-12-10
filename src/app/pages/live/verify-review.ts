@@ -111,13 +111,13 @@ import { toneOf } from '../../core/status';
         } @else if (d.submission.info_request; as ir) {
           <section class="card stack" style="gap: var(--s-1)"><h2>Info requested</h2><p>{{ ir.reason }}</p><p class="muted">Message to the resident: {{ ir.message }}</p><p class="muted">Asked by {{ ir.requested_by }} on {{ date(ir.requested_at) }}. The resident answers in the app, which opens a new attempt.</p></section>
         } @else if (d.submission.rejection) {
-          <section class="card stack" style="gap: var(--s-1)"><h2>Rejected</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p></section>
+          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p></section>
         }
 
         @if (d.history.length > 1) {
           <section class="card stack" style="gap: var(--s-2)" aria-labelledby="hist-h">
             <h2 id="hist-h">Earlier attempts</h2>
-            @for (h of d.history; track h.id) { @if (h.id !== d.submission.id) { <div class="line"><span><b>Attempt {{ h.attempt }} · {{ h.status }}</b><small>{{ date(h.submitted_at) }}@if (h.rejection) { · {{ h.rejection.reason }} }</small></span></div> } }
+            @for (h of d.history; track h.id) { @if (h.id !== d.submission.id) { <div class="line"><span><b>Attempt {{ h.attempt }} · {{ label(h) }}</b><small>{{ date(h.submitted_at) }}@if (h.rejection) { · {{ h.rejection.reason }} }</small></span></div> } }
           </section>
         }
       </div>
@@ -270,7 +270,23 @@ export class LiveVerifyReview {
       this.toasts.success(msg);
     } catch (e) {
       this.failed.set(describeError(e));
-      if (e instanceof ApiError && e.status === 409) await this.load();
+      if (e instanceof ApiError && e.status === 409) {
+        await this.load();
+        // E2E 10 Dec 2026: the page sends one request, but on a dropped connection the browser can send the POST again
+        // after the server saved the first; the repeat is refused as NOT_OPEN. When the saved decision is this one, say it was saved.
+        const s = this.v()?.submission;
+        const same =
+          body.decision === 'approve'
+            ? s?.status === 'Approved'
+            : s?.status === 'Rejected' && !!s.info_request === (body.decision === 'request_info');
+        if (e.code === 'NOT_OPEN' && same) {
+          this.failed.set('');
+          this.rejecting.set(false);
+          this.asking.set(false);
+          this.saved.set(msg);
+          this.toasts.success(msg);
+        }
+      }
     } finally {
       this.busy.set(false);
     }

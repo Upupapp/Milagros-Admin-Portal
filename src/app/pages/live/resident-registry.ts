@@ -555,7 +555,7 @@ export class LiveResidentRegistry {
       ? p.sectors.map((s) => SECTOR_OPTIONS.find((o) => o.key === s)?.label ?? SECTOR_SHORT[s] ?? s).join(', ')
       : 'None recorded';
   }
-  /** As the old list: Blocked, Verified, Info requested, else the stored label (Pending Review, Resubmitted …). */
+  /** As the old list: Blocked, Verified, Info requested, Revoked (the account reads Rejected), else the stored label (Pending Review, Resubmitted …). */
   protected label(p: RegistryPerson) {
     return p.status === 'Blocked'
       ? 'Blocked'
@@ -563,6 +563,8 @@ export class LiveResidentRegistry {
         ? 'Verified'
         : p.info_requested
           ? 'Info requested'
-          : p.stored_status || p.status;
+          : p.latest_verification_status === 'Revoked'
+            ? 'Revoked'
+            : p.stored_status || p.status;
   }
 }

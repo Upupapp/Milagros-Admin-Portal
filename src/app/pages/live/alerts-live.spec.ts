@@ -488,6 +488,7 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
   async function render(
     extra: Record<string, unknown> = {},
     actions = ['View', 'Review advisory', 'Approve advisory', 'Publish', 'Send advisory'],
+    audience: Record<string, unknown> = {},
   ) {
     const current = signal(actor(actions));
     const now = Date.now();
@@ -530,6 +531,7 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
         ...bundle(),
         approval_current: false,
         advisory,
+        audience: { ...bundle().audience, ...audience },
         provider: { state: 'unavailable', delivery_proven: false },
         outreach: [],
         server_time: new Date(now).toISOString(),
@@ -607,6 +609,21 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     ]);
   });
 
+  it('flow 04: the Publish step says a follow-up is needed where residents cannot be reached', async () => {
+    const reach = {
+      community_id: 'c1',
+      current: true,
+      known_registered_eligible: 1,
+      unresolved_registered: 0,
+      missing_phone: 2,
+      missing_device: 0,
+    };
+    const { el } = await render({}, undefined, { unresolved_registered: 0, communities: [reach] });
+    const note = el.querySelector('.tsteps > li:last-child #followup-needed')!;
+    expect(text(note)).toContain('Before publishing, add a follow-up for residents this advisory can');
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/coverage/a');
+  });
+
   it('a withdrawn advisory says so at the head of the track, with its reason', async () => {
     const { el } = await render({ state: 'Withdrawn', withdrawal_reason: 'Sample reason', published_at: new Date().toISOString() });
     expect(text(el.querySelector('.arev .ended'))).toBe('WithdrawnResidents no longer see it as current. Reason: Sample reason');
@@ -636,5 +653,78 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     const done = Array.from(el.querySelectorAll<HTMLAnchorElement>('app-page-parts .pager a')).find((a) => text(a).startsWith('Done'))!;
     expect(text(done)).toBe('Done: back to advisories');
     expect(done.getAttribute('href')).toBe('/sakuna/advisories-and-alerts');
+  });
+});
+
+describe('Review & publication, flow 04 (10 Dec 2026)', () => {
+  const coverage = (missing: number) =>
+    ({
+      community_id: 'c1',
+      current: true,
+      reason: null,
+      known_registered_eligible: 0,
+      unresolved_registered: 0,
+      missing_phone: missing,
+      missing_device: 0,
+      muted_push: 0,
+      paused_push: 0,
+      provider_delivered: null,
+      outreach_confirmed: false,
+    }) as AlertBundle['audience']['communities'][number];
+  const withAudience = (missing: number, revision = 1): AlertBundle => {
+    const b = bundle();
+    return {
+      ...b,
+      advisory: { ...b.advisory, state: 'In_review', content_revision: revision },
+      audience: {
+        ...b.audience,
+        fingerprint: 'f1',
+        known_registered_eligible: 0,
+        unresolved_registered: 0,
+        communities: [coverage(missing)],
+      },
+    } as AlertBundle;
+  };
+  it('keeps the three checks ticked after Record review, and clears them when the content changes', () => {
+    const { page } = setup();
+    const apply = (b: AlertBundle) => (page as unknown as { apply(b: AlertBundle): void }).apply(b);
+    apply(withAudience(0));
+    page.checks.set({ audience: true, action: true, equivalence: true });
+    apply(withAudience(0));
+    expect(page.checks()).toEqual({ audience: true, action: true, equivalence: true });
+    apply(withAudience(0, 2));
+    expect(page.checks()).toEqual({ audience: false, action: false, equivalence: false });
+  });
+  it('says a follow-up is needed before publishing where residents cannot be reached, and not that it can publish now', () => {
+    const { page } = setup();
+    const b = withAudience(2);
+    page.bundle.set(b);
+    expect(page.followupMissing()).toHaveLength(1);
+    expect(page.nextStep('approve', b)).toContain('Before publishing, add a follow-up');
+    expect(page.nextStep('approve', b)).not.toContain('You can publish it now');
+    page.tasks.set([
+      { community_id: 'c1', content_revision: 1, state: 'open', due_on: '2999-01-01' } as unknown as ReturnType<typeof page.tasks>[number],
+    ]);
+    expect(page.followupMissing()).toEqual([]);
+    expect(page.nextStep('approve', b)).toBe('Approved. You can publish it now.');
+  });
+  it('says plainly when a published advisory reached no one', () => {
+    const { page } = setup();
+    const b = withAudience(0);
+    expect(page.nextStep('publish', b)).toBe('Published. No residents in this audience can receive it yet. See Coverage & outreach.');
+    const reached = { ...b, advisory: { ...b.advisory, publication: { recipient_count: 3 } } } as AlertBundle;
+    expect(page.nextStep('publish', reached)).toBe('Published in the app. Residents in its audience have it in their inbox.');
+  });
+  it('makes the signed-in person the follow-up owner unless someone else is chosen', () => {
+    const { page } = setup();
+    page.bundle.set(withAudience(1));
+    const run = vi.spyOn(page, 'run').mockResolvedValue(undefined);
+    page.followupDraft.set({ community_id: 'c1', owner_person_id: '', finding: 'f', action: 'a', due_on: '2999-01-01' });
+    page.followup();
+    expect((run.mock.calls[0][2] as { owner_person_id: string }).owner_person_id).toBe('staff');
+    page.ownerOther.set(true);
+    page.followupDraft.update((d) => ({ ...d, owner_person_id: 'someone-else' }));
+    page.followup();
+    expect((run.mock.calls[1][2] as { owner_person_id: string }).owner_person_id).toBe('someone-else');
   });
 });

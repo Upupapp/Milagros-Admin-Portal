@@ -115,6 +115,7 @@ export class LivePreparednessPage {
   readonly evidenceCount = EVIDENCE_KEYS.length;
   readonly groupCopy = GROUP_COPY;
   readonly date = fmtDate;
+  readonly day = fmtDate;
   readonly short = barangayShort;
   /** The step shown: `?step=` (1 to 5) when a link names one, else Evidence when editing and the saved assessment otherwise. */
   readonly step = signal(this.firstStep());
@@ -145,6 +146,18 @@ export class LivePreparednessPage {
       'Each area needs its own owner and evidence to be complete. ' + names + (rest.length > 1 ? ' are' : ' is') + ' not complete yet.'
     );
   });
+  /** "Assessed 1 Dec 2026 · review by 10 Jun 2027." under the record's title (flow 04, 10 Dec 2026). */
+  readonly datesLine = computed(() => {
+    const a = this.bundle()?.assessment;
+    if (!a) return '';
+    return (
+      'Assessed ' +
+      (a.assessed_on ? fmtDate(a.assessed_on) : 'Not recorded') +
+      ' · review by ' +
+      (a.expires_on ? fmtDate(a.expires_on) : 'Not recorded') +
+      '.'
+    );
+  });
   /** The saved record's state, for Step 1's status card. */
   readonly summary = computed(() => {
     const b = this.bundle();
@@ -152,9 +165,10 @@ export class LivePreparednessPage {
     const a = b.assessment,
       pub = a.publication;
     const dates =
-      (a.assessed_on ? 'Assessed ' + fmtDate(a.assessed_on) : 'Assessment date not recorded') +
+      'Validation ' +
+      this.w(a.validation.state).toLowerCase() +
       ' · ' +
-      (a.expires_on ? 'review by ' + fmtDate(a.expires_on) : 'review expiry not set');
+      (b.freshness === 'current' ? 'current' : b.freshness === 'stale' ? 'past its review date' : 'assessment dates not complete');
     if (pub && b.freshness === 'current')
       return {
         icon: 'check',
@@ -333,7 +347,9 @@ export class LivePreparednessPage {
   }
   value(a: LiveAssessment, key: keyof AssessmentFields) {
     const v = a[key];
-    return Array.isArray(v) ? v.join(', ') || 'None recorded' : v === null || v === '' ? 'Unknown / not supplied' : String(v);
+    if (Array.isArray(v)) return v.join(', ') || 'None recorded';
+    if (v === null || v === '') return 'Not recorded';
+    return key === 'assessed_on' || key === 'expires_on' ? fmtDate(String(v)) : String(v);
   }
   dirty() {
     const b = this.bundle(),

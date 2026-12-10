@@ -29,6 +29,8 @@ export interface RegistryPerson {
   stored_status?: string | null;
   info_requested?: boolean;
   has_open_duplicate?: boolean;
+  /** The latest verification's status (Revoked after Revoke verification). Absent on older replies. */
+  latest_verification_status?: string | null;
   life: 'living' | 'deceased' | 'moved_out';
   imported: boolean;
 }

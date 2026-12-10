@@ -5,6 +5,9 @@
       <a class="back" [routerLink]="link('registry')">‹ Barangay profiles</a>
     }
     <h1>{{ title() }}</h1>
+    @if (id() && bundle()) {
+      <p class="muted">{{ datesLine() }}</p>
+    }
     @if (!id()) {
       <p class="muted">
         {{ view === 'planning' ? 'Owners and evidence for the five planning areas of each barangay' : 'Recorded evidence and independent
@@ -80,6 +83,7 @@
                     ><br />Latest server: {{ w(check.status) }} · {{ check.owner || 'Unassigned' }} ·
                     {{
       check.evidence || 'Evidence not recorded'
+
                     }}<br />Your draft: {{ w(proposed.status) }} · {{ proposed.owner || 'Unassigned' }} ·
                     {{
       proposed.evidence || 'Evidence not recorded' }}
@@ -223,12 +227,12 @@
                       >
                     </td>
                     <td [class.none]="!row.assessment.source">
-                      {{ row.assessment.source || 'Source not supplied' }}
+                      {{ row.assessment.source || 'Source not recorded' }}
                       @if (row.assessment.source) {
                         <small
-                          >{{ row.assessment.assessed_on ? date(row.assessment.assessed_on) : 'Date not supplied' }} ·
+                          >{{ row.assessment.assessed_on ? date(row.assessment.assessed_on) : 'Date not recorded' }} ·
                           {{ row.assessment.method ||
-              'Method not supplied' }}</small
+              'Method not recorded' }}</small
                         >
                       }
                     </td>
@@ -547,7 +551,7 @@
               <section class="card" aria-labelledby="s2-h">
                 <div class="phd">
                   <h2 id="s2-h">Recorded evidence</h2>
-                  <span class="muted">{{ supplied() }} of {{ evidenceCount }} supplied</span>
+                  <span class="muted">{{ supplied() }} of {{ evidenceCount }} recorded</span>
                 </div>
                 <dl class="tiles">
                   @for (p of parts; track p.title) {
@@ -557,7 +561,7 @@
                           <small>{{ p.group }}</small
                           >{{ fieldLabels[k] }}
                         </dt>
-                        <dd>{{ has(b.assessment, k) ? value(b.assessment, k) : 'Not supplied' }}</dd>
+                        <dd>{{ has(b.assessment, k) ? value(b.assessment, k) : 'Not recorded' }}</dd>
                       </div>
                     }
                   }
@@ -775,7 +779,7 @@
             <section class="card vform" aria-labelledby="s4-v">
               <div class="phd">
                 <h2 id="s4-v">Validate the saved version</h2>
-                <span class="muted">Current saved version only</span>
+                <span class="muted">A second person checks the saved version</span>
               </div>
               <p class="savedv">
                 <span class="pill plain" [class]="stateTone(b.assessment.validation.state)"

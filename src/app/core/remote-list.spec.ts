@@ -76,3 +76,32 @@ describe('dates and labels on live pages', () => {
     expect(ageFrom(null)).toBeNull();
   });
 });
+
+describe('a list page that does not answer (E2E 10 Dec 2026)', () => {
+  it('stops loading after the time limit, aborts the request, says so, and Try again reads it again', async () => {
+    const signals: AbortSignal[] = [];
+    let answer = false;
+    const list = new RemoteList<Row>(
+      (c, signal) => (signals.push(signal), answer ? Promise.resolve(serve(c)) : new Promise<never>(() => {})),
+      20,
+      20,
+    );
+    await list.reload();
+    expect(list.loading()).toBe(false);
+    expect(list.items()).toEqual([]);
+    expect(list.error()).toBe('The server is taking too long to answer. Try again.');
+    expect(signals[0].aborted).toBe(true);
+    answer = true;
+    await list.retry();
+    expect(list.error()).toBe('');
+    expect(list.items()).toHaveLength(20);
+    expect(signals[1].aborted).toBe(false);
+  });
+
+  it('a refused page clears loading and shows the error', async () => {
+    const list = new RemoteList<Row>(() => Promise.reject(new ApiError(0, 'NETWORK', 'offline')));
+    await list.reload();
+    expect(list.loading()).toBe(false);
+    expect(list.error()).toBe("The server can't be reached. Check your connection and try again.");
+  });
+});

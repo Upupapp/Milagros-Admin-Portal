@@ -272,13 +272,13 @@ export class NormalCheckoutPage {
   placeLabel(p: { centre_id: string; room_id: string }) {
     const centre = this.placeNames()[p.centre_id],
       room = this.placeNames()[this.placeKey(p)];
-    return centre && room ? 'Recorded in ' + centre + ' / ' + room : 'Recorded center and room (names unavailable)';
+    return centre && room ? 'Recorded in ' + centre + ' / ' + room : 'Recorded center and room';
   }
   centreName(id: string) {
-    return this.placeNames()[id] ?? 'Center (name unavailable)';
+    return this.placeNames()[id] ?? 'Recorded center';
   }
   roomName(centre: string, room: string, index: number) {
-    return this.placeNames()[centre + '|' + room] ?? `Room ${index + 1} (name unavailable)`;
+    return this.placeNames()[centre + '|' + room] ?? `Room ${index + 1}`;
   }
   clearPhysical() {
     this.manualSource.set('');

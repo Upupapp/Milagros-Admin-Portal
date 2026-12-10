@@ -3,9 +3,11 @@ import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
-import { CommandApi, CommandBundle, CommandCase, CommandOverview } from '../../core/command-api';
+import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle } from '../../core/command-api';
 import { ApiError } from '../../core/api-client';
-import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal } from './command-live';
+import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal, freshReadinessTimes } from './command-live';
+import { commandPendingKey } from '../../core/command-pending';
+import { API_CONFIG } from '../../core/api-config';
 import { Toasts } from '../../core/toast';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
@@ -707,6 +709,37 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
       () => {},
     );
     expect(page.error()).toBe('Some details need fixing. I checked · Duplicates: confirm duplicates were checked.');
+  });
+  it("a new readiness check never starts before the resource's last change (QA, 10 Dec 2026)", () => {
+    const now = Date.parse('2026-12-10T10:07:30.000Z');
+    // Changed long ago: the check starts a minute back, on the minute, and runs just under 24 hours.
+    expect(freshReadinessTimes(now, '2026-12-10T09:00:00.000Z')).toEqual({
+      checked_at: '2026-12-10T10:06:00.000Z',
+      expires_at: '2026-12-11T10:05:00.000Z',
+    });
+    // Changed 20 seconds ago: the check starts the second after that change, still not later than now.
+    const t = freshReadinessTimes(now, '2026-12-10T10:07:10.400Z');
+    expect(t.checked_at).toBe('2026-12-10T10:07:11.000Z');
+    expect(Date.parse(t.checked_at)).toBeLessThanOrEqual(now);
+    expect(Date.parse(t.expires_at) - Date.parse(t.checked_at)).toBeLessThanOrEqual(24 * 3_600_000);
+  });
+  it('says the incident panels are loading until they arrive, and holds Cancel meanwhile (QA, 10 Dec 2026)', async () => {
+    const { page, api } = setup('dispatch');
+    const history = deferred<{ items: never[]; next_cursor: null }>();
+    Object.assign(api, {
+      history: vi.fn(() => history.promise),
+      assignments: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      getHandoff: vi.fn().mockResolvedValue({ handoff: null, current: false }),
+      resources: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    page.bundle.set({ incident: { id: 'case', version: 1, active_assignment_id: null } } as unknown as CommandBundle);
+    const run = page.supporting();
+    expect(page.supportingLoading()).toBe(true);
+    page.cancel();
+    expect(page.error()).toBe("This incident's teams are still loading. Try again in a moment.");
+    history.resolve({ items: [], next_cursor: null });
+    await run;
+    expect(page.supportingLoading()).toBe(false);
   });
   it('offers dispatch leads by name, never by person ID', async () => {
     const { page, api } = setup('dispatch');
@@ -1421,7 +1454,7 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
       malware_scan: 'sample',
     },
   };
-  async function render(view: string, actions = ['View', 'Edit', 'Respond'], pending = false) {
+  async function render(view: string, actions = ['View', 'Edit', 'Respond'], pending: false | object = false) {
     const current = signal(person(actions));
     const api = {
       context: vi.fn().mockResolvedValue(context),
@@ -1447,10 +1480,7 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
       () => fixture.detectChanges(),
     );
     if (pending) {
-      localStorage.setItem(
-        page['pendingKey'](),
-        JSON.stringify({ action: 'review', target: 'case', client_uuid: 'kept', started_at: '2026-12-01T09:23:31Z' }),
-      );
+      localStorage.setItem(page['pendingKey'](), JSON.stringify({ client_uuid: 'kept', started_at: '2026-12-01T09:23:31Z', ...pending }));
       page['readPending']();
     }
     fixture.detectChanges();
@@ -1519,7 +1549,8 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     expect(labels(left)).toEqual(expect.arrayContaining(['Reported reference ID', 'Reference source']));
   });
   it('stays locked while the last action is unconfirmed, and the disabled Submit says why in a few words', async () => {
-    const { el, page } = await render('intake', ['View', 'Edit'], true);
+    // An unconfirmed new staff intake holds the next one back (it could be a duplicate).
+    const { el, page } = await render('intake', ['View', 'Edit'], { action: 'create', target: null });
     const card = el.querySelector('details.intake')!;
     expect(card.querySelector<HTMLFieldSetElement>('fieldset.intakeform')!.disabled).toBe(true);
     expect(card.querySelector('summary .pill')!.textContent).toBe('Locked · last action unconfirmed');
@@ -1529,6 +1560,15 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     // The recovery card is one row: its words, Reference for support, then the check.
     const rec = el.querySelector('section.recovery')!;
     expect(Array.from(rec.children).map((c) => c.className)).toEqual(['ricon', 'rtext', 'rref', 'ractions']);
+  });
+  it('QA flow 05: an unconfirmed action on another incident leaves the intake open and names its incident', async () => {
+    const { el, page } = await render('intake', ['View', 'Edit'], { action: 'review', target: 'case', ref: 'IR-2026-0004' });
+    expect(page.pendingHere()).toBeNull();
+    expect(page.intakeLock()).toBeNull();
+    expect(el.querySelector<HTMLFieldSetElement>('details.intake fieldset.intakeform')!.disabled).toBe(false);
+    const rec = el.querySelector('section.recovery')!;
+    expect(rec.textContent).toContain('Your closure review of IR-2026-0004, sent 1 Dec 2026, 5:23 PM, got no clear answer.');
+    expect(rec.textContent).toContain('Actions on IR-2026-0004 wait until you check; other incidents stay open.');
   });
   it('says no Edit access when the person cannot submit', async () => {
     const { el } = await render('intake', ['View']);
@@ -1543,5 +1583,162 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     expect(row.querySelector('input')!.getAttribute('placeholder')).toBe('Note for your confirmation (optional)');
     expect(row.querySelector('label')!.textContent).toContain('Note for your confirmation (optional)');
     expect(row.querySelector('button')!.textContent!.trim()).toBe('Show handovers');
+  });
+});
+
+describe('QA flow 05: an unconfirmed action locks only its own record, and old ones are checked on load', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const files = { count: 1, per_file_bytes: 1, total_bytes: 1, mimes: ['image/jpeg'] };
+  const ref = (client_uuid: string, target: string | null, started_at: string, extra: object = {}) =>
+    JSON.stringify({ action: 'review', target, client_uuid, started_at, ...extra });
+  async function render(view: string, id: string | null, seed: (base: string) => void, lookup: (uuid: string) => Promise<unknown>) {
+    const current = signal(person(['View', 'Edit', 'Respond', 'Close']));
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        offices: [],
+        barangays: [],
+        event_ids: null,
+        server_time: '2026-12-10T00:00:00Z',
+        media: {
+          citizen: files,
+          staff: files,
+          video: { max_seconds: 1, max_pixels: 1, codec: 'h264', decoder: 'sample' },
+          originals: 'private',
+          malware_scan: 'sample',
+        },
+      }),
+      events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      legacy: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      overview: vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'offline')),
+      get: vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'offline')),
+      commandResult: vi.fn().mockImplementation(lookup),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveCommandPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: CommandApi, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap(id ? { id } : {})) } },
+      ],
+    });
+    seed(commandPendingKey(TestBed.inject(API_CONFIG).baseUrl ?? 'local', 'staff', 'staff'));
+    const toasts = TestBed.inject(Toasts);
+    const success = vi.spyOn(toasts, 'success'),
+      info = vi.spyOn(toasts, 'info');
+    const fixture = TestBed.createComponent(LiveCommandPage);
+    const page = fixture.componentInstance;
+    await until(
+      () => api.context.mock.calls.length > 0 && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    return { fixture, page, api, success, info, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('clears old saved and never-saved actions on load, keeps a recent one and one it could not check', async () => {
+    const recent = new Date(Date.now() - 60_000).toISOString();
+    const { page, api, success, info, fixture } = await render(
+      'queue',
+      null,
+      (base) => {
+        // The 1 Dec closure review from the end-to-end test, kept under the single key older pages used.
+        localStorage.setItem(base, ref('saved', 'case-a', '2026-12-01T09:23:31Z', { ref: 'IR-2026-0004' }));
+        localStorage.setItem(base + '|case-b', ref('never', 'case-b', '2026-12-02T01:00:00Z', { ref: 'IR-2026-0005' }));
+        localStorage.setItem(base + '|case-c', ref('unclear', 'case-c', '2026-12-03T01:00:00Z'));
+        localStorage.setItem(base + '|case-d', ref('recent', 'case-d', recent));
+      },
+      (uuid) =>
+        uuid === 'saved'
+          ? Promise.resolve({ found: true })
+          : uuid === 'never'
+            ? Promise.resolve({ found: false })
+            : Promise.reject(new ApiError(0, 'NETWORK', 'offline')),
+    );
+    await until(
+      () => page.pendingAll().length === 2,
+      () => fixture.detectChanges(),
+    );
+    expect(api.commandResult.mock.calls.map((c) => c[0]).sort()).toEqual(['never', 'saved', 'unclear']);
+    expect(page.pendingAll().map((p) => p.client_uuid)).toEqual(['recent', 'unclear']);
+    expect(success).toHaveBeenCalledWith('Your closure review of IR-2026-0004 was saved.');
+    expect(info).toHaveBeenCalledWith(
+      'Your closure review of IR-2026-0005, sent 2 Dec 2026, 9:00 AM, was not saved, so it was cleared. You can do it again.',
+    );
+    expect(localStorage.length).toBe(2);
+  });
+  it('locks the forms of its own incident only', async () => {
+    const recent = new Date(Date.now() - 60_000).toISOString();
+    const seed = (base: string) => localStorage.setItem(base + '|case-a', ref('kept', 'case-a', recent, { ref: 'IR-2026-0004' }));
+    const here = await render('closure', 'case-a', seed, () => Promise.resolve({ found: false }));
+    expect(here.page.pendingHere()?.client_uuid).toBe('kept');
+    expect(here.page.formLock('Respond')).toContain('still unconfirmed');
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    const other = await render('closure', 'case-b', seed, () => Promise.resolve({ found: false }));
+    expect(other.page.pendingHere()).toBeNull();
+    expect(other.page.formLock('Respond')).not.toContain('unconfirmed');
+    // The card still shows it, by its incident, with its check.
+    const rec = other.el.querySelector('section.recovery')!;
+    expect(rec.textContent).toContain('Actions on IR-2026-0004 wait until you check; other incidents stay open.');
+    expect(Array.from(rec.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual(['Check whether it was saved']);
+    // An action on another incident is sent, and only a second one on the same incident is held back.
+    const send = vi.fn().mockResolvedValue({ incident: { id: 'case-b', version: 2 } });
+    await other.page['command']('closure', 'case-b', 'other-reference', send, () => {});
+    expect(send).toHaveBeenCalledTimes(1);
+    const again = vi.fn();
+    await other.page['command']('review', 'case-a', 'second', again, () => {});
+    expect(again).not.toHaveBeenCalled();
+    expect(other.page.pendingAll().map((p) => p.client_uuid)).toEqual(['kept']);
+  });
+});
+
+describe('QA flow 05: a team out on another incident says so, and a shortfall names what is missing', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const team = (extra: Partial<CommandResourceBundle> = {}, reserved = 1): CommandResourceBundle =>
+    ({
+      resource: { id: 'alpha', name: 'Rescue team Alpha', reserved_quantity: reserved, quantity: 1 },
+      readiness_current: false,
+      reason: 'readiness_missing_or_expired',
+      available_quantity: 0,
+      ...extra,
+    }) as CommandResourceBundle;
+  it('names the other incident when the API lists it, and this incident when the team is already here', () => {
+    const { page } = setup('dispatch');
+    page.bundle.set({ incident: { id: 'case', version: 3 } } as CommandBundle);
+    const out = { incident_id: 'other', reference: 'IR-2026-0010', unit_reserved: true, responder_person_ids: [] };
+    expect(page.busyElsewhere(team({ reason: 'allocated_to_incident', allocated_to: [out] }))).toBe('On another incident: IR-2026-0010');
+    expect(page.busyElsewhere(team({ allocated_to: [{ ...out, incident_id: 'case' }] }))).toBe('Already sent to this incident');
+    expect(page.busyElsewhere(team({ allocated_to: [] }))).toBeNull();
+    // Without allocated_to (older replies), a fully reserved team still reads as out, without a number.
+    expect(page.busyElsewhere(team())).toBe('On another incident');
+    // Not reserved: the readiness reason stays.
+    expect(page.busyElsewhere(team({}, 0))).toBeNull();
+  });
+  it('names each capability, quantity and unit a dispatch is short of', () => {
+    const { page } = setup('dispatch');
+    page.bundle.set({
+      incident: { id: 'case', version: 3, triage: { requirements: [{ capability: 'water_rescue', quantity: 4, unit: 'people' }] } },
+    } as unknown as CommandBundle);
+    page['handle'](new ApiError(409, 'CAPABILITY_SHORTFALL', 'short', { capability: 'water_rescue', unit: 'people' }));
+    expect(page.error()).toBe(
+      "The teams you chose don't cover what this incident needs. Not covered: water rescue (needs 4 people). Add a team, or change the needs.",
+    );
+    page['handle'](
+      new ApiError(409, 'CAPABILITY_SHORTFALL', 'short', {
+        capability: 'water_rescue',
+        unit: 'people',
+        shortfalls: [{ capability: 'water_rescue', unit: 'people', needed: 4, selected: 2, missing: 2 }],
+      }),
+    );
+    expect(page.error()).toContain('Not covered: water rescue (needs 4 people, chosen 2).');
   });
 });

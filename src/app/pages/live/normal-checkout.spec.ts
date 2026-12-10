@@ -416,14 +416,14 @@ describe('normal checkout page deliberate staff boundaries', () => {
         readonly: true,
       },
     });
-    expect(page.placeLabel(place)).toBe('Recorded center and room (names unavailable)');
+    expect(page.placeLabel(place)).toBe('Recorded center and room');
     page.model.current.set(c);
     fixture.detectChanges();
     await vi.waitFor(() => expect(page.placeLabel(place)).toBe('Recorded in Sample center A (test only) / Sample room 1'));
     expect(api.options).toHaveBeenCalledWith(c.aggregate.id, [stay.member_id]);
     expect(page.centreName(place.centre_id)).toBe('Sample center A (test only)');
     expect(page.roomName(place.centre_id, place.room_id, 0)).toBe('Sample room 1');
-    expect(page.roomName(place.centre_id, 'other-room', 1)).toBe('Room 2 (name unavailable)');
+    expect(page.roomName(place.centre_id, 'other-room', 1)).toBe('Room 2');
     page.model.current.set(structuredClone(c));
     fixture.detectChanges();
     await fixture.whenStable();
@@ -482,6 +482,50 @@ describe('normal checkout page deliberate staff boundaries', () => {
     Array.from(fixture.nativeElement.querySelectorAll('aside.csum button') as NodeListOf<HTMLButtonElement>).find(
       (b) => b.textContent === 'Record departures',
     )!;
+  it('QA flow 06: a center without a checked count reads plainly and says what staff should do', async () => {
+    const api = await setup(true, false, true);
+    api.options.mockRejectedValue(Error('unavailable'));
+    const c = presentCurrent();
+    const detail =
+      'This center has no opening count yet: no readiness with an opening count has been approved for it. Contact the coordinator.';
+    c.authority = {
+      status: 'needs_reconciliation',
+      reasons: [{ code: 'POPULATION_RECONCILIATION_REQUIRED', source: 'population', detail }],
+    };
+    c.counters_complete = false;
+    c.counters = [];
+    c.counter_reads = [
+      {
+        centre_id: 'centre',
+        status: 'unavailable',
+        binding: null,
+        result: null,
+        reasons: [{ code: 'POPULATION_RECONCILIATION_REQUIRED', source: 'population', detail }],
+        checked_at: 'now',
+      },
+    ];
+    page.model.current.set(c);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    // Record departures B (owner, 10 Dec 2026): the reason comes first; "Review source and counts" opens the steps.
+    expect(el.querySelector('#nc-blocked')!.textContent).toBe('Counts at this center aren’t checked');
+    (Array.from(el.querySelectorAll('.blocked button')) as HTMLButtonElement[])
+      .find((b) => b.textContent === 'Review source and counts')!
+      .click();
+    fixture.detectChanges();
+    const warn = el.querySelector('#nc-people ~ .warning')!;
+    expect(warn.querySelector('h3')!.textContent).toBe('A center count needs checking');
+    expect(warn.querySelector('p')!.textContent).toBe(
+      'A center this family is recorded in has no checked count yet, so departures can’t be recorded. Ask the center coordinator to check and approve that center’s count, then reload this page; no one has to stay meanwhile.',
+    );
+    expect(warn.querySelector('li')!.textContent).toBe(detail);
+    expect(el.querySelector('.counts p')!.textContent).toBe('Recorded center · Count not recorded yet.');
+    expect(el.textContent).not.toContain('unavailable)');
+    expect(el.textContent).not.toContain('counts unknown');
+    expect(el.textContent).not.toContain('need reconciliation');
+  });
   it('the checkout summary follows the selection: leaving, stays, source room, room now, draft and confirmation', async () => {
     await setup(true, false, true);
     const c = presentCurrent();
@@ -497,7 +541,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(row('Leaving')).toBe('0 of 3');
     expect(row('Stays')).toBe('Sample head, Sample child, Sample elder');
     // Everyone present is in one room: the summary names it once and the rows don't repeat it.
-    expect(row('Source room')).toBe('Recorded center and room (names unavailable)');
+    expect(row('Source room')).toBe('Recorded center and room');
     expect(row('Room now')).toBe('2 present / 1 families');
     expect(el.querySelector('.plist .member .block')).toBeNull();
     expect(row('Draft')).toBe('Not saved');
@@ -613,7 +657,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(text('.trow .pill')).toBe('View only');
     expect(text('#nc-blocked')).toBe('Counts at this center aren’t checked');
     expect(text('.blocked p')).toBe(
-      'Departures can be recorded once the center coordinator reconciles stays and counts. No one has to stay.',
+      'Departures can be recorded once the center coordinator checks and approves the center’s count. No one has to stay.',
     );
     expect(text('.blocked small')).toBe('Recording needs your own account with Manage evacuation.');
     expect(Array.from(el.querySelectorAll('.gstep')).map((s) => s.textContent!.replace(/\s+/g, ' ').trim())).toEqual([

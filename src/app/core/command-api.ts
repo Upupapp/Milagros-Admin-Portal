@@ -138,6 +138,8 @@ export interface CommandResourceBundle {
   readiness_current: boolean;
   reason: string | null;
   available_quantity: number;
+  /** Incidents this resource, or one of its responders, is deployed on now (backend E2E 10 Dec 2026; absent before it). */
+  allocated_to?: { incident_id: string; reference: string | null; unit_reserved: boolean; responder_person_ids: string[] }[];
 }
 export interface CommandAssignment extends CommandRow {
   incident_id: string;

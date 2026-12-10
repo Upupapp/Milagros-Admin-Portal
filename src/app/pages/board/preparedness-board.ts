@@ -82,7 +82,7 @@ const BASE = '/sakuna/barangay-preparedness';
             <dl class="kvs">
               <div><dt>Exposed households</dt><dd>{{ r.assessment.exposed_households ?? 'Not recorded' }}</dd></div>
               <div><dt>Proposed center places</dt><dd>{{ r.assessment.capacity ?? 'Not recorded' }}</dd></div>
-              <div><dt>Review expiry</dt><dd>{{ r.assessment.expires_on || 'Not recorded' }}</dd></div>
+              <div><dt>Review expiry</dt><dd>{{ r.assessment.expires_on ? day(r.assessment.expires_on) : 'Not recorded' }}</dd></div>
               <div><dt>Published</dt><dd>{{ r.assessment.publication ? 'Yes' : 'No' }}</dd></div>
             </dl>
             <h3 class="bsub">Assets on hand</h3>
