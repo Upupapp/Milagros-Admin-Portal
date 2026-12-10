@@ -242,7 +242,7 @@ export const kindWords = (w: string[]) => w.map((k) => (k === 'dokyu' ? 'Dokyu r
         }
       </div>
       <div class="months" aria-hidden="true">@for (m of months(); track $index) { <span>{{ m }}</span> }</div>
-      <table class="sr-only">
+      <div class="sr-only"><table>
         <caption>Applications in the last 12 months, oldest first</caption>
         <thead><tr><th scope="col">Filed</th><th scope="col">Kind</th><th scope="col">Service</th><th scope="col">Status</th><th scope="col">Member</th></tr></thead>
         <tbody>
@@ -250,7 +250,7 @@ export const kindWords = (w: string[]) => w.map((k) => (k === 'dokyu' ? 'Dokyu r
             <tr><th scope="row">{{ day(m.a.submitted_at) }}</th><td>{{ m.a.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }}</td><td>{{ m.a.service }}</td><td>{{ m.a.status }}</td><td>{{ m.a.member.name }}</td></tr>
           } @empty { <tr><td colspan="5">None</td></tr> }
         </tbody>
-      </table>
+      </table></div>
     }
   `,
   styles: `

@@ -248,11 +248,11 @@ export interface LegendItem {
 @Component({
   selector: 'app-chart-table',
   template: `
-    <table [class.sr-only]="!visible()" class="ct">
+    <div [class.sr-only]="!visible()"><table class="ct">
       <caption [class.sr-only]="!visible()">{{ caption() }}</caption>
       <thead><tr>@for (h of head(); track $index) { <th scope="col">{{ h }}</th> }</tr></thead>
       <tbody>@for (r of rows(); track $index) { <tr>@for (c of r; track $index; let first = $first) { @if (first) { <th scope="row">{{ c }}</th> } @else { <td>{{ c }}</td> } }</tr> }</tbody>
-    </table>
+    </table></div>
   `,
   styles: `:host { display: contents; } .ct { width: 100%; font-variant-numeric: tabular-nums; } .ct caption { text-align: left; font-size: var(--fs-sm); color: var(--muted); padding-bottom: var(--s-1); } .ct th[scope="row"] { font-weight: 400; text-align: left; }`,
 })

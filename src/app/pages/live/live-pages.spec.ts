@@ -647,7 +647,7 @@ describe('residents from the server (API mode, A2)', () => {
       '/requests/tulong/ha-4',
     ]);
     expect(marks[0].getAttribute('aria-label')).toBe('Tulong · Medical Assistance (AICS) · Released · 12 Mar 2026 · Sample Resident 19');
-    expect(body.querySelectorAll('app-household-timeline table.sr-only tbody tr')).toHaveLength(4);
+    expect(body.querySelectorAll('app-household-timeline .sr-only > table tbody tr')).toHaveLength(4);
     click('See all 4 applications');
     expect(body.querySelectorAll('app-household-timeline ul.all li')).toHaveLength(4);
     click('Show the timeline');

@@ -126,7 +126,7 @@ describe('GF-01 minis', () => {
     });
     expect(r.el.querySelectorAll('.seg').length).toBe(2);
     expect(r.aria()).toBe('Waiting: Today 96, 1 day 104, 2 days or more 0');
-    expect(r.el.querySelector('table.sr-only')).not.toBeNull();
+    expect(r.el.querySelector('.sr-only > table')).not.toBeNull();
     expect(render(SegmentBar, { segments: [] }).el.querySelector('.seg.empty')).not.toBeNull();
   });
 });
@@ -227,8 +227,10 @@ describe('GF-01 columns, lines and areas', () => {
     ]);
     expect(Array.from(r.el.querySelectorAll('text.yl')).map((t) => t.textContent)).toEqual(['0', '10', '20']);
     expect(r.aria()).toBe('Incident reports per day: 30 reports (Command 24, Older app 6), the most on 5 Nov with 20.');
-    expect(r.el.querySelector('table')!.classList.contains('sr-only')).toBe(true);
-    expect(render(StackedColumns, { columns: cols, table: true }).el.querySelector('table')!.classList.contains('sr-only')).toBe(false);
+    expect(r.el.querySelector('table')!.parentElement!.classList.contains('sr-only')).toBe(true);
+    expect(
+      render(StackedColumns, { columns: cols, table: true }).el.querySelector('table')!.parentElement!.classList.contains('sr-only'),
+    ).toBe(false);
     const z = render(StackedColumns, {
       columns: [
         { label: '4 Nov', parts: [0] },

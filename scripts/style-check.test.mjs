@@ -95,3 +95,12 @@ test('table columns are left aligned; only row actions sit at the right', () => 
   );
   assert.deepEqual([...bad, ...inline], []);
 });
+
+// A table ignores a set height, so a table carrying .sr-only keeps its full height and can hang below the page as a grey
+// strip (designer, 10 Dec 2026). A hidden table goes inside a div with .sr-only instead.
+test('a hidden table sits inside an .sr-only box, never carries the class itself', () => {
+  const bad = cssFiles.flatMap((f) =>
+    [...readFileSync(f, 'utf8').matchAll(/<table\b[^>]*(class="[^"]*\bsr-only\b|\[class\.sr-only\])[^>]*>/g)].map((m) => f + ': ' + m[0]),
+  );
+  assert.deepEqual(bad, []);
+});

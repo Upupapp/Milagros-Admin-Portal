@@ -29,6 +29,8 @@ const TONE: Record<string, string> = {
 const FLAT_Y = 74;
 const TOP = 14;
 const BOTTOM = 90;
+/** How far past the line's end the shading runs, so it still reaches the card's edge (the card clips the rest). */
+const PAST = 50;
 /** Each chart's own gradient id, so cards in different tones on one page never share one. */
 let chartIds = 0;
 
@@ -84,10 +86,16 @@ function smoothPath(p: { x: number; y: number }[]): string {
  * point. A null is a gap; a known value between two gaps is a small dot. With fewer than two known points it is a faint
  * dashed line at the height a flat line takes, so the charts in a row line up, with the page's short reason, if it has one.
  * The chart is named for screen readers by `label`, or else by its first and last values.
+ *
+ * The line and its dots are drawn in one box (`.plot`) that stops a corner radius short of the card's right edge and a
+ * little above its bottom, so the latest-point dot sits exactly on the end of the line and its ring is never cut by the
+ * card's rounded corner (designer, 10 Dec 2026: the dot used to be pulled in from the edge while the line ran on to it).
+ * The shading runs on past the dot at the latest level to the card's edge.
  */
 @Component({
   selector: 'app-kpi-chart',
   template: `
+    <div class="plot">
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false" [class.empty]="!shape()" [attr.role]="name() ? 'img' : null" [attr.aria-label]="name() || null" [attr.aria-hidden]="name() ? null : 'true'">
       @if (shape(); as s) {
         <defs>
@@ -96,18 +104,20 @@ function smoothPath(p: { x: number; y: number }[]): string {
         @for (a of s.areas; track $index) { <path class="area" [attr.d]="a" [attr.fill]="'url(#' + fillId + ')'" /> }
         @for (l of s.lines; track $index) { <path class="line" [attr.d]="l" vector-effect="non-scaling-stroke" /> }
       } @else {
-        <path class="none" [attr.d]="'M0 ' + flatY + ' L100 ' + flatY" vector-effect="non-scaling-stroke" />
+        <path class="none" [attr.d]="'M0 ' + flatY + ' L' + (100 + past) + ' ' + flatY" vector-effect="non-scaling-stroke" />
       }
     </svg>
     @if (shape(); as s) {
-      @for (d of s.lone; track $index) { <span class="lone" aria-hidden="true" [style.left]="at(d.x)" [style.top.%]="d.y"></span> }
-      <span class="dot" aria-hidden="true" [style.left]="at(s.end.x)" [style.top.%]="s.end.y"></span>
+      @for (d of s.lone; track $index) { <span class="lone" aria-hidden="true" [style.left]="'max(var(--s-1), ' + d.x + '%)'" [style.top.%]="d.y"></span> }
+      <span class="dot" aria-hidden="true" [style.left.%]="s.end.x" [style.top.%]="s.end.y"></span>
     } @else if (emptyText()) {
       <span class="why">{{ emptyText() }}</span>
     }
+    </div>
   `,
   styles: `
-    :host { position: relative; display: block; min-height: 0; }
+    :host { position: relative; display: block; min-height: 0; overflow: hidden; }
+    .plot { position: absolute; top: 0; left: 0; right: var(--r-lg); bottom: var(--s-2); }
     svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
     .line { fill: none; stroke: var(--kpi-tone, var(--brand)); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
     /* Owner (9 Dec 2026): the shading under the line must not blend with the page's pale green. It is strong under the
@@ -118,7 +128,7 @@ function smoothPath(p: { x: number; y: number }[]): string {
     .dot, .lone { position: absolute; border-radius: 50%; background: var(--kpi-tone, var(--brand)); transform: translate(-50%, -50%); }
     .dot { width: 10px; height: 10px; box-shadow: 0 0 0 3px var(--white); }
     .lone { width: 5px; height: 5px; }
-    .why { position: absolute; left: calc(var(--s-3) + var(--s-0)); right: calc(var(--s-3) + var(--s-0)); bottom: calc(26% + var(--s-1)); font-size: var(--fs-xs); line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .why { position: absolute; left: calc(var(--s-3) + var(--s-0)); right: calc(var(--s-3) + var(--s-0) - var(--r-lg)); bottom: calc(26% + var(--s-1)); font-size: var(--fs-xs); line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   `,
 })
 export class KpiChart {
@@ -129,11 +139,8 @@ export class KpiChart {
   /** Why there is no line, said over the dashed line ("Trend starts when claims are recorded"); empty: nothing. */
   readonly emptyText = input('');
   protected readonly flatY = FLAT_Y;
+  protected readonly past = PAST;
   protected readonly fillId = 'kpi-fill-' + ++chartIds;
-  /** Keeps the dot inside the card, clear of its rounded corners: its centre at least one corner radius from either edge. */
-  protected at(x: number): string {
-    return 'clamp(var(--r-lg), ' + x + '%, calc(100% - var(--r-lg)))';
-  }
   protected readonly shape = computed(() => {
     const ys = this.points() ?? [];
     const known = ys.filter((v): v is number => typeof v === 'number');
@@ -148,9 +155,14 @@ export class KpiChart {
     );
     const last = [...ys.keys()].reverse().find((i) => ys[i] !== null)!;
     const runs = segs.filter((s) => s.length > 1);
+    // The run that ends on the latest point carries its shading on, level, past the dot to the card's edge.
+    const tail = (s: { x: number; y: number }[]) => {
+      const e = s[s.length - 1];
+      return e.x === xs[last] ? ' L' + (100 + PAST) + ' ' + e.y.toFixed(2) + ' L' + (100 + PAST) + ' 100' : ' L' + e.x.toFixed(2) + ' 100';
+    };
     return {
       lines: runs.map(smoothPath),
-      areas: runs.map((s) => smoothPath(s) + ' L' + s[s.length - 1].x.toFixed(2) + ' 100 L' + s[0].x.toFixed(2) + ' 100 Z'),
+      areas: runs.map((s) => smoothPath(s) + tail(s) + ' L' + s[0].x.toFixed(2) + ' 100 Z'),
       lone: segs.filter((s) => s.length === 1 && s[0].x !== xs[last]).map((s) => s[0]),
       end: { x: xs[last], y: y(ys[last]!) },
     };

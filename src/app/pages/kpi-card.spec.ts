@@ -61,6 +61,19 @@ describe('KpiCard: the chart', () => {
     expect(svg.getAttribute('aria-label')).toBe('Trend over the range: from 1 to 26');
   });
 
+  // Designer, 10 Dec 2026: the dot was pulled in from the card's edge while the line ran on, so it sat off the line.
+  it('puts the latest-point dot on the end of the line, in the same box as the line, and runs the shading on to the edge', () => {
+    const { el } = render({ value: '0', series: [0, 0, 5, 0] });
+    const plot = el.querySelector('app-kpi-chart .plot')!;
+    const dot = plot.querySelector<HTMLElement>(':scope > .dot')!;
+    expect(dot).not.toBeNull();
+    expect(plot.querySelector(':scope > svg .line')).not.toBeNull();
+    expect(dot.style.left).toBe('100%');
+    expect(dot.style.top).toBe('90%');
+    expect(plot.querySelector('.line')!.getAttribute('d')!.endsWith('100.00 90.00')).toBe(true);
+    expect(plot.querySelector('.area')!.getAttribute('d')).toContain('L150 90.00 L150 100');
+  });
+
   it('keeps the page’s own accessible name for the chart', () => {
     const { el } = render({ series: [3, 5], chartLabel: 'Open requests, day by day: 3 on 5 Nov to 5 on 6 Nov, highest 5' });
     expect(el.querySelector('app-kpi-chart svg')!.getAttribute('aria-label')).toBe(
@@ -74,7 +87,7 @@ describe('KpiCard: the chart', () => {
       const svg = el.querySelector('app-kpi-chart svg')!;
       expect(svg.classList.contains('empty')).toBe(true);
       expect(svg.querySelector('.line')).toBeNull();
-      expect(svg.querySelector('.none')!.getAttribute('d')).toBe('M0 74 L100 74');
+      expect(svg.querySelector('.none')!.getAttribute('d')).toBe('M0 74 L150 74');
       expect(el.querySelector('app-kpi-chart .dot')).toBeNull();
       expect(el.querySelector('app-kpi-chart .why')).toBeNull();
       TestBed.resetTestingModule();
