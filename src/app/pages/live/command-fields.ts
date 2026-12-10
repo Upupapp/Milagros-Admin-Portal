@@ -72,6 +72,8 @@ const OUTCOME: Record<string, string> = {
   referred: 'Referred to another office',
   unable_to_complete: 'Could not be completed',
 };
+/** A proposed closure's outcome in words. */
+export const outcomeWord = (o: string) => OUTCOME[o] ?? o;
 const RELATION: Record<string, string> = { family: 'A family', household: 'A household' };
 
 /** QA-04 M7: a report's fields as staff read them, never as stored data. */

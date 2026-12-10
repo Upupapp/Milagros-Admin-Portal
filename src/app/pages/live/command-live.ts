@@ -1,6 +1,18 @@
 import { CommandOverviewPanel } from './command-overview';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
-import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -43,7 +55,7 @@ import { CommandAdmissionPanel } from './command-admission';
 import { AdmissionCommand, AdmissionReviewState } from '../../core/command-admission-api';
 import { OfficeAssignmentHint } from './office-access';
 import { PageParts } from '../page-parts';
-import { CommandClosureSummary, CommandFieldsSummary, urgencyWord } from './command-fields';
+import { CommandFieldsSummary, outcomeWord, urgencyWord } from './command-fields';
 import { revealAlert } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -89,10 +101,11 @@ interface UploadJob {
 }
 /** The four triage review boxes, with the label each shows and errors use (Final-QA L-3). */
 export const TRIAGE_CHECKS = [
-  ['location_reviewed', 'The location'],
-  ['source_checked', 'The source'],
-  ['needs_reviewed', 'What they need'],
-  ['duplicates_checked', 'Checked for duplicates'],
+  // Inc-A (owner's pick, 10 Dec 2026): short chip words after "I checked".
+  ['location_reviewed', 'Location'],
+  ['source_checked', 'Source'],
+  ['needs_reviewed', 'Needs'],
+  ['duplicates_checked', 'Duplicates'],
 ] as const;
 /** Each view's visible form labels by the server's `details[].path`, so a 400 names the field the person sees. */
 const INTAKE_LABELS: FieldLabels = {
@@ -114,18 +127,18 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
   incident: { ...INTAKE_LABELS, '/data/title': 'Title', '/reason': 'Why it changed' },
   validate: {
     '/triage/decision': 'Decision',
-    '/triage/severity': 'How serious is it?',
-    '/triage/source': 'Who or what confirmed it?',
+    '/triage/severity': 'Severity',
+    '/triage/source': 'Confirmed by',
     '/triage/notes': 'Private note',
     '/triage/duplicate_of': 'Duplicate of incident',
-    '/triage/requirements': 'What’s needed to respond',
+    '/triage/requirements': 'Needs',
     '/triage/requirements/*/capability': 'Required capability {n}',
     '/triage/requirements/*/quantity': 'Required quantity {n}',
     '/triage/requirements/*/unit': 'Required unit {n}',
-    '/triage/location_reviewed': 'The location',
-    '/triage/source_checked': 'The source',
-    '/triage/needs_reviewed': 'What they need',
-    '/triage/duplicates_checked': 'Checked for duplicates',
+    '/triage/location_reviewed': 'I checked · Location',
+    '/triage/source_checked': 'I checked · Source',
+    '/triage/needs_reviewed': 'I checked · Needs',
+    '/triage/duplicates_checked': 'I checked · Duplicates',
   },
   dispatch: {
     '/lead_person_id': 'Team lead',
@@ -156,9 +169,9 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/public_message': 'Update the resident sees',
   },
   'closure-review': {
-    '/decision': 'Closure review decision',
-    '/reason': 'Private closure review reason',
-    '/public_message': 'Message the resident sees',
+    '/decision': 'Decision',
+    '/reason': 'Reason',
+    '/public_message': 'Message to the resident',
   },
 };
 const responseDraft = (): ResponseDraft => ({
@@ -207,6 +220,17 @@ export const freshReadinessTimes = (now = Date.now()) => {
   const checked = Math.floor((now - 60_000) / 60_000) * 60_000;
   return { checked_at: new Date(checked).toISOString(), expires_at: new Date(checked + 24 * 3_600_000 - 60_000).toISOString() };
 };
+/** A resource's saved check as a draft. QA (10 Dec 2026): a new check starts at now and runs 24 hours, not at the old
+ *  check's expired times. */
+const savedReadiness = (r: CommandResource): CommandReadiness => {
+  const saved = r.readiness
+    ? (Object.fromEntries(
+        Object.keys(readinessDraft()).map((k) => [k, r.readiness![k as keyof CommandReadiness]]),
+      ) as unknown as CommandReadiness)
+    : readinessDraft();
+  if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now()) Object.assign(saved, freshReadinessTimes());
+  return saved;
+};
 const resourceFields = (r: CommandResource): CommandResourceFields => ({
   name: r.name,
   kind: r.kind,
@@ -227,7 +251,6 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
     NgTemplateOutlet,
     PageParts,
     CommandFieldsSummary,
-    CommandClosureSummary,
     CommandFieldsEditor,
     CommandOriginal,
     CommandAdmissionPanel,
@@ -497,15 +520,14 @@ export class LiveCommandPage {
     this.correcting.set(true);
     this.host.nativeElement.querySelector('main')?.scrollTo?.({ top: 0 });
   }
-  /** One line under "Is this a real request?": what was asked, where, for how many, how urgent. */
+  /** One line under "Is this a real request?": for how many and how urgent. Inc-A (owner, 10 Dec 2026): the type and place
+   *  are already in the header and the side panel, so they are not said again. */
   reportGist(): string {
     const i = this.bundle()?.incident;
     if (!i) return '';
     const a = i.assessment;
-    const where = a.location.description ? ` at ${a.location.description}` : '';
-    const who =
-      a.people === null || a.people === undefined ? 'number of people not given' : `${a.people} ${a.people === 1 ? 'person' : 'people'}`;
-    return `${typeLabel(a.type)}${where}. ${who}, resident says urgency ${urgencyWord(i.intake.reported_urgency).toLowerCase()}.`;
+    const who = a.people === null || a.people === undefined ? 'People not given' : `${a.people} ${a.people === 1 ? 'person' : 'people'}`;
+    return `${who} · resident says ${urgencyWord(i.intake.reported_urgency)}`;
   }
   /** The Command overview's line under its title: live, when it was read, and how many barangays have incidents. */
   overviewLine(o: CommandOverview): string {
@@ -989,7 +1011,7 @@ export class LiveCommandPage {
       case 'resource-edit':
         return this.resource() && this.resourceStatus() && !this.resourceStatus()!.readiness_current
           ? 'Check the resource'
-          : 'Resource details';
+          : 'Details and readiness';
       default:
         return '';
     }
@@ -1942,14 +1964,15 @@ export class LiveCommandPage {
     const t = this.triage(),
       out: string[] = [];
     // QA (1 Dec 2026): every missing required field at once, in the form's order, not one per try.
-    if (t.decision === 'validate' && t.severity === 'unknown') out.push('How serious is it?: choose a level other than Unknown.');
-    if (!t.source?.trim()) out.push('Who or what confirmed it?: say who or what confirmed the report.');
+    if (t.decision === 'validate' && t.severity === 'unknown') out.push('Severity: choose a level other than Unknown.');
+    if (!t.source?.trim()) out.push('Confirmed by: say who or what confirmed the report.');
     if (!t.notes?.trim()) out.push('Private note: add your notes.');
     if (t.decision === 'duplicate' && !t.duplicate_of) out.push('Duplicate of incident: give the incident this report repeats.');
-    if (t.decision === 'validate' && !t.requirements.length) out.push('What’s needed to respond: add at least one.');
-    if (!t.duplicates_checked) out.push('Checked for duplicates: tick this box.');
+    if (t.decision === 'validate' && !t.requirements.length) out.push('Needs: add at least one.');
+    if (!t.duplicates_checked) out.push('I checked · Duplicates: tick this box.');
     if (t.decision === 'validate')
-      for (const [key, label] of TRIAGE_CHECKS) if (key !== 'duplicates_checked' && !t[key]) out.push(label + ': tick this box.');
+      for (const [key, label] of TRIAGE_CHECKS)
+        if (key !== 'duplicates_checked' && !t[key]) out.push('I checked · ' + label + ': tick this box.');
     return out;
   }
   verify() {
@@ -2026,6 +2049,34 @@ export class LiveCommandPage {
   }
   resourceSelected(id: string) {
     return this.selectedResources().find((r) => r.resource_id === id);
+  }
+  /**
+   * Disp-B (owner's pick, 10 Dec 2026): the teams whose readiness is current come first, the free ones before those out on
+   * another incident; the teams that need a readiness check are folded under them, named in the fold's line.
+   */
+  readonly readyTeams = computed(() => {
+    const current = this.resources().filter((r) => r.readiness_current);
+    return [...current.filter((r) => r.available_quantity >= 1), ...current.filter((r) => r.available_quantity < 1)];
+  });
+  readonly freeTeams = computed(() => this.readyTeams().filter((r) => r.available_quantity >= 1).length);
+  readonly staleTeams = computed(() => this.resources().filter((r) => !r.readiness_current));
+  staleNames() {
+    return this.staleTeams()
+      .map((r) => r.resource.name)
+      .join(', ');
+  }
+  /** A team's skills and office on one line ("Medical, 4 persons · MDRRMO"); its kind when no skill is recorded. */
+  teamLine(r: CommandResourceBundle) {
+    const caps = r.resource.capabilities.map(
+      (n, i) => `${i ? this.w(n.capability).toLowerCase() : this.w(n.capability)}, ${n.quantity} ${n.unit}`,
+    );
+    return [...(caps.length ? caps : [this.w(r.resource.kind)]), this.officeName(r.resource.office_id)].join(' · ');
+  }
+  /** "1 team · Medical team" beside Send them: what this dispatch sends. */
+  sendSummary() {
+    const names = this.selectedResources().map((s) => this.resources().find((r) => r.resource.id === s.resource_id)?.resource.name ?? '');
+    if (!names.length) return 'No team chosen yet';
+    return `${names.length} ${names.length === 1 ? 'team' : 'teams'} · ${names.filter(Boolean).join(', ')}`;
   }
   setDispatch(key: 'lead' | 'instructions' | 'destination', value: string) {
     if (key === 'lead') this.dispatchLead.set(value);
@@ -2363,14 +2414,7 @@ export class LiveCommandPage {
     this.resource.set(structuredClone(r));
     this.resourceStatus.set(status);
     this.resourceFields.set(resourceFields(r));
-    const saved = r.readiness
-      ? (Object.fromEntries(
-          Object.keys(readinessDraft()).map((k) => [k, r.readiness![k as keyof CommandReadiness]]),
-        ) as unknown as CommandReadiness)
-      : readinessDraft();
-    // QA (10 Dec 2026): a new check starts at now and runs 24 hours, not at the old check's expired times.
-    if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now()) Object.assign(saved, freshReadinessTimes());
-    this.readiness.set(saved);
+    this.readiness.set(savedReadiness(r));
     this.latestResource.set(null);
     this.resourceConflict.set(false);
     this.resetChecks('resource-check-');
@@ -2405,6 +2449,53 @@ export class LiveCommandPage {
   setReadinessTime(key: 'checked_at' | 'expires_at', value: string) {
     this.setReadiness(key, reliefTimeFromPHT(value));
   }
+  /** The backend refuses to edit or recheck a resource that is out on an incident (RESOURCE_ALLOCATED); Res-A says so first. */
+  resourceAllocated() {
+    return (this.resource()?.reserved_quantity ?? 0) > 0;
+  }
+  /** Res-A Cancel: the check goes back to the saved one (a fresh 24 hours when that has run out); the resource fields stay. */
+  discardReadiness() {
+    const r = this.resource();
+    if (!r) return;
+    this.resetChecks('resource-check-');
+    this.readiness.set(savedReadiness(r));
+  }
+  /** Res-A: the check's window on a 24-hour bar: how long it lasts and whether it stays inside the limit. */
+  readonly readinessWindow = computed(() => {
+    const d = this.readiness(),
+      start = Date.parse(d.checked_at),
+      end = Date.parse(d.expires_at);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+    const day = 24 * 3_600_000,
+      span = end - start,
+      minutes = Math.max(0, Math.round(span / 60_000));
+    return {
+      start: dayTime(start),
+      limit: dayTime(start + day),
+      share: Math.min(100, Math.max(0, (span / day) * 100)),
+      ok: span > 0 && span <= day,
+      text:
+        span <= 0
+          ? 'Expires before the check'
+          : span > day
+            ? 'Longer than 24 hours'
+            : `Ready for ${Math.floor(minutes / 60)} h ${minutes % 60} m`,
+    };
+  });
+  /** Res-A: the three ticks of a readiness check, as chips with their icons. */
+  readonly readinessChecks = [
+    ['roster_checked', 'Roster', 'users'],
+    ['equipment_checked', 'Equipment', 'gear'],
+    ['comms_checked', 'Communications', 'wifi'],
+  ] as const;
+  /** The resource screen's steps, so the locked banner can open History. */
+  private readonly parts = viewChild(PageParts);
+  showPart(label: string) {
+    this.parts()?.show(label);
+  }
+  /** Close-B: the closure review's side shows the decision; the map and record details open under it on request. */
+  readonly showRail = signal(false);
+  readonly outcome = outcomeWord;
   async resolvePerson(id: string, office_id = this.resourceFields().office_id) {
     const epoch = this.epoch;
     if (!id || !office_id) return;
