@@ -174,9 +174,9 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     .t { font-weight: 500; color: var(--ink); } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
     tr.on td { background: var(--brand-50); }
     .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
-    .rows li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-md); background: var(--paper); }
-    .who { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; font-size: var(--fs-sm); } .who .pill { align-self: flex-start; }
-    .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); flex: none; }
+    .rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-md); background: var(--paper); }
+    .who { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; flex: 1 1 12rem; font-size: var(--fs-sm); } .who .pill { align-self: flex-start; }
+    .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-1); flex: none; margin-left: auto; }
     .find { display: flex; align-items: flex-end; gap: var(--s-2); } .find .field { flex: 1 1 auto; }
   `,
 })
