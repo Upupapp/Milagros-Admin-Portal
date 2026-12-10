@@ -115,7 +115,12 @@ export function noticeLinkOpens(p: Person, link: string | null | undefined, mode
  * now so the Today and Earlier groups always have something. Sample wording; nothing here happened.
  */
 function sampleNotices(now: number): Omit<StaffNotice, 'read_at'>[] {
-  const at = (min: number) => new Date(now - min * 60_000).toISOString();
+  // Today's two notices (5 and 190 minutes ago) stay on today's Manila date at any hour: early in the Manila day they are
+  // drawn closer together, in the same order, as the sample chats do (core/chat-sample.ts).
+  const local = new Date(now + 8 * 3_600_000);
+  const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), -8, 0);
+  const todayScale = Math.min(1, Math.max(0, now - midnight) / (190 * 60_000));
+  const at = (min: number) => new Date(now - (min <= 190 ? Math.round(min * 60_000 * todayScale) : min * 60_000)).toISOString();
   return [
     {
       id: 'sample-notice-1',
