@@ -224,7 +224,6 @@ describe('Advisory audiences (FE-24), API build', () => {
       () => f.detectChanges(),
     );
     expect(text()).toContain('A resident marked Needs a new check gets no advisories sent to this audience.');
-    const before = Date.now();
     button('Check again').click();
     await until(
       () => api.setMember.mock.calls.length === 1,
@@ -233,7 +232,11 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(api.setMember.mock.calls[0].slice(0, 2)).toEqual(['c1', 'u1']);
     const body = api.setMember.mock.calls[0][2];
     expect(body).toMatchObject({ expected_version: 5, active: true, provenance: { source: 'Sample list', expires_at: later } });
-    expect(Date.parse(body.provenance.checked_at)).toBeGreaterThanOrEqual(before - 1000);
+    // Made now on the server's clock: the page keeps the offset from the context's server_time, so the check falls between
+    // that server time and now, however long the page took to load (a fixed one-second slack failed on a busy machine).
+    const serverTime = Date.parse((await api.context.mock.results[0].value).server_time);
+    expect(Date.parse(body.provenance.checked_at)).toBeGreaterThanOrEqual(serverTime);
+    expect(Date.parse(body.provenance.checked_at)).toBeLessThanOrEqual(Date.now());
     await until(
       () => text().includes('Sample Resident One was checked again.'),
       () => f.detectChanges(),

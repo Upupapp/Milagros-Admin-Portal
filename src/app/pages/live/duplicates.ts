@@ -20,6 +20,21 @@ interface Pending {
   version: number;
   action: Decision;
 }
+/** The matcher's rules and details (Milagros-Backend duplicates/matcher.ts) in plain words. */
+const MATCH_RULES: Readonly<Record<string, string>> = {
+  name_birthdate_barangay: 'Same name, date of birth and barangay',
+  mobile: 'Same mobile number',
+  email: 'Same email',
+  name_birthdate: 'Same name and date of birth',
+};
+const MATCH_FIELDS: Readonly<Record<string, string>> = {
+  name: 'name',
+  birthdate: 'date of birth',
+  barangay: 'barangay',
+  mobile: 'mobile number',
+  email: 'email',
+};
+
 export function validDuplicatePending(v: unknown): v is Pending {
   if (!v || typeof v !== 'object') return false;
   const p = v as Pending;
@@ -48,6 +63,7 @@ export function validDuplicatePending(v: unknown): v is Pending {
     .side h3{margin:0;color:var(--muted);font-size:var(--fs-xs);font-weight:400}.side strong{font-size:var(--fs-md);font-weight:600}.side p{margin:0;font-size:var(--fs-xs)}.side .btn{align-self:flex-start}
     .side dl{display:flex;flex-direction:column;gap:var(--s-1);margin:0}.side dl div{display:flex;justify-content:space-between;gap:var(--s-2);font-size:var(--fs-xs)}.side dt{color:var(--muted)}.side dd{margin:0;text-align:right}
     .score{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);font-size:var(--fs-xs)}
+    .changed{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--gold-50);color:var(--gold-800);font-size:var(--fs-sm)}
     .part{display:flex;flex-direction:column;gap:var(--s-1);padding-top:var(--s-3);border-top:1px solid var(--line)}.part h3{margin:0;font-size:var(--fs-sm);font-weight:600}.part p{margin:0}
     .field{display:flex;flex-direction:column;gap:var(--s-1)}textarea{box-sizing:border-box;max-width:100%;width:100%;min-height:90px}.match{color:var(--green)}
     p,dd,dt,li,span,h2,h3,button{overflow-wrap:anywhere}.history{margin:0;padding-left:var(--s-4);font-size:var(--fs-sm)}`,
@@ -56,6 +72,15 @@ export function validDuplicatePending(v: unknown): v is Pending {
 export class LiveDuplicates {
   /** QA9-02: the match rule key in plain words. */
   protected readonly w = plainKey;
+  /** A match rule in plain words (the matcher's rules, Milagros-Backend duplicates/matcher.ts); others as plain keys. */
+  ruleWords(rule: string) {
+    return MATCH_RULES[rule] ?? plainKey(rule);
+  }
+  /** The matched details in plain words: "name, date of birth and barangay". */
+  fieldWords(fields: string[]) {
+    const words = fields.map((f) => MATCH_FIELDS[f] ?? fieldLabel(plainKey(f)).toLowerCase());
+    return words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : (words[0] ?? '');
+  }
   readonly fieldLabel = fieldLabel;
   readonly human = humanDates;
   readonly date = fmtDate;

@@ -1,0 +1,21 @@
+- generic [active] [ref=e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=e445]
+            - generic [ref=e446]: Resident ID
+            - generic:
+              - group:
+                - group "JL Jenny Lagdameo resident4@milagros.invalid 0999 000 0042":
+                  - button "Change current address" [ref=e447]
+                  - button "Setup signature" [ref=e448]
+                - group "Milagros, Masbate Resident summary Not an issued ID Jenny Lagdameo Verified Barangay Tawad Household size 1 member Current stay 1 of 1 present · Tawad Evacuation Centre Family record QR Ipakita para ma-scan":
+                  - img "Family record QR. The same reference is written beside it." [ref=e451]
+                  - button "Enlarge QR" [ref=e452]
+                - button "Enlarge ID" [ref=e454]
+                - generic [ref=e456]: My IDs 1 ID
+                - button "Milagros, Masbate Resident ID. Sample · not valid for official transactions" [ref=e458]
+                - button "Add government ID" [ref=e460]
+        - generic: Back

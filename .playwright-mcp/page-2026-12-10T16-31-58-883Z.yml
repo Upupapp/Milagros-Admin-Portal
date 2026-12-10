@@ -1,0 +1,24 @@
+- generic [active] [ref=e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e490]
+              - banner:
+                - heading "Profile" [level=2] [ref=e491]
+              - button "Alerts, 5 unread" [ref=e492]
+            - generic:
+              - group:
+                - generic [ref=e493]: Guest Guest
+                - generic:
+                  - button "Sign in" [ref=e495]
+                  - button "Create account" [ref=e496]
+                - generic [ref=e498]: Barangay Not recorded Resident number Not recorded
+                - generic [ref=e500]: Account
+                - generic:
+                  - button "Resident profile Personal, family, household" [ref=e501]
+                  - button "Resident ID Sample ID" [ref=e502]
+                - group "Resident ID Sample ID. Not valid for official transactions.":
+                  - button "View sample ID" [ref=e504]

@@ -3,7 +3,8 @@ import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
-import { AlertBundle, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
+import { AlertBundle, AlertTask, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
+import { dateTime } from '../../core/dates';
 import { LiveAlertsPage } from './alerts-live';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
@@ -387,10 +388,12 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(secs.map((s) => s.open)).toEqual([true, false, true, true]);
     const fields = Array.from(el.querySelectorAll('.cform label.field')).map((l) => (l.childNodes[0].textContent ?? '').trim());
     expect(fields).not.toContain('Authoritative body');
-    // E2E (10 Dec 2026): the app shows no severity word, so the field says so (and the preview, like the app, shows none).
+    // Final run (11 Dec 2026): the app now shows the level as a coloured label on the advisory's row and page, so the
+    // field says so (and the preview shows it, as the app does).
     const severity = Array.from(el.querySelectorAll('.cform label.field')).find((l) => l.childNodes[0].textContent?.trim() === 'Severity')!;
     expect(severity.querySelector('app-info .i')!.getAttribute('aria-label')).toBe('About Severity');
-    expect(severity.querySelector('app-info .tip p')!.textContent).toContain('don’t see the severity word');
+    expect(severity.querySelector('app-info .tip p')!.textContent).toContain('Residents see the level as a coloured label');
+    expect(severity.querySelector('app-info .tip p')!.textContent).not.toContain('don’t see the severity word');
     for (const f of [
       'Title',
       'Advisory office',
@@ -463,6 +466,14 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(phone()).toContain('What to doSample action.');
     expect(phone()).toContain('Available assistanceSample assistance.');
     expect(phone()).toContain('Emergency · Call 911');
+    // Final run (11 Dec 2026): the level as the app's tinted label (Info grey, Warning gold, Danger red).
+    const level = () => el.querySelector('.cprev .phone .plv')!;
+    expect(level().textContent).toBe('Info');
+    expect(level().classList).toContain('tone-slate');
+    page.setField('level', 'danger');
+    fixture.detectChanges();
+    expect(level().textContent).toBe('Danger');
+    expect(level().classList).toContain('tone-rose');
     expect(el.querySelector('.cprev .phone a')).toBeNull();
     click(el, 'Push');
     fixture.detectChanges();
@@ -475,6 +486,27 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     fixture.detectChanges();
     expect(phone()).toContain('Affected area: Municipality-wide public advisory');
     expect(calls()).toBe(before);
+  });
+  it('final run (11 Dec 2026): says how many of a chosen audience need a new check, never "checked" then', async () => {
+    const { el, page, fixture, api } = await render();
+    const members = vi.fn().mockResolvedValue({ items: [{ user_id: 'u1', current: false }], next_cursor: null, total: 1 });
+    Object.assign(api, { members });
+    page.chooseCommunity('c1', true);
+    await until(() => page.staleMembers()['c1'] === 1);
+    fixture.detectChanges();
+    expect(members).toHaveBeenCalledWith('c1', undefined, expect.anything());
+    expect(el.querySelector('.comrow .cchip')!.textContent!.trim()).toBe('Sample Tawad community · 1 resident · 1 needs a new check');
+    expect(el.querySelector('#cf-stale')!.textContent).toBe(
+      "1 resident in Sample Tawad community needs a new check under Audiences; the advisory doesn't reach that resident until then.",
+    );
+    const valid = (id: string) => ({ ...page.communities().find((c) => c.id === id)!, provenance: { expires_at: '2999-01-01T00:00:00Z' } });
+    expect(page.communityCheck(valid('c1') as never)).toBe('1 needs a new check');
+    // Not read (and no advisory audience to count from): the list's own check, not a claim about its members.
+    expect(page.communityCheck(valid('c2') as never)).toBe('list checked');
+    members.mockResolvedValue({ items: [{ user_id: 'u2', current: true }], next_cursor: null, total: 1 });
+    page.chooseCommunity('c2', true);
+    await until(() => page.staleMembers()['c2'] === 0);
+    expect(page.communityCheck(valid('c2') as never)).toBe('checked');
   });
   it('locks the fields without Edit advisory, as before', async () => {
     const { el } = await render(['View']);
@@ -497,6 +529,7 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     extra: Record<string, unknown> = {},
     actions = ['View', 'Review advisory', 'Approve advisory', 'Publish', 'Send advisory'],
     audience: Record<string, unknown> = {},
+    entry: Record<string, unknown> = {},
   ) {
     const current = signal(actor(actions));
     const now = Date.now();
@@ -545,7 +578,16 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
         server_time: new Date(now).toISOString(),
       }),
       history: vi.fn().mockResolvedValue({
-        items: [{ id: 'h1', action: 'published', reason: 'Sample reason', recorded_at: new Date(now).toISOString(), snapshot: advisory }],
+        items: [
+          {
+            id: 'h1',
+            action: 'published',
+            reason: 'Sample reason',
+            recorded_at: new Date(now).toISOString(),
+            snapshot: advisory,
+            ...entry,
+          },
+        ],
         next_cursor: null,
         withheld_scopes: false,
       }),
@@ -636,9 +678,54 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
 
   it('a withdrawn advisory says so at the head of the track, with its reason', async () => {
     const { el } = await render({ state: 'Withdrawn', withdrawal_reason: 'Sample reason', published_at: new Date().toISOString() });
-    expect(text(el.querySelector('.arev .ended'))).toBe('WithdrawnResidents no longer see it as current. Reason: Sample reason');
+    expect(text(el.querySelector('.arev .ended'))).toBe(
+      'WithdrawnResidents no longer see it as current. It can’t be reviewed, approved, published or sent again; write a new advisory if it is still needed. Reason: Sample reason',
+    );
     expect(badges(el)[2]).toBe('Done');
     expect(text(el.querySelector('.asum .bhead .pill'))).toBe('Withdrawn');
+  });
+
+  it('final run (11 Dec 2026): a withdrawn advisory offers nothing that no longer applies, and says when and by whom', async () => {
+    const at = Date.now(),
+      published = new Date(at - 20_000).toISOString(),
+      withdrawn = new Date(at).toISOString();
+    // A review that is still current for this content and audience: before the fix, Approve stayed enabled here.
+    const { el, page } = await render(
+      {
+        state: 'Withdrawn',
+        review: review(at - 60_000),
+        approval: review(at - 30_000),
+        published_at: published,
+        withdrawal_reason: 'Sample reason',
+      },
+      undefined,
+      {},
+      { action: 'withdraw', acting_person_id: 'staff', recorded_at: withdrawn },
+    );
+    const buttons = Array.from(el.querySelectorAll('.arev button')).map((b) => text(b));
+    expect(buttons).not.toContain('Approve current review');
+    expect(buttons).not.toContain('Record review');
+    expect(buttons.some((b) => b.startsWith('More'))).toBe(false);
+    expect(el.querySelector('#rv-more')).toBeNull();
+    expect(badges(el)).toEqual(['Done', 'Done', 'Done']);
+    const steps = el.querySelectorAll('.tsteps > li');
+    expect(text(steps[1])).toContain('Approved ' + dateTime(new Date(at - 30_000).toISOString()));
+    expect(text(steps[2])).toContain(`Published ${dateTime(published)}, before it was withdrawn.`);
+    expect(steps[2].querySelector('button')).toBeNull();
+    expect(page.actionReason('approve')).toContain('This advisory was withdrawn, so it can');
+    expect(page.sendLock()).toContain('This advisory was withdrawn');
+    const rail = text(el.querySelector('.rail'));
+    expect(rail).toContain(`Withdrawn ${dateTime(withdrawn)} by you`);
+    expect(rail).toContain('Reason: Sample reason');
+    expect(rail).not.toContain('outside its issue and expiry times');
+    expect(rail).toContain(`Published ${dateTime(published)}, before it was withdrawn`);
+    expect(text(el.querySelector('.arev .ended b'))).toBe(`Withdrawn ${dateTime(withdrawn)} by you`);
+    // Asked anyway (an old tab), nothing is sent.
+    const run = vi.spyOn(page, 'run');
+    page.checks.set({ audience: true, action: true, equivalence: true });
+    page.review(true);
+    expect(run).not.toHaveBeenCalled();
+    expect(page.error()).toContain('This advisory was withdrawn');
   });
 
   it('step 3 shows the channels as switches, says text messages are not connected, and an empty log with its icon', async () => {
@@ -718,6 +805,44 @@ describe('Review & publication, flow 04 (10 Dec 2026)', () => {
     expect(page.followupMissing()).toEqual([]);
     expect(page.nextStep('approve', b)).toBe('Approved. You can publish it now.');
   });
+  it('final run (11 Dec 2026): names a follow-up set before an edit for the earlier wording, says why a new one is needed, and fills one in from it', async () => {
+    const { page, api } = setup();
+    const b = withAudience(2, 2);
+    b.advisory.content = { ...b.advisory.content, community_ids: ['c1'] };
+    page.bundle.set(b);
+    page.communities.set([{ id: 'c1', name: 'Sample creekside' } as never]);
+    const old = {
+      id: 't1',
+      community_id: 'c1',
+      content_revision: 1,
+      state: 'open',
+      due_on: '2999-01-01',
+      owner_person_id: 'staff-2',
+      finding: 'Sample finding',
+      action: 'Sample action',
+    } as unknown as AlertTask;
+    page.tasks.set([old]);
+    // The server counts only a follow-up of the current content revision (alerts/service.ts publish gate).
+    expect(page.followupMissing()).toEqual(['Sample creekside']);
+    expect(page.taskWording(old)).toBe('Set for the earlier wording (before the latest edit); it no longer counts for publishing');
+    expect(page.taskWording({ ...old, content_revision: 2 })).toBe('Set for the current wording');
+    expect(page.followupNeedWords()).toBe(
+      "Before publishing, add a follow-up for residents this advisory can't reach in Sample creekside. The follow-up for Sample creekside was set for the earlier wording, before the latest edit. A follow-up counts only for the wording it was set for, so the current wording needs its own.",
+    );
+    Object.assign(api, { owners: vi.fn().mockResolvedValue({ items: [{ person_id: 'staff-2', display_name: 'MDRRMO Staff 2' }] }) });
+    page.addFollowupFor('c1');
+    await until(() => page.ownersFor() === 'c1');
+    expect(page.followupDraft()).toEqual({
+      community_id: 'c1',
+      owner_person_id: 'staff-2',
+      finding: 'Sample finding',
+      action: 'Sample action',
+      due_on: '2999-01-01',
+    });
+    // Once published, nothing more is asked.
+    page.bundle.set({ ...b, advisory: { ...b.advisory, published_at: new Date().toISOString() } } as AlertBundle);
+    expect(page.followupNeedWords()).toBe('');
+  });
   it('says plainly when a published advisory reached no one', () => {
     const { page } = setup();
     const b = withAudience(0);
@@ -794,7 +919,8 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
     const run = vi.spyOn(page, 'run').mockResolvedValue(undefined);
     page.followup();
     expect(run).not.toHaveBeenCalled();
-    expect(page.ownerError()).toBe('Choose the follow-up community first.');
+    // Final run (11 Dec 2026): the form is checked as a whole, by its labels, before anything is sent.
+    expect(page.followupError()).toContain('Follow-up community: choose one.');
     page.chooseFollowupCommunity('c1');
     expect(owners).toHaveBeenCalledWith('c1', expect.anything());
     await until(() => page.ownersFor() === 'c1');
@@ -803,10 +929,13 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
     expect(page.followupDraft().owner_person_id).toBe('');
     page.followup();
     expect(run).not.toHaveBeenCalled();
-    expect(page.ownerError()).toBe('Choose who owns the follow-up.');
+    expect(page.followupError()).toContain('Owner: choose who follows it up.');
+    expect(page.followupError()).not.toContain('Follow-up community');
     page.setFollowupOwner('staff-2');
     expect(page.ownerError()).toBe('');
+    page.followupDraft.update((d) => ({ ...d, finding: 'Sample finding', action: 'Sample action', due_on: '2999-01-01' }));
     page.followup();
+    expect(page.followupError()).toBe('');
     expect((run.mock.calls[0][2] as { owner_person_id: string }).owner_person_id).toBe('staff-2');
   });
 
@@ -962,5 +1091,61 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
     expect(page.replacements().map((r) => r.id)).toEqual(['in-effect']);
     page.replacement.set('in-effect');
     expect(page.replacementTitle()).toBe('Sample in-effect');
+  });
+});
+
+describe('Final run (11 Dec 2026): audience checks and the follow-up form', () => {
+  it('says when audience members need a new check, and never calls the lists up to date then', () => {
+    const { page } = setup();
+    page.communities.set([{ id: 'c1', name: 'Sample creekside', barangay_id: 'b1', active: true, member_count: 3 } as never]);
+    const covered = (known: number, current = true) =>
+      ({ community_id: 'c1', current, known_registered_eligible: known }) as AlertBundle['audience']['communities'][number];
+    const b = bundle();
+    b.advisory.content = { ...b.advisory.content, community_ids: ['c1'] };
+    b.audience = { ...b.audience, current: true, communities: [covered(2)] };
+    page.bundle.set(b);
+    // Three active members, two reached now: one membership needs a new check (Audiences shows it so).
+    expect(page.needsCheck('c1')).toBe(1);
+    expect(page.audienceListWords(b)).toBe(
+      "1 resident in Sample creekside needs a new check under Audiences; the advisory doesn't reach that resident until then.",
+    );
+    expect(page.listWords(covered(2))).toBe('Source list current; 1 resident needs a new check under Audiences');
+    const all = { ...b, audience: { ...b.audience, communities: [covered(3)] } } as AlertBundle;
+    page.bundle.set(all);
+    expect(page.audienceListWords(all)).toBe('Up to date');
+    expect(page.listWords(covered(3))).toBe('Source list up to date');
+    // An expired source list says so; its members are not counted one by one.
+    const expired = { ...b, audience: { ...b.audience, current: false, communities: [covered(0, false)] } } as AlertBundle;
+    page.bundle.set(expired);
+    expect(page.needsCheck('c1')).toBeNull();
+    expect(page.audienceListWords(expired)).toBe('A source list has expired; update it under Audiences');
+  });
+
+  it('checks the follow-up form before sending, and names a refusal by the form’s labels, never a field key', () => {
+    const { page } = setup();
+    page.bundle.set(bundle());
+    const run = vi.spyOn(page, 'run').mockResolvedValue(undefined);
+    page.followupDraft.set({ community_id: '', owner_person_id: '', finding: '', action: '', due_on: '' });
+    page.followup();
+    expect(run).not.toHaveBeenCalled();
+    expect(page.followupError()).toBe(
+      'Some details need fixing. Follow-up community: choose one. Owner: choose who follows it up. Finding: fill this in. Action: fill this in. Due date: fill this in.',
+    );
+    page.followupDraft.set({ community_id: 'c1', owner_person_id: 'staff-2', finding: ' ', action: 'Sample action', due_on: '2000-01-01' });
+    page.followup();
+    expect(run).not.toHaveBeenCalled();
+    expect(page.followupError()).toBe('Some details need fixing. Finding: fill this in. Due date: choose today or a later day.');
+    page.followupDraft.update((d) => ({ ...d, finding: 'Sample finding', due_on: '2999-01-01' }));
+    page.followup();
+    expect(page.followupError()).toBe('');
+    expect(run).toHaveBeenCalledTimes(1);
+    const labels = run.mock.calls[0][5]!;
+    expect(labels).toEqual(expect.objectContaining({ '/due_on': 'Due date', '/finding': 'Finding', '/owner_person_id': 'Owner' }));
+    const refused = new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+      { path: '/due_on', message: 'Give the due date (due_on) as YYYY-MM-DD' },
+      { path: '/finding', message: 'Finding is required' },
+    ]);
+    expect(describeError(refused, labels)).toBe('Some details need fixing. Due date: choose a date. Finding: finding is required.');
+    expect(describeError(refused)).not.toContain('due_on');
   });
 });

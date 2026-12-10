@@ -118,6 +118,8 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.text()).not.toMatch(/SMS|focal/i);
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/review/a1');
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/compose');
+    // Final run (11 Dec 2026): Follow-up opens the advisory's Coverage & outreach at its Follow-up step.
+    expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/coverage/a1?step=Follow-up');
     expect(Array.from(t.body.querySelectorAll('.bfigs .bfig')).map((x) => x.textContent!.trim())).toEqual([
       'Danger1',
       'Warning0',

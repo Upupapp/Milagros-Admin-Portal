@@ -1,0 +1,24 @@
+- generic [ref=e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e932]
+              - heading "Create account" [level=2] [ref=e933]
+            - progressbar "71" [ref=e945]
+            - generic [ref=e935]: 5 / 7
+            - generic [ref=e936]: Hakbang 5 · Sectors
+            - group:
+              - generic [ref=e946]: Do any of these apply to you?
+              - button "About Do any of these apply to you?" [ref=e947]
+              - checkbox "Person with disability (PWD)" [ref=e948]
+              - checkbox "Solo parent" [ref=e949]
+              - checkbox "4Ps beneficiary" [ref=e950]
+              - checkbox "Farmer" [ref=e951]
+              - checkbox "Fisherfolk" [ref=e952]
+              - checkbox "Registered voter" [ref=e953]
+              - checkbox "None of these" [checked] [active] [ref=e954]
+            - button "Back" [ref=e943]
+            - button "Continue" [ref=e944]

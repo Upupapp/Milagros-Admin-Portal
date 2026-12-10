@@ -1,0 +1,33 @@
+- generic [ref=f35e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - group:
+                - banner "MILAGROS Hello, Jenny! How can we help you today? What would you like to do? My requests":
+                  - button "Menu" [ref=f35e10]
+                  - button "Chats" [ref=f35e11]
+                  - button "Alerts, 9+ unread" [ref=f35e12]
+                  - button "Search services or offices" [ref=f35e13]
+                  - generic:
+                    - generic:
+                      - banner "An serbisyo sa tawo, direcho. Apply for municipal assistance programs.":
+                        - button "Explore Tulong" [ref=f35e14]
+                  - button "Show An serbisyo sa tawo, direcho. banner, 1 of 3" [ref=f35e15]
+                  - button "Show Maligayang Pasko! banner, 2 of 3" [ref=f35e16]
+                  - button "Show Handa, ligtas, sama-sama. banner, 3 of 3" [ref=f35e17]
+                  - button "Get assistance" [ref=f35e18]
+                  - button "Dokyu services" [ref=f35e19]
+                  - button "Report an issue" [ref=f35e20]
+                  - button "View all" [ref=f35e21]
+                  - button "Flooding · Tawad · QA test - near the covered court (synthetic) IR-2026-0019 Completed" [ref=f35e22]
+                  - button "Explore Milagros Discover places and local events" [ref=f35e23]
+                  - button "Need help? Contact the municipality" [ref=f35e24]
+          - generic:
+            - button "Home" [ref=f35e25]
+            - button "Tulong" [ref=f35e26]
+            - button "Balita" [ref=f35e27]
+            - button "Events" [ref=f35e28]
+            - button "Menu" [ref=f35e29]

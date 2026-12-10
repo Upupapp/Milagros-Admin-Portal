@@ -1,0 +1,342 @@
+- generic [ref=f1e5]:
+  - link "Skip to content" [ref=f1e6] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f1e7]:
+    - navigation "Portal sections" [ref=f1e8]:
+      - link "Seal of the Municipality of Milagros Milagros Admin Milagros, Masbate" [ref=f1e9] [cursor=pointer]:
+        - /url: /
+        - img "Seal of the Municipality of Milagros" [ref=f1e10]
+        - generic [ref=f1e11]:
+          - generic [ref=f1e12]: Milagros Admin
+          - generic [ref=f1e13]: Milagros, Masbate
+      - generic [ref=f1e14]:
+        - button "Overview" [expanded] [ref=f1e15] [cursor=pointer]
+        - link "Dashboard" [ref=f1e20] [cursor=pointer]:
+          - /url: /dashboard/my-work-queue
+      - generic [ref=f1e25]:
+        - button "Services" [expanded] [ref=f1e26] [cursor=pointer]
+        - link "Sakuna" [ref=f1e31] [cursor=pointer]:
+          - /url: /sakuna/overview
+        - list [ref=f1e36]:
+          - listitem [ref=f1e37]:
+            - link "Overview" [ref=f1e38] [cursor=pointer]:
+              - /url: /sakuna/overview
+          - listitem [ref=f1e40]:
+            - link "Disasters , 4 open" [ref=f1e41] [cursor=pointer]:
+              - /url: /sakuna/disasters
+              - generic [ref=f1e42]: Disasters
+              - generic [aria-hidden] [ref=f1e43]: "4"
+              - generic [ref=f1e44]: ", 4 open"
+          - listitem [ref=f1e45]:
+            - link "TEST ONLY - Typhoon drill damage (Dec 2026) , active" [ref=f1e46] [cursor=pointer]:
+              - /url: /sakuna/disasters/8bb12260-cf4b-439b-88c8-430f07b88327
+              - generic [ref=f1e48]: TEST ONLY - Typhoon drill damage (Dec 2026)
+              - generic [ref=f1e49]: ", active"
+          - listitem [ref=f1e50]:
+            - link "TEST ONLY - Typhoon drill (Dec 2026) , active" [ref=f1e51] [cursor=pointer]:
+              - /url: /sakuna/disasters/20c8eb78-8d70-4060-bb17-f5be54d60333
+              - generic [ref=f1e53]: TEST ONLY - Typhoon drill (Dec 2026)
+              - generic [ref=f1e54]: ", active"
+          - listitem [ref=f1e55]:
+            - link "Sample Typhoon , active" [ref=f1e56] [cursor=pointer]:
+              - /url: /sakuna/disasters/726c71f1-1f50-4893-a141-c3c7dc8c1930
+              - generic [ref=f1e58]: Sample Typhoon
+              - generic [ref=f1e59]: ", active"
+          - listitem [ref=f1e60]:
+            - link "All 4 open disasters" [ref=f1e61] [cursor=pointer]:
+              - /url: /sakuna/disasters
+          - listitem [ref=f1e63]:
+            - link "Incident reports" [ref=f1e64] [cursor=pointer]:
+              - /url: /sakuna/incident-reports
+          - listitem [ref=f1e66]:
+            - link "Hotlines" [ref=f1e67] [cursor=pointer]:
+              - /url: /sakuna/hotlines
+          - listitem [ref=f1e69]:
+            - link "Evacuation centers" [ref=f1e70] [cursor=pointer]:
+              - /url: /sakuna/evacuation-centres
+          - listitem [ref=f1e72]:
+            - link "Advisories & alerts" [ref=f1e73] [cursor=pointer]:
+              - /url: /sakuna/advisories-and-alerts
+          - listitem [ref=f1e75]:
+            - link "FAQ" [ref=f1e76] [cursor=pointer]:
+              - /url: /sakuna/faq
+      - generic [ref=f1e78]:
+        - button "Communication" [expanded] [ref=f1e79] [cursor=pointer]
+        - link "Notifications" [ref=f1e84] [cursor=pointer]:
+          - /url: /notifications/broadcasts
+    - generic [ref=f1e89]:
+      - banner [ref=f1e90]:
+        - generic [ref=f1e91]:
+          - generic [ref=f1e92]: Barangay filter
+          - combobox "Barangay filter" [ref=f1e96] [cursor=pointer]:
+            - option "Whole LGU · 27 barangays" [selected]
+            - option "Brgy. Bacolod"
+            - option "Brgy. Bangad"
+            - option "Brgy. Bara"
+            - option "Brgy. Bonbon"
+            - option "Brgy. Calasuche"
+            - option "Brgy. Calumpang"
+            - option "Brgy. Capaculan"
+            - option "Brgy. Cayabon"
+            - option "Brgy. Guinluthangan"
+            - option "Brgy. Jamorawon"
+            - option "Brgy. Magsalangi"
+            - option "Brgy. Matagbac"
+            - option "Brgy. Matanglad"
+            - option "Brgy. Matiporon"
+            - option "Brgy. Moises R. Espinosa"
+            - option "Brgy. Narangasan"
+            - option "Brgy. Pamangpangon"
+            - option "Brgy. Paraiso"
+            - option "Brgy. Poblacion East"
+            - option "Brgy. Poblacion West"
+            - option "Brgy. San Antonio"
+            - option "Brgy. San Carlos"
+            - option "Brgy. Sawmill"
+            - option "Brgy. Tagbon"
+            - option "Brgy. Tawad"
+            - option "Brgy. Tigbao"
+            - option "Brgy. Tinaclipan"
+        - search [ref=f1e97]:
+          - generic [ref=f1e98]: Search the portal
+          - combobox "Search the portal" [ref=f1e102]
+        - button "17 new notifications" [ref=f1e104] [cursor=pointer]:
+          - generic [ref=f1e108]: "17"
+        - link "Request chats" [ref=f1e109] [cursor=pointer]:
+          - /url: /chats
+        - generic "MDRRMO Staff · MDRRMO staff" [ref=f1e113]:
+          - generic [ref=f1e114]: MS
+          - generic [ref=f1e115]:
+            - generic [ref=f1e116]: MDRRMO Staff
+            - text: MDRRMO staff
+        - button "Sign out" [ref=f1e117] [cursor=pointer]
+      - main [ref=f1e118]:
+        - navigation "Evacuation centers sections" [ref=f1e119]:
+          - link "Centers" [ref=f1e120] [cursor=pointer]:
+            - /url: /sakuna/evacuation-centres
+          - link "Map" [ref=f1e121] [cursor=pointer]:
+            - /url: /sakuna/evacuation-centres/map
+          - link "Readiness" [ref=f1e122] [cursor=pointer]:
+            - /url: /sakuna/centre-readiness
+          - link "Configuration" [ref=f1e123] [cursor=pointer]:
+            - /url: /sakuna/centre-configuration
+          - link "Evacuees" [ref=f1e124] [cursor=pointer]:
+            - /url: /sakuna/evacuee-monitoring
+          - link "Receiving" [ref=f1e125] [cursor=pointer]:
+            - /url: /sakuna/evacuee-monitoring/receiving
+          - link "Family profiling" [ref=f1e126] [cursor=pointer]:
+            - /url: /sakuna/evacuation-centres/family-profiling
+        - generic [ref=f1e127]:
+          - generic [ref=f1e128]:
+            - generic [ref=f1e129]:
+              - link "‹ Centers" [ref=f1e130] [cursor=pointer]:
+                - /url: /sakuna/centre-profiles
+              - generic [ref=f1e131]:
+                - heading "E2E TEST Sample Gym (not a real centre)" [level=1] [ref=f1e141]
+                - generic [ref=f1e142]: Not shared
+              - paragraph [ref=f1e143]: Sample St., Purok 3, Tawad (test only)
+            - navigation "Center actions" [ref=f1e133]:
+              - link "Add center" [ref=f1e134] [cursor=pointer]:
+                - /url: /sakuna/centre-profiles/profile/new
+              - link "Upload center profiles" [ref=f1e144] [cursor=pointer]:
+                - /url: /sakuna/evacuation-centres/intake/bulk
+          - status [ref=f1e289]: "Saved privately. Saving ended public sharing: residents no longer see this center in the app. Only the Local Disaster Risk Reduction and Management Officer, or someone given Share centre profiles in Access control, can share it again."
+          - generic [ref=f1e145]:
+            - navigation "Steps on this page" [ref=f1e146]:
+              - button "1 Saved profile" [ref=f1e147] [cursor=pointer]:
+                - generic [ref=f1e148]: "1"
+                - text: Saved profile
+              - button "2 Edit profile" [ref=f1e149] [cursor=pointer]:
+                - generic [ref=f1e150]: "2"
+                - text: Edit profile
+              - button "3 Share with residents" [ref=f1e151] [cursor=pointer]:
+                - generic [ref=f1e152]: "3"
+                - text: Share with residents
+              - button "4 Public preview" [ref=f1e153] [cursor=pointer]:
+                - generic [ref=f1e154]: "4"
+                - text: Public preview
+              - button "5 History" [ref=f1e155] [cursor=pointer]:
+                - generic [ref=f1e156]: "5"
+                - text: History
+            - generic [ref=f1e158]:
+              - heading "Edit profile" [level=2] [ref=f1e159]
+              - group "Center profile" [ref=f1e160]:
+                - region "Center details" [ref=f1e162]:
+                  - generic [ref=f1e163]:
+                    - generic [ref=f1e164]:
+                      - text: Center name
+                      - textbox "Center name" [ref=f1e165]: E2E TEST Sample Gym (not a real centre)
+                    - generic [ref=f1e166]:
+                      - text: Address
+                      - textbox "Address" [ref=f1e167]: Sample St., Purok 3, Tawad (test only)
+                  - generic [ref=f1e168]:
+                    - generic [ref=f1e169]:
+                      - text: Barangay
+                      - combobox "Barangay" [ref=f1e170]:
+                        - option "Choose barangay"
+                        - option "Bacolod"
+                        - option "Bangad"
+                        - option "Bara"
+                        - option "Bonbon"
+                        - option "Calasuche"
+                        - option "Calumpang"
+                        - option "Capaculan"
+                        - option "Cayabon"
+                        - option "Guinluthangan"
+                        - option "Jamorawon"
+                        - option "Magsalangi"
+                        - option "Matagbac"
+                        - option "Matanglad"
+                        - option "Matiporon"
+                        - option "Moises R. Espinosa"
+                        - option "Narangasan"
+                        - option "Pamangpangon"
+                        - option "Paraiso"
+                        - option "Poblacion East"
+                        - option "Poblacion West"
+                        - option "San Antonio"
+                        - option "San Carlos"
+                        - option "Sawmill"
+                        - option "Tagbon"
+                        - option "Tawad" [selected]
+                        - option "Tigbao"
+                        - option "Tinaclipan"
+                    - generic [ref=f1e171]:
+                      - text: Capacity
+                      - spinbutton "Capacity" [ref=f1e172]: "60"
+                    - generic [ref=f1e173]:
+                      - text: Status
+                      - combobox "Status" [ref=f1e174]:
+                        - option "Standby"
+                        - option "Open" [selected]
+                        - option "Full"
+                        - option "Closed"
+                  - generic [ref=f1e175]:
+                    - generic [ref=f1e176]:
+                      - text: Latitude
+                      - spinbutton "Latitude" [ref=f1e177]: "12.2195"
+                    - generic [ref=f1e178]:
+                      - text: Longitude
+                      - spinbutton "Longitude" [ref=f1e179]: "123.513"
+                    - generic [ref=f1e180]:
+                      - text: Coordinate source
+                      - textbox "Coordinate source" [ref=f1e181]: "Sample: test pin"
+                  - generic [ref=f1e182]: Give both coordinates or neither.
+                  - group [ref=f1e183]:
+                    - generic "Private details · not shared" [ref=f1e184] [cursor=pointer]
+                    - generic [ref=f1e188]:
+                      - generic [ref=f1e189]:
+                        - text: Manager
+                        - textbox "Manager" [ref=f1e190]: Sample manager (test)
+                      - generic [ref=f1e191]:
+                        - text: Contact
+                        - textbox "Contact" [ref=f1e192]: "09000000199"
+                      - generic [ref=f1e193]:
+                        - text: Source evidence
+                        - textbox "Source evidence" [ref=f1e194]: E2E test record, synthetic. QA test 11 Dec
+                - region "Facilities" [ref=f1e195]:
+                  - heading "Facilities" [level=3] [ref=f1e196]
+                  - table "Facilities, as reported" [ref=f1e198]:
+                    - caption [ref=f1e199]: Facilities, as reported
+                    - rowgroup [ref=f1e200]:
+                      - row [ref=f1e201]:
+                        - columnheader "Facility" [ref=f1e202]
+                        - columnheader "Available" [ref=f1e204]
+                        - columnheader "Unavailable" [ref=f1e205]
+                        - columnheader "Not confirmed" [ref=f1e206]
+                    - rowgroup [ref=f1e207]:
+                      - row [ref=f1e208]:
+                        - rowheader "Water" [ref=f1e209]
+                        - cell [ref=f1e210]:
+                          - 'radio "Water: Available" [checked] [ref=f1e211]'
+                        - cell [ref=f1e212]:
+                          - 'radio "Water: Unavailable" [ref=f1e213]'
+                        - cell [ref=f1e214]:
+                          - 'radio "Water: Not confirmed" [ref=f1e215]'
+                      - row [ref=f1e216]:
+                        - rowheader "Hygiene" [ref=f1e217]
+                        - cell [ref=f1e218]:
+                          - 'radio "Hygiene: Available" [checked] [ref=f1e219]'
+                        - cell [ref=f1e220]:
+                          - 'radio "Hygiene: Unavailable" [ref=f1e221]'
+                        - cell [ref=f1e222]:
+                          - 'radio "Hygiene: Not confirmed" [ref=f1e223]'
+                      - row [ref=f1e224]:
+                        - rowheader "Medical support" [ref=f1e225]
+                        - cell [ref=f1e226]:
+                          - 'radio "Medical support: Available" [checked] [ref=f1e227]'
+                        - cell [ref=f1e228]:
+                          - 'radio "Medical support: Unavailable" [ref=f1e229]'
+                        - cell [ref=f1e230]:
+                          - 'radio "Medical support: Not confirmed" [ref=f1e231]'
+                      - row [ref=f1e232]:
+                        - rowheader "Generator" [ref=f1e233]
+                        - cell [ref=f1e234]:
+                          - 'radio "Generator: Available" [ref=f1e235]'
+                        - cell [ref=f1e236]:
+                          - 'radio "Generator: Unavailable" [checked] [ref=f1e237]'
+                        - cell [ref=f1e238]:
+                          - 'radio "Generator: Not confirmed" [ref=f1e239]'
+                      - row [ref=f1e240]:
+                        - rowheader "Food" [ref=f1e241]
+                        - cell [ref=f1e242]:
+                          - 'radio "Food: Available" [checked] [ref=f1e243]'
+                        - cell [ref=f1e244]:
+                          - 'radio "Food: Unavailable" [ref=f1e245]'
+                        - cell [ref=f1e246]:
+                          - 'radio "Food: Not confirmed" [ref=f1e247]'
+                      - row [ref=f1e248]:
+                        - rowheader "Child-friendly space" [ref=f1e249]
+                        - cell [ref=f1e250]:
+                          - 'radio "Child-friendly space: Available" [ref=f1e251]'
+                        - cell [ref=f1e252]:
+                          - 'radio "Child-friendly space: Unavailable" [checked] [ref=f1e253]'
+                        - cell [ref=f1e254]:
+                          - 'radio "Child-friendly space: Not confirmed" [ref=f1e255]'
+                      - row [ref=f1e256]:
+                        - rowheader "Accessible zones" [ref=f1e257]
+                        - cell [ref=f1e258]:
+                          - 'radio "Accessible zones: Available" [checked] [ref=f1e259]'
+                        - cell [ref=f1e260]:
+                          - 'radio "Accessible zones: Unavailable" [ref=f1e261]'
+                        - cell [ref=f1e262]:
+                          - 'radio "Accessible zones: Not confirmed" [ref=f1e263]'
+                      - row [ref=f1e264]:
+                        - rowheader "Security" [ref=f1e265]
+                        - cell [ref=f1e266]:
+                          - 'radio "Security: Available" [checked] [ref=f1e267]'
+                        - cell [ref=f1e268]:
+                          - 'radio "Security: Unavailable" [ref=f1e269]'
+                        - cell [ref=f1e270]:
+                          - 'radio "Security: Not confirmed" [ref=f1e271]'
+                      - row [ref=f1e272]:
+                        - rowheader "Relief" [ref=f1e273]
+                        - cell [ref=f1e274]:
+                          - 'radio "Relief: Available" [ref=f1e275]'
+                        - cell [ref=f1e276]:
+                          - 'radio "Relief: Unavailable" [ref=f1e277]'
+                        - cell [ref=f1e278]:
+                          - 'radio "Relief: Not confirmed" [checked] [ref=f1e279]'
+                - generic [ref=f1e280]:
+                  - generic [ref=f1e290]: Editing a shared center later withdraws public sharing.
+                  - generic [ref=f1e282]:
+                    - link "Cancel" [ref=f1e283] [cursor=pointer]:
+                      - /url: /sakuna/centre-profiles
+                    - button "Save privately" [ref=f1e284] [cursor=pointer]
+            - generic [ref=f1e285]:
+              - 'button "Back: Saved profile" [ref=f1e286] [cursor=pointer]'
+              - generic [ref=f1e287]: Step 2 of 5
+              - 'button "Next: Share with residents" [ref=f1e288] [cursor=pointer]'
+          - paragraph [ref=f1e291]: Receipt · saved 11 Dec 2026, 12:44 AM · can’t be changed
+        - navigation "Training and drills" [ref=f1e136]:
+          - generic [ref=f1e138]: Practice only
+          - link "Sample arrival" [ref=f1e139] [cursor=pointer]:
+            - /url: /sakuna/synthetic-arrival
+          - link "·Sample checkout" [ref=f1e140] [cursor=pointer]:
+            - /url: /sakuna/synthetic-checkout
+  - generic:
+    - status:
+      - generic [ref=f1e295]:
+        - paragraph [ref=f1e300]: Center profile saved. Public sharing ended.
+        - button "Close this message" [ref=f1e301] [cursor=pointer]
+    - alert

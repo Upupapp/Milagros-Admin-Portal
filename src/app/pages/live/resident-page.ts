@@ -658,9 +658,10 @@ export class LiveResidentPage {
 
   /**
    * Reads the resident. `refresh` (after Move or Revoke): the record on screen stays until the new one arrives, so
-   * the page does not drop to "Loading the resident…" and lose its place (E2E 10 Dec 2026).
+   * the page does not drop to "Loading the resident…" and lose its place (E2E 10 Dec 2026). `revoked`: the state a revoke
+   * just saved; a read that still has the resident Verified started before it and does not bring the old word back.
    */
-  async load(refresh = false) {
+  async load(refresh = false, revoked?: Partial<ResidentDetail>) {
     const read = ++this.readSequence,
       id = this.id(),
       actor = this.access.signedIn(),
@@ -697,8 +698,9 @@ export class LiveResidentPage {
       return;
     }
     try {
-      const r = await this.api.resident(id);
+      const got = await this.api.resident(id);
       if (!current()) return;
+      const r = revoked && got.status === 'Verified' ? { ...got, ...revoked } : got;
       if (keep) {
         // The record and its badge change together, so the badge does not flash an older word.
         const v = await this.latestVerification(r);
@@ -848,11 +850,25 @@ export class LiveResidentPage {
       return 'Moved to ' + barangayName(to) + '.';
     });
   }
+  /**
+   * E2E 11 Dec 2026: the header kept "Verified" after a revoke until a reload. It changed only when the re-read below
+   * landed (a second read after the first, and the detail read re-syncs the registry first), and that read could still
+   * carry the record as it was. The header now follows the revoke's own reply at once, and the re-read cannot undo it.
+   */
   protected async saveRevoke(e: Event) {
     e.preventDefault();
     await this.run(async () => {
-      await this.api.revoke(this.id(), this.why().trim());
-      await this.load(true);
+      const reply = await this.api.revoke(this.id(), this.why().trim());
+      const revoked: Partial<ResidentDetail> = {
+        status: reply?.resident?.status ?? 'Rejected',
+        queue: reply?.resident?.queue ?? 'Rejected',
+        latest_verification_status: 'Revoked',
+        ...(reply?.submission?.id ? { latest_verification_id: reply.submission.id } : {}),
+      };
+      this.r.update((r) => (r ? { ...r, ...revoked } : r));
+      const s = reply?.submission;
+      if (s) this.verification.update((v) => (v && v.id === s.id ? { ...v, ...s } : v));
+      await this.load(true, revoked);
       return 'Verification revoked. The resident can submit again.';
     });
   }

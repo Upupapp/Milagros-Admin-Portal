@@ -1,0 +1,6 @@
+- generic [ref=e30]:
+  - dialog:
+    - group:
+      - button "Close Balita banner" [ref=e31]
+      - generic [ref=e32]: "Balita poster. Balita: Kuwento ng bayan. Mga anunsiyo, paalala at kuwento ng ating komunidad, maagang alam. Anunsiyo, Paalala, Kaganapan, Programa. Tamang balita, maagang alam."
+      - button "Photo credits ↗" [ref=e33]

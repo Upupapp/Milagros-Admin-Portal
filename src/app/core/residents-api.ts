@@ -178,6 +178,12 @@ export interface QueueRow extends Submission {
   sectors?: string[];
 }
 
+/** Revoke verification's reply: the revoked submission and the resident as saved (Rejected). Older servers may send less. */
+export interface RevokeResult {
+  submission?: Submission;
+  resident?: Partial<ResidentRow>;
+}
+
 export interface VerificationDetail {
   submission: QueueRow;
   resident: ResidentRow;
@@ -338,6 +344,12 @@ export interface DuplicateSide {
   fields: [string, string][];
 }
 
+export interface DuplicateMatch {
+  rule: string;
+  fields: string[];
+  score: number;
+}
+
 export interface DuplicatePair {
   id: string;
   ref: string;
@@ -345,7 +357,15 @@ export interface DuplicatePair {
   status: 'open' | 'settled' | string;
   resolution: string | null;
   outcome: string;
-  match: { rule: string; fields: string[]; score: number };
+  /** What matched when the pair was flagged; never re-scored. */
+  match: DuplicateMatch;
+  /**
+   * E2E 11 Dec 2026 (backend): the same comparison on the two accounts as they are now; null when they no longer match by
+   * any rule. Absent on older servers.
+   */
+  match_now?: DuplicateMatch | null;
+  /** True when the accounts no longer match as they did when flagged. Absent on older servers (read as false). */
+  details_changed?: boolean;
   detected_by: string;
   detected_at: string;
   citizen_response: string | null;
@@ -382,7 +402,7 @@ export class ResidentsApi {
     return this.api.post<ResidentDetail>('/staff/residents/' + this.id(id) + '/transfer', { barangay, reason });
   }
   revoke(residentId: string, reason: string) {
-    return this.api.post<unknown>('/staff/residents/' + this.id(residentId) + '/verification/revoke', { reason });
+    return this.api.post<RevokeResult | undefined>('/staff/residents/' + this.id(residentId) + '/verification/revoke', { reason });
   }
 
   queue(q: Query, signal?: AbortSignal) {

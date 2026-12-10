@@ -1,0 +1,90 @@
+- generic [ref=e42]:
+  - link "Skip to content" [ref=e43] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=e44]:
+    - navigation "Portal sections" [ref=e45]:
+      - link "Seal of the Municipality of Milagros Milagros Admin Milagros, Masbate" [ref=e46] [cursor=pointer]:
+        - /url: /
+        - img "Seal of the Municipality of Milagros" [ref=e47]
+        - generic [ref=e48]:
+          - generic [ref=e49]: Milagros Admin
+          - generic [ref=e50]: Milagros, Masbate
+      - generic [ref=e51]:
+        - button "Overview" [expanded] [ref=e52] [cursor=pointer]
+        - link "Dashboard" [ref=e57] [cursor=pointer]:
+          - /url: /dashboard/my-work-queue
+        - list [ref=e62]:
+          - listitem [ref=e63]:
+            - link "My work queue" [ref=e64] [cursor=pointer]:
+              - /url: /dashboard/my-work-queue
+      - generic [ref=e66]:
+        - button "Services" [expanded] [ref=e67] [cursor=pointer]
+        - link "Sakuna" [ref=e72] [cursor=pointer]:
+          - /url: /sakuna/overview
+      - generic [ref=e77]:
+        - button "Communication" [expanded] [ref=e78] [cursor=pointer]
+        - link "Notifications" [ref=e83] [cursor=pointer]:
+          - /url: /notifications/broadcasts
+    - generic [ref=e88]:
+      - banner [ref=e89]:
+        - generic [ref=e90]:
+          - generic [ref=e91]: Barangay filter
+          - combobox "Barangay filter" [ref=e95] [cursor=pointer]:
+            - option "Whole LGU · 27 barangays" [selected]
+            - option "Brgy. Bacolod"
+            - option "Brgy. Bangad"
+            - option "Brgy. Bara"
+            - option "Brgy. Bonbon"
+            - option "Brgy. Calasuche"
+            - option "Brgy. Calumpang"
+            - option "Brgy. Capaculan"
+            - option "Brgy. Cayabon"
+            - option "Brgy. Guinluthangan"
+            - option "Brgy. Jamorawon"
+            - option "Brgy. Magsalangi"
+            - option "Brgy. Matagbac"
+            - option "Brgy. Matanglad"
+            - option "Brgy. Matiporon"
+            - option "Brgy. Moises R. Espinosa"
+            - option "Brgy. Narangasan"
+            - option "Brgy. Pamangpangon"
+            - option "Brgy. Paraiso"
+            - option "Brgy. Poblacion East"
+            - option "Brgy. Poblacion West"
+            - option "Brgy. San Antonio"
+            - option "Brgy. San Carlos"
+            - option "Brgy. Sawmill"
+            - option "Brgy. Tagbon"
+            - option "Brgy. Tawad"
+            - option "Brgy. Tigbao"
+            - option "Brgy. Tinaclipan"
+        - search [ref=e96]:
+          - generic [ref=e97]: Search the portal
+          - combobox "Search the portal" [ref=e101]
+        - button "Notifications" [ref=e103] [cursor=pointer]
+        - link "Request chats" [ref=e107] [cursor=pointer]:
+          - /url: /chats
+        - generic "MDRRMO Staff · MDRRMO staff" [ref=e111]:
+          - generic [ref=e112]: MS
+          - generic [ref=e113]:
+            - generic [ref=e114]: MDRRMO Staff
+            - text: MDRRMO staff
+        - button "Sign out" [ref=e115] [cursor=pointer]
+      - main [ref=e116]:
+        - generic [ref=e117]:
+          - generic "My notifications" [ref=e118]:
+            - generic [ref=e119]:
+              - generic [ref=e124]:
+                - heading "My notifications" [level=1] [ref=e125]
+                - paragraph [ref=e126]: Records waiting for an action from you.
+              - generic [ref=e127]: Live data
+          - tablist "My notifications" [ref=e130]:
+            - tab "Waiting for action" [selected] [ref=e131] [cursor=pointer]
+            - tab "System notices" [ref=e132] [cursor=pointer]
+          - tabpanel "Waiting for action" [ref=e133]:
+            - heading "Waiting for action" [level=2] [ref=e134]
+            - button "Refresh queue" [disabled] [ref=e136]
+            - status [ref=e137]: Loading current work…
+  - generic:
+    - status
+    - alert

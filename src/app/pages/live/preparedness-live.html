@@ -332,10 +332,10 @@
             href="#"
             role="button"
             [class.on]="i === step()"
-            [class.done]="i < step()"
+            [class.done]="stepDone(i)"
             [attr.aria-current]="i === step() ? 'step' : null"
             (click)="$event.preventDefault(); go(i)"
-            ><span class="n">{{ i < step() ? '✓' : i + 1 }}</span
+            ><span class="n">{{ stepDone(i) ? '✓' : i + 1 }}</span
             ><span class="t">{{ s }}</span></a
           >
         }
@@ -911,7 +911,9 @@
               @if (historyCursor()) {
                 <button class="btn" [disabled]="busy()" (click)="olderHistory()">Load older history</button>
               }
-              <button type="button" class="linkbtn danger" [disabled]="busy()" (click)="load()">Reload assessment (discard draft)</button>
+              @if (dirty()) {
+                <button type="button" class="linkbtn danger" [disabled]="busy()" (click)="load()">Reload assessment (discard draft)</button>
+              }
             </div>
           </section>
         }

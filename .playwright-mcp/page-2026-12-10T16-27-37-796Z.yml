@@ -1,0 +1,36 @@
+- generic [active] [ref=e1] [cursor=pointer]:
+  - generic: Signed in.
+  - generic [ref=e4]:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - group:
+                  - banner "MILAGROS Hello, Jenny! How can we help you today? What would you like to do? My requests":
+                    - button "Menu" [ref=e69]
+                    - button "Chats" [ref=e70]
+                    - button "Alerts" [ref=e71]
+                    - button "Search services or offices" [ref=e72]
+                    - generic:
+                      - generic:
+                        - banner "An serbisyo sa tawo, direcho. Apply for municipal assistance programs.":
+                          - button "Explore Tulong" [ref=e73]
+                    - button "Show An serbisyo sa tawo, direcho. banner, 1 of 3" [ref=e74]
+                    - button "Show Maligayang Pasko! banner, 2 of 3" [ref=e75]
+                    - button "Show Handa, ligtas, sama-sama. banner, 3 of 3" [ref=e76]
+                    - button "Get assistance" [ref=e77]
+                    - button "Dokyu services" [ref=e78]
+                    - button "Report an issue" [ref=e79]
+                    - button "View all" [ref=e80]
+                    - button "No requests or applications yet Your requests will appear here." [ref=e81]
+                    - button "Explore Milagros Discover places and local events" [ref=e82]
+                    - button "Need help? Contact the municipality" [ref=e83]
+            - generic [ref=e84]: Signed in.
+            - generic:
+              - button "Home" [ref=e85]
+              - button "Tulong" [ref=e86]
+              - button "Balita" [ref=e87]
+              - button "Events" [ref=e88]
+              - button "Menu" [ref=e89]

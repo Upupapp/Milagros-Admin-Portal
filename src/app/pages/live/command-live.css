@@ -147,11 +147,27 @@ fieldset.plain {
   border-color: var(--brand-300);
   background: var(--brand-wash);
 }
+/* A need: capability, quantity, unit, remove. The unit dropdown is as wide as its longest choice (E2E 11 Dec 2026: "units
+   (vehicles or equipment)" was cut off when closed); where the card is too narrow the row wraps instead of cutting it. */
 .needrow {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(0, 0.9fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s-2);
   align-items: center;
+}
+.needrow > select:first-child {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.needrow > input {
+  flex: 0 1 5rem;
+  min-width: 4rem;
+}
+.needrow > input + select {
+  flex: none;
+}
+.needrow > .iconbtn {
+  flex: none;
 }
 .btn.dashed {
   align-self: flex-start;
@@ -371,11 +387,6 @@ fieldset.plain {
 .rail .recdetails {
   padding-top: var(--s-2);
   border-top: 1px solid var(--line);
-}
-@media (max-width: 700px) {
-  .needrow {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
 }
 
 /* Redesign 2 (designer, 8 Dec 2026, boards RD2-05 to RD2-13b): a plain header, one connected row of stages with Timeline
@@ -1250,7 +1261,7 @@ textarea.short {
 /* A need on one row with "Add need" after the last one. */
 .needs {
   display: grid;
-  grid-template-columns: minmax(0, 30rem) auto;
+  grid-template-columns: minmax(0, 40rem) auto;
   justify-content: start;
   align-items: center;
   gap: var(--s-2) var(--s-3);

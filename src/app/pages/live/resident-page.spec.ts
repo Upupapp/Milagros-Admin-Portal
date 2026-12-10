@@ -83,6 +83,45 @@ it('reads Revoked from the record itself (latest_verification_status), without t
   await until(() => s.pill() === 'Revoked');
 });
 
+/** E2E 11 Dec 2026: the header kept "Verified" after a revoke until the page was reloaded. */
+it('after Revoke verification the header reads Revoked from the reply at once, and a re-read still saying Verified does not undo it', async () => {
+  const s = setup('Approved');
+  const verified = {
+    ...Object.values(RESIDENT_DETAILS)[0],
+    name: 'Synthetic citizen',
+    status: 'Verified',
+    queue: 'Approved',
+    blocked: false,
+    latest_verification_id: 'v1',
+  } as ResidentDetail;
+  s.api.resident.mockResolvedValue(verified);
+  await until(() => s.pill() === 'Verified');
+  let reread!: (r: ResidentDetail) => void;
+  s.api.resident.mockImplementation(() => new Promise((r) => (reread = r)));
+  s.api.revoke.mockResolvedValue({
+    submission: { id: 'v1', attempt: 1, status: 'Revoked' },
+    resident: { id: verified.id, status: 'Rejected', queue: 'Rejected' },
+  });
+  const el = s.el;
+  const button = (label: string) =>
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+  button('Revoke verification').click();
+  s.pill();
+  const reason = el.querySelector('form textarea') as HTMLTextAreaElement;
+  reason.value = 'Synthetic reason for revoking';
+  reason.dispatchEvent(new Event('input'));
+  s.pill();
+  (el.querySelector('form button[type="submit"]') as HTMLButtonElement).click();
+  // The reply is in; the re-read has not landed yet: the header already says Revoked.
+  await until(() => s.api.resident.mock.calls.length === 2 && s.pill() === 'Revoked');
+  expect(el.textContent).not.toContain('Loading the resident');
+  expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Revoke verification')).toBe(false);
+  // A re-read that started before the revoke was saved still has the resident Verified: the header keeps Revoked.
+  reread(verified);
+  await until(() => (el.textContent ?? '').includes('Verification revoked.'));
+  expect(s.pill()).toBe('Revoked');
+});
+
 it('after Revoke verification the record stays on screen while it is read again, then reads Revoked', async () => {
   const s = setup('Approved');
   const verified = {
@@ -109,7 +148,8 @@ it('after Revoke verification the record stays on screen while it is read again,
   s.pill();
   (el.querySelector('form button[type="submit"]') as HTMLButtonElement).click();
   await until(() => s.api.resident.mock.calls.length === 2);
-  expect(s.pill()).toBe('Verified');
+  // An older server's empty reply: the account is stored Rejected and the badge reads Revoked, before the re-read lands.
+  expect(s.pill()).toBe('Revoked');
   expect(el.textContent).not.toContain('Loading the resident');
   reread({ ...verified, status: 'Rejected', queue: 'Rejected' });
   await until(() => s.pill() === 'Revoked' && (el.textContent ?? '').includes('Verification revoked.'));

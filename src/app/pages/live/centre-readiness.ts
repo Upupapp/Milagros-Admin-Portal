@@ -84,7 +84,9 @@ export function localReadinessDate(s: string): string {
  * center yet" was shown with one person present).
  */
 export function readinessExecutionCopy(value: RPhysicalExecution, present: number | null = null): string {
-  if (value === 'arrival_only') return 'Arrivals only; each arrival is rechecked when recorded. Transfers and checkout unavailable.';
+  // Flow 06 final run (11 Dec 2026): "Transfers and checkout unavailable" was shown though both work once readiness is
+  // approved (the server's `arrival_only` names the readiness rule, not what can be recorded).
+  if (value === 'arrival_only') return 'Arrivals, transfers and checkouts can be recorded; each one is rechecked when it is recorded.';
   const now =
     present === null ? '' : present > 0 ? plural(present, 'person', 'people') + ' present on record. ' : 'No one present on record. ';
   return now + 'New arrivals can’t be recorded until current readiness is approved.';

@@ -1,0 +1,216 @@
+- generic [ref=f5e3]:
+  - link "Skip to content" [ref=f5e4] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f5e5]:
+    - navigation "Portal sections" [ref=f5e6]:
+      - link "Seal of the Municipality of Milagros Milagros Admin Milagros, Masbate" [ref=f5e7] [cursor=pointer]:
+        - /url: /
+        - img "Seal of the Municipality of Milagros" [ref=f5e8]
+        - generic [ref=f5e9]:
+          - generic [ref=f5e10]: Milagros Admin
+          - generic [ref=f5e11]: Milagros, Masbate
+      - generic [ref=f5e12]:
+        - button "Overview" [expanded] [ref=f5e13] [cursor=pointer]
+        - link "Dashboard" [ref=f5e18] [cursor=pointer]:
+          - /url: /dashboard/my-work-queue
+      - generic [ref=f5e23]:
+        - button "Services" [expanded] [ref=f5e24] [cursor=pointer]
+        - link "Sakuna" [ref=f5e29] [cursor=pointer]:
+          - /url: /sakuna/overview
+        - list [ref=f5e34]:
+          - listitem [ref=f5e35]:
+            - link "Overview" [ref=f5e36] [cursor=pointer]:
+              - /url: /sakuna/overview
+          - listitem [ref=f5e38]:
+            - link "Disasters , 4 open" [ref=f5e39] [cursor=pointer]:
+              - /url: /sakuna/disasters
+              - generic [ref=f5e40]: Disasters
+              - generic [aria-hidden] [ref=f5e41]: "4"
+              - generic [ref=f5e42]: ", 4 open"
+          - listitem [ref=f5e43]:
+            - link "TEST ONLY - Typhoon drill damage (Dec 2026) , active" [ref=f5e44] [cursor=pointer]:
+              - /url: /sakuna/disasters/8bb12260-cf4b-439b-88c8-430f07b88327
+              - generic [ref=f5e46]: TEST ONLY - Typhoon drill damage (Dec 2026)
+              - generic [ref=f5e47]: ", active"
+          - listitem [ref=f5e48]:
+            - link "TEST ONLY - Typhoon drill (Dec 2026) , active" [ref=f5e49] [cursor=pointer]:
+              - /url: /sakuna/disasters/20c8eb78-8d70-4060-bb17-f5be54d60333
+              - generic [ref=f5e51]: TEST ONLY - Typhoon drill (Dec 2026)
+              - generic [ref=f5e52]: ", active"
+          - listitem [ref=f5e53]:
+            - link "Sample Typhoon , active" [ref=f5e54] [cursor=pointer]:
+              - /url: /sakuna/disasters/726c71f1-1f50-4893-a141-c3c7dc8c1930
+              - generic [ref=f5e56]: Sample Typhoon
+              - generic [ref=f5e57]: ", active"
+          - listitem [ref=f5e58]:
+            - link "All 4 open disasters" [ref=f5e59] [cursor=pointer]:
+              - /url: /sakuna/disasters
+          - listitem [ref=f5e61]:
+            - link "Incident reports" [ref=f5e62] [cursor=pointer]:
+              - /url: /sakuna/incident-reports
+          - listitem [ref=f5e64]:
+            - link "Hotlines" [ref=f5e65] [cursor=pointer]:
+              - /url: /sakuna/hotlines
+          - listitem [ref=f5e67]:
+            - link "Evacuation centers" [ref=f5e68] [cursor=pointer]:
+              - /url: /sakuna/evacuation-centres
+          - listitem [ref=f5e70]:
+            - link "Advisories & alerts" [ref=f5e71] [cursor=pointer]:
+              - /url: /sakuna/advisories-and-alerts
+          - listitem [ref=f5e73]:
+            - link "FAQ" [ref=f5e74] [cursor=pointer]:
+              - /url: /sakuna/faq
+      - generic [ref=f5e76]:
+        - button "Communication" [expanded] [ref=f5e77] [cursor=pointer]
+        - link "Notifications" [ref=f5e82] [cursor=pointer]:
+          - /url: /notifications/broadcasts
+    - generic [ref=f5e87]:
+      - banner [ref=f5e88]:
+        - generic [ref=f5e89]:
+          - generic [ref=f5e90]: Barangay filter
+          - combobox "Barangay filter" [ref=f5e94] [cursor=pointer]:
+            - option "Whole LGU · 27 barangays" [selected]
+            - option "Brgy. Bacolod"
+            - option "Brgy. Bangad"
+            - option "Brgy. Bara"
+            - option "Brgy. Bonbon"
+            - option "Brgy. Calasuche"
+            - option "Brgy. Calumpang"
+            - option "Brgy. Capaculan"
+            - option "Brgy. Cayabon"
+            - option "Brgy. Guinluthangan"
+            - option "Brgy. Jamorawon"
+            - option "Brgy. Magsalangi"
+            - option "Brgy. Matagbac"
+            - option "Brgy. Matanglad"
+            - option "Brgy. Matiporon"
+            - option "Brgy. Moises R. Espinosa"
+            - option "Brgy. Narangasan"
+            - option "Brgy. Pamangpangon"
+            - option "Brgy. Paraiso"
+            - option "Brgy. Poblacion East"
+            - option "Brgy. Poblacion West"
+            - option "Brgy. San Antonio"
+            - option "Brgy. San Carlos"
+            - option "Brgy. Sawmill"
+            - option "Brgy. Tagbon"
+            - option "Brgy. Tawad"
+            - option "Brgy. Tigbao"
+            - option "Brgy. Tinaclipan"
+        - search [ref=f5e95]:
+          - generic [ref=f5e96]: Search the portal
+          - combobox "Search the portal" [ref=f5e100]
+        - button "17 new notifications" [ref=f5e102] [cursor=pointer]:
+          - generic [ref=f5e106]: "17"
+        - link "Request chats" [ref=f5e107] [cursor=pointer]:
+          - /url: /chats
+        - generic "MDRRMO Staff · MDRRMO staff" [ref=f5e111]:
+          - generic [ref=f5e112]: MS
+          - generic [ref=f5e113]:
+            - generic [ref=f5e114]: MDRRMO Staff
+            - text: MDRRMO staff
+        - button "Sign out" [ref=f5e115] [cursor=pointer]
+      - main [ref=f5e116]:
+        - generic [ref=f5e117]:
+          - generic [ref=f5e118]:
+            - generic [ref=f5e119]:
+              - heading "Compose advisory" [level=1] [ref=f5e120]
+              - paragraph [ref=f5e121]:
+                - generic [ref=f5e122]: Text messages not connected yet
+                - generic [ref=f5e123]: Push goes out at publication, if advisory push is on
+            - navigation "Advisory navigation" [ref=f5e124]:
+              - link "Advisory operations" [ref=f5e125] [cursor=pointer]:
+                - /url: /sakuna/advisories-and-alerts/operations
+              - link "New advisory" [ref=f5e126] [cursor=pointer]:
+                - /url: /sakuna/advisories-and-alerts/compose
+          - status [ref=f5e130]: Loading current authority…
+          - generic [ref=f5e131]:
+            - region "New advisory" [ref=f5e132]:
+              - generic [ref=f5e133]:
+                - heading "New advisory" [level=2] [ref=f5e134]
+                - generic [ref=f5e135]:
+                  - text: Saving doesn’t publish or send.
+                  - button "About Saving a draft" [ref=f5e137] [cursor=pointer]
+              - group [ref=f5e141]:
+                - group [ref=f5e142]:
+                  - heading "Message" [level=3] [ref=f5e147] [cursor=pointer]
+                  - generic [ref=f5e148]:
+                    - generic [ref=f5e149]:
+                      - generic [ref=f5e150]:
+                        - text: Title
+                        - textbox "Title" [disabled] [ref=f5e151]
+                      - generic [ref=f5e152]:
+                        - text: Advisory office
+                        - combobox "Advisory office" [disabled] [ref=f5e153]:
+                          - option "Choose office" [disabled]
+                          - option "Municipal Disaster Risk Reduction Management Office" [disabled] [selected]
+                      - generic [ref=f5e154]:
+                        - text: Severity
+                        - button "About Severity" [ref=f5e156] [cursor=pointer]
+                        - combobox "Severity About Severity" [disabled] [ref=f5e160]:
+                          - option "Info" [disabled] [selected]
+                          - option "Warning" [disabled]
+                          - option "Danger" [disabled]
+                    - generic [ref=f5e161]:
+                      - text: Message text
+                      - textbox "Message text" [disabled] [ref=f5e162]
+                    - generic [ref=f5e163]:
+                      - generic [ref=f5e164]:
+                        - text: Protective action
+                        - textbox "Protective action" [disabled] [ref=f5e165]
+                      - generic [ref=f5e166]:
+                        - text: Assistance path
+                        - textbox "Assistance path" [disabled] [ref=f5e167]
+                - group [ref=f5e168]:
+                  - generic "Sources No authority yet · no sources yet · no HTTPS link" [ref=f5e169] [cursor=pointer]:
+                    - heading "Sources" [level=3] [ref=f5e173]
+                    - generic [ref=f5e174]: No authority yet · no sources yet · no HTTPS link
+                - group [ref=f5e175]:
+                  - heading "Audience and time" [level=3] [ref=f5e180] [cursor=pointer]
+                  - generic [ref=f5e181]:
+                    - generic [ref=f5e182]:
+                      - generic [ref=f5e183]:
+                        - text: Audience
+                        - combobox "Audience" [disabled] [ref=f5e184]:
+                          - option "Chosen communities" [disabled] [selected]
+                          - option "Municipality public, including guests" [disabled]
+                      - generic [ref=f5e185]:
+                        - text: Issue time
+                        - textbox "Issue time" [disabled] [ref=f5e186]
+                      - generic [ref=f5e187]:
+                        - text: Expiry time
+                        - textbox "Expiry time" [disabled] [ref=f5e188]
+                    - group "Chosen communities" [ref=f5e189]:
+                      - generic [ref=f5e190]: No community chosen yet.
+                      - button "Add community" [disabled] [ref=f5e191]
+                      - link "Manage audiences" [ref=f5e195] [cursor=pointer]:
+                        - /url: /sakuna/advisories-and-alerts/audiences?back=compose
+                - group [ref=f5e199]:
+                  - heading "Channels" [level=3] [ref=f5e204] [cursor=pointer]
+                  - generic [ref=f5e205]:
+                    - generic [ref=f5e206]:
+                      - generic [ref=f5e207]:
+                        - text: Equivalent push text
+                        - textbox "Equivalent push text" [disabled] [ref=f5e208]
+                      - generic [ref=f5e209]:
+                        - text: Equivalent SMS text
+                        - textbox "Equivalent SMS text" [disabled] [ref=f5e210]
+                    - paragraph [ref=f5e211]: Equivalence requires human review.
+                - generic [ref=f5e212]:
+                  - paragraph [ref=f5e213]: Correction reason shows here when you edit a saved draft.
+                  - button "Save draft" [disabled] [ref=f5e214]
+            - complementary "How residents see it" [ref=f5e218]:
+              - heading "How residents see it" [level=2] [ref=f5e219]
+              - paragraph [ref=f5e220]: Live preview of the draft, as the app lays it out once published.
+              - group "Preview" [ref=f5e221]:
+                - button "In the app" [pressed] [ref=f5e222] [cursor=pointer]
+                - button "Push" [ref=f5e226] [cursor=pointer]
+                - button "SMS" [ref=f5e230] [cursor=pointer]
+              - generic [ref=f5e234]:
+                - generic [ref=f5e235]: Advisory
+                - generic [ref=f5e240]:
+                  - generic [ref=f5e241]: Current
+                  - generic [ref=f5e242]: Emergency · Call 911
+  - generic:
+    - status
+    - alert

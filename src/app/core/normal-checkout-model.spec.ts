@@ -467,6 +467,36 @@ async function ready(f: ReturnType<typeof checkoutFixture>, selected = f.members
   return m;
 }
 
+/** Flow 06 final run (11 Dec 2026): a walk-in family has no app sign-in, so the server sends owner_user_id null. */
+describe('checkout of a walk-in family', () => {
+  it('passes the current-record check with owner_user_id null and checks out', async () => {
+    const f = checkoutFixture();
+    f.editCurrent((c) => {
+      c.aggregate.owner_user_id = null;
+    });
+    const m = await ready(f);
+    expect(m.error()).not.toContain('could not be verified');
+    expect(m.current()?.aggregate.owner_user_id).toBeNull();
+    await m.save();
+    await m.attest('GENERATED manual physical departure verification');
+    await m.checkout();
+    expect(m.error()).toBe('');
+    expect(m.receipt()?.kind).toBe('checkout');
+    m.destroy();
+  });
+  it('still refuses an owner_user_id that is neither null nor an ID', async () => {
+    const f = checkoutFixture();
+    f.editCurrent((c) => {
+      (c.aggregate as { owner_user_id: unknown }).owner_user_id = '';
+    });
+    const m = f.model();
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.current()).toBeNull();
+    expect(m.error()).not.toBe('');
+    m.destroy();
+  });
+});
+
 describe('checkout exact staff journey', () => {
   it.each([1, 2])('records %i selected people with correct partial or last-member family count', async (n) => {
     const f = checkoutFixture(),

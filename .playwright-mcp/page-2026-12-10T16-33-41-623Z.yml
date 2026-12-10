@@ -1,0 +1,21 @@
+- generic [active] [ref=e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e751]
+              - heading "Create account" [level=2] [ref=e752]
+            - progressbar "29" [ref=e768]
+            - generic [ref=e754]: 2 / 7
+            - generic [ref=e755]: Hakbang 2 · Terms
+            - group:
+              - generic [ref=e756]: Terms & privacy
+              - generic [ref=e769]: Your details are not sent to PhilSys or any third-party identity provider.
+              - button "Terms of use" [ref=e770]
+              - button "Privacy policy" [ref=e771]
+              - checkbox [checked] [ref=e772]
+              - generic [ref=e773]: I agree that my details are sent to the Milagros, Masbate server for resident verification.
+            - button "Back" [ref=e766]
+            - button "Continue" [ref=e767]

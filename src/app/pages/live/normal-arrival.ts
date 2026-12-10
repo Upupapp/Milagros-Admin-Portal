@@ -11,6 +11,9 @@ import { NormalArrivalModel } from '../../core/normal-arrival-model';
 import { dateTime } from '../../core/dates';
 import { plural } from '../../core/overview';
 
+/** The support needs an arrival needs known, in the order staff read them. */
+const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const;
+
 @Component({
   selector: 'app-normal-arrival',
   imports: [FormsModule, RouterLink],
@@ -201,15 +204,25 @@ export class NormalArrivalPage {
           ? 'Recorded in transit'
           : 'Recorded departed';
   }
+  /**
+   * A center's label: from the current options, else from the selection the page sent (Flow 06 final run, 11 Dec 2026:
+   * after an arrival the options are gone, and the receipt read "Recorded center (current label unavailable)").
+   */
   currentCentreName(id: string) {
-    return this.model.context()?.centres.find((c) => c.id === id)?.name ?? 'Recorded center (current label unavailable)';
+    const known = this.model.context()?.centres.find((c) => c.id === id)?.name;
+    if (known) return known;
+    const sent = [this.model.receipt()?.selection, this.model.draft()?.selection, this.model.confirmation()?.binding].find(
+      (s) => s?.placement?.centre_id === id && !!s.centre_label,
+    );
+    return sent?.centre_label ?? 'Recorded center (current label unavailable)';
   }
   private readonly normalReasons: Record<string, string> = {
     ARRIVAL_OPTIONS_REQUIRED: 'Choose the arriving people and check current destination options.',
     ARRIVAL_APPROVAL_REQUIRED: 'A current approved readiness declaration and reconciled opening are required.',
     ARRIVAL_CAPACITY: 'The selected people exceed current center or room person capacity.',
     ARRIVAL_COUNTER_RECONCILIATION: 'The recorded counts and room placements need to be matched by an authorized person.',
-    ARRIVAL_NEEDS_UNKNOWN: 'Support needs for the selected people are unknown. Review their needs records before arrival.',
+    ARRIVAL_NEEDS_UNKNOWN:
+      'A selected person’s medical, mobility or assisted needs are not recorded. Their needs must be recorded before arrival.',
     ARRIVAL_ROOM_UNAVAILABLE: 'This room is no longer an available active destination.',
     ARRIVAL_SOURCE_CHANGED:
       "The center's approved readiness or its head count changed since it was last read. Read the current records before you record an arrival.",
@@ -252,6 +265,24 @@ export class NormalArrivalPage {
       sharedNeeds: members.length > 1 && needs.size === 1 ? members[0].needs_summary : '',
       reasons: [...reasons].map(([r, names]) => ({ text: this.reasonLabel(r), names: names.join(', ') })),
     };
+  });
+  /**
+   * Flow 06 final run (11 Dec 2026): the server refuses an arrival while a selected person's medical, mobility or assisted
+   * needs are unknown (ARRIVAL_NEEDS_UNKNOWN). Who is missing what, from the current options read.
+   */
+  readonly needsGaps = computed(() =>
+    (this.model.context()?.members ?? [])
+      .filter((m) => this.model.selected().includes(m.id) && m.needs)
+      .map((m) => ({ name: m.name, missing: NEED_KINDS.filter((k) => m.needs![k] === 'unknown').join(', ') }))
+      .filter((g) => g.missing),
+  );
+  /** The family's needs record, for someone who may record needs there (Household vulnerability, Edit); null otherwise. */
+  readonly needsLink = computed(() => {
+    const familyId = this.model.current()?.aggregate.family_id,
+      me = this.access.current();
+    return familyId && canOpenSub(me, 'residents', 'household-vulnerability') && can(me, 'residents', 'Household vulnerability', 'Edit')
+      ? ['/residents/household-vulnerability/edit', familyId]
+      : null;
   });
   count(value: number | null | undefined) {
     return value === null || value === undefined ? 'Unknown' : String(value);

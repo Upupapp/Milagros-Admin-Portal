@@ -158,11 +158,16 @@ const PLAIN: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Invalid (?:option|enum value)\b/i, () => 'choose one of the options'],
   [/^Invalid (?:UUID|GUID)\b/i, () => 'enter a valid ID'],
   [/^Invalid input: expected \w+, received \w+$/i, () => 'check this value'],
+  // Final run (11 Dec 2026): "Give the due date (due_on) as YYYY-MM-DD", for a date field left empty.
+  [/^Give the .+ as YYYY-MM-DD$/i, () => 'choose a date'],
 ];
+
+/** A field's key the server names in brackets ("the due date (due_on)") is never shown (final run, 11 Dec 2026). */
+const withoutKeys = (message: string) => message.replace(/\s*\([a-z][a-z0-9]*(?:_[a-z0-9]+)+\)/g, '');
 
 /** One field's problem as a short clause: zod's defaults reworded; a server's own (friendlier) sentence kept. */
 export function plainProblem(message: string): string {
-  const m = message.trim().replace(/\.+$/, '');
+  const m = withoutKeys(message.trim()).replace(/\.+$/, '');
   for (const [re, say] of PLAIN) {
     const hit = m.match(re);
     if (hit) return say(hit);
@@ -179,7 +184,7 @@ function pathWords(path: string): string {
 
 /** A problem whose field the form did not label: named from its path; a server's own sentence is kept as it is. */
 function unlabeledProblem(p: FieldProblem): string {
-  const m = p.message.trim().replace(/\.+$/, '');
+  const m = withoutKeys(p.message.trim()).replace(/\.+$/, '');
   if (!PLAIN.some(([re]) => re.test(m))) return m + '.';
   const where = pathWords(p.path);
   const said = plainProblem(m);

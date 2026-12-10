@@ -331,6 +331,7 @@ export class NormalArrivalModel {
           needs_summary: n
             ? `Mobility ${n.mobility}; medical ${n.medical}; assisted ${n.assisted}`
             : 'Select members and check current support options',
+          needs: n ? { mobility: n.mobility, medical: n.medical, assisted: n.assisted } : null,
           state: stay?.state ?? 'none',
           centre_id: stay?.placement?.centre_id ?? null,
           room_id: stay?.placement?.room_id ?? null,
