@@ -251,7 +251,8 @@ describe('Final-QA MDR-3 and L-6: disabled advisory actions say why', () => {
     );
     current.set(actor(['View', 'Review advisory', 'Approve advisory', 'Publish']));
     fixture.detectChanges();
-    expect(page.actionReason('approve')).toBe('');
+    // E2E 10 Dec 2026: with the permission, Approve still waits for a current review (the server refuses without one).
+    expect(page.actionReason('approve')).toBe('Record a review first: tick the three checks and press Record review.');
     expect(page.actionReason('publish')).toContain('needs a current approval');
     b.advisory.state = 'Published';
     page.bundle.set({ ...b });

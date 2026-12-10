@@ -185,6 +185,14 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   it('lets the selected report’s file count open the report with its files shown (E2E 10 Dec 2026)', async () => {
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0001'));
+    // The redesigned register shows the Selected report panel in the List only layout, with nothing selected at first:
+    // switch to it and pick the report with files.
+    t.button('List only')!.click();
+    await t.settle(() => !!t.body.querySelector('aside[aria-label="Selected report"]'));
+    Array.from(t.body.querySelectorAll<HTMLTableRowElement>('tbody tr'))
+      .find((r) => r.textContent!.includes('IR-2026-0002'))!
+      .querySelector<HTMLButtonElement>('button.rowpick')!
+      .click();
     await t.settle(() => !!t.body.querySelector('aside[aria-label="Selected report"] a[href*="files=1"]'));
     const link = t.body.querySelector<HTMLAnchorElement>('aside[aria-label="Selected report"] a[href*="files=1"]')!;
     expect(link.getAttribute('href')).toBe(`/sakuna/command-and-response/incident/${CMD_ID}?files=1`);
