@@ -723,6 +723,24 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     expect(Date.parse(t.checked_at)).toBeLessThanOrEqual(now);
     expect(Date.parse(t.expires_at) - Date.parse(t.checked_at)).toBeLessThanOrEqual(24 * 3_600_000);
   });
+  it('says the incident panels are loading until they arrive, and holds Cancel meanwhile (QA, 10 Dec 2026)', async () => {
+    const { page, api } = setup('dispatch');
+    const history = deferred<{ items: never[]; next_cursor: null }>();
+    Object.assign(api, {
+      history: vi.fn(() => history.promise),
+      assignments: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      getHandoff: vi.fn().mockResolvedValue({ handoff: null, current: false }),
+      resources: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    page.bundle.set({ incident: { id: 'case', version: 1, active_assignment_id: null } } as unknown as CommandBundle);
+    const run = page.supporting();
+    expect(page.supportingLoading()).toBe(true);
+    page.cancel();
+    expect(page.error()).toBe("This incident's teams are still loading. Try again in a moment.");
+    history.resolve({ items: [], next_cursor: null });
+    await run;
+    expect(page.supportingLoading()).toBe(false);
+  });
   it('offers dispatch leads by name, never by person ID', async () => {
     const { page, api } = setup('dispatch');
     (api as unknown as { person: ReturnType<typeof vi.fn> }).person = vi.fn(async (id: string) => ({

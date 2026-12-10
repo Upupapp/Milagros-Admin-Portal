@@ -338,6 +338,8 @@ export class LiveCommandPage {
   readonly resourceRequiresReload = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  /** History, teams sent, handover and (on Dispatch) the team list are still loading after the incident opened. */
+  readonly supportingLoading = signal(false);
   readonly supportingError = signal('');
   private epoch = 0;
   private listSequence = 0;
@@ -1706,7 +1708,9 @@ export class LiveCommandPage {
           const b = await this.api.get(this.id()!, this.controller?.signal);
           if (epoch !== this.epoch) return;
           this.applyCase(b);
-          if (this.view !== 'chat') await this.supporting();
+          // QA (10 Dec 2026): the incident and its step open as soon as the incident loads; its history, teams and
+          // handover fill in after (they can take a few seconds), each saying it is loading meanwhile.
+          if (this.view !== 'chat') void this.supporting();
         }
       } else if (this.view === 'command') {
         const overview = await this.api.overview(this.controller?.signal);
@@ -1784,6 +1788,7 @@ export class LiveCommandPage {
   async supporting() {
     const epoch = this.epoch;
     this.supportingError.set('');
+    this.supportingLoading.set(true);
     try {
       await Promise.all([
         this.loadHistory(),
@@ -1793,6 +1798,8 @@ export class LiveCommandPage {
       ]);
     } catch (e) {
       if (epoch === this.epoch) this.supportingError.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.supportingLoading.set(false);
     }
   }
   async moreEvents() {
@@ -2215,6 +2222,10 @@ export class LiveCommandPage {
   cancel() {
     const b = this.bundle();
     if (!b) return;
+    if (this.supportingLoading()) {
+      this.error.set("This incident's teams are still loading. Try again in a moment.");
+      return;
+    }
     const a = this.assignments().find((a) => a.id === b.incident.active_assignment_id),
       versions: Record<string, number> = {};
     if (!a || a.resources.some((r) => !this.resources().some((x) => x.resource.id === r.resource_id))) {
