@@ -30,9 +30,10 @@ import { Toasts } from '../../core/toast';
 import { Pager, pageOf } from '../pager';
 import { toneOf } from '../../core/status';
 import { barangayShort } from '../../core/barangays';
+import { Icon } from '../../core/ui';
 @Component({
   selector: 'app-live-centre-profiles',
-  imports: [PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary, Pager],
+  imports: [PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary, Pager, Icon],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
@@ -54,7 +55,52 @@ import { barangayShort } from '../../core/barangays';
     .pfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); padding: var(--s-2) var(--s-4) var(--s-3); }
     .pfoot app-pager { flex: 1 1 auto; }
     .pfoot:empty { display: none; }
-    .pfoot .fine { margin-right: auto; font-size: var(--fs-xs); color: var(--muted); }`,
+    .pfoot .fine { margin-right: auto; font-size: var(--fs-xs); color: var(--muted); }
+    .ptitle { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+    .trow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .ptitle .sub { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+    .ptitle .sub:empty { display: none; }
+    .cform { display: block; min-width: 0; }
+    .cset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem); gap: var(--s-3); align-items: start; }
+    .cfields, .cfac { margin: 0; }
+    .frow { display: grid; gap: var(--s-3); }
+    .f2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .f3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .f3a { grid-template-columns: minmax(0, 1fr) minmax(6rem, 8rem) minmax(7rem, 9rem); }
+    .hint { font-size: var(--fs-xs); color: var(--muted); }
+    .cfields .hint { margin-top: calc(-1 * var(--s-2)); }
+    .priv { border: 1px solid var(--gold-50); background: var(--gold-50); border-radius: var(--r-md); padding: var(--s-3); }
+    .priv summary { cursor: pointer; display: flex; align-items: center; gap: var(--s-2); font-weight: 500; color: var(--gold-800); }
+    .priv .frow { margin-top: var(--s-3); }
+    .cfac h3 { margin: 0; font-size: var(--fs-lg); }
+    .fmatrix { width: 100%; min-width: 0; border-collapse: collapse; font-size: var(--fs-md); }
+    .fmatrix th, .fmatrix td { text-align: left; padding: var(--s-2) var(--s-1); border-top: 1px solid var(--line); vertical-align: middle; }
+    .fmatrix thead th { border-top: 0; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
+    .fmatrix tbody th { font-weight: 400; color: var(--ink); }
+    .fmatrix input { width: 1.1rem; height: 1.1rem; accent-color: var(--brand); margin: 0; }
+    .cfoot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+    .pview { display: block; min-width: 0; }
+    .pgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); gap: var(--s-3); align-items: stretch; }
+    .pgrid h3 { margin: 0; font-size: var(--fs-lg); }
+    .phone { width: 100%; max-width: 16rem; margin: 0 auto; border: var(--s-2) solid var(--ink); border-radius: var(--r-xl); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; }
+    .pnotch { display: flex; justify-content: center; padding: var(--s-1) 0; background: var(--white); }
+    .pnotch span { width: 3.5rem; height: var(--s-1); border-radius: var(--r-pill); background: var(--ink); }
+    .ptop { background: var(--white); padding: var(--s-2) var(--s-3); font-size: var(--fs-sm); font-weight: 600; border-bottom: 1px solid var(--line); }
+    .pbody { padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-2); min-height: 16rem; }
+    .pbody > .btn { align-self: center; }
+    .pcard { background: var(--white); border-radius: var(--r-md); padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); }
+    .pcard b { font-weight: 500; color: var(--ink); }
+    .pcard .row { gap: var(--s-2); align-items: center; }
+    .pfac { list-style: none; margin: var(--s-1) 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-0); }
+    .pfac li { display: flex; justify-content: space-between; gap: var(--s-2); }
+    .pempty { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); text-align: center; padding: var(--s-5) var(--s-2); }
+    .pempty b { font-weight: 500; }
+    .pempty small { font-size: var(--fs-xs); color: var(--muted); }
+    .ring { width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand); display: grid; place-items: center; }
+    .fine { font-size: var(--fs-xs); color: var(--muted); }
+    .receipt { display: flex; align-items: center; gap: var(--s-2); margin: 0; }
+    @media (max-width: 900px) { .cset, .pgrid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 600px) { .f2, .f3, .f3a { grid-template-columns: minmax(0, 1fr); } }`,
   ],
 })
 export class LiveCentreProfiles {
@@ -92,7 +138,7 @@ export class LiveCentreProfiles {
   readonly history = signal<CentreHistory[]>([]);
   readonly historyNext = signal<string | null>(null);
   readonly publicRecord = signal<PublicCentre | null>(null);
-  readonly publicNotice = signal('Public profile not loaded.');
+  readonly publicNotice = signal('Refresh to see the current public profile.');
   readonly statuses = ['Standby', 'Open', 'Full', 'Closed'] as const;
   /** Profiles B (owner, 8 Dec 2026): the centers as a table, 10 a page. */
   readonly tablePage = signal(0);
@@ -104,6 +150,12 @@ export class LiveCentreProfiles {
   }
   readonly serviceFields = reportedServiceFields;
   readonly services = normalizedReportedServices;
+  /** Add a center B (owner, 10 Dec 2026): each facility is one row of three choices. */
+  readonly serviceOptions: { value: ReportedServiceStatus; label: string }[] = [
+    { value: 'available', label: 'Available' },
+    { value: 'unavailable', label: 'Unavailable' },
+    { value: 'unknown', label: 'Not confirmed' },
+  ];
   serviceLabel(status: ReportedServiceStatus) {
     return status === 'available' ? 'Reported available' : status === 'unavailable' ? 'Reported unavailable' : 'Not confirmed';
   }
@@ -122,14 +174,6 @@ export class LiveCentreProfiles {
     const c = this.record();
     return c ? { ...c.state.profile, id: c.id, version: c.version } : null;
   });
-  readonly fields: { key: 'name' | 'address' | 'manager' | 'contact' | 'location_source' | 'source_evidence'; label: string }[] = [
-    { key: 'name', label: 'Center name' },
-    { key: 'address', label: 'Location / address' },
-    { key: 'manager', label: 'Accountable manager · private' },
-    { key: 'contact', label: 'Contact details · private' },
-    { key: 'location_source', label: 'Supplied coordinate source' },
-    { key: 'source_evidence', label: 'Administrator source evidence · private' },
-  ];
   private generation = 0;
   private controller?: AbortController;
   private pending: { fingerprint: string; uuid: string } | null = null;
@@ -161,7 +205,7 @@ export class LiveCentreProfiles {
   private clearPublic() {
     clearTimeout(this.leaseTimer);
     this.publicRecord.set(null);
-    this.publicNotice.set('Public profile must be refreshed before use.');
+    this.publicNotice.set('Refresh to see the current public profile.');
   }
   readonly recheckDestination = async () => {
     const prior = this.publicRecord(),
@@ -295,7 +339,7 @@ export class LiveCentreProfiles {
     this.clearActions();
     this.clearPublic();
   }
-  setText(key: (typeof this.fields)[number]['key'] | 'barangay_id', value: string) {
+  setText(key: 'name' | 'address' | 'manager' | 'contact' | 'location_source' | 'source_evidence' | 'barangay_id', value: string) {
     this.draft.update((p) => ({ ...p, [key]: value }));
     this.attested.set(false);
   }

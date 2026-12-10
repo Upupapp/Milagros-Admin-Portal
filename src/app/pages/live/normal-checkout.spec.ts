@@ -595,4 +595,39 @@ describe('normal checkout page deliberate staff boundaries', () => {
     fixture.detectChanges();
     expect(recordButton().disabled).toBe(true);
   });
+  /** Owner's pick (Record departures B, 10 Dec 2026): a blocked family shows the reason first and the steps greyed. */
+  it('shows why departures cannot be recorded first, greys the steps, and opens them on Review source and counts', async () => {
+    await setup(false, false, true);
+    const c = presentCurrent();
+    c.display.members = c.display.members.slice(0, 1);
+    c.aggregate.state.stays = c.aggregate.state.stays.slice(0, 1);
+    c.authority = {
+      status: 'needs_reconciliation',
+      reasons: [{ code: 'POPULATION_RECONCILIATION_REQUIRED', source: 'population', detail: 'x' }],
+    };
+    page.model.current.set(c);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      text = (q: string) => el.querySelector(q)!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(text('h1')).toBe('Record departures · Generated family');
+    expect(text('.trow .pill')).toBe('View only');
+    expect(text('#nc-blocked')).toBe('Counts at this center aren’t checked');
+    expect(text('.blocked p')).toBe(
+      'Departures can be recorded once the center coordinator reconciles stays and counts. No one has to stay.',
+    );
+    expect(text('.blocked small')).toBe('Recording needs your own account with Manage evacuation.');
+    expect(Array.from(el.querySelectorAll('.gstep')).map((s) => s.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      '1Who is leaving0 of 1 · Sample head, present',
+      '2NotesAfter people are chosen',
+      '3ConfirmPhysical check, then record',
+    ]);
+    expect(el.querySelector('.cgrid')).toBeNull();
+    expect(el.querySelector('.notice')).toBeNull();
+    (Array.from(el.querySelectorAll('.blocked button')) as HTMLButtonElement[])
+      .find((b) => b.textContent === 'Review source and counts')!
+      .click();
+    fixture.detectChanges();
+    expect(el.querySelector('.blocked')).toBeNull();
+    expect(el.querySelector('.cgrid #nc-people')).not.toBeNull();
+  });
 });
