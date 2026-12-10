@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview } from '../../core/command-api';
 import { ApiError } from '../../core/api-client';
-import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal } from './command-live';
+import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal, freshReadinessTimes } from './command-live';
 import { Toasts } from '../../core/toast';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
@@ -707,6 +707,19 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
       () => {},
     );
     expect(page.error()).toBe('Some details need fixing. Checked for duplicates: confirm duplicates were checked.');
+  });
+  it("a new readiness check never starts before the resource's last change (QA, 10 Dec 2026)", () => {
+    const now = Date.parse('2026-12-10T10:07:30.000Z');
+    // Changed long ago: the check starts a minute back, on the minute, and runs just under 24 hours.
+    expect(freshReadinessTimes(now, '2026-12-10T09:00:00.000Z')).toEqual({
+      checked_at: '2026-12-10T10:06:00.000Z',
+      expires_at: '2026-12-11T10:05:00.000Z',
+    });
+    // Changed 20 seconds ago: the check starts the second after that change, still not later than now.
+    const t = freshReadinessTimes(now, '2026-12-10T10:07:10.400Z');
+    expect(t.checked_at).toBe('2026-12-10T10:07:11.000Z');
+    expect(Date.parse(t.checked_at)).toBeLessThanOrEqual(now);
+    expect(Date.parse(t.expires_at) - Date.parse(t.checked_at)).toBeLessThanOrEqual(24 * 3_600_000);
   });
   it('offers dispatch leads by name, never by person ID', async () => {
     const { page, api } = setup('dispatch');

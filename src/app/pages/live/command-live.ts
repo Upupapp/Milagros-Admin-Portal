@@ -203,8 +203,12 @@ const readinessDraft = (): CommandReadiness => ({
   comms_checked: false,
 });
 /** A new readiness check: checked a moment ago (never later than the server's clock), valid for just under 24 hours. */
-export const freshReadinessTimes = (now = Date.now()) => {
-  const checked = Math.floor((now - 60_000) / 60_000) * 60_000;
+export const freshReadinessTimes = (now = Date.now(), changedAt?: string) => {
+  let checked = Math.floor((now - 60_000) / 60_000) * 60_000;
+  // QA (10 Dec 2026): a check can't come before the resource's last change (the server refuses it), so a team
+  // that was just edited starts its check a second after that change.
+  const changed = changedAt ? Date.parse(changedAt) : NaN;
+  if (Number.isFinite(changed) && checked <= changed) checked = Math.ceil((changed + 1) / 1000) * 1000;
   return { checked_at: new Date(checked).toISOString(), expires_at: new Date(checked + 24 * 3_600_000 - 60_000).toISOString() };
 };
 const resourceFields = (r: CommandResource): CommandResourceFields => ({
@@ -1832,6 +1836,11 @@ export class LiveCommandPage {
         this.keys.clear();
         this.notice.set('');
         await this.supporting();
+        // QA (10 Dec 2026): after Validate or Dispatch, open the next step instead of leaving the finished form on screen.
+        if ((kind === 'verify' || kind === 'dispatch') && phase !== b.incident.phase) {
+          const next = this.caseNext(phase);
+          if (next) void this.router.navigate(this.link(next, result.incident.id)).catch(() => {});
+        }
       },
       () => this.conflict.set(true),
     );
@@ -2369,7 +2378,8 @@ export class LiveCommandPage {
         ) as unknown as CommandReadiness)
       : readinessDraft();
     // QA (10 Dec 2026): a new check starts at now and runs 24 hours, not at the old check's expired times.
-    if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now()) Object.assign(saved, freshReadinessTimes());
+    if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now())
+      Object.assign(saved, freshReadinessTimes(Date.now(), r.updated_at));
     this.readiness.set(saved);
     this.latestResource.set(null);
     this.resourceConflict.set(false);
@@ -2442,6 +2452,12 @@ export class LiveCommandPage {
     if (check && !r) return;
     if (check && Date.parse(readiness.checked_at) > Date.now() + 60_000) {
       this.error.set("The check time can't be later than now. Use the time the team was checked.");
+      return;
+    }
+    if (check && Date.parse(readiness.checked_at) < Date.parse(r!.updated_at)) {
+      this.error.set(
+        `This resource was changed at ${dateTime(r!.updated_at)}, after the check time. Check it again: set Readiness checked to that time or later.`,
+      );
       return;
     }
     if (check && JSON.stringify(resourceFields(r!)) !== JSON.stringify(data)) {

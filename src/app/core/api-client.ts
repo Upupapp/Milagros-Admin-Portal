@@ -78,7 +78,8 @@ const COPY: Record<string, string> = {
   RESOURCE_ALLOCATED: 'This team is out on an incident right now. Release it from that incident first, then check or change it.',
   RESPONDER_ALREADY_ALLOCATED:
     'The team lead or a driver you chose is still assigned to another incident. Release them from that incident first, or choose another team.',
-  INVALID_READINESS_TIME: "Check the times: the check can't be later than now, and it stays valid for at most 24 hours after it was done.",
+  INVALID_READINESS_TIME:
+    "Check the times: the check can't be earlier than the resource's last change or later than now, and it stays valid for at most 24 hours after it was done.",
   READINESS_CHECKS_REQUIRED: 'Tick every readiness check before you save.',
   DISPATCH_TEAM_LEAD_REQUIRED: 'Choose a team lead from the teams you selected.',
   CAPABILITY_SHORTFALL: "The teams you chose don't cover what this incident needs. Add a team, or change the needs.",
