@@ -140,4 +140,85 @@ describe('S02 versioned workflow boundaries', () => {
     expect(page.bundle()).toBeNull();
     expect(api.history).not.toHaveBeenCalled();
   });
+  it('keeps Publish off until the validation is saved, and shows the saved validation after saving', async () => {
+    const ready = (state: 'pending' | 'validated', source: string): PreparednessBundle => {
+      const b = bundle();
+      b.freshness = 'current';
+      Object.assign(b.assessment, {
+        hazard: 'Sample flood',
+        risk: 'moderate',
+        source: 'Sample file',
+        method: 'Sample desk review',
+        assessed_on: '2026-12-01',
+        expires_on: '2027-06-01',
+      });
+      b.assessment.validation = {
+        state,
+        source,
+        actor_user_id: state === 'validated' ? 'synthetic' : null,
+        at: state === 'validated' ? '2026-12-10T07:00:00Z' : null,
+      };
+      return b;
+    };
+    const api = {
+      get: vi.fn().mockResolvedValue(ready('pending', '')),
+      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      save: vi.fn().mockResolvedValue(ready('validated', 'Synthetic desk check')),
+      publish: vi.fn(),
+    };
+    const { page, h } = await setup(api);
+    page.go(3);
+    h.detectChanges();
+    // The form's controls register with their form a microtask after they are drawn.
+    await h.fixture.whenStable();
+    const publish = () =>
+      [...h.routeNativeElement!.querySelectorAll('button')].find((b) => b.textContent!.includes('Publish current assessment'))!;
+    const root = h.routeNativeElement!;
+    const radio = root.querySelectorAll('input[name="validation"]')[2] as HTMLInputElement;
+    radio.click();
+    const field = root.querySelector('input[name="validation-source"]') as HTMLInputElement;
+    field.value = 'Synthetic desk check';
+    field.dispatchEvent(new Event('input'));
+    h.detectChanges();
+    expect(page.validation).toBe('validated');
+    expect(page.publishBlock()).toBe('Save the validation first.');
+    expect(publish().disabled).toBe(true);
+    expect(h.routeNativeElement!.textContent).toContain('Picked, not saved yet');
+    await page.save('validation');
+    h.detectChanges();
+    await h.fixture.whenStable();
+    h.detectChanges();
+    expect(page.validationDirty()).toBe(false);
+    expect(page.publishBlock()).toBe('');
+    expect(publish().disabled).toBe(false);
+    expect(page.source).toBe('Synthetic desk check');
+    expect(h.routeNativeElement!.textContent).toContain('Saved: Validated');
+    expect(h.routeNativeElement!.textContent).toContain('Synthetic desk check');
+  });
+  it('reads the audit history in words, not the server reason', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(bundle()),
+      history: vi.fn().mockResolvedValue({
+        items: [
+          { id: 'h1', reason: 'publish', actor_user_id: 'synthetic', created_at: '2026-12-10T07:07:00Z' },
+          { id: 'h2', reason: 'edit::reopened:', actor_user_id: 'synthetic', created_at: '2026-12-10T07:06:00Z' },
+          { id: 'h3', reason: 'edit:hazard,assets_source:reopened:response', actor_user_id: null, created_at: '2026-12-10T07:05:00Z' },
+        ],
+        next_cursor: null,
+      }),
+    };
+    const { page, h } = await setup(api);
+    page.go(4);
+    h.detectChanges();
+    const text = h.routeNativeElement!.textContent!;
+    expect(text).toContain('Published');
+    expect(text).toContain('Saved, no evidence changed');
+    expect(text).toContain('Evidence edited · 2 fields');
+    expect(text).toContain('Asset source');
+    expect(text).toContain('Reopened planning checks: Response.');
+    expect(text).not.toContain('edit:');
+    page.historyTab.set('publication');
+    h.detectChanges();
+    expect(h.routeNativeElement!.textContent).not.toContain('Evidence edited');
+  });
 });
