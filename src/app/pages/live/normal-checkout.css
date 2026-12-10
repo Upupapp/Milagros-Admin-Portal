@@ -120,6 +120,93 @@ summary {
 .chead h1 {
   margin: 0;
 }
+.ctitle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.trow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+/* Record departures B (owner, 10 Dec 2026): the reason first, then the steps greyed until they can be used. */
+.blocked {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-5);
+  padding: var(--s-6);
+}
+.bicon {
+  width: 6rem;
+  height: 6rem;
+  border-radius: var(--r-xl);
+  background: var(--gold-50);
+  color: var(--gold-800);
+  display: grid;
+  place-items: center;
+}
+.btext {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.blocked h2 {
+  font-size: var(--fs-lg);
+}
+.btext p {
+  margin: 0;
+  color: var(--muted);
+}
+.btext small {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.blocked .btn {
+  align-self: center;
+}
+.gsteps {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-1) var(--s-4);
+}
+.gstep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) 0;
+  color: var(--muted);
+}
+.gstep + .gstep {
+  border-top: 1px solid var(--line);
+}
+.gstep .n {
+  background: var(--slate-50);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.gstep b {
+  font-weight: 500;
+}
+.gstep small {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+}
+@media (max-width: 600px) {
+  .blocked {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s-4);
+  }
+  .bicon {
+    width: var(--ctl-xl);
+    height: var(--ctl-xl);
+  }
+}
 .chead p {
   margin: var(--s-1) 0 0;
 }
