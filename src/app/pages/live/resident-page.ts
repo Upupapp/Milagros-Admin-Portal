@@ -1,4 +1,17 @@
-import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -26,6 +39,9 @@ import {
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
+import { InfoTip } from '../info-tip';
+import { Pager, pageOf } from '../pager';
+import { RingGauge } from '../overview/charts';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { toneOf } from '../../core/status';
@@ -41,11 +57,34 @@ const CORRECT_LABELS: FieldLabels = { '/rsbsa_no': 'RSBSA number', '/fishr_no': 
 const SAVED_WORDS: Record<string, string> = { classes: 'sectors', rsbsa_no: 'RSBSA number', fishr_no: 'FishR number' };
 const RECORD_KEY: Record<string, string> = { rsbsa_no: 'rsbsaNo', fishr_no: 'fishrNo' };
 type Form = Omit<ResidentPatch, 'expected_version'>;
+type Change = NonNullable<ResidentDetail['history']>[number];
+type Tab = 'overview' | 'requests' | 'history';
+/** A row of the walk-in details sheet; `add` names the field Add opens, when the person may fill it in. */
+type SheetRow = { label: string; value: string; add: string | null; tag: string; tone: string };
+/** What a change was about, for the Latest changes bar: household, sectors or the resident's own details. */
+const KINDS = {
+  household: { label: 'Household', color: 'var(--brand)' },
+  personal: { label: 'Personal', color: 'var(--slate)' },
+  sectors: { label: 'Sectors', color: 'var(--gold-600)' },
+} as const;
+const SECTOR_FIELDS = ['classes', 'is_farmer', 'is_fisherfolk', 'rsbsa_no', 'fishr_no'];
+function kindOf(h: Change): keyof typeof KINDS {
+  const field = typeof h['field'] === 'string' ? (h['field'] as string) : '',
+    what = (h.what ?? '').toLowerCase();
+  if (field.startsWith('household.') || field.startsWith('family_member.') || what.startsWith('household')) return 'household';
+  if (SECTOR_FIELDS.includes(field) || /sector|rsbsa|fishr/.test(what)) return 'sectors';
+  return 'personal';
+}
 
-/** One resident from the server (API mode): details, and Correct details, Move barangay and Revoke as their access allows. */
+/**
+ * One resident from the server (API mode): details, and Correct details, Move barangay and Revoke as their access allows.
+ * Owner's picks (10 Dec 2026): a resident who signed up in the app gets Resident record B (header card, Overview, Requests
+ * and History tabs, overview cards); a record staff added gets Walk-in record B (fact strip, one details sheet with Add
+ * on each empty field, and a side rail).
+ */
 @Component({
   selector: 'app-live-resident-page',
-  imports: [RouterLink, NotHere, Icon, ConfirmDialog, ResidentRequestsCard],
+  imports: [NgTemplateOutlet, RouterLink, NotHere, Icon, ConfirmDialog, ResidentRequestsCard, InfoTip, RingGauge, Pager],
   template: `
     @if (missing()) {
       <app-not-here what="resident" [why]="missing()" to="/residents/resident-registry" label="Back to the registry" />
@@ -57,38 +96,66 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
     } @else {
       @let p = r()!;
       <div class="detail rise">
-        <a class="back" routerLink="/residents/resident-registry"><app-icon name="back" [size]="16" />Resident registry</a>
-        <section class="card stack" style="gap: var(--s-3)">
-          <div class="wrap" style="align-items: center; gap: var(--s-3)">
-            <span class="avatar tone-blue" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(p.name) }}</span>
-            <div class="stack" style="gap: var(--s-0); flex: 1 1 240px">
-              <h1 style="font-size: var(--fs-2xl); font-weight: 600">{{ p.name }}</h1>
-              <span class="muted">{{ p.residentNo }} · Brgy. {{ p.barangay }} · joined {{ date(p.joined) }} · {{ sourceWords(p.source) }}</span>
+        <!-- Owner's picks (10 Dec 2026): Resident record B (tabs and overview cards) for a resident who signed up in the app;
+             Walk-in record B (fact strip and one details sheet) for a record staff added. -->
+        @if (staffAdded()) {
+          <div class="whead">
+            <span class="avatar tone-blue wav" aria-hidden="true">{{ initialsOf(p.name) }}</span>
+            <div class="who">
+              <a class="back" routerLink="/residents/resident-registry"><app-icon name="back" [size]="16" />Resident registry</a>
+              <ng-container *ngTemplateOutlet="nameRow" />
             </div>
-            <span class="pill" [class]="'pill tone-' + tone()">{{ statusLabel() }}</span>
+            <ng-container *ngTemplateOutlet="acts" />
           </div>
-          @if (p.deceasedOn) { <p class="wrap"><span class="pill tone-slate">Deceased · {{ date(p.deceasedOn) }}</span></p> }
-          @else if (p.movedOutOn) { <p class="wrap"><span class="pill tone-slate">Moved out · {{ date(p.movedOutOn) }}{{ p.movedTo ? ' · to ' + p.movedTo : '' }}</span></p> }
-          @if (p.duplicate_status === 'open') { <p class="note warn">This account is in an open pair in Duplicate accounts.@if (canDuplicates()) { <a class="link" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> }</p> }
-          <!-- QA (10 Dec 2026): a record staff added has no sign-in, so it can't be verified here; say how it gets there. -->
-          @if (statusLabel() === 'Unverified' && p.source !== 'Mobile App') { <p class="note">Unverified: staff added this record, so it has no sign-in and can't be verified from here. If this resident signs up in the Milagros app, the two records appear under Verification › Duplicates to be matched; their ID is then checked in Verification.</p> }
-          @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
-          @if (saved()) { <p id="rp-saved" class="note ok" role="status">{{ saved() }}</p> }
+        } @else {
+          <a class="back" routerLink="/residents/resident-registry"><app-icon name="back" [size]="16" />Resident registry</a>
+          <section class="card rhead">
+            <span class="avatar tone-blue rav" aria-hidden="true">{{ initialsOf(p.name) }}</span>
+            <div class="who"><ng-container *ngTemplateOutlet="nameRow" /></div>
+            <ng-container *ngTemplateOutlet="acts" />
+          </section>
+        }
+
+        <ng-template #nameRow>
+          <div class="nm">
+            <h1>{{ p.name }}</h1>
+            <span [class]="'pill tone-' + tone()">{{ statusLabel() }}</span>
+            <!-- QA (10 Dec 2026): a record staff added has no sign-in, so it can't be verified here; say how it gets there. -->
+            @if (statusLabel() === 'Unverified' && staffAdded()) {
+              <app-info about="Unverified"><p>Staff added this record, so it has no sign-in and can't be verified from here. If this resident signs up in the Milagros app, the two records appear under Verification › Duplicates to be matched; their ID is then checked in Verification.</p></app-info>
+            }
+          </div>
+          <span class="meta">{{ p.residentNo }} · Brgy. {{ p.barangay }} · joined {{ date(p.joined) }} · {{ sourceWords(p.source) }}</span>
+        </ng-template>
+
+        <ng-template #acts>
           @if (mode() === 'view') {
-            @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
-            <div class="wrap" style="gap: var(--s-2)">
-              @if (canEdit()) { <button type="button" class="btn" (click)="start('correct')">Correct details</button> }
-              <!-- FE-31 (owner, 19 Nov 2026): a number the resident verified is theirs; staff may only remove it, with a reason. -->
-              @if (canEdit() && verifiedMobile()) { <button type="button" class="btn" (click)="start('unmobile')">Remove number</button> }
-              @else if (canEdit()) { <button type="button" class="btn" (click)="start('mobile')">{{ p.mobile ? 'Change mobile number' : 'Add mobile number' }}</button> }
-              @if (canTransfer()) { <button type="button" class="btn" (click)="start('transfer')">Move to another barangay</button> }
-              @if (canRevoke()) { <button type="button" class="btn danger" (click)="start('revoke')">Revoke verification</button> }
-              @if (verification(); as v) { <a class="btn" [routerLink]="['/residents/verification', v.id]">{{ v.can_review && canVerify() ? 'Review the verification' : 'Open the verification' }}</a> }
-              @if (p.householdId && canHouseholds()) { <a class="btn" [routerLink]="['/residents/household', p.householdId]">Open the household</a> }
+            <div class="acts">
+              @if (verification(); as v) { <a class="btn small primary" [routerLink]="['/residents/verification', v.id]">{{ v.can_review && canVerify() ? 'Review the verification' : 'Open the verification' }}</a> }
+              @if (canEdit()) { <button type="button" class="btn small" [class.primary]="!verification()" (click)="start('correct')">Correct details</button> }
+              @if (menuActions()) {
+                <details class="more" #more>
+                  <summary class="btn small">More actions<app-icon name="down" [size]="14" /></summary>
+                  <div class="menu">
+                    @if (staffAdded() && canEdit()) {
+                      @if (verifiedMobile()) { <button type="button" (click)="more.open = false; start('unmobile')">Remove number</button> }
+                      @else { <button type="button" (click)="more.open = false; start('mobile')">{{ p.mobile ? 'Change mobile number' : 'Add mobile number' }}</button> }
+                    }
+                    @if (canTransfer()) { <button type="button" (click)="more.open = false; start('transfer')">Move to another barangay</button> }
+                    @if (canRevoke()) { <button type="button" class="danger" (click)="more.open = false; start('revoke')">Revoke verification</button> }
+                  </div>
+                </details>
+              }
             </div>
-            @if (!canEdit() && !canRevoke()) { <p class="muted">You can view this resident. Your access does not include changing their record.</p> }
           }
-        </section>
+        </ng-template>
+
+        @if (p.deceasedOn) { <p class="wrap"><span class="pill tone-slate">Deceased · {{ date(p.deceasedOn) }}</span></p> }
+        @else if (p.movedOutOn) { <p class="wrap"><span class="pill tone-slate">Moved out · {{ date(p.movedOutOn) }}{{ p.movedTo ? ' · to ' + p.movedTo : '' }}</span></p> }
+        @if (p.duplicate_status === 'open') { <p class="note warn">This account is in an open pair in Duplicate accounts.@if (canDuplicates()) { <a class="link" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> }</p> }
+        @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
+        @if (saved()) { <p id="rp-saved" class="note ok" role="status">{{ saved() }}</p> }
+        @if (mode() === 'view' && failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
 
         @switch (mode()) {
           @case ('correct') {
@@ -96,16 +163,16 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
               <h2 id="c-h">Correct details</h2>
               <p class="muted">The name is locked: a resident changes it with a new verification. To move barangay, use Move to another barangay.</p>
               <div class="grid">
-                <label class="field">Date of birth<input type="date" [value]="f().birthdate ?? ''" (input)="set('birthdate', $any($event.target).value || null)" /></label>
-                <label class="field">Sex<select (change)="set('sex', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of sexes; track o) { <option [value]="o" [selected]="f().sex === o">{{ o }}</option> }</select></label>
-                <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of civil; track o) { <option [value]="o" [selected]="f().civilStatus === o">{{ o }}</option> }</select></label>
-                <label class="field">Email (contact)<input type="email" [value]="f().email ?? ''" (input)="set('email', $any($event.target).value || null)" /></label>
+                <label class="field">Date of birth<input type="date" name="birthdate" [value]="f().birthdate ?? ''" (input)="set('birthdate', $any($event.target).value || null)" /></label>
+                <label class="field">Sex<select name="sex" (change)="set('sex', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of sexes; track o) { <option [value]="o" [selected]="f().sex === o">{{ o }}</option> }</select></label>
+                <label class="field">Civil status<select name="civilStatus" (change)="set('civilStatus', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of civil; track o) { <option [value]="o" [selected]="f().civilStatus === o">{{ o }}</option> }</select></label>
+                <label class="field">Email (contact)<input type="email" name="email" [value]="f().email ?? ''" (input)="set('email', $any($event.target).value || null)" /></label>
                 <label class="field">Occupation<input name="occupation" [value]="f().occupation ?? ''" (input)="set('occupation', $any($event.target).value || null)" /></label>
-                <label class="field">Education<select (change)="set('education', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of education; track o) { <option [value]="o" [selected]="f().education === o">{{ opt(o) }}</option> }</select></label>
-                <label class="field">Sitio / Purok<input [value]="f().purok ?? ''" (input)="set('purok', $any($event.target).value || null)" /></label>
+                <label class="field">Education<select name="education" (change)="set('education', $any($event.target).value || null)"><option value="">Not recorded</option>@for (o of education; track o) { <option [value]="o" [selected]="f().education === o">{{ opt(o) }}</option> }</select></label>
+                <label class="field">Sitio / Purok<input name="purok" [value]="f().purok ?? ''" (input)="set('purok', $any($event.target).value || null)" /></label>
               </div>
-              <label class="field">Address<input [value]="f().address ?? ''" (input)="set('address', $any($event.target).value || null)" /></label>
-              <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
+              <label class="field">Address<input name="address" [value]="f().address ?? ''" (input)="set('address', $any($event.target).value || null)" /></label>
+              <fieldset name="classes" class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0"><legend class="muted">Sectors</legend>
                 <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="(f().classes ?? []).includes(c)" (change)="toggleClass(c)" /> {{ opt(c) }}</label> }</div>
                 <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
                 @if (shownNumbers().length) {
@@ -165,38 +232,206 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
           }
         }
 
-        @if (mode() === 'correct') {
-          <p class="muted">The current details are in the form above.</p>
-        } @else {
-        <section class="card stack" style="gap: var(--s-3)" aria-labelledby="d-h">
-          <h2 id="d-h">Details</h2>
-          <dl class="facts">
-            <div><dt>Date of birth</dt><dd>{{ date(p.birthdate) || 'Not recorded' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
-            <div><dt>Sex</dt><dd>{{ p.sex || 'Not recorded' }}</dd></div>
-            <div><dt>Civil status</dt><dd>{{ p.civilStatus || 'Not recorded' }}</dd></div>
-            <div><dt>Mobile</dt><dd>{{ p.mobile || 'Not recorded' }}@if (mobileLabel(); as ml) {{{ ' ' }}<span class="pill" [class]="'pill tone-' + mobileTone()" style="margin-left: var(--s-1)">{{ ml }}</span> }</dd></div>
-            <div><dt>Email</dt><dd>{{ p.email || 'Not recorded' }}</dd></div>
-            <div><dt>Occupation</dt><dd>{{ p.occupation || 'Not recorded' }}</dd></div>
-            <div><dt>Education</dt><dd>{{ opt(p.education) || 'Not recorded' }}</dd></div>
-            <div><dt>Address</dt><dd>{{ fullAddress(p) || 'Not recorded' }}</dd></div>
-            <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not recorded' }}</dd></div>
-            <div><dt>Sectors</dt><dd>{{ p.classes.length ? opts(p.classes) : 'None' }}</dd></div>
-            @if (p.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ p.rsbsaNo }}</dd></div> }
-            @if (p.fishrNo) { <div><dt>FishR number</dt><dd>{{ p.fishrNo }}</dd></div> }
-            <div><dt>Profile complete</dt><dd>{{ p.completeness }}%</dd></div>
-            @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ opt(p.emergency!.relationship) }}) {{ p.emergency!.phone }}</dd></div> }
-          </dl>
-        </section>
-        }
-        <app-resident-requests [accountId]="p.id" />
-        @if (p.history?.length) {
-          <section class="card stack" style="gap: var(--s-2)" aria-labelledby="h-h">
-            <h2 id="h-h">History</h2>
-            @for (h of p.history; track $index) { <div class="line"><span><b>{{ label(h) }}</b><small>{{ h.by ?? '' }} {{ date($any(h.at)) }}</small></span></div> }
-          </section>
+        @if (mode() !== 'correct') {
+          @if (staffAdded()) {
+            <dl class="card strip" aria-label="At a glance">
+              <div><dt>Age</dt><dd [class.none]="p.age === null">{{ p.age ?? 'Not recorded' }}</dd></div>
+              <div><dt>Sex</dt><dd [class.none]="!p.sex">{{ p.sex || 'Not recorded' }}</dd></div>
+              <div><dt>Civil status</dt><dd [class.none]="!p.civilStatus">{{ p.civilStatus || 'Not recorded' }}</dd></div>
+              <div><dt>Work</dt><dd [class.none]="!p.occupation">{{ p.occupation || 'Not recorded' }}</dd></div>
+              <div><dt>Profile complete</dt><dd class="pc">{{ p.completeness }}%<span class="track" aria-hidden="true"><span [style.width.%]="p.completeness"></span></span></dd></div>
+            </dl>
+            <div class="wk">
+              <section class="card sheet" aria-label="Details">
+                @for (g of sheet(); track g.title) {
+                  <h2 class="gh">{{ g.title }}</h2>
+                  <dl>
+                    @for (row of g.rows; track row.label) {
+                      <div class="srow">
+                        <dt>{{ row.label }}</dt>
+                        <dd>
+                          @if (row.value) { <span>{{ row.value }}</span> } @else { <span class="none">Not recorded</span> }
+                          @if (row.tag) {{{ ' ' }}<span [class]="'pill plain tone-' + row.tone">{{ row.tag }}</span> }
+                          @if (row.add) { <button type="button" class="add" [attr.aria-label]="'Add ' + row.label.toLowerCase()" (click)="addField(row.add)">Add</button> }
+                        </dd>
+                      </div>
+                    }
+                  </dl>
+                }
+              </section>
+              <div class="rail">
+                <section class="card stack" style="gap: var(--s-2)" aria-labelledby="a-h">
+                  <h2 id="a-h">Activity</h2>
+                  <ol class="tl">
+                    @for (h of activity(); track $index) { <li [style.--dot]="h.color"><span>{{ h.text }}<small>{{ h.sub }}</small></span></li> }
+                  </ol>
+                  @if (changes().length > 5) { <button type="button" class="go" (click)="allActivity.set(!allActivity())">{{ allActivity() ? 'Show the latest 5' : 'Show all ' + changes().length }}</button> }
+                </section>
+                <app-resident-requests [accountId]="p.id" [compact]="true" />
+                @if (p.householdId && canHouseholds()) {
+                  <section class="card stack" style="gap: var(--s-1)" aria-labelledby="hh-h">
+                    <h2 id="hh-h">Household</h2>
+                    <a class="go" [routerLink]="['/residents/household', p.householdId]">Open the household</a>
+                  </section>
+                }
+              </div>
+            </div>
+          } @else {
+            <div class="tabs" role="tablist" aria-label="Resident">
+              <button type="button" role="tab" id="t-ov" aria-controls="p-ov" [class.on]="tab() === 'overview'" [attr.aria-selected]="tab() === 'overview'" (click)="tab.set('overview')">Overview</button>
+              <button type="button" role="tab" id="t-rq" aria-controls="p-rq" [class.on]="tab() === 'requests'" [attr.aria-selected]="tab() === 'requests'" (click)="tab.set('requests')">Requests{{ requestCount() === null ? '' : ' · ' + requestCount() }}</button>
+              <button type="button" role="tab" id="t-hi" aria-controls="p-hi" [class.on]="tab() === 'history'" [attr.aria-selected]="tab() === 'history'" (click)="tab.set('history')">History · {{ changes().length }}</button>
+            </div>
+            @if (tab() === 'overview') {
+              <div class="ov" role="tabpanel" id="p-ov" aria-labelledby="t-ov">
+                <section class="card prof" aria-labelledby="pc-h">
+                  <span class="ring"><app-ring-gauge [share]="p.completeness / 100" [size]="92" [showText]="false" [label]="'Profile ' + p.completeness + ' percent complete'" /><b aria-hidden="true">{{ p.completeness }}%</b></span>
+                  <div class="stack" style="gap: var(--s-1)">
+                    <h2 id="pc-h">{{ p.completeness >= 100 ? 'Profile complete' : 'Profile not complete' }}</h2>
+                    <small class="muted">{{ notRecorded().length ? 'Not recorded: ' + notRecorded().join(', ') : 'Every field is filled' }}</small>
+                  </div>
+                </section>
+                <section class="card stack" style="gap: var(--s-2)" aria-labelledby="ct-h">
+                  <h2 id="ct-h">Contact</h2>
+                  <dl class="facts one">
+                    <div><dt>Mobile</dt><dd>{{ p.mobile || 'Not recorded' }}@if (mobileLabel(); as ml) {{{ ' ' }}<span class="pill" [class]="'pill tone-' + mobileTone()" style="margin-left: var(--s-1)">{{ ml }}</span> }</dd></div>
+                    <div><dt>Email</dt><dd>{{ p.email || 'Not recorded' }}</dd></div>
+                  </dl>
+                  <!-- FE-31 (owner, 19 Nov 2026): a number the resident verified is theirs; staff may only remove it, with a reason. -->
+                  @if (mode() === 'view' && canEdit()) {
+                    @if (verifiedMobile()) { <button type="button" class="go" (click)="start('unmobile')">Remove number</button> }
+                    @else { <button type="button" class="go" (click)="start('mobile')">{{ p.mobile ? 'Change mobile number' : 'Add mobile number' }}</button> }
+                  }
+                </section>
+                <section class="card stack" style="gap: var(--s-2)" aria-labelledby="hm-h">
+                  <h2 id="hm-h">Home</h2>
+                  <div class="home">
+                    <span class="tile" aria-hidden="true"><app-icon name="home" [size]="18" /></span>
+                    <dl class="facts one">
+                      <div><dt>Address</dt><dd>{{ fullAddress(p) || 'Not recorded' }}</dd></div>
+                      <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not recorded' }}</dd></div>
+                    </dl>
+                  </div>
+                  @if (p.householdId && canHouseholds()) { <a class="go" [routerLink]="['/residents/household', p.householdId]">Open the household</a> }
+                </section>
+                <section class="card stack span2" style="gap: var(--s-3)" aria-labelledby="ab-h">
+                  <h2 id="ab-h">About</h2>
+                  <dl class="facts three">
+                    <div><dt>Date of birth</dt><dd>{{ date(p.birthdate) || 'Not recorded' }}@if (p.age !== null) { ({{ p.age }}) }</dd></div>
+                    <div><dt>Sex</dt><dd>{{ p.sex || 'Not recorded' }}</dd></div>
+                    <div><dt>Civil status</dt><dd>{{ p.civilStatus || 'Not recorded' }}</dd></div>
+                    <div><dt>Occupation</dt><dd>{{ p.occupation || 'Not recorded' }}</dd></div>
+                    <div><dt>Education</dt><dd>{{ opt(p.education) || 'Not recorded' }}</dd></div>
+                    @if (p.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ p.rsbsaNo }}</dd></div> }
+                    @if (p.fishrNo) { <div><dt>FishR number</dt><dd>{{ p.fishrNo }}</dd></div> }
+                    @if (p.emergency?.name) { <div><dt>Emergency contact</dt><dd>{{ p.emergency!.name }} ({{ opt(p.emergency!.relationship) }}) {{ p.emergency!.phone }}</dd></div> }
+                  </dl>
+                  <ul class="secs" aria-label="Sectors">
+                    @for (c of p.classes; track c) { <li>{{ opt(c) }}</li> } @empty { <li class="none">No sectors</li> }
+                  </ul>
+                </section>
+                <section class="card stack" style="gap: var(--s-2)" aria-labelledby="lc-h">
+                  <h2 id="lc-h">Latest changes</h2>
+                  @if (changes().length) {
+                    <div class="mix" aria-hidden="true">@for (m of mix(); track m.label) { <span [style.width.%]="m.share" [style.background]="m.color"></span> }</div>
+                    <small class="muted">{{ mixText() }}</small>
+                    <ol class="tl">
+                      @for (h of changes().slice(0, 3); track $index) { <li [style.--dot]="kindColor(h)"><span>{{ label(h) }}</span></li> }
+                    </ol>
+                    <button type="button" class="go" (click)="tab.set('history')">All {{ changes().length }} in History</button>
+                  } @else { <p class="muted">No changes yet.</p> }
+                </section>
+              </div>
+            }
+            <div role="tabpanel" id="p-rq" aria-labelledby="t-rq" [hidden]="tab() !== 'requests'"><app-resident-requests [accountId]="p.id" (count)="requestCount.set($event)" /></div>
+            @if (tab() === 'history') {
+              <section class="card stack" style="gap: var(--s-2)" role="tabpanel" id="p-hi" aria-labelledby="t-hi">
+                <h2 class="sr-only">History</h2>
+                @for (h of historyPage().rows; track $index) { <div class="line"><span><b>{{ label(h) }}</b><small>{{ h.by ?? '' }} {{ date($any(h.at)) }}</small></span></div> }
+                @empty { <p class="muted">No changes yet.</p> }
+                @if (changes().length > 10) { <app-pager [total]="changes().length" [(page)]="page" label="Pages of changes" /> }
+              </section>
+            }
+          }
         }
       </div>
     }
+  `,
+  styles: `
+    h1 { font-size: var(--fs-2xl); font-weight: 600; }
+    .who { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
+    .nm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .meta { font-size: var(--fs-sm); color: var(--muted); }
+    .rhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
+    .rav { width: calc(var(--ctl-xl) + var(--s-6)); height: calc(var(--ctl-xl) + var(--s-6)); font-size: var(--fs-xl); font-weight: 600; }
+    .whead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+    .wav { width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg); font-weight: 600; }
+    .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .more { position: relative; }
+    .more > summary { list-style: none; }
+    .more > summary::-webkit-details-marker { display: none; }
+    .menu { position: absolute; right: 0; top: calc(100% + var(--s-1)); z-index: 20; min-width: 220px; display: flex; flex-direction: column; padding: var(--s-1);
+      border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); box-shadow: var(--shadow); }
+    .menu button { min-height: var(--ctl); padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit;
+      font-size: var(--fs-md); text-align: left; cursor: pointer; }
+    .menu button:hover { background: var(--brand-wash); }
+    .menu button.danger { color: var(--rose); }
+    .go { align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700);
+      text-decoration: none; cursor: pointer; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
+    .go::after { content: '\\203A'; margin-left: var(--s-1); }
+    .go:hover { text-decoration: underline; }
+    .none { color: var(--muted); }
+
+    /* Resident record B: overview cards. */
+    .ov { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: start; }
+    .ov .span2 { grid-column: span 2; }
+    @media (max-width: 960px) { .ov { grid-template-columns: minmax(0, 1fr); } .ov .span2 { grid-column: auto; } }
+    .prof { display: flex; align-items: center; gap: var(--s-4); }
+    .ring { position: relative; display: inline-flex; flex: none; }
+    .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
+    .prof small { font-size: var(--fs-sm); }
+    .facts.one { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+    .facts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    @media (max-width: 720px) { .facts.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .home { display: flex; align-items: flex-start; gap: var(--s-3); }
+    .home .facts { flex: 1; min-width: 0; }
+    .tile { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand); }
+    .secs { list-style: none; margin: 0; padding: var(--s-3) 0 0; border-top: 1px solid var(--slate-50); display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .secs li { padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; }
+    .secs li.none { background: var(--slate-50); color: var(--muted); font-weight: 400; }
+    .mix { display: flex; height: var(--s-2); border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }
+    .tl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+    .tl li { display: grid; grid-template-columns: var(--s-3) minmax(0, 1fr); gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); }
+    .tl li::before { content: ''; width: var(--s-2); height: var(--s-2); margin-top: var(--s-1); border-radius: 50%; background: var(--dot, var(--brand)); }
+    .tl small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+
+    /* Walk-in record B: fact strip, one details sheet and a side rail. */
+    .strip { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; }
+    .strip > div { padding: var(--s-3) var(--s-4); border-right: 1px solid var(--slate-50); display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+    .strip > div:last-child { border-right: 0; }
+    .strip dt { font-size: var(--fs-xs); color: var(--muted); }
+    .strip dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+    .strip dd.none { font-size: var(--fs-md); font-weight: 400; color: var(--muted); }
+    .strip .pc { display: flex; align-items: center; gap: var(--s-2); }
+    .strip .pc .track { flex: 1; min-width: var(--s-7); }
+    @media (max-width: 960px) { .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .strip > div { border-bottom: 1px solid var(--slate-50); } }
+    .wk { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s-3); align-items: start; }
+    @media (max-width: 960px) { .wk { grid-template-columns: minmax(0, 1fr); } }
+    .sheet { padding: 0; overflow: hidden; }
+    .sheet .gh { margin: 0; padding: var(--s-2) var(--s-4); background: var(--paper); border-bottom: 1px solid var(--slate-50); font-size: var(--fs-xs); font-weight: 500;
+      color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .sheet .gh:not(:first-child) { border-top: 1px solid var(--line); }
+    .sheet dl { margin: 0; }
+    .srow { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); gap: var(--s-4); align-items: center; padding: var(--s-2) var(--s-4); min-height: var(--ctl);
+      border-top: 1px solid var(--slate-50); font-size: var(--fs-md); }
+    .srow:first-child { border-top: 0; }
+    .srow dt { color: var(--muted); }
+    .srow dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); overflow-wrap: anywhere; color: var(--ink); }
+    .srow .add { margin-left: auto; min-height: var(--ctl-sm); padding: 0 var(--s-2); border: 0; border-radius: var(--r-pill); background: none; font: inherit; font-size: var(--fs-sm);
+      font-weight: 500; color: var(--brand-700); cursor: pointer; }
+    .srow .add:hover { background: var(--brand-wash); }
+    .srow .pill { margin-left: auto; }
+    .rail { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   `,
 })
 export class LiveResidentPage {
@@ -219,8 +454,9 @@ export class LiveResidentPage {
   protected readonly opt = optionLabel;
   protected readonly opts = (list: string[]) => list.map(optionLabel).join(', ');
   private readonly route = inject(ActivatedRoute);
-  private readonly toasts = inject(Toasts);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly toasts = inject(Toasts);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   private readonly access = inject(AccessService);
   private readonly api = inject(ResidentsApi);
@@ -281,6 +517,129 @@ export class LiveResidentPage {
   });
   protected readonly tone = computed(() => toneOf(this.statusLabel()));
 
+  /** A record staff added (a walk-in, or imported): no sign-in, so the walk-in layout. */
+  protected readonly staffAdded = computed(() => {
+    const p = this.r();
+    return !!p && p.source !== 'Mobile App';
+  });
+  /** Whether More actions has anything in it for this person. */
+  protected readonly menuActions = computed(() => this.canTransfer() || this.canRevoke() || (this.staffAdded() && this.canEdit()));
+  protected readonly tab = signal<Tab>('overview');
+  /** How many requests the Requests tab lists, once read. */
+  protected readonly requestCount = signal<number | null>(null);
+  protected readonly page = signal(0);
+  protected readonly allActivity = signal(false);
+  /** The record's changes, newest first. */
+  protected readonly changes = computed(() =>
+    (this.r()?.history ?? [])
+      .map((h, i) => ({ h, i }))
+      .sort((a, b) => String(b.h.at ?? '').localeCompare(String(a.h.at ?? '')) || a.i - b.i)
+      .map((x) => x.h),
+  );
+  protected readonly historyPage = computed(() => pageOf(this.changes(), this.page()));
+  /** The Latest changes bar: each kind's share of the changes. */
+  protected readonly mix = computed(() => {
+    const all = this.changes();
+    return (Object.keys(KINDS) as (keyof typeof KINDS)[])
+      .map((k) => ({ ...KINDS[k], n: all.filter((h) => kindOf(h) === k).length }))
+      .filter((m) => m.n > 0)
+      .map((m) => ({ ...m, share: (m.n / all.length) * 100 }));
+  });
+  protected readonly mixText = computed(() =>
+    this.mix()
+      .map((m) => m.label + ' ' + m.n)
+      .join(' · '),
+  );
+  protected kindColor(h: Change) {
+    return KINDS[kindOf(h)].color;
+  }
+  /** The walk-in's Activity: its latest changes, and how the record started. */
+  protected readonly activity = computed(() => {
+    const p = this.r();
+    if (!p) return [];
+    const all = this.changes(),
+      shown = this.allActivity() ? all : all.slice(0, 5);
+    const rows = shown.map((h) => ({
+      text: historyLabel(h),
+      sub: [h.by, fmtDate(h.at ?? null)].filter(Boolean).join(' · '),
+      color: this.kindColor(h),
+    }));
+    if (shown.length === all.length) {
+      const how = this.sourceWords(p.source);
+      rows.push({ text: how.charAt(0).toUpperCase() + how.slice(1), sub: fmtDate(p.joined), color: 'var(--brand)' });
+    }
+    return rows;
+  });
+  /** The fields this page shows that have nothing in them. */
+  protected readonly notRecorded = computed(() => {
+    const p = this.r();
+    if (!p) return [];
+    const fields: [string, unknown][] = [
+      ['Date of birth', p.birthdate],
+      ['Sex', p.sex],
+      ['Civil status', p.civilStatus],
+      ['Mobile', p.mobile],
+      ['Email', p.email],
+      ['Occupation', p.occupation],
+      ['Education', p.education],
+      ['Address', this.fullAddress(p)],
+      ['Housing ownership', p.household?.housingOwnership?.trim()],
+    ];
+    return fields.filter(([, v]) => !v).map(([k]) => k);
+  });
+  /** The walk-in's details sheet, in three groups; an empty field has Add when the person may fill it in. */
+  protected readonly sheet = computed(() => {
+    const p = this.r();
+    if (!p) return [];
+    const edit = this.canEdit();
+    const row = (label: string, value: string | null | undefined, add: string | null, tag = '', tone = ''): SheetRow => ({
+      label,
+      value: value ?? '',
+      add: !value && edit ? add : null,
+      tag: value ? tag : '',
+      tone,
+    });
+    const home = [row('Sectors', this.opts(p.classes), 'classes'), row('Housing ownership', p.household?.housingOwnership?.trim(), null)];
+    if (p.rsbsaNo) home.push(row('RSBSA number', p.rsbsaNo, null));
+    if (p.fishrNo) home.push(row('FishR number', p.fishrNo, null));
+    if (p.emergency?.name)
+      home.push(row('Emergency contact', `${p.emergency.name} (${optionLabel(p.emergency.relationship)}) ${p.emergency.phone}`, null));
+    return [
+      {
+        title: 'Personal',
+        rows: [row('Date of birth', fmtDate(p.birthdate), 'birthdate'), row('Education', optionLabel(p.education), 'education')],
+      },
+      {
+        title: 'Contact',
+        rows: [
+          row('Mobile', p.mobile, 'mobile', this.mobileLabel(), this.mobileTone()),
+          row('Email', p.email, 'email'),
+          row('Address', this.fullAddress(p), 'address'),
+        ],
+      },
+      { title: 'Home and sectors', rows: home },
+    ];
+  });
+  /** Add on an empty field: Correct details (or the mobile number form), with that field focused. */
+  protected addField(name: string) {
+    this.start(name === 'mobile' ? 'mobile' : 'correct');
+    afterNextRender(
+      () => {
+        const el = this.host.nativeElement.querySelector<HTMLElement>(`[name="${name}"]`);
+        const target = el instanceof HTMLFieldSetElement ? el.querySelector<HTMLElement>('input') : el;
+        target?.focus();
+        target?.scrollIntoView?.({ block: 'center' });
+      },
+      { injector: this.injector },
+    );
+  }
+  /** More actions closes on a click anywhere else. */
+  @HostListener('document:click', ['$event'])
+  protected closeMenus(e: Event) {
+    for (const d of Array.from(this.host.nativeElement.querySelectorAll<HTMLDetailsElement>('details.more[open]')))
+      if (!d.contains(e.target as Node)) d.open = false;
+  }
+
   private readSequence = 0;
   private destroyed = false;
 
@@ -317,6 +676,11 @@ export class LiveResidentPage {
     if (!keep) {
       this.r.set(null);
       this.verification.set(null);
+      // A refresh keeps the tab and the Requests count: the record stays on screen and its requests card is not read again.
+      this.tab.set('overview');
+      this.requestCount.set(null);
+      this.page.set(0);
+      this.allActivity.set(false);
     }
     this.mode.set('view');
     this.f.set({});

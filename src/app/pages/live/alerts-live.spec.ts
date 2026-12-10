@@ -480,6 +480,191 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(el.querySelector<HTMLFieldSetElement>('.cform fieldset.csecs')!.disabled).toBe(true);
   });
 });
+
+describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four steps', () => {
+  const HOUR = 3_600_000;
+  const review = (at: number) => ({
+    content_revision: 1,
+    audience_fingerprint: 'f',
+    checks: { audience: true, action: true, equivalence: true },
+    source: 'Sample desk review',
+    actor_user_id: 'u',
+    acting_person_id: 'p',
+    recorded_at: new Date(at).toISOString(),
+  });
+  async function render(
+    extra: Record<string, unknown> = {},
+    actions = ['View', 'Review advisory', 'Approve advisory', 'Publish', 'Send advisory'],
+    audience: Record<string, unknown> = {},
+  ) {
+    const current = signal(actor(actions));
+    const now = Date.now();
+    const advisory = {
+      ...bundle().advisory,
+      id: 'a',
+      office_id: 'o1',
+      state: 'Draft',
+      content_revision: 1,
+      review: null,
+      approval: null,
+      published_at: null,
+      publication: null,
+      withdrawal_reason: null,
+      superseded_by: null,
+      content: {
+        ...emptyAlertContent(),
+        title: 'Sample flood watch',
+        authority: 'Sample authority',
+        body: 'Sample body.',
+        protective_action: 'Sample action.',
+        assistance: 'Sample assistance.',
+        authority_source: 'Sample call log',
+        assistance_source: 'Sample desk',
+        issued_at: new Date(now - HOUR).toISOString(),
+        expires_at: new Date(now + HOUR).toISOString(),
+      },
+      ...extra,
+    };
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        offices: [{ id: 'o1', name: 'Sample office' }],
+        barangays: [],
+        provider: 'unavailable',
+        server_time: new Date(now).toISOString(),
+        notice: '',
+      }),
+      communities: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      get: vi.fn().mockResolvedValue({
+        ...bundle(),
+        approval_current: false,
+        advisory,
+        audience: { ...bundle().audience, fingerprint: 'f', ...audience },
+        provider: { state: 'unavailable', delivery_proven: false },
+        outreach: [],
+        server_time: new Date(now).toISOString(),
+      }),
+      history: vi.fn().mockResolvedValue({
+        items: [{ id: 'h1', action: 'published', reason: 'Sample reason', recorded_at: new Date(now).toISOString(), snapshot: advisory }],
+        next_cursor: null,
+        withheld_scopes: false,
+      }),
+      tasks: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      deliveries: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveAlertsPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: AlertsApi, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'review' } }, paramMap: of(convertToParamMap({ id: 'a' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveAlertsPage);
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () =>
+        !fixture.componentInstance.busy() &&
+        fixture.componentInstance.history().length === 1 &&
+        el.querySelectorAll('app-page-parts .steps a').length === 4,
+      () => fixture.detectChanges(),
+    );
+    return { fixture, el, page: fixture.componentInstance };
+  }
+  const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const badges = (el: HTMLElement) => Array.from(el.querySelectorAll('.tsteps .thead .pill')).map((p) => text(p));
+
+  it('names the four steps; step 1 shows the times as tiles and where it stands in a rail', async () => {
+    const { el } = await render();
+    expect(Array.from(el.querySelectorAll('app-page-parts .steps a')).map((a) => text(a))).toEqual([
+      '1Sample flood watch',
+      '2Review, approve, publish',
+      '3Push and text messages',
+      '4Advisory history',
+    ]);
+    expect(text(el.querySelector('header.chead h1'))).toBe('Review & publication');
+    expect(text(el.querySelector('.asum .bhead .pill'))).toBe('Draft · not published');
+    expect(Array.from(el.querySelectorAll('.asum .fact small')).map((s) => text(s))).toEqual(['Checked', 'Issued', 'Expires', 'From']);
+    expect(text(el.querySelector('.asum .facts'))).toContain('Sample office');
+    expect(Array.from(el.querySelectorAll('.asum .acard h3')).map((h) => text(h))).toEqual(['Protective action', 'Assistance']);
+    expect(text(el.querySelector('.rail'))).toContain('ApprovalNot approved yet');
+    expect(text(el.querySelector('.rail'))).toContain('Text messagesText messages not connected yet');
+    expect(text(el.querySelector('.rail'))).toContain('Draft: residents don’t see this until it is published.');
+    // On Review & publication, its own link is left out; Coverage stays.
+    const links = Array.from(el.querySelectorAll('.amain nav a')).map((a) => text(a));
+    expect(links).toContain('Coverage & outreach');
+    expect(links).not.toContain('Review & publication');
+  });
+
+  it('step 2 is one track: Done, Your turn or Locked per step, and the checks move to Approve once a review is recorded', async () => {
+    const fresh = await render();
+    // E2E (10 Dec 2026): the server approves only an up-to-date review, so Approve waits for one.
+    expect(badges(fresh.el)).toEqual(['Your turn', 'Locked', 'Locked']);
+    expect(fresh.el.querySelectorAll('input[name="review-check-audience"]').length).toBe(1);
+    TestBed.resetTestingModule();
+    const reviewed = await render({ state: 'In_review', review: review(Date.now()) });
+    expect(badges(reviewed.el)).toEqual(['Done', 'Your turn', 'Locked']);
+    const steps = reviewed.el.querySelectorAll('.tsteps > li');
+    expect(text(steps[0])).toContain('✓ Audience');
+    expect(text(steps[0])).toContain('Evidence: Sample desk review');
+    expect(steps[1].querySelectorAll('input[name="review-check-audience"]').length).toBe(1);
+    expect(reviewed.el.querySelector('#rv-more')).toBeNull();
+    Array.from(reviewed.el.querySelectorAll<HTMLButtonElement>('.arev .bhead button'))[0].click();
+    reviewed.fixture.detectChanges();
+    expect(Array.from(reviewed.el.querySelectorAll('#rv-more button')).map((b) => text(b))).toEqual([
+      'Withdraw advisory',
+      'Replace with the chosen advisory',
+    ]);
+  });
+
+  it('flow 04: the Publish step says a follow-up is needed where residents cannot be reached', async () => {
+    const reach = {
+      community_id: 'c1',
+      current: true,
+      known_registered_eligible: 1,
+      unresolved_registered: 0,
+      missing_phone: 2,
+      missing_device: 0,
+    };
+    const { el } = await render({}, undefined, { unresolved_registered: 0, communities: [reach] });
+    const note = el.querySelector('.tsteps > li:last-child #followup-needed')!;
+    expect(text(note)).toContain('Before publishing, add a follow-up for residents this advisory can');
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/coverage/a?step=Follow-up');
+  });
+
+  it('a withdrawn advisory says so at the head of the track, with its reason', async () => {
+    const { el } = await render({ state: 'Withdrawn', withdrawal_reason: 'Sample reason', published_at: new Date().toISOString() });
+    expect(text(el.querySelector('.arev .ended'))).toBe('WithdrawnResidents no longer see it as current. Reason: Sample reason');
+    expect(badges(el)[2]).toBe('Done');
+    expect(text(el.querySelector('.asum .bhead .pill'))).toBe('Withdrawn');
+  });
+
+  it('step 3 shows the channels as switches, says text messages are not connected, and an empty log with its icon', async () => {
+    const { el } = await render();
+    expect(Array.from(el.querySelectorAll('.chans .chan b')).map((b) => text(b))).toEqual([
+      'In-app inbox',
+      'Push to phones',
+      'Text messages',
+    ]);
+    expect(el.querySelectorAll('.chans input.switch').length).toBe(1);
+    expect(text(el.querySelectorAll('.chans .chan')[2])).toContain('Not connected');
+    expect(text(el.querySelector('.plog .dempty b'))).toBe('No delivery attempts yet');
+    expect(el.querySelector('.chans fieldset, .chans')!.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('step 4 is a locked timeline, and its last step leads back to the advisories', async () => {
+    const { el, fixture } = await render();
+    expect(text(el.querySelector('.ahist .lockchip'))).toBe('Can’t be changed');
+    expect(text(el.querySelector('.hlist summary .hn'))).toBe('PublishedSample reason');
+    el.querySelectorAll<HTMLAnchorElement>('app-page-parts .steps a')[3].click();
+    fixture.detectChanges();
+    const done = Array.from(el.querySelectorAll<HTMLAnchorElement>('app-page-parts .pager a')).find((a) => text(a).startsWith('Done'))!;
+    expect(text(done)).toBe('Done: back to advisories');
+    expect(done.getAttribute('href')).toBe('/sakuna/advisories-and-alerts');
+  });
+});
+
 describe('Review & publication, flow 04 (10 Dec 2026)', () => {
   const coverage = (missing: number) =>
     ({

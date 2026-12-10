@@ -170,6 +170,87 @@ describe('S02 versioned workflow boundaries', () => {
     expect(page.bundle()).toBeNull();
     expect(api.history).not.toHaveBeenCalled();
   });
+  it('keeps Publish off until the validation is saved, and shows the saved validation after saving', async () => {
+    const ready = (state: 'pending' | 'validated', source: string): PreparednessBundle => {
+      const b = bundle();
+      b.freshness = 'current';
+      Object.assign(b.assessment, {
+        hazard: 'Sample flood',
+        risk: 'moderate',
+        source: 'Sample file',
+        method: 'Sample desk review',
+        assessed_on: '2026-12-01',
+        expires_on: '2027-06-01',
+      });
+      b.assessment.validation = {
+        state,
+        source,
+        actor_user_id: state === 'validated' ? 'synthetic' : null,
+        at: state === 'validated' ? '2026-12-10T07:00:00Z' : null,
+      };
+      return b;
+    };
+    const api = {
+      get: vi.fn().mockResolvedValue(ready('pending', '')),
+      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      save: vi.fn().mockResolvedValue(ready('validated', 'Synthetic desk check')),
+      publish: vi.fn(),
+    };
+    const { page, h } = await setup(api);
+    page.go(3);
+    h.detectChanges();
+    // The form's controls register with their form a microtask after they are drawn.
+    await h.fixture.whenStable();
+    const publish = () =>
+      [...h.routeNativeElement!.querySelectorAll('button')].find((b) => b.textContent!.includes('Publish current assessment'))!;
+    const root = h.routeNativeElement!;
+    const radio = root.querySelectorAll('input[name="validation"]')[2] as HTMLInputElement;
+    radio.click();
+    const field = root.querySelector('input[name="validation-source"]') as HTMLInputElement;
+    field.value = 'Synthetic desk check';
+    field.dispatchEvent(new Event('input'));
+    h.detectChanges();
+    expect(page.validation).toBe('validated');
+    expect(page.publishBlock()).toBe('Save the validation first.');
+    expect(publish().disabled).toBe(true);
+    expect(h.routeNativeElement!.textContent).toContain('Picked, not saved yet');
+    await page.save('validation');
+    h.detectChanges();
+    await h.fixture.whenStable();
+    h.detectChanges();
+    expect(page.validationDirty()).toBe(false);
+    expect(page.publishBlock()).toBe('');
+    expect(publish().disabled).toBe(false);
+    expect(page.source).toBe('Synthetic desk check');
+    expect(h.routeNativeElement!.textContent).toContain('Saved: Validated');
+    expect(h.routeNativeElement!.textContent).toContain('Synthetic desk check');
+  });
+  it('reads the audit history in words, not the server reason', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(bundle()),
+      history: vi.fn().mockResolvedValue({
+        items: [
+          { id: 'h1', reason: 'publish', actor_user_id: 'synthetic', created_at: '2026-12-10T07:07:00Z' },
+          { id: 'h2', reason: 'edit::reopened:', actor_user_id: 'synthetic', created_at: '2026-12-10T07:06:00Z' },
+          { id: 'h3', reason: 'edit:hazard,assets_source:reopened:response', actor_user_id: null, created_at: '2026-12-10T07:05:00Z' },
+        ],
+        next_cursor: null,
+      }),
+    };
+    const { page, h } = await setup(api);
+    page.go(4);
+    h.detectChanges();
+    const text = h.routeNativeElement!.textContent!;
+    expect(text).toContain('Published');
+    expect(text).toContain('Saved, no evidence changed');
+    expect(text).toContain('Evidence edited · 2 fields');
+    expect(text).toContain('Asset source');
+    expect(text).toContain('Reopened planning checks: Response.');
+    expect(text).not.toContain('edit:');
+    page.historyTab.set('publication');
+    h.detectChanges();
+    expect(h.routeNativeElement!.textContent).not.toContain('Evidence edited');
+  });
 });
 describe('plain staff wording (flow 04, 10 Dec 2026)', () => {
   it('shows empty fields as Not recorded and dates as dates, with no time-zone sentence', async () => {
@@ -206,7 +287,7 @@ describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the ste
     expect(page.noteFor('validate')).toEqual(expect.objectContaining({ bad: true, text: expect.stringContaining('Another staff member') }));
     const alert = (h.routeNativeElement as HTMLElement).querySelector('[data-reveal][role=alert]');
     expect(alert?.textContent).toContain('Another staff member');
-    expect(alert?.closest('section')?.querySelector('h2')?.textContent).toBe('Validate and publish');
+    expect(alert?.closest('section')?.querySelector('h2')?.textContent).toBe('Validate the saved version');
     expect(text()).toContain('Synthetic barangay');
     expect(text()).not.toContain('Retry loading');
   });
@@ -219,9 +300,9 @@ describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the ste
     };
     const { h, page, text } = await setup(api, true);
     expect(page.validateBlock()).toContain('your own account');
-    const option = (h.routeNativeElement as HTMLElement).querySelector<HTMLOptionElement>(
-      'select[name=validation] option[value=validated]',
-    );
+    page.go(3);
+    h.detectChanges();
+    const option = (h.routeNativeElement as HTMLElement).querySelector<HTMLInputElement>('input[name=validation][value=validated]');
     expect(option?.disabled).toBe(true);
     expect(text()).toContain('Return to your own account');
     page.validation = 'validated';
@@ -248,6 +329,8 @@ describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the ste
       () => h.detectChanges(),
     );
     expect(page.validateBlock()).toContain('You recorded the current evidence');
+    page.go(3);
+    h.detectChanges();
     expect(text()).toContain('another staff member must validate it');
     page.validation = 'validated';
     page.source = 'Synthetic review';
@@ -291,20 +374,21 @@ describe('E2E 10 Dec 2026 bug 4: a successful save is the new baseline', () => {
     };
     const { h, page, text } = await setup(api);
     Object.assign(page.draft()!, { hazard: 'Synthetic flood', risk: 'moderate', source: 'Synthetic barangay survey' });
+    page.go(3);
     h.detectChanges();
     expect(page.dirty()).toBe(true);
-    expect(text()).toContain('You have unsaved changes');
+    expect(text()).toContain('have unsaved changes');
     await page.save('evidence');
     h.detectChanges();
     expect(page.dirty()).toBe(false);
-    expect(text()).not.toContain('You have unsaved changes');
+    expect(text()).not.toContain('have unsaved changes');
     Object.assign(page.draft()!.actions[0], { owner: 'MSWDO Staff 2', evidence: 'Sample list', status: 'complete' });
     await page.save('checks');
     h.detectChanges();
     expect(api.save).toHaveBeenLastCalledWith('barangay', expect.objectContaining({ expected_version: 8 }));
     expect(page.dirty()).toBe(false);
-    expect(text()).not.toContain('You have unsaved changes');
-    const validate = (h.routeNativeElement as HTMLElement).querySelector('select[name=validation]')?.closest('fieldset');
+    expect(text()).not.toContain('have unsaved changes');
+    const validate = (h.routeNativeElement as HTMLElement).querySelector('input[name=validation]')?.closest('fieldset');
     expect(validate?.disabled).toBe(false);
   });
 });
@@ -314,7 +398,7 @@ describe('E2E 10 Dec 2026 bug 5: the audit history in plain words, with who did 
   it('words every kind of row the server writes', () => {
     expect(
       historyWhat({ id: '1', reason: 'edit:hazard,risk,source:reopened:assistance,centres', actor_user_id: 'a', created_at: at }),
-    ).toBe('Edited recorded hazard, recorded category and evidence source; reopened checks: Assistance, Centers');
+    ).toBe('Edited recorded hazard, recorded risk category and evidence source; reopened checks: Assistance, Centers');
     const validated = {
       ...before,
       validation: { state: 'validated' as const, source: 'Synthetic council review', actor_user_id: 'v', at },
@@ -409,12 +493,16 @@ describe('E2E 10 Dec 2026 bug 5: the audit history in plain words, with who did 
       history: vi.fn().mockResolvedValue({ items, next_cursor: null }),
       identity: signedInAs('validator-user'),
     };
-    const { h, text } = await setup(api);
+    const { h, page, text } = await setup(api);
+    page.go(4);
     await until(
-      () => text().includes('Validated (source: Synthetic council review) · by you'),
+      () => text().includes('By you'),
       () => h.detectChanges(),
     );
-    expect(text()).toContain('Edited recorded hazard and recorded category; reopened checks: Assistance, Response · by a staff member');
+    expect(text()).toContain('Validated (source: Synthetic council review)');
+    expect(text()).toContain('Evidence edited · 2 fields');
+    expect(text()).toContain('Reopened planning checks: Assistance, Response.');
+    expect(text()).toContain('By a staff member');
     expect(text()).not.toContain('edit:');
     expect(text()).not.toContain('reopened:');
   });
@@ -428,7 +516,7 @@ describe('E2E 10 Dec 2026 bug 6: the evidence form is checked before it is saved
     expect(api.save).not.toHaveBeenCalled();
     expect(TestBed.inject(Toasts).list()).toEqual([]);
     expect(page.noteFor('evidence')?.bad).toBe(true);
-    expect(text()).toContain('Fill in the evidence before you save: Recorded hazard, Recorded category, Evidence source');
+    expect(text()).toContain('Fill in the evidence before you save: Recorded hazard, Recorded risk category, Evidence source');
   });
   it('names each field the form rules refuse, and does not report an unchanged form as saved', async () => {
     const api = {
@@ -466,7 +554,7 @@ describe('E2E 10 Dec 2026 bug 6: the evidence form is checked before it is saved
     expect(page.noteFor('evidence')).toEqual(
       expect.objectContaining({
         bad: false,
-        text: expect.stringContaining('Recorded category, Evidence source, Assessed on, Recorded method, Review expiry'),
+        text: expect.stringContaining('Recorded risk category, Evidence source, Assessed on, Recorded method, Review expiry'),
       }),
     );
     expect(page.noteFor('evidence')!.text).not.toContain('Recorded hazard');

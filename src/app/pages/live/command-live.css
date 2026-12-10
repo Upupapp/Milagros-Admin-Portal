@@ -887,7 +887,7 @@ textarea.short {
 @container team (min-width: 600px) {
   .team .trow {
     display: grid;
-    grid-template-columns: var(--s-5) var(--ctl-lg) minmax(0, 1fr) 6rem 10.5rem var(--ctl);
+    grid-template-columns: var(--s-5) var(--ctl-lg) minmax(0, 1fr) 10.5rem 6rem var(--ctl);
     column-gap: var(--s-2);
   }
   .team .trow > input {
@@ -900,23 +900,20 @@ textarea.short {
     grid-column: 3;
     min-width: 0;
   }
-  .team .trow > .free {
-    grid-column: 4;
-  }
+  /* Disp-B: the readiness tag, then how many are free. */
   .team .trow > .tag {
-    grid-column: 5;
+    grid-column: 4;
     justify-self: start;
+  }
+  .team .trow > .free {
+    grid-column: 5;
   }
   .team .trow > a.iconbtn {
     grid-column: 6;
     justify-self: end;
   }
-  /* A team that is not ready has no count: its tag takes the count's column and "Check readiness" spans the last two,
-     so the button keeps its words on one line (designer, 10 Dec 2026: it was squeezed into the arrow's column and ran
-     down one letter per line). */
-  .team .trow:has(> a.btn:not(.iconbtn)) > .tag {
-    grid-column: 4;
-  }
+  /* A team that is not ready has no count: "Check readiness" spans the last two columns, so the button keeps its words
+     on one line (designer, 10 Dec 2026: it was squeezed into the arrow's column and ran down one letter per line). */
   .team .trow > a.btn:not(.iconbtn) {
     grid-column: 5 / 7;
     justify-self: start;
@@ -1181,4 +1178,370 @@ textarea.short {
   font-size: var(--fs-xs);
   font-weight: 400;
   color: var(--gold-800);
+}
+
+/* Inc-A (owner's pick, 10 Dec 2026): "Saved. Reload to continue." as one bar with its Reload. */
+.savebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  border-radius: var(--r-md);
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+.savebar .btn {
+  min-height: var(--ctl-sm);
+}
+/* Required fields carry a star after their short label; the field itself is marked required for screen readers. */
+.star {
+  font-weight: 500;
+}
+/* Inc-A: Decision and Severity as two labelled rows of segments. */
+.tv fieldset.plain,
+.disp .sendpart fieldset.plain,
+.rpanel fieldset.plain {
+  gap: var(--s-3);
+}
+.tvrows {
+  display: grid;
+  grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-self: start;
+  gap: var(--s-0);
+  padding: var(--s-1);
+  border-radius: var(--r-md);
+  background: var(--slate-50);
+}
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.seg button:hover {
+  color: var(--ink);
+}
+.seg button.on {
+  background: var(--white);
+  color: var(--brand-700);
+  box-shadow: var(--shadow-sm);
+}
+.seg button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* A need on one row with "Add need" after the last one. */
+.needs {
+  display: grid;
+  grid-template-columns: minmax(0, 30rem) auto;
+  justify-content: start;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.needs > .needrow {
+  grid-column: 1;
+}
+.needs > .addneed {
+  grid-column: 2;
+  justify-self: start;
+}
+.needs.none {
+  grid-template-columns: auto;
+}
+.needs.none > .addneed {
+  grid-column: 1;
+}
+.ichecked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.ichecked .chk {
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+}
+.ichecked .chk:has(input:checked) {
+  color: var(--brand-700);
+  font-weight: 500;
+}
+@media (max-width: 700px) {
+  .tvrows,
+  .needs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .needs > .addneed {
+    grid-column: 1;
+  }
+}
+/* Disp-B (owner's pick, 10 Dec 2026): ready teams first, the rest folded, then Send them in the same card. */
+.disp {
+  gap: var(--s-3);
+}
+.tgroup,
+.tfold summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.tgroup b,
+.tfold summary b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.tgroup .gn {
+  color: var(--muted);
+}
+.gdot {
+  width: var(--s-2);
+  height: var(--s-2);
+  flex: none;
+  border-radius: var(--r-pill);
+}
+.gdot.ok {
+  background: var(--brand);
+}
+.gdot.warn {
+  background: var(--gold);
+}
+.tfold {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.tfold summary {
+  cursor: pointer;
+  list-style: none;
+}
+.tfold summary::-webkit-details-marker {
+  display: none;
+}
+.tfold summary small {
+  display: inline;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.tfold summary .chev {
+  margin-left: auto;
+  color: var(--muted);
+}
+.tfold[open] summary .chev {
+  transform: rotate(180deg);
+}
+.tfold .tlist {
+  margin-top: var(--s-3);
+  gap: var(--s-2);
+}
+.sendpart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0 calc(-1 * var(--s-4));
+  padding: var(--s-4) var(--s-4) 0;
+  border-top: 1px solid var(--line);
+}
+.sendhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+}
+.sendhead h3 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.sendpart .actions {
+  padding-top: 0;
+  border-top: 0;
+}
+/* Res-A (owner's pick, 10 Dec 2026): the locked banner, and a short check with its 24-hour window. */
+.lockbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  border-radius: var(--r-md);
+  font-size: var(--fs-md);
+}
+.lockbar > span {
+  flex: 1 1 16rem;
+}
+.lockbar b {
+  font-weight: 500;
+}
+.rcheck {
+  gap: var(--s-3);
+}
+.rcheck > legend {
+  float: left;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-lg);
+}
+.rgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: var(--s-2) var(--s-3);
+}
+.rwin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.rbar {
+  display: block;
+  height: var(--s-2);
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--slate-50);
+}
+.rbar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand-300), var(--brand));
+}
+.rwin.bad .rbar i {
+  background: var(--rose);
+}
+.rlegend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.rlegend b {
+  font-weight: 500;
+  color: var(--brand-700);
+}
+.rwin.bad .rlegend b {
+  color: var(--rose);
+}
+/* "Expires" reads like the labels beside it, and greys out with them when the check is locked. */
+.rcheck .field > .lt {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.rcheck .chk app-icon {
+  color: var(--muted);
+}
+@media (max-width: 700px) {
+  .rgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Close-B (owner's pick, 10 Dec 2026): what the responder reported, and the decision in the side column. */
+.crev .cardhead {
+  align-items: baseline;
+}
+.ctiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+  margin: 0;
+}
+.ctiles > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-0);
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+.ctiles dt {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.ctiles dd {
+  margin: 0;
+  font-weight: 500;
+  color: var(--ink);
+}
+.ctiles dd.good {
+  color: var(--green);
+}
+.crows {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: var(--s-2) var(--s-4);
+  margin: 0;
+}
+.crows > div {
+  display: contents;
+}
+.crows dt {
+  color: var(--muted);
+}
+.crows dd {
+  margin: 0;
+  color: var(--ink);
+}
+/* bcard sets a pale outline; the decision panel is ringed in green. */
+.bcard.rpanel {
+  gap: var(--s-3);
+  border: 2px solid var(--brand);
+}
+.rphead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.rphead h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+.indep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-0) var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.rpanel .btn.wide {
+  align-self: stretch;
+  justify-content: center;
+}
+.rpanel > .linkbtn {
+  align-self: flex-start;
+}
+@media (max-width: 560px) {
+  .ctiles,
+  .crows {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 interface Part {
   el: HTMLElement;
@@ -27,6 +28,7 @@ function ownText(head: Element): string {
 
 @Component({
   selector: 'app-page-parts',
+  imports: [RouterLink],
   template: `
     @if (parts().length > 1) {
       <nav class="steps" [attr.aria-label]="label()">
@@ -41,6 +43,7 @@ function ownText(head: Element): string {
         @if (at() > 0) { <a href="#" role="button" class="btn" (click)="go(at() - 1, $event)">Back: {{ parts()[at() - 1].label }}</a> }
         <span class="where">Step {{ at() + 1 }} of {{ parts().length }}</span>
         @if (at() < parts().length - 1) { <a href="#" role="button" class="btn primary" (click)="go(at() + 1, $event)">Next: {{ parts()[at() + 1].label }}</a> }
+        @else if (done(); as d) { <a class="btn primary" [routerLink]="d.link">Done: {{ d.label }}</a> }
       </div>
     }
   `,
@@ -70,6 +73,8 @@ export class PageParts implements AfterViewInit {
   readonly label = input('Steps');
   /** The step shown first, by the start of its heading (the page's main task); otherwise the first step. */
   readonly open = input('');
+  /** Optional: on the last step, a "Done:" link that leaves the steps (an advisory's steps end back at the advisories). */
+  readonly done = input<{ label: string; link: string } | null>(null);
   /** The heading of the step now shown, each time it changes (a page can read a step's records when it opens). */
   readonly shown = output<string>();
   private told = '';

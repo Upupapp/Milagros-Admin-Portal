@@ -167,10 +167,16 @@ describe('S05-A1 connected center screens', () => {
     expect(centreCommandCopy('save', {}, off, true, false).toast).toBe('Center profile saved. Public sharing ended.');
     expect(centreSharerText()).toContain('Local Disaster Risk Reduction and Management Officer');
   });
-  it('renders nine labeled unknown selects without backfilling a legacy profile and invalidates sharing on a service edit', async () => {
+  it('renders nine facility rows, unknown by default, without backfilling a legacy profile and invalidates sharing on a service edit', async () => {
     const { page, fixture } = await setup();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('select option[value="unavailable"]').length).toBe(9);
+    // Add a center B (owner, 10 Dec 2026): one row of three labelled choices per facility, "Not confirmed" until chosen.
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('table.fmatrix input[type="radio"][value="unavailable"]').length).toBe(9);
+    expect(Array.from(el.querySelectorAll<HTMLInputElement>('table.fmatrix input[value="unknown"]')).every((r) => r.checked)).toBe(true);
+    expect(el.querySelector('table.fmatrix input[name="service-water"][value="available"]')!.getAttribute('aria-label')).toMatch(
+      /: Available$/,
+    );
     expect(page.draft()).not.toHaveProperty('reported_services');
     page.attested.set(true);
     page.setService('water', 'available');
@@ -180,7 +186,8 @@ describe('S05-A1 connected center screens', () => {
     expect(page.dirty()).toBe(true);
     expect(page.attested()).toBe(false);
     // FE-17: the 'staff-reported, not independently verified' note is a Sakuna FAQ answer now (#centre-profile).
-    expect(fixture.nativeElement.textContent).toContain('Reported facilities and service gaps');
+    expect(el.querySelector('#cp-fac')!.textContent).toBe('Facilities');
+    expect((el.querySelector('table.fmatrix input[name="service-water"][value="available"]') as HTMLInputElement).checked).toBe(true);
     expect(fixture.nativeElement.textContent).not.toContain('not independently verified or certified');
   });
   it('does not claim service availability without the explicit sharing check timestamp', async () => {

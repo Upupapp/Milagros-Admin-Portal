@@ -99,12 +99,14 @@ type Form = {
         }
       </ol>
 
-      <div class="ar">
+      <div class="ar" [class.wide]="step() === 3">
         <form class="card stack main" novalidate (submit)="$event.preventDefault(); step() === 3 ? save() : next()" aria-labelledby="ar-h">
-          <div class="stack head">
-            <span class="muted">Step {{ step() + 1 }} of 4</span>
-            <h2 id="ar-h" tabindex="-1">{{ steps[step()] }}</h2>
-          </div>
+          @if (step() !== 3) {
+            <div class="stack head">
+              <span class="muted">Step {{ step() + 1 }} of 4</span>
+              <h2 id="ar-h" tabindex="-1">{{ steps[step()] }}</h2>
+            </div>
+          }
 
           @switch (step()) {
             @case (0) {
@@ -155,13 +157,48 @@ type Form = {
               </div>
             }
             @case (3) {
-              <div class="stack review">
-                @for (r of review(); track r.title; let i = $index) {
-                  <section class="rv" [attr.aria-label]="r.title">
-                    <div class="rvh"><span class="muted">{{ r.title }}</span><button type="button" class="chg" (click)="go(i)" [attr.aria-label]="'Change ' + r.title.toLowerCase()">Change</button></div>
-                    <p>{{ r.text }}</p>
-                  </section>
-                }
+              <!-- Check and add B, record preview (owner's pick, 10 Dec 2026): how the record will look, beside the details by step. -->
+              <div class="s4">
+                <div class="stack pvcol">
+                  <span class="cap" id="pv-h">How the record will look</span>
+                  <div class="pv" aria-labelledby="pv-h">
+                    <div class="cover" aria-hidden="true"></div>
+                    <div class="stack pvb">
+                      <span class="av big" aria-hidden="true">@if (initials()) { {{ initials() }} } @else { <app-icon name="users" [size]="22" /> }</span>
+                      <div class="stack" style="gap: var(--s-0)">
+                        <b class="nm">{{ displayName() }}</b>
+                        @if (person()) { <span class="muted">{{ person() }}</span> }
+                      </div>
+                      <ul class="tags" aria-label="Barangay and sectors">
+                        @if (f().barangay) { <li>{{ short(f().barangay) }}</li> }
+                        @if (f().purok.trim()) { <li>{{ f().purok.trim() }}</li> }
+                        @for (c of sentClasses(); track c) { <li class="sec">{{ opt(c) }}</li> }
+                      </ul>
+                      @if (f().mobile.trim() || f().occupation.trim()) {
+                        <div class="stack pvl">
+                          @if (f().mobile.trim()) { <span><app-icon name="phone" [size]="14" />{{ f().mobile.trim() }}</span> }
+                          @if (f().occupation.trim()) { <span><app-icon name="building" [size]="14" />{{ f().occupation.trim() }}</span> }
+                        </div>
+                      }
+                    </div>
+                  </div>
+                  <div class="stack filled">
+                    <div class="fh"><span>Record complete</span><span class="muted">{{ filled().done }} of {{ filled().total }} fields</span></div>
+                    <span class="track" aria-hidden="true"><span [style.width.%]="(filled().done / filled().total) * 100"></span></span>
+                    <small class="muted">{{ filled().empty.length ? 'Not given: ' + filled().empty.join(', ') : 'Every field is filled' }}</small>
+                  </div>
+                </div>
+                <div class="stack review">
+                  <div class="head h4"><h2 id="ar-h" tabindex="-1">{{ steps[3] }}</h2><span class="muted">Step 4 of 4</span></div>
+                  @for (r of review(); track r.title; let i = $index) {
+                    <section class="rv" [attr.aria-label]="r.title">
+                      <div class="rvh"><span class="rvt">{{ r.title }}</span><button type="button" class="chg" (click)="go(i)" [attr.aria-label]="'Edit ' + r.title.toLowerCase()"><app-icon name="edit" [size]="14" />Edit</button></div>
+                      <dl>
+                        @for (row of r.rows; track row.label) { <div><dt>{{ row.label }}</dt><dd [class.none]="row.none">{{ row.value }}</dd></div> }
+                      </dl>
+                    </section>
+                  }
+                </div>
               </div>
             }
           }
@@ -186,11 +223,12 @@ type Form = {
             @if (step() < 3) {
               <button type="submit" class="btn primary" [disabled]="checking()">{{ checking() ? 'Checking the registry…' : 'Next: ' + steps[step() + 1] }}</button>
             } @else {
-              <button type="submit" class="btn primary" [disabled]="busy()">{{ busy() ? 'Adding…' : 'Add to the registry' }}</button>
+              <button type="submit" class="btn primary" [disabled]="busy()">@if (!busy()) { <app-icon name="plus" [size]="16" /> }{{ busy() ? 'Adding…' : 'Add to the registry' }}</button>
             }
           </div>
         </form>
 
+        @if (step() !== 3) {
         <aside class="card stack sum" aria-labelledby="ar-sum">
           <h2 id="ar-sum" class="sumh">New record</h2>
           <div class="who">
@@ -215,6 +253,7 @@ type Form = {
             <li>Gets its own household</li>
           </ul>
         </aside>
+        }
       </div>
     }
 
@@ -256,11 +295,39 @@ type Form = {
     .tile small { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--slate); }
     .tile.auto { background: var(--slate-50); color: var(--muted); cursor: default; }
     .tile.auto:hover { border-color: var(--line); }
-    .review { gap: var(--s-2); }
-    .rv { padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--brand-wash); }
-    .rv p { margin: var(--s-1) 0 0; font-size: var(--fs-md); color: var(--ink); overflow-wrap: anywhere; }
+    .ar.wide { grid-template-columns: minmax(0, 1fr); }
+    .s4 { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: var(--s-6); align-items: start; }
+    @media (max-width: 960px) { .s4 { grid-template-columns: minmax(0, 1fr); } }
+    .pvcol { gap: var(--s-3); min-width: 0; }
+    .cap { font-size: var(--fs-xs); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .pv { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--white); }
+    .cover { height: calc(var(--ctl-xl) + var(--s-3)); background: linear-gradient(120deg, var(--brand-100), var(--brand-wash)); }
+    .pvb { gap: var(--s-3); padding: 0 var(--s-5) var(--s-5); }
+    .av.big { width: calc(var(--ctl-xl) + var(--s-3)); height: calc(var(--ctl-xl) + var(--s-3)); margin-top: calc((var(--ctl-xl) + var(--s-3)) / -2);
+      border: 3px solid var(--white); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-xl); font-weight: 600; }
+    .pvb .nm { margin: 0; overflow-wrap: anywhere; }
+    .tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+    .tags:empty { display: none; }
+    .tags li { padding: var(--s-0) var(--s-2); border-radius: var(--r-sm); background: var(--slate-50); color: var(--ink); font-size: var(--fs-xs); font-weight: 500; }
+    .tags li.sec { background: var(--brand-50); color: var(--brand-700); }
+    .pvl { gap: var(--s-1); padding-top: var(--s-2); border-top: 1px solid var(--slate-50); font-size: var(--fs-sm); color: var(--ink); }
+    .pvl span { display: flex; align-items: center; gap: var(--s-2); overflow-wrap: anywhere; }
+    .pvl app-icon { color: var(--muted); }
+    .filled { gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--slate-50); border-radius: var(--r-md); background: var(--paper); }
+    .fh { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); font-weight: 500; }
+    .fh .muted { font-weight: 400; }
+    .review { gap: var(--s-3); min-width: 0; }
+    .h4 { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
+    .h4 h2 { font-size: var(--fs-2xl); }
+    .rv { padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-md); display: flex; flex-direction: column; gap: var(--s-2); }
     .rvh { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-    .chg { border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); cursor: pointer; min-height: var(--ctl-sm); }
+    .rvt { font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .rv dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-5); }
+    @media (max-width: 480px) { .rv dl { grid-template-columns: minmax(0, 1fr); } }
+    .rv dt { font-size: var(--fs-xs); color: var(--muted); }
+    .rv dd { margin: 0; font-size: var(--fs-md); color: var(--ink); overflow-wrap: anywhere; }
+    .rv dd.none { color: var(--muted); }
+    .chg { display: inline-flex; align-items: center; gap: var(--s-1); border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); cursor: pointer; min-height: var(--ctl-sm); }
     .chg:hover { text-decoration: underline; }
     .nav { margin-top: auto; align-items: center; }
     .grow { flex: 1; }
@@ -378,37 +445,67 @@ export class AddResident {
     return c && c.key === this.matchKey() ? c.match : null;
   });
   /** The classes sent: the ticked ones, with Senior Citizen only when the date of birth makes the person 60 or older. */
-  private readonly sentClasses = computed(() => CLASSES.filter((c) => (c === SENIOR ? this.isSenior() : this.picked().includes(c))));
+  protected readonly sentClasses = computed(() => CLASSES.filter((c) => (c === SENIOR ? this.isSenior() : this.picked().includes(c))));
+  /** Step 4's details, by step: each field with its value, or Not given. */
   protected readonly review = computed(() => {
     const v = this.f(),
       sectors = this.sentClasses();
-    const farmer = sectors.includes(FARMER),
-      fisher = sectors.includes(FISHERFOLK);
+    const row = (label: string, value: string) => ({ label, value: value || 'Not given', none: !value });
+    const third = [
+      row('Sectors', sectors.map(optionLabel).join(', ')),
+      row('Occupation', v.occupation.trim()),
+      row('Education', optionLabel(v.education)),
+    ];
+    if (sectors.includes(FARMER)) third.push(row('RSBSA no. (DA)', v.rsbsa.trim()));
+    if (sectors.includes(FISHERFOLK)) third.push(row('FishR no. (BFAR)', v.fishr.trim()));
     return [
       {
         title: ADD_RESIDENT_STEPS[0],
-        text: [personNameFull(v), v.birthdate ? 'born ' + fmtDate(v.birthdate) : '', v.sex, v.civilStatus].filter(Boolean).join(' · '),
+        rows: [
+          row('Full name', personNameFull(v)),
+          row('Born', fmtDate(v.birthdate)),
+          row('Sex', v.sex),
+          row('Civil status', v.civilStatus),
+        ],
       },
       {
         title: ADD_RESIDENT_STEPS[1],
-        text: [
-          [v.address.trim(), v.purok.trim(), v.barangay ? barangayName(v.barangay) : ''].filter(Boolean).join(', '),
-          v.mobile.trim() || 'no mobile number',
-        ].join(' · '),
+        rows: [
+          row('Address', [v.address.trim(), v.purok.trim(), v.barangay ? barangayName(v.barangay) : ''].filter(Boolean).join(', ')),
+          row('Mobile', v.mobile.trim()),
+        ],
       },
-      {
-        title: ADD_RESIDENT_STEPS[2],
-        text: [
-          sectors.length ? sectors.map(optionLabel).join(', ') : 'No sectors ticked',
-          v.occupation.trim() ? 'Occupation: ' + v.occupation.trim() : 'no occupation given',
-          v.education ? 'Education: ' + optionLabel(v.education) : '',
-          farmer ? (v.rsbsa.trim() ? 'RSBSA no. ' + v.rsbsa.trim() : 'RSBSA no. not given') : '',
-          fisher ? (v.fishr.trim() ? 'FishR no. ' + v.fishr.trim() : 'FishR no. not given') : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      },
+      { title: ADD_RESIDENT_STEPS[2], rows: third },
     ];
+  });
+  /** The preview's line under the name: "46 years old · Male · Married". */
+  protected readonly person = computed(() => {
+    const v = this.f(),
+      a = this.age();
+    return [a === null ? '' : a === 1 ? '1 year old' : a + ' years old', v.sex, v.civilStatus].filter(Boolean).join(' · ');
+  });
+  /** How much of the record is filled in, and the fields left empty (all optional by step 4). */
+  protected readonly filled = computed(() => {
+    const v = this.f(),
+      sectors = this.sentClasses();
+    const keys: (keyof Form)[] = [
+      'firstName',
+      'lastName',
+      'birthdate',
+      'sex',
+      'civilStatus',
+      'barangay',
+      'purok',
+      'address',
+      'mobile',
+      'occupation',
+      'education',
+    ];
+    if (sectors.includes(FARMER)) keys.push('rsbsa');
+    if (sectors.includes(FISHERFOLK)) keys.push('fishr');
+    const label = (k: keyof Form) => ADD_RESIDENT_LABELS['/' + (k === 'rsbsa' ? 'rsbsa_no' : k === 'fishr' ? 'fishr_no' : k)];
+    const empty = keys.filter((k) => !v[k].trim()).map(label);
+    return { done: keys.length - empty.length, total: keys.length, empty };
   });
 
   /** Unsaved input: anything typed or ticked since the page opened, until the record is added. */

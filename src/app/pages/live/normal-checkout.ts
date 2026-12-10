@@ -10,9 +10,10 @@ import { NormalCheckoutModel } from '../../core/normal-checkout-model';
 import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { plural } from '../../core/overview';
+import { Icon } from '../../core/ui';
 @Component({
   selector: 'app-normal-checkout',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Icon],
   templateUrl: './normal-checkout.html',
   styleUrl: './normal-checkout.css',
 })
@@ -131,6 +132,53 @@ export class NormalCheckoutPage {
       !c.aggregate.state.transfers.some((t) => t.state === 'reserved' || t.state === 'in_transit')
     );
   });
+  /** Record departures B (owner, 10 Dec 2026): when departures can't be recorded, the reason comes first and the steps
+   * are greyed. "Review source and counts" opens the steps; work already started (options, a draft) always shows them. */
+  readonly stepsOpen = signal(false);
+  readonly blocked = computed(() => {
+    const c = this.model.current();
+    return (
+      !!c &&
+      c.authority.status !== 'available' &&
+      !this.knownEmptyPresentSet() &&
+      !this.stepsOpen() &&
+      !this.model.options() &&
+      !this.model.draft() &&
+      !this.model.pending() &&
+      !c.drafts.length &&
+      !c.draft_conflicts.length
+    );
+  });
+  readonly countsUnchecked = computed(() => {
+    const c = this.model.current();
+    return !!c && (c.authority.status === 'needs_reconciliation' || !c.counters_complete);
+  });
+  readonly blockedReason = computed(() =>
+    (this.model.current()?.authority.reasons ?? [])
+      .map((r) => r.detail.trim())
+      .filter(Boolean)
+      .map((d) => (/[.!?]$/.test(d) ? d : d + '.'))
+      .join(' '),
+  );
+  /** The greyed first step: "0 of 1 · Sample head, present"; a large family gives its count present instead. */
+  readonly peopleLine = computed(() => {
+    const c = this.model.current();
+    if (!c) return '';
+    const members = c.display.members,
+      start = this.model.selected().length + ' of ' + members.length;
+    if (members.length > 3) return start + ' · ' + members.filter((m) => this.stay(m.member_id)?.state === 'present').length + ' present';
+    return [
+      start,
+      ...members.map(
+        (m) =>
+          m.name +
+          ', ' +
+          this.state(m.member_id)
+            .replace(/^Recorded /, '')
+            .toLowerCase(),
+      ),
+    ].join(' · ');
+  });
   readonly knownEmptyStatus = computed(() =>
     this.model.receipt()?.kind === 'checkout'
       ? 'Selected departures recorded. No members are currently recorded present. Original receipt and history remain available.'
@@ -180,6 +228,7 @@ export class NormalCheckoutPage {
     this.model.destroy();
     this.starting.set(false);
     this.startError.set('');
+    this.stepsOpen.set(false);
     this.clearPhysical();
     if (!allowed || !this.enabled || !this.aggregateId()) return;
     this.starting.set(true);

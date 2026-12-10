@@ -105,7 +105,7 @@ export function assessmentFields(a: LiveAssessment): AssessmentFields {
 /** The evidence form's field names, used by its labels, its messages and the history. */
 export const FIELD_LABELS: Record<keyof AssessmentFields, string> = {
   hazard: 'Recorded hazard',
-  risk: 'Recorded category',
+  risk: 'Recorded risk category',
   source: 'Evidence source',
   assessed_on: 'Assessed on',
   method: 'Recorded method',

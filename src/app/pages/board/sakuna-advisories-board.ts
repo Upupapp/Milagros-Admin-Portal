@@ -39,8 +39,25 @@ const BASE = '/sakuna/advisories-and-alerts';
       <p class="bempty" role="status">Your access does not include advisories.</p>
     } @else {
       @if (noOffice()) { <app-office-assignment-hint domain="alert" /> }
-      <app-list-state [loading]="loading()" [error]="error()" [count]="list().length" what="advisories" [empty]="emptyText()" (retry)="load()" />
-      @if (!loading() && !error() && !list().length && view() === 'live' && canCompose()) { <p><a class="btn small" [routerLink]="base + '/compose'">Write one</a></p> }
+      @if (quiet()) {
+        <!-- Owner's pick (board Adv-B, 10 Dec 2026): nothing live reads as a quiet board with its next steps, not one plain line. -->
+        <div class="quiet">
+          <section class="qhero" aria-labelledby="q-h" role="status">
+            <span class="qart" aria-hidden="true"><app-icon name="megaphone" [size]="56" /></span>
+            <span class="qtext"><span class="qkick">Live now</span><h2 id="q-h">All quiet · 0 advisories live</h2><span class="qsub">No advisory is in effect, so residents see none in the app. Danger, Warning and Information are all at 0.</span></span>
+          </section>
+          <nav class="qacts" aria-label="Quick actions">
+            @if (canCompose()) {
+              <a class="qact" [routerLink]="base + '/compose'"><span class="qi" aria-hidden="true"><app-icon name="edit" [size]="16" /></span><b>Write an advisory</b><small>Start a draft for review</small></a>
+            }
+            <button type="button" class="qact" (click)="view.set('approvals')"><span class="qi" aria-hidden="true"><app-icon name="check" [size]="16" /></span><b>Approvals</b><small>{{ lists().approvals.length }} waiting</small></button>
+            <button type="button" class="qact" (click)="view.set('history')"><span class="qi" aria-hidden="true"><app-icon name="clock" [size]="16" /></span><b>History</b><small>{{ lists().history.length }} past {{ lists().history.length === 1 ? 'advisory' : 'advisories' }}</small></button>
+            <button type="button" class="qact" (click)="print()"><span class="qi" aria-hidden="true"><app-icon name="print" [size]="16" /></span><b>Print live advisories</b><small>Nothing to print now</small></button>
+          </nav>
+        </div>
+      } @else {
+        <app-list-state [loading]="loading()" [error]="error()" [count]="list().length" what="advisories" [empty]="emptyText()" (retry)="load()" />
+      }
       @if (list().length) {
         <div class="cards" role="list" aria-label="Advisories">
           @for (a of list(); track a.id) {
@@ -71,7 +88,7 @@ const BASE = '/sakuna/advisories-and-alerts';
             <div class="bfoot">
               <a class="btn primary" [routerLink]="[base, 'review', a.id]">Open advisory</a>
               @if (canCompose() && live(a)) { <a class="btn" [routerLink]="base + '/compose'"><app-icon name="send" [size]="14" />Post an update</a> }
-              @if (canPublish() && (a.state === 'Published' || a.state === 'Approved')) { <a class="btn danger" [routerLink]="[base, 'review', a.id]" [queryParams]="{ step: 'Publish or withdraw' }">Withdraw</a> }
+              @if (canPublish() && (a.state === 'Published' || a.state === 'Approved')) { <a class="btn danger" [routerLink]="[base, 'review', a.id]" [queryParams]="{ step: 'Withdraw' }">Withdraw</a> }
             </div>
           </section>
 
@@ -137,6 +154,21 @@ const BASE = '/sakuna/advisories-and-alerts';
     BOARD_STYLES +
     SAKUNA_BOARD_STYLES +
     `
+    .quiet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22.5rem); gap: var(--s-3); align-items: stretch; }
+    @media (max-width: 900px) { .quiet { grid-template-columns: minmax(0, 1fr); } }
+    .qhero { display: flex; align-items: center; gap: var(--s-5); padding: var(--s-6); border-radius: var(--r-xl); border: 1px solid var(--line); background: linear-gradient(135deg, var(--brand-wash), var(--white)); box-shadow: var(--shadow-sm); min-width: 0; }
+    .qart { flex: none; width: 6rem; height: 6rem; border-radius: var(--r-xl); display: grid; place-items: center; background: var(--brand-100); color: var(--brand); }
+    .qtext { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+    .qkick { font-size: var(--fs-xs); font-weight: 500; color: var(--brand-700); text-transform: uppercase; letter-spacing: .06em; }
+    .qtext h2 { font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); }
+    .qsub { font-size: var(--fs-md); color: var(--muted); }
+    .qacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+    .qact { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-xl); border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow-sm); color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; min-width: 0; }
+    .qact:hover { border-color: var(--brand); }
+    .qact b { font-size: var(--fs-md); font-weight: 500; }
+    .qact small { font-size: var(--fs-xs); color: var(--muted); }
+    .qi { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-tile); display: grid; place-items: center; background: var(--brand-50); color: var(--brand); }
+    @media (max-width: 560px) { .qhero { flex-direction: column; align-items: flex-start; } }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: var(--s-3); }
     .acard { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); text-align: left; border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); border-top: 4px solid var(--slate); box-shadow: var(--shadow-sm); cursor: pointer; font: inherit; color: inherit; min-width: 0; }
     .acard.lv-danger { border-top-color: var(--rose); } .acard.lv-warning { border-top-color: var(--gold); } .acard.lv-info { border-top-color: var(--processing); }
@@ -220,7 +252,7 @@ export class SakunaAdvisoriesBoard {
   protected live(a: CanonicalAlert) {
     return a.state === 'Published' && Date.parse(a.content.expires_at) > this.now() && Date.parse(a.content.issued_at) <= this.now();
   }
-  private readonly lists = computed(() => {
+  protected readonly lists = computed(() => {
     const all = this.rows();
     return {
       live: all.filter((a) => this.live(a)),
@@ -270,6 +302,11 @@ export class SakunaAdvisoriesBoard {
         : this.view() === 'history'
           ? 'No advisory has ended, been withdrawn or been replaced yet.'
           : 'No advisory is in effect.',
+  );
+
+  /** Live now with nothing in effect, read without error, for someone with an advisory office: the quiet board. */
+  protected readonly quiet = computed(
+    () => this.view() === 'live' && !this.loading() && !this.error() && !this.noOffice() && !this.list().length,
   );
 
   /**

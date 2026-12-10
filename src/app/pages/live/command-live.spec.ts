@@ -657,12 +657,12 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     expect(setup('dispatch').page.openStep()).toBe('Choose teams');
     TestBed.resetTestingModule();
     const { page } = setup('resource-edit');
-    expect(page.openStep()).toBe('Resource details');
+    expect(page.openStep()).toBe('Details and readiness');
     page.resource.set({ id: 'r1' } as never);
     page.resourceStatus.set({ readiness_current: false } as never);
     expect(page.openStep()).toBe('Check the resource');
     page.resourceStatus.set({ readiness_current: true } as never);
-    expect(page.openStep()).toBe('Resource details');
+    expect(page.openStep()).toBe('Details and readiness');
   });
   it('names every missing triage item by its label in one message, sends nothing and keeps the entries', () => {
     const { page, current, fixture } = setup('validate');
@@ -675,7 +675,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.verify();
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. How serious is it?: choose a level other than Unknown. Who or what confirmed it?: say who or what confirmed the report. Private note: add your notes. What’s needed to respond: add at least one. Checked for duplicates: tick this box. The source: tick this box. What they need: tick this box.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Severity: choose a level other than Unknown. Confirmed by: say who or what confirmed the report. Private note: add your notes. Needs: add at least one. I checked · Duplicates: tick this box. I checked · Source: tick this box. I checked · Needs: tick this box.',
     );
     expect(page.triage().location_reviewed).toBe(true);
     ticked(page);
@@ -684,7 +684,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.verify();
     expect(execute).not.toHaveBeenCalled(); // QA (1 Dec 2026): source and notes are required too, named in the same message
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Who or what confirmed it?: say who or what confirmed the report. Private note: add your notes.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Confirmed by: say who or what confirmed the report. Private note: add your notes.',
     );
     page.setTriage('source', 'Barangay focal person by phone');
     page.setTriage('notes', 'Sample note: road blocked near the bridge.');
@@ -709,7 +709,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
         ),
       () => {},
     );
-    expect(page.error()).toBe('Some details need fixing. Checked for duplicates: confirm duplicates were checked.');
+    expect(page.error()).toBe('Some details need fixing. I checked · Duplicates: confirm duplicates were checked.');
   });
   it("a new readiness check never starts before the resource's last change (QA, 10 Dec 2026)", () => {
     const now = Date.parse('2026-12-10T10:07:30.000Z');
@@ -898,7 +898,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     { id: 'e-old', version: 1, name: 'Sample flood (test)', started_on: '2026-09-24' },
     { id: 'e-new', version: 1, name: 'Sample typhoon (test)', started_on: '2026-11-01' },
   ];
-  async function render(actions: string[], start: CommandCase, view = 'incident') {
+  async function render(actions: string[], start: CommandCase, view = 'incident', ready = '#cl-disaster-now', extra: object = {}) {
     localStorage.clear();
     const current = signal<Person>({
       id: 'staff',
@@ -920,6 +920,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         .mockImplementation(async (_id: string, b: { event_id: string | null; expected_version: number }) =>
           bundleOf(caseAt(start.phase, b.event_id, b.expected_version + 1)),
         ),
+      ...extra,
     };
     TestBed.configureTestingModule({
       imports: [LiveCommandPage],
@@ -933,7 +934,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const fixture = TestBed.createComponent(LiveCommandPage);
     const el = fixture.nativeElement as HTMLElement;
     await until(
-      () => !fixture.componentInstance.busy() && !!el.querySelector('#cl-disaster-now'),
+      () => !fixture.componentInstance.busy() && !!el.querySelector(ready),
       () => fixture.detectChanges(),
     );
     const save = () =>
@@ -1078,6 +1079,152 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     el.querySelector<HTMLButtonElement>('button[aria-label="One fewer person"]')!.click();
     el.querySelector<HTMLButtonElement>('button[aria-label="One fewer person"]')!.click();
     expect(page.response().people).toBeNull();
+  });
+  const words = (nodes: Iterable<Element>) => Array.from(nodes).map((n) => n.textContent!.trim());
+  it('Inc-A: validate says it in fewer words, with Decision and Severity as two rows and short "I checked" chips', async () => {
+    const { fixture, el } = await render(['View', 'Verify'], caseAt('received', null), 'validate');
+    const card = el.querySelector('section.tv')!;
+    expect(card.querySelector('.cardhead .muted')!.textContent).toBe('People not given · resident says High');
+    expect(words(card.querySelectorAll('.tvrows > .lt'))).toEqual(['Decision', 'Severity']);
+    expect(words(card.querySelectorAll('.ichecked .chk'))).toEqual(['Location', 'Source', 'Needs', 'Duplicates']);
+    expect(card.textContent).not.toContain('Choosing Duplicate');
+    expect(card.querySelector('input[required]')).not.toBeNull();
+    click(card as HTMLElement, 'Add need');
+    fixture.detectChanges();
+    expect(card.querySelectorAll('.needs .needrow').length).toBe(1);
+    expect(card.querySelector('.needs .addneed')!.textContent!.trim()).toBe('Add another need');
+  });
+  it('Inc-A: after a save the page shows one bar with its Reload', async () => {
+    const { fixture, el, page, api } = await render(['View', 'Verify'], caseAt('received', null), 'validate');
+    page.requiresReload.set(true);
+    fixture.detectChanges();
+    const bar = el.querySelector('.savebar[role="status"]')!;
+    expect(bar.textContent).toContain('Saved. Reload to continue.');
+    const calls = api.get.mock.calls.length;
+    bar.querySelector<HTMLButtonElement>('button')!.click();
+    await until(
+      () => api.get.mock.calls.length > calls,
+      () => fixture.detectChanges(),
+    );
+  });
+  it('Disp-B: ready teams come first, the others are folded and named, and Send them sits in the same card', async () => {
+    const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch');
+    const team = (id: string, name: string, current: boolean, free: number) => ({
+      resource: {
+        id,
+        name,
+        kind: 'team',
+        office_id: 'office',
+        quantity: 1,
+        reserved_quantity: 1 - free,
+        capabilities: [{ capability: 'medical', quantity: 4, unit: 'persons' }],
+        lead_person_id: '',
+        member_person_ids: [],
+        readiness: current ? { checked_at: new Date().toISOString() } : null,
+      },
+      readiness_current: current,
+      reason: current ? null : 'readiness_missing_or_expired',
+      available_quantity: free,
+    });
+    page.resources.set([
+      team('t1', 'Sample rescue boat', false, 1),
+      team('t2', 'Sample team out', true, 0),
+      team('t3', 'Sample medical team', true, 1),
+    ] as never);
+    fixture.detectChanges();
+    const card = el.querySelector('section.disp')!;
+    expect(card.querySelector('.tgroup')!.textContent).toContain('Ready to send');
+    expect(card.querySelector('.tgroup .gn')!.textContent).toBe('1');
+    expect(words(card.querySelectorAll(':scope > .team .tinfo b'))).toEqual(['Sample medical team', 'Sample team out']);
+    const fold = card.querySelector('details.tfold')!;
+    expect(fold.querySelector('summary')!.textContent).toContain('Needs a readiness check · 1');
+    expect(fold.querySelector('summary small')!.textContent).toBe('Sample rescue boat');
+    expect(fold.querySelector('a.btn')!.textContent!.trim()).toBe('Check readiness');
+    expect(card.querySelector('.sendpart h3')!.textContent).toBe('Send them');
+    expect(card.querySelector('.sendhead .muted')!.textContent).toBe('No team chosen yet');
+    page.selectedResources.set([{ resource_id: 't3', expected_version: 1, quantity: 1 }]);
+    fixture.detectChanges();
+    expect(card.querySelector('.sendhead .muted')!.textContent).toBe('1 team · Sample medical team');
+    expect(card.querySelector('.sendpart button.primary')!.textContent!.trim()).toBe('Dispatch 1 team');
+  });
+  it('Close-B: the closure review shows the report on the left and the decision in the side column, the map one press away', async () => {
+    const proposed = {
+      ...caseAt('closure_review', null),
+      closure: {
+        outcome: 'resolved',
+        summary: 'Sample: family moved to higher ground.',
+        people: 6,
+        evidence_ids: [],
+        exception: 'Sample drill, no photos.',
+        handoff_required: false,
+        no_handoff_reason: 'No other office needed',
+        followup_owner_person_id: null,
+        followup: '',
+        response_revision: 1,
+        proposed_by_user_id: 'other',
+        proposed_at: '2026-11-09T06:55:00Z',
+      },
+    } as unknown as CommandCase;
+    const { fixture, el } = await render(['View', 'Close'], proposed, 'closure-review', '.rpanel');
+    const report = el.querySelector('section.crev')!;
+    expect(report.querySelector('h2')!.textContent).toBe('What the responder reported');
+    expect(words(report.querySelectorAll('.ctiles dd'))).toEqual(['Resolved', '6', '9 Nov 2026, 2:55 PM']);
+    expect(report.querySelector('.crows')!.textContent).toContain('missing: Sample drill, no photos');
+    const panel = el.querySelector('.railcol .rpanel')!;
+    expect(panel.querySelector('h2')!.textContent).toBe('Your review');
+    expect(panel.querySelector('button.primary')!.textContent!.trim()).toBe('Record closure decision');
+    expect(el.querySelector('#cl-disaster-now')).toBeNull();
+    click(panel as HTMLElement, 'Map and record details');
+    fixture.detectChanges();
+    expect(el.querySelector('#cl-disaster-now')).not.toBeNull();
+  });
+  it('Res-A: a team out on an incident is locked with one banner, and the check shows its 24-hour window', async () => {
+    const checked = Date.now() - 3_600_000;
+    const resource = {
+      id: 'a',
+      version: 3,
+      name: 'Sample transport team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 1,
+      capabilities: [],
+      notes: '',
+      readiness: {
+        state: 'available',
+        source: 'Sample roll call',
+        checked_at: new Date(checked).toISOString(),
+        expires_at: new Date(checked + 12 * 3_600_000).toISOString(),
+        roster_checked: true,
+        equipment_checked: true,
+        comms_checked: true,
+      },
+      readiness_fingerprint: null,
+    };
+    const { fixture, el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', 'fieldset.rcheck', {
+      getResource: vi.fn().mockResolvedValue({ resource, readiness_current: true, reason: null, available_quantity: 0 }),
+      resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    const bar = el.querySelector('.lockbar[role="status"]')!;
+    expect(bar.textContent).toContain('In use on an incident. Release it there to edit or recheck.');
+    const check = el.querySelector<HTMLFieldSetElement>('fieldset.rcheck')!;
+    await until(
+      () => check.disabled,
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector<HTMLFieldSetElement>('fieldset.twocol')!.disabled).toBe(true);
+    expect(check.querySelector('.rlegend b')!.textContent).toBe('Ready for 12 h 0 m');
+    expect(words(check.querySelectorAll('.chips .chk'))).toEqual(['Roster', 'Equipment', 'Communications']);
+    page.readiness.update((r) => ({ ...r, source: 'Changed', expires_at: new Date(checked + 30 * 3_600_000).toISOString() }));
+    fixture.detectChanges();
+    expect(check.querySelector('.rwin.bad .rlegend b')!.textContent).toBe('Longer than 24 hours');
+    page.discardReadiness();
+    fixture.detectChanges();
+    expect(page.readiness().source).toBe('Sample roll call');
+    expect(page.readiness().roster_checked).toBe(true);
   });
 });
 
@@ -1686,7 +1833,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
       'Some details need fixing. Nothing was sent; your entries are kept. Choose teams: tick at least one team to send. ' +
-        'Instructions: fill this in. The teams, numbers, people and instructions suit this incident: tick this box.',
+        'Instructions: fill this in. Teams, numbers, people and instructions fit this incident: tick this box.',
     );
   });
 
@@ -1779,7 +1926,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.review();
     expect(execute).not.toHaveBeenCalled();
-    expect(page.error()).toContain('Closure review decision: choose Approve, Return or Reopen.');
+    expect(page.error()).toContain('Decision: choose Approve, Return or Reopen.');
   });
 
   it('words readiness truthfully after a team comes back, and resource history in plain words', () => {

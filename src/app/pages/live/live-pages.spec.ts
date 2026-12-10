@@ -135,12 +135,15 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('hides actions from someone with View only', async () => {
-    const { settle, text, buttons } = await open('viewer', '/residents/resident/' + RESIDENT19);
+    const { settle, text, buttons, body } = await open('viewer', '/residents/resident/' + RESIDENT19);
     await settle(() => text().includes('MM-RES-2024-9002'));
     expect(buttons()).not.toContain('Correct details');
     expect(buttons()).not.toContain('Revoke verification');
     expect(buttons()).not.toContain('Move to another barangay');
-    expect(text()).toContain('Your access does not include changing their record.');
+    // Resident record B (owner's pick, 10 Dec 2026): no More actions and no number control either; the page no longer
+    // says in a sentence what the person's access leaves out (STYLE.md round 6).
+    expect(body.querySelector('main details.more')).toBeNull();
+    expect(buttons().filter((b) => /mobile number|Remove number/.test(b))).toEqual([]);
   });
 
   it('lists the verification queue with open ones first and sends the status', async () => {
@@ -439,12 +442,14 @@ describe('residents from the server (API mode, A2)', () => {
   it('hides the read-only details while the correction form is open', async () => {
     const { settle, text, click, body } = await open('sa', '/residents/resident/' + RESIDENT20);
     await settle(() => text().includes('Correct details'));
-    expect(body.querySelector('#d-h')).not.toBeNull();
+    // Resident record B (owner's pick, 10 Dec 2026): the details are the Overview cards, under the record's tabs.
+    const details = () => body.querySelector('[role=tabpanel] #ab-h');
+    expect(details()).not.toBeNull();
     click('Correct details');
-    expect(body.querySelector('#d-h')).toBeNull();
-    expect(text()).toContain('The current details are in the form above.');
+    expect(details()).toBeNull();
+    expect(body.querySelector('[role=tablist]')).toBeNull();
     click('Cancel');
-    expect(body.querySelector('#d-h')).not.toBeNull();
+    expect(details()).not.toBeNull();
   });
 
   // v1.1.1
@@ -882,7 +887,8 @@ describe('residents from the server (API mode, A2)', () => {
         .find((x) => x.textContent!.trim() === dt)
         ?.nextElementSibling?.textContent!.trim();
     await settle(() => fact('RSBSA number') === '05-41-12-001');
-    expect(fact('Sectors')).toBe('Farmer');
+    // Resident record B shows the sectors as chips under About.
+    expect(body.querySelector('ul[aria-label="Sectors"]')!.textContent!.trim()).toBe('Farmer');
     expect(fact('FishR number')).toBeUndefined();
 
     // An empty FishR number is not sent; unticking Farmer sends the RSBSA number as null.

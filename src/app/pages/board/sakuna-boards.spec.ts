@@ -150,6 +150,60 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.body.querySelectorAll('.bfigs .bfig').length).toBe(0);
   });
 
+  it('Board Adv-B: Live now with nothing in effect is a quiet board whose quick actions all lead somewhere', async () => {
+    const now = Date.now();
+    const draft = {
+      id: 'd1',
+      version: 1,
+      state: 'Draft',
+      office_id: 'o1',
+      content_revision: 1,
+      published_at: null,
+      content: {
+        office_id: 'o1',
+        title: 'TEST synthetic draft',
+        authority: 'MDRRMO',
+        level: 'info',
+        audience: 'municipality_public',
+        community_ids: [],
+        body: 'Synthetic.',
+        issued_at: iso(now),
+        expires_at: iso(now + HOUR),
+      },
+    };
+    const t = await open('/sakuna/advisories-and-alerts', (c) => {
+      if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: [draft], next_cursor: null } };
+      if (c.path === '/staff/alert-context')
+        return {
+          status: 200,
+          body: {
+            offices: [{ id: 'o1', name: 'Sample office' }],
+            barangays: [],
+            provider: 'unavailable',
+            server_time: iso(now),
+            notice: '',
+          },
+        };
+      return undefined;
+    });
+    await t.settle(() => t.text().includes('All quiet · 0 advisories live'));
+    expect(t.text()).toContain('No advisory is in effect');
+    const acts = Array.from(t.body.querySelectorAll<HTMLElement>('.qacts .qact'));
+    expect(acts.map((a) => a.querySelector('b')!.textContent)).toEqual([
+      'Write an advisory',
+      'Approvals',
+      'History',
+      'Print live advisories',
+    ]);
+    expect(acts[0].getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose');
+    expect(acts[1].textContent).toContain('1 waiting');
+    expect(acts[2].textContent).toContain('0 past advisories');
+    expect(t.body.querySelector('.qhero app-icon')).not.toBeNull();
+    (acts[1] as HTMLButtonElement).click();
+    await t.settle(() => t.text().includes('TEST synthetic draft'));
+    expect(t.body.querySelector('.quiet')).toBeNull();
+  });
+
   it('QA-04 L7: the advisory composer opens only with Edit advisory, even by typed address', async () => {
     const t = await open('/sakuna/advisories-and-alerts/compose', () => undefined, 'viewer');
     expect(TestBed.inject(Router).url).toBe('/no-access');

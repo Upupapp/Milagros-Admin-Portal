@@ -1,14 +1,26 @@
-<header class="chead"><div><h1>Record selected departures</h1>@if(model.current();as c){<p class="fine">{{c.display.family_name}} · checked {{when(c.server_time)}}</p>}@else{<p class="fine">Only the people you select leave; others stay as they are.</p>}</div>@if(enabled&&canView()&&actual()){<nav class="hlinks" aria-label="Family"><a [routerLink]="['/sakuna/evacuee-monitoring/family',aggregateId()]">‹ Family registry</a></nav>}</header>
+<header class="chead"><div class="ctitle">@if(enabled&&canView()&&actual()){<a class="back" [routerLink]="['/sakuna/evacuee-monitoring/family',aggregateId()]">‹ Family registry</a>}<div class="trow"><h1>Record departures@if(model.current();as c){ · {{c.display.family_name}}}</h1>@if(enabled&&canView()&&actual()&&!canManage()){<span class="pill plain tone-slate">View only</span>}</div>@if(model.current();as c){<p class="fine">Checked {{when(c.server_time)}}</p>}@else{<p class="fine">Only the people you select leave; others stay as they are.</p>}</div></header>
 @if(!enabled){<section class="card"><h2>Normal checkout connection unavailable</h2><p>These screens are a proposal. No departure can be recorded here yet.</p></section>}
 @else if(!canView()||!actual()){<section class="card"><h2>Checkout access unavailable</h2><p>Needs your own account with family-view access; viewing as someone else can't record.</p></section>}
 @else{
 @if(starting()||model.busy()){<p role="status" aria-busy="true">Checking current records…</p>}
 @if(startError()){<p class="warning" role="alert">{{startError()}}</p>}
 @if(model.error()){<p class="warning" role="alert">{{model.error()}}</p>}
-@if(!canManage()){<p class="notice">View only: recording a departure needs your own account and Manage evacuation.</p>}
+@if(!canManage()&&!blocked()){<p class="notice">Recording needs your own account with Manage evacuation.</p>}
 @if(model.storageError()){<p role="alert">Recovery protection is unavailable; no new command can be sent. Don't clear storage.</p>}
 @if(model.pending();as p){<section class="card stack"><h2>Check the earlier checkout command</h2><p>{{w(p.kind)}}</p><p>Outcome unresolved; a missing or denied lookup doesn't prove it failed. Nothing is resent.</p>@if(pendingElsewhere()){<a [routerLink]="pendingFamilyRoute()">Open the original family to check its command</a>}@else{<button class="btn" type="button" [disabled]="model.busy()" (click)="recover()">Check status</button>}</section>}
 @if(model.current();as c){
+@if(blocked()){
+<section class="card blocked" aria-labelledby="nc-blocked"><span class="bicon" aria-hidden="true"><app-icon name="lock" [size]="40" /></span>
+<div class="btext"><h2 id="nc-blocked">{{countsUnchecked()?'Counts at this center aren’t checked':'Departures can’t be recorded yet'}}</h2>
+<p>@if(countsUnchecked()){Departures can be recorded once the center coordinator checks and approves the center’s count.}@else{ {{blockedReason()}} } No one has to stay.</p>
+@if(!canManage()){<small>Recording needs your own account with Manage evacuation.</small>}</div>
+<button class="btn" type="button" (click)="stepsOpen.set(true)">Review source and counts</button></section>
+<section class="card gsteps" aria-label="Steps, open once departures can be recorded">
+<div class="gstep"><span class="n">1</span><b>Who is leaving</b><small>{{peopleLine()}}</small></div>
+<div class="gstep"><span class="n">2</span><b>Notes</b><small>After people are chosen</small></div>
+<div class="gstep"><span class="n">3</span><b>Confirm</b><small>Physical check, then record</small></div>
+</section>
+}@else{
 <div class="cgrid">
 <div class="cmain">
 <section class="card stack" aria-labelledby="nc-people"><h2 id="nc-people"><span class="n">1</span> People</h2>
@@ -62,6 +74,7 @@
 <p class="fine">Only the selected people leave.</p>
 </aside>
 </div>
+}
 }
 
 @if(model.receipt();as r){<section class="card stack"><h2>Original checkout command receipt</h2><p>{{w(r.kind)}} · recorded {{when(r.recorded_at)}} · {{counted(r.selection.member_ids.length,'person','people')}} from {{r.selection.source.centre_label}} / {{r.selection.source.room_label}}</p><details><summary>People and notes in this receipt</summary><p class="fine">Recorded source · {{w(r.selection.source.label_source)}}</p><ul>@for(id of r.selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul><p>Destination: {{r.departure.reported_destination.status==='recorded'?r.departure.reported_destination.detail:'Not known or not provided'}}<br />Follow-up: {{r.departure.follow_up_note.status==='recorded'?r.departure.follow_up_note.detail:'Not known or not provided'}}</p></details>@for(counter of r.counter_results;track counter.centre_id){<p class="fine">Counts after, {{centreName(counter.centre_id)}}: {{count(counter.counts.present)}} present / {{counted(counter.counts.present_families,'family','families')}} · {{count(counter.counts.reserved)}} reserved / {{counted(counter.counts.reserved_families,'family','families')}}</p>}<p class="fine">Only a checkout receipt proves departures.</p></section>}

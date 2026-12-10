@@ -18,6 +18,27 @@ export interface SavedCentreLocation {
 @Component({
   selector: 'app-saved-centre-location',
   template: `
+@if(compact()){
+<div class="cmap stack">
+ @if(plottable()){
+  <div class="point-map" role="img" [attr.aria-label]="'Supplied location of '+centre().name+'; unconfirmed'">
+   <svg viewBox="0 0 768 512" aria-hidden="true"><rect width="768" height="512" class="map-background"/>
+    @for(t of tiles();track t.epoch+':'+t.key){@if(!failed().includes(t.key)){<image [attr.href]="t.url" [attr.x]="t.x" [attr.y]="t.y" width="256" height="256" referrerpolicy="strict-origin-when-cross-origin" (load)="tileResult(t.key,t.epoch,true)" (error)="tileResult(t.key,t.epoch,false)"/>}}
+    <circle cx="384" cy="256" r="14" fill="#fff2d8" stroke="#523000" stroke-width="4"/><path d="M384 234v44 M362 256h44" class="crosshair"/>
+   </svg>
+   <span class="mpills"><span class="pill plain tone-gold">Unconfirmed location</span><span class="pill plain tone-slate">{{centre().latitude}}, {{centre().longitude}}</span></span>
+   @if(enabled()){<button type="button" class="btn small mbtn" (click)="stopProvider()">Remove map</button>}@else{<button type="button" class="btn small mbtn" title="Sends the visible area to OpenStreetMap. Your device location is not used." (click)="loadProvider()">Load map · OpenStreetMap</button>}
+  </div>
+  @if(enabled()){<p class="fine" role="status">{{providerState()}} © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></p>}
+ } @else if(validPoint()) {<p class="fine">{{centre().latitude}}, {{centre().longitude}} · outside the map's range</p>}
+ @else {<p class="fine" role="status">No coordinates saved. Use the address.</p>}
+ @if(validPoint() && externalAllowed() && centre().reported_status!=='Closed') {
+  <label class="check"><input type="checkbox" [checked]="consent()" (change)="consent.set($any($event.target).checked)"/>Open this supplied destination in an external map. Conditions and admission are checked separately.</label>
+  @if(consent()){<div class="row wrap"><button class="btn small" [disabled]="checking()" (click)="openExternal(false)">Open in maps</button><button class="btn small" [disabled]="checking()" (click)="openExternal(true)">Directions</button></div>}
+  @if(handoffNotice()){<p class="fine" role="status">{{handoffNotice()}}</p>}
+ }
+</div>
+}@else{
 <section class="card stack" aria-label="Saved center location">
  <h2>Saved location · {{centre().name}}</h2>
  <p>{{centre().address || 'Address unavailable'}}</p>
@@ -44,13 +65,18 @@ export interface SavedCentreLocation {
    <p>Google Maps chooses any route. If it cannot open, use the coordinates and address above; no route is confirmed here.</p>
   } @else {<p>{{centre().reported_status==='Closed'?'Reported closed. Choose another center or contact local staff.':'For external directions, read a fresh currently shared public profile below. Private or stale profiles do not enable navigation.'}}</p>}
  } @else {<p role="status">Precise location unavailable. Both valid coordinates are required. Use the saved address; no point is guessed from its text.</p>}
-</section>`,
+</section>}`,
   styleUrls: ['../vulnerability.css', '../centres.css', '../centre-map.css'],
-  styles: [':host{display:block;min-width:0}.card{min-width:0;overflow-wrap:anywhere}.row>*{white-space:normal;max-width:100%}'],
+  styles: [
+    ':host{display:block;min-width:0}.card{min-width:0;overflow-wrap:anywhere}.row>*{white-space:normal;max-width:100%}',
+    '.cmap{gap:var(--s-2)}.mpills{position:absolute;left:var(--s-2);top:var(--s-2);display:flex;flex-wrap:wrap;gap:var(--s-1)}.mbtn{position:absolute;right:var(--s-2);bottom:var(--s-2);background:var(--white)}.fine{margin:0;font-size:var(--fs-xs);color:var(--muted)}',
+  ],
 })
 export class SavedCentreLocationView {
   readonly centre = input.required<SavedCentreLocation>();
   readonly externalAllowed = input(false);
+  /** Centre public preview B (owner, 10 Dec 2026): the map alone, its state as pills on it, inside the page's own card. */
+  readonly compact = input(false);
   readonly recheck = input<(() => Promise<boolean>) | null>(null);
   readonly checking = signal(false);
   readonly handoffNotice = signal('');
