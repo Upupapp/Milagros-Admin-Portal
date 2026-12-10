@@ -26,7 +26,7 @@ describe('saved supplied center destination', () => {
     expect(p.tiles()).toEqual([]);
     expect(p.directionsUrl()).toBeNull();
     expect(f.nativeElement.querySelector('image')).toBeNull();
-    expect(f.nativeElement.textContent).toContain('unconfirmed');
+    expect(f.nativeElement.textContent).toContain('not confirmed on site');
   });
   it('requires deliberate consent and encodes the exact destination without an inferred origin', async () => {
     const f = await setup(),

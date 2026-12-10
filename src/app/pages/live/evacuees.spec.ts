@@ -717,7 +717,7 @@ describe('family registry: two columns, the three next steps on the left', () =>
     const steps = Array.from(aside.querySelectorAll('.fsteps a')) as HTMLAnchorElement[];
     expect(steps.map((a) => a.textContent)).toEqual([
       'Check arrival',
-      'Prepare arrival / departure · no physical submit',
+      'Plan arrival or departure (nothing is recorded)',
       'Review family transfer',
     ]);
     expect(steps.map((a) => a.getAttribute('href'))).toEqual([

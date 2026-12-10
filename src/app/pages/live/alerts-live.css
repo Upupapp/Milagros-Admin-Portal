@@ -391,3 +391,22 @@ pre {
   border: 1px solid var(--line);
   white-space: pre-line;
 }
+
+/* QA (10 Dec 2026): messages read as messages, the way the rest of the portal shows them; a refusal is red. */
+.note {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.note.warn {
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.note.bad {
+  background: var(--rose-50);
+  color: var(--rose);
+}

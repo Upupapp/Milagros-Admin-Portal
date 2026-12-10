@@ -140,7 +140,7 @@ export class ConnectedCheckout {
       if (n !== this.epoch) return;
       this.manualSource = '';
       this.observed = false;
-      this.notice.set(this.error(e) + '. No nonexecution inferred; keep original references, no automatic replay or replacement.');
+      this.notice.set(this.error(e).replace(/\.$/, '') + '. Your saved references are kept, and nothing is sent again on its own.');
       if (e instanceof ApiError && [401, 403, 503].includes(e.status)) {
         const store = this.store;
         this.clear();

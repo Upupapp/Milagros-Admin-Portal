@@ -1,7 +1,7 @@
 import { ContentApi } from './content-api';
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG, resolveApiConfig } from './api-config';
-import { ApiClient, ApiError, describeError, fieldLabel, fieldProblems, toApiError } from './api-client';
+import { ApiClient, ApiError, describeError, fieldLabel, fieldProblems, isStaleWrite, toApiError } from './api-client';
 import { ResidentsApi } from './residents-api';
 import { ReliefReviewApi } from './relief-review-api';
 
@@ -204,7 +204,8 @@ describe('the API client', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect([err.status, err.code, err.serverMessage]).toEqual([400, 'VALIDATION_FAILED', 'Invalid body']);
     expect(fieldProblems(err)).toEqual([{ path: '/identifier', message: 'Required' }]);
-    expect(describeError(err)).toBe('Some details need fixing. Required.');
+    // QA (10 Dec 2026): without labels the field is named from its path, and zod's wording is said plainly.
+    expect(describeError(err)).toBe('Some details need fixing. Identifier: fill this in.');
   });
 
   it('names each field by its visible label when the form gives its labels', () => {
@@ -230,11 +231,20 @@ describe('the API client', () => {
     expect(describeError(many, labels)).toBe(
       'Some details need fixing. Required quantity 2: enter 1 or more. Triage source: use 1000 characters or fewer.',
     );
-    // A path the form has no label for, or no labels at all: shown as before.
+    // A path the form has no label for, or no labels at all: named from the path, never zod's own words.
     expect(describeError(failed({ path: '/client_uuid', message: 'Invalid UUID' }), labels)).toBe(
-      'Some details need fixing. Invalid UUID.',
+      'Some details need fixing. Client uuid: enter a valid ID.',
     );
-    expect(describeError(today)).toBe('Some details need fixing. Too small: expected string to have >=1 characters.');
+    expect(describeError(today)).toBe('Some details need fixing. Triage notes: fill this in.');
+    // Every problem is named, and a server's own sentence is kept as it is.
+    expect(
+      describeError(
+        failed(
+          { path: '/content/authority', message: 'Authority is required' },
+          { path: '/content/push_text', message: 'Equivalent push text is required' },
+        ),
+      ),
+    ).toBe('Some details need fixing. Authority is required. Equivalent push text is required.');
     expect(fieldLabel('/triage/requirements/x/quantity', labels)).toBeNull();
     expect(fieldLabel('', labels)).toBeNull();
   });
@@ -437,5 +447,23 @@ describe('support Reply actual transport', () => {
     } finally {
       globalThis.fetch = original;
     }
+  });
+});
+
+describe('isStaleWrite (QA, 10 Dec 2026)', () => {
+  it('is true only for a 409 that says the record changed, never for a rule the server applied', () => {
+    expect(isStaleWrite(new ApiError(409, 'VERSION_CONFLICT', ''))).toBe(true);
+    expect(isStaleWrite(new ApiError(409, 'CLOSURE_DEPENDENCY_CHANGED', ''))).toBe(true);
+    expect(isStaleWrite(new ApiError(409, 'ADVISORY_APPROVAL_STALE', ''))).toBe(true);
+    expect(isStaleWrite(new ApiError(409, 'RESPONDER_ALREADY_ALLOCATED', ''))).toBe(false);
+    expect(isStaleWrite(new ApiError(409, 'ADVISORY_NOT_CURRENT', ''))).toBe(false);
+    expect(isStaleWrite(new ApiError(400, 'VERSION_CONFLICT', ''))).toBe(false);
+    expect(isStaleWrite(new Error('x'))).toBe(false);
+  });
+  it('says the command refusals in plain words', () => {
+    expect(describeError(new ApiError(409, 'RESPONDER_ALREADY_ALLOCATED', 'A deployed responder/driver is already allocated'))).toContain(
+      'still assigned to another incident',
+    );
+    expect(describeError(new ApiError(409, 'RESOURCE_ALLOCATED', 'Cancel/release active allocations'))).toContain('out on an incident');
   });
 });

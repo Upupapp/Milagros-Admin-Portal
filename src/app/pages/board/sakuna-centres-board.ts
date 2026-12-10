@@ -45,7 +45,8 @@ interface Card {
   template: `
     <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centers" [board]="true" [live]="true" icon="building" [desc]="desc">
       @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload center profiles</a> }
-      @if (canCheckIn()) { <a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="qr" [size]="16" />Check in a family</a> }
+      @if (canCheckIn()) { <!-- QA (10 Dec 2026): check-in starts from the family list (choose the family, then Check arrival); the old link only registered an identity. -->
+      <a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring"><app-icon name="qr" [size]="16" />Check in a family</a> }
       @if (!loading() && !error()) { <button inBanner type="button" class="btn light" [disabled]="counting()" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
       <div bannerAside class="meter" role="group" aria-label="Places used">
         <div class="mtop"><span>Places used</span>@if (totals().known) { <b>{{ fmt(totals().present) }}</b><span>of {{ fmt(totals().capacity) }}</span> } @else { <b>–</b> }</div>

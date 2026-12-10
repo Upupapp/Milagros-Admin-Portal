@@ -1,11 +1,12 @@
 import { AdvisorySummary } from './advisory-summary';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import { revealAlert } from '../reveal-alert';
 import { FormsModule, NgModel } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, describeError, isStaleWrite } from '../../core/api-client';
 import { plainKey } from '../../core/plain-words';
 import {
   AlertBundle,
@@ -55,9 +56,16 @@ export class LiveAlertsPage {
   /** QA9-02: server keys in plain words, times in Manila. */
   readonly w = plainKey;
   readonly when = dateTime;
+  /** For the template: a time in milliseconds, or Infinity when it is missing. */
+  parseTime(iso: string | null | undefined) {
+    const t = Date.parse(iso ?? '');
+    return Number.isNaN(t) ? Infinity : t;
+  }
   /** The server's scope note in staff words (QA9-02); the server keeps its own wording for other clients. */
   readonly api = inject(AlertsApi);
   private readonly toasts = inject(Toasts);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private stash = inject(ComposeStash);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
@@ -370,7 +378,8 @@ export class LiveAlertsPage {
       if (epoch !== this.epoch) return;
       this.context.set(ctx);
       this.clock(ctx.server_time);
-      this.draft.update((d) => ({ ...d, office_id: ctx.offices[0]?.id || '' }));
+      // QA (10 Dec 2026): the office starts on "Choose office" unless the person has only one.
+      this.draft.update((d) => ({ ...d, office_id: d.office_id || (ctx.offices.length === 1 ? ctx.offices[0].id : '') }));
       await this.loadCommunities();
       if (epoch !== this.epoch) return;
       if (this.id()) {
@@ -527,7 +536,9 @@ export class LiveAlertsPage {
     } catch (e) {
       if (epoch === this.epoch) {
         this.handle(e);
-        if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
+        if (isStaleWrite(e)) this.conflict.set(true);
+        // QA (10 Dec 2026): the message is at the top of a long form; take the reader to it.
+        revealAlert(this.host, this.injector);
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
@@ -536,6 +547,16 @@ export class LiveAlertsPage {
     // manual reload. The saved copy stays on screen if that read fails, with the Reload button.
     if (saved && epoch === this.epoch) await this.reload();
   }
+  /** QA (10 Dec 2026): review and approval only work between the issue and expiry times; say so before anyone tries. */
+  readonly reviewNotYet = computed(() => {
+    const c = this.bundle()?.advisory.content;
+    if (!c?.issued_at || this.now() >= Date.parse(c.issued_at)) return '';
+    return dateTime(c.issued_at);
+  });
+  readonly reviewTooLate = computed(() => {
+    const c = this.bundle()?.advisory.content;
+    return !!c?.expires_at && this.now() >= Date.parse(c.expires_at);
+  });
   review(approve = false) {
     const b = this.bundle();
     if (!b) return;

@@ -80,7 +80,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
             }
             <label class="field">Checked against<input type="text" maxlength="1000" [value]="checked()" (input)="checked.set($any($event.target).value)" placeholder="e.g. Barangay household list, 18 Nov 2026" /></label>
             <label class="field">Valid until<input type="date" [min]="today()" [max]="lastDay()" [value]="until()" (input)="until.set($any($event.target).value)" /></label>
-            <p class="muted small">After this date the audience no longer counts for an advisory until someone checks it again.</p>
+            <p class="muted small">After this date the audience no longer counts for an advisory until someone checks it again.@if (editing() && expired(editing()!)) { Its last check ran out on {{ day(editing()!.provenance.expires_at) }}, so a date 90 days from today is filled in; change it if you need to. }</p>
             @if (editing() && (editing()!.member_count ?? 0) > 0) { <p class="muted small">Advisories approved for this audience but not yet published need approving again after a change. Published advisories stay as they were sent.</p> }
             @if (formProblem()) { <p class="muted small" role="status">{{ formProblem() }}</p> }
             <div class="wrap" style="gap: var(--s-2)">

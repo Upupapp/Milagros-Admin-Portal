@@ -31,7 +31,7 @@
       </dl>
       <p class="loc">{{stateText(c)}}</p>
       <div class="bfoot"><a class="btn primary" [routerLink]="['/sakuna/evacuee-monitoring/family',c.aggregate.id]">Open family registry <app-icon name="arrow" [size]="16" /></a>
-        @if(can('Manage evacuation')){<a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/preparation',c.aggregate.id]">Prepare arrival / departure · no physical submit</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring',c.aggregate.id,'arrival']">Check arrival</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/transfer',c.aggregate.id]">Review family transfer</a>}</div>
+        @if(can('Manage evacuation')){<a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/preparation',c.aggregate.id]">Plan arrival or departure (nothing is recorded)</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring',c.aggregate.id,'arrival']">Check arrival</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/transfer',c.aggregate.id]">Review family transfer</a>}</div>
     }@else{<p class="bempty">Select a family to see its registry state and next steps.</p>}
   </aside>
 </div>}
@@ -69,7 +69,7 @@
  @if(!c.identity_current){<p class="note warn">The family record changed. Check the family before another action.</p>}
  <h3 class="sub">Current members</h3><ul class="mlist">@for(m of c.display.members;track m.member_id){<li><span class="av" aria-hidden="true">{{m.name.charAt(0)}}</span><span class="t">{{m.name}}</span>@if(m.is_head){<span class="pill plain tone-brand-soft">family head</span>}</li>}</ul>
  @if(can('View evacuee needs')&&c.private_needs){<details><summary>Private recorded needs</summary><pre>{{json(c.private_needs)}}</pre></details>}
- @if(can('Manage evacuation')&&view==='family'){<div class="fsteps"><a class="btn primary" [routerLink]="['/sakuna/evacuee-monitoring',c.aggregate.id,'arrival']">Check arrival</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/preparation',c.aggregate.id]">Prepare arrival / departure · no physical submit</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/transfer',c.aggregate.id]">Review family transfer</a></div>}</aside>}
+ @if(can('Manage evacuation')&&view==='family'){<div class="fsteps"><a class="btn primary" [routerLink]="['/sakuna/evacuee-monitoring',c.aggregate.id,'arrival']">Check arrival</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/preparation',c.aggregate.id]">Plan arrival or departure (nothing is recorded)</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/transfer',c.aggregate.id]">Review family transfer</a></div>}</aside>}
 <div class="bmain">@if(view==='family'){<p class="notice warn">Use Check arrival to see which admission actions you can take.</p>}
 @if(record();as c){
 @if(view==='preparation'){<section class="bcard stack"><h2>Preparation only</h2><p class="fine">No center, room, transfer, physical attestation or occupancy change is supplied.</p>@if(preparation();as d){<p class="reference">Preparation saved. Bookmark this page to read it after reload.</p>}

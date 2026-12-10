@@ -110,7 +110,7 @@ type Form = {
             @case (0) {
               <div class="g g4">
                 <label class="field">First name<input required maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('firstName')" [value]="f().firstName" (input)="set('firstName', $any($event.target).value)" /></label>
-                <label class="field">Middle name<input maxlength="80" autocomplete="off" [value]="f().middleName" (input)="set('middleName', $any($event.target).value)" /></label>
+                <label class="field">Middle name (optional)<input maxlength="80" autocomplete="off" [value]="f().middleName" (input)="set('middleName', $any($event.target).value)" /></label>
                 <label class="field">Last name<input required maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('lastName')" [value]="f().lastName" (input)="set('lastName', $any($event.target).value)" /></label>
                 <label class="field">Suffix (optional)<input maxlength="10" list="ar-suffixes" autocomplete="off" [value]="f().suffix" (input)="set('suffix', $any($event.target).value)" placeholder="Jr., Sr., III" /></label>
                 <datalist id="ar-suffixes">@for (s of suffixes; track s) { <option [value]="s"></option> }</datalist>
@@ -264,7 +264,8 @@ type Form = {
     .chg:hover { text-decoration: underline; }
     .nav { margin-top: auto; align-items: center; }
     .grow { flex: 1; }
-    .sum { gap: var(--s-3); border-color: var(--brand-200); }
+    /* QA (10 Dec 2026): the summary keeps its own height, with no empty band above the chips. */
+    .sum { gap: var(--s-3); border-color: var(--brand-200); align-self: start; }
     .sumh { font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
     .who { display: flex; align-items: center; gap: var(--s-3); }
     .who .stack { gap: var(--s-0); min-width: 0; }
@@ -424,6 +425,8 @@ export class AddResident {
   protected set(k: keyof Form, v: string) {
     this.f.update((x) => ({ ...x, [k]: v }));
     if (this.invalid().includes(k)) this.invalid.update((xs) => xs.filter((x) => x !== k));
+    // QA (10 Dec 2026): once every named field is filled in, the "Fill in: …" message goes too.
+    if (this.problem() && !this.invalid().length && !this.missing(this.step()).length) this.problem.set('');
   }
   protected toggle(c: string) {
     this.picked.update((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));

@@ -62,13 +62,15 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             <span class="avatar tone-blue" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(p.name) }}</span>
             <div class="stack" style="gap: var(--s-0); flex: 1 1 240px">
               <h1 style="font-size: var(--fs-2xl); font-weight: 600">{{ p.name }}</h1>
-              <span class="muted">{{ p.residentNo }} · Brgy. {{ p.barangay }} · joined {{ date(p.joined) }} · {{ p.source }}</span>
+              <span class="muted">{{ p.residentNo }} · Brgy. {{ p.barangay }} · joined {{ date(p.joined) }} · {{ sourceWords(p.source) }}</span>
             </div>
             <span class="pill" [class]="'pill tone-' + tone()">{{ statusLabel() }}</span>
           </div>
           @if (p.deceasedOn) { <p class="wrap"><span class="pill tone-slate">Deceased · {{ date(p.deceasedOn) }}</span></p> }
           @else if (p.movedOutOn) { <p class="wrap"><span class="pill tone-slate">Moved out · {{ date(p.movedOutOn) }}{{ p.movedTo ? ' · to ' + p.movedTo : '' }}</span></p> }
           @if (p.duplicate_status === 'open') { <p class="note warn">This account is in an open pair in Duplicate accounts.@if (canDuplicates()) { <a class="link" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> }</p> }
+          <!-- QA (10 Dec 2026): a record staff added has no sign-in, so it can't be verified here; say how it gets there. -->
+          @if (statusLabel() === 'Unverified' && p.source !== 'Mobile App') { <p class="note">Unverified: this record has no sign-in, so it can't be verified from here. Residents are verified when they send their ID from the Milagros app and staff check it in Verification.</p> }
           @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
           @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
           @if (mode() === 'view') {
@@ -175,7 +177,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
             <div><dt>Email</dt><dd>{{ p.email || 'Not recorded' }}</dd></div>
             <div><dt>Occupation</dt><dd>{{ p.occupation || 'Not recorded' }}</dd></div>
             <div><dt>Education</dt><dd>{{ opt(p.education) || 'Not recorded' }}</dd></div>
-            <div><dt>Address</dt><dd>{{ p.address || 'Not recorded' }}</dd></div>
+            <div><dt>Address</dt><dd>{{ fullAddress(p) || 'Not recorded' }}</dd></div>
             <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not recorded' }}</dd></div>
             <div><dt>Sectors</dt><dd>{{ p.classes.length ? opts(p.classes) : 'None' }}</dd></div>
             @if (p.rsbsaNo) { <div><dt>RSBSA number</dt><dd>{{ p.rsbsaNo }}</dd></div> }
@@ -197,6 +199,21 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
   `,
 })
 export class LiveResidentPage {
+  /** QA (10 Dec 2026): how the record started, in words; the stored value "Barangay Encoder" read as the person's job. */
+  protected sourceWords(source: string | null | undefined) {
+    return source === 'Barangay Encoder'
+      ? 'added by staff'
+      : source === 'Mobile App'
+        ? 'signed up in the app'
+        : source === 'Imported'
+          ? 'imported from a file'
+          : (source ?? '');
+  }
+  /** The address with its purok or sitio, as it was entered. */
+  protected fullAddress(p: { address?: string | null; purok?: string | null }) {
+    return [p.address, p.purok].filter((x) => !!x && x.trim()).join(', ');
+  }
+
   /** An option value as shown, in sentence case (the value kept stays as it is). */
   protected readonly opt = optionLabel;
   protected readonly opts = (list: string[]) => list.map(optionLabel).join(', ');

@@ -2,6 +2,7 @@ import { Injector, inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { AccessService, apiHidden, apiHiddenPage, can, canManageChats, canOpenChats, canOpenSub } from './access';
 import { tabByKey } from './nav';
+import { canOpenOverview, isOverviewTab } from './overview';
 import { SAKUNA_GROUPS, canOpenSakunaFaq, visibleTabs } from './sakuna-groups';
 
 /** The portal needs a signed-in person. In API mode a saved session is checked with the server first. */
@@ -47,6 +48,20 @@ export const homeRedirect: CanActivateFn = () => {
     if (sub) return router.createUrlTree(['/', tab.key, sub.slug]);
   }
   return router.createUrlTree(['/no-access']);
+};
+
+/**
+ * QA (10 Dec 2026): a section's own address (`/residents`) opens its first page the person may see, instead of Not
+ * found while the sidebar marks the section.
+ */
+export const tabLanding: CanActivateFn = (route) => {
+  const access = inject(AccessService);
+  const router = inject(Router);
+  const key = route.paramMap.get('tab');
+  const tab = access.tabs().find((t) => t.key === key);
+  if (tab && isOverviewTab(tab.key) && canOpenOverview(access.current(), tab.key)) return router.createUrlTree(['/', tab.key, 'overview']);
+  const sub = tab?.subs.find((s) => canOpenSub(access.current(), tab.key, s.slug));
+  return tab && sub ? router.createUrlTree(['/', tab.key, sub.slug]) : router.createUrlTree(['/not-found']);
 };
 
 /** Hides a tab or sub function the person was not given, even by typed address. The server refuses its calls too. */

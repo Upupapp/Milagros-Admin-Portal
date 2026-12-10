@@ -78,13 +78,16 @@ export class LiveSyntheticArrival implements OnDestroy {
     effect(() => {
       const k = JSON.stringify([this.access.signedIn(), this.access.current(), this.access.viewingAs(), this.access.scopeFilter()]);
       if (k !== this.key) {
+        // QA (10 Dec 2026): the first read on opening the page is not a change; only a later one clears the forms.
+        const changed = this.key !== '';
         this.key = k;
         this.armed.set(false);
         this.step.set(1);
         this.model.clear();
-        this.model.notice.set(
-          'Your access or barangay filter changed, so the forms were cleared. Read your access again to continue; saved references are kept.',
-        );
+        if (changed)
+          this.model.notice.set(
+            'Your access or barangay filter changed, so the forms were cleared. Read your access again to continue; saved references are kept.',
+          );
       }
     });
   }

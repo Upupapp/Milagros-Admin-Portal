@@ -543,6 +543,8 @@ export const PEOPLE: Person[] = [
 ];
 
 const STORE_KEY = 'people.v1';
+/** The barangay filter at the top of the portal, kept across a reload. */
+const SCOPE_KEY = 'scope-filter';
 const NOBODY: Person = { id: '', name: 'Signed out', role: '', superAdmin: false, scope: [], tabs: {} };
 const SESSION_KEY = 'milagros-admin.session.v1';
 
@@ -666,6 +668,7 @@ export class AccessService {
       // Access edits are kept in this browser only in local mode.
       effect(() => save(STORE_KEY, this.people()));
     }
+    effect(() => save(SCOPE_KEY, this.scopeFilter()));
   }
 
   /** Adds a person with no access yet, and returns their id. API mode: in this page only; the server is not changed yet. */
@@ -710,8 +713,11 @@ export class AccessService {
   /** Who signed in (local mode). `null` shows the sign-in screen. Kept for the browser tab's session. */
   private readonly signedInId = signal<string | null>(this.mode === 'local' ? loadSession() : null);
   private readonly currentId = signal(this.signedInId() ?? 'sa');
-  /** The Super Admin's own dashboard filter: 'ALL' or one barangay. */
-  readonly scopeFilter = signal<string>('ALL');
+  /**
+   * The barangay filter at the top: 'ALL' or one barangay. Kept in this browser, so a reload keeps it; signing in,
+   * signing out and viewing as someone else start again from 'ALL'. The shell drops a barangay the person can't see.
+   */
+  readonly scopeFilter = signal<string>(load<string>(SCOPE_KEY, 'ALL'));
 
   /** Everyone the portal knows: the sample people (local), or the server's admin users when the person may list them (API). */
   readonly all = computed(() => this.people());

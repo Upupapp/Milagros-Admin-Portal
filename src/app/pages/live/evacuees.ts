@@ -67,6 +67,9 @@ const blankPreparation = (): EvacPreparationFields => ({
   destination: '',
   follow_up: '',
 });
+/** 403 codes about a broken record, not about the person's access. */
+const DATA_PROBLEMS = ['EVAC_ACCOUNT_BLOCKED', 'EVAC_IDENTITY_INCONSISTENT'];
+
 @Component({
   selector: 'app-live-evacuees',
   imports: [FormsModule, RouterLink, FamilyRecordCapture, OfficeAssignmentHint, CentreSummary, EvacueeNeeds, PageFrame, BoardTabs, Icon],
@@ -166,7 +169,7 @@ export class LiveEvacuees {
   stateText(c: EvacBundle) {
     return c.aggregate.state.stays.length === 0 && c.aggregate.state.transfers.length === 0
       ? 'Registered identity · Not physically checked in'
-      : 'Physical state withheld in this independent view';
+      : 'Checked in or moving (see Check arrival)';
   }
   head(c: EvacBundle) {
     return c.display.members.find((m) => m.is_head)?.name ?? 'Not recorded';
@@ -552,7 +555,9 @@ export class LiveEvacuees {
         this.error.set(
           e instanceof ApiError ? describeError(e, EVAC_LABELS) : e instanceof Error ? e.message : 'The request could not be completed.',
         );
-        if (e instanceof ApiError && [401, 403, 503].includes(e.status)) {
+        // QA (10 Dec 2026): a broken family record (EVAC_ACCOUNT_BLOCKED) is a data problem, not lost access: say so
+        // and keep the office list and choices on screen.
+        if (e instanceof ApiError && [401, 403, 503].includes(e.status) && !DATA_PROBLEMS.includes(e.code)) {
           this.generation++;
           this.controller.abort();
           this.controller = new AbortController();
@@ -561,7 +566,7 @@ export class LiveEvacuees {
           this.restoreRef();
           this.busy.set(false);
           this.notice.set(
-            'Current access or dependency is unavailable. Protected information cleared; any unresolved operation reference remains pending.',
+            'Your access or the server is not available right now, so the family details were hidden. Reload the page to try again.',
           );
         }
       }

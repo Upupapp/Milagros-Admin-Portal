@@ -1,6 +1,6 @@
 import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenChats, canOpenSub } from '../core/access';
 import type { ChatSample } from '../core/chat-sample';
@@ -164,7 +164,7 @@ import { ToastHost } from './toasts';
 
     .skip { position: absolute; left: -9999px; } .skip:focus { left: 12px; top: 12px; z-index: 10; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--white); }
     .shell { min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; }
-    .side { flex: 1 1 248px; max-width: 280px; padding: var(--s-4) var(--s-3) var(--s-4); background: var(--white); color: var(--ink); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s-1); }
+    .side { flex: 0 0 264px; max-width: 264px; min-width: 0; padding: var(--s-4) var(--s-3) var(--s-4); background: var(--white); color: var(--ink); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s-1); }
     .brand { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2) var(--s-3); text-decoration: none; color: var(--ink); }
     .brand img { border-radius: 50%; background: var(--white); padding: var(--s-0); box-shadow: var(--shadow-sm); }
     .brand span { display: flex; flex-direction: column; gap: 1px; } .brand b { font-size: var(--fs-md); font-weight: 600; } .brand small { font-size: var(--fs-xs); color: var(--muted); }
@@ -415,6 +415,24 @@ export class Shell {
       this.gone = true;
       if (this.chatTimer) clearInterval(this.chatTimer);
     });
+    // QA (10 Dec 2026): a new page opens at its top, not at the last page's scroll position (a short page opened
+    // halfway down showed only background). Back and forward keep the browser's own position, and a change of
+    // filter in the address (the query) keeps the place on the page.
+    let trigger: 'imperative' | 'popstate' | 'hashchange' = 'imperative';
+    let path = pathOf(this.router.url);
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((e) => {
+      if (e instanceof NavigationStart) trigger = e.navigationTrigger ?? 'imperative';
+      if (!(e instanceof NavigationEnd)) return;
+      const next = pathOf(e.urlAfterRedirects);
+      if (next !== path && trigger !== 'popstate' && canScroll()) window.scrollTo({ top: 0, left: 0 });
+      path = next;
+    });
+    // A saved barangay filter the person can no longer see goes back to the whole scope.
+    effect(() => {
+      const f = this.access.scopeFilter();
+      if (f === 'ALL' || !this.access.current().id) return;
+      if (!this.barangays().includes(f)) untracked(() => this.access.scopeFilter.set('ALL'));
+    });
   }
 
   private async askUnread(force: boolean) {
@@ -518,4 +536,14 @@ export class Shell {
     }
     void this.router.navigateByUrl('/');
   }
+}
+
+/** The address without its query or fragment: a different value is a different page. */
+function pathOf(url: string): string {
+  return url.split(/[?#]/)[0];
+}
+
+/** A real browser (jsdom, in the unit tests, has no scrolling). */
+function canScroll(): boolean {
+  return typeof window !== 'undefined' && !/jsdom/i.test(navigator.userAgent);
 }

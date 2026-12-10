@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError } from '../../core/api-client';
+import { fmtDate } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import { PreparednessApi, PreparednessBundle, preparednessError } from '../../core/preparedness-api';
@@ -74,7 +75,7 @@ const BASE = '/sakuna/barangay-preparedness';
         </section>
         <aside class="bcard bpanel rise d3" aria-label="Selected barangay">
           @if (picked(); as r) {
-            <div class="phead"><div><h2>{{ r.assessment.barangay }}</h2><p class="bnote">Last assessed {{ r.assessment.assessed_on || 'not recorded' }} · {{ w(r.freshness) }}</p></div>
+            <div class="phead"><div><h2>{{ r.assessment.barangay }}</h2><p class="bnote">Last assessed {{ r.assessment.assessed_on ? day(r.assessment.assessed_on) : 'not recorded' }} · {{ w(r.freshness) }}</p></div>
               <span [class]="'tag ' + stateTone(r.assessment.validation.state)">{{ w(r.assessment.validation.state) }}</span></div>
             <div class="wrap tags"><span [class]="'tag ' + riskTone(r.assessment.risk)">{{ r.assessment.risk === 'unassessed' ? 'Risk not assessed' : w(r.assessment.risk) + ' risk' }}</span>
               @if (r.assessment.hazard) { <span class="tag tone-slate">{{ r.assessment.hazard }}</span> }</div>
@@ -145,6 +146,8 @@ export class PreparednessBoard {
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
   protected readonly w = plainKey;
+  /** QA (10 Dec 2026): "10 Dec 2026", as dates read everywhere else, not the stored 2026-12-10. */
+  protected readonly day = fmtDate;
   protected readonly views: BoardTab[] = [
     { label: 'Registry', link: BASE, value: 'registry' },
     { label: 'Planning', link: BASE + '/planning', value: 'planning' },

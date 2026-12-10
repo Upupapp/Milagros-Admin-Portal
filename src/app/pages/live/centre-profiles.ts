@@ -1,6 +1,6 @@
 import { plainKey } from '../../core/plain-words';
 import { CentreSummary } from './centre-summary';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -65,6 +65,7 @@ export class LiveCentreProfiles {
   private api = inject(CentreProfilesApi);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private readonly injector = inject(Injector);
   private destroy = inject(DestroyRef);
   readonly view = this.route.snapshot.data['view'] as 'registry' | 'profile' | 'map' | 'unavailable';
   private routeId = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))), { initialValue: this.route.snapshot.paramMap.get('id') });
@@ -398,7 +399,12 @@ export class LiveCentreProfiles {
     this.clearPublic();
     void this.run(async (g) => {
       const c = await this.api.get(id, this.controller?.signal);
-      if (g === this.generation) this.apply(c);
+      if (g !== this.generation) return;
+      this.apply(c);
+      // QA (10 Dec 2026): the location opens below the list; take the reader to it, or the click seems to do nothing.
+      afterNextRender(() => document.getElementById('saved-location')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), {
+        injector: this.injector,
+      });
     });
   }
   refresh(more = false) {

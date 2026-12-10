@@ -819,7 +819,7 @@ export class SakunaOverview {
       ad,
       'A team is on the way or on site',
     );
-    const open = kpi('open', 'Open centers', this.openSrc(), {
+    const open = kpi('open', 'Centers in use', this.openSrc(), {
       error: this.cen.error() ? 'x' : '',
       value: (d) => d,
       sub: () => 'With people checked in',
@@ -828,7 +828,7 @@ export class SakunaOverview {
     const families = kpi('families', 'Families sheltered', this.familiesSrc(), {
       error: this.cen.error() ? 'x' : '',
       value: (d) => d,
-      sub: () => 'In open centers now',
+      sub: () => 'In those centers now',
       link: this.links().evacuees,
     });
     const releases = kpi('releases', 'Relief releases', this.relief(), {

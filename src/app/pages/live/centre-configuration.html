@@ -1,7 +1,7 @@
 <!-- Owner's pick (Center configuration A, 8 Dec 2026): a picker bar with the availability chips, the sections as underline tabs, and an Overview of figures, rooms and what is withheld. -->
 <section class="cfg" aria-label="Center configuration">
 <header class="cfghead"><h1>Center configuration</h1><span class="pill plain tone-slate">Administrative configuration only</span></header>
-@if(busy()){<p class="note" role="status">Reading or saving configuration… currentness is being checked.</p>}
+@if(busy()){<p class="note" role="status">Loading the center’s configuration…</p>}
 @if(!online()){<p class="note warn">Offline. Reconnect and read the current configuration before saving.</p>}
 @if(errors().length){<section class="note bad col" role="alert"><b>Configuration could not be completed</b><ul>@for(e of errors();track $index){<li>{{e}}</li>}</ul></section>}
 @if(notice()){<p class="note" role="status" aria-live="polite">{{notice()}}</p>}

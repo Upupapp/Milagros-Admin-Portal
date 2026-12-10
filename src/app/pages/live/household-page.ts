@@ -706,10 +706,15 @@ export class LiveHouseholdPage {
   protected readonly workLegend = computed(() => legendOf(this.work()));
   protected readonly homeStrip = computed(() => homeTiles(this.h()?.info ?? {}));
   protected readonly statusParts = computed(() => statusParts(this.apps()?.counts ?? { dokyu: null, tulong: null }));
-  /** Members with an account in the app (the head always has one), of everyone counted. */
+  /** Members who can sign in to the app, of everyone counted. */
   protected readonly onApp = computed(() => {
     const all = this.people();
-    const linked = all.filter((m) => !!m.linked_account_id).length;
+    // QA (10 Dec 2026): a head added by staff or imported from a file has a record but no sign-in, so is not "on the app".
+    const headSource = this.headRecord()?.source;
+    const headOff = headSource === 'Barangay Encoder' || headSource === 'Imported';
+    const linked = all.filter(
+      (m) => !!m.linked_account_id && !(headOff && m.relationship_to_head === 'Head' && m.id.startsWith('head-')),
+    ).length;
     return {
       total: all.length,
       linked,

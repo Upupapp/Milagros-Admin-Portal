@@ -424,17 +424,21 @@ th.r,
     scroll-snap-align: start;
   }
 }
-.chiprow.many {
-  flex-wrap: nowrap !important;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  gap: var(--s-2) !important;
-  padding-bottom: var(--s-1);
-  mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s-6)), transparent);
-}
-.chiprow.many > * {
-  flex: none;
-  scroll-snap-align: start;
+/* QA (10 Dec 2026): on a wide screen a long row wraps onto a second line, so no chip hides past the edge; it scrolls
+   sideways only below 1280 px. */
+@media (max-width: 1279px) {
+  .chiprow.many {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    gap: var(--s-2) !important;
+    padding-bottom: var(--s-1);
+    mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s-6)), transparent);
+  }
+  .chiprow.many > * {
+    flex: none;
+    scroll-snap-align: start;
+  }
 }
 /* UI review FE-12: a wide table scrolls inside its card, never the page. */
 .table-wrap {
@@ -497,6 +501,11 @@ th.r,
 .stack {
   display: flex;
   flex-direction: column;
+}
+/* QA (10 Dec 2026): a button in a stacked column keeps its own width. Stretched across the card, a white button with
+   its words at the left read as a text box ("Load latest…", "Read saved location", "Retry"). */
+.stack > .btn {
+  align-self: flex-start;
 }
 .wrap {
   display: flex;
@@ -1419,5 +1428,34 @@ app-overview-block .blk > p.say[role='status'] {
   }
   .ovcols > .rowfold {
     margin: 0;
+  }
+}
+
+/* QA (10 Dec 2026): the first screen while the portal starts and checks the session (index.html and the app root). */
+.boot {
+  min-height: 100vh;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.bootdot {
+  width: var(--s-2);
+  height: var(--s-2);
+  border-radius: 50%;
+  background: var(--brand);
+  animation: bootpulse 1s ease-in-out infinite alternate;
+}
+@keyframes bootpulse {
+  to {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bootdot {
+    animation: none;
   }
 }

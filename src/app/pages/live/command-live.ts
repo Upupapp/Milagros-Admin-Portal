@@ -2,14 +2,14 @@ import { CommandOverviewPanel } from './command-overview';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub, canReadIncidentChat } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { CommandPendingReference, commandActionWords, commandPendingKey, readCommandPending } from '../../core/command-pending';
-import { ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
 import {
   CommandSeverity,
   CommandApi,
@@ -63,6 +63,14 @@ const CR = '/sakuna/command-and-response';
  * UI review FE-02: a reply that says for certain the command was not done. Any 4xx with an error code counts (400, 403,
  * 404, 409, 422 …); a network failure (status 0), a timeout (408) or a 5xx does not, since the command may have run.
  */
+/** 403 codes that say who may take an action, not that the person lost access to the incident. */
+const ACTOR_RULES = [
+  'INDEPENDENT_CLOSURE_REVIEW_REQUIRED',
+  'INDEPENDENT_ADMISSION_REVIEW_REQUIRED',
+  'ACTUAL_MDRRMO_REVIEWER_REQUIRED',
+  'ACTUAL_RECEIVER_REQUIRED',
+  'ADMISSION_ACTUAL_RECORDER_REQUIRED',
+];
 export function definiteRefusal(e: unknown): boolean {
   return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && !!e.code;
 }
@@ -87,7 +95,23 @@ export const TRIAGE_CHECKS = [
   ['duplicates_checked', 'Checked for duplicates'],
 ] as const;
 /** Each view's visible form labels by the server's `details[].path`, so a 400 names the field the person sees. */
+const INTAKE_LABELS: FieldLabels = {
+  '/office_id': 'Office',
+  '/barangay_id': 'Barangay',
+  '/reporter': 'Reporter',
+  '/data/title': 'Title',
+  '/data/description': 'Description',
+  '/data/people': 'People',
+  '/data/households': 'Households',
+  '/data/location/description': 'Area or how unsure',
+  '/data/location/lat': 'Latitude',
+  '/data/location/lng': 'Longitude',
+  '/data/location/observed_at': 'Seen at',
+};
 const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
+  // QA (10 Dec 2026): staff intake names its fields too, so a refused save says which box to fill.
+  intake: INTAKE_LABELS,
+  incident: { ...INTAKE_LABELS, '/data/title': 'Title', '/reason': 'Why it changed' },
   validate: {
     '/triage/decision': 'Decision',
     '/triage/severity': 'How serious is it?',
@@ -125,16 +149,16 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/closure/outcome': 'Proposed outcome',
     '/closure/summary': 'Private closure summary',
     '/closure/people': 'Assisted people (explicit zero permitted)',
-    '/closure/exception': 'Justified evidence exception (if applicable)',
+    '/closure/exception': 'Why some proof is missing (if any)',
     '/closure/no_handoff_reason': 'Why no receiving coordination applies',
     '/closure/followup_owner_person_id': 'Follow-up owner',
     '/closure/followup': 'Accountable follow-up action',
-    '/public_message': 'Citizen-safe proposed update',
+    '/public_message': 'Update the resident sees',
   },
   'closure-review': {
     '/decision': 'Closure review decision',
     '/reason': 'Private closure review reason',
-    '/public_message': 'Citizen-safe review message',
+    '/public_message': 'Message the resident sees',
   },
 };
 const responseDraft = (): ResponseDraft => ({
@@ -178,6 +202,11 @@ const readinessDraft = (): CommandReadiness => ({
   equipment_checked: false,
   comms_checked: false,
 });
+/** A new readiness check: checked a moment ago (never later than the server's clock), valid for just under 24 hours. */
+export const freshReadinessTimes = (now = Date.now()) => {
+  const checked = Math.floor((now - 60_000) / 60_000) * 60_000;
+  return { checked_at: new Date(checked).toISOString(), expires_at: new Date(checked + 24 * 3_600_000 - 60_000).toISOString() };
+};
 const resourceFields = (r: CommandResource): CommandResourceFields => ({
   name: r.name,
   kind: r.kind,
@@ -236,6 +265,7 @@ export class LiveCommandPage {
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   readonly view = this.route.snapshot.data['view'] as string;
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
   readonly context = signal<CommandContext | null>(null);
@@ -694,7 +724,7 @@ export class LiveCommandPage {
             this.pendingStorageError.set(true);
           }
           this.handle(e);
-          if (e instanceof ApiError && e.status === 409) conflict?.();
+          if (isStaleWrite(e)) conflict?.();
         } else {
           uncertain = true;
           this.retryTask = run;
@@ -725,8 +755,17 @@ export class LiveCommandPage {
       }
     };
     this.retryTask = run;
-    await run();
+    // QA (10 Dec 2026): the "could not confirm" card waits until the first send has an answer; while it is on its way
+    // the page says Saving…, and a slow save is not shown as a lost one.
+    this.firstSend.set(true);
+    try {
+      await run();
+    } finally {
+      this.firstSend.set(false);
+    }
   }
+  /** True while an action's first send waits for its answer. */
+  readonly firstSend = signal(false);
   /** UI review FE-02: the pending card says the action in words, never the raw kind. */
   readonly pendingWords = commandActionWords;
   readonly checking = signal(false);
@@ -810,9 +849,17 @@ export class LiveCommandPage {
       canOpenSub(this.access.current(), 'sakuna', 'command-and-response') &&
       can(this.access.current(), 'sakuna', 'Command & response', 'View'),
   );
-  readonly filteredCases = computed(() =>
-    this.cases().filter((c) => `${c.ref} ${c.assessment.title} ${c.barangay}`.toLowerCase().includes(this.search().toLowerCase())),
-  );
+  /**
+   * QA (10 Dec 2026): an SOS or a critical incident that still waits for validation or a team comes first, so a new one
+   * is not left at the end of the list; everything else keeps the server's order.
+   */
+  readonly filteredCases = computed(() => {
+    const urgent = (c: CommandCase) =>
+      (c.assessment.type === 'sos' || c.triage?.severity === 'critical') && (c.phase === 'received' || c.phase === 'validated');
+    return this.cases()
+      .filter((c) => `${c.ref} ${c.assessment.title} ${c.barangay}`.toLowerCase().includes(this.search().toLowerCase()))
+      .sort((a, b) => Number(urgent(b)) - Number(urgent(a)));
+  });
   /** UI review FE-06: times as the rest of the portal writes them ("3 Dec 2026, 4:15 PM"), without the time zone. */
   readonly time = dateTime;
   /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */
@@ -927,7 +974,8 @@ export class LiveCommandPage {
   readonly openStep = computed(() => {
     switch (this.view) {
       case 'incident':
-        return 'What the resident reported';
+        // QA (10 Dec 2026): a report staff took (hotline, walk-in) is not called the resident's.
+        return this.bundle()?.incident.intake_source === 'citizen' || !this.bundle() ? 'What the resident reported' : 'What was reported';
       case 'validate':
         return 'Is this a real request?';
       case 'dispatch':
@@ -1239,6 +1287,10 @@ export class LiveCommandPage {
     return 'Closure can be proposed once the response has started, or for a received report triaged as a duplicate or not actionable.';
   }
   /** Why a closure decision cannot be recorded yet, when the review form is open but its button is not (QA follow-up). */
+  /** A sentence without its closing full stop, so the page can end it once. */
+  noStop(text: string | null | undefined) {
+    return (text ?? '').trim().replace(/[.\s]+$/, '');
+  }
   reviewWait() {
     const i = this.bundle()?.incident;
     if (!i || this.reviewEligible()) return '';
@@ -1423,6 +1475,12 @@ export class LiveCommandPage {
     revealAlert(this.host, this.injector);
   }
   private handle(e: unknown) {
+    // QA (10 Dec 2026): a 403 that is a rule about who may act (approving your own closure, an actual receiver or
+    // recorder) refuses that one action; the page and its data stay. Only a lost session or lost access clears it.
+    if (e instanceof ApiError && e.status === 403 && ACTOR_RULES.includes(e.code)) {
+      this.error.set(describeError(e, COMMAND_FIELD_LABELS[this.view]));
+      return;
+    }
     if (e instanceof ApiError && [401, 403].includes(e.status)) {
       this.clear();
       this.busy.set(false);
@@ -1480,6 +1538,12 @@ export class LiveCommandPage {
       this.officeId.set(context.offices[0]?.id || '');
       this.barangayId.set(this.context()!.barangays[0]?.id || '');
       this.resourceFields.update((r) => ({ ...r, office_id: this.officeId(), barangay_ids: this.barangayId() ? [this.barangayId()] : [] }));
+      // QA (10 Dec 2026): staff intake starts on "Choose…" for office and barangay, so an SOS is never filed under the
+      // first barangay on the list by mistake. A person with only one office or barangay gets it filled in.
+      if (this.view === 'intake') {
+        this.officeId.set(context.offices.length === 1 ? context.offices[0].id : '');
+        this.barangayId.set(this.context()!.barangays.length === 1 ? this.context()!.barangays[0].id : '');
+      }
       if (this.id()) {
         if (this.view === 'resource-edit') {
           const r = await this.api.getResource(this.id()!, this.controller?.signal);
@@ -1529,6 +1593,8 @@ export class LiveCommandPage {
         : emptyCommandTriage(),
     );
     this.response.set(responseDraft());
+    // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
+    if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
     const c = b.incident.closure;
     this.closure.set(
       c
@@ -1757,10 +1823,11 @@ export class LiveCommandPage {
               : 'Incident report ' + result.incident.ref + ' moved to ' + (PHASE_LABELS[phase] ?? phase) + '.',
         );
         this.applyCase(result);
-        this.requiresReload.set(true);
         this.overview.set(null);
-        this.notice.set('Saved. Reload the incident to see where it stands now before the next step.');
-        await this.loadHistory();
+        // QA (10 Dec 2026): the saved incident is already on the page, so the next step opens without a manual reload.
+        this.keys.clear();
+        this.notice.set('');
+        await this.supporting();
       },
       () => this.conflict.set(true),
     );
@@ -1783,10 +1850,10 @@ export class LiveCommandPage {
       () => this.api.create({ ...body, client_uuid }),
       (r) => {
         this.applyCase(r);
-        this.requiresReload.set(true);
-        this.notice.set('Staff intake saved. This is not a dispatch. Reload, then use the incident links for the next steps.');
-        this.toasts.success('Incident report ' + r.incident.ref + ' saved.');
+        this.toasts.success('Incident report ' + r.incident.ref + ' saved. Validate it next; nothing is dispatched yet.');
         this.error.set('');
+        // QA (10 Dec 2026): open the new report, so its next step is one click away.
+        void this.router.navigate(this.link('incident', r.incident.id)).catch(() => {});
       },
     );
   }
@@ -2273,13 +2340,14 @@ export class LiveCommandPage {
     this.resource.set(structuredClone(r));
     this.resourceStatus.set(status);
     this.resourceFields.set(resourceFields(r));
-    this.readiness.set(
-      r.readiness
-        ? (Object.fromEntries(
-            Object.keys(readinessDraft()).map((k) => [k, r.readiness![k as keyof CommandReadiness]]),
-          ) as unknown as CommandReadiness)
-        : readinessDraft(),
-    );
+    const saved = r.readiness
+      ? (Object.fromEntries(
+          Object.keys(readinessDraft()).map((k) => [k, r.readiness![k as keyof CommandReadiness]]),
+        ) as unknown as CommandReadiness)
+      : readinessDraft();
+    // QA (10 Dec 2026): a new check starts at now and runs 24 hours, not at the old check's expired times.
+    if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now()) Object.assign(saved, freshReadinessTimes());
+    this.readiness.set(saved);
     this.latestResource.set(null);
     this.resourceConflict.set(false);
     this.resetChecks('resource-check-');
@@ -2304,7 +2372,8 @@ export class LiveCommandPage {
     );
   }
   setReadiness<K extends keyof CommandReadiness>(key: K, value: CommandReadiness[K]) {
-    if (!['roster_checked', 'equipment_checked', 'comms_checked'].includes(key)) {
+    // QA (10 Dec 2026): fixing a time keeps the ticks; only a change of readiness state asks for them again.
+    if (key === 'state') {
       this.resetChecks('resource-check-');
       this.readiness.update((r) => ({ ...r, roster_checked: false, equipment_checked: false, comms_checked: false }));
     }
@@ -2348,6 +2417,10 @@ export class LiveCommandPage {
       return;
     }
     if (check && !r) return;
+    if (check && Date.parse(readiness.checked_at) > Date.now() + 60_000) {
+      this.error.set("The check time can't be later than now. Use the time the team was checked.");
+      return;
+    }
     if (check && JSON.stringify(resourceFields(r!)) !== JSON.stringify(data)) {
       this.error.set('Save and reload changed resource fields before checking readiness separately.');
       return;
@@ -2371,10 +2444,17 @@ export class LiveCommandPage {
             : this.api.createResource({ ...data, client_uuid }),
       async (saved) => {
         this.applyResource(saved, null);
-        this.resourceRequiresReload.set(true);
-        this.toasts.success('Resource saved.');
-        this.notice.set('Saved. Reload the resource before you change it again or check its readiness.');
+        this.toasts.success(check ? 'Readiness check saved.' : 'Resource saved.');
+        this.notice.set('');
         this.error.set('');
+        // QA (10 Dec 2026): read the saved resource back here, so the next change needs no manual reload.
+        try {
+          const fresh = await this.api.getResource(saved.id, this.controller?.signal);
+          this.applyResource(fresh.resource, fresh);
+          this.keys.clear();
+        } catch {
+          this.resourceRequiresReload.set(true);
+        }
         await this.loadResourceHistory();
       },
       () => this.resourceConflict.set(true),

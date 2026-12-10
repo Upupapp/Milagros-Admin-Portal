@@ -131,7 +131,8 @@ const PAGE = 50;
           <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">{{ area.title }}</caption>
             <thead><tr>@if (area.image) { <th class="pic-h">Picture</th> }@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }<th>Status</th></tr></thead>
             <tbody>@for (x of items(); track x.id) {
-              <tr [class.picked]="x.id === picked()?.id">
+              <!-- QA (10 Dec 2026): the whole row opens the record; the name stays the keyboard's button. -->
+              <tr class="rowpick" [class.picked]="x.id === picked()?.id" (click)="pick(x)">
                 @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></td> }
                 @for (c of area.columns; track c.label; let first = $first) {
                   <td [class.nowrap]="c.nowrap" [class.main]="first">
@@ -252,6 +253,10 @@ const PAGE = 50;
     h3 { font-size: var(--fs-sm); font-weight: 600; }
     .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .hist li { display: flex; flex-direction: column; gap: var(--s-0); }
     tr.picked td { background: var(--brand-50); }
+    tr.rowpick { cursor: pointer; }
+    @media (hover: hover) and (pointer: fine) { tr.rowpick:hover td { background: var(--slate-50); } tr.rowpick.picked:hover td { background: var(--brand-50); } }
+    td.main .link { padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+    td.main .link:hover { text-decoration: underline; }
     .upd { margin-left: var(--s-1); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }

@@ -911,6 +911,17 @@ textarea.short {
     grid-column: 6;
     justify-self: end;
   }
+  /* A team that is not ready has no count: its tag takes the count's column and "Check readiness" spans the last two,
+     so the button keeps its words on one line (designer, 10 Dec 2026: it was squeezed into the arrow's column and ran
+     down one letter per line). */
+  .team .trow:has(> a.btn:not(.iconbtn)) > .tag {
+    grid-column: 4;
+  }
+  .team .trow > a.btn:not(.iconbtn) {
+    grid-column: 5 / 7;
+    justify-self: start;
+    white-space: nowrap;
+  }
 }
 .team .free small {
   display: block;

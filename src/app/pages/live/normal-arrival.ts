@@ -210,7 +210,8 @@ export class NormalArrivalPage {
     ARRIVAL_COUNTER_RECONCILIATION: 'The recorded counts and room placements need to be matched by an authorized person.',
     ARRIVAL_NEEDS_UNKNOWN: 'Support needs for the selected people are unknown. Review their needs records before arrival.',
     ARRIVAL_ROOM_UNAVAILABLE: 'This room is no longer an available active destination.',
-    ARRIVAL_SOURCE_CHANGED: 'The approved source or rolling counter changed. Compare and review current options.',
+    ARRIVAL_SOURCE_CHANGED:
+      "The center's approved readiness or its head count changed since it was last read. Read the current records before you record an arrival.",
     ARRIVAL_SUPPORT: 'The room cannot meet the selected people’s recorded support requirements.',
     ARRIVAL_UNAVAILABLE: 'Current normal arrival authority is unavailable.',
     EVAC_ALREADY_ACTIVE: 'A selected person already has an active recorded stay.',

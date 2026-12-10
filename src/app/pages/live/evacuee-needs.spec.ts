@@ -111,7 +111,7 @@ describe('Evacuee monitoring: centers now and family support needs (board 4)', (
     const { el } = await render();
     const text = Array.from(el.querySelectorAll('app-kpi-card')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
     expect(text.length).toBe(4);
-    expect(text[0]).toMatch(/^Open centers\s?2/);
+    expect(text[0]).toMatch(/^Centers in use\s?2/);
     expect(text[1]).toMatch(/^Families sheltered\s?40/);
     expect(text[2]).toMatch(/^People in centers\s?156/);
     expect(text[3]).toMatch(/^Capacity left\s?24/);

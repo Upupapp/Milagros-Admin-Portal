@@ -127,7 +127,7 @@ export class EvacueeNeeds {
     const latest = 'This needs the latest server';
     return [
       {
-        label: 'Open centers',
+        label: 'Centers in use',
         icon: 'home',
         tone: 'tone-brand-soft',
         ...open,
@@ -139,11 +139,11 @@ export class EvacueeNeeds {
         icon: 'users',
         tone: 'tone-brand-soft',
         ...fam,
-        note: fam.say === 'Not available' ? latest : 'In open centers now',
+        note: fam.say === 'Not available' ? latest : 'In those centers now',
         link: null,
       },
       { label: 'People in centers', icon: 'users', tone: 'tone-brand-soft', ...people, note: 'Present now', link: null },
-      { label: 'Capacity left', icon: 'home', tone: 'tone-gold', ...left, note: 'Places across open centers', link: null },
+      { label: 'Capacity left', icon: 'home', tone: 'tone-gold', ...left, note: 'Places across those centers', link: null },
     ];
   });
   /** Each need as a tile, most first; assisted evacuation opens the registry's own filter, the others the registry. */

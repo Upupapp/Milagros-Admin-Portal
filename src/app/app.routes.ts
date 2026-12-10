@@ -16,6 +16,7 @@ import {
   sakunaFaqGuard,
   sampleOnly,
   subGuard,
+  tabLanding,
 } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
@@ -1551,6 +1552,7 @@ export const routes: Routes = [
         title: 'Milagros Admin',
         loadComponent: () => import('./pages/config-page').then((m) => m.ConfigPage),
       },
+      { path: ':tab', pathMatch: 'full', canActivate: [tabLanding], component: NotFound, title: 'Milagros Admin' },
       { path: '**', component: NotFound, title: 'Not found · Milagros Admin' },
     ],
   },

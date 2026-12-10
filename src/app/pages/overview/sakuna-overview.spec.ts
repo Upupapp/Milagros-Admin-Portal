@@ -377,9 +377,9 @@ describe('DB-13 Sakuna overview', () => {
     ]);
     TestBed.resetTestingModule();
     const e = await render({}, {}, [], 'evacuation');
-    expect(e.kpiLabels()).toEqual(['Open centers', 'Families sheltered', 'People in centers', 'Relief releases']);
-    expect(e.tile('Open centers')).toBe('Open centers 1 With people checked in');
-    expect(e.tile('Families sheltered')).toBe('Families sheltered 240 In open centers now');
+    expect(e.kpiLabels()).toEqual(['Centers in use', 'Families sheltered', 'People in centers', 'Relief releases']);
+    expect(e.tile('Centers in use')).toBe('Centers in use 1 With people checked in');
+    expect(e.tile('Families sheltered')).toBe('Families sheltered 240 In those centers now');
     expect(e.tile('Relief releases')).toBe('Relief releases 4 Recorded in this range');
     expect(Array.from(e.el.querySelectorAll('app-overview-block h2')).map((h) => h.textContent)).toEqual([
       'Evacuation center occupancy',
@@ -505,7 +505,7 @@ describe('DB-13 Sakuna overview', () => {
     const people = etile('People in centers').querySelector('app-kpi-chart')!;
     expect(people.querySelectorAll('.line').length).toBe(0);
     expect(people.querySelectorAll('.lone, .dot').length).toBe(2);
-    expect(etile('Open centers').querySelector('app-kpi-chart svg.empty .none')).not.toBeNull();
+    expect(etile('Centers in use').querySelector('app-kpi-chart svg.empty .none')).not.toBeNull();
   });
 
   it('QA5-05 (BE 9cd38c6): Active incidents adds the command and older-app series; without the older-app one, no half line', async () => {

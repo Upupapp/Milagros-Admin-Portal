@@ -111,7 +111,7 @@ describe('S03 protected command state', () => {
     page.review();
     expect(execute.mock.calls[1][1]).toBe('Close');
   });
-  it('freezes uncertain intake and retries only its original UUID/body, then requires a fresh read', async () => {
+  it('freezes uncertain intake and retries only its original UUID/body, then opens the saved report', async () => {
     const { page, current, fixture, api } = setup();
     current.set(person(['View', 'Edit']));
     fixture.detectChanges();
@@ -138,7 +138,8 @@ describe('S03 protected command state', () => {
     expect(create).toHaveBeenCalledTimes(2);
     expect(create.mock.calls[1][0]).toEqual(original);
     expect(page.pending()).toBeNull();
-    expect(page.requiresReload()).toBe(true);
+    // QA (10 Dec 2026): the saved intake opens its own report page, so nothing waits on a manual reload.
+    expect(page.requiresReload()).toBe(false);
   });
   it('retains an unknown outcome after a later rejection and loses executable recovery on scope change', async () => {
     const { page, current, fixture } = setup();
@@ -960,16 +961,16 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
   });
   it('Redesign 2: Correct details swaps the report for its form, and closing it brings the report back', async () => {
     const { fixture, el } = await render(['View', 'Edit'], caseAt('received', null));
-    expect(heads(el)).toContain('What the resident reported');
+    expect(heads(el)).toContain('What was reported');
     expect(heads(el)).not.toContain('Correct the report details');
     click(el, 'Correct details');
     fixture.detectChanges();
     expect(heads(el)).toContain('Correct the report details');
-    expect(heads(el)).not.toContain('What the resident reported');
+    expect(heads(el)).not.toContain('What was reported');
     expect(el.querySelector('app-command-fields')).not.toBeNull();
     el.querySelector<HTMLButtonElement>('button[aria-label="Close without saving"]')!.click();
     fixture.detectChanges();
-    expect(heads(el)).toContain('What the resident reported');
+    expect(heads(el)).toContain('What was reported');
   });
   it('Redesign 2: Timeline swaps the stage for the evidence and history, and Back returns to it', async () => {
     const { fixture, el, api } = await render(['View', 'Edit'], caseAt('received', null));
@@ -981,11 +982,11 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       () => fixture.detectChanges(),
     );
     expect(heads(el)).toContain('Evidence and timeline');
-    expect(heads(el)).not.toContain('What the resident reported');
+    expect(heads(el)).not.toContain('What was reported');
     expect(api.history).toHaveBeenCalled();
     click(el, 'Back to Report');
     fixture.detectChanges();
-    expect(heads(el)).toContain('What the resident reported');
+    expect(heads(el)).toContain('What was reported');
   });
   it('Redesign 2: Response shows one panel at a time: post an update, hand over, or the receiving inbox', async () => {
     const { fixture, el } = await render(['View', 'Respond'], caseAt('responding', null), 'response');

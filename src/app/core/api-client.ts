@@ -72,7 +72,41 @@ const COPY: Record<string, string> = {
     "The audience's check must be current: Valid until after today and at most a year away. If its check ran out, edit the audience and give a new Valid until first.",
   TARGETING_CHECK_PREDATES_CHANGE: 'This changed a moment ago. Try again.',
   COMMUNITY_PARENT_IMMUTABLE: "An audience's barangay cannot change. Make a new audience for another barangay.",
+  // QA (10 Dec 2026, live admin test): command and response, said in plain words instead of the server's internal terms.
+  RESOURCE_ALLOCATED: 'This team is out on an incident right now. Release it from that incident first, then check or change it.',
+  RESPONDER_ALREADY_ALLOCATED:
+    'The team lead or a driver you chose is still assigned to another incident. Release them from that incident first, or choose another team.',
+  INVALID_READINESS_TIME: "Check the times: the check can't be later than now, and it stays valid for at most 24 hours after it was done.",
+  READINESS_CHECKS_REQUIRED: 'Tick every readiness check before you save.',
+  DISPATCH_TEAM_LEAD_REQUIRED: 'Choose a team lead from the teams you selected.',
+  CAPABILITY_SHORTFALL: "The teams you chose don't cover what this incident needs. Add a team, or change the needs.",
+  RESOURCE_NOT_AVAILABLE: "That team can't be sent now. Check its readiness and whether it is out on another incident.",
+  INCIDENT_NOT_VALIDATED: 'Validate the incident before you send a team.',
+  RESPONDER_EVENT_SCOPE: "A person you chose isn't assigned to this disaster. Choose another team.",
+  CANCEL_NOT_PERMITTED: "This dispatch can't be cancelled at this stage.",
+  INDEPENDENT_CLOSURE_REVIEW_REQUIRED:
+    "Another staff member with Close access must approve this closure. You can't approve a closure you proposed.",
+  // Advisories: review and approval only work while the advisory is within its issue and expiry times.
+  ADVISORY_NOT_CURRENT:
+    'An advisory can be reviewed and approved only between its issue time and its expiry time. Wait until the issue time, or edit the draft so it starts now.',
+  // Practice arrivals and checkouts are recorded by ordinary staff signed in as themselves.
+  ARRIVAL_ACTUAL_ACTOR:
+    "Sample arrivals are recorded by staff signed in as themselves. The Super Admin, or someone viewing the portal as another person, can't record one.",
+  CHECKOUT_ACTUAL_ACTOR:
+    "Sample checkouts are recorded by staff signed in as themselves. The Super Admin, or someone viewing the portal as another person, can't record one.",
+  // Evacuees: one family whose resident account is missing or turned off stops the family list.
+  EVAC_ACCOUNT_BLOCKED:
+    "A resident account in these family records is turned off or missing, so the families can't be shown. Ask an administrator to check the household records.",
 };
+
+/**
+ * A 409 that means the record changed since this page read it, so a reload and a comparison make sense. Every other
+ * 409 is a rule the server applied (a team already out, a time window): the page says why and keeps the form open.
+ */
+export function isStaleWrite(err: unknown): boolean {
+  if (!(err instanceof ApiError) || err.status !== 409) return false;
+  return err.code === 'VERSION_CONFLICT' || err.code === 'STALE' || /_(CHANGED|STALE)$/.test(err.code);
+}
 
 /**
  * A form's visible labels by the JSON-pointer `path` the server puts in `details[]`, e.g.
@@ -125,6 +159,13 @@ export function plainProblem(message: string): string {
   return /^[A-Z][a-z]/.test(m) ? m.charAt(0).toLowerCase() + m.slice(1) : m;
 }
 
+/** A field's path in words when the form gave no label: `/location/description` becomes "Location description". */
+function pathWords(path: string): string {
+  const segs = path.split(/[/.]/).filter((x) => x && !/^\d+$/.test(x));
+  const last = segs.slice(-2).join(' ').replace(/_/g, ' ').trim();
+  return last ? last.charAt(0).toUpperCase() + last.slice(1).toLowerCase() : '';
+}
+
 /** When the server sends no message (QA9-01). */
 const GENERIC_ERROR = 'Something went wrong. Please try again, or contact the system administrator.';
 
@@ -152,8 +193,15 @@ export function describeError(err: unknown, labels?: FieldLabels): string {
     if (named.length) return [COPY['VALIDATION_FAILED'], ...new Set(named)].slice(0, 6).join(' ');
   }
   if (err.code === 'VALIDATION_FAILED') {
-    const first = fieldProblems(err)[0];
-    if (first) return COPY['VALIDATION_FAILED'] + ' ' + first.message + '.';
+    // QA (10 Dec 2026): name every problem (up to four), not only the first, and never zod's own wording.
+    const all = fieldProblems(err).map((p) => {
+      const m = p.message.trim().replace(/\.+$/, '');
+      if (!PLAIN.some(([re]) => re.test(m))) return m + '.';
+      const where = pathWords(p.path);
+      const said = plainProblem(m);
+      return where ? where + ': ' + said + '.' : said.charAt(0).toUpperCase() + said.slice(1) + '.';
+    });
+    if (all.length) return [COPY['VALIDATION_FAILED'], ...new Set(all)].slice(0, 5).join(' ');
   }
   // QA9-01: never show a code. The portal's own copy, else the server's message as it is, else one plain sentence.
   const said = err.code.startsWith('HTTP_') ? '' : (err.serverMessage ?? '').trim();
