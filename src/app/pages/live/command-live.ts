@@ -56,7 +56,7 @@ import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
 import { dateTime, dayLabel, dayTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { PHASE_LABELS } from '../../core/status';
+import { PHASE_LABELS, RESIDENT_PHASE } from '../../core/status';
 import { InfoTip } from '../info-tip';
 const CR = '/sakuna/command-and-response';
 /**
@@ -1287,6 +1287,10 @@ export class LiveCommandPage {
     return 'Closure can be proposed once the response has started, or for a received report triaged as a duplicate or not actionable.';
   }
   /** Why a closure decision cannot be recorded yet, when the review form is open but its button is not (QA follow-up). */
+  /** QA (10 Dec 2026): the status and line the resident's app shows for this phase (RESIDENT_PHASE, from the app). */
+  residentSees(phase: string) {
+    return RESIDENT_PHASE[phase] ?? null;
+  }
   /** A sentence without its closing full stop, so the page can end it once. */
   noStop(text: string | null | undefined) {
     return (text ?? '').trim().replace(/[.\s]+$/, '');
@@ -1989,6 +1993,25 @@ export class LiveCommandPage {
     }
   }
   /** The lead picker's text for a person: their name, never their ID (Final-QA L-4). */
+  /**
+   * QA (10 Dec 2026): a person on the roster of a team that is out on an incident is reserved there, so the server
+   * refuses them as a lead. The list says so before anyone sends: the team they are out with, or '' when free.
+   */
+  busyWith(id: string) {
+    return (
+      this.resources().find(
+        (r) =>
+          !this.resourceSelected(r.resource.id) &&
+          r.resource.reserved_quantity > 0 &&
+          [r.resource.lead_person_id, ...r.resource.member_person_ids].includes(id),
+      )?.resource.name ?? ''
+    );
+  }
+  /** Every person who could lead the chosen teams is out with another team. */
+  readonly allLeadsBusy = computed(() => {
+    const people = this.dispatchPeople();
+    return people.length > 0 && people.every((id) => !!this.busyWith(id));
+  });
   dispatchPersonLabel(id: string, index: number) {
     const r = this.resources().find(
         (r) => this.resourceSelected(r.resource.id) && [r.resource.lead_person_id, ...r.resource.member_person_ids].includes(id),

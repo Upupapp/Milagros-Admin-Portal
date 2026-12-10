@@ -394,6 +394,16 @@ export class LiveAlertsPage {
           this.draft.set(kept.draft);
           this.reason.set(kept.reason);
         }
+        // QA (10 Dec 2026): a new advisory starts now and runs 24 hours, so it can be reviewed and approved at once
+        // (the server reviews only between the issue and expiry times). Both stay editable.
+        if (!this.id() && !kept) {
+          const start = Math.floor(this.now() / 60_000) * 60_000;
+          this.draft.update((d) => ({
+            ...d,
+            issued_at: d.issued_at || new Date(start).toISOString(),
+            expires_at: d.expires_at || new Date(start + 24 * 3_600_000).toISOString(),
+          }));
+        }
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
