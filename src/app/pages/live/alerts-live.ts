@@ -244,6 +244,54 @@ export class LiveAlertsPage {
       .sort((x, y) => x.localeCompare(y, 'en'));
     return names.join(', ');
   }
+  /** Owner's pick (board AdvSum-A, 10 Dec 2026): the stage as one pill at the title's right, and its tone. */
+  stagePill(a: CanonicalAlert) {
+    return this.stageLabel(a.state) + (a.published_at || this.isEnded(a.state) ? '' : ' · not published');
+  }
+  stageTone(a: CanonicalAlert) {
+    return this.isEnded(a.state) ? 'tone-slate' : a.state === 'Published' ? 'tone-green' : 'tone-gold';
+  }
+  /** The advisory's office by name, from the offices the page already read. */
+  officeName(id: string) {
+    return this.context()?.offices.find((o) => o.id === id)?.name ?? 'Office not listed';
+  }
+  /** Board AdvRev-B: a review recorded for the content as it is now (an edit since then needs a new review). */
+  readonly reviewed = computed(() => {
+    const a = this.bundle()?.advisory;
+    return !!a?.review && a.review.content_revision === a.content_revision;
+  });
+  /** Board AdvRev-B: each step of the track reads Done, Your turn (the person can do it now) or Locked. */
+  trackBadge(step: 'review' | 'approve' | 'publish') {
+    const b = this.bundle();
+    if (!b) return 'Locked';
+    const done =
+      step === 'review' ? this.reviewed() || b.approval_current : step === 'approve' ? b.approval_current : !!b.advisory.published_at;
+    if (done) return 'Done';
+    if (this.isEnded(b.advisory.state)) return 'Locked';
+    return this.actionReason(step) ? 'Locked' : 'Your turn';
+  }
+  badgeTone(badge: string) {
+    return badge === 'Done' ? 'tone-green' : badge === 'Your turn' ? 'tone-gold' : 'tone-slate';
+  }
+  /** Board AdvRev-B: Withdraw and Replace fold under "More" at the track's head. */
+  readonly more = signal(false);
+  /** Board Push-B: Retry shows only when an attempt can be retried. */
+  readonly retryable = computed(() => this.deliveries().some((d) => d.state === 'failed' && d.retry_eligible));
+  /** Board AHist-A: an icon and a tone for each recorded action, by its key. */
+  historyIcon(action: string) {
+    const k = action.toLowerCase();
+    return /publish/.test(k)
+      ? { icon: 'megaphone', tone: 'tone-brand-soft' }
+      : /approv/.test(k)
+        ? { icon: 'shield', tone: 'tone-gold' }
+        : /review/.test(k)
+          ? { icon: 'check', tone: 'tone-blue' }
+          : /withdr/.test(k)
+            ? { icon: 'x', tone: 'tone-rose' }
+            : /supersed|replac/.test(k)
+              ? { icon: 'rotate', tone: 'tone-slate' }
+              : { icon: 'edit', tone: 'tone-slate' };
+  }
   /** A withdrawn or superseded advisory: its text is history, never current instructions. */
   isEnded(stage: string) {
     return stage === 'Withdrawn' || stage === 'Superseded';
@@ -316,6 +364,7 @@ export class LiveAlertsPage {
     this.error.set('');
     this.notice.set('');
     this.savedDraft.set('');
+    this.more.set(false);
     this.supportingError.set('');
     this.writing.set(false);
     this.busy.set(false);
