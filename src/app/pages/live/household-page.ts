@@ -46,7 +46,7 @@ import {
   workOf,
 } from './household-view';
 import { FamilyHead, type CountTile } from '../family-head';
-import { MemberCard, type NeedMark } from '../member-card';
+import { MemberAvatar, MemberRow, NeedLegend, type NeedMark } from '../member-card';
 import { ActionRail, type RailAction } from '../action-rail';
 import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerability-api';
 
@@ -54,10 +54,11 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
  * One household from the server (API mode): its page, or (with `panel`) the side panel of the households list, which
  * puts Add a member, Edit the household and Open the head of household at its top, then the members.
  *
- * The page (owner-approved redesign, 7 Dec 2026): the header with its actions, then two rows of figures worked out from
- * the record (age and sex, sectors, members on the app; the members' applications of the last 12 months, read from
- * GET /staff/households/{id}/applications, and their schooling and work), the members as a list, and the home's details
- * as a strip of tiles. Each chart carries a text alternative (an aria-label sentence and a hidden table, from the chart
+ * The page (Proposal A, owner, 10 Dec 2026): the head card with every member's photo beside it (one size for any count,
+ * scrolling sideways past five), then the members and needs as a table beside the recommended actions, with two rows of
+ * figures worked out from the record under it (age and sex, sectors, members on the app; the members' applications of the
+ * last 12 months, read from GET /staff/households/{id}/applications, and their schooling and work), and the home's
+ * details as a strip of tiles. Each chart carries a text alternative (an aria-label sentence and a hidden table, from the chart
  * kit). The edit forms are the panel's, shown in place.
  */
 @Component({
@@ -75,7 +76,9 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     Legend,
     HouseholdTimeline,
     FamilyHead,
-    MemberCard,
+    MemberAvatar,
+    MemberRow,
+    NeedLegend,
     ActionRail,
   ],
   styles: [
@@ -120,16 +123,45 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-1); }
     .end { align-self: flex-end; margin-top: auto; }
     .stk { display: flex; flex-direction: column; gap: var(--s-1); }
-    /* Proposal B (owner, 10 Dec 2026): the head card and the member cards beside the next best action. */
-    .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: var(--s-3); align-items: start; }
+    /* Proposal A (owner, 10 Dec 2026): the head card with the members' photos, then the members and needs beside the actions. */
+    .hcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-4); align-items: start; }
+    .hcard > app-family-head { padding: 0; border: 0; box-shadow: none; background: none; min-width: 0; }
+    .pbanner { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; max-width: calc((var(--ctl-xl) * 1.8 + var(--s-3)) * 5 - var(--s-3)); }
+    .pb-h { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); }
+    .pb-arrows { display: inline-flex; gap: var(--s-1); margin-left: auto; }
+    .arw { display: inline-flex; align-items: center; justify-content: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--slate); cursor: pointer; }
+    .arw:hover { color: var(--brand-700); border-color: var(--brand-700); }
+    .ptiles { list-style: none; margin: 0; padding: 0 0 var(--s-1); display: flex; gap: var(--s-3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+    .pt { flex: none; width: calc(var(--ctl-xl) * 1.8); scroll-snap-align: start; }
+    .pt-in { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); width: 100%; padding: var(--s-1) 0; border: 0; background: none; color: var(--ink); font-family: inherit; text-align: center; text-decoration: none; }
+    a.pt-in:hover b { color: var(--brand-700); text-decoration: underline; }
+    .pt-in app-member-avatar { --mav: calc(var(--s-8) * 1.8); font-size: var(--fs-xl); }
+    .pt-in b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: 500; }
+    .pt-in > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-3xs); color: var(--muted); }
+    .pt-in.add { cursor: pointer; color: var(--brand-700); }
+    .addc { display: inline-flex; align-items: center; justify-content: center; width: calc(var(--s-8) * 1.8); height: calc(var(--s-8) * 1.8); border: 1px dashed var(--brand-700); border-radius: 50%; background: var(--brand-50); }
+    .pt-in.add:hover .addc { background: var(--white); }
+    .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); gap: var(--s-3); align-items: start; }
     .main { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); flex-basis: 100%; }
     .hhead .wide { flex-basis: 100%; margin: 0; }
     .members { display: flex; flex-direction: column; gap: var(--s-2); }
-    .mlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-3); }
+    .mtools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .mfind { height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); font: inherit; font-size: var(--fs-xs); }
+    .mtable { --mcols: var(--ctl-lg) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.3fr) calc(var(--ctl-xl) * 1.2) calc(var(--ctl-xl) * 2.8); }
+    .mtable.withneeds { --mcols: var(--ctl-lg) minmax(0, 2fr) minmax(0, 1fr) calc(var(--ctl-sm) * 3 + var(--s-1) * 2) minmax(0, 1.3fr) calc(var(--ctl-xl) * 1.2) calc(var(--ctl-xl) * 2.8); }
+    .mtable.many { max-height: calc(var(--s-8) * 14); overflow-y: auto; }
+    .mhead { display: grid; grid-template-columns: var(--mcols); gap: var(--s-3); padding: 0 var(--s-1) var(--s-1); font-size: var(--fs-3xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .mtable.many .mhead { position: sticky; top: 0; z-index: 1; background: var(--white); }
+    .mlist { list-style: none; margin: 0; padding: 0; }
     .mrow { min-width: 0; }
     .pl { display: contents; }
+    .addbar { display: flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--ctl-lg); border: 1px dashed var(--brand-700); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); font-family: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+    .addbar:hover { background: var(--white); }
+    .mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-xs); }
     @media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 900px) { .hcard { grid-template-columns: minmax(0, 1fr); } .pbanner { max-width: none; } }
+    @media (max-width: 760px) { .mhead { display: none; } }
     .fam-h { margin: var(--s-2) 0 0; font-size: var(--fs-sm); font-weight: 600; }
     .homes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
     .htiles { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--s-2); }
@@ -198,97 +230,147 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
       @let d = h()!;
       <div class="detail rise hh">
         <a class="back" routerLink="/residents/households"><app-icon name="back" [size]="16" />Households</a>
-        <div class="top">
-          <div class="main">
-            <app-family-head class="hhead" [level]="1" headingId="hh-h" [title]="(d.families[0]?.family_name || d.head?.name) + ' household'" [pill]="headPill()" [sub]="subline()" [tiles]="counts()">
-              <div acts class="acts">
-                @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
-                @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
-                @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
-              </div>
-              @if (saved()) { <p class="note ok wide" role="status">{{ saved() }}</p> }
-              @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
-            </app-family-head>
-            @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
-            <section class="members" aria-labelledby="mb-h">
-              <div class="bar-h left"><h2 id="mb-h">Members</h2>@if (d.families[0]; as f) { <span class="muted">{{ f.family_name }} family</span> }</div>
-              @for (f of d.families.concat(d.other_families); track $index; let first = $first) {
-                @if (!first) { <h3 class="fam-h">{{ f.family_name }} family</h3> }
-                @let rows = rowsOf(f);
-                @if (rows.length) {
-                  <ul class="mlist" [attr.aria-label]="f.family_name + ' family'">
-                    @for (m of rows; track m.id) {
-                      <li class="mrow">
-                        <app-member-card [name]="m.full_name" [meta]="lineOf(m)" [note]="m.occupation ?? ''" [flags]="flagsOf(m)" [needs]="first ? needsOf(m) : null" [accountId]="m.linked_account_id" [head]="m.relationship_to_head === 'Head'" [link]="m.linked_account_id && canRegistry() ? ['/residents/resident', m.linked_account_id] : null">
-                          <span pills class="pl">@if (updated().has(m.id + ':new') || changedMember(m)) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</span>
-                          @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button><button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }
-                        </app-member-card>
-                      </li>
-                    }
-                  </ul>
-                } @else { <p class="muted">No members listed besides the head.</p> }
+        <!-- Proposal A (owner, 10 Dec 2026): the head card with every member's photo beside it, one size and spacing for any
+             count, the Add slot last; past five slots the strip scrolls sideways. -->
+        <div class="card hcard">
+          <app-family-head class="hhead" [level]="1" headingId="hh-h" [title]="(d.families[0]?.family_name || d.head?.name) + ' household'" [pill]="headPill()" [sub]="subline()" [tiles]="counts()">
+            <div acts class="acts">
+              @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
+              @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
+              @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
+            </div>
+            @if (saved()) { <p class="note ok wide" role="status">{{ saved() }}</p> }
+            @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
+          </app-family-head>
+          @let pics = portraits();
+          @let addSlot = canEdit() && d.families.length > 0;
+          @let slide = pics.length + (addSlot ? 1 : 0) > 5;
+          <section class="pbanner" aria-label="Members' photos">
+            <div class="pb-h">
+              <span class="muted">{{ pics.length }} {{ pics.length === 1 ? 'member' : 'members' }}{{ slide ? ' · scroll sideways' : '' }}</span>
+              @if (slide) {
+                <span class="pb-arrows">
+                  <button type="button" class="arw" aria-label="Earlier members" (click)="slideStrip(strip, -1)"><app-icon name="back" [size]="16" /></button>
+                  <button type="button" class="arw" aria-label="More members" (click)="slideStrip(strip, 1)"><app-icon name="chevron" [size]="16" /></button>
+                </span>
               }
-              @if (canEdit() && d.families.length && (editing() === 'member' || editing() === 'add')) { <ng-container [ngTemplateOutlet]="memberForm" /> }
-            </section>
-          </div>
-          <app-action-rail [actions]="railActions()" calm="Nothing on this household needs your action." />
-        </div>
-
-        <div class="row3 r1">
-          <section class="card box" aria-labelledby="as-h">
-            <h2 id="as-h">Age and sex</h2>
-            @let py = pyramid();
-            <app-pyramid name="Living members by age and sex" [bands]="py.bands" [left]="py.left" [right]="py.right" />
-            @if (py.note) { <p class="muted foot">{{ py.note }}</p> }
-          </section>
-          <section class="card box" aria-labelledby="sc-h">
-            <div class="bar-h"><h2 id="sc-h">Sectors</h2>@if (canVulnerability() && d.families[0]) { <a class="link" [routerLink]="['/residents/household-vulnerability/profile', d.families[0].id]">Vulnerability record</a> }</div>
-            @let sc = sectors();
-            <ul class="tiles" aria-label="Living members by sector">
-              @for (t of sc.tiles; track t.cls) {
-                <li [class.zero]="!t.n"><span class="ti" aria-hidden="true"><app-icon [name]="t.icon" [size]="16" /></span><span class="tv"><b>{{ t.n }}</b><span> {{ t.label }}</span></span></li>
+            </div>
+            <ul class="ptiles" #strip>
+              @for (m of pics; track m.id) {
+                <li class="pt">
+                  @if (m.linked_account_id && canRegistry()) {
+                    <a class="pt-in" [routerLink]="['/residents/resident', m.linked_account_id]"><app-member-avatar [name]="m.full_name" [accountId]="m.linked_account_id" [head]="m.relationship_to_head === 'Head'" /><b [attr.title]="m.full_name">{{ m.full_name }}</b><span>{{ shortLine(m) }}</span></a>
+                  } @else {
+                    <span class="pt-in"><app-member-avatar [name]="m.full_name" [accountId]="m.linked_account_id" [head]="m.relationship_to_head === 'Head'" /><b [attr.title]="m.full_name">{{ m.full_name }}</b><span>{{ shortLine(m) }}</span></span>
+                  }
+                </li>
+              }
+              @if (addSlot) {
+                <li class="pt"><button type="button" class="pt-in add" [disabled]="busy()" (click)="addMember()"><span class="addc" aria-hidden="true"><app-icon name="plus" [size]="24" /></span><b>Add</b><span>a member</span></button></li>
               }
             </ul>
-            @if (sc.others) { <p class="muted foot">Also {{ sc.others }}</p> }
-          </section>
-          <section class="card box center" aria-labelledby="ap-h">
-            <h2 id="ap-h">On the app</h2>
-            @let o = onApp();
-            <div class="ring"><app-ring-gauge [share]="o.total ? o.linked / o.total : 0" [size]="112" [showText]="false" [label]="o.sentence" /><span class="rt" aria-hidden="true"><b>{{ o.linked }}/{{ o.total }}</b><span>{{ o.total === 1 ? 'member' : 'members' }}</span></span></div>
-            <p class="chips">@if (o.headVerified) { <span class="pill plain tone-green">Head verified</span> }<span class="pill plain tone-slate">{{ o.total - o.linked }} without the app</span></p>
           </section>
         </div>
+        @if (editing() === 'home') { <ng-container [ngTemplateOutlet]="homeForm" /> }
+        <div class="top">
+          <div class="main">
+            @let total = allRows().length;
+            @let many = total > 8;
+            <section class="card members" aria-labelledby="mb-h">
+              <div class="bar-h">
+                <h2 id="mb-h">{{ needCol() ? 'Members and needs' : 'Members' }} · {{ total }}</h2>
+                @if (many) {
+                  <span class="mtools">
+                    <span class="seg" role="group" aria-label="Show">
+                      @for (s of memberShows; track s[0]) { <button type="button" [attr.aria-pressed]="mshow() === s[0]" (click)="mshow.set(s[0])">{{ s[1] }}</button> }
+                    </span>
+                    <input class="mfind" type="search" aria-label="Find a member" placeholder="Find a member" [value]="mfind()" (input)="mfind.set($any($event.target).value)" />
+                  </span>
+                } @else if (needCol()) { <app-need-legend /> }
+              </div>
+              <div class="mtable" [class.withneeds]="needCol()" [class.many]="many">
+                <div class="mhead" aria-hidden="true"><span></span><span>Member</span><span>Work</span>@if (needCol()) { <span>Needs</span> }<span>Flags</span><span>App</span><span></span></div>
+                @for (f of d.families.concat(d.other_families); track $index; let first = $first) {
+                  @let rows = shownRows(f);
+                  @if (!first && rows.length) { <h3 class="fam-h">{{ f.family_name }} family</h3> }
+                  @if (rows.length) {
+                    <ul class="mlist" [attr.aria-label]="f.family_name + ' family'">
+                      @for (m of rows; track m.id) {
+                        <li class="mrow">
+                          <app-member-row [name]="m.full_name" [meta]="lineOf(m)" [note]="m.occupation ?? ''" [flags]="flagsOf(m)" [needCol]="needCol()" [needs]="first ? needsOf(m) : null" [accountId]="m.linked_account_id" [head]="m.relationship_to_head === 'Head'" [link]="m.linked_account_id && canRegistry() ? ['/residents/resident', m.linked_account_id] : null">
+                            <span pills class="pl">@if (updated().has(m.id + ':new') || changedMember(m)) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</span>
+                            @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button><button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }
+                          </app-member-row>
+                        </li>
+                      }
+                    </ul>
+                  } @else if (first && !rowsOf(f).length) { <p class="muted">No members listed besides the head.</p> }
+                }
+                @if (many && !shownCount()) { <p class="muted" role="status">No member matches. <button type="button" class="link" (click)="clearMemberFilter()">Show everyone</button></p> }
+              </div>
+              @if (canEdit() && d.families.length && total <= 2) { <button type="button" class="addbar" [disabled]="busy()" (click)="addMember()"><app-icon name="plus" [size]="16" />Add a member</button> }
+              <div class="mfoot muted"><span>{{ familyLine() }}</span><span>{{ many ? shownCount() + ' of ' + total + ' · scroll the list for the rest' : total + ' of ' + total }}</span></div>
+              @if (many && needCol()) { <app-need-legend /> }
+              @if (canEdit() && d.families.length && (editing() === 'member' || editing() === 'add')) { <ng-container [ngTemplateOutlet]="memberForm" /> }
+            </section>
+          <div class="row3 r1">
+            <section class="card box" aria-labelledby="as-h">
+              <h2 id="as-h">Age and sex</h2>
+              @let py = pyramid();
+              <app-pyramid name="Living members by age and sex" [bands]="py.bands" [left]="py.left" [right]="py.right" />
+              @if (py.note) { <p class="muted foot">{{ py.note }}</p> }
+            </section>
+            <section class="card box" aria-labelledby="sc-h">
+              <div class="bar-h"><h2 id="sc-h">Sectors</h2>@if (canVulnerability() && d.families[0]) { <a class="link" [routerLink]="['/residents/household-vulnerability/profile', d.families[0].id]">Vulnerability record</a> }</div>
+              @let sc = sectors();
+              <ul class="tiles" aria-label="Living members by sector">
+                @for (t of sc.tiles; track t.cls) {
+                  <li [class.zero]="!t.n"><span class="ti" aria-hidden="true"><app-icon [name]="t.icon" [size]="16" /></span><span class="tv"><b>{{ t.n }}</b><span> {{ t.label }}</span></span></li>
+                }
+              </ul>
+              @if (sc.others) { <p class="muted foot">Also {{ sc.others }}</p> }
+            </section>
+            <section class="card box center" aria-labelledby="ap-h">
+              <h2 id="ap-h">On the app</h2>
+              @let o = onApp();
+              <div class="ring"><app-ring-gauge [share]="o.total ? o.linked / o.total : 0" [size]="112" [showText]="false" [label]="o.sentence" /><span class="rt" aria-hidden="true"><b>{{ o.linked }}/{{ o.total }}</b><span>{{ o.total === 1 ? 'member' : 'members' }}</span></span></div>
+              <p class="chips">@if (o.headVerified) { <span class="pill plain tone-green">Head verified</span> }<span class="pill plain tone-slate">{{ o.total - o.linked }} without the app</span></p>
+            </section>
+          </div>
 
-        <div class="row3 r2" [class.denied]="apps()?.withheld?.length === 2">
-          @if (apps()?.withheld?.length === 2) {
-            <section class="card box" aria-labelledby="apl-h">
-              <h2 id="apl-h">Applications</h2>
-              <p class="muted">{{ kindWords(apps()!.withheld) }} are not in your access.</p>
+          <div class="row3 r2" [class.denied]="apps()?.withheld?.length === 2">
+            @if (apps()?.withheld?.length === 2) {
+              <section class="card box" aria-labelledby="apl-h">
+                <h2 id="apl-h">Applications</h2>
+                <p class="muted">{{ kindWords(apps()!.withheld) }} are not in your access.</p>
+              </section>
+            } @else {
+              <section class="card box" aria-labelledby="apl-h" [attr.aria-busy]="!apps() && !appsError()">
+                <h2 id="apl-h">Applications</h2>
+                @if (appsError()) { <p class="note bad" role="alert">{{ appsError() }} <button type="button" class="btn small" (click)="loadApps()">Try again</button></p> }
+                @else if (apps(); as a) {
+                  <app-donut-chart name="Applications in the last 12 months by status" unit="applications" [parts]="statusParts()" [size]="112" [ring]="14" />
+                  @if (!a.items.length) { <p class="muted">No Dokyu requests or Tulong applications in the last 12 months.</p> }
+                  @if (a.withheld.length) { <p class="muted">{{ kindWords(a.withheld) }} are not in your access.</p> }
+                  @if (a.released_centavos !== null && a.items.length) { <p class="muted foot">Tulong received <b class="amt">{{ peso(a.released_centavos) }}</b></p> }
+                } @else { <p class="muted" role="status">Loading the applications…</p> }
+              </section>
+              <section class="card box" aria-labelledby="tl-h">
+                <div class="bar-h"><h2 id="tl-h">Over the last 12 months</h2><app-legend [items]="timelineLegend" /></div>
+                @if (apps(); as a) {
+                  <app-household-timeline [items]="a.items" [from]="a.from" [listing]="listing()" />
+                  @if (a.items.length) { <button type="button" class="link end" [attr.aria-expanded]="listing()" (click)="listing.set(!listing())">{{ listing() ? 'Show the timeline' : 'See all ' + a.items.length + (a.items.length === 1 ? ' application' : ' applications') }}</button> }
+                }
+              </section>
+            }
+            <section class="card box" aria-labelledby="ew-h">
+              <h2 id="ew-h">Education and work</h2>
+              <div class="stk"><span class="muted">Highest education</span><app-segment-bar name="Highest education of living members" [segments]="education()" [height]="16" /><app-legend [items]="educationLegend()" /></div>
+              <div class="stk"><span class="muted">Work</span><app-segment-bar name="Living members with an occupation recorded" [segments]="work()" [height]="16" /><app-legend [items]="workLegend()" /></div>
             </section>
-          } @else {
-            <section class="card box" aria-labelledby="apl-h" [attr.aria-busy]="!apps() && !appsError()">
-              <h2 id="apl-h">Applications</h2>
-              @if (appsError()) { <p class="note bad" role="alert">{{ appsError() }} <button type="button" class="btn small" (click)="loadApps()">Try again</button></p> }
-              @else if (apps(); as a) {
-                <app-donut-chart name="Applications in the last 12 months by status" unit="applications" [parts]="statusParts()" [size]="112" [ring]="14" />
-                @if (!a.items.length) { <p class="muted">No Dokyu requests or Tulong applications in the last 12 months.</p> }
-                @if (a.withheld.length) { <p class="muted">{{ kindWords(a.withheld) }} are not in your access.</p> }
-                @if (a.released_centavos !== null && a.items.length) { <p class="muted foot">Tulong received <b class="amt">{{ peso(a.released_centavos) }}</b></p> }
-              } @else { <p class="muted" role="status">Loading the applications…</p> }
-            </section>
-            <section class="card box" aria-labelledby="tl-h">
-              <div class="bar-h"><h2 id="tl-h">Over the last 12 months</h2><app-legend [items]="timelineLegend" /></div>
-              @if (apps(); as a) {
-                <app-household-timeline [items]="a.items" [from]="a.from" [listing]="listing()" />
-                @if (a.items.length) { <button type="button" class="link end" [attr.aria-expanded]="listing()" (click)="listing.set(!listing())">{{ listing() ? 'Show the timeline' : 'See all ' + a.items.length + (a.items.length === 1 ? ' application' : ' applications') }}</button> }
-              }
-            </section>
-          }
-          <section class="card box" aria-labelledby="ew-h">
-            <h2 id="ew-h">Education and work</h2>
-            <div class="stk"><span class="muted">Highest education</span><app-segment-bar name="Highest education of living members" [segments]="education()" [height]="16" /><app-legend [items]="educationLegend()" /></div>
-            <div class="stk"><span class="muted">Work</span><app-segment-bar name="Living members with an occupation recorded" [segments]="work()" [height]="16" /><app-legend [items]="workLegend()" /></div>
-          </section>
+          </div>
+          </div>
+          <app-action-rail [actions]="railActions()" calm="Nothing on this household needs your action." />
         </div>
 
         <section class="card homes" aria-labelledby="hm-h">
@@ -938,6 +1020,63 @@ export class LiveHouseholdPage {
         run: () => this.editHome(),
       });
     return out;
+  });
+  /** Proposal A: everyone listed (the head first, then each family), for the list's count and filters. */
+  protected readonly allRows = computed(() => {
+    const d = this.h();
+    return d ? d.families.concat(d.other_families).flatMap((f) => this.rowsOf(f)) : [];
+  });
+  /** The photo banner: the living members, one fixed size each, so any count lines up. */
+  protected readonly portraits = computed(() => this.people());
+  /** "Father · 68": relationship and age under a photo. */
+  protected shortLine(m: HouseholdMember) {
+    const age = ageOf(m);
+    return [optionLabel(m.relationship_to_head), age === null ? '' : String(age)].filter(Boolean).join(' · ');
+  }
+  protected slideStrip(el: HTMLElement, dir: number) {
+    el.scrollBy?.({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' });
+  }
+  /** The needs column shows when the family has a vulnerability record. */
+  protected readonly needCol = computed(() => !!this.support());
+  /** Past eight members the list scrolls, with these filters and a search. */
+  protected readonly memberShows = [
+    ['all', 'All'],
+    ['need', 'Need help'],
+    ['senior', 'Seniors'],
+    ['child', 'Children'],
+  ] as const;
+  protected readonly mshow = signal<'all' | 'need' | 'senior' | 'child'>('all');
+  protected readonly mfind = signal('');
+  protected shownRows(f: HouseholdDetail['families'][number]): HouseholdMember[] {
+    const first = f === this.h()?.families[0];
+    const q = this.mfind().trim().toLowerCase();
+    const show = this.mshow();
+    return this.rowsOf(f).filter((m) => {
+      if (q && !m.full_name.toLowerCase().includes(q)) return false;
+      const age = ageOf(m);
+      if (show === 'need') return first && !!this.needsOf(m)?.some((n) => n.status === 'required');
+      if (show === 'senior') return age !== null && age >= 60;
+      if (show === 'child') return age !== null && age < 18;
+      return true;
+    });
+  }
+  protected readonly shownCount = computed(() => {
+    const d = this.h();
+    return d ? d.families.concat(d.other_families).reduce((n, f) => n + this.shownRows(f).length, 0) : 0;
+  });
+  protected clearMemberFilter() {
+    this.mshow.set('all');
+    this.mfind.set('');
+  }
+  /** "Abanilla family 4 · Cruz family 3". */
+  protected readonly familyLine = computed(() => {
+    const d = this.h();
+    return d
+      ? d.families
+          .concat(d.other_families)
+          .map((f) => f.family_name + ' family ' + this.rowsOf(f).length)
+          .join(' · ')
+      : '';
   });
   /** "Follow up" with several applications: the timeline card lists them all. */
   protected showApplications() {

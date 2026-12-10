@@ -39,6 +39,8 @@ const waited = (iso: string) => {
       </table></div>
     </app-overview-block>
   `,
+  // Owner (10 Dec 2026): as tall as the card beside it (Request pipeline), with Open my work queue at the foot.
+  styles: `:host { display: flex; flex-direction: column; min-width: 0; } :host > app-overview-block { flex: 1; display: grid; }`,
 })
 export class NeedsAction {
   private readonly api = inject(ApiClient);
