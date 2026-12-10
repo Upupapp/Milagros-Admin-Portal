@@ -80,6 +80,10 @@ const DATA_PROBLEMS = ['EVAC_ACCOUNT_BLOCKED', 'EVAC_IDENTITY_INCONSISTENT'];
     BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES + '.fam .btn{min-height:var(--ctl)}',
     // Family lookup B and Family registry A (owner, 8 Dec 2026).
     `.fine { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+    .fine.bad { color: var(--rose); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); color: var(--text); font-size: var(--fs-sm); line-height: 1.5; }
+    .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .note.bad { background: var(--rose-50); color: var(--rose); }
     .grow { flex: 1; }
     .btn.link { min-height: var(--ctl-sm); padding: 0; border: 0; background: none; box-shadow: none; color: var(--brand-700); font-weight: 500; }
     .btn.link:disabled { color: var(--muted); }
@@ -202,6 +206,10 @@ export class LiveEvacuees {
   readonly office = signal('');
   readonly identities = signal<EvacIdentity[]>([]);
   readonly identityNext = signal<string | null>(null);
+  /** QA (10 Dec 2026): families the backend left out of the picker (no sign-in, blocked account, record to correct). */
+  readonly identitiesUnavailable = signal(0);
+  /** The family list itself failed to load, so "no families" would be wrong. */
+  readonly identitiesFailed = signal(false);
   readonly identity = signal<EvacIdentity | null>(null);
   readonly reviewed = signal(false);
   readonly rows = signal<EvacBundle[]>([]);
@@ -699,11 +707,20 @@ export class LiveEvacuees {
       this.reviewed.set(false);
     }
     const office = this.office();
+    if (!more) this.identitiesUnavailable.set(0);
+    this.identitiesFailed.set(false);
     void this.run(async (g) => {
-      const p = await this.api.identities(office, more ? (this.identityNext() ?? undefined) : undefined, this.controller.signal);
+      let p;
+      try {
+        p = await this.api.identities(office, more ? (this.identityNext() ?? undefined) : undefined, this.controller.signal);
+      } catch (e) {
+        if (g === this.generation && office === this.office()) this.identitiesFailed.set(true);
+        throw e;
+      }
       if (g === this.generation && office === this.office()) {
         this.identities.set(more ? [...this.identities(), ...p.items] : p.items);
         this.identityNext.set(p.next_cursor);
+        this.identitiesUnavailable.update((n) => (more ? n : 0) + (p.unavailable ?? 0));
       }
     });
   }

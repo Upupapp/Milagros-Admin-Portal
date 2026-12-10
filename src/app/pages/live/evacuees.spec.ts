@@ -330,6 +330,23 @@ describe('S06-I connected staff workflow', () => {
     expect(page.canWrite('Register evacuees')).toBe(false);
     expect(page.canWrite('Record evacuee assistance')).toBe(false);
   });
+  it('says how many families the picker left out, and that the list failed instead of "no families" (QA, 10 Dec 2026)', async () => {
+    const { page, fixture, api } = await setup('identity');
+    api.identities.mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }], next_cursor: null, unavailable: 1 });
+    page.chooseOffice('office-a');
+    await waitIdle(page);
+    fixture.detectChanges();
+    const text = () => (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+    expect(page.identitiesUnavailable()).toBe(1);
+    expect(text()).toContain('1 family is not listed because it can’t be registered as it stands');
+    api.identities.mockRejectedValueOnce(new ApiError(403, 'EVAC_ACCOUNT_BLOCKED', 'Current resident identity is unavailable'));
+    page.loadIdentities();
+    await waitIdle(page);
+    fixture.detectChanges();
+    expect(page.identitiesFailed()).toBe(true);
+    expect(text()).toContain('The family list didn’t load');
+    expect(text()).not.toContain('No families for this office');
+  });
   it('looks up canonical identity and requires explicit review before identity-only registration', async () => {
     const { page, api, navigate } = await setup('identity');
     page.chooseOffice('office-a');

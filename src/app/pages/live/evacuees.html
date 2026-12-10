@@ -49,7 +49,9 @@
 @if(office()){<div class="lsplit">
  <section class="bcard" aria-labelledby="lf-h"><div class="lhead"><h2 id="lf-h">Families @if(nameQuery()){<span class="bnote">matching “{{nameQuery()}}”</span>}</h2><button type="button" class="btn link" [disabled]="busy()||!!pendingRef()" (click)="loadIdentities()">Refresh</button></div>
   <ul class="flist">@for(f of familyMatches();track f.family_id){<li><button type="button" class="fpick" [class.on]="identity()?.family_id===f.family_id" [attr.aria-pressed]="identity()?.family_id===f.family_id" [attr.aria-label]="'Review '+f.display.family_name" [disabled]="busy()||!!pendingRef()" (click)="chooseFamily(f.family_id,nameQuery())"><span class="dot" aria-hidden="true"></span><span class="t">{{f.display.family_name}}</span><span class="s">{{f.display.members.length}} current members</span></button></li>}</ul>
-  @if(!familyMatches().length){<p class="fine">{{nameQuery()?'No family here matches that name.':'No families for this office. Refresh, or enter the full reference.'}}</p>}
+  @if(identitiesFailed()){<p class="fine bad" role="alert">The family list didn’t load (the reason is at the top of the page). Refresh to try again, or check a reference.</p>}
+  @else if(!familyMatches().length){<p class="fine">{{nameQuery()?'No family here matches that name.':'No families for this office. Refresh, or enter the full reference.'}}</p>}
+  @if(identitiesUnavailable();as n){<p class="fine">{{n===1?'1 family is':n+' families are'}} not listed because {{n===1?'it':'they'}} can’t be registered as {{n===1?'it stands':'they stand'}}: no Milagros app sign-in, a turned-off account, or a household record to correct. Check a reference to see why.</p>}
   @if(identityNext()){<button type="button" class="btn link" [disabled]="busy()||!!pendingRef()" (click)="loadIdentities(true)">More families</button>}
   <p class="fine hint">QR image is read on this device; it is not uploaded.</p>
  </section>

@@ -139,8 +139,12 @@ export class EvacuationApi {
   offices(cursor?: string, signal?: AbortSignal) {
     return this.api.get<EvacPage<{ id: string; name: string }>>('/staff/evacuation-offices', { query: { limit: 25, cursor }, signal });
   }
+  /** `unavailable` (backend, 10 Dec 2026): families on this page left out because they can't be registered as they stand. */
   identities(office_id: string, cursor?: string, signal?: AbortSignal) {
-    return this.api.get<EvacPage<EvacIdentity>>('/staff/evacuation-family-identities', { query: { office_id, limit: 25, cursor }, signal });
+    return this.api.get<EvacPage<EvacIdentity> & { unavailable?: number }>('/staff/evacuation-family-identities', {
+      query: { office_id, limit: 25, cursor },
+      signal,
+    });
   }
   identity(family: string, office: string, signal?: AbortSignal) {
     return this.api.get<EvacIdentity>('/staff/evacuation-family-identities/' + encodeURIComponent(family), {
