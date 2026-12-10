@@ -45,3 +45,6 @@ Thumbs.db
 
 # Local Netlify folder
 .netlify
+
+# Playwright MCP browser logs and page snapshots (may hold typed passwords). Never commit.
+.playwright-mcp/

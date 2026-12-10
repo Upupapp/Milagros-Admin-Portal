@@ -1,6 +1,0 @@
-- generic [ref=e1007]:
-  - dialog:
-    - group:
-      - button "Close Home banner" [ref=e1008]
-      - generic [ref=e1009]: Home poster. Tuloy po kayo, ka-Milagros! Masaya kaming kayo ay narito. Hon. Natividad Isabel R. Magbalon, Punong Bayan. Hamos sa Milagros! Munisipalidad ng Milagros, Masbate.
-      - button "Photo credits ↗" [ref=e1010]

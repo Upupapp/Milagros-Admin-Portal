@@ -1,7 +1,0 @@
-- generic [ref=e926]:
-  - generic "Dialog":
-    - group:
-      - generic [ref=e927]: Choose a photo
-      - generic [ref=e928]: Your phone’s photo picker opens. Milagros, Masbate gets only the photo you choose, not your other photos.
-    - button "Not Now" [ref=e929]
-    - button "Continue" [ref=e930]
