@@ -1,0 +1,32 @@
+- generic [active] [ref=f4e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - group:
+              - generic [ref=f4e509]: Menu
+              - generic [ref=f4e510]: Your account and municipal offices
+              - button "Profile photo options Profile photo options JL" [ref=f4e511]
+              - generic [ref=f4e512]: Verified
+              - generic [ref=f4e513]: Jenny Lagdameo
+              - generic [ref=f4e514]: ACCOUNT
+              - button "Profile and IDs" [ref=f4e515]
+              - button "Resident profile" [ref=f4e516]
+              - button "Resident ID Sample ID. Not valid for official transactions." [ref=f4e517]
+              - button "Settings" [ref=f4e518]
+              - generic [ref=f4e519]: ACTIVITY
+              - button "My requests" [ref=f4e520]
+              - button "Payments What you paid, with receipts" [ref=f4e521]
+              - button "Documents" [ref=f4e522]
+              - generic [ref=f4e523]: MORE
+              - button "Directory" [ref=f4e524]
+              - button "Help & support" [ref=f4e525]
+              - button "Privacy" [ref=f4e526]
+              - button "Sign out" [ref=f4e527]
+          - generic:
+            - button "Home" [ref=f4e470]
+            - button "Tulong" [ref=f4e471]
+            - button "Balita" [ref=f4e472]
+            - button "Events" [ref=f4e473]
+            - button "Menu" [ref=f4e474]

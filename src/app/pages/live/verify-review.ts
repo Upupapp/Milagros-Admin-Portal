@@ -1,11 +1,12 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ContentImages } from '../../core/content-image';
-import { ResidentsApi, VerificationDetail, verificationLabel } from '../../core/residents-api';
+import { RecordTab } from '../../core/resident-groups';
+import { ResidentsApi, Submission, VerificationDetail, verificationLabel } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { Toasts } from '../../core/toast';
@@ -13,6 +14,11 @@ import { fmtDate } from '../../core/dates';
 import { sectorsOfClasses } from '../../core/sectors';
 import { SectorChips } from '../sector-chips';
 import { toneOf } from '../../core/status';
+
+const QUEUE = '/residents/verification-queue';
+const APPEALS = '/residents/rejected-and-appeals';
+/** This page's address, before the verification's id. */
+const RECORD = '/residents/verification/';
 
 /**
  * One verification from the server (API mode): the resident's details and ID, the server's six checks, and
@@ -32,12 +38,12 @@ import { toneOf } from '../../core/status';
     } @else {
       @let d = v()!;
       <div class="detail rise">
-        <a class="back" routerLink="/residents/verification-queue"><app-icon name="back" [size]="16" />Verification queue</a>
+        <a class="back" [routerLink]="place().path" [queryParams]="place().query"><app-icon name="back" [size]="16" />{{ place().label }}</a>
         <section class="card stack" style="gap: var(--s-3)">
           <div class="wrap" style="align-items: center; gap: var(--s-3)">
             <span class="avatar tone-blue" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(d.resident.name) }}</span>
             <div class="stack" style="gap: var(--s-0); flex: 1 1 240px">
-              <h1 style="font-size: var(--fs-2xl); font-weight: 600">Verify {{ d.resident.name }}</h1>
+              <h1 style="font-size: var(--fs-2xl); font-weight: 600">{{ open() ? 'Verify' : 'Verification of' }} {{ d.resident.name }}</h1>
               <span class="muted">{{ d.resident.residentNo }} · Brgy. {{ d.resident.barangay }} · attempt {{ d.submission.attempt }} · submitted {{ date(d.submission.submitted_at) }}</span>
             </div>
             <span class="pill" [class]="'pill tone-' + tone(label(d.submission))">{{ label(d.submission) }}</span>
@@ -109,15 +115,15 @@ import { toneOf } from '../../core/status';
         } @else if (open() && !canVerify()) {
           <p class="muted">You can view this verification, but your access does not include: Verify.</p>
         } @else if (d.submission.info_request; as ir) {
-          <section class="card stack" style="gap: var(--s-1)"><h2>Info requested</h2><p>{{ ir.reason }}</p><p class="muted">Message to the resident: {{ ir.message }}</p><p class="muted">Asked by {{ ir.requested_by }} on {{ date(ir.requested_at) }}. The resident answers in the app, which opens a new attempt.</p></section>
+          <section class="card stack" style="gap: var(--s-1)"><h2>Info requested</h2><p>{{ ir.reason }}</p><p class="muted">Message to the resident: {{ ir.message }}</p><p class="muted">Asked by {{ ir.requested_by }} on {{ date(ir.requested_at) }}.@if (latest()) { The resident answers in the app, which opens a new attempt.}</p></section>
         } @else if (d.submission.rejection) {
           <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p></section>
         }
 
-        @if (d.history.length > 1) {
-          <section class="card stack" style="gap: var(--s-2)" aria-labelledby="hist-h">
-            <h2 id="hist-h">Earlier attempts</h2>
-            @for (h of d.history; track h.id) { @if (h.id !== d.submission.id) { <div class="line"><span><b>Attempt {{ h.attempt }} · {{ label(h) }}</b><small>{{ date(h.submitted_at) }}@if (h.rejection) { · {{ h.rejection.reason }} }</small></span></div> } }
+        @for (g of attempts(); track g.id) {
+          <section class="card stack" style="gap: var(--s-2)" [attr.aria-labelledby]="g.id">
+            <h2 [id]="g.id">{{ g.title }}</h2>
+            @for (h of g.items; track h.id) { <div class="line"><span><b>Attempt {{ h.attempt }} · {{ label(h) }}</b><small>{{ date(h.submitted_at) }}@if (h.rejection) { · {{ h.rejection.reason }} }</small></span></div> }
           </section>
         }
       </div>
@@ -152,6 +158,39 @@ export class LiveVerifyReview {
   protected readonly canRegistry = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
   protected readonly canVerify = computed(() => can(this.access.current(), 'residents', 'Verification queue', 'Verify'));
   protected readonly open = computed(() => ['Pending Review', 'Resubmitted'].includes(this.v()?.submission.status ?? ''));
+  /**
+   * The resident's other attempts, newest first, as later and earlier ones (E2E 10 Dec 2026: attempt 1 listed attempts 2
+   * and 3 as "Earlier attempts").
+   */
+  protected readonly attempts = computed(() => {
+    const d = this.v();
+    if (!d) return [];
+    const others = d.history.filter((h) => h.id !== d.submission.id).sort((a, b) => b.attempt - a.attempt);
+    const groups: { id: string; title: string; items: Submission[] }[] = [
+      { id: 'later-h', title: 'Later attempts', items: others.filter((h) => h.attempt > d.submission.attempt) },
+      { id: 'hist-h', title: 'Earlier attempts', items: others.filter((h) => h.attempt <= d.submission.attempt) },
+    ];
+    return groups.filter((g) => g.items.length);
+  });
+  /** No later attempt: this is the resident's latest verification. */
+  protected readonly latest = computed(() => {
+    const d = this.v();
+    return !!d && !d.history.some((h) => h.attempt > d.submission.attempt);
+  });
+  /**
+   * Where this verification belongs (E2E 10 Dec 2026): one waiting is To review; the resident's latest attempt, rejected
+   * or with information asked, is in Rejected & appeals; any other decided one is in the queue's list of its status, under
+   * no tab. The back link and the highlighted tab follow it.
+   */
+  protected readonly place = computed(() => {
+    const d = this.v();
+    const queue = { tab: QUEUE, path: QUEUE, query: null as Record<string, string> | null, label: 'Verification queue' };
+    if (!d || this.open()) return queue;
+    const s = d.submission;
+    if (s.status === 'Rejected' && this.latest() && canOpenSub(this.access.current(), 'residents', 'rejected-and-appeals'))
+      return { tab: APPEALS, path: APPEALS, query: null, label: 'Rejected & appeals' };
+    return { ...queue, tab: '', query: { status: s.status } };
+  });
   protected readonly steps = computed(() => Array.from(new Set((this.v()?.checks ?? []).map((c) => c.step))));
   protected readonly allTicked = computed(() => (this.v()?.checks ?? []).every((c) => this.ticked()[c.key]));
   /** No ID photo or no selfie yet: the ID and face checks cannot be made, so Approve waits (Reject stays). */
@@ -177,12 +216,24 @@ export class LiveVerifyReview {
     ];
   });
 
+  private readonly recordTab = inject(RecordTab);
+
   constructor() {
     effect(() => {
       this.id();
       this.access.current();
       untracked(() => void this.load());
     });
+    // The shell's tab row highlights the tab this record belongs to, once the record on screen is the one in the address.
+    effect(() => {
+      const d = this.v(),
+        id = this.id(),
+        tab = this.place().tab;
+      untracked(() => {
+        if (d && d.submission.id === id) this.recordTab.set(RECORD + id, tab);
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.recordTab.clear(RECORD + this.id()));
   }
 
   async load() {

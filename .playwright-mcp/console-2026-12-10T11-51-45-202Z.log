@@ -1,0 +1,17 @@
+[   15340ms] [VERBOSE] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o @ http://localhost:8834/:1
+[   22988ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:8834/api/v1/dev/users:1
+[   25447ms] [VERBOSE] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o @ http://localhost:8834/:1
+[   25447ms] [VERBOSE] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o @ http://localhost:8834/:1
+[   36266ms] [VERBOSE] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o @ http://localhost:8834/:1
+[   36266ms] [VERBOSE] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o @ http://localhost:8834/:1
+[   49728ms] [VERBOSE] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o @ http://localhost:8834/:1
+[   49728ms] [VERBOSE] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o @ http://localhost:8834/:1
+[   63520ms] [VERBOSE] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o @ http://localhost:8834/:1
+[   63520ms] [VERBOSE] [DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o @ http://localhost:8834/:1
+[  118871ms] Error
+    at Object.j (http://localhost:8834/main.dart.js:4331:20)
+    at by.fI (http://localhost:8834/main.dart.js:67178:25)
+    at b_8.$1 (http://localhost:8834/main.dart.js:140922:14)
+    at cL1 (http://localhost:8834/main.dart.js:8160:29)
+    at HTMLInputElement.<anonymous> (http://localhost:8834/main.dart.js:8151:43)
+[  128018ms] [ERROR] Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ http://localhost:8834/api/v1/citizen/register:1

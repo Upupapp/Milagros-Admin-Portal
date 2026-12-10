@@ -131,3 +131,23 @@ describe('CommandOriginal opens originals in the viewer, never sharing the sessi
     expect(inspected).toHaveLength(1);
   });
 });
+
+describe('CommandOriginal says a file’s type and size in words (E2E 10 Dec 2026)', () => {
+  it('reads "PNG image · 1.2 MB", never a MIME type or a count of bytes', async () => {
+    const { f } = await setup();
+    f.componentRef.setInput('metadata', {
+      id: 'file-a',
+      original_name: 'synthetic.png',
+      mime: 'image/png',
+      size: 1258291,
+      sha256: 'x',
+      available: true,
+      representation: 'original',
+    });
+    f.detectChanges();
+    const t = (f.nativeElement as HTMLElement).textContent!;
+    expect(t).toContain('synthetic.png · PNG image · 1.2 MB');
+    expect(t).not.toContain('bytes');
+    expect(t).not.toContain('image/png');
+  });
+});

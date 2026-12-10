@@ -96,6 +96,10 @@ const COPY: Record<string, string> = {
   // Flow 04 (10 Dec 2026): Publish waits for a follow-up where the advisory can't reach every resident.
   COVERAGE_FOLLOWUP_REQUIRED:
     "Some residents in this audience can't be reached. Before publishing, add a follow-up for them, due today or later, in Coverage & outreach › Follow-up.",
+  // E2E (10 Dec 2026): Approve takes only a review of the current content and the audience as it is now.
+  CURRENT_ADVISORY_REVIEW_REQUIRED:
+    'The review is out of date: the content or the audience changed after it was recorded. Tick the three checks and press Record review again, then approve.',
+  REPLACEMENT_NOT_CURRENT: 'Choose a replacement that is published, in effect now and from the same issuing office.',
   // Practice arrivals and checkouts are recorded by ordinary staff signed in as themselves.
   ARRIVAL_ACTUAL_ACTOR:
     "Sample arrivals are recorded by staff signed in as themselves. The Super Admin, or someone viewing the portal as another person, can't record one.",
@@ -173,6 +177,15 @@ function pathWords(path: string): string {
   return last ? last.charAt(0).toUpperCase() + last.slice(1).toLowerCase() : '';
 }
 
+/** A problem whose field the form did not label: named from its path; a server's own sentence is kept as it is. */
+function unlabeledProblem(p: FieldProblem): string {
+  const m = p.message.trim().replace(/\.+$/, '');
+  if (!PLAIN.some(([re]) => re.test(m))) return m + '.';
+  const where = pathWords(p.path);
+  const said = plainProblem(m);
+  return where ? where + ': ' + said + '.' : said.charAt(0).toUpperCase() + said.slice(1) + '.';
+}
+
 /** When the server sends no message (QA9-01). */
 const GENERIC_ERROR = 'Something went wrong. Please try again, or contact the system administrator.';
 
@@ -193,22 +206,20 @@ export function describeError(err: unknown, labels?: FieldLabels): string {
     return `Too many tries. Wait ${s} ${s === 1 ? 'second' : 'seconds'} and try again.`;
   }
   if (labels && FIELD_DETAIL_CODES.includes(err.code)) {
-    const named = fieldProblems(err).flatMap((p) => {
+    const problems = fieldProblems(err);
+    const named = problems.map((p) => {
       const label = fieldLabel(p.path, labels);
-      return label ? [label + ': ' + plainProblem(p.message) + '.'] : [];
+      return label ? label + ': ' + plainProblem(p.message) + '.' : null;
     });
-    if (named.length) return [COPY['VALIDATION_FAILED'], ...new Set(named)].slice(0, 6).join(' ');
+    // E2E (10 Dec 2026, flow 05): a problem the form has no label for is still named (from its path), so a refused
+    // dispatch lists "Resources" beside "Team lead" and "Instructions" instead of dropping it.
+    if (named.some((n) => n !== null))
+      return [COPY['VALIDATION_FAILED'], ...new Set(named.map((n, i) => n ?? unlabeledProblem(problems[i])))].slice(0, 9).join(' ');
   }
   if (err.code === 'VALIDATION_FAILED') {
-    // QA (10 Dec 2026): name every problem (up to four), not only the first, and never zod's own wording.
-    const all = fieldProblems(err).map((p) => {
-      const m = p.message.trim().replace(/\.+$/, '');
-      if (!PLAIN.some(([re]) => re.test(m))) return m + '.';
-      const where = pathWords(p.path);
-      const said = plainProblem(m);
-      return where ? where + ': ' + said + '.' : said.charAt(0).toUpperCase() + said.slice(1) + '.';
-    });
-    if (all.length) return [COPY['VALIDATION_FAILED'], ...new Set(all)].slice(0, 5).join(' ');
+    // QA (10 Dec 2026): name every problem, not only the first, and never zod's own wording.
+    const all = fieldProblems(err).map(unlabeledProblem);
+    if (all.length) return [COPY['VALIDATION_FAILED'], ...new Set(all)].slice(0, 9).join(' ');
   }
   // QA9-01: never show a code. The portal's own copy, else the server's message as it is, else one plain sentence.
   const said = err.code.startsWith('HTTP_') ? '' : (err.serverMessage ?? '').trim();

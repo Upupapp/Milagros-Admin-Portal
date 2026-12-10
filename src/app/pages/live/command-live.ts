@@ -43,7 +43,7 @@ import { CommandAdmissionPanel } from './command-admission';
 import { AdmissionCommand, AdmissionReviewState } from '../../core/command-admission-api';
 import { OfficeAssignmentHint } from './office-access';
 import { PageParts } from '../page-parts';
-import { CommandClosureSummary, CommandFieldsSummary, urgencyWord } from './command-fields';
+import { CommandClosureSummary, CommandFieldsSummary, filesCount, urgencyWord } from './command-fields';
 import { revealAlert } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -58,6 +58,8 @@ import { dateTime, dayLabel, dayTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { PHASE_LABELS, RESIDENT_PHASE } from '../../core/status';
 import { InfoTip } from '../info-tip';
+import { DispatchDrafts } from '../../core/dispatch-draft';
+import { fileSize, fileType } from '../../core/files-api';
 const CR = '/sakuna/command-and-response';
 /**
  * UI review FE-02: a reply that says for certain the command was not done. Any 4xx with an error code counts (400, 403,
@@ -131,6 +133,9 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/triage/duplicates_checked': 'Checked for duplicates',
   },
   dispatch: {
+    '/resources': 'Choose teams',
+    '/resources/*/quantity': 'How many to send (team {n})',
+    '/suitability_attested': 'The teams, numbers, people and instructions suit this incident',
     '/lead_person_id': 'Team lead',
     '/instructions': 'Instructions',
     '/proposed_destination': 'Going to',
@@ -164,6 +169,45 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/public_message': 'Message the resident sees',
   },
 };
+/**
+ * E2E (10 Dec 2026): a need's or a resource's unit, singular or plural ("1 unit", "1 person", "4 persons"). Teams count
+ * in persons, vehicles and equipment in units; the server only counts a need from resources in the same unit.
+ */
+const UNIT_WORDS: Record<string, [string, string]> = { persons: ['person', 'persons'], units: ['unit', 'units'] };
+export function unitWord(n: number, unit: string): string {
+  const w = UNIT_WORDS[unit];
+  if (w) return n === 1 ? w[0] : w[1];
+  return n === 1 ? unit.replace(/s$/, '') : unit;
+}
+export function unitCount(n: number, unit: string): string {
+  return n + ' ' + unitWord(n, unit);
+}
+/** E2E (10 Dec 2026): what an incident action saved, and what comes next, for the note in the card where it was done. */
+export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | 'triage'>, before: string): string {
+  const ref = 'Incident report ' + i.ref,
+    moved = ref + ' moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.';
+  switch (kind) {
+    case 'verify':
+      switch (i.triage?.decision) {
+        case 'validate':
+          return i.phase === before ? 'Validation of ' + i.ref + ' saved.' : moved + ' Dispatch a team next.';
+        case 'not_actionable':
+          return ref + ' saved as not actionable. Closure can be proposed next.';
+        case 'duplicate':
+          return ref + ' saved as a duplicate. Closure can be proposed next.';
+        case 'needs_information':
+          return ref + ' saved as needing more information.';
+        default:
+          return ref + ' saved.';
+      }
+    case 'closure':
+      return 'Closure of ' + i.ref + ' proposed. It waits for review by someone else who can close incidents.';
+    case 'review':
+      return i.phase === 'closed' ? 'Closure approved. ' + ref + ' is closed.' : i.phase === before ? ref + ' saved.' : moved;
+    default:
+      return i.phase === before ? ref + ' saved.' : moved;
+  }
+}
 const responseDraft = (): ResponseDraft => ({
   action: 'update',
   occurred_at: '',
@@ -312,7 +356,8 @@ export class LiveCommandPage {
   readonly acknowledgement = signal('');
   readonly closure = signal(closureDraft());
   readonly publicMessage = signal('');
-  readonly reviewDecision = signal<'approve' | 'return' | 'reopen'>('return');
+  /** E2E (10 Dec 2026): no decision until the reviewer chooses one, so a closure is never returned by accident. */
+  readonly reviewDecision = signal<'' | 'approve' | 'return' | 'reopen'>('');
   readonly reviewReason = signal('');
   readonly reviewAttested = signal(false);
   readonly inspected = signal<string[]>([]);
@@ -338,6 +383,22 @@ export class LiveCommandPage {
   readonly resourceRequiresReload = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  /**
+   * E2E (10 Dec 2026): the last action's result, shown in the card where it was done (a toast alone was missed: a
+   * closure proposal left only "Closure can be proposed once…" on the form). Cleared when the next action starts.
+   */
+  readonly saved = signal<{ view: string; text: string } | null>(null);
+  /** Person lookups on the resource page that have not answered yet ("Find lead", "Find team member"). */
+  readonly finding = signal<string[]>([]);
+  /** A lookup that found no one, by staff ID, said beside its field instead of at the top of the page. */
+  readonly notFound = signal<Record<string, string>>({});
+  /** Whether the report's photos and files are listed under it on the incident screen. */
+  readonly showFiles = signal(this.route.snapshot.queryParamMap?.get('files') === '1');
+  private readonly drafts = inject(DispatchDrafts);
+  /** Selections from a kept dispatch draft, applied once the team list has loaded. */
+  private restoreSelection: { resource_id: string; quantity: number }[] | null = null;
+  /** The incident whose Dispatch screen opened this resource page ("Check readiness"), so it can lead back there. */
+  readonly fromIncident: string | null = this.route.snapshot.queryParamMap?.get('from') ?? null;
   /** History, teams sent, handover and (on Dispatch) the team list are still loading after the incident opened. */
   readonly supportingLoading = signal(false);
   readonly supportingError = signal('');
@@ -396,7 +457,10 @@ export class LiveCommandPage {
   /** Redesign (8 Dec 2026): the incident's own name and reference head its screens. */
   readonly frameTitle = computed(() => {
     const b = this.bundle();
-    return this.caseView && b ? b.incident.assessment.title || b.incident.intake.title || b.incident.ref : this.titles[this.view];
+    if (this.caseView && b) return b.incident.assessment.title || b.incident.intake.title || b.incident.ref;
+    // E2E (10 Dec 2026): a resource's page is named after the resource ("Check readiness" did not say which team).
+    if (this.view === 'resource-edit' && this.resource()?.name) return this.resource()!.name;
+    return this.titles[this.view];
   });
   readonly frameDesc = computed(() => {
     const b = this.bundle();
@@ -412,20 +476,30 @@ export class LiveCommandPage {
     closure: 'Propose closure',
     'closure-review': 'Review the closure',
   };
-  caseNext(phase: string): string | null {
+  /**
+   * E2E (10 Dec 2026): a received report triaged as a duplicate or not actionable goes on to closure, so the button says
+   * Propose closure (it still said Validate report); with Verify only, it offers to change the decision.
+   */
+  caseNext(phase: string, decision?: string | null): string | null {
     const s =
-      phase === 'received' && this.permission('Verify')
-        ? 'validate'
-        : phase === 'validated' && this.permission('Dispatch')
-          ? 'dispatch'
-          : phase === 'dispatched' && this.permission('Respond')
-            ? 'response'
-            : phase === 'responding' && this.permission('Respond')
-              ? 'closure'
-              : phase === 'closure_review' && this.permission('Close')
-                ? 'closure-review'
-                : null;
+      phase === 'received' && ['duplicate', 'not_actionable'].includes(decision ?? '') && this.permission('Respond')
+        ? 'closure'
+        : phase === 'received' && this.permission('Verify')
+          ? 'validate'
+          : phase === 'validated' && this.permission('Dispatch')
+            ? 'dispatch'
+            : phase === 'dispatched' && this.permission('Respond')
+              ? 'response'
+              : phase === 'responding' && this.permission('Respond')
+                ? 'closure'
+                : phase === 'closure_review' && this.permission('Close')
+                  ? 'closure-review'
+                  : null;
     return s && s !== this.view ? s : null;
+  }
+  /** The next-step button's words: a report that already has a triage decision is not validated for the first time. */
+  nextLabel(step: string, decision?: string | null): string {
+    return step === 'validate' && decision ? 'Change the decision' : (this.nextLabels[step] ?? '');
   }
   /** Each stage tab against the incident's phase: done, the current one, or still to come. */
   stageState(stage: string, phase: string): string {
@@ -452,6 +526,64 @@ export class LiveCommandPage {
     ['escalation', 'Escalate'],
   ] as const;
   readonly urgency = urgencyWord;
+  readonly unitCount = unitCount;
+  /** E2E (10 Dec 2026): file limits read "50 MB", not "52428800 total bytes". */
+  readonly size = fileSize;
+  /** "JPEG image, PNG image, PDF" for the allowed file types. */
+  typesText(mimes: string[]) {
+    return [...new Set(mimes.map(fileType))].join(', ');
+  }
+  /**
+   * E2E (10 Dec 2026): a resource's readiness in words. A team released from an incident has its check cleared by the
+   * server on purpose (it is checked again before it goes out), so it reads "check readiness again", not "missing".
+   */
+  readinessWord(r: CommandResourceBundle): string {
+    if (r.reason === 'readiness_missing_or_expired') {
+      const c = r.resource.readiness;
+      return c && Date.parse(c.expires_at) <= Date.now()
+        ? 'The readiness check expired ' + this.time(c.expires_at) + '. Check readiness again before the next dispatch.'
+        : 'Check readiness again before the next dispatch.';
+    }
+    return r.reason ? this.w(r.reason) : r.readiness_current ? 'Ready' : 'Not checked';
+  }
+  /** E2E (10 Dec 2026): "allocated:<id>" and "released:<id>" in words; the incident's reference when the server sends it. */
+  resourceHistoryWord(h: ResourceHistory): string {
+    const [kind] = h.action.split(':');
+    const to = h.incident_ref ? 'incident ' + h.incident_ref : 'an incident';
+    switch (kind) {
+      case 'allocated':
+        return 'Sent to ' + to;
+      case 'released':
+        return 'Back from ' + to + ' · readiness to be checked again';
+      case 'create':
+        return 'Added';
+      case 'save':
+        return 'Details changed';
+      case 'check':
+        return 'Readiness checked';
+      default:
+        return this.w(kind);
+    }
+  }
+  /** Keeps the Dispatch screen's draft while the person checks a team's readiness (E2E 10 Dec 2026). */
+  keepDispatchDraft() {
+    const b = this.bundle();
+    if (!b) return;
+    this.drafts.keep({
+      person: this.access.current().id,
+      incident: b.incident.id,
+      ref: b.incident.ref,
+      resources: this.selectedResources().map((s) => ({ resource_id: s.resource_id, quantity: s.quantity })),
+      lead: this.dispatchLead(),
+      instructions: this.dispatchInstructions(),
+      destination: this.destination(),
+    });
+  }
+  /** "Back to dispatch IR-2026-0004" on a resource opened from an incident's Dispatch screen. */
+  backToDispatch(): string {
+    const ref = this.fromIncident ? this.drafts.peek(this.access.current().id, this.fromIncident)?.ref : undefined;
+    return 'Back to dispatch' + (ref ? ' ' + ref : '');
+  }
   /** "Now" (the default) leaves the time to the save; "Pick a time" shows the time field. */
   readonly responseNow = signal(true);
   useResponseNow(now: boolean) {
@@ -461,9 +593,7 @@ export class LiveCommandPage {
   /** What the validated report needs, in words, for the dispatch screen. */
   needsText(): string {
     const r = this.bundle()?.incident.triage?.requirements ?? [];
-    return r
-      .map((n) => `${this.w(n.capability).toLowerCase()}, ${n.quantity} ${n.quantity === 1 ? n.unit.replace(/s$/, '') : n.unit}`)
-      .join('; ');
+    return r.map((n) => `${this.w(n.capability).toLowerCase()}, ${unitCount(n.quantity, n.unit)}`).join('; ');
   }
   /**
    * QA flow 05 (10 Dec 2026): a team that is out on an incident says so on the dispatch list, by the incident's number,
@@ -492,21 +622,49 @@ export class LiveCommandPage {
       unit?: unknown;
       shortfalls?: { capability: string; unit: string; needed: number; selected: number }[];
     };
-    const one = (capability: string, unit: string, needed: number | undefined, selected?: number) =>
-      this.w(capability).toLowerCase() +
-      ' (' +
-      (needed === undefined ? unit : 'needs ' + needed + ' ' + unit + (selected === undefined ? '' : ', chosen ' + selected)) +
-      ')';
-    let parts: string[] = [];
-    if (Array.isArray(d.shortfalls) && d.shortfalls.length)
-      parts = d.shortfalls.map((s) => one(s.capability, s.unit, s.needed, s.selected));
+    let short: { capability: string; unit: string; needed?: number; selected?: number }[] = [];
+    if (Array.isArray(d.shortfalls) && d.shortfalls.length) short = d.shortfalls;
     else if (typeof d.capability === 'string' && typeof d.unit === 'string') {
       const need = this.bundle()?.incident.triage?.requirements.find((n) => n.capability === d.capability && n.unit === d.unit);
-      parts = [one(d.capability, d.unit, need?.quantity)];
+      short = [{ capability: d.capability, unit: d.unit, needed: need?.quantity }];
     }
-    return parts.length
-      ? "The teams you chose don't cover what this incident needs. Not covered: " + parts.join('; ') + '. Add a team, or change the needs.'
-      : null;
+    if (!short.length) return null;
+    const parts = short.map((s) => this.shortfallPart(s.capability, s.unit, s.needed, s.selected));
+    return (
+      "The teams you chose don't cover what this incident needs. Not covered: " +
+      parts.join('; ') +
+      '. ' +
+      (this.unitMismatch(short) || 'Add a team, or change the needs.')
+    );
+  }
+  /** "rescue (needs 1 unit, chosen 0)": one need that falls short, in words. */
+  shortfallPart(capability: string, unit: string, needed?: number, selected?: number) {
+    return (
+      this.w(capability).toLowerCase() +
+      ' (' +
+      (needed === undefined
+        ? unitWord(2, unit)
+        : 'needs ' + unitCount(needed, unit) + (selected === undefined ? '' : ', chosen ' + selected)) +
+      ')'
+    );
+  }
+  /**
+   * E2E (10 Dec 2026, flow 05): a need entered in units while the chosen teams count that capability in persons is
+   * never covered (the server counts the same capability in the same unit only). Says so, instead of only "chosen 0".
+   */
+  unitMismatch(short: { capability: string; unit: string }[]): string {
+    for (const s of short) {
+      const other = this.selectedResources()
+        .map((x) => this.resources().find((r) => r.resource.id === x.resource_id)?.resource)
+        .flatMap((r) => r?.capabilities ?? [])
+        .find((c) => c.capability === s.capability && c.unit !== s.unit);
+      if (other)
+        return (
+          `This need counts ${this.w(s.capability).toLowerCase()} in ${unitWord(2, s.unit)}, but the teams you chose give it in ` +
+          `${unitWord(2, other.unit)}; only the same unit counts. Change the need's unit on Validate, or choose a resource that gives it in ${unitWord(2, s.unit)}.`
+        );
+    }
+    return '';
   }
   dispatchLabel(): string {
     const n = this.selectedResources().length;
@@ -633,6 +791,8 @@ export class LiveCommandPage {
   /** The queue panel's next step: the case's own screen for its phase, when the person holds that step's action. */
   nextStep(c: CommandCase): string | null {
     const p = c.phase;
+    if (p === 'received' && ['duplicate', 'not_actionable'].includes(c.triage?.decision ?? '') && this.permission('Respond'))
+      return 'closure';
     if (p === 'received' && this.permission('Verify')) return 'validate';
     if (p === 'validated' && this.permission('Dispatch')) return 'dispatch';
     if ((p === 'dispatched' || p === 'responding') && this.permission('Respond')) return 'response';
@@ -783,6 +943,7 @@ export class LiveCommandPage {
       this.writing.set(true);
       this.retryAvailable.set(false);
       this.error.set('');
+      this.saved.set(null);
       let result: T;
       try {
         result = await task();
@@ -1147,6 +1308,48 @@ export class LiveCommandPage {
     const ids = b.incident.closure?.evidence_ids.length ? b.incident.closure.evidence_ids : b.incident.response_evidence_ids;
     return b.evidence.filter((e) => ids.includes(e.id));
   });
+  /**
+   * E2E (10 Dec 2026): every photo and file kept on the incident, for the closure review, the closure's proof first.
+   * The proof (the closure's files, else the response's) must be opened before approving, as the server requires; the
+   * resident's report photos and the staff's files are listed too, so the reviewer can open what the tick box speaks of.
+   */
+  readonly closureFiles = computed(() => {
+    const b = this.bundle();
+    if (!b) return [];
+    const i = b.incident,
+      proof = new Set(this.relevantOriginals().map((e) => e.id));
+    const from = (id: string) =>
+      proof.has(id)
+        ? i.closure?.evidence_ids.includes(id)
+          ? 'Closure proof'
+          : 'Response proof'
+        : i.intake.evidence_ids.includes(id)
+          ? i.intake_source === 'citizen'
+            ? 'From the resident’s report'
+            : 'From the report'
+          : 'From the staff’s files';
+    return [...b.evidence]
+      .sort((x, y) => Number(proof.has(y.id)) - Number(proof.has(x.id)))
+      .map((file) => ({ file, required: proof.has(file.id), from: from(file.id) }));
+  });
+  readonly closureProof = computed(() => this.closureFiles().filter((f) => f.required));
+  /** How many of the incident's files the reviewer opened, of all of them and of the proof. */
+  readonly closureChecked = computed(() => {
+    const opened = this.closureFiles().filter((f) => this.inspected().includes(f.file.id));
+    return { all: opened.length, proof: opened.filter((f) => f.required).length };
+  });
+  /** E2E (10 Dec 2026): the photos and files the report came with, so the incident screen can open them, not only count them. */
+  readonly reportFiles = computed(() => {
+    const b = this.bundle();
+    return b ? b.evidence.filter((e) => b.incident.intake.evidence_ids.includes(e.id)) : [];
+  });
+  /** The staff assessment's photos and files, for the full report on Validate. */
+  readonly assessmentFiles = computed(() => {
+    const b = this.bundle();
+    return b ? b.evidence.filter((e) => b.incident.assessment.evidence_ids.includes(e.id)) : [];
+  });
+  /** "1 photo or file", "3 photos or files". */
+  readonly filesWord = filesCount;
   readonly evidenceReady = computed(() => {
     const b = this.bundle();
     if (!b) return false;
@@ -1431,6 +1634,14 @@ export class LiveCommandPage {
   closureWait() {
     const i = this.bundle()?.incident;
     if (!i || this.closureEligible()) return '';
+    // E2E (10 Dec 2026): after a proposal the form said closure "can be proposed once…", as if nothing was sent.
+    if (i.phase === 'closure_review')
+      return (
+        'Closure was proposed' +
+        (i.closure?.proposed_at ? ' ' + this.time(i.closure.proposed_at) : '') +
+        '. It waits for review by someone else who can close incidents.'
+      );
+    if (i.phase === 'closed' || i.phase === 'legacy_closed') return 'This incident is closed.';
     if (i.evacuees_transported && !this.admissionReview()?.ready)
       return 'Proposing closure for a transport needs a current complete admission confirmation (read it above).';
     return 'Closure can be proposed once the response has started, or for a received report triaged as a duplicate or not actionable.';
@@ -1594,7 +1805,10 @@ export class LiveCommandPage {
     this.acknowledgement.set('');
     this.closure.set(closureDraft());
     this.publicMessage.set('');
-    this.reviewDecision.set('return');
+    this.reviewDecision.set('');
+    this.saved.set(null);
+    this.finding.set([]);
+    this.notFound.set({});
     this.reviewReason.set('');
     this.reviewAttested.set(false);
     this.inspected.set([]);
@@ -1708,6 +1922,7 @@ export class LiveCommandPage {
           const b = await this.api.get(this.id()!, this.controller?.signal);
           if (epoch !== this.epoch) return;
           this.applyCase(b);
+          if (this.view === 'dispatch') this.restoreDispatchDraft(b.incident.id);
           // QA (10 Dec 2026): the incident and its step open as soon as the incident loads; its history, teams and
           // handover fill in after (they can take a few seconds), each saying it is loading meanwhile.
           if (this.view !== 'chat') void this.supporting();
@@ -1782,7 +1997,8 @@ export class LiveCommandPage {
     this.relation.set(null);
     this.handoff.set(null);
     this.reviewReason.set('');
-    this.reviewDecision.set(['closed', 'legacy_closed'].includes(b.incident.phase) ? 'reopen' : 'return');
+    // E2E (10 Dec 2026): a closed incident can only be reopened; otherwise the reviewer chooses (no "Return" by default).
+    this.reviewDecision.set(['closed', 'legacy_closed'].includes(b.incident.phase) ? 'reopen' : '');
     this.publicMessage.set('');
   }
   async supporting() {
@@ -1871,12 +2087,37 @@ export class LiveCommandPage {
       if (epoch === this.epoch && sequence === this.resourceSequence) {
         this.resources.set(more ? [...this.resources(), ...r.items] : r.items);
         this.resourceCursor.set(r.next_cursor);
+        if (!more) this.applyKeptSelection();
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
       if (epoch === this.epoch && sequence === this.resourceSequence) this.busy.set(false);
     }
+  }
+  /** E2E (10 Dec 2026): Dispatch opens again with what the person had typed before "Check readiness". */
+  private restoreDispatchDraft(incident: string) {
+    const d = this.drafts.take(this.access.current().id, incident);
+    if (!d) return;
+    this.dispatchInstructions.set(d.instructions);
+    this.destination.set(d.destination);
+    this.dispatchLead.set(d.lead);
+    this.restoreSelection = d.resources;
+  }
+  /** The kept draft's teams, once the list has loaded: each one still ready and free, at most as many as are free. */
+  private applyKeptSelection() {
+    const kept = this.restoreSelection;
+    if (!kept) return;
+    this.restoreSelection = null;
+    const rows = kept.flatMap((k) => {
+      const r = this.resources().find((x) => x.resource.id === k.resource_id);
+      return r && r.readiness_current && r.available_quantity >= 1 ? [{ r, quantity: Math.min(k.quantity, r.available_quantity) }] : [];
+    });
+    this.selectedResources.set(
+      rows.map(({ r, quantity }) => ({ resource_id: r.resource.id, expected_version: r.resource.version, quantity })),
+    );
+    for (const { r } of rows) void this.resolveRoster(r);
+    if (this.dispatchLead() && !this.dispatchPeople().includes(this.dispatchLead())) this.dispatchLead.set('');
   }
   /**
    * QA (1 Dec 2026): the resources screen opens on the first barangay (A to Z) that has resources, not on an empty one.
@@ -1981,7 +2222,10 @@ export class LiveCommandPage {
               ? 'Incident report ' + result.incident.ref + ' saved.'
               : 'Incident report ' + result.incident.ref + ' moved to ' + (PHASE_LABELS[phase] ?? phase) + '.',
         );
+        if (kind === 'dispatch') this.drafts.clear();
         this.applyCase(result);
+        // E2E (10 Dec 2026): the same result in the card where the action was done, with what comes next.
+        this.saved.set({ view: this.view, text: savedText(kind, result.incident, b.incident.phase) });
         this.overview.set(null);
         // QA (10 Dec 2026): the saved incident is already on the page, so the next step opens without a manual reload.
         this.keys.clear();
@@ -1989,7 +2233,7 @@ export class LiveCommandPage {
         await this.supporting();
         // QA (10 Dec 2026): after Validate or Dispatch, open the next step instead of leaving the finished form on screen.
         if ((kind === 'verify' || kind === 'dispatch') && phase !== b.incident.phase) {
-          const next = this.caseNext(phase);
+          const next = this.caseNext(phase, result.incident.triage?.decision);
           if (next) void this.router.navigate(this.link(next, result.incident.id)).catch(() => {});
         }
       },
@@ -2203,11 +2447,50 @@ export class LiveCommandPage {
       ),
     ];
   }
+  /**
+   * E2E (10 Dec 2026, flow 05): everything a dispatch still lacks, in the form's order, so one message names all of it
+   * (it named only the tick box, then only the lead and the instructions, and never the missing team).
+   */
+  dispatchProblems(): string[] {
+    const out: string[] = [];
+    if (!this.selectedResources().length) out.push('Choose teams: tick at least one team to send.');
+    else if (!this.dispatchLead()) out.push('Team lead: choose the team lead.');
+    if (!this.dispatchInstructions().trim()) out.push('Instructions: fill this in.');
+    const short = this.coverageShortfalls();
+    if (this.selectedResources().length && short.length)
+      out.push(
+        [
+          'Not covered: ' + short.map((s) => this.shortfallPart(s.capability, s.unit, s.needed, s.selected)).join('; ') + '.',
+          this.unitMismatch(short),
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+    if (!this.suitability()) out.push('The teams, numbers, people and instructions suit this incident: tick this box.');
+    return out;
+  }
+  /**
+   * What the chosen resources cover of each need, counted as the server counts it: the same capability in the same
+   * unit, times how many are sent. Only the needs that fall short.
+   */
+  coverageShortfalls(): { capability: string; unit: string; needed: number; selected: number }[] {
+    const have = new Map<string, number>();
+    for (const s of this.selectedResources()) {
+      const r = this.resources().find((x) => x.resource.id === s.resource_id)?.resource;
+      for (const c of r?.capabilities ?? [])
+        have.set(c.capability + ':' + c.unit, (have.get(c.capability + ':' + c.unit) ?? 0) + c.quantity * s.quantity);
+    }
+    return (this.bundle()?.incident.triage?.requirements ?? [])
+      .map((n) => ({ capability: n.capability, unit: n.unit, needed: n.quantity, selected: have.get(n.capability + ':' + n.unit) ?? 0 }))
+      .filter((s) => s.selected < s.needed);
+  }
   dispatch() {
     const b = this.bundle();
     if (!b) return;
-    if (!this.suitability()) {
-      this.error.set('Tick the box to confirm the selected teams suit this incident.');
+    const problems = this.dispatchProblems();
+    if (problems.length) {
+      this.error.set(['Some details need fixing. Nothing was sent; your entries are kept.', ...problems].join(' '));
+      this.reveal();
       return;
     }
     const payload = {
@@ -2334,12 +2617,23 @@ export class LiveCommandPage {
       this.error.set('Current MDRRMO review authority and complete admission evidence are required.');
       return;
     }
-    if (this.reviewDecision() === 'approve' && (!this.evidenceReady() || !this.reviewAttested())) {
-      this.error.set('Open the current original files, or record why evidence is not available, then confirm you checked them.');
+    const decision = this.reviewDecision();
+    if (!decision) {
+      this.error.set('Closure review decision: choose Approve, Return or Reopen. Nothing was sent.');
+      this.reveal();
+      return;
+    }
+    if (decision === 'approve' && (!this.evidenceReady() || !this.reviewAttested())) {
+      this.error.set(
+        this.closureFiles().some((f) => f.required)
+          ? 'Open each closure proof file above, then tick that you reviewed them. Nothing was sent.'
+          : 'Read why the proof is missing, then tick that you reviewed it. Nothing was sent.',
+      );
+      this.reveal();
       return;
     }
     const payload = {
-      decision: this.reviewDecision(),
+      decision,
       reason: this.reviewReason(),
       evidence_attested: this.reviewAttested(),
       evidence_digest: b.evidence_digest,
@@ -2418,6 +2712,11 @@ export class LiveCommandPage {
   }
   metadata(id: string) {
     return this.bundle()?.evidence.find((e) => e.id === id) ?? this.metadataCache()[id] ?? null;
+  }
+  /** E2E (10 Dec 2026): an attached file by its name and size, never its ID. */
+  fileLabel(id: string) {
+    const m = this.metadata(id);
+    return m ? (m.original_name || 'Attached file') + ' (' + fileSize(m.size) + ')' : 'Attached file';
   }
   originalInspected(e: { id: string; sha256: string }) {
     const file = this.bundle()?.evidence.find((f) => f.id === e.id);
@@ -2570,21 +2869,44 @@ export class LiveCommandPage {
   setReadinessTime(key: 'checked_at' | 'expires_at', value: string) {
     this.setReadiness(key, reliefTimeFromPHT(value));
   }
+  /**
+   * E2E (10 Dec 2026): "Find lead" and "Find team member" said nothing until the name came back (the lead's name was
+   * only inside the field's info tip). The field now says "Looking up…" at once, then the name or why it was not found.
+   */
   async resolvePerson(id: string, office_id = this.resourceFields().office_id) {
-    const epoch = this.epoch;
+    const epoch = this.epoch,
+      key = office_id + '|' + id;
     if (!id || !office_id) return;
+    this.finding.update((all) => [...new Set([...all, key])]);
+    this.notFound.update((all) => {
+      const next = { ...all };
+      delete next[key];
+      return next;
+    });
     try {
       const p = await this.api.person(id, office_id, this.controller?.signal);
-      if (epoch === this.epoch) this.people.update((all) => ({ ...all, [office_id + '|' + p.person_id]: p.name }));
+      // Kept under the ID as typed too, so the field shows the name even when the server spells the ID its own way.
+      if (epoch === this.epoch) this.people.update((all) => ({ ...all, [key]: p.name, [office_id + '|' + p.person_id]: p.name }));
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.error.set('Person not found in the selected office: ' + describeError(e));
+        else this.notFound.update((all) => ({ ...all, [key]: 'Not found in this office: ' + describeError(e) }));
       }
+    } finally {
+      if (epoch === this.epoch) this.finding.update((all) => all.filter((k) => k !== key));
     }
   }
   personName(id: string, office = this.resourceFields().office_id) {
     return this.people()[office + '|' + id] || 'Not resolved in this office';
+  }
+  /** What the field says about one staff ID: looking up, the name found, why it was not found, or nothing yet. */
+  personLookup(id: string, office = this.resourceFields().office_id): { state: 'busy' | 'found' | 'missing' | 'none'; text: string } {
+    const key = office + '|' + id;
+    if (!id) return { state: 'none', text: '' };
+    if (this.finding().includes(key)) return { state: 'busy', text: 'Looking up ' + id + '…' };
+    if (this.people()[key]) return { state: 'found', text: this.people()[key] };
+    if (this.notFound()[key]) return { state: 'missing', text: this.notFound()[key] };
+    return { state: 'none', text: 'Not looked up yet. Press Find.' };
   }
   async useActingLead() {
     const id = this.context()?.person_id;
@@ -2619,8 +2941,13 @@ export class LiveCommandPage {
       this.error.set('Save and reload changed resource fields before checking readiness separately.');
       return;
     }
-    if (!check && [data.lead_person_id, ...data.member_person_ids].some((id) => !this.people()[data.office_id + '|' + id])) {
-      this.error.set('Find each lead and roster person in this office before saving.');
+    const unfound = [...new Set([data.lead_person_id, ...data.member_person_ids])].filter(
+      (id) => !this.people()[data.office_id + '|' + id],
+    );
+    if (!check && unfound.length) {
+      this.error.set(
+        'Find each lead and roster person in this office before saving. Not found yet: ' + (unfound.join(', ') || 'the team lead') + '.',
+      );
       return;
     }
     const payload = check ? { expected_version: r!.version, readiness } : r ? { expected_version: r.version, data } : data,
@@ -2639,6 +2966,13 @@ export class LiveCommandPage {
       async (saved) => {
         this.applyResource(saved, null);
         this.toasts.success(check ? 'Readiness check saved.' : 'Resource saved.');
+        // E2E (10 Dec 2026): saving a team said nothing on the page; the note stays beside the form.
+        this.saved.set({
+          view: check ? 'resource-check' : 'resource-edit',
+          text: check
+            ? 'Readiness check for ' + saved.name + ' saved.' + (this.fromIncident ? ' Go back to dispatch to send it.' : '')
+            : saved.name + (r ? ' saved.' : ' added. Check its readiness before it can be sent.'),
+        });
         this.notice.set('');
         this.error.set('');
         // QA (10 Dec 2026): read the saved resource back here, so the next change needs no manual reload.

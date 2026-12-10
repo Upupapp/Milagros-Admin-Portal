@@ -1,0 +1,27 @@
+- generic [active] [ref=f4e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=f4e44]
+            - heading "Report an issue" [level=2] [ref=f4e45]
+            - generic [ref=f4e46]: Life in danger? Call 911.
+            - button "Call 911" [ref=f4e47]
+            - generic:
+              - group:
+                - generic [ref=f4e48]: What happened?
+                - button "SOS / emergency help Describe the help you need and your location" [ref=f4e49]
+                - generic:
+                  - button "Flooding Rising water, flooded road or home" [ref=f4e50]
+                  - button "Fire House, grass or vehicle fire" [ref=f4e51]
+                  - button "Landslide Soil or rock movement, cracks on slopes" [ref=f4e52]
+                  - button "Medical emergency Someone is sick or injured" [ref=f4e53]
+                  - button "Road accident Collision or vehicle incident" [ref=f4e54]
+                  - button "Rescue Someone is trapped or must be moved to safety" [ref=f4e55]
+                  - button "Other concern Anything else that needs MDRRMO" [ref=f4e56]
+                - generic:
+                  - group "911 National emergency hotline":
+                    - button "Call" [ref=f4e58]
+                  - generic [ref=f4e59]: "MDRRMO Milagros Number: Not recorded"
+                  - button "Emergency hub Hotlines · report incident · evacuation centers" [ref=f4e60]

@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MONTHS, fmtDate, manilaDay } from '../../core/dates';
-import { EDUCATION, HouseholdApplication, HouseholdMember, ageFrom } from '../../core/residents-api';
+import { EDUCATION, HOUSEHOLD_OPTIONS, HouseholdApplication, HouseholdMember, ageFrom } from '../../core/residents-api';
 import type { LegendItem, Part, PyramidCell, Segment } from '../overview/charts';
 import { optionLabel } from '../../core/display-text';
 
@@ -133,7 +133,8 @@ export const legendOf = (s: Segment[]): LegendItem[] =>
 
 /**
  * The Home strip: the household's details as icon tiles. The tile shows a short word for a long option ("Grid" for
- * "Grid-Connected (Meralco/Coop)"); its title and accessible name carry the full value, which is what is stored.
+ * "Grid-Connected (Meralco/Coop)"); its title and accessible name carry the full option as the app words it
+ * ("Grid-connected (electric cooperative)", {@link optionLabel}). The short words are keyed by the stored value.
  */
 const SHORT: Record<string, string> = {
   'Rent-Free with Consent': 'Rent-free',
@@ -163,8 +164,9 @@ export const HOME_FIELDS: [key: string, label: string, icon: string][] = [
 export function homeTiles(info: Record<string, string | number | boolean | null>) {
   return HOME_FIELDS.map(([key, label, icon]) => {
     const v = info[key];
-    const full = v === null || v === undefined || v === '' ? '' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v);
-    return { key, label, icon, full, short: full ? (SHORT[full] ?? full) : 'Not recorded' };
+    const stored = v === null || v === undefined || v === '' ? '' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v);
+    const full = key in HOUSEHOLD_OPTIONS ? optionLabel(stored) : stored;
+    return { key, label, icon, full, short: stored ? (SHORT[stored] ?? full) : 'Not recorded' };
   });
 }
 

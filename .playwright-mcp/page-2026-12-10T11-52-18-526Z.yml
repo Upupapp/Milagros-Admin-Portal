@@ -1,0 +1,8 @@
+- generic [ref=e83]:
+  - alertdialog:
+    - generic "Alert":
+      - generic [ref=e84]:
+        - generic [active]: Discard your sign-up?
+      - generic: What you entered will not be kept.
+      - button "Keep editing" [ref=e86]
+      - button "Discard" [ref=e87]

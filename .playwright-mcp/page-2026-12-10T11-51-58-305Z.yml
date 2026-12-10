@@ -1,0 +1,13 @@
+- generic [active] [ref=e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - heading "Sa Milagros, Urupod sa Pag-uswag" [level=2] [ref=e22]
+          - generic [ref=e23]: MDRRMO advisories, hotlines, evacuation centers and incident reporting — ready before the storm.
+          - generic [ref=e24]: Official Balita
+          - generic [ref=e25]: Upcoming events
+          - button "Skip" [ref=e11]
+          - generic [ref=e26]: Emergency help
+          - generic [ref=e12]: Page 3 of 3
+          - button "Get started" [ref=e27]

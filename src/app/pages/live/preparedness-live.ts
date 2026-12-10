@@ -1,26 +1,36 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { plainKey } from '../../core/plain-words';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError } from '../../core/api-client';
+import { ApiError, FieldLabels } from '../../core/api-client';
 import {
   AssessmentFields,
   FIELD_KEYS,
+  FIELD_LABELS,
+  FIELD_PATHS,
   LiveAssessment,
   PlanningRow,
   PreparednessApi,
   PreparednessBundle,
+  PreparednessHistoryItem,
   PreparednessWrite,
   assessmentFields,
+  evidenceProblems,
+  historyLine,
   preparednessError,
+  recorderFromHistory,
+  validationGaps,
+  validationWho,
 } from '../../core/preparedness-api';
 import { supportTime } from '../../core/vulnerability-api';
-import { fmtDate } from '../../core/dates';
+import { fmtDate, manilaDay } from '../../core/dates';
 import { PageParts } from '../page-parts';
 import { Toasts } from '../../core/toast';
+import { revealAlert } from '../reveal-alert';
+type SaveKind = 'evidence' | 'checks' | 'validation' | 'publish' | 'withdraw';
 @Component({
   selector: 'app-live-preparedness',
   imports: [FormsModule, RouterLink, PageParts],
@@ -32,6 +42,8 @@ export class LivePreparednessPage {
   readonly w = plainKey;
   readonly api = inject(PreparednessApi);
   private readonly toasts = inject(Toasts);
+  private readonly host = inject(ElementRef);
+  private readonly injector = inject(Injector);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
@@ -55,9 +67,37 @@ export class LivePreparednessPage {
   readonly error = signal('');
   readonly notice = signal('');
   readonly conflict = signal(false);
-  readonly history = signal<{ id: string; reason: string; actor_user_id: string | null; created_at: string }[]>([]);
+  readonly history = signal<PreparednessHistoryItem[]>([]);
   readonly historyError = signal('');
   readonly historyCursor = signal<string | null>(null);
+  /**
+   * E2E 10 Dec 2026: a save's message, shown in the step whose button made it (validation, publication and withdrawal
+   * share the Validate step), so a refusal keeps the page and the step. `bad` is a refusal; otherwise a reminder.
+   */
+  readonly stepNote = signal<{ kind: SaveKind; text: string; bad: boolean } | null>(null);
+  /** The signed-in user's id (`GET /auth/me`), or null while unknown. */
+  readonly me = signal<string | null>(null);
+  /**
+   * Who recorded the current evidence: the assessment says, or for an older one its history does. The history comes newest
+   * first, so the latest evidence edit among the rows read so far is the latest one (null while none is read).
+   */
+  readonly recorder = computed(() => {
+    const a = this.bundle()?.assessment;
+    if (!a) return null;
+    if (a.recorded_by_user_id !== undefined) return a.recorded_by_user_id;
+    return recorderFromHistory(this.history());
+  });
+  /**
+   * Why this person can't record "Validated" (the server's 403 INDEPENDENT_VALIDATION_REQUIRED), or '' when they can:
+   * the person who recorded the current evidence, and anyone viewing as someone else, may not validate it.
+   */
+  readonly validateBlock = computed(() => {
+    if (this.access.viewingAs()) return 'Validating needs your own account. Return to your own account to validate this assessment.';
+    const me = this.me();
+    if (me && me === this.recorder())
+      return 'You recorded the current evidence, so another staff member must validate it. You can still mark it pending or draft.';
+    return '';
+  });
   query = '';
   risk = '';
   group = '';
@@ -70,23 +110,21 @@ export class LivePreparednessPage {
   readonly groups = ['validated', 'pending', 'stale', 'unassessed'];
   readonly time = supportTime;
   readonly day = fmtDate;
-  readonly fieldLabels: Record<keyof AssessmentFields, string> = {
-    hazard: 'Recorded hazard',
-    risk: 'Recorded category',
-    source: 'Evidence source',
-    assessed_on: 'Assessed on',
-    method: 'Recorded method',
-    expires_on: 'Review expiry',
-    exposed_households: 'Exposed households',
-    vulnerable_groups: 'Vulnerable-group planning notes',
-    household_refs: 'Household references',
-    assets: 'Proposed assets',
-    assets_source: 'Asset evidence source',
-    capacity: 'Proposed center capacity',
-    capacity_source: 'Capacity evidence source',
-    gaps: 'Gaps',
-  };
-  readonly requiresReload = signal(false);
+  readonly fieldLabels: Record<keyof AssessmentFields, string> = FIELD_LABELS;
+  /** Bug 5: a history row in plain words with who did it ("Validated by <name> (<role>)"), never its raw reason. */
+  line(h: PreparednessHistoryItem) {
+    return historyLine(h, this.me());
+  }
+  /** Who made the current validation, named from its history row when the server recorded the name. */
+  validatedBy(validation: { actor_user_id: string | null }) {
+    return validationWho(validation, this.history(), this.me());
+  }
+  /** A save's message for one step: the evidence form, the planning checks, or the Validate step. */
+  noteFor(step: 'evidence' | 'checks' | 'validate') {
+    const n = this.stepNote();
+    if (!n) return null;
+    return (n.kind === 'evidence' || n.kind === 'checks' ? n.kind : 'validate') === step ? n : null;
+  }
   private epoch = 0;
   private controller: AbortController | null = null;
   private actor = computed(() =>
@@ -156,6 +194,8 @@ export class LivePreparednessPage {
     this.conflict.set(false);
     this.error.set('');
     this.notice.set('');
+    this.stepNote.set(null);
+    this.me.set(null);
     this.source = '';
   }
   private denied(e: unknown) {
@@ -166,8 +206,9 @@ export class LivePreparednessPage {
     }
     return false;
   }
+  /** The saved record becomes the baseline the draft is compared with: after a load, and after a save (its reply). */
   private apply(b: PreparednessBundle) {
-    this.requiresReload.set(false);
+    this.stepNote.set(null);
     this.bundle.set(b);
     this.draft.set(structuredClone(b.assessment));
     this.latest.set(null);
@@ -184,7 +225,7 @@ export class LivePreparednessPage {
     this.error.set('');
     try {
       if (this.id()) {
-        const b = await this.api.get(this.id()!, signal);
+        const [b] = await Promise.all([this.api.get(this.id()!, signal), this.loadMe(epoch, signal)]);
         if (epoch !== this.epoch) return;
         this.apply(b);
         await this.loadHistory(epoch);
@@ -231,6 +272,16 @@ export class LivePreparednessPage {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
+  /** Who is signed in, to tell the recorder before they try to validate. Unknown on failure: the server still decides. */
+  private async loadMe(epoch: number, signal: AbortSignal) {
+    if (this.me()) return;
+    try {
+      const r = await this.api.identity(signal);
+      if (epoch === this.epoch) this.me.set(r.user?.id ?? null);
+    } catch {
+      // Left unknown: a refused validation still says why, in the Validate step.
+    }
+  }
   private async loadHistory(epoch: number) {
     try {
       const h = await this.api.history(this.id()!);
@@ -254,7 +305,10 @@ export class LivePreparednessPage {
         this.historyCursor.set(h.next_cursor);
       }
     } catch (e) {
-      if (epoch === this.epoch && !this.denied(e)) this.historyError.set(preparednessError(e));
+      // The history is newest first since 10 Dec 2026: a cursor from before (or from a list that changed) is refused as
+      // INVALID_CURSOR, so the history is read again from the newest row.
+      if (epoch === this.epoch && e instanceof ApiError && e.code === 'INVALID_CURSOR') await this.loadHistory(epoch);
+      else if (epoch === this.epoch && !this.denied(e)) this.historyError.set(preparednessError(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
@@ -280,21 +334,54 @@ export class LivePreparednessPage {
       this.notice.set('Latest assessment loaded; previous draft discarded. Re-enter reviewed changes deliberately.');
     } else void this.load();
   }
-  async save(kind: 'evidence' | 'checks' | 'validation' | 'publish' | 'withdraw') {
+  /** A save the page or the server refused: said in the step whose button was pressed, and moved to (STYLE: revealAlert). */
+  private refuse(kind: SaveKind, text: string) {
+    this.stepNote.set({ kind, text, bad: true });
+    revealAlert(this.host, this.injector);
+  }
+  /** The form's field names for the server's field errors, the planning checks by their area. */
+  private labels(): FieldLabels {
+    const checks = (this.draft()?.actions ?? []).flatMap((a, i) => [
+      ['/actions/' + i + '/owner', plainKey(a.domain) + ' owner'],
+      ['/actions/' + i + '/evidence', plainKey(a.domain) + ' evidence'],
+      ['/actions/' + i + '/status', plainKey(a.domain) + ' status'],
+    ]);
+    return { ...FIELD_PATHS, ...Object.fromEntries(checks) };
+  }
+  async save(kind: SaveKind) {
     const b = this.bundle(),
       d = this.draft();
     if (!b || !d || !this.canEdit() || this.busy() || this.conflict()) return;
-    if (['validation', 'publish', 'withdraw'].includes(kind) && !this.canPublish()) return;
+    const decision = kind === 'validation' || kind === 'publish' || kind === 'withdraw';
+    if (decision && !this.canPublish()) return;
+    this.stepNote.set(null);
     if ((kind === 'evidence' && this.dirtyChecks()) || (kind === 'checks' && this.dirtyFields())) {
-      this.error.set('Save one evidence or planning form at a time; the other draft is preserved.');
+      this.refuse(kind, 'Save one evidence or planning form at a time; the other draft is preserved.');
       return;
     }
-    if (['validation', 'publish', 'withdraw'].includes(kind) && (this.dirty() || this.requiresReload())) {
-      this.error.set('Save and reload draft evidence/checks before validation or publication.');
+    if (decision && this.dirty()) {
+      this.refuse(kind, 'Save your changes to the evidence or planning checks before you validate or publish.');
+      return;
+    }
+    // Bug 6: an empty or invalid evidence form is not sent, and an unchanged one is not reported as saved.
+    if (kind === 'evidence') {
+      const problems = evidenceProblems(assessmentFields(d), manilaDay());
+      if (problems.length || !this.dirtyFields()) {
+        this.refuse(kind, problems.length ? problems.join(' ') : 'Nothing to save: the evidence is the same as the saved version.');
+        return;
+      }
+    }
+    if (kind === 'checks' && !this.dirtyChecks()) {
+      this.refuse(kind, 'Nothing to save: the planning checks are the same as the saved version.');
       return;
     }
     if (kind === 'validation' && !this.source.trim()) {
-      this.error.set('Record the validation source.');
+      this.refuse(kind, 'Some details need fixing. Validation source: fill this in.');
+      return;
+    }
+    // Bug 3: the server refuses "Validated" from the recorder and while viewing as someone; say so without asking it.
+    if (kind === 'validation' && this.validation === 'validated' && this.validateBlock()) {
+      this.refuse(kind, this.validateBlock());
       return;
     }
     const write: PreparednessWrite = { expected_version: b.assessment.version };
@@ -306,21 +393,34 @@ export class LivePreparednessPage {
     this.error.set('');
     this.notice.set('');
     try {
-      const r = ['publish', 'withdraw'].includes(kind)
-        ? await this.api.publish(b.assessment.barangay_id, b.assessment.version, kind === 'publish')
-        : await this.api.save(b.assessment.barangay_id, write);
+      const r =
+        decision && kind !== 'validation'
+          ? await this.api.publish(b.assessment.barangay_id, b.assessment.version, kind === 'publish')
+          : await this.api.save(b.assessment.barangay_id, write);
       if (epoch !== this.epoch) return;
+      // Bug 4: the saved record in the reply is the new baseline, so the draft is clean and validation can follow at once.
       this.apply(r);
-      this.requiresReload.set(kind === 'evidence' || kind === 'checks');
       this.source = '';
       this.notice.set('Saved. The current version is shown.');
       this.toasts.success('Preparedness record saved.');
+      const gaps = kind === 'evidence' ? validationGaps(r.assessment, manilaDay()) : [];
+      if (gaps.length) this.stepNote.set({ kind, text: `Before it can be validated, also record: ${gaps.join(', ')}.`, bad: false });
       await this.loadHistory(epoch);
     } catch (e) {
-      if (epoch === this.epoch && !this.denied(e)) {
-        this.error.set(preparednessError(e));
-        if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') this.conflict.set(true);
+      if (epoch !== this.epoch) return;
+      // Bug 3: a rule about who may validate, or any refusal while viewing as someone, refuses this one action; the
+      // page, its draft and its step stay. Only lost access (denied) clears the record.
+      if (e instanceof ApiError && e.status === 403 && (e.code === 'INDEPENDENT_VALIDATION_REQUIRED' || this.access.viewingAs())) {
+        this.refuse(kind, (e.code === 'INDEPENDENT_VALIDATION_REQUIRED' && this.validateBlock()) || preparednessError(e, this.labels()));
+        return;
       }
+      if (this.denied(e)) return;
+      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        this.conflict.set(true);
+        this.error.set(preparednessError(e));
+        return;
+      }
+      this.refuse(kind, preparednessError(e, this.labels()));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

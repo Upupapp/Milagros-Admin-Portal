@@ -1,0 +1,8 @@
+- generic [ref=f4e741]:
+  - alertdialog:
+    - generic "Alert":
+      - generic [ref=f4e742]:
+        - generic [active]: Discard unsaved checks?
+      - generic: Your saved checklist will not change.
+      - button "Keep editing" [ref=f4e744]
+      - button "Discard changes" [ref=f4e745]

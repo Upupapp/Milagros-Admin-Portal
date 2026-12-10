@@ -5,7 +5,8 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle } from '../../core/command-api';
 import { ApiError } from '../../core/api-client';
-import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal, freshReadinessTimes } from './command-live';
+import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal, freshReadinessTimes, savedText, unitCount } from './command-live';
+import { DispatchDrafts } from '../../core/dispatch-draft';
 import { commandPendingKey } from '../../core/command-pending';
 import { API_CONFIG } from '../../core/api-config';
 import { Toasts } from '../../core/toast';
@@ -1593,5 +1594,283 @@ describe('QA flow 05: a team out on another incident says so, and a shortfall na
       }),
     );
     expect(page.error()).toContain('Not covered: water rescue (needs 4 people, chosen 2).');
+  });
+});
+
+describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & response', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const photo = {
+    id: 'p1',
+    mime: 'image/jpeg',
+    size: 2048,
+    sha256: 'x',
+    available: true,
+    original_name: 'flood.jpg',
+    representation: 'original' as const,
+  };
+  const proof = { ...photo, id: 'r1', original_name: 'rescue.jpg' };
+  const team = (capabilities: { capability: string; quantity: number; unit: string }[], extra: Record<string, unknown> = {}) =>
+    ({
+      resource: {
+        id: 'alpha',
+        name: 'Rescue team Alpha',
+        version: 2,
+        kind: 'team',
+        office_id: 'o',
+        quantity: 1,
+        reserved_quantity: 0,
+        lead_person_id: 'lead',
+        member_person_ids: ['lead'],
+        capabilities,
+        readiness: null,
+      },
+      readiness_current: true,
+      reason: null,
+      available_quantity: 1,
+      ...extra,
+    }) as unknown as CommandResourceBundle;
+  const validated = (unit = 'units') =>
+    ({
+      incident: {
+        id: 'case',
+        ref: 'IR-2026-0004',
+        version: 3,
+        phase: 'validated',
+        triage: { requirements: [{ capability: 'rescue', quantity: 1, unit }] },
+      },
+    }) as unknown as CommandBundle;
+
+  it('lists every photo and file on the incident for closure review, the proof first, and counts what was opened', () => {
+    const { page } = setup('closure-review');
+    page.bundle.set({
+      incident: {
+        id: 'case',
+        version: 5,
+        phase: 'closure_review',
+        intake_source: 'citizen',
+        intake: { evidence_ids: ['p1'] },
+        response_evidence_ids: ['r1'],
+        closure: { evidence_ids: [], exception: '' },
+      },
+      evidence: [photo, proof],
+      evidence_digest: 'd',
+    } as unknown as CommandBundle);
+    expect(page.closureFiles().map((f) => [f.file.id, f.required, f.from])).toEqual([
+      ['r1', true, 'Response proof'],
+      ['p1', false, 'From the resident’s report'],
+    ]);
+    expect(page.closureChecked()).toEqual({ all: 0, proof: 0 });
+    page.originalInspected({ id: 'p1', sha256: 'x' });
+    expect(page.closureChecked()).toEqual({ all: 1, proof: 0 });
+    expect(page.evidenceReady()).toBe(false);
+    page.originalInspected({ id: 'r1', sha256: 'x' });
+    expect(page.closureChecked()).toEqual({ all: 2, proof: 1 });
+    expect(page.evidenceReady()).toBe(true);
+    // The report's own photo is what the incident screen opens.
+    expect(page.reportFiles().map((e) => e.id)).toEqual(['p1']);
+    expect(page.filesWord(1)).toBe('1 photo or file');
+    // An attached file is named, never shown by its ID.
+    expect(page.fileLabel('p1')).toBe('flood.jpg (2 KB)');
+    expect(page.fileLabel('unknown')).toBe('Attached file');
+  });
+
+  it('names everything an empty dispatch lacks at once, and sends nothing', () => {
+    const { page } = setup('dispatch');
+    page.bundle.set(validated());
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.dispatch();
+    expect(execute).not.toHaveBeenCalled();
+    expect(page.error()).toBe(
+      'Some details need fixing. Nothing was sent; your entries are kept. Choose teams: tick at least one team to send. ' +
+        'Instructions: fill this in. The teams, numbers, people and instructions suit this incident: tick this box.',
+    );
+  });
+
+  it('says a need in units is not met by a team that counts in persons, in the singular, before and after sending', () => {
+    const { page } = setup('dispatch');
+    page.bundle.set(validated('units'));
+    page.resources.set([team([{ capability: 'rescue', quantity: 4, unit: 'persons' }])]);
+    page.selectedResources.set([{ resource_id: 'alpha', expected_version: 2, quantity: 1 }]);
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.dispatch();
+    expect(execute).not.toHaveBeenCalled();
+    expect(page.error()).toContain('Team lead: choose the team lead.');
+    expect(page.error()).toContain('Not covered: rescue (needs 1 unit, chosen 0).');
+    expect(page.error()).toContain('This need counts rescue in units, but the teams you chose give it in persons');
+    // The server's refusal says the same.
+    page['handle'](
+      new ApiError(409, 'CAPABILITY_SHORTFALL', 'short', {
+        capability: 'rescue',
+        unit: 'units',
+        shortfalls: [{ capability: 'rescue', unit: 'units', needed: 1, selected: 0, missing: 1 }],
+      }),
+    );
+    expect(page.error()).toContain('Not covered: rescue (needs 1 unit, chosen 0).');
+    expect(page.error()).toContain('give it in persons; only the same unit counts');
+    expect(unitCount(1, 'units')).toBe('1 unit');
+    expect(unitCount(1, 'persons')).toBe('1 person');
+    expect(unitCount(4, 'persons')).toBe('4 persons');
+    // Filled in and covered: it is sent.
+    page.resources.set([team([{ capability: 'rescue', quantity: 1, unit: 'units' }])]);
+    page.dispatchLead.set('lead');
+    page.dispatchInstructions.set('Synthetic: go to the sample chapel.');
+    page.suitability.set(true);
+    page.dispatch();
+    expect(execute).toHaveBeenCalledWith('dispatch', 'Dispatch', expect.objectContaining({ lead_person_id: 'lead' }), expect.any(Function));
+  });
+
+  it('names every field of a refused dispatch, the team list included', () => {
+    const { page } = setup('dispatch');
+    page['handle'](
+      new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+        { path: '/resources', message: 'Too small: expected array to have >=1 items' },
+        { path: '/lead_person_id', message: 'Too small: expected string to have >=1 characters' },
+        { path: '/instructions', message: 'Required' },
+      ]),
+    );
+    expect(page.error()).toBe(
+      'Some details need fixing. Choose teams: add at least 1. Team lead: fill this in. Instructions: fill this in.',
+    );
+  });
+
+  it('labels the next step for the triage decision: a not actionable report goes on to closure', () => {
+    const { page, current, fixture } = setup('incident');
+    current.set(person(['View', 'Verify', 'Respond']));
+    fixture.detectChanges();
+    expect(page.caseNext('received', 'not_actionable')).toBe('closure');
+    expect(page.nextLabel('closure', 'not_actionable')).toBe('Propose closure');
+    expect(page.caseNext('received', null)).toBe('validate');
+    expect(page.nextLabel('validate', null)).toBe('Validate report');
+    current.set(person(['View', 'Verify']));
+    fixture.detectChanges();
+    expect(page.caseNext('received', 'not_actionable')).toBe('validate');
+    expect(page.nextLabel('validate', 'not_actionable')).toBe('Change the decision');
+  });
+
+  it('confirms a saved action in its own card with what comes next', () => {
+    const i = (phase: string, decision?: string) => ({ ref: 'IR-2026-0004', phase, triage: decision ? { decision } : null }) as never;
+    expect(savedText('closure', i('closure_review'), 'responding')).toBe(
+      'Closure of IR-2026-0004 proposed. It waits for review by someone else who can close incidents.',
+    );
+    expect(savedText('verify', i('validated', 'validate'), 'validated')).toBe('Validation of IR-2026-0004 saved.');
+    expect(savedText('verify', i('received', 'not_actionable'), 'received')).toBe(
+      'Incident report IR-2026-0004 saved as not actionable. Closure can be proposed next.',
+    );
+    expect(savedText('review', i('closed'), 'closure_review')).toBe('Closure approved. Incident report IR-2026-0004 is closed.');
+    // After a proposal the closure form no longer says closure "can be proposed once…".
+    const { page } = setup('closure');
+    page.bundle.set({
+      incident: { id: 'case', version: 4, phase: 'closure_review', closure: { proposed_at: '2026-12-10T07:42:00Z' } },
+    } as unknown as CommandBundle);
+    expect(page.closureWait()).toContain('Closure was proposed');
+    expect(page.closureWait()).toContain('waits for review');
+  });
+
+  it('starts the closure decision on no choice, and refuses to send without one', () => {
+    const { page } = setup('closure-review');
+    expect(page.reviewDecision()).toBe('');
+    page.bundle.set({
+      incident: { id: 'case', version: 5, phase: 'closure_review', closure: { exception: 'x', evidence_ids: [] } },
+    } as unknown as CommandBundle);
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.review();
+    expect(execute).not.toHaveBeenCalled();
+    expect(page.error()).toContain('Closure review decision: choose Approve, Return or Reopen.');
+  });
+
+  it('words readiness truthfully after a team comes back, and resource history in plain words', () => {
+    const { page } = setup('resources');
+    const back = team([], { readiness_current: false, reason: 'readiness_missing_or_expired' });
+    expect(page.readinessWord(back)).toBe('Check readiness again before the next dispatch.');
+    const old = team([], { readiness_current: false, reason: 'readiness_missing_or_expired' });
+    (old.resource as { readiness: unknown }).readiness = { expires_at: '2026-01-01T00:00:00Z' };
+    expect(page.readinessWord(old)).toContain('The readiness check expired');
+    const h = (action: string, extra: Record<string, unknown> = {}) => ({ action, ...extra }) as never;
+    expect(page.resourceHistoryWord(h('allocated:d162ebb3-0000-4000-8000-000000000000'))).toBe('Sent to an incident');
+    expect(page.resourceHistoryWord(h('allocated:x', { incident_ref: 'IR-2026-0004' }))).toBe('Sent to incident IR-2026-0004');
+    expect(page.resourceHistoryWord(h('released:x'))).toBe('Back from an incident · readiness to be checked again');
+    expect(page.resourceHistoryWord(h('check'))).toBe('Readiness checked');
+    expect(page.size(52428800)).toBe('50 MB');
+    expect(page.typesText(['image/jpeg', 'application/pdf'])).toBe('JPEG image, PDF');
+  });
+
+  it('keeps the dispatch draft while a team is checked, and gives it back on Dispatch', () => {
+    const first = setup('dispatch');
+    first.page.bundle.set(validated('persons'));
+    first.page.selectedResources.set([{ resource_id: 'alpha', expected_version: 2, quantity: 1 }]);
+    first.page.dispatchLead.set('lead');
+    first.page.dispatchInstructions.set('Synthetic: bring the rope.');
+    first.page.destination.set('Sample chapel');
+    first.page.keepDispatchDraft();
+    const drafts = TestBed.inject(DispatchDrafts);
+    expect(drafts.peek('someone-else', 'case')).toBeNull();
+    const second = TestBed.createComponent(LiveCommandPage);
+    second.detectChanges();
+    const again = second.componentInstance;
+    again['restoreDispatchDraft']('case');
+    expect(again.dispatchInstructions()).toBe('Synthetic: bring the rope.');
+    expect(again.destination()).toBe('Sample chapel');
+    // The team was checked meanwhile, so its version moved on; it is chosen again at its current version.
+    again.resources.set([
+      team([{ capability: 'rescue', quantity: 2, unit: 'persons' }], { resource: { ...team([]).resource, version: 3 } }),
+    ]);
+    again['applyKeptSelection']();
+    expect(again.selectedResources()).toEqual([{ resource_id: 'alpha', expected_version: 3, quantity: 1 }]);
+    expect(again.dispatchLead()).toBe('lead');
+    expect(drafts.peek('staff', 'case')).toBeNull();
+  });
+
+  it('says a person lookup is under way, then the name, beside the field', async () => {
+    const { page, api } = setup('resource-edit');
+    const answer = deferred<{ person_id: string; name: string }>();
+    Object.assign(api, {
+      person: vi
+        .fn()
+        .mockReturnValueOnce(answer.promise)
+        .mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'x')),
+    });
+    const pending = page.resolvePerson('lead', 'o');
+    expect(page.personLookup('lead', 'o')).toEqual({ state: 'busy', text: 'Looking up lead…' });
+    answer.resolve({ person_id: 'lead', name: 'MDRRMO Staff 2' });
+    await pending;
+    expect(page.personLookup('lead', 'o')).toEqual({ state: 'found', text: 'MDRRMO Staff 2' });
+    await page.resolvePerson('nobody', 'o');
+    expect(page.personLookup('nobody', 'o').state).toBe('missing');
+    expect(page.error()).toBe('');
+  });
+
+  it('says a saved team is saved, on the page', async () => {
+    const { page, api, current, fixture } = setup('resource-edit');
+    current.set(person(['View', 'Edit']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.busy.set(false);
+    page.resourceFields.update((r) => ({
+      ...r,
+      name: 'Rescue team Alpha',
+      office_id: 'o',
+      lead_person_id: 'lead',
+      member_person_ids: ['lead'],
+    }));
+    page.people.set({ 'o|lead': 'MDRRMO Staff 2' });
+    const saved = {
+      ...team([]).resource,
+      barangay_ids: [],
+      notes: '',
+      created_at: '2026-12-10T00:00:00Z',
+      updated_at: '2026-12-10T00:00:00Z',
+      readiness_fingerprint: null,
+    };
+    Object.assign(api, {
+      createResource: vi.fn().mockResolvedValue(saved),
+      getResource: vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'offline')),
+      resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    await page.saveResource();
+    expect(page.saved()).toEqual({ view: 'resource-edit', text: 'Rescue team Alpha added. Check its readiness before it can be sent.' });
   });
 });

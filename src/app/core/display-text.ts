@@ -85,7 +85,15 @@ export function serviceName(text: string): string {
 }
 
 /** Words kept as written in an option label: acronyms and proper nouns. */
-const KEEP = new Set(['PWD', '4Ps', 'RSBSA', 'FishR', 'DA', 'BFAR', 'Masbate', 'Milagros', 'Meralco', 'Coop', 'ID', 'OSCA']);
+const KEEP = new Set(['PWD', '4Ps', 'RSBSA', 'FishR', 'DA', 'BFAR', 'Masbate', 'Milagros', 'ID', 'OSCA']);
+
+/**
+ * Options the app shows in other words than the stored value (its `_shownAs`, `lib/utils/value_text.dart`). The server
+ * keeps "Grid-Connected (Meralco/Coop)"; Meralco does not serve Masbate, so it reads in general words (E2E 10 Dec 2026).
+ */
+const SHOWN_AS: Readonly<Record<string, string>> = {
+  'Grid-Connected (Meralco/Coop)': 'Grid-connected (electric cooperative)',
+};
 
 /**
  * An option value in sentence case, as the app shows it ("Solo Parent" → "Solo parent", "Person with Disability (PWD)" →
@@ -93,6 +101,7 @@ const KEEP = new Set(['PWD', '4Ps', 'RSBSA', 'FishR', 'DA', 'BFAR', 'Masbate', '
  */
 export function optionLabel(value: string | null | undefined): string {
   if (!value) return value ?? '';
+  if (SHOWN_AS[value]) return SHOWN_AS[value];
   let first = true;
   return value.replace(/[A-Za-z0-9]+/g, (w) => {
     const keep = first || KEEP.has(w) || /[0-9]/.test(w) || /[A-Z].*[A-Z]/.test(w);

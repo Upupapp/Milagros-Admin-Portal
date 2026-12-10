@@ -1,0 +1,26 @@
+- generic [ref=f1e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic [ref=f1e91]:
+              - generic [active]: 9:41
+            - button "Back" [ref=f1e92]
+            - generic [ref=f1e93]: Resident ID
+            - group:
+              - generic [ref=f1e95]: Milagros, Masbate Resident summary
+              - generic [ref=f1e96]: Not an issued ID
+              - generic [ref=f1e97]: Corazon Bautista
+              - generic [ref=f1e98]: Approved
+              - generic [ref=f1e99]: Barangay
+              - generic [ref=f1e100]: Tawad
+              - generic [ref=f1e101]: 1 members
+              - generic [ref=f1e102]: Household size
+              - generic [ref=f1e103]: Family record QR
+              - img "Family record QR. The same reference is written beside it." [ref=f1e104]
+              - generic [ref=f1e105]: Reference
+              - generic [ref=f1e106]: MLG-EVAC-FAMILY1:aa2c4a78-60f7-444e-b2a6-40819ffab9d0
+              - generic [ref=f1e107]: Ipakita para ma-scan
+              - button "Enlarge QR" [ref=f1e108]
+              - generic [ref=f1e109]: No family registration yet

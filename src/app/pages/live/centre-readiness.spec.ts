@@ -7,8 +7,16 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
-import { CentreReadinessApi, RBasis, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
-import { LiveCentreReadiness, localReadinessDate, readinessNumber, readinessExecutionCopy } from './centre-readiness';
+import { CentreReadinessApi, RBasis, RDecision, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
+import {
+  LiveCentreReadiness,
+  localReadinessDate,
+  readinessNumber,
+  readinessExecutionCopy,
+  readinessPresent,
+  readinessDecisionLine,
+  readinessDoneCopy,
+} from './centre-readiness';
 
 const id = '11111111-1111-4111-8111-111111111111',
   room = '22222222-2222-4222-8222-222222222222',
@@ -243,7 +251,7 @@ describe('normal center readiness boundaries', () => {
     api.get.mockResolvedValue(unavailable);
     await page.open(id);
     expect(page.detail()?.applicability.physical_execution).toBe('unavailable');
-    expect(readinessExecutionCopy('unavailable')).toContain('No arrivals at this center yet');
+    expect(readinessExecutionCopy('unavailable')).toBe('New arrivals can’t be recorded until current readiness is approved.');
     expect(api.save).not.toHaveBeenCalled();
     expect(api.decide).not.toHaveBeenCalled();
   });
@@ -529,7 +537,7 @@ describe('center readiness summary and tabs', () => {
       'Source authority',
       'Opening generation',
     ]);
-    expect(aside.querySelector('.warnbox')!.textContent).toBe(readinessExecutionCopy('unavailable'));
+    expect(aside.querySelector('.warnbox')!.textContent).toBe(readinessExecutionCopy('unavailable', 0));
     expect(aside.textContent).toContain('Why');
     return aside;
   }
@@ -586,6 +594,76 @@ describe('center readiness summary and tabs', () => {
     const { el } = await render(view());
     expect(tab(el, 'MDRRMO decision').disabled).toBe(true);
     summary(el);
+  });
+  // E2E 10 Dec 2026: each message matches the declaration's current state.
+  const approval = (material_version: number): RDecision => ({
+    id: 'decision-one',
+    submission_id: 'submission-one',
+    kind: 'approved',
+    reason: 'Generated approval reason',
+    actor_user_id: 'approver-user',
+    acting_person_id: 'approver-person',
+    assignment_id: 'assignment',
+    assignment_version: 1,
+    material_version,
+    source_hash: 'source-hash',
+    opening_generation: 1,
+    counter_version: 1,
+    recorded_at: stamp,
+  });
+  it('counts the people present instead of saying there are no arrivals', async () => {
+    const d = saved();
+    d.basis!.counts = { present: 1, present_families: 1, reserved: 0, reserved_families: 0, rooms: [] };
+    const { el, fixture } = await render(d);
+    const box = el.querySelector('.rgrid > aside.rsum .warnbox')!.textContent!;
+    expect(box).toBe('1 person present on record. New arrivals can’t be recorded until current readiness is approved.');
+    expect(box).not.toContain('No arrivals');
+    tab(el, 'Opening counts').click();
+    fixture.detectChanges();
+    expect(el.querySelector('.tiles.two')!.textContent).toContain('1 person / 1 family');
+    expect(el.querySelector('.tiles.two')!.textContent).not.toContain('1 families');
+    expect(readinessExecutionCopy('unavailable', 0)).toContain('No one present on record.');
+    expect(readinessExecutionCopy('unavailable', 3)).toContain('3 people present on record.');
+    expect(readinessPresent({ basis: null, counter: null })).toBeNull();
+  });
+  it('after a submission over an earlier approval, says it waits for the MDRRMO and the approval was cancelled', async () => {
+    const d = saved();
+    d.declaration!.material_version = 2;
+    d.declaration!.state = 'submitted';
+    d.declaration!.submission = {
+      id: 'submission-two',
+      material_version: 2,
+      material_hash: 'material-two',
+      basis_hash: 'basis-one',
+      preparer_user_id: 'auth-user',
+      preparer_person_id: 'manager-person',
+      assignment_id: 'assignment',
+      assignment_version: 1,
+      recorded_at: stamp,
+    };
+    d.declaration!.decision = approval(1);
+    d.applicability.reasons = ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'APPROVED_MATERIAL_CHANGED'];
+    const { el } = await render(d);
+    const why = el.querySelector('.whylist')!.textContent!;
+    expect(why).toContain('Submitted. Waiting for the MDRRMO decision.');
+    expect(why).toContain('The earlier approval no longer applies');
+    expect(why).not.toContain('submit a new material revision');
+    expect(tab(el, 'MDRRMO decision').getAttribute('aria-selected')).toBe('true');
+    const main = el.querySelector('.rmain')!.textContent!;
+    expect(main).toContain('Earlier approval, cancelled when newer material was saved: Approved · Generated approval reason');
+    expect(main).not.toContain('Latest decision');
+  });
+  it('words the decision on record by the material it was made on, and the notice by the command', () => {
+    expect(readinessDecisionLine({ material_version: 1, decision: approval(1) })).toMatch(/^Latest decision: Approved · /);
+    expect(readinessDecisionLine({ material_version: 2, decision: approval(1) })).toMatch(/^Earlier approval, cancelled/);
+    expect(readinessDecisionLine({ material_version: 2, decision: { ...approval(1), kind: 'changes_requested' } })).toMatch(
+      /^Earlier request for changes, answered by newer material/,
+    );
+    expect(readinessDecisionLine({ material_version: 1, decision: null })).toBe('');
+    expect(readinessDoneCopy('material', 'draft')).toContain('Draft saved');
+    expect(readinessDoneCopy('submit', 'submitted')).toBe('Submitted to the MDRRMO for review.');
+    expect(readinessDoneCopy('decision', 'approved')).toBe('Readiness approved.');
+    expect(readinessDoneCopy('decision', 'changes_requested')).toBe('Changes requested.');
   });
 });
 

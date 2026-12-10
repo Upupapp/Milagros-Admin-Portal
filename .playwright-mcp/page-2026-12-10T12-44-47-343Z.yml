@@ -1,0 +1,93 @@
+- generic [ref=f50e474]:
+  - link "Skip to content" [ref=f50e475] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f50e476]:
+    - navigation "Portal sections" [ref=f50e477]:
+      - link "Seal of the Municipality of Milagros Milagros Admin Milagros, Masbate" [ref=f50e478] [cursor=pointer]:
+        - /url: /
+        - img "Seal of the Municipality of Milagros" [ref=f50e479]
+        - generic [ref=f50e480]:
+          - generic [ref=f50e481]: Milagros Admin
+          - generic [ref=f50e482]: Milagros, Masbate
+      - generic [ref=f50e483]:
+        - button "Overview" [expanded] [ref=f50e484] [cursor=pointer]
+        - link "Dashboard" [ref=f50e489] [cursor=pointer]:
+          - /url: /dashboard/my-work-queue
+        - list [ref=f50e494]:
+          - listitem [ref=f50e495]:
+            - link "My work queue" [ref=f50e496] [cursor=pointer]:
+              - /url: /dashboard/my-work-queue
+      - generic [ref=f50e498]:
+        - button "Services" [expanded] [ref=f50e499] [cursor=pointer]
+        - link "Sakuna" [ref=f50e504] [cursor=pointer]:
+          - /url: /sakuna/overview
+      - generic [ref=f50e509]:
+        - button "Communication" [expanded] [ref=f50e510] [cursor=pointer]
+        - link "Notifications" [ref=f50e515] [cursor=pointer]:
+          - /url: /notifications/broadcasts
+    - generic [ref=f50e520]:
+      - banner [ref=f50e521]:
+        - generic [ref=f50e522]:
+          - generic [ref=f50e523]: Barangay filter
+          - combobox "Barangay filter" [ref=f50e527] [cursor=pointer]:
+            - option "Whole LGU · 27 barangays" [selected]
+            - option "Brgy. Bacolod"
+            - option "Brgy. Bangad"
+            - option "Brgy. Bara"
+            - option "Brgy. Bonbon"
+            - option "Brgy. Calasuche"
+            - option "Brgy. Calumpang"
+            - option "Brgy. Capaculan"
+            - option "Brgy. Cayabon"
+            - option "Brgy. Guinluthangan"
+            - option "Brgy. Jamorawon"
+            - option "Brgy. Magsalangi"
+            - option "Brgy. Matagbac"
+            - option "Brgy. Matanglad"
+            - option "Brgy. Matiporon"
+            - option "Brgy. Moises R. Espinosa"
+            - option "Brgy. Narangasan"
+            - option "Brgy. Pamangpangon"
+            - option "Brgy. Paraiso"
+            - option "Brgy. Poblacion East"
+            - option "Brgy. Poblacion West"
+            - option "Brgy. San Antonio"
+            - option "Brgy. San Carlos"
+            - option "Brgy. Sawmill"
+            - option "Brgy. Tagbon"
+            - option "Brgy. Tawad"
+            - option "Brgy. Tigbao"
+            - option "Brgy. Tinaclipan"
+        - search [ref=f50e528]:
+          - generic [ref=f50e529]: Search the portal
+          - combobox "Search the portal" [ref=f50e533]
+        - button "10 new notifications" [ref=f50e535] [cursor=pointer]:
+          - generic [ref=f50e539]: "10"
+        - link "Request chats" [ref=f50e540] [cursor=pointer]:
+          - /url: /chats
+        - generic "MDRRMO Staff · MDRRMO staff" [ref=f50e544]:
+          - generic [ref=f50e545]: MS
+          - generic [ref=f50e546]:
+            - generic [ref=f50e547]: MDRRMO Staff
+            - text: MDRRMO staff
+        - button "Sign out" [ref=f50e548] [cursor=pointer]
+      - main [ref=f50e549]:
+        - generic [ref=f50e550]:
+          - generic "My notifications" [ref=f50e551]:
+            - generic [ref=f50e552]:
+              - generic [ref=f50e557]:
+                - heading "My notifications" [level=1] [ref=f50e558]
+                - paragraph [ref=f50e559]: Records waiting for an action from you.
+              - generic [ref=f50e560]: Live data
+          - tablist "My notifications" [ref=f50e563]:
+            - tab "Waiting for action" [selected] [ref=f50e564] [cursor=pointer]
+            - tab "System notices 10 new" [ref=f50e565] [cursor=pointer]:
+              - text: System notices
+              - generic [ref=f50e566]: 10 new
+          - tabpanel "Waiting for action" [ref=f50e567]:
+            - heading "Waiting for action" [level=2] [ref=f50e568]
+            - button "Refresh queue" [disabled] [ref=f50e570]
+            - status [ref=f50e571]: Loading current work…
+  - generic:
+    - status
+    - alert

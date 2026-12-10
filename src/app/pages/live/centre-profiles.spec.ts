@@ -5,7 +5,7 @@ import { ActivatedRoute, provideRouter } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { ApiClient, ApiError } from '../../core/api-client';
 import { CentreProfilesApi, blankCentreProfile, unknownReportedServices } from '../../core/centre-profiles-api';
-import { LiveCentreProfiles } from './centre-profiles';
+import { LiveCentreProfiles, centreCommandCopy, centreSharerText } from './centre-profiles';
 import { API_CONFIG } from '../../core/api-config';
 import { CentreSummary } from './centre-summary';
 import { until } from '../../../testing/until';
@@ -109,6 +109,63 @@ describe('S05-A1 connected center screens', () => {
       checked_at: '2026-12-10T07:31:00.000Z',
       expires_at: '2026-12-17T07:31:00.000Z',
     });
+  });
+  // E2E 10 Dec 2026: saving as MDRRMO Staff ended sharing silently, nothing said who shares again, and sharing read "saved".
+  const sharedCentre = (version = 1) => ({
+    ...centre(version),
+    sharing_current: true,
+    state: {
+      ...centre(version).state,
+      sharing: {
+        content_revision: 1,
+        shared_by: null,
+        recorded_at: '2026-12-10T07:31:00.000Z',
+        checked_at: '2026-12-10T07:31:00.000Z',
+        expires_at: '2026-12-17T07:31:00.000Z',
+        evidence: '',
+      },
+    },
+  });
+  const staffActions = ['View', 'Edit centre profiles', 'View centre private', 'View centre history'];
+  it('tells MDRRMO staff who shares: in the sharing step, before saving a shared center, and after the save ended sharing', async () => {
+    const { page, fixture, api } = await setup();
+    page.context.update((c) => ({ ...c!, actions: staffActions }));
+    page.record.set(sharedCentre() as any);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('Share saved public fields');
+    expect(el.textContent).toContain('Shared with residents until 17 Dec 2026');
+    expect(el.textContent).toContain('Only the Local Disaster Risk Reduction and Management Officer');
+    expect(el.textContent).toContain('This center is shared with residents now. Saving any change ends sharing.');
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2, public_share_ended: true });
+    api.get.mockResolvedValue(centre(2));
+    page.setText('name', 'Synthetic reviewed');
+    page.save();
+    await vi.waitFor(() => expect(page.notice()).toContain('Saving ended public sharing'));
+    expect(page.notice()).toContain('can share it again');
+    expect(page.notice()).not.toContain('Share it again below');
+  });
+  it('after sharing, says it is shared and until when, not "saved"', async () => {
+    const { page, api } = await setup();
+    api.share.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    api.get.mockResolvedValue(sharedCentre(2));
+    page.shareEvidence.set('Synthetic evidence');
+    page.expires.set('2026-12-17T07:31:00.000Z');
+    page.attested.set(true);
+    page.share();
+    await vi.waitFor(() => expect(page.notice()).toContain('Shared with residents until 17 Dec 2026'));
+    expect(page.notice()).not.toContain('saved');
+  });
+  it('words each command by what it did to sharing', () => {
+    const shared = sharedCentre() as any,
+      off = centre() as any;
+    expect(centreCommandCopy('share', {}, shared, false, true).toast).toMatch(/^Center profile shared until 17 Dec 2026/);
+    expect(centreCommandCopy('withdraw', {}, off, true, true).toast).toBe('Public sharing withdrawn.');
+    expect(centreCommandCopy('save', { public_share_ended: true }, off, true, true).notice).toContain('Share it again below.');
+    expect(centreCommandCopy('save', { public_share_ended: false }, off, true, true).toast).toBe('Center profile saved.');
+    // A replayed edit without the field falls back to whether the center was shared before the save.
+    expect(centreCommandCopy('save', {}, off, true, false).toast).toBe('Center profile saved. Public sharing ended.');
+    expect(centreSharerText()).toContain('Local Disaster Risk Reduction and Management Officer');
   });
   it('renders nine labeled unknown selects without backfilling a legacy profile and invalidates sharing on a service edit', async () => {
     const { page, fixture } = await setup();

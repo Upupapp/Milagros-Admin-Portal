@@ -3,8 +3,8 @@ import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
-import { reasonText } from '../../core/overview';
-import { CentreAnalytics, SakunaAnalyticsApi, SupportNeeds, last90, newField, usable } from '../../core/sakuna-analytics-api';
+import { plural, reasonText } from '../../core/overview';
+import { CentreAnalytics, SakunaAnalyticsApi, SupportNeeds, blockState, last90, newField, usable } from '../../core/sakuna-analytics-api';
 import { KpiCard } from '../kpi-card';
 import { BOARD_STYLES } from '../board/board-kit';
 import { num } from '../../core/money';
@@ -29,7 +29,7 @@ const VULNERABILITY = '/residents/household-vulnerability';
     </section>
     @if (!needsHidden()) {
     <section class="bcard" aria-labelledby="en-h">
-      <div class="bhead"><h2 id="en-h">Family support needs</h2>@if (needs(); as n) { <span class="bnote">Recorded needs of the {{ fmtN(n.families_sheltered) }} families in the centers · a family can have more than one</span> }</div>
+      <div class="bhead"><h2 id="en-h">Family support needs</h2>@if (needs(); as n) { <span class="bnote">Recorded needs of the {{ families(n.families_sheltered) }} in the centers · a family can have more than one</span> }</div>
       @if (error()) {
         <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p>
       } @else if (busy() && !reply()) {
@@ -48,12 +48,13 @@ const VULNERABILITY = '/residents/household-vulnerability';
         } @else { <p class="bempty">No needs are recorded for the families in the centers.</p> }
         @if (centreRows().length) {
           <div class="scroll-x" tabindex="0" role="region" aria-label="Needs per center; scroll sideways for every column"><table class="blist pc"><caption class="sr-only">Needs per center</caption>
-            <thead><tr><th scope="col">Center</th><th scope="col" class="r">Present / capacity</th><th scope="col" class="r">Families</th>@for (k of needCols(); track k.key) { <th scope="col" class="r">{{ k.label }}</th> }</tr></thead>
+            <thead><tr><th scope="col">Center</th><th scope="col" class="r">{{ capacityNote() ? 'Present' : 'Present / capacity' }}</th><th scope="col" class="r">Families</th>@for (k of needCols(); track k.key) { <th scope="col" class="r">{{ k.label }}</th> }</tr></thead>
             <tbody>@for (c of centreRows(); track c.id) {
               <tr><td><span class="t">{{ c.name }}</span>@if (c.barangay) { <span class="s">Brgy. {{ c.barangay }}</span> }</td><td class="r">{{ c.present }}</td><td class="r">{{ c.families }}</td>
                 @for (k of needCols(); track k.key) { <td class="r">{{ c.needs[k.key] ?? 0 }}</td> }</tr>
             }</tbody>
           </table></div>
+          @if (capacityNote()) { <p class="bnote">{{ capacityNote() }}</p> }
         }
         @if (unrecorded()) { <p class="bnote">Needs come from each family’s vulnerability record · families without a record count as not recorded ({{ fmtN(unrecorded()) }})</p> }
       }
@@ -123,7 +124,7 @@ export class EvacueeNeeds {
     const left =
       m && m.capacity_residual_people !== null
         ? { value: fmt(m.capacity_residual_people), say: '' }
-        : { value: '', say: m ? 'Not recorded' : wait };
+        : { value: '', say: m ? 'Not recorded' : !loading && blockState(this.reply()?.managed) === 'unavailable' ? 'Not available' : wait };
     const latest = 'This needs the latest server';
     return [
       {
@@ -163,6 +164,20 @@ export class EvacueeNeeds {
         };
       });
   });
+  /**
+   * Capacity comes from the readiness block (`managed`). When it can't be read the table drops the capacity half instead
+   * of "1 / Not recorded" beside a "Not in your access" tile (E2E 10 Dec 2026, MSWDO Staff), and says why.
+   */
+  protected readonly capacityNote = computed(() => {
+    if (!this.reply() || this.managed()) return '';
+    return blockState(this.reply()?.managed) === 'unavailable'
+      ? 'Capacity per center is not available right now.'
+      : 'Capacity per center is not in your access.';
+  });
+  /** "1 family", "40 families". */
+  protected families(n: number) {
+    return plural(n, 'family', 'families');
+  }
   protected readonly needCols = computed(() => [...(this.needs()?.needs ?? [])].sort((a, b) => b.families - a.families));
   protected readonly centreRows = computed(() => {
     const n = this.needs();
@@ -170,6 +185,7 @@ export class EvacueeNeeds {
     const m = new Map((this.managed()?.by_centre ?? []).map((c) => [c.centre_id, c]));
     const r = new Map((this.roster()?.by_centre ?? []).map((c) => [c.centre_id, c]));
     const show = (v: number | null | undefined) => (v === null || v === undefined ? 'Not recorded' : fmt(v));
+    const capacity = !this.capacityNote();
     return n.by_centre.map((c) => {
       const mc = m.get(c.centre_id),
         rc = r.get(c.centre_id);
@@ -177,7 +193,7 @@ export class EvacueeNeeds {
         id: c.centre_id,
         name: mc?.name ?? rc?.name ?? 'Center',
         barangay: mc?.barangay ?? '',
-        present: show(mc?.present ?? rc?.present_people) + ' / ' + show(mc?.capacity),
+        present: show(mc?.present ?? rc?.present_people) + (capacity ? ' / ' + show(mc?.capacity) : ''),
         families: show(mc?.families_present ?? rc?.present_families),
         needs: c.needs,
       };

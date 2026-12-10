@@ -1,0 +1,18 @@
+- generic [active] [ref=f1e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - group:
+            - img "Seal of Milagros, Masbate" [ref=f1e14]
+            - generic [ref=f1e15]: Municipality of Milagros, Masbate
+            - generic [ref=f1e16]: Mag-sign in
+            - heading "Welcome back" [level=2] [ref=f1e17]
+            - generic [ref=f1e18]: Sign in with your email or mobile number, or continue as Guest to browse public content.
+            - textbox "Email or mobile resident@example.com" [ref=f1e20]
+            - generic [ref=f1e21]:
+              - textbox "Password ••••••••" [ref=f1e22]
+              - button "Show password" [ref=f1e23]
+            - button "Create account" [ref=f1e24]
+            - button "Continue as guest" [ref=f1e25]
+          - button "Sign in" [ref=f1e26]

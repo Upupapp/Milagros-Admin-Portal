@@ -1,0 +1,144 @@
+- generic [ref=f51e61]:
+  - link "Skip to content" [ref=f51e62] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f51e63]:
+    - navigation "Portal sections" [ref=f51e64]:
+      - link "Seal of the Municipality of Milagros Milagros Admin Milagros, Masbate" [ref=f51e65] [cursor=pointer]:
+        - /url: /
+        - img "Seal of the Municipality of Milagros" [ref=f51e66]
+        - generic [ref=f51e67]:
+          - generic [ref=f51e68]: Milagros Admin
+          - generic [ref=f51e69]: Milagros, Masbate
+      - generic [ref=f51e70]:
+        - button "Overview" [expanded] [ref=f51e71] [cursor=pointer]
+        - link "Dashboard" [ref=f51e76] [cursor=pointer]:
+          - /url: /dashboard/my-work-queue
+      - generic [ref=f51e81]:
+        - button "Services" [expanded] [ref=f51e82] [cursor=pointer]
+        - link "Sakuna" [ref=f51e87] [cursor=pointer]:
+          - /url: /sakuna/overview
+        - list [ref=f51e92]:
+          - listitem [ref=f51e93]:
+            - link "Overview" [ref=f51e94] [cursor=pointer]:
+              - /url: /sakuna/overview
+          - listitem [ref=f51e96]:
+            - link "Disasters , 4 open" [ref=f51e97] [cursor=pointer]:
+              - /url: /sakuna/disasters
+              - generic [ref=f51e98]: Disasters
+              - generic [aria-hidden] [ref=f51e99]: "4"
+              - generic [ref=f51e100]: ", 4 open"
+          - listitem [ref=f51e101]:
+            - link "TEST ONLY - Typhoon drill damage (Dec 2026) , active" [ref=f51e102] [cursor=pointer]:
+              - /url: /sakuna/disasters/8bb12260-cf4b-439b-88c8-430f07b88327
+              - generic [ref=f51e104]: TEST ONLY - Typhoon drill damage (Dec 2026)
+              - generic [ref=f51e105]: ", active"
+          - listitem [ref=f51e106]:
+            - link "TEST ONLY - Typhoon drill (Dec 2026) , active" [ref=f51e107] [cursor=pointer]:
+              - /url: /sakuna/disasters/20c8eb78-8d70-4060-bb17-f5be54d60333
+              - generic [ref=f51e109]: TEST ONLY - Typhoon drill (Dec 2026)
+              - generic [ref=f51e110]: ", active"
+          - listitem [ref=f51e111]:
+            - link "Sample Typhoon , active" [ref=f51e112] [cursor=pointer]:
+              - /url: /sakuna/disasters/726c71f1-1f50-4893-a141-c3c7dc8c1930
+              - generic [ref=f51e114]: Sample Typhoon
+              - generic [ref=f51e115]: ", active"
+          - listitem [ref=f51e116]:
+            - link "All 4 open disasters" [ref=f51e117] [cursor=pointer]:
+              - /url: /sakuna/disasters
+          - listitem [ref=f51e119]:
+            - link "Incident reports" [ref=f51e120] [cursor=pointer]:
+              - /url: /sakuna/incident-reports
+          - listitem [ref=f51e122]:
+            - link "Hotlines" [ref=f51e123] [cursor=pointer]:
+              - /url: /sakuna/hotlines
+          - listitem [ref=f51e125]:
+            - link "Evacuation centers" [ref=f51e126] [cursor=pointer]:
+              - /url: /sakuna/evacuation-centres
+          - listitem [ref=f51e128]:
+            - link "Advisories & alerts" [ref=f51e129] [cursor=pointer]:
+              - /url: /sakuna/advisories-and-alerts
+          - listitem [ref=f51e131]:
+            - link "FAQ" [ref=f51e132] [cursor=pointer]:
+              - /url: /sakuna/faq
+      - generic [ref=f51e134]:
+        - button "Communication" [expanded] [ref=f51e135] [cursor=pointer]
+        - link "Notifications" [ref=f51e140] [cursor=pointer]:
+          - /url: /notifications/broadcasts
+    - generic [ref=f51e145]:
+      - banner [ref=f51e146]:
+        - generic [ref=f51e147]:
+          - generic [ref=f51e148]: Barangay filter
+          - combobox "Barangay filter" [ref=f51e152] [cursor=pointer]:
+            - option "Whole LGU · 27 barangays" [selected]
+            - option "Brgy. Bacolod"
+            - option "Brgy. Bangad"
+            - option "Brgy. Bara"
+            - option "Brgy. Bonbon"
+            - option "Brgy. Calasuche"
+            - option "Brgy. Calumpang"
+            - option "Brgy. Capaculan"
+            - option "Brgy. Cayabon"
+            - option "Brgy. Guinluthangan"
+            - option "Brgy. Jamorawon"
+            - option "Brgy. Magsalangi"
+            - option "Brgy. Matagbac"
+            - option "Brgy. Matanglad"
+            - option "Brgy. Matiporon"
+            - option "Brgy. Moises R. Espinosa"
+            - option "Brgy. Narangasan"
+            - option "Brgy. Pamangpangon"
+            - option "Brgy. Paraiso"
+            - option "Brgy. Poblacion East"
+            - option "Brgy. Poblacion West"
+            - option "Brgy. San Antonio"
+            - option "Brgy. San Carlos"
+            - option "Brgy. Sawmill"
+            - option "Brgy. Tagbon"
+            - option "Brgy. Tawad"
+            - option "Brgy. Tigbao"
+            - option "Brgy. Tinaclipan"
+        - search [ref=f51e153]:
+          - generic [ref=f51e154]: Search the portal
+          - combobox "Search the portal" [ref=f51e158]
+        - button "17 new notifications" [ref=f51e160] [cursor=pointer]:
+          - generic [ref=f51e164]: "17"
+        - link "Request chats" [ref=f51e165] [cursor=pointer]:
+          - /url: /chats
+        - generic "MDRRMO Staff · MDRRMO staff" [ref=f51e169]:
+          - generic [ref=f51e170]: MS
+          - generic [ref=f51e171]:
+            - generic [ref=f51e172]: MDRRMO Staff
+            - text: MDRRMO staff
+        - button "Sign out" [ref=f51e173] [cursor=pointer]
+      - main [ref=f51e5]:
+        - navigation "Evacuation centers sections" [ref=f51e245]:
+          - link "Centers" [ref=f51e246] [cursor=pointer]:
+            - /url: /sakuna/evacuation-centres
+          - link "Map" [ref=f51e247] [cursor=pointer]:
+            - /url: /sakuna/evacuation-centres/map
+          - link "Readiness" [ref=f51e248] [cursor=pointer]:
+            - /url: /sakuna/centre-readiness
+          - link "Configuration" [ref=f51e249] [cursor=pointer]:
+            - /url: /sakuna/centre-configuration
+          - link "Evacuees" [ref=f51e250] [cursor=pointer]:
+            - /url: /sakuna/evacuee-monitoring
+          - link "Receiving" [ref=f51e251] [cursor=pointer]:
+            - /url: /sakuna/evacuee-monitoring/receiving
+          - link "Family profiling" [ref=f51e252] [cursor=pointer]:
+            - /url: /sakuna/evacuation-centres/family-profiling
+        - generic [ref=f51e253]:
+          - generic [ref=f51e254]:
+            - heading "Center profile and public sharing" [level=1] [ref=f51e255]
+            - navigation "Center actions" [ref=f51e256]:
+              - link "Add center" [ref=f51e257] [cursor=pointer]:
+                - /url: /sakuna/centre-profiles/profile/new
+          - status [ref=f51e258]: Loading…
+        - navigation "Training and drills" [ref=f51e56]:
+          - generic [ref=f51e58]: Practice only
+          - link "Sample arrival" [ref=f51e59] [cursor=pointer]:
+            - /url: /sakuna/synthetic-arrival
+          - link "·Sample checkout" [ref=f51e60] [cursor=pointer]:
+            - /url: /sakuna/synthetic-checkout
+  - generic:
+    - status
+    - alert

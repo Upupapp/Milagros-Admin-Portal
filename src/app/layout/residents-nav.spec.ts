@@ -8,6 +8,8 @@ import { TABS } from '../core/nav';
 import { RESIDENT_GROUPS, residentEntries, residentGroupOfUrl, residentTabOfUrl, sidebarPlace } from '../core/resident-groups';
 import { fakeBackend } from '../../testing/fake-api';
 import { fakeResidents } from '../../testing/fake-residents';
+import { QUEUE } from '../../testing/residents.fixtures';
+import { until } from '../../testing/until';
 
 /**
  * Residents in four sidebar entries (owner, 23 Nov 2026): Resident registry, Verification (To review, Rejected & appeals,
@@ -120,8 +122,24 @@ describe('the Residents pages in the shell', () => {
         (a) => a.textContent!.trim() + (a.getAttribute('aria-current') === 'page' ? '*' : ''),
       );
     const tabLinks = () => Array.from(body.querySelectorAll('main nav.grouptabs a')).map((a) => a.getAttribute('href'));
-    return { go, side, tabs, tabLinks, router, body };
+    /** Waits for a condition, drawing the page between tries. */
+    const settle = (ready: () => boolean) => until(ready, () => h.detectChanges());
+    return { go, side, tabs, tabLinks, router, body, settle };
   }
+
+  it('API build: a decided verification is not under To review; one waiting is (E2E 10 Dec 2026)', async () => {
+    const t = await harness('sa', 'api');
+    const h1 = () => t.body.querySelector('main h1')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    // An approved attempt: the row of tabs stays, none of them current.
+    const approved = QUEUE.find((r) => r.status === 'Approved')!;
+    const waiting = QUEUE.find((r) => r.status === 'Pending Review')!;
+    await t.go('/residents/verification/' + approved.id);
+    await t.settle(() => h1().startsWith('Verification of') && !t.tabs().includes('To review*'));
+    expect(t.tabs()).toEqual(['To review', 'Rejected & appeals', 'Duplicates']);
+    await t.go('/residents/verification/' + waiting.id);
+    await t.settle(() => h1().startsWith('Verify '));
+    expect(t.tabs()).toEqual(['To review*', 'Rejected & appeals', 'Duplicates']);
+  });
 
   for (const mode of ['local', 'api'] as const) {
     it(mode + ' build, Super Admin: four entries; Verification and Households show their tabs on every old address', async () => {

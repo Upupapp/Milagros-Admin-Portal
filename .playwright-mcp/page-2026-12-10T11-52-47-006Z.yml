@@ -1,0 +1,26 @@
+- generic [ref=e221] [cursor=pointer]:
+  - generic "Dialog":
+    - generic [ref=e222]: Your barangay
+    - button "Close" [ref=e223]
+    - generic [ref=e224]: Milagros, Masbate · 27 barangays
+    - textbox "Search barangay" [ref=e226]
+    - generic:
+      - group:
+        - button "Bacolod" [ref=e227]
+        - button "Bangad" [ref=e228]
+        - button "Bara" [ref=e229]
+        - button "Bonbon" [ref=e230]
+        - button "Calasuche" [ref=e231]
+        - button "Calumpang" [ref=e232]
+        - button "Capaculan" [ref=e233]
+        - button "Cayabon" [ref=e234]
+        - button "Guinluthangan" [ref=e235]
+        - button "Jamorawon" [ref=e236]
+        - button "Magsalangi" [ref=e237]
+        - button "Matagbac" [ref=e238]
+        - button "Matanglad" [ref=e239]
+        - button "Matiporon" [ref=e240]
+        - button "Moises R. Espinosa" [ref=e241]
+        - button "Narangasan" [ref=e242]
+        - button "Pamangpangon" [ref=e243]
+        - button "Paraiso" [ref=e244]

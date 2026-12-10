@@ -6,7 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { AlertBundle, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
 import { LiveAlertsPage } from './alerts-live';
 import { API_CONFIG } from '../../core/api-config';
-import { ApiClient } from '../../core/api-client';
+import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
 const actor = (actions: string[] = []): Person => ({
@@ -239,6 +239,8 @@ describe('Final-QA MDR-3 and L-6: disabled advisory actions say why', () => {
     const b = bundle();
     b.advisory.state = 'In_review';
     b.approval_current = false;
+    // An up-to-date review: Approve takes only a review of this content revision and this audience.
+    b.advisory.review = { content_revision: b.advisory.content_revision, audience_fingerprint: b.audience.fingerprint } as never;
     page.bundle.set(b);
     expect(page.actionReason('review')).toBe('');
     expect(page.actionReason('approve')).toBe(
@@ -383,11 +385,16 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(secs.map((s) => s.querySelector('h3')!.textContent)).toEqual(['Message', 'Sources', 'Audience and time', 'Channels']);
     expect(secs.map((s) => s.open)).toEqual([true, false, true, true]);
     const fields = Array.from(el.querySelectorAll('.cform label.field')).map((l) => (l.childNodes[0].textContent ?? '').trim());
+    expect(fields).not.toContain('Authoritative body');
+    // E2E (10 Dec 2026): the app shows no severity word, so the field says so (and the preview, like the app, shows none).
+    const severity = Array.from(el.querySelectorAll('.cform label.field')).find((l) => l.childNodes[0].textContent?.trim() === 'Severity')!;
+    expect(severity.querySelector('app-info .i')!.getAttribute('aria-label')).toBe('About Severity');
+    expect(severity.querySelector('app-info .tip p')!.textContent).toContain('don’t see the severity word');
     for (const f of [
       'Title',
       'Advisory office',
       'Severity',
-      'Authoritative body',
+      'Message text',
       'Protective action',
       'Assistance path',
       'Authority',
@@ -532,16 +539,242 @@ describe('Review & publication, flow 04 (10 Dec 2026)', () => {
     const reached = { ...b, advisory: { ...b.advisory, publication: { recipient_count: 3 } } } as AlertBundle;
     expect(page.nextStep('publish', reached)).toBe('Published in the app. Residents in its audience have it in their inbox.');
   });
-  it('makes the signed-in person the follow-up owner unless someone else is chosen', () => {
-    const { page } = setup();
+  it('picks the signed-in person as the follow-up owner when listed, and sends whoever is chosen', async () => {
+    const { page, api } = setup();
+    Object.assign(api, {
+      owners: vi.fn().mockResolvedValue({
+        items: [
+          { person_id: 'other', display_name: 'MDRRMO Staff 2' },
+          { person_id: 'staff', display_name: 'Synthetic' },
+        ],
+      }),
+    });
     page.bundle.set(withAudience(1));
     const run = vi.spyOn(page, 'run').mockResolvedValue(undefined);
-    page.followupDraft.set({ community_id: 'c1', owner_person_id: '', finding: 'f', action: 'a', due_on: '2999-01-01' });
+    page.followupDraft.set({ community_id: '', owner_person_id: '', finding: 'f', action: 'a', due_on: '2999-01-01' });
+    page.chooseFollowupCommunity('c1');
+    await until(() => page.ownersFor() === 'c1');
+    expect(page.followupDraft().owner_person_id).toBe('staff');
     page.followup();
     expect((run.mock.calls[0][2] as { owner_person_id: string }).owner_person_id).toBe('staff');
-    page.ownerOther.set(true);
-    page.followupDraft.update((d) => ({ ...d, owner_person_id: 'someone-else' }));
+    page.setFollowupOwner('other');
     page.followup();
-    expect((run.mock.calls[1][2] as { owner_person_id: string }).owner_person_id).toBe('someone-else');
+    expect((run.mock.calls[1][2] as { owner_person_id: string }).owner_person_id).toBe('other');
+  });
+});
+
+describe('End-to-end test fixes (10 Dec 2026)', () => {
+  const coverage = (over: Partial<AlertBundle['audience']['communities'][number]> = {}) =>
+    ({
+      community_id: 'c1',
+      current: true,
+      reason: null,
+      known_registered_eligible: 2,
+      unresolved_registered: null,
+      missing_phone: 0,
+      missing_device: 0,
+      muted_push: 0,
+      paused_push: 0,
+      provider_delivered: null,
+      outreach_confirmed: false,
+      ...over,
+    }) as AlertBundle['audience']['communities'][number];
+  const reviewed = (review: { content_revision: number; audience_fingerprint: string } | null, fingerprint = 'f2'): AlertBundle => {
+    const b = bundle();
+    return {
+      ...b,
+      advisory: {
+        ...b.advisory,
+        state: 'In_review',
+        content_revision: 3,
+        office_id: 'o1',
+        published_at: null,
+        review: review as never,
+        content: { ...b.advisory.content, title: 'Sample advisory', community_ids: ['c1'] },
+      },
+      audience: { ...b.audience, fingerprint, known_registered_eligible: 2, unresolved_registered: 4, communities: [coverage()] },
+    } as AlertBundle;
+  };
+
+  it('bug 1: lists the follow-up owners of the chosen community, and never asks without one', async () => {
+    const { page, api } = setup();
+    const owners = vi.fn().mockResolvedValue({ items: [{ person_id: 'staff-2', display_name: 'MDRRMO Staff 2' }] });
+    Object.assign(api, { owners });
+    page.bundle.set(reviewed(null));
+    page.followupDraft.set({ community_id: '', owner_person_id: '', finding: '', action: '', due_on: '' });
+    page.chooseFollowupCommunity('');
+    expect(owners).not.toHaveBeenCalled();
+    expect(page.ownerNote()).toContain('Choose the follow-up community first');
+    const run = vi.spyOn(page, 'run').mockResolvedValue(undefined);
+    page.followup();
+    expect(run).not.toHaveBeenCalled();
+    expect(page.ownerError()).toBe('Choose the follow-up community first.');
+    page.chooseFollowupCommunity('c1');
+    expect(owners).toHaveBeenCalledWith('c1', expect.anything());
+    await until(() => page.ownersFor() === 'c1');
+    expect(page.owners()).toEqual([{ person_id: 'staff-2', display_name: 'MDRRMO Staff 2' }]);
+    // The signed-in person ('staff') isn't listed, so nobody is picked for them.
+    expect(page.followupDraft().owner_person_id).toBe('');
+    page.followup();
+    expect(run).not.toHaveBeenCalled();
+    expect(page.ownerError()).toBe('Choose who owns the follow-up.');
+    page.setFollowupOwner('staff-2');
+    expect(page.ownerError()).toBe('');
+    page.followup();
+    expect((run.mock.calls[0][2] as { owner_person_id: string }).owner_person_id).toBe('staff-2');
+  });
+
+  it('bug 1: says when nobody can own a follow-up there, and keeps the page when the list fails', async () => {
+    const { page, api } = setup();
+    const owners = vi.fn().mockResolvedValue({ items: [] });
+    Object.assign(api, { owners });
+    page.bundle.set(reviewed(null));
+    page.chooseFollowupCommunity('c1');
+    await until(() => page.ownersFor() === 'c1');
+    expect(page.ownerNote()).toContain('No staff member can own a follow-up here yet');
+    owners.mockRejectedValue(new ApiError(403, 'OUT_OF_SCOPE', 'Out of scope'));
+    page.chooseFollowupCommunity('c1');
+    await until(() => !page.ownersLoading());
+    expect(page.ownerError()).toBe(describeError(new ApiError(403, 'OUT_OF_SCOPE', 'Out of scope')));
+    expect(page.error()).toBe('');
+    expect(page.bundle()).not.toBeNull();
+  });
+
+  it('per-community figures: each community by its own residents not reached, as the publish gate does', () => {
+    const { page } = setup();
+    page.context.set({
+      offices: [],
+      barangays: [
+        { id: 'b1', name: 'Tawad' },
+        { id: 'b2', name: 'Bacolod' },
+      ],
+      provider: 'unavailable',
+      server_time: '',
+      notice: '',
+    });
+    page.communities.set([
+      { id: 'c1', name: 'Sample creekside', barangay_id: 'b1' } as never,
+      { id: 'c2', name: 'Sample hillside', barangay_id: 'b2' } as never,
+    ]);
+    const b = reviewed(null);
+    b.advisory.content.community_ids = ['c1', 'c2'];
+    b.audience.communities = [
+      coverage({ community_id: 'c1', unresolved_registered: 3 }),
+      coverage({ community_id: 'c2', unresolved_registered: 0, known_registered_eligible: 1 }),
+    ];
+    page.bundle.set(b);
+    expect(page.followupMissing()).toEqual(['Sample creekside']);
+    expect(page.coverageWords(b.audience.communities[0])).toBe(
+      '2 residents with the app in this audience · 3 residents with the app in Barangay Tawad not reached',
+    );
+    expect(page.coverageWords(b.audience.communities[1])).toBe(
+      '1 resident with the app in this audience · every resident with the app in Barangay Bacolod is reached',
+    );
+    // An older server sends null per community: its gate used the advisory's total.
+    page.bundle.set({ ...b, audience: { ...b.audience, communities: [coverage({ community_id: 'c2', unresolved_registered: null })] } });
+    expect(page.followupMissing()).toEqual(['Sample hillside']);
+  });
+
+  it('bug 2: says the review is out of date, and why, before Approve is pressed', () => {
+    const { page, current, fixture } = setup();
+    current.set(actor(['View', 'Review advisory', 'Approve advisory']));
+    fixture.detectChanges();
+    page.bundle.set(reviewed(null));
+    expect(page.reviewState()).toBe('none');
+    expect(page.actionReason('approve')).toContain('Record a review first');
+    page.bundle.set(reviewed({ content_revision: 3, audience_fingerprint: 'f1' }, 'f2'));
+    expect(page.reviewState()).toBe('audience');
+    expect(page.reviewWords()).toContain('the audience changed after it was recorded');
+    expect(page.actionReason('approve')).toContain('press Record review again');
+    page.bundle.set(reviewed({ content_revision: 2, audience_fingerprint: 'f2' }, 'f2'));
+    expect(page.reviewState()).toBe('content');
+    expect(page.reviewWords()).toContain('the content changed');
+    page.bundle.set(reviewed({ content_revision: 3, audience_fingerprint: 'f2' }, 'f2'));
+    expect(page.reviewState()).toBe('current');
+    expect(page.actionReason('approve')).toBe('');
+    expect(
+      describeError(new ApiError(409, 'CURRENT_ADVISORY_REVIEW_REQUIRED', 'Review current content and target dependency first')),
+    ).toContain('The review is out of date');
+  });
+
+  it('bug 7: names each reach figure for what it counts, so they add up to the residents with the app there', () => {
+    const { page } = setup();
+    page.context.set({ offices: [], barangays: [{ id: 'b1', name: 'Tawad' }], provider: 'unavailable', server_time: '', notice: '' });
+    page.communities.set([{ id: 'c1', name: 'Sample creekside', barangay_id: 'b1' } as never]);
+    const b = reviewed(null);
+    expect(page.reachWords(b)).toBe(
+      '2 residents with the app are in the audience. 4 residents with the app in Barangay Tawad are not reached: not in the audience, or a membership that needs a new check under Audiences.',
+    );
+    const all = { ...b, audience: { ...b.audience, unresolved_registered: 0 } } as AlertBundle;
+    expect(page.reachWords(all)).toBe(
+      '2 residents with the app are in the audience. Every resident with the app in Barangay Tawad is in it.',
+    );
+    const one = { ...b, audience: { ...b.audience, known_registered_eligible: 1, unresolved_registered: 1 } } as AlertBundle;
+    expect(page.reachWords(one)).toContain(
+      '1 resident with the app is in the audience. 1 resident with the app in Barangay Tawad is not reached',
+    );
+  });
+
+  it('bug 8: opens the step a link names', () => {
+    TestBed.configureTestingModule({
+      imports: [LiveAlertsPage],
+      providers: [
+        { provide: AccessService, useValue: { current: signal(actor()), signedIn: signal(actor()), viewingAs: () => false } },
+        { provide: AlertsApi, useValue: { context: vi.fn(), communities: vi.fn(), get: vi.fn() } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { data: { view: 'coverage' }, queryParamMap: convertToParamMap({ step: 'Follow-up' }) },
+            paramMap: of(convertToParamMap({})),
+          },
+        },
+      ],
+    }).overrideComponent(LiveAlertsPage, { set: { template: '', imports: [] } });
+    const page = TestBed.createComponent(LiveAlertsPage).componentInstance;
+    expect(page.step).toBe('Follow-up');
+  });
+
+  it('bug 10: Publish, Withdraw and Replace ask first, and say what is missing before asking', () => {
+    const { page, current, fixture } = setup();
+    current.set(actor(['View', 'Publish']));
+    fixture.detectChanges();
+    page.bundle.set(bundle());
+    const run = vi.spyOn(page, 'run').mockResolvedValue(undefined);
+    page.askDecision('withdraw');
+    expect(page.ask()).toBeNull();
+    expect(page.error()).toBe('Write the publication, withdrawal or replacement reason first.');
+    page.reason.set('Sample reason');
+    page.askDecision('withdraw');
+    expect(page.ask()).toBe('withdraw');
+    expect(run).not.toHaveBeenCalled();
+    page.confirmDecision();
+    expect(page.ask()).toBeNull();
+    expect(run.mock.calls[0][0]).toBe('withdraw');
+    page.askDecision('supersede');
+    expect(page.ask()).toBeNull();
+    expect(page.error()).toBe('Choose the advisory that replaces this one first.');
+  });
+
+  it('bug 10: offers the advisories that can replace this one instead of a typed ID', async () => {
+    const { page, current, fixture, api } = setup();
+    current.set(actor(['View', 'Publish']));
+    fixture.detectChanges();
+    const now = Date.now(),
+      row = (id: string, from: number, to: number) => ({
+        id,
+        content: { title: 'Sample ' + id, issued_at: new Date(now + from).toISOString(), expires_at: new Date(now + to).toISOString() },
+      });
+    const list = vi.fn().mockResolvedValue({
+      items: [row('a', -1000, 60_000), row('in-effect', -1000, 60_000), row('ended', -60_000, -1000), row('later', 60_000, 120_000)],
+      next_cursor: null,
+    });
+    Object.assign(api, { list });
+    page.bundle.set({ ...bundle(), advisory: { ...bundle().advisory, office_id: 'o1' } } as AlertBundle);
+    page.now.set(now);
+    await page.loadReplacements();
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ state: 'Published', office_id: 'o1' }), expect.anything());
+    expect(page.replacements().map((r) => r.id)).toEqual(['in-effect']);
+    page.replacement.set('in-effect');
+    expect(page.replacementTitle()).toBe('Sample in-effect');
   });
 });

@@ -1,0 +1,24 @@
+- generic [active] [ref=e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e308]
+              - heading "Create account" [level=2] [ref=e309]
+            - progressbar "43" [ref=e310]
+            - generic [ref=e311]: 3 / 7
+            - generic [ref=e312]: Hakbang 3 · Valid ID
+            - group:
+              - generic [ref=e313]: Upload a valid ID
+              - generic [ref=e314]: A clear photo of the front of your ID, for verification review.
+              - button "PhilSys" [ref=e315]
+              - button "Driver's license" [ref=e316]
+              - button "UMID" [ref=e317]
+              - button "Photo attached PhilSys · 132 KB" [ref=e324]
+              - button "Camera" [ref=e319]
+              - button "Gallery" [ref=e320]
+              - button "File" [ref=e321]
+            - button "Back" [ref=e322]
+            - button "Continue" [ref=e323]

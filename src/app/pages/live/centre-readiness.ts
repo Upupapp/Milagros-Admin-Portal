@@ -17,8 +17,10 @@ import {
   RHistory,
   RReceipt,
   ROutcome,
+  RDeclaration,
 } from '../../core/centre-readiness-api';
 import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
+import { plural } from '../../core/overview';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 
@@ -76,10 +78,40 @@ export function localReadinessDate(s: string): string {
   if (!iso) throw Error('Enter a valid source applicability date.');
   return iso;
 }
-export function readinessExecutionCopy(value: RPhysicalExecution): string {
-  return value === 'arrival_only'
-    ? 'Arrivals only; each arrival is rechecked when recorded. Transfers and checkout unavailable.'
-    : 'No arrivals at this center yet. Transfers and checkout unavailable.';
+/**
+ * What the center can take now. `present` is the people on record there (null when the person can't read it): an
+ * unavailable readiness stops new arrivals, it never means no one is there (E2E 10 Dec 2026: "No arrivals at this
+ * center yet" was shown with one person present).
+ */
+export function readinessExecutionCopy(value: RPhysicalExecution, present: number | null = null): string {
+  if (value === 'arrival_only') return 'Arrivals only; each arrival is rechecked when recorded. Transfers and checkout unavailable.';
+  const now =
+    present === null ? '' : present > 0 ? plural(present, 'person', 'people') + ' present on record. ' : 'No one present on record. ';
+  return now + 'New arrivals can’t be recorded until current readiness is approved.';
+}
+/** The people on record at the center: the current source first, else the approved opening count; null when withheld. */
+export function readinessPresent(d: Pick<RView, 'basis' | 'counter'>): number | null {
+  return d.basis?.counts.present ?? d.counter?.counts.present ?? null;
+}
+/**
+ * The decision on record, read against the material it was made on. Saving newer material cancels an approval (and
+ * answers a request for changes), so that decision is no longer the latest one (E2E 10 Dec 2026).
+ */
+export function readinessDecisionLine(d: Pick<RDeclaration, 'material_version' | 'decision'>): string {
+  const x = d.decision;
+  if (!x) return '';
+  const what = readinessStateLabel(x.kind) + ' · ' + x.reason + ' · ' + dateTime(x.recorded_at);
+  if (x.material_version === d.material_version) return 'Latest decision: ' + what;
+  return x.kind === 'approved'
+    ? 'Earlier approval, cancelled when newer material was saved: ' + what
+    : 'Earlier request for changes, answered by newer material: ' + what;
+}
+/** The notice after a recorded command: what was done and what comes next. */
+export function readinessDoneCopy(kind: RReceipt['kind'], state: RDeclaration['state'] | undefined): string {
+  if (kind === 'material') return 'Draft saved. Review sourced material again, then submit it to the MDRRMO.';
+  if (kind === 'submit') return 'Submitted to the MDRRMO for review.';
+  if (kind === 'decision') return state === 'approved' ? 'Readiness approved.' : 'Changes requested.';
+  return 'Recorded.';
 }
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({
@@ -135,6 +167,10 @@ export class LiveCentreReadiness {
   readonly reason = signal('');
   readonly decisionReviewed = signal(false);
   readonly executionCopy = readinessExecutionCopy;
+  readonly presentNow = readinessPresent;
+  readonly decisionLine = readinessDecisionLine;
+  /** "1 person / 1 family" in the opening counts. */
+  readonly plural = plural;
   readonly stateLabel = readinessStateLabel;
   readonly actionLabel = readinessActionLabel;
   readonly reasonLabel = readinessReasonLabel;
@@ -620,8 +656,18 @@ export class LiveCentreReadiness {
     this.clearPending();
     this.apply(o.current);
     this.receipt.set(o.original);
-    this.notice.set('Command recorded. ' + readinessExecutionCopy(o.current.applicability.physical_execution));
-    this.toasts.success('Center readiness saved.');
+    this.notice.set(
+      readinessDoneCopy(o.original.kind, o.current.declaration?.state) +
+        ' ' +
+        readinessExecutionCopy(o.current.applicability.physical_execution, readinessPresent(o.current)),
+    );
+    this.toasts.success(
+      o.original.kind === 'submit'
+        ? 'Readiness submitted to the MDRRMO.'
+        : o.original.kind === 'decision'
+          ? 'Readiness decision recorded.'
+          : 'Readiness draft saved.',
+    );
   }
   private clearPending() {
     try {

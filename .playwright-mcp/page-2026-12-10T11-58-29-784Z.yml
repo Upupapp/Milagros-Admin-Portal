@@ -1,0 +1,17 @@
+- generic [active] [ref=f1e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=f1e483]
+              - heading "Review & submit" [level=2] [ref=f1e484]
+            - generic:
+              - group:
+                - generic [ref=f1e485]: Check your information before submitting it to Milagros, Masbate LGU for verification.
+                - button "PERSONAL INFORMATION Complete Edit Jenny Lagdameo Barangay Tawad" [ref=f1e487]
+                - 'button "FAMILY Complete Edit Lagdameo Head of family: Jenny Lagdameo 1 Member" [ref=f1e489]'
+                - button "HOUSEHOLD Complete Edit Barangay Tawad Sitio Purok 2 1 Family 1 Resident" [ref=f1e491]
+                - generic [ref=f1e493]: Supporting documents 0 Attached
+                - button "Submit for LGU verification" [ref=f1e495]

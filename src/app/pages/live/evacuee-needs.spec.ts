@@ -148,6 +148,34 @@ describe('Evacuee monitoring: centers now and family support needs (board 4)', (
     expect(rows[0]).toEqual(['Sample Center 1Brgy. Tawad', '96 / 100', '24', '10', '5', '3']);
   });
 
+  // E2E 10 Dec 2026 (MSWDO Staff): the table said "1 / Not recorded" while the tile said capacity was not in their access.
+  it('without the readiness block, the table leaves capacity out and says it is not in your access, like the tile', async () => {
+    const { el } = await render({ ...CENTRES, managed: { status: 'denied', reasons: [], complete: false, checked_at: '', data: null } });
+    expect(Array.from(el.querySelectorAll('table.pc thead th')).map((t) => t.textContent!.trim())[1]).toBe('Present');
+    const row = Array.from(el.querySelectorAll('table.pc tbody tr')[0].querySelectorAll('td')).map((d) => d.textContent!.trim());
+    expect(row[1]).toBe('96');
+    expect(el.textContent).not.toContain('Not recorded');
+    expect(el.textContent).toContain('Capacity per center is not in your access.');
+    const capacityTile = Array.from(el.querySelectorAll('app-kpi-card'))[3].textContent!;
+    expect(capacityTile).toContain('Not in your access');
+  });
+
+  it('a server that could not read capacity says it is not available, in the table and the tile', async () => {
+    const { el } = await render({
+      ...CENTRES,
+      managed: { status: 'unavailable', reasons: [], complete: false, checked_at: '', data: null },
+    });
+    expect(el.textContent).toContain('Capacity per center is not available right now.');
+    expect(Array.from(el.querySelectorAll('app-kpi-card'))[3].textContent).toContain('Not available');
+  });
+
+  it('says "1 family", never "1 families"', async () => {
+    const one = { ...CENTRES.support_needs, families_sheltered: 1, families_with_record: 1 };
+    const { el } = await render({ ...CENTRES, support_needs: one });
+    expect(el.textContent).toContain('Recorded needs of the 1 family in the centers');
+    expect(el.textContent).not.toContain('1 families');
+  });
+
   it('without the vulnerability registry in access the tiles are not links (no dead end)', async () => {
     const { el } = await render(CENTRES, who(false));
     expect(el.querySelectorAll('.needs a').length).toBe(0);

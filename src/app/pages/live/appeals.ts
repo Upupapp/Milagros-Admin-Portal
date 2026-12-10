@@ -247,10 +247,27 @@ export class LiveAppeals {
     // The server already filtered; this only keeps the list right while a new filter loads.
     return this.items().filter((r) => (s === 'open' ? r.appeal_state === 'open' : s === 'appeals' ? !!r.appeal_state : true));
   });
+  /**
+   * Each resident's current rejection only (E2E 10 Dec 2026): the server lists every Rejected attempt, so an old info
+   * request stayed under "Waiting for the resident to answer" after a later attempt was approved. The account's status
+   * follows its latest attempt (Approved, or Pending Review / Resubmitted while a newer one waits), so a row stays only
+   * while the account reads Rejected, and only the resident's newest rejected attempt.
+   */
+  protected readonly latestRejections = computed(() => {
+    const newest = new Map<string, QueueRow>();
+    for (const v of this.verifications()) {
+      // A server that marks attempts says outright when a later one exists (also after a later revocation).
+      if (v.latest_attempt === false) continue;
+      if (v.account_status && v.account_status !== 'Rejected') continue;
+      const had = newest.get(v.resident_id);
+      if (!had || v.attempt > had.attempt) newest.set(v.resident_id, v);
+    }
+    return this.verifications().filter((v) => newest.get(v.resident_id) === v);
+  });
   /** The server keeps an info request as a Rejected verification with `info_request` set; it gets its own lane. */
-  protected readonly rejected = computed(() => this.verifications().filter((v) => !v.info_request));
-  protected readonly infoRequested = computed(() => this.verifications().filter((v) => !!v.info_request));
-  protected readonly itemCount = computed(() => this.rows().length + (this.canVerify() ? this.verifications().length : 0));
+  protected readonly rejected = computed(() => this.latestRejections().filter((v) => !v.info_request));
+  protected readonly infoRequested = computed(() => this.latestRejections().filter((v) => !!v.info_request));
+  protected readonly itemCount = computed(() => this.rows().length + (this.canVerify() ? this.latestRejections().length : 0));
   protected readonly requestsTitle = computed(() =>
     this.show() === 'open' ? 'Appeals waiting' : this.show() === 'appeals' ? 'All appeals' : 'Rejected requests and applications',
   );

@@ -4,7 +4,19 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
-import { PreparednessApi, PreparednessBundle } from '../../core/preparedness-api';
+import {
+  PreparednessApi,
+  PreparednessBundle,
+  PreparednessHistoryItem,
+  evidenceProblems,
+  historyLine,
+  historyWhat,
+  historyWho,
+  validationGaps,
+  validationWho,
+} from '../../core/preparedness-api';
+import { Toasts } from '../../core/toast';
+import { until } from '../../../testing/until';
 import { LivePreparednessPage } from './preparedness-live';
 const actor: Person = {
   id: 'synthetic-staff',
@@ -51,69 +63,87 @@ const bundle = (): PreparednessBundle => ({
     })),
   },
 });
-async function setup(api: object) {
+/** A complete, current sample assessment recorded by `recorder` (synthetic values only). */
+const recorded = (recorder: string | null | undefined, version = 7): PreparednessBundle => {
+  const b = bundle();
+  Object.assign(b.assessment, {
+    version,
+    hazard: 'Synthetic flood',
+    risk: 'moderate',
+    source: 'Synthetic barangay survey',
+    method: 'Sample walk-through',
+    assessed_on: '2026-12-01',
+    expires_on: '2099-12-01',
+    recorded_by_user_id: recorder,
+  });
+  if (recorder === undefined) delete b.assessment.recorded_by_user_id;
+  return { ...b, freshness: 'current', group: 'pending' };
+};
+const noHistory = () => vi.fn().mockResolvedValue({ items: [], next_cursor: null });
+const signedInAs = (id: string | null) => vi.fn().mockResolvedValue({ user: id ? { id } : null });
+async function setup(api: object, viewing = false) {
   const current = signal(actor);
+  const viewingAs = signal(viewing);
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'edit/:id', component: LivePreparednessPage, data: { view: 'edit' } }]),
-      { provide: AccessService, useValue: { current } },
+      { provide: AccessService, useValue: { current, viewingAs } },
       { provide: PreparednessApi, useValue: api },
     ],
   });
   const h = await RouterTestingHarness.create();
   const page = await h.navigateByUrl('/edit/barangay', LivePreparednessPage);
   await h.fixture.whenStable();
+  await until(
+    () => !!page.bundle() && !page.busy(),
+    () => h.detectChanges(),
+  );
   h.detectChanges();
-  return { h, page, current };
+  return { h, page, current, viewingAs, text: () => (h.routeNativeElement as HTMLElement).textContent ?? '' };
 }
 describe('S02 versioned workflow boundaries', () => {
-  it('preserves unknown counts and requires reload after evidence save before separate validation/publication', async () => {
+  it('preserves unknown counts and lets the saved version be validated straight after an evidence save', async () => {
     const api = {
       get: vi.fn().mockResolvedValue(bundle()),
-      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
-      save: vi.fn().mockResolvedValue(bundle()),
+      history: noHistory(),
+      identity: signedInAs('validator-user'),
+      save: vi.fn().mockResolvedValue(recorded('recorder-user', 8)),
       publish: vi.fn(),
     };
     const { page } = await setup(api);
     expect(page.draft()!.capacity).toBeNull();
+    page.draft()!.hazard = 'Synthetic flood';
     await page.save('evidence');
     expect(api.save).toHaveBeenCalledWith(
       'barangay',
       expect.objectContaining({ expected_version: 7, fields: expect.objectContaining({ expires_on: null, capacity: null }) }),
     );
-    expect(page.requiresReload()).toBe(true);
     page.source = 'Synthetic review';
     await page.save('validation');
-    expect(api.save).toHaveBeenCalledTimes(1);
-    expect(api.publish).not.toHaveBeenCalled();
-    await page.load();
-    expect(page.requiresReload()).toBe(false);
-    await page.save('validation');
     expect(api.save).toHaveBeenLastCalledWith('barangay', {
-      expected_version: 7,
+      expected_version: 8,
       validation: { state: 'pending', source: 'Synthetic review' },
     });
+    expect(api.publish).not.toHaveBeenCalled();
   });
   it('does not silently discard the other edited form while saving evidence', async () => {
-    const api = {
-      get: vi.fn().mockResolvedValue(bundle()),
-      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
-      save: vi.fn(),
-    };
+    const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null), save: vi.fn() };
     const { page } = await setup(api);
     page.draft()!.actions[0].owner = 'Unsaved planning owner';
     await page.save('evidence');
     expect(api.save).not.toHaveBeenCalled();
     expect(page.draft()!.actions[0].owner).toBe('Unsaved planning owner');
-    expect(page.error()).toContain('other draft is preserved');
+    expect(page.noteFor('evidence')?.text).toContain('other draft is preserved');
   });
   it('clears protected evidence on forbidden save', async () => {
     const api = {
       get: vi.fn().mockResolvedValue(bundle()),
-      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      history: noHistory(),
+      identity: signedInAs(null),
       save: vi.fn().mockRejectedValue(new ApiError(403, 'MISSING_ACTION', '')),
     };
     const { page, h } = await setup(api);
+    page.draft()!.hazard = 'Synthetic flood';
     await page.save('evidence');
     h.detectChanges();
     expect(page.bundle()).toBeNull();
@@ -123,11 +153,11 @@ describe('S02 versioned workflow boundaries', () => {
     let resolve!: (b: PreparednessBundle) => void;
     const pending = new Promise<PreparednessBundle>((r) => (resolve = r));
     const current = signal(actor);
-    const api = { get: vi.fn().mockReturnValue(pending), history: vi.fn() };
+    const api = { get: vi.fn().mockReturnValue(pending), history: vi.fn(), identity: signedInAs(null) };
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'edit/:id', component: LivePreparednessPage, data: { view: 'edit' } }]),
-        { provide: AccessService, useValue: { current } },
+        { provide: AccessService, useValue: { current, viewingAs: signal(false) } },
         { provide: PreparednessApi, useValue: api },
       ],
     });
@@ -146,7 +176,7 @@ describe('plain staff wording (flow 04, 10 Dec 2026)', () => {
     const b = bundle();
     b.assessment.expires_on = '2027-06-10';
     b.assessment.assessed_on = '2026-12-01';
-    const api = { get: vi.fn().mockResolvedValue(b), history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) };
+    const api = { get: vi.fn().mockResolvedValue(b), history: noHistory(), identity: signedInAs(null) };
     const { h, page } = await setup(api);
     h.detectChanges();
     const text = (h.routeNativeElement as HTMLElement).textContent ?? '';
@@ -155,5 +185,296 @@ describe('plain staff wording (flow 04, 10 Dec 2026)', () => {
     expect(text).toContain('Assessed 1 Dec 2026 · review by 10 Jun 2027.');
     expect(text).not.toContain('Asia/Manila');
     expect(text).not.toContain('not supplied');
+  });
+});
+describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the step', () => {
+  it('shows INDEPENDENT_VALIDATION_REQUIRED in the Validate step; the record, draft and steps stay', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded(null)),
+      history: noHistory(),
+      identity: signedInAs(null),
+      save: vi.fn().mockRejectedValue(new ApiError(403, 'INDEPENDENT_VALIDATION_REQUIRED', 'server words')),
+    };
+    const { h, page, text } = await setup(api);
+    page.validation = 'validated';
+    page.source = 'Synthetic council review';
+    await page.save('validation');
+    h.detectChanges();
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(page.bundle()).not.toBeNull();
+    expect(page.error()).toBe('');
+    expect(page.noteFor('validate')).toEqual(expect.objectContaining({ bad: true, text: expect.stringContaining('Another staff member') }));
+    const alert = (h.routeNativeElement as HTMLElement).querySelector('[data-reveal][role=alert]');
+    expect(alert?.textContent).toContain('Another staff member');
+    expect(alert?.closest('section')?.querySelector('h2')?.textContent).toBe('Validate and publish');
+    expect(text()).toContain('Synthetic barangay');
+    expect(text()).not.toContain('Retry loading');
+  });
+  it('keeps the page on any 403 while viewing as someone, and explains validation before it is tried', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded('someone-else')),
+      history: noHistory(),
+      identity: signedInAs('super-admin-user'),
+      save: vi.fn().mockRejectedValue(new ApiError(403, 'MISSING_ACTION', 'server words')),
+    };
+    const { h, page, text } = await setup(api, true);
+    expect(page.validateBlock()).toContain('your own account');
+    const option = (h.routeNativeElement as HTMLElement).querySelector<HTMLOptionElement>(
+      'select[name=validation] option[value=validated]',
+    );
+    expect(option?.disabled).toBe(true);
+    expect(text()).toContain('Return to your own account');
+    page.validation = 'validated';
+    page.source = 'Synthetic review';
+    await page.save('validation');
+    expect(api.save).not.toHaveBeenCalled();
+    expect(page.noteFor('validate')?.text).toContain('your own account');
+    page.validation = 'pending';
+    await page.save('validation');
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(page.bundle()).not.toBeNull();
+    expect(page.noteFor('validate')?.bad).toBe(true);
+  });
+  it('tells the person who recorded the evidence that someone else must validate it', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded('recorder-user')),
+      history: noHistory(),
+      identity: signedInAs('recorder-user'),
+      save: vi.fn().mockResolvedValue(recorded('recorder-user', 8)),
+    };
+    const { h, page, text } = await setup(api);
+    await until(
+      () => !!page.validateBlock(),
+      () => h.detectChanges(),
+    );
+    expect(page.validateBlock()).toContain('You recorded the current evidence');
+    expect(text()).toContain('another staff member must validate it');
+    page.validation = 'validated';
+    page.source = 'Synthetic review';
+    await page.save('validation');
+    expect(api.save).not.toHaveBeenCalled();
+    page.validation = 'pending';
+    await page.save('validation');
+    expect(api.save).toHaveBeenCalledTimes(1);
+  });
+  it('lets another staff member validate, and reads an older recorder from the history', async () => {
+    const history: PreparednessHistoryItem[] = [
+      { id: 'h1', reason: 'edit:hazard,risk:reopened:assistance', actor_user_id: 'recorder-user', created_at: '2026-12-01T01:00:00Z' },
+      { id: 'h2', reason: 'edit::reopened:', actor_user_id: 'other-user', created_at: '2026-12-02T01:00:00Z' },
+    ];
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded(undefined)),
+      history: vi.fn().mockResolvedValue({ items: history, next_cursor: null }),
+      identity: signedInAs('recorder-user'),
+    };
+    const { page } = await setup(api);
+    expect(page.recorder()).toBe('recorder-user');
+    expect(page.validateBlock()).toContain('You recorded');
+    page.me.set('validator-user');
+    expect(page.validateBlock()).toBe('');
+  });
+});
+describe('E2E 10 Dec 2026 bug 4: a successful save is the new baseline', () => {
+  it('shows no unsaved-changes note after evidence and planning checks are saved', async () => {
+    const afterChecks = recorded('recorder-user', 9);
+    afterChecks.assessment.actions[0] = {
+      ...afterChecks.assessment.actions[0],
+      owner: 'MSWDO Staff 2',
+      evidence: 'Sample list',
+      status: 'complete',
+    };
+    const api = {
+      get: vi.fn().mockResolvedValue(bundle()),
+      history: noHistory(),
+      identity: signedInAs('validator-user'),
+      save: vi.fn().mockResolvedValueOnce(recorded('recorder-user', 8)).mockResolvedValueOnce(afterChecks),
+    };
+    const { h, page, text } = await setup(api);
+    Object.assign(page.draft()!, { hazard: 'Synthetic flood', risk: 'moderate', source: 'Synthetic barangay survey' });
+    h.detectChanges();
+    expect(page.dirty()).toBe(true);
+    expect(text()).toContain('You have unsaved changes');
+    await page.save('evidence');
+    h.detectChanges();
+    expect(page.dirty()).toBe(false);
+    expect(text()).not.toContain('You have unsaved changes');
+    Object.assign(page.draft()!.actions[0], { owner: 'MSWDO Staff 2', evidence: 'Sample list', status: 'complete' });
+    await page.save('checks');
+    h.detectChanges();
+    expect(api.save).toHaveBeenLastCalledWith('barangay', expect.objectContaining({ expected_version: 8 }));
+    expect(page.dirty()).toBe(false);
+    expect(text()).not.toContain('You have unsaved changes');
+    const validate = (h.routeNativeElement as HTMLElement).querySelector('select[name=validation]')?.closest('fieldset');
+    expect(validate?.disabled).toBe(false);
+  });
+});
+describe('E2E 10 Dec 2026 bug 5: the audit history in plain words, with who did it', () => {
+  const at = '2026-12-10T02:00:00Z';
+  const before = recorded('recorder-user').assessment;
+  it('words every kind of row the server writes', () => {
+    expect(
+      historyWhat({ id: '1', reason: 'edit:hazard,risk,source:reopened:assistance,centres', actor_user_id: 'a', created_at: at }),
+    ).toBe('Edited recorded hazard, recorded category and evidence source; reopened checks: Assistance, Centers');
+    const validated = {
+      ...before,
+      validation: { state: 'validated' as const, source: 'Synthetic council review', actor_user_id: 'v', at },
+    };
+    expect(historyWhat({ id: '2', reason: 'edit::reopened:', actor_user_id: 'v', created_at: at, before, after: validated })).toBe(
+      'Validated (source: Synthetic council review)',
+    );
+    const checked = structuredClone(before);
+    Object.assign(checked.actions[0], { owner: 'MSWDO Staff 2', evidence: 'Sample list', status: 'complete' });
+    expect(historyWhat({ id: '3', reason: 'edit::reopened:', actor_user_id: 'a', created_at: at, before, after: checked })).toBe(
+      'Updated planning checks: Assistance (complete)',
+    );
+    expect(
+      historyWhat({ id: '4', reason: 'edit:gaps:reopened:', actor_user_id: 'a', created_at: at, before: validated, after: before }),
+    ).toBe('Edited gaps; validation cleared');
+    expect(historyWhat({ id: '5', reason: 'publish', actor_user_id: 'a', created_at: at })).toBe('Published to residents');
+    expect(historyWhat({ id: '6', reason: 'withdraw', actor_user_id: 'a', created_at: at })).toBe('Withdrew the publication');
+    expect(historyWhat({ id: '7', reason: 'edit::reopened:', actor_user_id: 'a', created_at: at })).toBe(
+      'Saved planning checks or validation',
+    );
+    expect(historyWho({ actor_user_id: 'me' }, 'me')).toBe('by you');
+    expect(historyWho({ actor_user_id: 'other', actor_name: null, actor_role: null }, 'me')).toBe('by a staff member');
+    expect(historyWho({ actor_user_id: null }, 'me')).toBe('by the system');
+  });
+  it('names who acted and their role, and words a validate:<state> row (backend, 10 Dec 2026)', () => {
+    const validated = {
+      ...before,
+      validation: { state: 'validated' as const, source: 'Synthetic council review', actor_user_id: 'v', at },
+    };
+    const named = { actor_user_id: 'v', actor_name: 'MDRRMO Staff 2', actor_role: 'MDRRMO Staff' };
+    expect(historyWho(named, 'me')).toBe('by MDRRMO Staff 2 (MDRRMO Staff)');
+    expect(historyWho({ ...named, actor_role: null }, 'me')).toBe('by MDRRMO Staff 2');
+    expect(historyWho(named, 'v')).toBe('by MDRRMO Staff 2 (MDRRMO Staff)');
+    const row: PreparednessHistoryItem = { id: 'v1', reason: 'validate:validated', created_at: at, before, after: validated, ...named };
+    expect(historyWhat(row)).toBe('Validated (source: Synthetic council review)');
+    expect(historyLine(row, 'me')).toBe('Validated by MDRRMO Staff 2 (MDRRMO Staff) · source: Synthetic council review');
+    const pending = { ...row, reason: 'validate:pending', after: before, actor_name: null, actor_role: null };
+    expect(historyLine(pending, 'me')).toBe('Marked validation pending by a staff member');
+    expect(historyLine({ id: 'p', reason: 'publish', created_at: at, ...named }, 'me')).toBe(
+      'Published to residents by MDRRMO Staff 2 (MDRRMO Staff)',
+    );
+    expect(historyLine({ id: 'e', reason: 'edit:gaps:reopened:', created_at: at, actor_user_id: 'me' }, 'me')).toBe('Edited gaps · by you');
+    expect(validationWho({ actor_user_id: 'v' }, [row], 'me')).toBe('by MDRRMO Staff 2 (MDRRMO Staff)');
+    expect(validationWho({ actor_user_id: 'v' }, [], 'me')).toBe('by a staff member');
+  });
+  it('reads the history again from the newest row when an older cursor is refused (INVALID_CURSOR)', async () => {
+    const first: PreparednessHistoryItem = { id: 'h1', reason: 'validate:pending', actor_user_id: 'validator-user', created_at: at };
+    let refused = false;
+    const history = vi.fn(async (_id: string, cursor?: string) => {
+      if (cursor === 'old-cursor') {
+        refused = true;
+        throw new ApiError(400, 'INVALID_CURSOR', 'The list changed since it was loaded.');
+      }
+      return { items: [first], next_cursor: refused ? null : 'old-cursor' };
+    });
+    const api = { get: vi.fn().mockResolvedValue(recorded('recorder-user')), history, identity: signedInAs('validator-user') };
+    const { page } = await setup(api);
+    await until(() => page.historyCursor() === 'old-cursor');
+    await page.olderHistory();
+    expect(history).toHaveBeenCalledWith('barangay', 'old-cursor');
+    expect(history).toHaveBeenLastCalledWith('barangay');
+    expect(page.history()).toEqual([first]);
+    expect(page.historyCursor()).toBeNull();
+    expect(page.historyError()).toBe('');
+  });
+  it('finds an older recorder in the newest rows without reading every page', async () => {
+    const items: PreparednessHistoryItem[] = [
+      { id: 'h3', reason: 'validate:pending', actor_user_id: 'validator-user', created_at: '2026-12-03T01:00:00Z' },
+      { id: 'h2', reason: 'edit:hazard:reopened:', actor_user_id: 'recorder-user', created_at: '2026-12-02T01:00:00Z' },
+    ];
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded(undefined)),
+      history: vi.fn().mockResolvedValue({ items, next_cursor: 'more' }),
+      identity: signedInAs('recorder-user'),
+    };
+    const { page } = await setup(api);
+    await until(() => page.history().length === 2 && page.me() === 'recorder-user');
+    expect(page.recorder()).toBe('recorder-user');
+    expect(page.validateBlock()).toContain('You recorded');
+  });
+  it('shows no raw reason on the page, and says a validation and who made it', async () => {
+    const validated = {
+      ...before,
+      validation: { state: 'validated' as const, source: 'Synthetic council review', actor_user_id: 'validator-user', at },
+    };
+    const items: PreparednessHistoryItem[] = [
+      { id: 'h1', reason: 'edit:hazard,risk:reopened:assistance,response', actor_user_id: 'recorder-user', created_at: at },
+      { id: 'h2', reason: 'edit::reopened:', actor_user_id: 'validator-user', created_at: at, before, after: validated },
+    ];
+    const api = {
+      get: vi.fn().mockResolvedValue({ ...recorded('recorder-user'), assessment: validated }),
+      history: vi.fn().mockResolvedValue({ items, next_cursor: null }),
+      identity: signedInAs('validator-user'),
+    };
+    const { h, text } = await setup(api);
+    await until(
+      () => text().includes('Validated (source: Synthetic council review) · by you'),
+      () => h.detectChanges(),
+    );
+    expect(text()).toContain('Edited recorded hazard and recorded category; reopened checks: Assistance, Response · by a staff member');
+    expect(text()).not.toContain('edit:');
+    expect(text()).not.toContain('reopened:');
+  });
+});
+describe('E2E 10 Dec 2026 bug 6: the evidence form is checked before it is saved', () => {
+  it('does not save an empty evidence form, and names what to fill in', async () => {
+    const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null), save: vi.fn() };
+    const { h, page, text } = await setup(api);
+    await page.save('evidence');
+    h.detectChanges();
+    expect(api.save).not.toHaveBeenCalled();
+    expect(TestBed.inject(Toasts).list()).toEqual([]);
+    expect(page.noteFor('evidence')?.bad).toBe(true);
+    expect(text()).toContain('Fill in the evidence before you save: Recorded hazard, Recorded category, Evidence source');
+  });
+  it('names each field the form rules refuse, and does not report an unchanged form as saved', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded('recorder-user')),
+      history: noHistory(),
+      identity: signedInAs(null),
+      save: vi.fn(),
+    };
+    const { page } = await setup(api);
+    await page.save('evidence');
+    expect(page.noteFor('evidence')?.text).toContain('Nothing to save');
+    Object.assign(page.draft()!, { capacity: 40, assessed_on: '2999-01-01', expires_on: '2998-01-01', exposed_households: -2 });
+    await page.save('evidence');
+    const said = page.noteFor('evidence')!.text;
+    expect(said).toContain('Capacity evidence source: fill this in');
+    expect(said).toContain("Assessed on: the date can't be in the future");
+    expect(said).toContain("Review expiry: the date can't be before the assessed-on date");
+    expect(said).toContain('Exposed households: enter a whole number');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+  it('saves a partly filled form and says what validation still needs', async () => {
+    const saved = bundle();
+    saved.assessment.version = 8;
+    saved.assessment.hazard = 'Synthetic flood';
+    const api = {
+      get: vi.fn().mockResolvedValue(bundle()),
+      history: noHistory(),
+      identity: signedInAs(null),
+      save: vi.fn().mockResolvedValue(saved),
+    };
+    const { page } = await setup(api);
+    page.draft()!.hazard = 'Synthetic flood';
+    await page.save('evidence');
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(page.noteFor('evidence')).toEqual(
+      expect.objectContaining({
+        bad: false,
+        text: expect.stringContaining('Recorded category, Evidence source, Assessed on, Recorded method, Review expiry'),
+      }),
+    );
+    expect(page.noteFor('evidence')!.text).not.toContain('Recorded hazard');
+  });
+  it('checks the rules on their own', () => {
+    const f = { ...recorded('x').assessment };
+    expect(evidenceProblems(f, '2026-12-10')).toEqual([]);
+    expect(validationGaps(f, '2026-12-10')).toEqual([]);
+    expect(validationGaps({ ...f, expires_on: '2026-12-01' }, '2026-12-10')).toEqual(['Review expiry (today or later)']);
   });
 });

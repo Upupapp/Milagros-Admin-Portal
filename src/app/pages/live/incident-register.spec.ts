@@ -182,6 +182,15 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.calls('/staff/incident-register')[0].search).toContain('limit=10');
   });
 
+  it('lets the selected report’s file count open the report with its files shown (E2E 10 Dec 2026)', async () => {
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    await t.settle(() => !!t.body.querySelector('aside[aria-label="Selected report"] a[href*="files=1"]'));
+    const link = t.body.querySelector<HTMLAnchorElement>('aside[aria-label="Selected report"] a[href*="files=1"]')!;
+    expect(link.getAttribute('href')).toBe(`/sakuna/command-and-response/incident/${CMD_ID}?files=1`);
+    expect(link.textContent!.trim()).toBe('2 files · View');
+  });
+
   it('sends the filters and the top-bar barangay (as its server id) to the server', async () => {
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0001'));

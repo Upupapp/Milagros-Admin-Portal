@@ -1,0 +1,20 @@
+- generic [active] [ref=f4e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=f4e287]
+            - heading "IR-2026-0018" [level=2] [ref=f4e288]
+            - generic [ref=f4e289]: Checked 8:31 PM
+            - button "Refresh" [ref=f4e290]
+            - generic:
+              - group:
+                - generic [ref=f4e291]: Assigned 10 Dec 2026, 8:21 PM SOS / emergency help Tawad · Resident-confirmed device location A response team has been assigned to your report. A report is not a dispatch.
+                - button "Chat with MDRRMO" [ref=f4e293]
+                - generic:
+                  - generic [ref=f4e295]: Urgency Critical
+                  - generic [ref=f4e296]: People Not recorded
+                  - generic [ref=f4e297]: Place Not verified
+                - generic [ref=f4e299]: "Progress Submitted Received · 10 Dec 2026, 8:21 PM Under Review Staff reviewed the report Occurred: 10 Dec 2026, 8:26 PM Staff reviewed the report Occurred: 10 Dec 2026, 8:29 PM Assigned Response resources assigned Occurred: 10 Dec 2026, 8:30 PM Processing, not reached yet Under Verification, not reached yet Completed, not reached yet"
+                - generic [ref=f4e301]: Your report SOS sent in one tap. No details added. No photos or videos attached

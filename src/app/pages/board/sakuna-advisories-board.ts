@@ -64,21 +64,21 @@ const BASE = '/sakuna/advisories-and-alerts';
             </div>
             <p class="msg">{{ a.content.body }}</p>
             <dl class="kvs">
-              <div><dt>Reach on the app</dt><dd>{{ detail() ? fmt(detail()!.audience.known_registered_eligible) + ' residents' : '–' }}</dd></div>
+              <div><dt>{{ reach()?.label ?? 'Residents it reaches' }}</dt><dd>{{ reach() ? people(reach()!.n) : '–' }}</dd></div>
               <div><dt>Getting help</dt><dd>{{ a.content.assistance || 'Not recorded' }}</dd></div>
             </dl>
             @if (detailError()) { <p class="notice bad" role="alert">{{ detailError() }}</p> }
             <div class="bfoot">
               <a class="btn primary" [routerLink]="[base, 'review', a.id]">Open advisory</a>
               @if (canCompose() && live(a)) { <a class="btn" [routerLink]="base + '/compose'"><app-icon name="send" [size]="14" />Post an update</a> }
-              @if (canPublish() && (a.state === 'Published' || a.state === 'Approved')) { <a class="btn danger" [routerLink]="[base, 'review', a.id]">Withdraw</a> }
+              @if (canPublish() && (a.state === 'Published' || a.state === 'Approved')) { <a class="btn danger" [routerLink]="[base, 'review', a.id]" [queryParams]="{ step: 'Publish or withdraw' }">Withdraw</a> }
             </div>
           </section>
 
           <section class="bcard" aria-labelledby="dg-h">
             <div class="bhead"><h2 id="dg-h">Did it get through?</h2>@if (detail()) { <span class="bnote">As of {{ when(detail()!.server_time) }}</span> }</div>
             @if (detail(); as d) {
-              <div class="meter"><div class="mrow"><span>On the app in these barangays</span><b>{{ fmt(d.audience.known_registered_eligible) }}</b></div><span class="mbar" aria-hidden="true"><i style="width: 100%"></i></span></div>
+              @if (reach(); as r) { <div class="meter"><div class="mrow"><span>{{ r.label }}</span><b>{{ fmt(r.n) }}</b></div><span class="mbar" aria-hidden="true"><i style="width: 100%"></i></span></div> }
               @if (delivered(); as n) {
                 <div class="meter"><div class="mrow"><span>Notification delivered</span><b>{{ fmt(n.count) }} · {{ n.pct }}%</b></div><span class="mbar" aria-hidden="true"><i class="dk" [style.width.%]="n.pct"></i></span></div>
               } @else {
@@ -87,7 +87,7 @@ const BASE = '/sakuna/advisories-and-alerts';
               @if (d.audience.communities.length) {
                 <h3 class="bsub">By barangay</h3>
                 <ul class="comm">@for (c of d.audience.communities; track c.community_id) {
-                  <li><span>{{ communityName(c.community_id) }}</span><span class="bnote">{{ fmt(c.known_registered_eligible) }} on the app · {{ c.provider_delivered === null ? 'delivery not confirmed' : fmt(c.provider_delivered) + ' delivered' }}</span></li>
+                  <li><span>{{ communityName(c.community_id) }}</span><span class="bnote">{{ fmt(c.known_registered_eligible) }} in this audience now · {{ c.provider_delivered === null ? 'delivery not confirmed' : fmt(c.provider_delivered) + ' delivered' }}</span></li>
                 }</ul>
               }
               @if (canCoverage()) { <a class="btn small" [routerLink]="[base, 'coverage', a.id]">See coverage</a> }
@@ -272,14 +272,31 @@ export class SakunaAdvisoriesBoard {
           : 'No advisory is in effect.',
   );
 
-  /** Notifications the provider confirmed delivered, out of the residents on the app; null when nothing proves it. */
+  /**
+   * E2E (10 Dec 2026): the reach figure, named for what it counts. A published advisory went to the residents it reached
+   * at publication (`publication.recipient_count`; later audience changes don't change it); before that, the residents
+   * with the app who are in its audience now (`known_registered_eligible`). It was labelled "On the app in these
+   * barangays", which read as everyone with the app there.
+   */
+  protected readonly reach = computed<{ label: string; n: number } | null>(() => {
+    const a = this.picked(),
+      d = this.detail(),
+      pub = (d && d.advisory.id === a?.id ? d.advisory.publication : null) ?? a?.publication;
+    if (pub) return { label: 'Sent at publication', n: pub.recipient_count };
+    if (d && d.advisory.id === a?.id) return { label: 'In the audience, with the app', n: d.audience.known_registered_eligible };
+    return null;
+  });
+  protected people(n: number) {
+    return this.fmt(n) + (n === 1 ? ' resident' : ' residents');
+  }
+  /** Notifications the provider confirmed delivered, out of the residents it reaches; null when nothing proves it. */
   protected readonly delivered = computed(() => {
     const d = this.detail();
     if (!d || d.provider.state === 'unavailable') return null;
     const parts = d.audience.communities.map((c) => c.provider_delivered);
     if (!parts.length || parts.some((p) => p === null)) return null;
     const count = parts.reduce<number>((s, p) => s + (p ?? 0), 0),
-      of = d.audience.known_registered_eligible;
+      of = this.reach()?.n ?? d.audience.known_registered_eligible;
     return { count, pct: of ? Math.round((count / of) * 100) : 0 };
   });
   protected readonly scope = computed(() => {

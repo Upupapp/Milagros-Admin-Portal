@@ -396,13 +396,16 @@ describe('services from the server (API mode, A3)', () => {
         },
       });
     const [r20, , r19] = res.queue;
+    // The server sets the account's status with the decision (Rejected for a rejection and for an info request).
     Object.assign(r20, {
       status: 'Rejected',
+      account_status: 'Rejected',
       decided_at: '2026-11-20T02:00:00.000Z',
       rejection: { reason: 'Valid ID photo is unclear or cropped', fixes: 'Take a new photo.' },
     });
     Object.assign(r19, {
       status: 'Rejected',
+      account_status: 'Rejected',
       decided_at: '2026-11-21T02:00:00.000Z',
       rejection: { reason: 'Selfie is blurry', fixes: 'Send a clearer selfie.' },
       info_request: {
@@ -461,6 +464,43 @@ describe('services from the server (API mode, A3)', () => {
     )!;
     expect(plain.querySelector('.pill')!.textContent!.trim()).toBe('Rejected');
     expect(plain.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
+  });
+
+  it("lists only each resident's current rejection, not an old attempt a later one replaced (E2E 10 Dec 2026)", async () => {
+    appealsData();
+    const [r20, , r19] = res.queue;
+    // Sample Resident 19 answered, and a later attempt was approved: the account reads Approved, so the old info
+    // request is not waiting for an answer any more.
+    r19.account_status = 'Approved';
+    // Sample Resident 20 was rejected twice: only the newer rejection shows.
+    res.queue.push({
+      ...structuredClone(r20),
+      id: 'synthetic-r20-attempt-2',
+      attempt: 2,
+      submitted_at: '2026-11-22T02:00:00.000Z',
+      decided_at: '2026-11-23T02:00:00.000Z',
+      rejection: { reason: 'Selfie is blurry', fixes: 'Send a clearer selfie.' },
+    });
+    const { settle, body } = await open('sa', '/residents/rejected-and-appeals');
+    await settle(
+      () => !!lane(body, 'Rejected verifications')?.querySelector('li.row') && !body.querySelector('section.lane[aria-busy="true"]'),
+    );
+    const rejected = Array.from(lane(body, 'Rejected verifications').querySelectorAll('li.row'));
+    expect(rejected.length).toBe(1);
+    expect(words(rejected[0])).toContain('Selfie is blurry · Brgy. Jamorawon');
+    expect(rejected[0].querySelector('a.btn')!.getAttribute('href')).toBe('/residents/verification/synthetic-r20-attempt-2');
+    expect(lane(body, 'Information requested').querySelector('li.row')).toBeNull();
+    expect(words(lane(body, 'Information requested').querySelector('header')!)).toBe('Information requested 0');
+    expect(words(lane(body, 'Information requested'))).toContain('No resident has been asked for more information.');
+  });
+  it('drops an attempt the server marks as replaced, even when a later revocation left the account Rejected', async () => {
+    appealsData();
+    const [, , r19] = res.queue;
+    // A later attempt was approved and then revoked: the account reads Rejected again, but this row is history.
+    (r19 as { latest_attempt?: boolean }).latest_attempt = false;
+    const { settle, body } = await open('sa', '/residents/rejected-and-appeals');
+    await settle(() => !!lane(body, 'Information requested') && !body.querySelector('section.lane[aria-busy="true"]'));
+    expect(lane(body, 'Information requested').querySelector('li.row')).toBeNull();
   });
 
   it('shows the first five rows of a long lane, and Show all opens the rest in place', async () => {

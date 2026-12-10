@@ -1,0 +1,38 @@
+- generic [ref=f4e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=f4e602]
+            - heading "Center detail" [level=2] [ref=f4e603]
+            - button "Check again" [ref=f4e604]
+            - generic:
+              - group:
+                - banner "E2E TEST Sample Gym (not a real centre) Tawad, Milagros, Masbate Reported open Staff-supplied location for E2E TEST Sample Gym (not a real centre)":
+                  - button "© OpenStreetMap contributors" [ref=f4e605]
+                - group "Location":
+                  - button "Reported by staff" [expanded] [ref=f4e607]:
+                    - button "About Reported by staff" [ref=f4e608]
+                  - generic [ref=f4e609]: Status Open
+                  - generic [ref=f4e610]: Capacity 60
+                  - generic [ref=f4e611]: "Supplied coordinates: 12.2195, 123.513"
+                  - generic [ref=f4e612]: Address Sample St., Purok 3, Tawad (test only)
+                  - button "Services (9) 8 reported" [expanded] [active] [ref=f4e613]
+                  - generic [ref=f4e625]: Water Reported available
+                  - generic [ref=f4e626]: Hygiene Reported available
+                  - generic [ref=f4e627]: Medical support Reported available
+                  - generic [ref=f4e628]: Generator Reported unavailable
+                  - generic [ref=f4e629]: Food Reported available
+                  - generic [ref=f4e630]: Child-friendly space Reported unavailable
+                  - generic [ref=f4e631]: Accessible zones Reported available
+                  - generic [ref=f4e632]: Security Reported available
+                  - generic [ref=f4e633]: Relief Not confirmed
+                  - generic [ref=f4e615]: Services checked 10 Dec 2026, 8:47 PM
+                - button "Not confirmed yet 4 items" [expanded] [ref=f4e617]:
+                  - generic [ref=f4e618]: Admission Not confirmed
+                  - generic [ref=f4e619]: Usable capacity Not confirmed
+                  - generic [ref=f4e620]: Occupancy Not confirmed
+                  - generic [ref=f4e621]: Route safety Not confirmed
+                - button "Sharing expires 17 Dec" [ref=f4e623]
+            - button "Open in maps" [ref=f4e624]

@@ -1,0 +1,4 @@
+- generic [ref=f4e165]:
+  - generic "Dialog":
+    - button "Take a photo" [ref=f4e166]
+    - button "Choose from photos" [ref=f4e167]

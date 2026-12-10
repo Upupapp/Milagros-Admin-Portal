@@ -1,0 +1,47 @@
+- generic [ref=e131] [cursor=pointer]:
+  - generic:
+    - dialog:
+      - group "Select date Wed 15 Apr":
+        - button "Switch to input" [ref=e132]
+      - button "Select year April 1992" [ref=e133]
+      - generic:
+        - button "Previous month" [ref=e134]
+        - button "Next month" [ref=e135]
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - generic:
+                  - group:
+                    - button "1, Wednesday, 1 April 1992" [ref=e145]
+                    - button "2, Thursday, 2 April 1992" [ref=e146]
+                    - button "3, Friday, 3 April 1992" [ref=e147]
+                    - button "4, Saturday, 4 April 1992" [ref=e148]
+                    - button "5, Sunday, 5 April 1992" [ref=e149]
+                    - button "6, Monday, 6 April 1992" [ref=e150]
+                    - button "7, Tuesday, 7 April 1992" [ref=e151]
+                    - button "8, Wednesday, 8 April 1992" [ref=e152]
+                    - button "9, Thursday, 9 April 1992" [ref=e153]
+                    - button "10, Friday, 10 April 1992" [ref=e154]
+                    - button "11, Saturday, 11 April 1992" [ref=e155]
+                    - button "12, Sunday, 12 April 1992" [ref=e156]
+                    - button "13, Monday, 13 April 1992" [ref=e157]
+                    - button "14, Tuesday, 14 April 1992" [ref=e158]
+                    - button "15, Wednesday, 15 April 1992" [active] [ref=e159]
+                    - button "16, Thursday, 16 April 1992" [ref=e160]
+                    - button "17, Friday, 17 April 1992" [ref=e161]
+                    - button "18, Saturday, 18 April 1992" [ref=e162]
+                    - button "19, Sunday, 19 April 1992" [ref=e163]
+                    - button "20, Monday, 20 April 1992" [ref=e164]
+                    - button "21, Tuesday, 21 April 1992" [ref=e165]
+                    - button "22, Wednesday, 22 April 1992" [ref=e166]
+                    - button "23, Thursday, 23 April 1992" [ref=e167]
+                    - button "24, Friday, 24 April 1992" [ref=e168]
+                    - button "25, Saturday, 25 April 1992" [ref=e169]
+                    - button "26, Sunday, 26 April 1992" [ref=e170]
+                    - button "27, Monday, 27 April 1992" [ref=e171]
+                    - button "28, Tuesday, 28 April 1992" [ref=e172]
+                    - button "29, Wednesday, 29 April 1992" [ref=e173]
+                    - button "30, Thursday, 30 April 1992" [ref=e174]
+      - button "Cancel" [ref=e175]
+      - button "OK" [ref=e176]

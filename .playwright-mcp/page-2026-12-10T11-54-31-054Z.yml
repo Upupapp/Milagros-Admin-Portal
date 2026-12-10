@@ -1,0 +1,10 @@
+- generic [ref=f1e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - dialog:
+              - group:
+                - generic [ref=f1e32]: Merry Xmas po sa aton mga taga Milagros.
+                - button "Close Christmas greeting" [ref=f1e33]

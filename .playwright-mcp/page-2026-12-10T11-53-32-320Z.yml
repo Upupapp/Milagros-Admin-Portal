@@ -1,0 +1,20 @@
+- generic [ref=e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e308]
+              - heading "Create account" [level=2] [ref=e309]
+            - progressbar "57" [ref=e325]
+            - generic [ref=e311]: 4 / 7
+            - generic [ref=e312]: Hakbang 4 · Selfie
+            - group:
+              - generic [ref=e326]: Take a selfie
+              - button "About Take a selfie" [ref=e327]
+              - generic [ref=e328]: Take a clear selfie so staff can match it to your ID.
+              - button "Take selfie" [ref=e329]
+              - button "Gallery" [ref=e320]
+            - button "Back" [ref=e322]
+            - button "Continue" [disabled] [active] [ref=e323]

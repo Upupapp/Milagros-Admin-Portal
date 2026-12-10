@@ -1,3 +1,4 @@
+import { Injectable, signal } from '@angular/core';
 import { Person, canOpenSub } from './access';
 import { Group, GroupTab, Mode, SidebarEntry, tabOfUrl, visibleTabs } from './sakuna-groups';
 
@@ -109,6 +110,27 @@ export function residentGroupOfUrl(url: string): Group | null {
 export function residentTabOfUrl(url: string): GroupTab | null {
   const g = residentGroupOfUrl(url);
   return g ? tabOfUrl(g, url) : null;
+}
+
+/**
+ * The tab a record page's record belongs to, when its address alone cannot tell (E2E 10 Dec 2026): every verification
+ * opens at /residents/verification/<id>, which reads as "To review", but a decided one is not waiting for review. The
+ * page names the tab by its path, or '' for none of them; the shell highlights it while that address is open.
+ */
+@Injectable({ providedIn: 'root' })
+export class RecordTab {
+  private readonly hint = signal<{ path: string; tab: string } | null>(null);
+  set(path: string, tab: string) {
+    this.hint.set({ path, tab });
+  }
+  clear(path: string) {
+    if (this.hint()?.path === path) this.hint.set(null);
+  }
+  /** The tab path a record page gave for this address, or undefined when it gave none (the address decides then). */
+  tabFor(url: string): string | undefined {
+    const h = this.hint();
+    return h && h.path === url.split(/[?#]/)[0] ? h.tab : undefined;
+  }
 }
 
 /**

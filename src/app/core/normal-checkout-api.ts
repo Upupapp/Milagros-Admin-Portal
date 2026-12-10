@@ -76,9 +76,26 @@ export interface NCCounterResult {
   counter_version: number;
   counts: NAFullCounts;
 }
+/** `centre_label` (backend, E2E 10 Dec 2026): the centre's current name, null if unreadable; older servers omit it. */
 export type NCCounterRead =
-  | { centre_id: string; status: 'current'; binding: NCCounterBinding; result: NCCounterResult; reasons: []; checked_at: string }
-  | { centre_id: string; status: 'unavailable'; binding: null; result: null; reasons: NCReason[]; checked_at: string };
+  | {
+      centre_id: string;
+      centre_label?: string | null;
+      status: 'current';
+      binding: NCCounterBinding;
+      result: NCCounterResult;
+      reasons: [];
+      checked_at: string;
+    }
+  | {
+      centre_id: string;
+      centre_label?: string | null;
+      status: 'unavailable';
+      binding: null;
+      result: null;
+      reasons: NCReason[];
+      checked_at: string;
+    };
 export interface NCCounters {
   counters: NCCounterResult[];
   counter_reads: NCCounterRead[];

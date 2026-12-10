@@ -14,6 +14,16 @@ describe('staff readiness guidance', () => {
     expect(readinessReasonLabel('EXPLICIT_MDRRMO_APPROVAL_REQUIRED')).toContain('MDRRMO approval required');
     expect(readinessReasonLabel('EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'changes_requested')).toContain('then resubmit');
     expect(readinessReasonLabel('OPENING_NOT_FULLY_RECONCILED')).toContain('all people and reservations');
+    // E2E 10 Dec 2026: after a save or a submission the reasons say what comes next, not "submit a new revision".
+    expect(readinessReasonLabel('EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'submitted')).toBe('Submitted. Waiting for the MDRRMO decision.');
+    expect(readinessReasonLabel('EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'draft')).toContain('not submitted yet');
+    for (const state of ['draft', 'submitted']) {
+      expect(readinessReasonLabel('APPROVED_MATERIAL_CHANGED', state)).toBe(
+        'The earlier approval no longer applies: newer material was saved.',
+      );
+      expect(readinessReasonLabel('APPROVED_MATERIAL_CHANGED', state)).not.toContain('submit a new material revision');
+    }
+    expect(readinessReasonLabel('APPROVED_MATERIAL_CHANGED', 'approved')).toContain('submit a new material revision');
     const unknown = readinessReasonLabel('FUTURE_NOT_READY');
     expect(unknown).toContain('could not be confirmed');
     expect(unknown).not.toContain('FUTURE_NOT_READY');

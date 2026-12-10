@@ -9,6 +9,7 @@ import { describeError } from '../../core/api-client';
 import { NormalArrivalApi } from '../../core/normal-arrival-api';
 import { NormalArrivalModel } from '../../core/normal-arrival-model';
 import { dateTime } from '../../core/dates';
+import { plural } from '../../core/overview';
 
 @Component({
   selector: 'app-normal-arrival',
@@ -254,6 +255,10 @@ export class NormalArrivalPage {
   });
   count(value: number | null | undefined) {
     return value === null || value === undefined ? 'Unknown' : String(value);
+  }
+  /** "1 family", "3 families", "Unknown families" (E2E 10 Dec 2026: "1 families"). */
+  counted(value: number | null | undefined, one: string, many: string) {
+    return value === null || value === undefined ? 'Unknown ' + many : plural(value, one, many);
   }
   async save() {
     if (this.canManage()) await this.model.save();

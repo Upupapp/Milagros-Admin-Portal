@@ -80,6 +80,8 @@ export interface CentreReceipt {
   content_revision: number;
   command_uuid: string;
   recorded_at: string;
+  /** An edit's receipt: true when the edit ended a public share in effect (the app no longer lists the center until it is shared again). */
+  public_share_ended?: boolean;
 }
 export interface CentreKey {
   client_uuid: string;

@@ -1,0 +1,25 @@
+- generic [ref=f28e4]:
+  - region "Milagros, Masbate" [ref=f28e5]:
+    - generic [ref=f28e11]:
+      - img "Seal of the Municipality of Milagros" [ref=f28e12]
+      - paragraph [ref=f28e13]: Milagros Digital Ecosystem
+      - paragraph [ref=f28e14]: Hamos sa Milagros!
+      - heading "Milagros Admin" [level=1] [ref=f28e15]
+      - paragraph [ref=f28e16]: One place to manage everything residents see in the Milagros, Masbate app.
+  - main [ref=f28e17]:
+    - generic [ref=f28e18]:
+      - generic [ref=f28e19]:
+        - heading "Sign in" [level=2] [ref=f28e20]
+        - paragraph [ref=f28e21]: Sign in with your LGU staff email and password.
+      - generic [ref=f28e22]:
+        - generic [ref=f28e23]:
+          - generic [ref=f28e24]: Staff email
+          - textbox "Staff email" [ref=f28e26]
+        - generic [ref=f28e27]:
+          - generic [ref=f28e28]: Password
+          - generic [ref=f28e29]:
+            - textbox "Password" [ref=f28e30]
+            - button "Show password" [ref=f28e31] [cursor=pointer]: Show
+        - button "Sign in" [ref=f28e32] [cursor=pointer]
+      - paragraph [ref=f28e35]: For authorized LGU staff only
+    - paragraph [ref=f28e39]: Municipality of Milagros, Masbate

@@ -70,8 +70,18 @@ export function readinessStateLabel(value?: string | null): string {
 export function readinessActionLabel(value: string): string {
   return actions[value] ?? 'History entry';
 }
+/**
+ * A reason read against the declaration's state, so it says what comes next from where it stands (E2E 10 Dec 2026:
+ * after submitting, the page still asked to save and submit a new revision). Saving material keeps the earlier
+ * decision on record, so the server still reports APPROVED_MATERIAL_CHANGED for a new draft or submission.
+ */
 export function readinessReasonLabel(code: string, state?: string): string {
   if (code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' && state === 'changes_requested')
     return 'MDRRMO requested changes. Edit and save the material, review the returned draft, then resubmit for approval.';
+  if (code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' && state === 'submitted') return 'Submitted. Waiting for the MDRRMO decision.';
+  if (code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' && state === 'draft')
+    return 'The saved draft is not submitted yet. Review it, then submit it for MDRRMO approval.';
+  if (code === 'APPROVED_MATERIAL_CHANGED' && (state === 'draft' || state === 'submitted'))
+    return 'The earlier approval no longer applies: newer material was saved.';
   return reasons[code] ?? 'Readiness could not be confirmed. Review the source and current center details before you continue.';
 }

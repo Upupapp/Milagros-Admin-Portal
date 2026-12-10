@@ -619,3 +619,14 @@ describe('normal arrival stepper', () => {
     expect(button('Record arrival')).toBeUndefined();
   });
 });
+
+// E2E 10 Dec 2026: counts read "1 families"; they follow core/overview.ts plural().
+describe('normal arrival counts', () => {
+  it('says 1 person and 1 family, and Unknown when a count is withheld', () => {
+    const counted = NormalArrivalPage.prototype.counted;
+    expect(counted(1, 'family', 'families')).toBe('1 family');
+    expect(counted(1, 'person', 'people')).toBe('1 person');
+    expect(counted(3, 'family', 'families')).toBe('3 families');
+    expect(counted(null, 'family', 'families')).toBe('Unknown families');
+  });
+});

@@ -164,6 +164,8 @@ export function verificationLabel(v: { status: string; info_request?: InfoReques
 }
 
 export interface QueueRow extends Submission {
+  /** Backend (E2E 10 Dec 2026): true on the resident's latest attempt; older servers omit it. */
+  latest_attempt?: boolean;
   resident_id: string;
   resident_no: string;
   name: string;

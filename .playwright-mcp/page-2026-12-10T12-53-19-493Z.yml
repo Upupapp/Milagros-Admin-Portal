@@ -1,0 +1,15 @@
+- generic [active] [ref=f4e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=f4e558]
+            - heading "Dokyu services" [level=2] [ref=f4e559]
+            - generic [ref=f4e560]: Documents & permits
+            - textbox "Search document services" [ref=f4e562]
+            - generic:
+              - group:
+                - group "Civil registry":
+                  - 'button "Certificate of Live Birth (Certified Copy) ₱155.00 · 3-5 working days · Sample: confirm with the office · 2 requirements" [ref=f4e563]'
+                  - button "Death Certificate (Certified Copy) Sample fee and time · confirm with the office · 2 requirements" [ref=f4e564]

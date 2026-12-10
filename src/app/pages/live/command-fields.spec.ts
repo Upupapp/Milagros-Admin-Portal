@@ -1,4 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { AccessService } from '../../core/access';
+import { CommandApi } from '../../core/command-api';
+import { OriginalViewer } from '../../core/original-viewer';
 import { CommandClosure, CommandFields } from '../../core/command-api';
 import { CommandClosureSummary, CommandFieldsSummary } from './command-fields';
 
@@ -26,8 +30,31 @@ describe('command report summaries', () => {
     expect(t).toContain('Urgency Moderate');
     expect(t).toContain('People · households 4 · not given');
     expect(t).toContain('Near the SAMPLE chapel (typed by the reporter, not confirmed)');
-    expect(t).toContain('Photos or files 1');
+    expect(t).toContain('Photos or files 1 photo or file');
     expect(t).not.toMatch(/[{}"]|reported_urgency|moderate\b/);
+    // Without the incident and its files the summary only counts them, as before.
+    expect((f.nativeElement as HTMLElement).querySelector('app-command-original')).toBeNull();
+  });
+  it('lets staff open each photo or file it counts (E2E 10 Dec 2026)', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AccessService, useValue: { current: signal({ id: 'staff' }) } },
+        { provide: CommandApi, useValue: {} },
+        { provide: OriginalViewer, useValue: { open: vi.fn(), revoke: vi.fn() } },
+      ],
+    });
+    const f = TestBed.createComponent(CommandFieldsSummary);
+    f.componentRef.setInput('value', fields);
+    f.componentRef.setInput('incident', 'case-a');
+    f.componentRef.setInput('files', [
+      { id: 'f1', mime: 'image/jpeg', size: 2048, sha256: 'x', available: true, original_name: 'flood.jpg', representation: 'original' },
+    ]);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('app-command-original')).toHaveLength(1);
+    const buttons = Array.from(el.querySelectorAll('button')).map((b) => b.textContent!.trim());
+    expect(buttons).toContain('Open original flood.jpg (full report)');
+    expect(el.textContent).toContain('flood.jpg · JPEG image · 2 KB');
   });
   it('words a closure proposal', () => {
     const c: CommandClosure = {
@@ -52,6 +79,7 @@ describe('command report summaries', () => {
       .join(' · ')
       .replace(/\s+/g, ' ');
     expect(t).toContain('Outcome Resolved');
+    expect(t).toContain('Files attached to the closure None');
     expect(t).toContain('Handed to another office No · Handled by the team on site.');
     expect(t).not.toMatch(/[{}"]|handoff_required/);
   });

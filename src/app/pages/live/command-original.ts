@@ -3,9 +3,10 @@ import { AccessService } from '../../core/access';
 import { OriginalViewer, ViewerHandle } from '../../core/original-viewer';
 import { ApiError, describeError } from '../../core/api-client';
 import { CommandApi, CommandEvidence, CommandUploaded } from '../../core/command-api';
+import { fileSize, fileType } from '../../core/files-api';
 @Component({
   selector: 'app-command-original',
-  template: `<article class="member stack"><p>{{metadata()?.original_name||'Original file'}} · {{metadata()?.mime||'File details load when you open it'}} · {{metadata()?.size??'Unknown'}} bytes</p><p>Your access is checked each time you open the file. No public link is made.</p>@if(!available()){<p class="note warn">The original file was not available last time. Open or Download checks your access and the file again. You can still request a correction.</p>}@if(pendingAttachment()){<p>Uploaded original is not yet attached to this saved incident. Save the draft before inspecting through its authenticated evidence route.</p>}@else{<div class="wrap"><button type="button" class="btn" [disabled]="busy()" (click)="inspect('open')">Open {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button><button type="button" class="btn" [disabled]="busy()" (click)="inspect('download')">Download {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button></div>}@if(busy()){<p role="status" aria-busy="true">Fetching and checking original bytes…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(done()){<p class="note" role="status">File opened and checked. An older-app copy stays a copy; confirming your review is a separate step.</p>}</article>`,
+  template: `<article class="member stack"><p>{{metadata()?.original_name||'Original file'}} · @if(metadata();as m){{{type(m.mime)}} · {{size(m.size)}}}@else{File details load when you open it}</p><p>Your access is checked each time you open the file. No public link is made.</p>@if(!available()){<p class="note warn">The original file was not available last time. Open or Download checks your access and the file again. You can still request a correction.</p>}@if(pendingAttachment()){<p>Uploaded original is not yet attached to this saved incident. Save the draft before inspecting through its authenticated evidence route.</p>}@else{<div class="wrap"><button type="button" class="btn" [disabled]="busy()" (click)="inspect('open')">Open {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button><button type="button" class="btn" [disabled]="busy()" (click)="inspect('download')">Download {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button></div>}@if(busy()){<p role="status" aria-busy="true">Fetching and checking original bytes…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(done()){<p class="note" role="status">File opened and checked. An older-app copy stays a copy; confirming your review is a separate step.</p>}</article>`,
   styleUrls: ['../vulnerability.css', '../command.css'],
 })
 export class CommandOriginal {
@@ -19,6 +20,9 @@ export class CommandOriginal {
   readonly error = signal('');
   readonly done = signal(false);
   readonly api = inject(CommandApi);
+  /** E2E (10 Dec 2026): "JPEG image · 1.2 MB", not the MIME type and a count of bytes. */
+  readonly type = fileType;
+  readonly size = fileSize;
   readonly access = inject(AccessService);
   private epoch = 0;
   private controller: AbortController | null = null;

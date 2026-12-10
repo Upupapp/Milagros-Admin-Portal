@@ -9,6 +9,7 @@ import { NormalCheckoutApi } from '../../core/normal-checkout-api';
 import { NormalCheckoutModel } from '../../core/normal-checkout-model';
 import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
+import { plural } from '../../core/overview';
 @Component({
   selector: 'app-normal-checkout',
   imports: [FormsModule, RouterLink],
@@ -81,7 +82,7 @@ export class NormalCheckoutPage {
     const reads = this.model.options()?.counter_reads ?? this.model.current()?.counter_reads ?? [];
     const read = reads.find((r) => r.centre_id === s.centre_id);
     const room = read?.status === 'current' ? read.result?.counts.rooms.find((r) => r.room_id === s.room_id) : undefined;
-    return room ? `${this.count(room.present)} present / ${this.count(room.present_families)} families` : 'Unknown';
+    return room ? `${this.count(room.present)} present / ${this.counted(room.present_families, 'family', 'families')}` : 'Unknown';
   });
   readonly confirmationLive = computed(() => {
     this.now();
@@ -286,6 +287,10 @@ export class NormalCheckoutPage {
   }
   count(n: number | null | undefined) {
     return n === null || n === undefined ? 'Unknown' : String(n);
+  }
+  /** "1 family", "3 families", "Unknown families" (E2E 10 Dec 2026: "1 families"). */
+  counted(n: number | null | undefined, one: string, many: string) {
+    return n === null || n === undefined ? 'Unknown ' + many : plural(n, one, many);
   }
   async save() {
     if (this.canManage()) await this.model.save();

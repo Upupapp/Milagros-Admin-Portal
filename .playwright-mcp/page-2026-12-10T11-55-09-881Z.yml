@@ -1,0 +1,32 @@
+- generic [ref=f1e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - group:
+              - generic [ref=f1e128]: Menu
+              - generic [ref=f1e129]: Your account and municipal offices
+              - button "Profile photo options Profile photo options CB" [ref=f1e130]
+              - generic [ref=f1e131]: Verified
+              - generic [ref=f1e132]: Corazon Bautista
+              - generic [ref=f1e133]: ACCOUNT
+              - button "Profile and IDs" [ref=f1e134]
+              - button "Resident profile" [ref=f1e135]
+              - button "Resident ID Sample ID. Not valid for official transactions." [active] [ref=f1e136]
+              - button "Settings" [ref=f1e137]
+              - generic [ref=f1e138]: ACTIVITY
+              - button "My requests" [ref=f1e139]
+              - button "Payments What you paid, with receipts" [ref=f1e140]
+              - button "Documents" [ref=f1e141]
+              - generic [ref=f1e142]: MORE
+              - button "Directory" [ref=f1e143]
+              - button "Help & support" [ref=f1e144]
+              - button "Privacy" [ref=f1e145]
+              - button "Sign out" [ref=f1e146]
+          - generic:
+            - button "Home" [ref=f1e147]
+            - button "Tulong" [ref=f1e148]
+            - button "Balita" [ref=f1e149]
+            - button "Events" [ref=f1e150]
+            - button "Menu" [ref=f1e151]

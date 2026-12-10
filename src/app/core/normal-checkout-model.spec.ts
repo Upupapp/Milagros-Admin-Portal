@@ -49,6 +49,18 @@ describe('checkout deliberate private notes', () => {
 });
 describe('checkout normative V3 counter provenance', () => {
   it('accepts exact current read/result tuples', () => expect(validCheckoutCounters(counters())).toBe(true));
+  it("accepts the read's centre name, or null, and nothing else extra (E2E 10 Dec 2026: every checkout failed)", () => {
+    const named = counters();
+    named.counter_reads[0].centre_label = 'Sample Evacuation Centre';
+    expect(validCheckoutCounters(named)).toBe(true);
+    named.counter_reads[0].centre_label = null;
+    expect(validCheckoutCounters(named)).toBe(true);
+    named.counter_reads[0].centre_label = '';
+    expect(validCheckoutCounters(named)).toBe(false);
+    const extra = counters();
+    (extra.counter_reads[0] as unknown as Record<string, unknown>)['unexpected'] = 1;
+    expect(validCheckoutCounters(extra)).toBe(false);
+  });
   it('rejects a plausible zero placeholder for an unavailable counter', () => {
     const c = counters();
     c.counter_reads = [

@@ -1,0 +1,41 @@
+- generic [ref=e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e41]
+              - heading "Create account" [level=2] [ref=e42]
+            - progressbar "14" [ref=e43]
+            - generic [ref=e44]: 1 / 7
+            - generic [ref=e45]: Hakbang 1 · Personal
+            - group:
+              - generic [ref=e46]: Tell us about you
+              - textbox "First name" [active] [ref=e48]
+              - textbox "Middle name (optional)" [ref=e50]
+              - textbox "Last name" [ref=e52]
+              - textbox "Suffix (optional) Jr., Sr., III" [ref=e54]
+              - textbox "Date of birth 12 Apr 1992" [ref=e56]
+              - generic [ref=e57]: Sex
+              - button "Male" [ref=e58]
+              - button "Female" [ref=e59]
+              - button "Prefer not to say" [ref=e60]
+              - textbox "Mobile 09XX XXX XXXX 11 digits, starts with 09" [ref=e62]
+              - textbox "Email About Email" [ref=e64]
+              - generic [ref=e65]:
+                - textbox "Create a password" [ref=e66]
+                - button "Show password" [ref=e67]
+              - generic [ref=e68]: "Your password needs:"
+              - generic [ref=e69]: 8 or more characters, still needed
+              - generic [ref=e70]: An uppercase letter, still needed
+              - generic [ref=e71]: A lowercase letter, still needed
+              - generic [ref=e72]: A number, still needed
+              - generic [ref=e73]: "A special character (! @ #), still needed"
+              - generic [ref=e74]:
+                - textbox "Confirm password" [ref=e75]
+                - button "Show password" [ref=e76]
+              - textbox "Barangay Choose your barangay" [ref=e78]
+              - textbox "House no. / Street / Purok Purok 3, Rizal St." [ref=e80]
+            - button "Back" [ref=e81]
+            - button "Continue" [disabled] [ref=e82]

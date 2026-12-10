@@ -275,6 +275,20 @@ describe('the API client', () => {
     expect(describeError(dup)).toBe('Confirm duplicates were checked before recording triage');
   });
 
+  it('keeps a problem the form has no label for beside the labelled ones (E2E 10 Dec 2026, refused dispatch)', () => {
+    const refused = new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+      { path: '/resources', message: 'Too small: expected array to have >=1 items' },
+      { path: '/lead_person_id', message: 'Too small: expected string to have >=1 characters' },
+      { path: '/instructions', message: 'Required' },
+    ]);
+    expect(describeError(refused, { '/lead_person_id': 'Team lead', '/instructions': 'Instructions' })).toBe(
+      'Some details need fixing. Resources: add at least 1. Team lead: fill this in. Instructions: fill this in.',
+    );
+    expect(describeError(refused, { '/resources': 'Choose teams', '/lead_person_id': 'Team lead', '/instructions': 'Instructions' })).toBe(
+      'Some details need fixing. Choose teams: add at least 1. Team lead: fill this in. Instructions: fill this in.',
+    );
+  });
+
   it('reads Retry-After on a 429', async () => {
     const api = client();
     s = stub(429, { error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { 'retry-after': '42' });

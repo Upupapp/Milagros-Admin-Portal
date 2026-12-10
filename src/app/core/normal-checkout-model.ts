@@ -156,7 +156,11 @@ export function validCheckoutCounters(c: NCCounters) {
       (r, i) =>
         id(r.centre_id) &&
         (i === 0 || rs[i - 1].centre_id < r.centre_id) &&
-        keys(r, 'centre_id,status,binding,result,reasons,checked_at') &&
+        // E2E 10 Dec 2026: the backend added `centre_label`; this strict check refused it, so every checkout read
+        // "Checkout could not be verified". It is optional (older servers omit it): a name, or null when unreadable.
+        (keys(r, 'centre_id,status,binding,result,reasons,checked_at') ||
+          (keys(r, 'centre_id,centre_label,status,binding,result,reasons,checked_at') &&
+            (r.centre_label === null || text(r.centre_label)))) &&
         time(r.checked_at) &&
         reasons(r.reasons) &&
         (r.status === 'current'

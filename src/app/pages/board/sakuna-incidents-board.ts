@@ -213,7 +213,7 @@ const TYPE_ICON: Record<string, string> = {
             <dl class="kvs">
               <div><dt>Reporter</dt><dd>{{ x.reporter_name || 'Not recorded' }}</dd></div>
               <div><dt>Category</dt><dd>{{ typeLabel(x.type) }}</dd></div>
-              <div><dt>Evidence</dt><dd>{{ x.evidence_count ? x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') : 'None' }}</dd></div>
+              <div><dt>Evidence</dt><dd>@if (x.evidence_count && x.kind === 'command') {<a [routerLink]="route(x)" [queryParams]="{ files: 1 }">{{ x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') }} · View</a>} @else {{{ x.evidence_count ? x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') : 'None' }}}</dd></div>
               <div><dt>Source</dt><dd>{{ sourceLabel(x) }}</dd></div>
             </dl>
             @if (x.location?.description) {

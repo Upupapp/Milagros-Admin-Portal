@@ -167,7 +167,14 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     LIST_STYLES +
     FIELD_STYLES +
     `
-    .split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
+    /* E2E (10 Dec 2026): the page scrolled sideways at 600 px. A one-column grid of "1fr" grows to its widest content (a
+       long unbroken audience name or "Checked against" source, the table); each part now keeps to the page's width, long
+       words break, and the table scrolls inside its own box if it still can't fit. */
+    .split > * { min-width: 0; }
+    .side, td { overflow-wrap: anywhere; }
+    .tablewrap { max-width: 100%; overflow-x: auto; }
+    .find { flex-wrap: wrap; }
     .toolbar { margin-bottom: var(--s-2); }
     .side { gap: var(--s-2); } .side h2 { font-size: var(--fs-lg); font-weight: 600; } .side h3 { font-size: var(--fs-md); font-weight: 600; margin-top: var(--s-2); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }

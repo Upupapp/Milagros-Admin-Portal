@@ -1,0 +1,12 @@
+[  193999ms] [ERROR] Failed to load resource: the server responded with a status of 403 () @ https://milagros-admin.netlify.app/api/v1/staff/barangays/2af9db80-af72-5edc-ab93-75774c56070e/preparedness:1
+[  265773ms] [ERROR] Failed to load resource: the server responded with a status of 403 () @ https://milagros-admin.netlify.app/api/v1/staff/barangays/2af9db80-af72-5edc-ab93-75774c56070e/preparedness:1
+[  291307ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/service-analytics?from=2026-12-04&to=2026-12-10&kind=tulong:1
+[  291338ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/service-analytics?from=2026-12-04&to=2026-12-10&kind=dokyu:1
+[  373835ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/balita/summary:1
+[  373836ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/comments?status=Visible&limit=3:1
+[  373836ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/categories:1
+[  373837ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/posts?sort=created&limit=20:1
+[  417445ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/alert-communities?limit=50:1
+[  534457ms] [ERROR] Failed to load resource: the server responded with a status of 400 () @ https://milagros-admin.netlify.app/api/v1/staff/alert-followup-owners/?community_id=74bfaa42-b00f-420d-a6be-4c8c269f9086:1
+[  637007ms] [ERROR] Failed to load resource: the server responded with a status of 409 () @ https://milagros-admin.netlify.app/api/v1/staff/alert-advisories/9b4bd0b6-3d79-43f3-9807-3f9cab53191d/approve:1
+[  678314ms] [ERROR] Failed to load resource: the server responded with a status of 400 () @ https://milagros-admin.netlify.app/api/v1/staff/alert-advisories/9b4bd0b6-3d79-43f3-9807-3f9cab53191d/publish:1

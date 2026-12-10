@@ -536,7 +536,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(row('Stays')).toBe('Sample head, Sample child, Sample elder');
     // Everyone present is in one room: the summary names it once and the rows don't repeat it.
     expect(row('Source room')).toBe('Recorded center and room');
-    expect(row('Room now')).toBe('2 present / 1 families');
+    expect(row('Room now')).toBe('2 present / 1 family');
     expect(el.querySelector('.plist .member .block')).toBeNull();
     expect(row('Draft')).toBe('Not saved');
     expect(row('Physical confirmation')).toBe('Not attested');
@@ -556,7 +556,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     page.model.options.set({ source, counter_reads: c.counter_reads, authority: c.authority } as unknown as NCOptions);
     fixture.detectChanges();
     expect(row('Source room')).toBe('Sample center A (test only) / Sample room 1 · read only');
-    expect(row('Room now')).toBe('2 present / 1 families');
+    expect(row('Room now')).toBe('2 present / 1 family');
     page.model.draft.set({
       id: 'draft',
       consumed_at: null,

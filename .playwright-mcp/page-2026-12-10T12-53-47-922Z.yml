@@ -1,0 +1,28 @@
+- generic [active] [ref=f4e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Services" [ref=f4e582]
+              - heading "Emergency" [level=2] [ref=f4e583]
+              - button "Chats" [ref=f4e584]
+              - button "Alerts, 9+ unread" [ref=f4e585]
+            - generic:
+              - group:
+                - generic [ref=f4e586]: MDRRMO · Milagros, Masbate
+                - generic:
+                  - button "911 National emergency" [ref=f4e588]
+                  - generic [ref=f4e589]: "MDRRMO Milagros Number: Not recorded"
+                - button "Report an incident" [ref=f4e591]
+                - button "Alerts & advisories Mga balita at abiso sa komunidad" [ref=f4e593]
+                - group "Evacuation centers":
+                  - button "About Evacuation centers" [ref=f4e595]
+                  - button "E2E TEST Sample Gym (not a real centre) Reported open Your barangay" [ref=f4e596]
+          - generic:
+            - button "Home" [ref=f4e597]
+            - button "Tulong" [ref=f4e598]
+            - button "Balita" [ref=f4e599]
+            - button "Events" [ref=f4e600]
+            - button "Menu" [ref=f4e601]

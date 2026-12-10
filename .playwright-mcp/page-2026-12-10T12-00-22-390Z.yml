@@ -1,0 +1,189 @@
+- generic [ref=f4e5]:
+  - link "Skip to content" [ref=f4e6] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f4e7]:
+    - navigation "Portal sections" [ref=f4e8]:
+      - link "Seal of the Municipality of Milagros Milagros Admin Milagros, Masbate" [ref=f4e9] [cursor=pointer]:
+        - /url: /
+        - img "Seal of the Municipality of Milagros" [ref=f4e10]
+        - generic [ref=f4e11]:
+          - generic [ref=f4e12]: Milagros Admin
+          - generic [ref=f4e13]: Milagros, Masbate
+      - generic [ref=f4e14]:
+        - button "Overview" [expanded] [ref=f4e15] [cursor=pointer]
+        - link "Dashboard" [ref=f4e20] [cursor=pointer]:
+          - /url: /dashboard/overview
+      - generic [ref=f4e25]:
+        - button "People" [expanded] [ref=f4e26] [cursor=pointer]
+        - link "Residents" [ref=f4e31] [cursor=pointer]:
+          - /url: /residents/overview
+        - list [ref=f4e36]:
+          - listitem [ref=f4e37]:
+            - link "Overview" [ref=f4e38] [cursor=pointer]:
+              - /url: /residents/overview
+          - listitem [ref=f4e40]:
+            - link "Resident registry" [ref=f4e41] [cursor=pointer]:
+              - /url: /residents/resident-registry
+          - listitem [ref=f4e43]:
+            - link "Verification" [ref=f4e44] [cursor=pointer]:
+              - /url: /residents/verification-queue
+          - listitem [ref=f4e46]:
+            - link "Households" [ref=f4e47] [cursor=pointer]:
+              - /url: /residents/households
+          - listitem [ref=f4e49]:
+            - link "Barangay updates" [ref=f4e50] [cursor=pointer]:
+              - /url: /residents/barangay-updates
+        - link "Resident ID" [ref=f4e52] [cursor=pointer]:
+          - /url: /digital-id/resident-ids
+      - generic [ref=f4e57]:
+        - button "Services" [expanded] [ref=f4e58] [cursor=pointer]
+        - link "Dokyu" [ref=f4e63] [cursor=pointer]:
+          - /url: /dokyu/overview
+        - link "Tulong" [ref=f4e68] [cursor=pointer]:
+          - /url: /tulong/overview
+        - link "Sakuna" [ref=f4e73] [cursor=pointer]:
+          - /url: /sakuna/overview
+        - link "Payments" [ref=f4e78] [cursor=pointer]:
+          - /url: /payments/overview
+      - generic [ref=f4e83]:
+        - button "Communication" [expanded] [ref=f4e84] [cursor=pointer]
+        - link "Balita & Events" [ref=f4e89] [cursor=pointer]:
+          - /url: /balita/balita-posts
+        - link "App content" [ref=f4e94] [cursor=pointer]:
+          - /url: /app-content/home-banners
+        - link "Notifications" [ref=f4e99] [cursor=pointer]:
+          - /url: /notifications/broadcasts
+        - link "Directory" [ref=f4e104] [cursor=pointer]:
+          - /url: /directory/offices-and-heads
+        - link "Support" [ref=f4e109] [cursor=pointer]:
+          - /url: /support/problem-reports
+      - generic [ref=f4e114]:
+        - button "Administration" [expanded] [ref=f4e115] [cursor=pointer]
+        - link "Access control" [ref=f4e120] [cursor=pointer]:
+          - /url: /access/admin-users
+        - link "System settings" [ref=f4e125] [cursor=pointer]:
+          - /url: /settings/barangays
+    - generic [ref=f4e130]:
+      - banner [ref=f4e131]:
+        - generic [ref=f4e132]:
+          - generic [ref=f4e133]: Barangay filter
+          - combobox "Barangay filter" [ref=f4e137] [cursor=pointer]:
+            - option "Whole LGU · 27 barangays" [selected]
+            - option "Brgy. Bacolod"
+            - option "Brgy. Bangad"
+            - option "Brgy. Bara"
+            - option "Brgy. Bonbon"
+            - option "Brgy. Calasuche"
+            - option "Brgy. Calumpang"
+            - option "Brgy. Capaculan"
+            - option "Brgy. Cayabon"
+            - option "Brgy. Guinluthangan"
+            - option "Brgy. Jamorawon"
+            - option "Brgy. Magsalangi"
+            - option "Brgy. Matagbac"
+            - option "Brgy. Matanglad"
+            - option "Brgy. Matiporon"
+            - option "Brgy. Moises R. Espinosa"
+            - option "Brgy. Narangasan"
+            - option "Brgy. Pamangpangon"
+            - option "Brgy. Paraiso"
+            - option "Brgy. Poblacion East"
+            - option "Brgy. Poblacion West"
+            - option "Brgy. San Antonio"
+            - option "Brgy. San Carlos"
+            - option "Brgy. Sawmill"
+            - option "Brgy. Tagbon"
+            - option "Brgy. Tawad"
+            - option "Brgy. Tigbao"
+            - option "Brgy. Tinaclipan"
+        - search [ref=f4e138]:
+          - generic [ref=f4e139]: Search the portal
+          - combobox "Search the portal" [ref=f4e143]
+        - button "34 new notifications" [ref=f4e145] [cursor=pointer]:
+          - generic [ref=f4e149]: "34"
+        - link "Request chats" [ref=f4e150] [cursor=pointer]:
+          - /url: /chats
+        - generic [ref=f4e154]:
+          - generic [ref=f4e155]: View the portal as
+          - generic [ref=f4e156]: SA
+          - combobox "View the portal as SA" [ref=f4e157] [cursor=pointer]:
+            - option "Support Staff (Tawad)"
+            - option "Operations Officer"
+            - option "Transport Reviewer"
+            - option "Transport Resources Officer"
+            - option "Relief Stock Officer"
+            - option "Relief Allocation Officer"
+            - option "Damage Reviewer"
+            - option "Super Admin" [selected]
+            - option "DRRM Officer"
+            - option "MDRRMO Staff"
+            - option "Information Officer"
+            - option "MSWD Officer"
+            - option "Super Admin 2"
+            - option "Municipal Administrator"
+            - option "MSWDO Staff"
+            - option "Content Editor"
+            - option "Sample Responder Two (test)"
+        - button "Sign out" [ref=f4e158] [cursor=pointer]
+      - main [ref=f4e159]:
+        - navigation "Verification sections" [ref=f4e160]:
+          - link "To review" [ref=f4e161] [cursor=pointer]:
+            - /url: /residents/verification-queue
+          - link "Rejected & appeals" [ref=f4e162] [cursor=pointer]:
+            - /url: /residents/rejected-and-appeals
+          - link "Duplicates" [ref=f4e163] [cursor=pointer]:
+            - /url: /residents/duplicate-accounts
+        - generic [ref=f4e165]:
+          - link "Verification queue" [ref=f4e166] [cursor=pointer]:
+            - /url: /residents/verification-queue
+          - generic [ref=f4e170]:
+            - generic [ref=f4e171]:
+              - generic [ref=f4e172]: MR
+              - generic [ref=f4e173]:
+                - heading "Verify Marisol Reyes Sampleton" [level=1] [ref=f4e174]
+                - generic [ref=f4e175]: MM-RES-2026-0035 · Brgy. Tawad · attempt 3 · submitted 10 Dec 2026
+              - generic [ref=f4e176]: Approved
+            - link "Open the resident" [ref=f4e177] [cursor=pointer]:
+              - /url: /residents/resident/2635649d-602c-4a3d-93ac-52a66883bb83
+          - region "Details and ID" [ref=f4e178]:
+            - heading "Details and ID" [level=2] [ref=f4e179]
+            - generic [ref=f4e180]:
+              - generic [ref=f4e181]:
+                - term [ref=f4e182]: Name
+                - definition [ref=f4e183]: Marisol Reyes Sampleton
+              - generic [ref=f4e184]:
+                - term [ref=f4e185]: Date of birth
+                - definition [ref=f4e186]: 15 Apr 1992
+              - generic [ref=f4e187]:
+                - term [ref=f4e188]: Address
+                - definition [ref=f4e189]: Purok 2, Sample St.
+              - generic [ref=f4e190]:
+                - term [ref=f4e191]: Mobile
+                - definition [ref=f4e192]: "09000000102"
+              - generic [ref=f4e193]:
+                - term [ref=f4e194]: ID shown
+                - definition [ref=f4e195]: Driver's license
+              - generic [ref=f4e196]:
+                - term [ref=f4e197]: Sectors
+                - definition [ref=f4e198]:
+                  - list "Sectors" [ref=f4e200]:
+                    - listitem [ref=f4e201]: Solo parent
+                    - listitem [ref=f4e202]: Fisherfolk
+                    - listitem [ref=f4e203]: Registered voter
+            - paragraph [ref=f4e204]: Check the sectors against the ID and papers.
+            - generic [ref=f4e205]:
+              - figure "ID photo" [ref=f4e206]:
+                - generic [ref=f4e208]: Loading…
+              - figure "Selfie" [ref=f4e209]:
+                - generic [ref=f4e211]: Loading…
+          - region "Earlier attempts" [ref=f4e212]:
+            - heading "Earlier attempts" [level=2] [ref=f4e213]
+            - generic [ref=f4e215]:
+              - text: Attempt 1 · Info requested
+              - generic [ref=f4e216]: 10 Dec 2026 · ID photo is not clear
+            - generic [ref=f4e218]:
+              - text: Attempt 2 · Revoked
+              - generic [ref=f4e219]: "10 Dec 2026 · Verification revoked: E2E test: checking the revoke step. Please submit your ID again."
+  - generic:
+    - status
+    - alert

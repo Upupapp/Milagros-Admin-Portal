@@ -408,8 +408,12 @@ export class CommandApi {
           actor_user_id: string;
           acting_person_id: string;
           recorded_at: string;
+          /** "create", "save", "check", or "allocated:<assignment id>" / "released:<assignment id>". */
           action: string;
           snapshot: CommandResource;
+          /** The incident an allocation or release was for, when the server sends it (requested of the backend, E2E 10 Dec 2026). */
+          incident_id?: string | null;
+          incident_ref?: string | null;
         }
       >
     >(this.resource(id) + '/history', { query: { limit: 25, cursor }, signal });

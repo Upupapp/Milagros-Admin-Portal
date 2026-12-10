@@ -26,6 +26,8 @@ export interface EvacIdentity {
   fingerprint: string;
   display: EvacDisplay;
   identity: 'verified_account' | 'manual_confirmation_required' | 'verified_resident_qr';
+  /** False for a family with no resident app sign-in (backend, owner decision 10 Dec 2026); older servers omit it. */
+  app_sign_in?: boolean;
   arrival_confirmed: false;
   admission_authorized: false;
 }

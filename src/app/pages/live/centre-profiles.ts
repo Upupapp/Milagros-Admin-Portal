@@ -30,6 +30,52 @@ import { Toasts } from '../../core/toast';
 import { Pager, pageOf } from '../pager';
 import { toneOf } from '../../core/status';
 import { barangayShort } from '../../core/barangays';
+import { roleByKey } from '../../core/roles';
+
+/**
+ * Who shares a center with residents: Share centre profiles is a deciding action, held by the MDRRMO head and not its
+ * staff (docs/ROLES.md, "MDRRMO: incident response and advisories"); Access control can give it to someone else.
+ */
+export function centreSharerText(again = false): string {
+  const head = roleByKey('mdrrmo')?.title ?? 'MDRRMO head';
+  return (
+    'Only the ' +
+    head +
+    ', or someone given Share centre profiles in Access control, can share it ' +
+    (again ? 'again.' : 'with residents.')
+  );
+}
+/**
+ * What a recorded command did to public sharing (E2E 10 Dec 2026: saving ended sharing silently, and sharing still
+ * read "Center profile saved."). `wasShared` is the record before the command, for a receipt without
+ * `public_share_ended` (an edit replayed from before BE-14).
+ */
+export function centreCommandCopy(
+  action: 'save' | 'share' | 'withdraw',
+  r: Pick<CentreReceipt, 'public_share_ended'>,
+  after: Pick<ManagedCentre, 'sharing_current' | 'state'> | null,
+  wasShared: boolean,
+  canShare: boolean,
+): { toast: string; notice: string } {
+  const until = after?.state.sharing?.expires_at ? dateTime(after.state.sharing.expires_at) : '';
+  if (action === 'share')
+    return {
+      toast: 'Center profile shared' + (until ? ' until ' + until : '') + '.',
+      notice: 'Shared with residents' + (until ? ' until ' + until : '') + '. Saving any change ends sharing.',
+    };
+  if (action === 'withdraw')
+    return { toast: 'Public sharing withdrawn.', notice: 'Public sharing withdrawn. Residents no longer see this center in the app.' };
+  const again = canShare ? 'Share it again below.' : centreSharerText(true);
+  if (r.public_share_ended ?? wasShared)
+    return {
+      toast: 'Center profile saved. Public sharing ended.',
+      notice: 'Saved privately. Saving ended public sharing: residents no longer see this center in the app. ' + again,
+    };
+  return {
+    toast: 'Center profile saved.',
+    notice: 'Saved privately; residents don’t see it until it is shared.' + (canShare ? '' : ' ' + centreSharerText()),
+  };
+}
 @Component({
   selector: 'app-live-centre-profiles',
   imports: [PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary, Pager],
@@ -292,6 +338,20 @@ export class LiveCentreProfiles {
   canShare() {
     return this.actual() && this.can('Share centre profiles') && this.can('View centre private');
   }
+  /** Shown in the sharing step to someone who can't share (MDRRMO staff): who can. */
+  readonly sharerText = centreSharerText;
+  /** "Shared with residents until 12 Dec 2026, 5:00 PM", or not shared. */
+  sharingLine(c: ManagedCentre) {
+    const until = c.state.sharing?.expires_at;
+    return c.sharing_current ? 'Shared with residents' + (until ? ' until ' + dateTime(until) : '') : 'Not shared with residents';
+  }
+  /** Before saving a shared center: saving ends sharing, and who shares it again. */
+  shareEndsNote() {
+    return (
+      'This center is shared with residents now. Saving any change ends sharing. ' +
+      (this.canShare() ? 'Share it again after saving.' : centreSharerText(true))
+    );
+  }
   private apply(c: ManagedCentre) {
     this.record.set(c);
     this.draft.set(structuredClone(c.state.profile));
@@ -333,6 +393,7 @@ export class LiveCentreProfiles {
     if (this.conflict() || this.readRequired()) return;
     const key = this.key(action, body),
       actor = this.actorKey(),
+      wasShared = !!this.record()?.sharing_current,
       reviewed = JSON.stringify([this.record(), this.draft(), this.shareEvidence(), this.checked(), this.expires(), this.attested()]);
     this.clearPublic();
     void this.run(async (g) => {
@@ -350,15 +411,18 @@ export class LiveCentreProfiles {
       this.receipt.set(receipt);
       this.readRequired.set(true);
       this.notice.set('Command recorded. Reading the current saved profile.');
-      this.toasts.success('Center profile saved.');
+      const kind = action === 'share' || action === 'withdraw' ? action : 'save';
       try {
         const c = await this.api.get(receipt.entity_id, this.controller?.signal);
         if (g !== this.generation) return;
         this.apply(c);
-        this.notice.set('Current saved profile loaded. Saving does not publish it.');
+        const said = centreCommandCopy(kind, receipt, c, wasShared, this.canShare());
+        this.toasts.success(said.toast);
+        this.notice.set(said.notice);
         if (this.id !== c.id) await this.router.navigate(['/sakuna/centre-profiles/profile', c.id], { replaceUrl: true });
       } catch (e) {
         if (g === this.generation) {
+          this.toasts.success(centreCommandCopy(kind, receipt, null, wasShared, this.canShare()).toast);
           this.record.set(null);
           this.notice.set('Command recorded; current profile could not be loaded. Read the saved result before another action.');
         }

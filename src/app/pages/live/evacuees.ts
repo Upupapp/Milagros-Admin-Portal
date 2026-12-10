@@ -8,6 +8,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { plural } from '../../core/overview';
 /** E2E1-06: a refused form names its fields by their visible labels (the assistance form's fields body). */
 export const EVAC_LABELS: FieldLabels = {
   '/fields/kind': 'Assistance kind',
@@ -69,6 +70,36 @@ const blankPreparation = (): EvacPreparationFields => ({
 });
 /** 403 codes about a broken record, not about the person's access. */
 const DATA_PROBLEMS = ['EVAC_ACCOUNT_BLOCKED', 'EVAC_IDENTITY_INCONSISTENT'];
+/** A member's recorded stay as the server sends it in the family's state (S06: present at a center, in transit, departed). */
+type StayState = 'present' | 'in_transit' | 'departed';
+const stayState = (s: unknown): StayState | null => {
+  const v = (s as { state?: unknown } | null)?.state;
+  return v === 'present' || v === 'in_transit' || v === 'departed' ? v : null;
+};
+/** How many of the family's members are checked in, in transit or checked out. */
+export function physicalCounts(state: EvacBundle['aggregate']['state']) {
+  const n = (k: StayState) => state.stays.filter((s) => stayState(s) === k).length;
+  return {
+    present: n('present'),
+    inTransit: n('in_transit'),
+    departed: n('departed'),
+    none: !state.stays.length && !state.transfers.length,
+  };
+}
+/**
+ * The family's physical state in one line, by count (E2E 10 Dec 2026: "Physical state not shown here" was a dead end).
+ * Each member's center and room are on Record physical departure (Check out).
+ */
+export function physicalStateLine(state: EvacBundle['aggregate']['state']): string {
+  const c = physicalCounts(state);
+  if (c.none) return 'Registered identity · Not physically checked in';
+  const parts = [
+    c.present ? plural(c.present, 'member', 'members') + ' checked in' : '',
+    c.inTransit ? plural(c.inTransit, 'member', 'members') + ' in transit' : '',
+    c.departed ? plural(c.departed, 'member', 'members') + ' checked out' : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'A transfer is on record';
+}
 
 @Component({
   selector: 'app-live-evacuees',
@@ -138,6 +169,8 @@ const DATA_PROBLEMS = ['EVAC_ACCOUNT_BLOCKED', 'EVAC_IDENTITY_INCONSISTENT'];
 export class LiveEvacuees {
   readonly w = plainKey;
   readonly when = dateTime;
+  /** "1 current member", "3 current members". */
+  readonly plural = plural;
   readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private api = inject(EvacuationApi);
@@ -173,9 +206,27 @@ export class LiveEvacuees {
   readonly pickedId = signal('');
   readonly picked = computed(() => this.rows().find((c) => c.aggregate.id === this.pickedId()) ?? this.rows()[0] ?? null);
   stateText(c: EvacBundle) {
-    return c.aggregate.state.stays.length === 0 && c.aggregate.state.transfers.length === 0
-      ? 'Registered identity · Not physically checked in'
-      : 'Checked in or moving (see Check arrival)';
+    return physicalStateLine(c.aggregate.state);
+  }
+  /** Members checked in now: Check out is offered only then. */
+  present(c: EvacBundle) {
+    return physicalCounts(c.aggregate.state).present;
+  }
+  /**
+   * Check out (Record physical departure) opens for the person's own account with View on Evacuee monitoring, and
+   * records with Manage evacuation (normal-checkout.ts): the link is shown only to someone who can record there.
+   */
+  canCheckout() {
+    const a = this.access,
+      me = a.current();
+    return (
+      !!a.signedIn() &&
+      a.signedIn()?.id === me.id &&
+      !a.viewingAs() &&
+      canOpenSub(me, 'sakuna', 'evacuee-monitoring') &&
+      this.can('View') &&
+      this.can('Manage evacuation')
+    );
   }
   head(c: EvacBundle) {
     return c.display.members.find((m) => m.is_head)?.name ?? 'Not recorded';
@@ -723,6 +774,10 @@ export class LiveEvacuees {
         this.identitiesUnavailable.update((n) => (more ? n : 0) + (p.unavailable ?? 0));
       }
     });
+  }
+  /** The household head's name, so two families with the same family name can be told apart (E2E 10 Dec 2026). */
+  headName(f: EvacIdentity): string | null {
+    return f.display.members.find((m) => m.is_head)?.name ?? null;
   }
   /** `keepName`: a name typed in the lookup box stays, so the list stays filtered to it while the family is reviewed. */
   chooseFamily(id: string, keepName = '') {

@@ -1,0 +1,22 @@
+- generic [ref=f4e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=f4e220]
+            - heading "IR-2026-0019" [level=2] [ref=f4e221]
+            - generic [ref=f4e222]: Checked 8:22 PM
+            - button "Refresh" [ref=f4e223]
+            - generic:
+              - group:
+                - generic [ref=f4e224]: Submitted 10 Dec 2026, 8:22 PM Flooding Tawad · QA test - near the covered court (synthetic) Report received. Staff have not checked it yet. A report is not a dispatch.
+                - button "Chat with MDRRMO" [active] [ref=f4e226]
+                - generic:
+                  - generic [ref=f4e228]: Urgency Moderate
+                  - generic [ref=f4e229]: People 3
+                  - generic [ref=f4e230]: Place Not verified
+                - generic [ref=f4e232]: Progress Submitted Received · 10 Dec 2026, 8:22 PM Under Review, not reached yet Assigned, not reached yet Processing, not reached yet Under Verification, not reached yet Completed, not reached yet
+                - group "Your report QA test only - synthetic flooding report for end-to-end testing. Water ankle deep on the road, vehicles can pass slowly. Please disregard. qa-evidence.png Photo":
+                  - button "View original" [ref=f4e234]
+        - generic: Back

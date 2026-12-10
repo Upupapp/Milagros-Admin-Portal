@@ -119,6 +119,11 @@ export interface AlertCoverage {
   current: boolean;
   reason: string | null;
   known_registered_eligible: number;
+  /**
+   * E2E (10 Dec 2026): the residents with the app in this community's barangay whom none of the advisory's communities
+   * reaches (communities in one barangay share it). Publishing needs a follow-up for a community when it, or a missing
+   * phone or device, is above 0. Null only from a server older than 10 Dec 2026.
+   */
   unresolved_registered: number | null;
   missing_phone: number;
   missing_device: number;
@@ -176,6 +181,11 @@ export interface AlertTask extends AlertRow {
   actor_user_id: string;
   acting_person_id: string;
   recorded_at: string;
+}
+/** A staff person who may own a follow-up for a community (`GET /staff/alert-followup-owners`). */
+export interface AlertOwner {
+  person_id: string;
+  display_name: string;
 }
 export interface AlertHistory extends AlertRow {
   advisory_id: string;
@@ -334,11 +344,12 @@ export class AlertsApi {
   setMember(communityId: string, userId: string, body: AlertKey & { provenance: AlertProvenance; active: boolean }) {
     return this.client.put<AlertMembership>('/staff/alert-communities/' + communityId + '/members/' + userId, body);
   }
-  owner(personId: string, community_id: string, signal?: AbortSignal) {
-    return this.client.get<{ person_id: string; display_name: string; office_id: string; community_id: string }>(
-      '/staff/alert-followup-owners/' + encodeURIComponent(personId),
-      { query: { community_id }, signal },
-    );
+  /**
+   * E2E (10 Dec 2026, `listAlertFollowupOwners`): the staff who may own a follow-up for this community, sorted by name:
+   * exactly the people the follow-up POST accepts as `owner_person_id`. Replaces the by-ID lookup the form used to need.
+   */
+  owners(community_id: string, signal?: AbortSignal) {
+    return this.client.get<{ items: AlertOwner[] }>('/staff/alert-followup-owners', { query: { community_id }, signal });
   }
   target(userId: string, community_id: string, signal?: AbortSignal) {
     return this.client.get<{ user_id: string; account_id: string; display_name: string; barangay_id: string; registered: true }>(

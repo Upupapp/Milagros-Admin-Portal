@@ -6,6 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
 import { ContentImages } from '../../core/content-image';
+import { RecordTab } from '../../core/resident-groups';
 import { ResidentsApi, Submission, VerificationDetail } from '../../core/residents-api';
 import { RESIDENT_DETAILS } from '../../../testing/residents.fixtures';
 import { until } from '../../../testing/until';
@@ -50,7 +51,7 @@ const asked = attempt({
   },
 });
 
-function setup(current: Submission, history: Submission[]) {
+function setup(current: Submission, history: Submission[], person: Person = verifier) {
   const detail = {
     submission: {
       ...current,
@@ -72,7 +73,7 @@ function setup(current: Submission, history: Submission[]) {
     providers: [
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: current.id })) } },
-      { provide: AccessService, useValue: { current: signal(verifier), signedIn: signal(verifier) } },
+      { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person) } },
       { provide: ResidentsApi, useValue: { verification: vi.fn().mockResolvedValue(detail) } },
       { provide: ContentImages, useValue: { url: vi.fn().mockResolvedValue(''), forget: vi.fn() } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://synthetic.test/api/v1' } },
@@ -80,11 +81,14 @@ function setup(current: Submission, history: Submission[]) {
   });
   const fixture = TestBed.createComponent(LiveVerifyReview);
   const el = fixture.nativeElement as HTMLElement;
+  shown = el;
   return () => {
     fixture.detectChanges();
     return el.textContent ?? '';
   };
 }
+/** The page the last setup() opened. */
+let shown: HTMLElement;
 
 it('lists an earlier attempt that only asked for more information as Info requested', async () => {
   const text = setup(attempt({ id: 'v2', attempt: 2, status: 'Pending Review', decided_at: null }), [
@@ -102,6 +106,89 @@ it('heads a revoked verification Revoked, not Rejected', async () => {
   await until(() => text().includes('Verification revoked: synthetic reason'));
   expect(text()).toContain('Revoked');
   expect(text()).not.toContain('Rejected');
+});
+
+/** E2E 10 Dec 2026: attempt 1 of a resident whose attempt 3 was approved. */
+const approved3 = attempt({ id: 'v3', attempt: 3, status: 'Approved', submitted_at: '2026-12-05T01:00:00Z' });
+const rejected2 = attempt({
+  id: 'v2',
+  attempt: 2,
+  submitted_at: '2026-12-03T01:00:00Z',
+  rejection: { reason: 'Selfie is blurry', fixes: 'Send a clearer selfie' },
+});
+const words = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const page = () => shown;
+
+it('lists the attempts after this one as Later attempts, newest first, not as earlier ones', async () => {
+  const text = setup(asked, [asked, rejected2, approved3]);
+  await until(() => text().includes('Later attempts'));
+  expect(text()).not.toContain('Earlier attempts');
+  expect(text().indexOf('Attempt 3 · Approved')).toBeGreaterThan(-1);
+  expect(text().indexOf('Attempt 3 · Approved')).toBeLessThan(text().indexOf('Attempt 2 · Rejected'));
+  // The question was answered by a later attempt: the page does not say it is still waiting for one.
+  expect(text()).toContain('Info requested');
+  expect(text()).not.toContain('The resident answers in the app');
+});
+
+it('splits later and earlier attempts around the one opened', async () => {
+  const text = setup(rejected2, [asked, rejected2, approved3]);
+  await until(() => text().includes('Later attempts') && text().includes('Earlier attempts'));
+  expect(text().indexOf('Later attempts')).toBeLessThan(text().indexOf('Attempt 3 · Approved'));
+  expect(text().indexOf('Earlier attempts')).toBeLessThan(text().indexOf('Attempt 1 · Info requested'));
+  expect(text().indexOf('Attempt 3 · Approved')).toBeLessThan(text().indexOf('Earlier attempts'));
+});
+
+it('titles a decided verification "Verification of", and one still waiting "Verify"', async () => {
+  let text = setup(approved3, [asked, rejected2, approved3]);
+  await until(() => text().includes('Synthetic citizen') && !!page().querySelector('h1'));
+  expect(words(page().querySelector('h1'))).toBe('Verification of Synthetic citizen');
+  TestBed.resetTestingModule();
+  text = setup(attempt({ id: 'v4', attempt: 4, status: 'Resubmitted', decided_at: null }), [asked, attempt({ id: 'v4', attempt: 4 })]);
+  await until(() => text().includes('Synthetic citizen') && !!page().querySelector('h1'));
+  expect(words(page().querySelector('h1'))).toBe('Verify Synthetic citizen');
+});
+
+describe('the tab and the way back follow where the verification belongs', () => {
+  const withAppeals: Person = {
+    ...verifier,
+    tabs: { residents: { ...verifier.tabs['residents'], subs: ['resident-registry', 'verification-queue', 'rejected-and-appeals'] } },
+  };
+  const back = () => page().querySelector<HTMLAnchorElement>('a.back')!;
+  const tabOf = (id: string) => TestBed.inject(RecordTab).tabFor('/residents/verification/' + id);
+
+  it('one waiting for review stays under To review', async () => {
+    const waiting = attempt({ id: 'v4', attempt: 4, status: 'Pending Review', decided_at: null });
+    const text = setup(waiting, [asked, waiting], withAppeals);
+    await until(() => text().includes('Synthetic citizen') && tabOf('v4') !== undefined);
+    expect(tabOf('v4')).toBe('/residents/verification-queue');
+    expect([words(back()), back().getAttribute('href')]).toEqual(['Verification queue', '/residents/verification-queue']);
+  });
+
+  it("the resident's latest attempt, rejected, is under Rejected & appeals", async () => {
+    const text = setup(rejected2, [asked, rejected2], withAppeals);
+    await until(() => text().includes('Synthetic citizen') && tabOf('v2') !== undefined);
+    expect(tabOf('v2')).toBe('/residents/rejected-and-appeals');
+    expect([words(back()), back().getAttribute('href')]).toEqual(['Rejected & appeals', '/residents/rejected-and-appeals']);
+  });
+
+  it('an approved one, or a rejection a later attempt replaced, is under no tab and goes back to its status in the queue', async () => {
+    let text = setup(approved3, [asked, rejected2, approved3], withAppeals);
+    await until(() => text().includes('Synthetic citizen') && tabOf('v3') !== undefined);
+    expect(tabOf('v3')).toBe('');
+    expect(back().getAttribute('href')).toBe('/residents/verification-queue?status=Approved');
+    TestBed.resetTestingModule();
+    text = setup(asked, [asked, rejected2, approved3], withAppeals);
+    await until(() => text().includes('Synthetic citizen') && tabOf('v1') !== undefined);
+    expect(tabOf('v1')).toBe('');
+    expect(back().getAttribute('href')).toBe('/residents/verification-queue?status=Rejected');
+  });
+
+  it('without Rejected & appeals, a latest rejection goes back to the rejected list of the queue', async () => {
+    const text = setup(rejected2, [asked, rejected2]);
+    await until(() => text().includes('Synthetic citizen') && tabOf('v2') !== undefined);
+    expect(tabOf('v2')).toBe('');
+    expect(back().getAttribute('href')).toBe('/residents/verification-queue?status=Rejected');
+  });
 });
 
 /** An open verification with both photos and every check ticked, so Approve is ready. */

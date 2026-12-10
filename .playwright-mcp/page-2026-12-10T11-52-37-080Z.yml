@@ -1,0 +1,41 @@
+- generic [active] [ref=e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - button "Back" [ref=e178]
+              - heading "Create account" [level=2] [ref=e179]
+            - progressbar "14" [ref=e180]
+            - generic [ref=e181]: 1 / 7
+            - generic [ref=e182]: Hakbang 1 · Personal
+            - group:
+              - generic [ref=e183]: Tell us about you
+              - textbox "First name" [ref=e185]
+              - textbox "Middle name (optional)" [ref=e187]
+              - textbox "Last name" [ref=e189]
+              - textbox "Suffix (optional) Jr., Sr., III" [ref=e191]
+              - textbox "Date of birth" [ref=e193]
+              - generic [ref=e194]: Sex
+              - button "Male" [ref=e195]
+              - button "Female" [ref=e196]
+              - button "Prefer not to say" [ref=e197]
+              - textbox "Mobile 09XX XXX XXXX 11 digits, starts with 09" [ref=e199]
+              - textbox "Email About Email" [ref=e201]
+              - generic [ref=e202]:
+                - textbox "Create a password" [ref=e203]
+                - button "Show password" [ref=e204]
+              - generic [ref=e205]: "Your password needs:"
+              - generic [ref=e206]: 8 or more characters, still needed
+              - generic [ref=e207]: An uppercase letter, still needed
+              - generic [ref=e208]: A lowercase letter, still needed
+              - generic [ref=e209]: A number, still needed
+              - generic [ref=e210]: "A special character (! @ #), still needed"
+              - generic [ref=e211]:
+                - textbox "Confirm password" [ref=e212]
+                - button "Show password" [ref=e213]
+              - textbox "Barangay Choose your barangay" [ref=e215]
+              - textbox "House no. / Street / Purok Purok 3, Rizal St." [ref=e217]
+            - button "Back" [ref=e218]
+            - button "Continue" [disabled] [ref=e219]

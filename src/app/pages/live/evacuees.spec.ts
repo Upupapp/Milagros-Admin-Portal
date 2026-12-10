@@ -7,7 +7,7 @@ import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_SESSION_KEY } from '../../core/session';
 import { EvacuationApi, EvacBundle, EvacAssistance, EvacPreparation } from '../../core/evacuation-api';
-import { LiveEvacuees } from './evacuees';
+import { LiveEvacuees, physicalCounts, physicalStateLine } from './evacuees';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
 const actions = ['View', 'Register evacuees', 'Manage evacuation', 'Record evacuee assistance', 'View evacuee needs'];
@@ -346,6 +346,24 @@ describe('S06-I connected staff workflow', () => {
     expect(page.identitiesFailed()).toBe(true);
     expect(text()).toContain('The family list didn’t load');
     expect(text()).not.toContain('No families for this office');
+  });
+  it('lists a family with no app account and says so; one member reads "1 current member" (owner decision, 10 Dec 2026)', async () => {
+    const { page, fixture, api } = await setup('identity');
+    api.identities.mockResolvedValueOnce({
+      items: [
+        { family_id: 'family-a', display, app_sign_in: false },
+        { family_id: 'family-b', display, app_sign_in: true },
+      ],
+      next_cursor: null,
+      unavailable: 0,
+    });
+    page.chooseOffice('office-a');
+    await waitIdle(page);
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('Head: Synthetic head · 1 current member · No app account');
+    expect(text).not.toContain('1 current members');
+    expect(text.match(/No app account/g)).toHaveLength(1);
   });
   it('looks up canonical identity and requires explicit review before identity-only registration', async () => {
     const { page, api, navigate } = await setup('identity');
@@ -795,5 +813,59 @@ describe('family registry: two columns, the three next steps on the left', () =>
       () => fixture.detectChanges(),
     );
     expect(fixture.nativeElement.querySelector('.fsteps')).toBeNull();
+  });
+  // E2E 10 Dec 2026: staff found checkout only through Check arrival, and the card said "Physical state not shown here".
+  const checkedIn = (): EvacBundle => {
+    const f = family();
+    f.aggregate.state = {
+      stays: [{ member_id: 'member-a', family_id: 'family-a', placement: { centre_id: 'centre-a', room_id: 'room-a' }, state: 'present' }],
+      transfers: [],
+    };
+    return f;
+  };
+  it('offers Check out first and says how many are checked in when members are present', async () => {
+    const { page, fixture } = await setup('family');
+    page.record.set(checkedIn());
+    await until(
+      () => !!fixture.nativeElement.querySelector('.fsplit aside.fam .fsteps'),
+      () => fixture.detectChanges(),
+    );
+    const aside = fixture.nativeElement.querySelector('.fsplit > aside.fam') as HTMLElement;
+    expect(aside.querySelector('.fstate')!.textContent).toBe('1 member checked in · center and room in Check out');
+    expect(aside.textContent).not.toContain('Physical state not shown here');
+    const steps = Array.from(aside.querySelectorAll('.fsteps a')) as HTMLAnchorElement[];
+    expect(steps[0].textContent).toBe('Check out');
+    expect(steps[0].getAttribute('href')).toBe('/sakuna/evacuee-monitoring/checkout/registry-a');
+    expect(steps[0].classList.contains('primary')).toBe(true);
+    expect(steps.find((a) => a.textContent === 'Check arrival')!.classList.contains('primary')).toBe(false);
+  });
+  it('shows no Check out while viewing as someone else, and none when no one is checked in', async () => {
+    const { fixture, api, viewingAs } = await setup('family');
+    const links = () =>
+      Array.from(fixture.nativeElement.querySelectorAll('.fsteps a') as NodeListOf<HTMLAnchorElement>).map((a) => a.textContent);
+    await until(
+      () => !!fixture.nativeElement.querySelector('.fsteps'),
+      () => fixture.detectChanges(),
+    );
+    expect(links()).not.toContain('Check out');
+    expect(fixture.nativeElement.querySelector('.fstate')!.textContent).toBe('Registered identity · Not physically checked in');
+    // Viewing as someone else reloads the family; Record physical departure refuses that, so no link leads there.
+    api.get.mockResolvedValue(checkedIn());
+    viewingAs.set(true);
+    await until(
+      () => fixture.nativeElement.querySelector('.fstate')?.textContent === '1 member checked in',
+      () => fixture.detectChanges(),
+    );
+    expect(links()).toContain('Check arrival');
+    expect(links()).not.toContain('Check out');
+  });
+  it('words the physical state by count', () => {
+    const stay = (member_id: string, state: string) => ({ member_id, state });
+    expect(physicalStateLine({ stays: [], transfers: [] })).toBe('Registered identity · Not physically checked in');
+    expect(physicalStateLine({ stays: [stay('a', 'present'), stay('b', 'present'), stay('c', 'departed')], transfers: [] })).toBe(
+      '2 members checked in · 1 member checked out',
+    );
+    expect(physicalStateLine({ stays: [stay('a', 'in_transit')], transfers: [{}] })).toBe('1 member in transit');
+    expect(physicalCounts({ stays: [stay('a', 'departed')], transfers: [] }).present).toBe(0);
   });
 });

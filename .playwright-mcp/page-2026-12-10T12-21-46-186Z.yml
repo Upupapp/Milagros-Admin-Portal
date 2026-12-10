@@ -1,0 +1,20 @@
+- generic [ref=f4e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=f4e135]
+            - generic [ref=f4e136]: Step 1 of 3
+            - heading "Report incident" [level=2] [ref=f4e137]
+            - generic [ref=f4e138]: Life in danger? Call 911.
+            - button "Call 911" [ref=f4e139]
+            - generic:
+              - group:
+                - generic [ref=f4e140]: "Step 1 of 3: What"
+                - generic [ref=f4e142]: What is happening?
+                - button "Incident type Flooding" [ref=f4e144]
+                - group "How urgent? People affected":
+                  - button "How urgent does it seem? Moderate" [ref=f4e146]
+                  - textbox "Optional" [active] [ref=f4e148]
+            - 'button "Next: Where" [ref=f4e149]'

@@ -676,11 +676,14 @@ describe('residents from the server (API mode, A2)', () => {
     click('View');
     expect(body.querySelectorAll('app-household-timeline ul.all li')).toHaveLength(4);
     click('Show the timeline');
-    // Home: a short word on the tile, the full value as its title and accessible name; blanks read "Not recorded".
+    // Home: a short word on the tile, the full option as the app words it as its title and accessible name; blanks read
+    // "Not recorded". E2E 10 Dec 2026: the stored "Grid-Connected (Meralco/Coop)" reads "Grid-connected (electric
+    // cooperative)", as in the app (Meralco does not serve Masbate).
     const tile = (k: string) => Array.from(body.querySelectorAll('.htiles li')).find((t) => t.querySelector('.k')!.textContent === k)!;
     expect(tile('Power').querySelector('b')!.textContent).toBe('Grid');
-    expect(tile('Power').getAttribute('title')).toBe('Power: Grid-Connected (Meralco/Coop)');
-    expect(tile('Power').querySelector('.sr-only')!.textContent).toBe('Power: Grid-Connected (Meralco/Coop)');
+    expect(tile('Power').getAttribute('title')).toBe('Power: Grid-connected (electric cooperative)');
+    expect(tile('Power').querySelector('.sr-only')!.textContent).toBe('Power: Grid-connected (electric cooperative)');
+    expect(text()).not.toContain('Meralco');
     expect(tile('Water').classList.contains('blank')).toBe(true);
     expect(tile('Water').querySelector('b')!.textContent).toBe('Not recorded');
     expect(text()).not.toContain('Not given');
@@ -690,6 +693,44 @@ describe('residents from the server (API mode, A2)', () => {
       .click();
     harness.detectChanges();
     expect(body.querySelector('form #he-h')!.textContent).toBe('Edit the household');
+    // Every home option reads as the app shows it (`optionLabel` in the app's value_text.dart); the value sent stays the stored one.
+    const choices = (label: string) =>
+      Array.from(
+        Array.from(body.querySelectorAll('form label.field'))
+          .find((l) => l.firstChild!.textContent!.trim() === label)!
+          .querySelectorAll('option'),
+      ).map((o) => [o.textContent!.trim(), o.value]);
+    expect(choices('Electricity')).toEqual([
+      ['Not recorded', ''],
+      ['Grid-connected (electric cooperative)', 'Grid-Connected (Meralco/Coop)'],
+      ['Solar', 'Solar'],
+      ['Shared / informal connection', 'Shared / Informal Connection'],
+      ['None', 'None'],
+    ]);
+    expect(choices('Housing').map((c) => c[0])).toEqual(['Not recorded', 'Owned', 'Renting', 'Rent-free with consent', 'Informal settler']);
+    expect(choices('House type').map((c) => c[0])).toEqual([
+      'Not recorded',
+      'Concrete',
+      'Semi-concrete',
+      'Wood',
+      'Mixed / light materials',
+    ]);
+    expect(choices('Water').map((c) => c[0])).toEqual([
+      'Not recorded',
+      'Piped / communal system',
+      'Deep well',
+      'Shallow well',
+      'Bottled / refilled',
+      'Other',
+    ]);
+    expect(choices('Toilet').map((c) => c[0])).toEqual([
+      'Not recorded',
+      'Water-sealed (own use)',
+      'Water-sealed (shared)',
+      'Open pit',
+      'None',
+    ]);
+    expect(body.querySelector('form')!.textContent).not.toContain('Meralco');
   });
 
   it('marks each member card with the family’s needs and the head’s selfie, and puts the support review first (Proposal B)', async () => {

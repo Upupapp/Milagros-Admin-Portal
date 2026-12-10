@@ -1,7 +1,8 @@
 import { Component, input, output } from '@angular/core';
 import { Icon } from '../../core/ui';
 import { FormsModule } from '@angular/forms';
-import { CommandClosure, CommandFields, CommandLocation } from '../../core/command-api';
+import { CommandClosure, CommandEvidence, CommandFields, CommandLocation } from '../../core/command-api';
+import { CommandOriginal } from './command-original';
 import { typeLabel } from '../../core/incident-register-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { dateTime } from '../../core/dates';
@@ -73,6 +74,10 @@ const OUTCOME: Record<string, string> = {
   unable_to_complete: 'Could not be completed',
 };
 const RELATION: Record<string, string> = { family: 'A family', household: 'A household' };
+/** "1 photo or file", "3 photos or files", "None". */
+export function filesCount(n: number): string {
+  return n ? n + (n === 1 ? ' photo or file' : ' photos or files') : 'None';
+}
 
 /** QA-04 M7: a report's fields as staff read them, never as stored data. */
 @Component({
@@ -85,12 +90,24 @@ const RELATION: Record<string, string> = { family: 'A family', household: 'A hou
 <div><dt>People · households</dt><dd>{{value().people??'not given'}} · {{value().households??'not given'}}</dd></div>
 <div><dt>Location</dt><dd>{{value().location.description||'Not recorded'}} ({{place(value().location.mode)}})@if(value().location.lat!==null&&value().location.lng!==null){ · {{value().location.lat}}, {{value().location.lng}}}</dd></div>
 @if(value().relation.kind!=='none'){<div><dt>Reported for</dt><dd>{{relation(value().relation.kind)}} · {{value().relation.reported_id||'no reference given'}}</dd></div>}
-<div><dt>Photos or files</dt><dd>{{value().evidence_ids.length||'None'}}</dd></div>
-</dl>`,
+<div><dt>Photos or files</dt><dd>{{count(value().evidence_ids.length)}}</dd></div>
+</dl>
+@if(incident();as id){@for(e of files();track e.id){<app-command-original [incident]="id" [fileId]="e.id" [metadata]="e" [context]="context()" />}}`,
+  imports: [CommandOriginal],
   styleUrls: ['../vulnerability.css', '../command.css'],
 })
 export class CommandFieldsSummary {
   readonly value = input.required<CommandFields>();
+  /**
+   * E2E (10 Dec 2026): the incident and its kept files, so the photos and files the summary counts can be opened
+   * (it said only "Photos or files: 1"). Without them the count stays as it was.
+   */
+  readonly incident = input<string | null>(null);
+  readonly files = input<CommandEvidence[]>([]);
+  readonly context = input('full report');
+  count(n: number) {
+    return filesCount(n);
+  }
   type(t: string) {
     return typeLabel(t);
   }
@@ -115,7 +132,7 @@ export class CommandFieldsSummary {
 @if(value().exception){<div><dt>Why some proof is missing</dt><dd class="said">{{value().exception}}</dd></div>}
 <div><dt>Handed to another office</dt><dd>{{value().handoff_required?'Yes':'No'}}@if(!value().handoff_required&&value().no_handoff_reason){ · {{value().no_handoff_reason}}}</dd></div>
 @if(value().followup){<div><dt>Follow-up</dt><dd class="said">{{value().followup}}</dd></div>}
-<div><dt>Evidence files</dt><dd>{{value().evidence_ids.length||'None'}}</dd></div>
+<div><dt>Files attached to the closure</dt><dd>{{count(value().evidence_ids.length)}}</dd></div>
 <div><dt>Proposed</dt><dd>{{when(value().proposed_at)}}</dd></div>
 </dl>`,
   styleUrls: ['../vulnerability.css', '../command.css'],
@@ -123,6 +140,9 @@ export class CommandFieldsSummary {
 export class CommandClosureSummary {
   readonly value = input.required<CommandClosure>();
   readonly when = dateTime;
+  count(n: number) {
+    return filesCount(n);
+  }
   outcome(o: string) {
     return OUTCOME[o] ?? o;
   }

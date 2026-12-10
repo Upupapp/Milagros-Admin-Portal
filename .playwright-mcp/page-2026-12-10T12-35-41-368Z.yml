@@ -1,0 +1,21 @@
+- generic [active] [ref=f4e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=f4e340]
+            - heading "IR-2026-0019" [level=2] [ref=f4e341]
+            - generic [ref=f4e342]: Checked 8:35 PM
+            - button "Refresh" [ref=f4e343]
+            - generic:
+              - group:
+                - generic [ref=f4e344]: Under Verification 10 Dec 2026, 8:22 PM Flooding Tawad · QA test - near the covered court (synthetic) The response is finished and is being verified before your report is closed. A report is not a dispatch.
+                - button "Chat with Municipal Disaster Risk Reduction Management Office 1 unread message" [ref=f4e346]
+                - generic:
+                  - generic [ref=f4e348]: Urgency Moderate
+                  - generic [ref=f4e349]: People 3
+                  - generic [ref=f4e350]: Place Not verified
+                - generic [ref=f4e352]: "Progress Submitted Received · 10 Dec 2026, 8:22 PM Staff review pending Occurred: 10 Dec 2026, 8:34 PM Under Review Assigned Processing Under Verification QA test: your flooding test report has been closed. Occurred: 10 Dec 2026, 8:34 PM Completed, not reached yet"
+                - group "Your report QA test only - synthetic flooding report for end-to-end testing. Water ankle deep on the road, vehicles can pass slowly. Please disregard. qa-evidence.png Photo":
+                  - button "View original" [ref=f4e354]

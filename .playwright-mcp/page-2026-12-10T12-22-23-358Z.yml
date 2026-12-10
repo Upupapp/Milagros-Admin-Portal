@@ -1,0 +1,26 @@
+- generic [active] [ref=f4e4]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=f4e169]
+            - generic [ref=f4e170]: Step 3 of 3
+            - heading "Report incident" [level=2] [ref=f4e171]
+            - generic [ref=f4e172]: Life in danger? Call 911.
+            - button "Call 911" [ref=f4e173]
+            - generic:
+              - group:
+                - generic [ref=f4e174]: "Step 3 of 3: Details"
+                - generic [ref=f4e176]:
+                  - textbox "Description 138 / 500" [ref=f4e177]:
+                    - /placeholder: What happened, how many people are affected, can vehicles pass?
+                    - text: QA test only - synthetic flooding report for end-to-end testing. Water ankle deep on the road, vehicles can pass slowly. Please disregard.
+                  - generic [ref=f4e178]: Say where it is if you didn't share your location.
+                - generic [ref=f4e179]: Photos or video Optional
+                - group "Up to 3 photos or short videos (30 seconds or less). qa-evidence.png 386 KB":
+                  - button "Add photo" [ref=f4e181]
+                  - button "Add video" [ref=f4e182]
+                  - button "Remove qa-evidence.png" [ref=f4e183]
+                - generic [ref=f4e185]: Sending this report does not send a team. Call 911 if a life is in danger.
+            - generic [ref=f4e187]: Sending...

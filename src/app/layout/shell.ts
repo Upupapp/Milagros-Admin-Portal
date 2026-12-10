@@ -10,7 +10,7 @@ import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { PinnedDisasters } from '../core/disasters-api';
 import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
-import { residentEntries, residentGroupOfUrl } from '../core/resident-groups';
+import { RecordTab, residentEntries, residentGroupOfUrl } from '../core/resident-groups';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
@@ -235,6 +235,7 @@ export class Shell {
   /** Sakuna step 2: active and monitoring disasters, pinned under Disasters in the sidebar. */
   protected readonly pinnedDisasters = inject(PinnedDisasters);
   private readonly router = inject(Router);
+  private readonly recordTab = inject(RecordTab);
   private readonly shut = signal<Record<string, boolean>>({});
   protected readonly menuOpen = signal(false);
   private readonly url = toSignal(
@@ -354,7 +355,10 @@ export class Shell {
     const tabs = visibleTabs(g, me, this.mode),
       tools = visibleTools(g, me, this.mode);
     if (tabs.length + tools.length < 2) return null;
-    return { label: g.label, tabs, tools, current: tabOfUrl(g, this.url()) };
+    // A record page may say which tab its record belongs to (a decided verification is not "To review").
+    const hinted = this.recordTab.tabFor(this.url());
+    const current = hinted === undefined ? tabOfUrl(g, this.url()) : (tabs.find((t) => t.path === hinted) ?? null);
+    return { label: g.label, tabs, tools, current };
   });
 
   protected readonly lguWide = computed(() => !!tabByKey(this.activeTab())?.lguOnly);

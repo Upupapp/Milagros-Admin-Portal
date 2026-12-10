@@ -1,0 +1,19 @@
+- generic [ref=f4e4] [cursor=pointer]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - button "Back" [ref=f4e135]
+            - generic [ref=f4e136]: Step 2 of 3
+            - heading "Report incident" [level=2] [ref=f4e137]
+            - generic [ref=f4e138]: Life in danger? Call 911.
+            - button "Call 911" [ref=f4e139]
+            - generic:
+              - group:
+                - generic [ref=f4e140]: "Step 2 of 3: Where"
+                - generic [ref=f4e142]: Where is it happening?
+                - generic [ref=f4e150]: Barangay
+                - button "Use my current location Tawad Use my current location" [ref=f4e151]
+                - textbox "Landmark or street e.g. near the covered court, Purok 3" [ref=f4e154]
+            - 'button "Next: Details" [active] [ref=f4e155]'

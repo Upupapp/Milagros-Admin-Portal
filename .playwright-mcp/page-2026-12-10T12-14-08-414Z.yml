@@ -1,0 +1,176 @@
+- generic [ref=f23e128]:
+  - link "Skip to content" [ref=f23e129] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f23e130]:
+    - navigation "Portal sections" [ref=f23e131]:
+      - link "Seal of the Municipality of Milagros Milagros Admin Milagros, Masbate" [ref=f23e132] [cursor=pointer]:
+        - /url: /
+        - img "Seal of the Municipality of Milagros" [ref=f23e133]
+        - generic [ref=f23e134]:
+          - generic [ref=f23e135]: Milagros Admin
+          - generic [ref=f23e136]: Milagros, Masbate
+      - generic [ref=f23e137]:
+        - button "Overview" [expanded] [ref=f23e138] [cursor=pointer]
+        - link "Dashboard" [ref=f23e143] [cursor=pointer]:
+          - /url: /dashboard/my-work-queue
+      - generic [ref=f23e148]:
+        - button "Services" [expanded] [ref=f23e149] [cursor=pointer]
+        - link "Sakuna" [ref=f23e154] [cursor=pointer]:
+          - /url: /sakuna/overview
+        - list [ref=f23e159]:
+          - listitem [ref=f23e160]:
+            - link "Overview" [ref=f23e161] [cursor=pointer]:
+              - /url: /sakuna/overview
+          - listitem [ref=f23e163]:
+            - link "Disasters , 4 open" [ref=f23e164] [cursor=pointer]:
+              - /url: /sakuna/disasters
+              - generic [ref=f23e165]: Disasters
+              - generic [aria-hidden] [ref=f23e166]: "4"
+              - generic [ref=f23e167]: ", 4 open"
+          - listitem [ref=f23e168]:
+            - link "TEST ONLY - Typhoon drill damage (Dec 2026) , active" [ref=f23e169] [cursor=pointer]:
+              - /url: /sakuna/disasters/8bb12260-cf4b-439b-88c8-430f07b88327
+              - generic [ref=f23e171]: TEST ONLY - Typhoon drill damage (Dec 2026)
+              - generic [ref=f23e172]: ", active"
+          - listitem [ref=f23e173]:
+            - link "TEST ONLY - Typhoon drill (Dec 2026) , active" [ref=f23e174] [cursor=pointer]:
+              - /url: /sakuna/disasters/20c8eb78-8d70-4060-bb17-f5be54d60333
+              - generic [ref=f23e176]: TEST ONLY - Typhoon drill (Dec 2026)
+              - generic [ref=f23e177]: ", active"
+          - listitem [ref=f23e178]:
+            - link "Sample Typhoon , active" [ref=f23e179] [cursor=pointer]:
+              - /url: /sakuna/disasters/726c71f1-1f50-4893-a141-c3c7dc8c1930
+              - generic [ref=f23e181]: Sample Typhoon
+              - generic [ref=f23e182]: ", active"
+          - listitem [ref=f23e183]:
+            - link "All 4 open disasters" [ref=f23e184] [cursor=pointer]:
+              - /url: /sakuna/disasters
+          - listitem [ref=f23e186]:
+            - link "Incident reports" [ref=f23e187] [cursor=pointer]:
+              - /url: /sakuna/incident-reports
+          - listitem [ref=f23e189]:
+            - link "Hotlines" [ref=f23e190] [cursor=pointer]:
+              - /url: /sakuna/hotlines
+          - listitem [ref=f23e192]:
+            - link "Evacuation centers" [ref=f23e193] [cursor=pointer]:
+              - /url: /sakuna/evacuation-centres
+          - listitem [ref=f23e195]:
+            - link "Advisories & alerts" [ref=f23e196] [cursor=pointer]:
+              - /url: /sakuna/advisories-and-alerts
+          - listitem [ref=f23e198]:
+            - link "FAQ" [ref=f23e199] [cursor=pointer]:
+              - /url: /sakuna/faq
+      - generic [ref=f23e201]:
+        - button "Communication" [expanded] [ref=f23e202] [cursor=pointer]
+        - link "Notifications" [ref=f23e207] [cursor=pointer]:
+          - /url: /notifications/broadcasts
+    - generic [ref=f23e212]:
+      - banner [ref=f23e213]:
+        - generic [ref=f23e214]:
+          - generic [ref=f23e215]: Barangay filter
+          - combobox "Barangay filter" [ref=f23e219] [cursor=pointer]:
+            - option "Whole LGU · 27 barangays" [selected]
+            - option "Brgy. Bacolod"
+            - option "Brgy. Bangad"
+            - option "Brgy. Bara"
+            - option "Brgy. Bonbon"
+            - option "Brgy. Calasuche"
+            - option "Brgy. Calumpang"
+            - option "Brgy. Capaculan"
+            - option "Brgy. Cayabon"
+            - option "Brgy. Guinluthangan"
+            - option "Brgy. Jamorawon"
+            - option "Brgy. Magsalangi"
+            - option "Brgy. Matagbac"
+            - option "Brgy. Matanglad"
+            - option "Brgy. Matiporon"
+            - option "Brgy. Moises R. Espinosa"
+            - option "Brgy. Narangasan"
+            - option "Brgy. Pamangpangon"
+            - option "Brgy. Paraiso"
+            - option "Brgy. Poblacion East"
+            - option "Brgy. Poblacion West"
+            - option "Brgy. San Antonio"
+            - option "Brgy. San Carlos"
+            - option "Brgy. Sawmill"
+            - option "Brgy. Tagbon"
+            - option "Brgy. Tawad"
+            - option "Brgy. Tigbao"
+            - option "Brgy. Tinaclipan"
+        - search [ref=f23e220]:
+          - generic [ref=f23e221]: Search the portal
+          - combobox "Search the portal" [ref=f23e225]
+        - button "17 new notifications" [ref=f23e227] [cursor=pointer]:
+          - generic [ref=f23e231]: "17"
+        - link "Request chats" [ref=f23e232] [cursor=pointer]:
+          - /url: /chats
+        - generic "MDRRMO Staff · MDRRMO staff" [ref=f23e236]:
+          - generic [ref=f23e237]: MS
+          - generic [ref=f23e238]:
+            - generic [ref=f23e239]: MDRRMO Staff
+            - text: MDRRMO staff
+        - button "Sign out" [ref=f23e240] [cursor=pointer]
+      - main [ref=f23e1]:
+        - generic [ref=f23e318]:
+          - heading "Coverage & outreach" [level=1] [ref=f23e320]
+          - navigation "Advisory navigation" [ref=f23e321]:
+            - link "Advisory operations" [ref=f23e322] [cursor=pointer]:
+              - /url: /sakuna/advisories-and-alerts/operations
+            - link "New advisory" [ref=f23e323] [cursor=pointer]:
+              - /url: /sakuna/advisories-and-alerts/compose
+          - paragraph [ref=f23e324]: "Push and text messages: text messages are not connected yet; push to phones goes out at publication only if advisory push is switched on."
+          - generic [ref=f23e325]:
+            - navigation "Steps on this page" [ref=f23e326]:
+              - button "1 QA TEST – Sample flood watch for Tawad" [ref=f23e327] [cursor=pointer]:
+                - generic [ref=f23e328]: "1"
+                - text: QA TEST – Sample flood watch for Tawad
+              - button "2 Who it reaches" [ref=f23e329] [cursor=pointer]:
+                - generic [ref=f23e330]: "2"
+                - text: Who it reaches
+              - button "3 Outreach by barangay" [ref=f23e331] [cursor=pointer]:
+                - generic [ref=f23e332]: "3"
+                - text: Outreach by barangay
+              - button "4 Follow-up" [active] [ref=f23e333] [cursor=pointer]:
+                - generic [ref=f23e334]: "4"
+                - text: Follow-up
+              - button "5 Advisory history (can't be changed)" [ref=f23e335] [cursor=pointer]:
+                - generic [ref=f23e336]: "5"
+                - text: Advisory history (can't be changed)
+            - generic [ref=f23e302]:
+              - heading "Follow-up" [level=2] [ref=f23e303]
+              - group [ref=f23e304]:
+                - generic [ref=f23e305]:
+                  - text: Follow-up community
+                  - combobox "Follow-up community" [ref=f23e306]:
+                    - option "Choose target"
+                    - option "Tawad Coastal Community" [selected]
+                - generic [ref=f23e307]:
+                  - text: Owner
+                  - combobox "Owner" [ref=f23e308]:
+                    - option "Me (MDRRMO Staff)"
+                    - option "Someone else" [selected]
+                - generic [ref=f23e338]:
+                  - text: Their staff person ID
+                  - textbox "Their staff person ID" [ref=f23e339]
+                - button "Find owner" [ref=f23e340] [cursor=pointer]
+                - paragraph [ref=f23e341]: Owner not found yet
+                - generic [ref=f23e309]:
+                  - text: Finding
+                  - textbox "Finding" [ref=f23e310]
+                - generic [ref=f23e311]:
+                  - text: Action
+                  - textbox "Action" [ref=f23e312]
+                - generic [ref=f23e313]:
+                  - text: Due date
+                  - textbox "Due date" [ref=f23e314]
+                - button "Create accountable follow-up" [ref=f23e315] [cursor=pointer]
+                - generic [ref=f23e316]:
+                  - text: Completion evidence
+                  - textbox "Completion evidence" [ref=f23e317]
+            - generic [ref=f23e342]:
+              - 'button "Back: Outreach by barangay" [ref=f23e343] [cursor=pointer]'
+              - generic [ref=f23e344]: Step 4 of 5
+              - 'button "Next: Advisory history (can''t be changed)" [ref=f23e345] [cursor=pointer]'
+  - generic:
+    - status
+    - alert
