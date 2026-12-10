@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -21,6 +21,7 @@ import {
   mobileSourceLabel,
   phMobile,
   registryNo,
+  verificationLabel,
 } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
@@ -72,7 +73,7 @@ type Form = Omit<ResidentPatch, 'expected_version'>;
           <!-- QA (10 Dec 2026): a record staff added has no sign-in, so it can't be verified here; say how it gets there. -->
           @if (statusLabel() === 'Unverified' && p.source !== 'Mobile App') { <p class="note">Unverified: this record has no sign-in, so it can't be verified from here. Residents are verified when they send their ID from the Milagros app and staff check it in Verification.</p> }
           @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
-          @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
+          @if (saved()) { <p id="rp-saved" class="note ok" role="status">{{ saved() }}</p> }
           @if (mode() === 'view') {
             @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
             <div class="wrap" style="gap: var(--s-2)">
@@ -219,6 +220,7 @@ export class LiveResidentPage {
   protected readonly opts = (list: string[]) => list.map(optionLabel).join(', ');
   private readonly route = inject(ActivatedRoute);
   private readonly toasts = inject(Toasts);
+  private readonly injector = inject(Injector);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   private readonly access = inject(AccessService);
   private readonly api = inject(ResidentsApi);
@@ -270,7 +272,12 @@ export class LiveResidentPage {
     if (p.status === 'Verified') return 'Verified';
     const v = this.verification();
     if (p.info_requested) return 'Info requested';
-    return v && v.id === p.latest_verification_id && v.info_request && v.status === 'Rejected' ? 'Info requested' : p.queue || p.status;
+    // A revoked verification leaves the account Rejected; its latest verification says Revoked, as the queue's filter does.
+    if (p.latest_verification_status === 'Revoked') return 'Revoked';
+    const latest = v && v.id === p.latest_verification_id ? v : null;
+    return latest && (latest.status === 'Revoked' || (latest.info_request && latest.status === 'Rejected'))
+      ? verificationLabel(latest)
+      : p.queue || p.status;
   });
   protected readonly tone = computed(() => toneOf(this.statusLabel()));
 
@@ -290,7 +297,11 @@ export class LiveResidentPage {
     });
   }
 
-  async load() {
+  /**
+   * Reads the resident. `refresh` (after Move or Revoke): the record on screen stays until the new one arrives, so
+   * the page does not drop to "Loading the resident…" and lose its place (E2E 10 Dec 2026).
+   */
+  async load(refresh = false) {
     const read = ++this.readSequence,
       id = this.id(),
       actor = this.access.signedIn(),
@@ -302,8 +313,11 @@ export class LiveResidentPage {
       actor === this.access.signedIn() &&
       person === this.access.current() &&
       canOpenSub(person, 'residents', 'resident-registry');
-    this.r.set(null);
-    this.verification.set(null);
+    const keep = refresh && this.r()?.id !== undefined;
+    if (!keep) {
+      this.r.set(null);
+      this.verification.set(null);
+    }
     this.mode.set('view');
     this.f.set({});
     this.why.set('');
@@ -321,12 +335,21 @@ export class LiveResidentPage {
     try {
       const r = await this.api.resident(id);
       if (!current()) return;
-      this.r.set(r);
-      void this.findVerification(r, current);
+      if (keep) {
+        // The record and its badge change together, so the badge does not flash an older word.
+        const v = await this.latestVerification(r);
+        if (!current()) return;
+        this.r.set(r);
+        this.verification.set(v);
+      } else {
+        this.r.set(r);
+        void this.findVerification(r, current);
+      }
     } catch (e) {
       if (!current()) return;
       if (e instanceof ApiError && (e.status === 404 || e.status === 403))
         this.missing.set(e.status === 404 ? 'There is no resident with this link.' : describeError(e));
+      else if (keep) this.failed.set(describeError(e) + ' The details shown may be out of date.');
       else this.error.set(describeError(e));
     }
   }
@@ -337,12 +360,16 @@ export class LiveResidentPage {
    */
   private async findVerification(r: ResidentDetail, current: () => boolean = () => true) {
     this.verification.set(null);
-    if (!r.latest_verification_id || !canOpenSub(this.me(), 'residents', 'verification-queue')) return;
+    const v = await this.latestVerification(r);
+    if (v && current() && this.r()?.id === r.id) this.verification.set(v);
+  }
+  private async latestVerification(r: ResidentDetail): Promise<QueueRow | null> {
+    if (!r.latest_verification_id || !canOpenSub(this.me(), 'residents', 'verification-queue')) return null;
     try {
-      const v = await this.api.verification(r.latest_verification_id);
-      if (current() && this.r()?.id === r.id) this.verification.set(v.submission);
+      return (await this.api.verification(r.latest_verification_id)).submission;
     } catch {
       // The link is a convenience; the queue page still lists it.
+      return null;
     }
   }
 
@@ -451,16 +478,17 @@ export class LiveResidentPage {
   protected async saveTransfer(e: Event) {
     e.preventDefault();
     await this.run(async () => {
-      await this.api.transfer(this.id(), this.to(), this.why().trim());
-      await this.load();
-      return 'Moved to ' + barangayName(this.to()) + '.';
+      const to = this.to();
+      await this.api.transfer(this.id(), to, this.why().trim());
+      await this.load(true);
+      return 'Moved to ' + barangayName(to) + '.';
     });
   }
   protected async saveRevoke(e: Event) {
     e.preventDefault();
     await this.run(async () => {
       await this.api.revoke(this.id(), this.why().trim());
-      await this.load();
+      await this.load(true);
       return 'Verification revoked. The resident can submit again.';
     });
   }
@@ -474,6 +502,8 @@ export class LiveResidentPage {
       this.mode.set('view');
       this.saved.set(msg);
       this.toasts.success(msg);
+      // The form below closes; bring the saved note (top card) into view if the page was scrolled past it.
+      afterNextRender(() => document.getElementById('rp-saved')?.scrollIntoView?.({ block: 'nearest' }), { injector: this.injector });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         // Someone saved first: load their version, and keep this person's own changes on top of it in the form.

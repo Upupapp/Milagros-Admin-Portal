@@ -18,6 +18,7 @@ import {
   preparednessError,
 } from '../../core/preparedness-api';
 import { supportTime } from '../../core/vulnerability-api';
+import { fmtDate } from '../../core/dates';
 import { PageParts } from '../page-parts';
 import { Toasts } from '../../core/toast';
 @Component({
@@ -68,6 +69,7 @@ export class LivePreparednessPage {
   readonly fields = FIELD_KEYS;
   readonly groups = ['validated', 'pending', 'stale', 'unassessed'];
   readonly time = supportTime;
+  readonly day = fmtDate;
   readonly fieldLabels: Record<keyof AssessmentFields, string> = {
     hazard: 'Recorded hazard',
     risk: 'Recorded category',
@@ -112,7 +114,9 @@ export class LivePreparednessPage {
   }
   value(a: LiveAssessment, key: keyof AssessmentFields) {
     const v = a[key];
-    return Array.isArray(v) ? v.join(', ') || 'None recorded' : v === null || v === '' ? 'Unknown / not supplied' : String(v);
+    if (Array.isArray(v)) return v.join(', ') || 'None recorded';
+    if (v === null || v === '') return 'Not recorded';
+    return key === 'assessed_on' || key === 'expires_on' ? fmtDate(String(v)) : String(v);
   }
   dirty() {
     const b = this.bundle(),

@@ -141,3 +141,19 @@ describe('S02 versioned workflow boundaries', () => {
     expect(api.history).not.toHaveBeenCalled();
   });
 });
+describe('plain staff wording (flow 04, 10 Dec 2026)', () => {
+  it('shows empty fields as Not recorded and dates as dates, with no time-zone sentence', async () => {
+    const b = bundle();
+    b.assessment.expires_on = '2027-06-10';
+    b.assessment.assessed_on = '2026-12-01';
+    const api = { get: vi.fn().mockResolvedValue(b), history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) };
+    const { h, page } = await setup(api);
+    h.detectChanges();
+    const text = (h.routeNativeElement as HTMLElement).textContent ?? '';
+    expect(page.value(b.assessment, 'hazard')).toBe('Not recorded');
+    expect(page.value(b.assessment, 'expires_on')).toBe('10 Jun 2027');
+    expect(text).toContain('Assessed 1 Dec 2026 · review by 10 Jun 2027.');
+    expect(text).not.toContain('Asia/Manila');
+    expect(text).not.toContain('not supplied');
+  });
+});

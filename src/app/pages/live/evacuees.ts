@@ -92,6 +92,8 @@ const DATA_PROBLEMS = ['EVAC_ACCOUNT_BLOCKED', 'EVAC_IDENTITY_INCONSISTENT'];
     .sinput { flex: 1 1 14rem; display: flex; align-items: center; gap: var(--s-2); padding-left: var(--s-3); color: var(--muted); min-width: 0; }
     .sbox .sinput input:not([type='checkbox']) { min-height: var(--ctl); border: 0; padding: 0; background: none; }
     .sbox .btn { min-height: var(--ctl); }
+    .sbox.off { border-color: var(--line); background: var(--slate-50); }
+    .sbox .sinput input:disabled { color: var(--muted); cursor: not-allowed; }
     .lsplit { display: grid; grid-template-columns: minmax(16rem, 2fr) minmax(0, 3fr); gap: var(--s-4); align-items: start; }
     .fsplit { display: grid; grid-template-columns: minmax(17rem, 2fr) minmax(0, 3fr); gap: var(--s-4); align-items: start; }
     @media (max-width: 1000px) { .lsplit, .fsplit { grid-template-columns: minmax(0, 1fr); } }
@@ -281,6 +283,13 @@ export class LiveEvacuees {
       this.can('View') &&
       this.can('Register evacuees')
     );
+  }
+  /** Why the family lookup is locked, in one plain line; '' while it is open or the access is still loading. */
+  locateBlocked() {
+    if (!this.context() || this.canLocate()) return '';
+    return this.access.viewingAs() || this.access.signedIn()?.id !== this.access.current().id
+      ? 'You are viewing as another person. Return to your own account to register evacuees.'
+      : "Your account can't register evacuees. Ask an administrator for the Register evacuees permission.";
   }
   updateLocator(value: string) {
     if (this.busy() || this.pendingRef()) return;

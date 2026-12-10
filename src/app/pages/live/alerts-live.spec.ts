@@ -473,3 +473,75 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(el.querySelector<HTMLFieldSetElement>('.cform fieldset.csecs')!.disabled).toBe(true);
   });
 });
+describe('Review & publication, flow 04 (10 Dec 2026)', () => {
+  const coverage = (missing: number) =>
+    ({
+      community_id: 'c1',
+      current: true,
+      reason: null,
+      known_registered_eligible: 0,
+      unresolved_registered: 0,
+      missing_phone: missing,
+      missing_device: 0,
+      muted_push: 0,
+      paused_push: 0,
+      provider_delivered: null,
+      outreach_confirmed: false,
+    }) as AlertBundle['audience']['communities'][number];
+  const withAudience = (missing: number, revision = 1): AlertBundle => {
+    const b = bundle();
+    return {
+      ...b,
+      advisory: { ...b.advisory, state: 'In_review', content_revision: revision },
+      audience: {
+        ...b.audience,
+        fingerprint: 'f1',
+        known_registered_eligible: 0,
+        unresolved_registered: 0,
+        communities: [coverage(missing)],
+      },
+    } as AlertBundle;
+  };
+  it('keeps the three checks ticked after Record review, and clears them when the content changes', () => {
+    const { page } = setup();
+    const apply = (b: AlertBundle) => (page as unknown as { apply(b: AlertBundle): void }).apply(b);
+    apply(withAudience(0));
+    page.checks.set({ audience: true, action: true, equivalence: true });
+    apply(withAudience(0));
+    expect(page.checks()).toEqual({ audience: true, action: true, equivalence: true });
+    apply(withAudience(0, 2));
+    expect(page.checks()).toEqual({ audience: false, action: false, equivalence: false });
+  });
+  it('says a follow-up is needed before publishing where residents cannot be reached, and not that it can publish now', () => {
+    const { page } = setup();
+    const b = withAudience(2);
+    page.bundle.set(b);
+    expect(page.followupMissing()).toHaveLength(1);
+    expect(page.nextStep('approve', b)).toContain('Before publishing, add a follow-up');
+    expect(page.nextStep('approve', b)).not.toContain('You can publish it now');
+    page.tasks.set([
+      { community_id: 'c1', content_revision: 1, state: 'open', due_on: '2999-01-01' } as unknown as ReturnType<typeof page.tasks>[number],
+    ]);
+    expect(page.followupMissing()).toEqual([]);
+    expect(page.nextStep('approve', b)).toBe('Approved. You can publish it now.');
+  });
+  it('says plainly when a published advisory reached no one', () => {
+    const { page } = setup();
+    const b = withAudience(0);
+    expect(page.nextStep('publish', b)).toBe('Published. No residents in this audience can receive it yet. See Coverage & outreach.');
+    const reached = { ...b, advisory: { ...b.advisory, publication: { recipient_count: 3 } } } as AlertBundle;
+    expect(page.nextStep('publish', reached)).toBe('Published in the app. Residents in its audience have it in their inbox.');
+  });
+  it('makes the signed-in person the follow-up owner unless someone else is chosen', () => {
+    const { page } = setup();
+    page.bundle.set(withAudience(1));
+    const run = vi.spyOn(page, 'run').mockResolvedValue(undefined);
+    page.followupDraft.set({ community_id: 'c1', owner_person_id: '', finding: 'f', action: 'a', due_on: '2999-01-01' });
+    page.followup();
+    expect((run.mock.calls[0][2] as { owner_person_id: string }).owner_person_id).toBe('staff');
+    page.ownerOther.set(true);
+    page.followupDraft.update((d) => ({ ...d, owner_person_id: 'someone-else' }));
+    page.followup();
+    expect((run.mock.calls[1][2] as { owner_person_id: string }).owner_person_id).toBe('someone-else');
+  });
+});

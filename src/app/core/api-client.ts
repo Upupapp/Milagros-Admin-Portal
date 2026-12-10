@@ -41,6 +41,7 @@ export function fieldProblems(err: ApiError): FieldProblem[] {
 const COPY: Record<string, string> = {
   NO_API: 'This is not available in the sample version.',
   NETWORK: "The server can't be reached. Check your connection and try again.",
+  TIMEOUT: 'The server is taking too long to answer. Try again.',
   INVALID_CREDENTIALS: 'That email, mobile number, or password is not right.',
   ACCOUNT_DISABLED: 'This account is turned off. Ask your Super Admin.',
   UNAUTHORIZED: 'Your session has ended. Sign in again.',
@@ -89,6 +90,9 @@ const COPY: Record<string, string> = {
   // Advisories: review and approval only work while the advisory is within its issue and expiry times.
   ADVISORY_NOT_CURRENT:
     'An advisory can be reviewed and approved only between its issue time and its expiry time. Wait until the issue time, or edit the draft so it starts now.',
+  // Flow 04 (10 Dec 2026): Publish waits for a follow-up where the advisory can't reach every resident.
+  COVERAGE_FOLLOWUP_REQUIRED:
+    "Some residents in this audience can't be reached. Before publishing, add a follow-up for them, due today or later, in Coverage & outreach › Follow-up.",
   // Practice arrivals and checkouts are recorded by ordinary staff signed in as themselves.
   ARRIVAL_ACTUAL_ACTOR:
     "Sample arrivals are recorded by staff signed in as themselves. The Super Admin, or someone viewing the portal as another person, can't record one.",

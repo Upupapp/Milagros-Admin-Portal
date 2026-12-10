@@ -52,6 +52,8 @@ export interface ResidentRow {
   info_requested?: boolean;
   /** v1.1.2: the account is in an open pair in Duplicate accounts. */
   has_open_duplicate?: boolean;
+  /** The latest verification's status (Revoked after Revoke verification, while the account reads Rejected). Absent on older replies. */
+  latest_verification_status?: string | null;
 }
 
 export interface ResidentDetail extends ResidentRow {
@@ -381,8 +383,8 @@ export class ResidentsApi {
     return this.api.post<unknown>('/staff/residents/' + this.id(residentId) + '/verification/revoke', { reason });
   }
 
-  queue(q: Query) {
-    return this.api.get<Page<QueueRow>>('/staff/verification-queue', { query: q });
+  queue(q: Query, signal?: AbortSignal) {
+    return this.api.get<Page<QueueRow>>('/staff/verification-queue', { query: q, signal });
   }
   verification(id: string) {
     return this.api.get<VerificationDetail>('/staff/verification/' + this.id(id));

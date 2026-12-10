@@ -71,6 +71,9 @@ const ACTOR_RULES = [
   'ACTUAL_RECEIVER_REQUIRED',
   'ADMISSION_ACTUAL_RECORDER_REQUIRED',
 ];
+/** An unconfirmed action older than this is checked with the server when the page loads (QA flow 05). */
+export const PENDING_STALE_MS = 15 * 60_000;
+
 export function definiteRefusal(e: unknown): boolean {
   return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && !!e.code;
 }
@@ -456,6 +459,49 @@ export class LiveCommandPage {
       .map((n) => `${this.w(n.capability).toLowerCase()}, ${n.quantity} ${n.quantity === 1 ? n.unit.replace(/s$/, '') : n.unit}`)
       .join('; ');
   }
+  /**
+   * QA flow 05 (10 Dec 2026): a team that is out on an incident says so on the dispatch list, by the incident's number,
+   * instead of a readiness reason (readiness can't be checked again while it is out). Older replies without
+   * `allocated_to` only show that some of it is reserved, so it says "On another incident" without the number.
+   */
+  busyElsewhere(r: CommandResourceBundle): string | null {
+    const here = this.bundle()?.incident.id;
+    if (r.allocated_to) {
+      if (!r.allocated_to.length || r.available_quantity > 0) return null;
+      const others = r.allocated_to.filter((a) => a.incident_id !== here);
+      if (!others.length) return 'Already sent to this incident';
+      const refs = others.map((a) => a.reference).filter((x): x is string => !!x);
+      return refs.length === others.length ? 'On another incident: ' + refs.join(', ') : 'On another incident';
+    }
+    if (r.resource.reserved_quantity < 1 || r.available_quantity > 0) return null;
+    const sentHere = this.assignments().some(
+      (a) => a.incident_id === here && a.state === 'active' && a.resources.some((s) => s.resource_id === r.resource.id),
+    );
+    return sentHere ? 'Already sent to this incident' : 'On another incident';
+  }
+  /** QA flow 05: a capability refusal names what is still missing, by capability, quantity and unit. */
+  private shortfallText(e: ApiError): string | null {
+    const d = (e.details ?? {}) as {
+      capability?: unknown;
+      unit?: unknown;
+      shortfalls?: { capability: string; unit: string; needed: number; selected: number }[];
+    };
+    const one = (capability: string, unit: string, needed: number | undefined, selected?: number) =>
+      this.w(capability).toLowerCase() +
+      ' (' +
+      (needed === undefined ? unit : 'needs ' + needed + ' ' + unit + (selected === undefined ? '' : ', chosen ' + selected)) +
+      ')';
+    let parts: string[] = [];
+    if (Array.isArray(d.shortfalls) && d.shortfalls.length)
+      parts = d.shortfalls.map((s) => one(s.capability, s.unit, s.needed, s.selected));
+    else if (typeof d.capability === 'string' && typeof d.unit === 'string') {
+      const need = this.bundle()?.incident.triage?.requirements.find((n) => n.capability === d.capability && n.unit === d.unit);
+      parts = [one(d.capability, d.unit, need?.quantity)];
+    }
+    return parts.length
+      ? "The teams you chose don't cover what this incident needs. Not covered: " + parts.join('; ') + '. Add a team, or change the needs.'
+      : null;
+  }
   dispatchLabel(): string {
     const n = this.selectedResources().length;
     return n ? `Dispatch ${n} ${n === 1 ? 'team' : 'teams'}` : 'Dispatch';
@@ -610,11 +656,29 @@ export class LiveCommandPage {
   }
   readonly admissionReview = signal<AdmissionReviewState | null>(null);
   readonly admissionAttested = signal(false);
-  readonly pending = signal<CommandPendingReference | null>(null);
+  /**
+   * QA flow 05 (10 Dec 2026): every unconfirmed action this browser holds, newest first, one per record. An action only
+   * locks its own record (`pendingHere`), so one lost closure review no longer stops every other incident.
+   */
+  readonly pendingAll = signal<CommandPendingReference[]>([]);
+  /** Where each reference is stored, by its client_uuid (older pages kept a single one under the bare key). */
+  private pendingKeys = new Map<string, string>();
+  /** The record a reference locks: its target, or '' for a new report or new resource, which have none yet. */
+  private pendingScope(p: Pick<CommandPendingReference, 'target'>) {
+    return p.target ?? '';
+  }
+  /** The record this page is on: the open incident or resource, or '' on intake and new-resource screens. */
+  private readonly hereScope = computed(() => this.bundle()?.incident.id ?? this.resource()?.id ?? this.id() ?? '');
+  /** The unconfirmed action on this page's record, which locks its forms; null when this record is free. */
+  readonly pendingHere = computed(() => this.pendingAll().find((p) => this.pendingScope(p) === this.hereScope()) ?? null);
+  /** The one the recovery card shows: this record's first, otherwise the newest one elsewhere. */
+  readonly pending = computed(() => this.pendingHere() ?? this.pendingAll()[0] ?? null);
   readonly pendingStorageError = signal(false);
   readonly retryAvailable = signal(false);
   private config = inject(API_CONFIG);
   private retryTask: (() => Promise<void>) | null = null;
+  /** The client_uuid the in-memory retry would resend, so Try again never resends a different record's action. */
+  private readonly retryFor = signal<string | null>(null);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   readonly triageChecks = TRIAGE_CHECKS;
@@ -626,21 +690,38 @@ export class LiveCommandPage {
     );
   }
   private readPending() {
+    const base = this.pendingKey(),
+      keys = new Map<string, string>();
     try {
-      this.pending.set(readCommandPending(this.pendingKey()));
+      const all: CommandPendingReference[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key === null || (key !== base && !key.startsWith(base + '|'))) continue;
+        const p = readCommandPending(key);
+        if (!p) continue;
+        all.push(p);
+        keys.set(p.client_uuid, key);
+      }
+      this.pendingKeys = keys;
+      this.pendingAll.set(all.sort((a, b) => b.started_at.localeCompare(a.started_at)));
       this.pendingStorageError.set(false);
     } catch {
-      this.pending.set(null);
+      this.pendingKeys = new Map();
+      this.pendingAll.set([]);
       this.pendingStorageError.set(true);
     }
   }
   private dropPending(client_uuid: string) {
-    if (readCommandPending(this.pendingKey())?.client_uuid !== client_uuid) throw new Error('Pending reference changed');
-    localStorage.removeItem(this.pendingKey());
-    this.pending.set(null);
+    const key = this.pendingKeys.get(client_uuid);
+    if (!key || readCommandPending(key)?.client_uuid !== client_uuid) throw new Error('Pending reference changed');
+    localStorage.removeItem(key);
+    this.readPending();
     this.notSavedYet.set(false);
-    this.retryTask = null;
-    this.retryAvailable.set(false);
+    if (this.retryFor() === null || this.retryFor() === client_uuid) {
+      this.retryTask = null;
+      this.retryFor.set(null);
+      this.retryAvailable.set(false);
+    }
   }
   /** One frozen command; retries deliberately use the exact submitted body and key. */
   private async command<T>(
@@ -652,7 +733,7 @@ export class LiveCommandPage {
     conflict?: () => void,
   ) {
     this.readPending();
-    if (this.pending() || this.pendingStorageError()) {
+    if (this.pendingAll().some((p) => this.pendingScope(p) === (target ?? '')) || this.pendingStorageError()) {
       this.error.set('An earlier command needs recovery. No replacement command was sent.');
       return;
     }
@@ -669,7 +750,8 @@ export class LiveCommandPage {
         started_at: new Date().toISOString(),
         ...(ref ? { ref } : {}),
       },
-      storageKey = this.pendingKey(),
+      base = this.pendingKey(),
+      storageKey = base + '|' + encodeURIComponent(target ?? ''),
       epoch = this.epoch;
     try {
       localStorage.setItem(storageKey, JSON.stringify(reference));
@@ -679,11 +761,11 @@ export class LiveCommandPage {
       this.error.set('Cannot retain a safe command reference. No command was sent; keep this input and restore browser storage.');
       return;
     }
-    this.pending.set(reference);
+    this.readPending();
     this.notSavedYet.set(false);
     let uncertain = false;
     const run = async () => {
-      if (epoch !== this.epoch || storageKey !== this.pendingKey() || this.writing() || this.busy()) return;
+      if (epoch !== this.epoch || base !== this.pendingKey() || this.writing() || this.busy()) return;
       try {
         if (readCommandPending(storageKey)?.client_uuid !== client_uuid) throw new Error('Pending reference changed');
       } catch {
@@ -728,6 +810,7 @@ export class LiveCommandPage {
         } else {
           uncertain = true;
           this.retryTask = run;
+          this.retryFor.set(client_uuid);
           this.retryAvailable.set(true);
           this.handle(e);
         }
@@ -755,6 +838,7 @@ export class LiveCommandPage {
       }
     };
     this.retryTask = run;
+    this.retryFor.set(client_uuid);
     // QA (10 Dec 2026): the "could not confirm" card waits until the first send has an answer; while it is on its way
     // the page says Saving…, and a slow save is not shown as a lost one.
     this.firstSend.set(true);
@@ -830,8 +914,65 @@ export class LiveCommandPage {
     }
     this.toasts.info('Your ' + commandActionWords(p) + ' was discarded. You can do it again.');
   }
+  /** Try again resends only the action still in memory, and only from its own card. */
+  canRetry(p: CommandPendingReference) {
+    return this.retryAvailable() && this.retryFor() === p.client_uuid;
+  }
+  /** What the card's action holds back, named by its record (QA flow 05: other records stay open). */
+  pendingHold(p: CommandPendingReference) {
+    if (p.ref) return 'Actions on ' + p.ref + ' wait until you check; other incidents stay open.';
+    if (p.target === null)
+      return p.action === 'resource-create' ? 'New resources wait until you check.' : 'New staff intakes wait until you check.';
+    return 'Actions on that record wait until you check; other records stay open.';
+  }
+  private sweeping = false;
+  /**
+   * QA flow 05 (10 Dec 2026): on page load, asks the server about actions an earlier visit left unconfirmed for more than
+   * 15 minutes. Saved ones are cleared. One the server still has no record of that long after was not saved and will not
+   * be, so it is cleared too and can be done again. A failed or unclear check keeps it on its card.
+   */
+  private async sweepPending() {
+    if (this.sweeping) return;
+    this.readPending();
+    const epoch = this.epoch,
+      old = this.pendingAll().filter((p) => Date.now() - Date.parse(p.started_at) > PENDING_STALE_MS);
+    if (!old.length) return;
+    this.sweeping = true;
+    try {
+      for (const p of old) {
+        let found: boolean;
+        try {
+          const reply = await this.api.commandResult(p.client_uuid);
+          if (reply?.found !== true && reply?.found !== false) continue;
+          found = reply.found;
+        } catch {
+          continue;
+        }
+        if (epoch !== this.epoch) return;
+        if (this.retryFor() === p.client_uuid) continue;
+        try {
+          this.readPending();
+          this.dropPending(p.client_uuid);
+        } catch {
+          continue;
+        }
+        if (found) this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
+        else
+          this.toasts.info(
+            'Your ' +
+              commandActionWords(p) +
+              ', sent ' +
+              this.time(p.started_at) +
+              ', was not saved, so it was cleared. You can do it again.',
+          );
+      }
+    } finally {
+      this.sweeping = false;
+    }
+  }
   async retryPending() {
-    if (!this.retryAvailable() || !this.retryTask || this.busy() || this.writing() || this.checking() || !this.canView()) return;
+    const p = this.pending();
+    if (!p || !this.canRetry(p) || !this.retryTask || this.busy() || this.writing() || this.checking() || !this.canView()) return;
     this.notSavedYet.set(false);
     await this.retryTask();
   }
@@ -1212,8 +1353,10 @@ export class LiveCommandPage {
       this.id();
       untracked(() => {
         this.clear();
-        if (this.canView()) void this.load();
-        else this.busy.set(false);
+        if (this.canView()) {
+          void this.load();
+          void this.sweepPending();
+        } else this.busy.set(false);
       });
     });
     if (this.view === 'queue' || this.view === 'command') {
@@ -1256,7 +1399,7 @@ export class LiveCommandPage {
   }
   /** Why a command form is locked, in plain words, or '' when it is open (Final-QA L-6). Mirrors the fieldset's lock. */
   formLock(action: string) {
-    if (this.pending()) return 'An earlier command is still unconfirmed; resolve it at the top of this page first.';
+    if (this.pendingHere()) return 'An earlier command is still unconfirmed; resolve it at the top of this page first.';
     if (this.pendingStorageError()) return 'This browser cannot keep a safe command reference; restore browser storage first.';
     if (!this.permission(action)) return `Your access does not include ${action} for Command & response.`;
     if (this.conflict()) return 'The incident changed since it was loaded; load the latest version first.';
@@ -1268,7 +1411,7 @@ export class LiveCommandPage {
   /** Round 5 board 38 B: the staff intake's lock in a few words, for its header chip and beside the disabled Submit (null when
    *  open). It mirrors the intake fieldset's lock in formLock's order; formLock keeps the full sentence. */
   intakeLock(): { chip: string; why: string } | null {
-    if (this.pending()) return { chip: 'last action unconfirmed', why: 'Check your last action first' };
+    if (this.pendingHere()) return { chip: 'last action unconfirmed', why: 'Check your last action first' };
     if (this.pendingStorageError()) return { chip: 'browser storage unavailable', why: 'Restore browser storage first' };
     if (!this.permission('Edit')) return { chip: 'no Edit access', why: 'Needs Edit for Command & response' };
     if (this.conflict()) return { chip: 'incident changed', why: 'Load the latest version first' };
@@ -1487,7 +1630,8 @@ export class LiveCommandPage {
       this.error.set(describeError(e));
       return;
     }
-    this.error.set(describeError(e, COMMAND_FIELD_LABELS[this.view]));
+    const shortfall = e instanceof ApiError && e.code === 'CAPABILITY_SHORTFALL' ? this.shortfallText(e) : null;
+    this.error.set(shortfall ?? describeError(e, COMMAND_FIELD_LABELS[this.view]));
   }
   private uuid(action: string, payload: unknown) {
     const data = JSON.stringify(payload),
@@ -1499,7 +1643,7 @@ export class LiveCommandPage {
   }
   private canWrite(action: string, resource = false) {
     this.readPending();
-    if (this.pending() || this.pendingStorageError()) {
+    if (this.pendingHere() || this.pendingStorageError()) {
       this.error.set(
         'An earlier command is unresolved. Use its exact retry if available; a reload or changed draft does not prove it was not recorded.',
       );
@@ -1859,7 +2003,7 @@ export class LiveCommandPage {
   }
   newIntake() {
     this.readPending();
-    if (this.pending() || this.pendingStorageError() || this.busy() || this.writing()) return;
+    if (this.pendingHere() || this.pendingStorageError() || this.busy() || this.writing()) return;
     this.bundle.set(null);
     this.fields.set(emptyCommandFields());
     this.uploads.set([]);
@@ -2166,7 +2310,7 @@ export class LiveCommandPage {
   async reload() {
     this.correcting.set(false);
     this.readPending();
-    if (this.pending() || this.pendingStorageError()) {
+    if (this.pendingHere() || this.pendingStorageError()) {
       this.error.set('Keep the unresolved submission. Compare current data without replacing its draft.');
       return;
     }
@@ -2205,7 +2349,7 @@ export class LiveCommandPage {
   }
   async adopt() {
     this.readPending();
-    if (this.pending() || this.pendingStorageError()) return;
+    if (this.pendingHere() || this.pendingStorageError()) return;
     const b = this.latest();
     if (!b) return;
     this.applyCase(b);
@@ -2462,7 +2606,7 @@ export class LiveCommandPage {
   }
   async reloadResource(compare = false) {
     this.readPending();
-    if (!compare && (this.pending() || this.pendingStorageError())) {
+    if (!compare && (this.pendingHere() || this.pendingStorageError())) {
       this.error.set('Keep the unresolved submission. Compare current data without replacing its draft.');
       return;
     }
@@ -2489,7 +2633,7 @@ export class LiveCommandPage {
   }
   async adoptResource() {
     this.readPending();
-    if (this.pending() || this.pendingStorageError()) return;
+    if (this.pendingHere() || this.pendingStorageError()) return;
     const r = this.latestResource();
     if (r) {
       this.applyResource(r.resource, r);

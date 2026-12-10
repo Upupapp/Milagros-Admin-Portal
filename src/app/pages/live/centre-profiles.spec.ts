@@ -82,6 +82,34 @@ describe('S05-A1 connected center screens', () => {
       expect(calls).toBe(0);
     },
   );
+  it('shares with date-time pickers: checked defaults to now, and Manila picks are sent as ISO instants', async () => {
+    const { page, fixture, api } = await setup();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const pickers = Array.from(el.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]'));
+    expect(pickers.map((i) => i.closest('label')!.textContent!.trim())).toEqual(['Source checked at', 'Sharing expires at']);
+    expect(el.textContent).not.toContain('ISO date');
+    expect(Math.abs(Date.parse(page.checked()) - Date.now())).toBeLessThan(120000);
+    expect(pickers[0].value).toBe(page.local(page.checked()));
+    pickers[0].value = '2026-12-10T15:31';
+    pickers[0].dispatchEvent(new Event('input'));
+    pickers[1].value = '2026-12-17T15:31';
+    pickers[1].dispatchEvent(new Event('input'));
+    expect(page.checked()).toBe('2026-12-10T07:31:00.000Z');
+    expect(page.expires()).toBe('2026-12-17T07:31:00.000Z');
+    api.share.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    page.shareEvidence.set('Synthetic evidence');
+    page.attested.set(true);
+    page.share();
+    await vi.waitFor(() => expect(api.share).toHaveBeenCalled());
+    expect(api.share.mock.calls[0][2]).toEqual({
+      attested: true,
+      evidence: 'Synthetic evidence',
+      checked_at: '2026-12-10T07:31:00.000Z',
+      expires_at: '2026-12-17T07:31:00.000Z',
+    });
+  });
   it('renders nine labeled unknown selects without backfilling a legacy profile and invalidates sharing on a service edit', async () => {
     const { page, fixture } = await setup();
     fixture.detectChanges();
@@ -216,7 +244,7 @@ describe('S05-A1 connected center screens', () => {
       await fixture.whenStable();
       await vi.waitFor(() => expect(page.busy()).toBe(false));
       expect(page.shareEvidence()).toBe('');
-      expect(page.checked()).toBe('');
+      expect(page.checked()).not.toBe('2026-10-16T00:00:00Z');
       expect(page.expires()).toBe('');
       expect(page.attested()).toBe(false);
       expect(page.record()).toBeNull();

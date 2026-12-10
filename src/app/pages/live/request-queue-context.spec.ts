@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
 import { ServicesApi } from '../../core/services-api';
 import { DokyuQueueBoard } from '../board/dokyu-queue-board';
+import { until } from '../../../testing/until';
 
 // UI review FE-18 (3 Dec 2026): Tulong › Applications is the same board as Dokyu's Request queue; its privacy rules hold.
 const person: Person = {
@@ -73,7 +74,11 @@ it('does not issue a queue GET without the queue grant and clears its total', as
   expect(listCalls(s.api)).toHaveLength(1);
   const before = s.api.requests.mock.calls.length;
   s.current.set({ ...person, tabs: {} });
-  await ready(s);
+  // Wait for the refused read to settle (the list's time limit adds a step), not a fixed number of ticks.
+  await until(
+    () => !!s.page.list.error(),
+    () => s.fixture.detectChanges(),
+  );
   expect(s.api.requests).toHaveBeenCalledTimes(before);
   expect(s.page.list.items()).toEqual([]);
   expect(s.page.list.total()).toBeNull();

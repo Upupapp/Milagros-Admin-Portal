@@ -274,3 +274,13 @@ describe('Resident registry split page', () => {
     expect(seg().map((b) => t.words(b))).toEqual(['Everyone', 'Registered residents 2', 'Household members']);
   });
 });
+
+describe('Resident registry status words', () => {
+  it('reads Revoked for a revoked verification (the account is stored as Rejected), and Rejected otherwise', () => {
+    const t = setup(fullStaff);
+    const label = (p: RegistryPerson) => (t.f.componentInstance as unknown as { label(p: RegistryPerson): string }).label(p);
+    expect(label(row({ status: 'Rejected', stored_status: 'Rejected', latest_verification_status: 'Revoked' }))).toBe('Revoked');
+    expect(label(row({ status: 'Rejected', stored_status: 'Rejected', latest_verification_status: 'Rejected' }))).toBe('Rejected');
+    expect(label(row({ status: 'Rejected', stored_status: 'Rejected' }))).toBe('Rejected');
+  });
+});
