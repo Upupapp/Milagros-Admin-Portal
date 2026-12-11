@@ -33,6 +33,11 @@ function setup() {
   fixture.detectChanges();
   return { page: fixture.componentInstance, fixture, current, api };
 }
+/** A field's name: its first text, or the first text of the span.named that keeps the name and its "i" on one line. */
+function fieldName(l: Element) {
+  const first = l.childNodes[0];
+  return ((first instanceof Element && first.matches('.named') ? first.childNodes[0] : first)?.textContent ?? '').trim();
+}
 function bundle(): AlertBundle {
   return {
     advisory: {
@@ -386,11 +391,14 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     const secs = Array.from(el.querySelectorAll<HTMLDetailsElement>('.cform details.csec'));
     expect(secs.map((s) => s.querySelector('h3')!.textContent)).toEqual(['Message', 'Sources', 'Audience and time', 'Channels']);
     expect(secs.map((s) => s.open)).toEqual([true, false, true, true]);
-    const fields = Array.from(el.querySelectorAll('.cform label.field')).map((l) => (l.childNodes[0].textContent ?? '').trim());
+    const fields = Array.from(el.querySelectorAll('.cform label.field')).map(fieldName);
     expect(fields).not.toContain('Authoritative body');
     // Final run (11 Dec 2026): the app now shows the level as a coloured label on the advisory's row and page, so the
     // field says so (and the preview shows it, as the app does).
-    const severity = Array.from(el.querySelectorAll('.cform label.field')).find((l) => l.childNodes[0].textContent?.trim() === 'Severity')!;
+    const severity = Array.from(el.querySelectorAll('.cform label.field')).find((l) => fieldName(l) === 'Severity')!;
+    // E2E (11 Dec 2026): the "i" sits on its name's line (span.named), not on a line of its own above the select.
+    expect(severity.querySelector(':scope > .named > app-info')).not.toBeNull();
+    expect(severity.querySelector(':scope > app-info')).toBeNull();
     expect(severity.querySelector('app-info .i')!.getAttribute('aria-label')).toBe('About Severity');
     expect(severity.querySelector('app-info .tip p')!.textContent).toContain('Residents see the level as a coloured label');
     expect(severity.querySelector('app-info .tip p')!.textContent).not.toContain('don’t see the severity word');
@@ -530,6 +538,7 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     actions = ['View', 'Review advisory', 'Approve advisory', 'Publish', 'Send advisory'],
     audience: Record<string, unknown> = {},
     entry: Record<string, unknown> = {},
+    view = 'review',
   ) {
     const current = signal(actor(actions));
     const now = Date.now();
@@ -601,7 +610,7 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
         provideRouter([]),
         { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
         { provide: AlertsApi, useValue: api },
-        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'review' } }, paramMap: of(convertToParamMap({ id: 'a' })) } },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({ id: 'a' })) } },
       ],
     });
     const fixture = TestBed.createComponent(LiveAlertsPage);
@@ -610,7 +619,7 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
       () =>
         !fixture.componentInstance.busy() &&
         fixture.componentInstance.history().length === 1 &&
-        el.querySelectorAll('app-page-parts .steps a').length === 4,
+        (view === 'review' ? el.querySelectorAll('app-page-parts .steps a').length === 4 : !!el.querySelector('app-page-parts')),
       () => fixture.detectChanges(),
     );
     return { fixture, el, page: fixture.componentInstance };
@@ -726,6 +735,74 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     page.review(true);
     expect(run).not.toHaveBeenCalled();
     expect(page.error()).toContain('This advisory was withdrawn');
+  });
+
+  it('e2e (11 Dec 2026): a withdrawn advisory drops the audience checks and sending lines, and shows its review read-only', async () => {
+    const at = Date.now(),
+      reviewedAt = at - 30 * HOUR,
+      withdrawn = new Date(at - 2 * HOUR).toISOString();
+    // A drill withdrawn and since expired, reviewed for an audience that has changed (a member needs a new check): before
+    // the fix its review step read "Record review again" and the summary warned about the audience lists.
+    const { el, page, fixture } = await render(
+      {
+        state: 'Withdrawn',
+        review: { ...review(reviewedAt), audience_fingerprint: 'old' },
+        published_at: new Date(at - 29 * HOUR).toISOString(),
+        withdrawal_reason: 'Sample reason',
+        content: {
+          ...emptyAlertContent(),
+          title: 'Sample advisory drill',
+          authority: 'Sample authority',
+          body: 'Sample body.',
+          authority_source: 'Sample call log',
+          assistance_source: 'Sample desk',
+          community_ids: ['c1'],
+          audience: 'communities',
+          issued_at: new Date(at - 31 * HOUR).toISOString(),
+          expires_at: new Date(at - HOUR).toISOString(),
+        },
+      },
+      undefined,
+      { communities: [{ community_id: 'c1', current: true, known_registered_eligible: 2 }] },
+      { action: 'withdraw', acting_person_id: 'staff', recorded_at: withdrawn },
+    );
+    page.staleMembers.set({ c1: 1 });
+    fixture.detectChanges();
+    // Where it stands: when and why it was withdrawn, then its approval and publication as history; nothing to act on.
+    expect(Array.from(el.querySelectorAll('.rail li b')).map((b) => text(b))).toEqual([
+      `Withdrawn ${dateTime(withdrawn)} by you`,
+      'Approval',
+      'Publication',
+    ]);
+    const rail = text(el.querySelector('.rail'));
+    expect(rail).not.toContain('Audience lists');
+    expect(rail).not.toContain('needs a new check');
+    expect(el.querySelectorAll('.rail .dot.wait').length).toBe(0);
+    expect(page.staleWords(['c1'])).toBe('');
+    expect(page.listWords({ community_id: 'c1', current: true, known_registered_eligible: 2 } as never)).toBe('Source list current');
+    // The review step: what was recorded, read-only. No "again", no form, no button, no "expired: edit the draft".
+    const step = el.querySelectorAll('.tsteps > li')[0];
+    expect(text(step.querySelector('.thead b'))).toBe('Review recorded');
+    expect(text(step)).not.toContain('again');
+    expect(step.querySelectorAll('input, textarea, button').length).toBe(0);
+    expect(text(step)).toContain('✓ Audience');
+    expect(text(step)).toContain(`Recorded ${dateTime(new Date(reviewedAt).toISOString())} · evidence: Sample desk review`);
+    expect(page.reviewTooLate()).toBe(false);
+    expect(text(el.querySelector('.arev'))).not.toContain('This advisory has expired');
+    // Withdrawn before any review: the step says so, still without a form.
+    page.bundle.update((b) => b && { ...b, advisory: { ...b.advisory, review: null } });
+    fixture.detectChanges();
+    expect(text(el.querySelector('.tsteps > li .thead b'))).toBe('Not reviewed');
+    expect(text(el.querySelector('#review-reason'))).toBe("Not recorded before it was withdrawn; it can't be reviewed now.");
+    expect(el.querySelectorAll('.tsteps > li:first-child input').length).toBe(0);
+  });
+
+  it('e2e (11 Dec 2026): the Owner "i" sits on its label’s line, as every field’s does', async () => {
+    const { el } = await render({}, ['View', 'Manage advisory followup'], {}, {}, 'coverage');
+    const owner = el.querySelector('select[name="followup-owner"]')!.closest('label')!;
+    expect(fieldName(owner)).toBe('Owner');
+    expect(owner.querySelector(':scope > .named > app-info .i')!.getAttribute('aria-label')).toBe('About Owner');
+    expect(owner.querySelector(':scope > app-info')).toBeNull();
   });
 
   it('step 3 shows the channels as switches, says text messages are not connected, and an empty log with its icon', async () => {

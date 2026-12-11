@@ -34,6 +34,10 @@ const MATCH_FIELDS: Readonly<Record<string, string>> = {
   mobile: 'mobile number',
   email: 'email',
 };
+/** "a", "a and b", "a, b and c". */
+function andList(words: string[]) {
+  return words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : (words[0] ?? '');
+}
 
 export function validDuplicatePending(v: unknown): v is Pending {
   if (!v || typeof v !== 'object') return false;
@@ -78,8 +82,23 @@ export class LiveDuplicates {
   }
   /** The matched details in plain words: "name, date of birth and barangay". */
   fieldWords(fields: string[]) {
-    const words = fields.map((f) => MATCH_FIELDS[f] ?? fieldLabel(plainKey(f)).toLowerCase());
-    return words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : (words[0] ?? '');
+    return andList(fields.map((f) => MATCH_FIELDS[f] ?? fieldLabel(plainKey(f)).toLowerCase()));
+  }
+  /**
+   * Both accounts of a pair by name, for its card and the panel heading (E2E 11 Dec 2026: the heading named only the
+   * first account): "A and B", or "A (both accounts)" when the two names are the same.
+   */
+  pairNames(p: StaffDuplicate) {
+    const names = p.sides.map((s) => (s.name || '').trim()).filter(Boolean);
+    return names.length > 1 && names.every((n) => n === names[0]) ? names[0] + ' (both accounts)' : andList(names);
+  }
+  /**
+   * E2E 11 Dec 2026: the server compared the two accounts as they are now and no rule matches them any more
+   * (`details_changed` with `match_now` null). The card and the panel then say "No longer matches" instead of the flagged
+   * score and its bar; the flagged rule stays in the panel, and staff still decide.
+   */
+  noLongerMatches(p: StaffDuplicate) {
+    return !!p.details_changed && !p.match_now;
   }
   readonly fieldLabel = fieldLabel;
   readonly human = humanDates;
