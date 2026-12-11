@@ -148,23 +148,32 @@ fieldset.plain {
   background: var(--brand-wash);
 }
 /* A need: capability, quantity, unit, remove. The unit dropdown is as wide as its longest choice (E2E 11 Dec 2026: "units
-   (vehicles or equipment)" was cut off when closed); where the card is too narrow the row wraps instead of cutting it. */
+   (vehicles or equipment)" was cut off when closed); where the card is too narrow the fields wrap instead of cutting it.
+   E2E round 7: only the fields wrap; the remove button stays at the end of its need's row. */
 .needrow {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.needfields {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
   align-items: center;
 }
-.needrow > select:first-child {
+.needfields > select:first-child {
   flex: 1 1 8rem;
   min-width: 0;
 }
-.needrow > input {
+.needfields > input {
   flex: 0 1 5rem;
   min-width: 4rem;
 }
-.needrow > input + select {
+.needfields > input + select {
   flex: none;
+  max-width: 100%;
 }
 .needrow > .iconbtn {
   flex: none;
@@ -436,6 +445,25 @@ fieldset.plain {
   align-items: center;
   gap: var(--s-2) var(--s-3);
 }
+/* E2E round 7 (11 Dec 2026): the type, rating and phase pills stay together beside the title; the phase pill no longer
+   drops onto a line of its own. A long title wraps inside its own space. */
+.ctags {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+@media (min-width: 701px) {
+  .ctitle {
+    flex-wrap: nowrap;
+  }
+  .ctitle h1 {
+    min-width: 0;
+  }
+  .ctags {
+    flex: none;
+  }
+}
 .csub,
 .liveline {
   font-size: var(--fs-sm);
@@ -561,6 +589,11 @@ fieldset.plain {
 .stagenav .now .sn {
   border: 2px solid var(--gold);
   color: var(--gold-800);
+}
+/* E2E round 7: a stage a report closed without a team never went through (Validate, Dispatch, Response). */
+.stagenav .skipped .sn {
+  border-style: dashed;
+  color: var(--muted);
 }
 .stagenav .navend {
   margin-left: auto;
@@ -1501,6 +1534,18 @@ textarea.short {
 }
 .rpanel > .linkbtn {
   align-self: flex-start;
+}
+/* E2E round 7: a closed incident's decision, read only, one fact a row; reopening is its own short form. */
+.rpanel .rdone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rpanel > .btn {
+  align-self: flex-start;
+}
+.reopen > legend {
+  padding: 0;
+  font-size: var(--fs-md);
+  font-weight: 500;
 }
 @media (max-width: 560px) {
   .ctiles,

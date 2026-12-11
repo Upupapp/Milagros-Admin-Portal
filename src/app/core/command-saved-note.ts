@@ -7,14 +7,17 @@ export interface CommandSavedNote {
   incident: string;
   /** The action ("verify", "dispatch", "response", "closure"…). */
   kind: string;
+  /** The incident screen it is shown on: the action's own, or the one the page opens next ("dispatch" after Validate). */
+  view: string;
   text: string;
 }
 
 /**
  * E2E (11 Dec 2026): after Validate or Dispatch the page opens the incident's next step, which is a new screen, and the
  * "…saved." note was lost on the way (only a toast said it, for a few seconds). The note is held here and shown on the
- * screen the person lands on, until they start another action or leave the incident. In memory only: a reload or a
- * sign-out drops it.
+ * screen it was meant for, until they start another action or leave it. E2E round 7 (11 Dec 2026): only there: "Update
+ * for IR-… posted." was still shown on the Closure step, so opening another action's screen drops it. In memory only: a
+ * reload or a sign-out drops it.
  */
 @Injectable({ providedIn: 'root' })
 export class CommandSavedNotes {
@@ -24,10 +27,10 @@ export class CommandSavedNotes {
     this.note = { ...note };
   }
 
-  /** The note for this person on this incident. A note for anyone or anything else is dropped: they left it. */
-  on(person: string, incident: string | null | undefined): CommandSavedNote | null {
+  /** The note for this person on this incident's screen. A note for anyone, anything or anywhere else is dropped: they left it. */
+  on(person: string, incident: string | null | undefined, view: string): CommandSavedNote | null {
     const n = this.note;
-    if (n && incident && n.person === person && n.incident === incident) return { ...n };
+    if (n && incident && n.person === person && n.incident === incident && n.view === view) return { ...n };
     this.note = null;
     return null;
   }

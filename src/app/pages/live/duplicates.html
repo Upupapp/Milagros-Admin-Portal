@@ -31,9 +31,9 @@
         @for (p of items(); track p.id) {
           <li>
             <button type="button" class="pick" [attr.aria-current]="selected() === p.id" [disabled]="writing()" (click)="select(p.id)">
-              <span class="top"><span class="name">{{ p.sides[0]?.name || p.ref }}</span><small class="ref">{{ p.ref }}</small></span>
+              <span class="top"><span class="name">{{ pairNames(p) || p.ref }}</span><small class="ref">{{ p.ref }}</small></span>
               @if (p.sides.length > 1) { <small>{{ p.sides[0].resident_no }} and {{ p.sides[1].resident_no }}</small> }
-              <span class="top"><span class="scorebar" aria-hidden="true"><i [style.width.%]="scoreWidth(p.match.score)"></i></span><small>Match {{ p.match.score }} · Brgy. {{ p.barangay }} · {{ w(p.status) }}@if (p.details_changed) { · details changed}</small></span>
+              <span class="top">@if (noLongerMatches(p)) { <small>No longer matches · Brgy. {{ p.barangay }} · {{ w(p.status) }}</small> } @else { <span class="scorebar" aria-hidden="true"><i [style.width.%]="scoreWidth(p.match.score)"></i></span><small>Match {{ p.match.score }} · Brgy. {{ p.barangay }} · {{ w(p.status) }}@if (p.details_changed) { · details changed}</small> }</span>
             </button>
           </li>
         }
@@ -45,7 +45,7 @@
         @else if (detail(); as d) {
           <div class="panel-head">
             <div class="row">
-              <h2 id="pair-heading">{{ d.ref }}@if (d.sides[0]; as first) { · {{ first.name }} }</h2>
+              <h2 id="pair-heading">{{ d.ref }}@if (pairNames(d); as names) { · {{ names }} }</h2>
               <span class="pill" [class.tone-gold]="d.status === 'open'" [class.tone-green]="d.status !== 'open'">{{ w(d.status) }}@if (d.resolution) { · decision: {{ w(d.resolution) }} }</span>
               <span class="meta">Brgy. {{ d.barangay }} · detected {{ date(d.detected_at) }}</span>
             </div>
@@ -60,9 +60,12 @@
           </div>
           <div class="panel-body">
             <div class="score">
+              @if (noLongerMatches(d)) { <span class="muted">No longer matches · when flagged: {{ ruleWords(d.match.rule) }} · fields: {{ d.match.fields.join(', ') }} · found by {{ w(d.detected_by) }}</span> }
+              @else {
               <span class="muted">@if (d.details_changed) {When flagged: }Match {{ d.match.score }}</span>
               <span class="scorebar" aria-hidden="true"><i [style.width.%]="scoreWidth(d.match.score)"></i></span>
               <span class="muted">{{ ruleWords(d.match.rule) }} · fields: {{ d.match.fields.join(', ') }} · found by {{ w(d.detected_by) }}</span>
+              }
             </div>
             <!-- E2E 11 Dec 2026: the match is kept as flagged; when the residents' details changed since, say so and show how they compare now. Staff still decide. -->
             @if (d.details_changed) {

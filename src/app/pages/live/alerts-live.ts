@@ -474,6 +474,15 @@ export class LiveAlertsPage {
    * Record review again.
    */
   readonly reviewed = computed(() => this.reviewState() === 'current');
+  /**
+   * The review step's name. E2E (11 Dec 2026): a withdrawn or replaced advisory can't be reviewed again, so its step
+   * names only what happened, never "Record review again" (its recorded review shows read-only).
+   */
+  reviewTitle() {
+    const a = this.bundle()?.advisory;
+    if (a && this.isEnded(a.state)) return a.review ? 'Review recorded' : 'Not reviewed';
+    return this.reviewed() ? 'Review recorded' : this.reviewState() === 'none' ? 'Record review' : 'Record review again';
+  }
   /** Board AdvRev-B: each step of the track reads Done, Your turn (the person can do it now) or Locked. */
   trackBadge(step: 'review' | 'approve' | 'publish') {
     const b = this.bundle();
@@ -790,6 +799,8 @@ export class LiveAlertsPage {
   }
   /** "1 resident in Sample creekside needs a new check under Audiences; …", or '' when none is known to. */
   staleWords(ids: string[]) {
+    // E2E (11 Dec 2026): a withdrawn or replaced advisory reaches no one again, so its audience checks no longer matter.
+    if (this.isEnded(this.bundle()?.advisory.state ?? '')) return '';
     const rows = ids.map((id) => ({ id, n: this.needsCheck(id) ?? 0 })).filter((x) => x.n > 0),
       total = rows.reduce((s, x) => s + x.n, 0);
     if (!total) return '';
@@ -802,6 +813,9 @@ export class LiveAlertsPage {
   }
   /** One audience's source list on Coverage, with its members that need a new check. */
   listWords(c: AlertCoverage) {
+    // E2E (11 Dec 2026): once withdrawn or replaced, the list's state only, with nothing to update or check.
+    if (this.isEnded(this.bundle()?.advisory.state ?? ''))
+      return c.current ? 'Source list current' : 'Source list expired or the audience is switched off';
     if (!c.current) return 'Source list expired or the audience is switched off: update it under Audiences, or choose another audience';
     const n = this.needsCheck(c.community_id);
     return n ? `Source list current; ${people(n)} ${n === 1 ? 'needs' : 'need'} a new check under Audiences` : 'Source list up to date';
@@ -926,15 +940,20 @@ export class LiveAlertsPage {
       return 'Published. No residents in this audience can receive it yet. See Coverage & outreach.';
     return NEXT_STEP[kind] ?? 'Saved.';
   }
-  /** QA (10 Dec 2026): review and approval only work between the issue and expiry times; say so before anyone tries. */
+  /**
+   * QA (10 Dec 2026): review and approval only work between the issue and expiry times; say so before anyone tries.
+   * E2E (11 Dec 2026): not for a withdrawn or replaced advisory, which can't be reviewed at any time (nor its draft edited).
+   */
   readonly reviewNotYet = computed(() => {
-    const c = this.bundle()?.advisory.content;
-    if (!c?.issued_at || this.now() >= Date.parse(c.issued_at)) return '';
+    const a = this.bundle()?.advisory,
+      c = a?.content;
+    if (!a || this.isEnded(a.state) || !c?.issued_at || this.now() >= Date.parse(c.issued_at)) return '';
     return dateTime(c.issued_at);
   });
   readonly reviewTooLate = computed(() => {
-    const c = this.bundle()?.advisory.content;
-    return !!c?.expires_at && this.now() >= Date.parse(c.expires_at);
+    const a = this.bundle()?.advisory,
+      c = a?.content;
+    return !!a && !this.isEnded(a.state) && !!c?.expires_at && this.now() >= Date.parse(c.expires_at);
   });
   review(approve = false) {
     const b = this.bundle();

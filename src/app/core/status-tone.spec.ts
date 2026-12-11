@@ -1,4 +1,15 @@
-import { APP_STATUS_TONE, PHASE_LABELS, TONE_FILL, phaseLabel, phaseTone, serviceStatus, statusLabelIn, toneOf } from './status';
+import {
+  APP_STATUS_TONE,
+  PHASE_LABELS,
+  TONE_FILL,
+  incidentState,
+  noTeamOutcome,
+  phaseLabel,
+  phaseTone,
+  serviceStatus,
+  statusLabelIn,
+  toneOf,
+} from './status';
 import { statusTone } from './incident-register-api';
 
 /**
@@ -74,6 +85,16 @@ describe('Standards batch 4: one status table, the app’s colours', () => {
     expect(statusTone({ kind: 'legacy', phase: null, legacy_status: 'Closed' })).toBe('green');
     expect(phaseTone(null)).toBe('slate');
     expect(phaseLabel('closure_review')).toBe('Closure review');
+  });
+  it('E2E round 7: a received report reviewed as needing no team reads as its review outcome, other phases as the phase', () => {
+    expect(incidentState('received', 'not_actionable')).toEqual({ label: 'Not actionable', tone: 'slate' });
+    expect(incidentState('received', 'duplicate')).toEqual({ label: 'Duplicate', tone: 'slate' });
+    expect(incidentState('received', null)).toEqual({ label: 'Received', tone: 'sky' });
+    expect(incidentState('received', 'needs_information')).toEqual({ label: 'Received', tone: 'sky' });
+    // Once its closure is proposed or approved, the phase says where it is.
+    expect(incidentState('closure_review', 'not_actionable')).toEqual({ label: 'Closure review', tone: 'indigo' });
+    expect(incidentState('closed', 'duplicate')).toEqual({ label: 'Closed', tone: 'green' });
+    expect(noTeamOutcome('validate')).toBeNull();
   });
   it('words a service’s status and draws every tone from a token', () => {
     expect(serviceStatus('Published')).toEqual(['Open', 'green']);

@@ -234,6 +234,12 @@ export class SakunaAdvisoriesBoard {
   protected readonly pv = signal<'lock' | 'app'>('lock');
   private readonly names = signal(new Map<string, string>());
   protected readonly now = signal(Date.now());
+  /**
+   * E2E (11 Dec 2026): when each withdrawn or replaced advisory ended, by id, from its history (the server keeps no such
+   * time on the advisory, and its `updated_at` moves with later changes). Read for the History view's rows only.
+   */
+  private readonly endedAt = signal(new Map<string, string>());
+  private readonly endedAsked = new Set<string>();
   private epoch = 0;
   private detailSeq = 0;
   private abort: AbortController | null = null;
@@ -257,14 +263,18 @@ export class SakunaAdvisoriesBoard {
   }
   /** An advisory a follow-up still applies to: not withdrawn or replaced, and not expired. */
   protected followable(a: CanonicalAlert) {
-    return a.state !== 'Withdrawn' && a.state !== 'Superseded' && Date.parse(a.content.expires_at) > this.now();
+    return !this.ended(a) && Date.parse(a.content.expires_at) > this.now();
+  }
+  /** Withdrawn or replaced: over whatever its expiry time says, as the server tells residents (withdrawn before expired). */
+  protected ended(a: CanonicalAlert) {
+    return a.state === 'Withdrawn' || a.state === 'Superseded';
   }
   protected readonly lists = computed(() => {
     const all = this.rows();
     return {
       live: all.filter((a) => this.live(a)),
       approvals: all.filter((a) => a.state === 'In_review' || a.state === 'Approved' || a.state === 'Draft'),
-      history: all.filter((a) => a.state === 'Withdrawn' || a.state === 'Superseded' || (a.state === 'Published' && !this.live(a))),
+      history: all.filter((a) => this.ended(a) || (a.state === 'Published' && !this.live(a))),
     };
   });
   protected readonly list = computed(() => {
@@ -370,6 +380,11 @@ export class SakunaAdvisoriesBoard {
       const id = this.pickedId();
       untracked(() => void this.loadDetail(id));
     });
+    // History: when each withdrawn or replaced advisory ended, for its card and its time line.
+    effect(() => {
+      const ended = this.view() === 'history' ? this.lists().history.filter((a) => this.ended(a)) : [];
+      untracked(() => void this.loadEndedTimes(ended));
+    });
     const tick = setInterval(() => this.now.set(Date.now()), 30_000);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(tick);
@@ -386,6 +401,8 @@ export class SakunaAdvisoriesBoard {
     this.rows.set([]);
     this.error.set('');
     this.offices.set(null);
+    this.endedAt.set(new Map());
+    this.endedAsked.clear();
     if (!this.canView()) {
       this.loading.set(false);
       return;
@@ -457,6 +474,34 @@ export class SakunaAdvisoriesBoard {
     }
   }
 
+  /** The withdrawal or replacement entry of each advisory not read yet, one after another; one that fails stays without a time. */
+  private async loadEndedTimes(rows: CanonicalAlert[]) {
+    const epoch = this.epoch,
+      signal = this.abort?.signal;
+    for (const a of rows) {
+      if (this.endedAsked.has(a.id)) continue;
+      this.endedAsked.add(a.id);
+      const key = a.state === 'Withdrawn' ? /withdr/i : /supersed|replac/i;
+      try {
+        let cursor: string | undefined;
+        for (let page = 0; page < 5; page++) {
+          const r = await this.api.history(a.id, cursor, signal);
+          if (epoch !== this.epoch) return;
+          const h = r.items.find((x) => key.test(x.action));
+          if (h) {
+            this.endedAt.update((m) => new Map(m).set(a.id, h.recorded_at));
+            break;
+          }
+          if (!r.next_cursor) break;
+          cursor = r.next_cursor;
+        }
+      } catch {
+        if (epoch !== this.epoch) return;
+        /* its card says "Withdrawn" (or "Replaced") without the time */
+      }
+    }
+  }
+
   /** FE-27: the advisories in effect now (whichever view is open), most urgent first, as an A4 list. */
   protected print() {
     const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
@@ -497,7 +542,15 @@ export class SakunaAdvisoriesBoard {
   protected stage(a: CanonicalAlert) {
     return a.state === 'In_review' ? 'In review' : a.state === 'Published' ? 'Ended' : a.state;
   }
+  /**
+   * E2E (11 Dec 2026): a withdrawn or replaced advisory reads "Withdrawn 11 Dec 2026, 2:05 PM" (or "Replaced …"), never a
+   * countdown or "ended" at its expiry time: the server and the resident app treat it as withdrawn first.
+   */
   protected ends(a: CanonicalAlert) {
+    if (this.ended(a)) {
+      const at = this.endedAt().get(a.id);
+      return (a.state === 'Withdrawn' ? 'Withdrawn' : 'Replaced') + (at ? ' ' + dateTime(at) : '');
+    }
     const left = Date.parse(a.content.expires_at) - this.now();
     if (!Number.isFinite(left)) return 'No end time';
     if (left <= 0) return 'ended ' + dateTime(a.content.expires_at);
@@ -506,6 +559,7 @@ export class SakunaAdvisoriesBoard {
     return 'ends in ' + (h ? h + ' h ' + (m % 60) + ' m' : m + ' m');
   }
   protected elapsed(a: CanonicalAlert) {
+    if (this.ended(a)) return 100;
     const s = Date.parse(a.content.issued_at),
       e = Date.parse(a.content.expires_at);
     return Number.isFinite(s) && Number.isFinite(e) && e > s ? Math.max(0, Math.min(100, ((this.now() - s) / (e - s)) * 100)) : 0;
