@@ -194,6 +194,41 @@ export const RESIDENT_PHASE: Record<string, { status: string; step: string }> = 
   closed: { status: 'Completed', step: 'Your report is closed. Thank you for reporting.' },
   legacy_closed: { status: 'Archived', step: 'Closed in an older record and not reviewed.' },
 };
+/**
+ * E2E (11 Dec 2026): what the resident's app says once staff reviewed a report and found it not actionable or a
+ * duplicate (the server's `review_outcome`, which is that triage decision while the review stands). While the review
+ * stands, the backend's notice wording (`case-notices.ts` COMMAND_REVIEW_OUTCOME_BODY); once closed, the app's own
+ * (`commandClosedNotActionable`, `commandClosedDuplicate` in app_en.arb).
+ */
+export const RESIDENT_REVIEW_OUTCOME: Record<'not_actionable' | 'duplicate', { review: string; closed: string }> = {
+  not_actionable: {
+    review: 'Staff reviewed your report and found nothing a response team can act on, so no team will be sent.',
+    closed: 'Closed. Staff found nothing a response team can act on, so no team was sent.',
+  },
+  duplicate: {
+    review: 'Staff reviewed your report and found it is about an incident already reported. It is followed up with that report.',
+    closed:
+      'Closed. Staff found it is about an incident already reported, so no separate team was sent. It is followed up with that report.',
+  },
+};
+/** While a report closed without a team waits for its closure review (the app's `commandNoResponseStep`). */
+const CLOSING_WITHOUT_TEAM = 'Staff reviewed your report and are closing it without sending a response team.';
+/**
+ * The status and line the resident's app shows for a report at `phase` with this review outcome, as the app decides it
+ * (`commandPhaseStatus` and `commandStatusLine` in command_report_history.dart): Under Review with what staff found while
+ * the review stands, the no-team line while its closure is checked, and the closed line once closed. Null for an unknown
+ * phase.
+ */
+export function residentView(phase: string, outcome?: string | null): { status: string; step: string } | null {
+  const base = RESIDENT_PHASE[phase];
+  if (!base) return null;
+  const found = outcome === 'not_actionable' || outcome === 'duplicate' ? RESIDENT_REVIEW_OUTCOME[outcome] : null;
+  if (!found) return base;
+  if (phase === 'received' || phase === 'validated') return { status: 'Under Review', step: found.review };
+  if (phase === 'closure_review') return { status: base.status, step: CLOSING_WITHOUT_TEAM };
+  if (phase === 'closed') return { status: base.status, step: found.closed };
+  return base;
+}
 /** Older-app reports keep their own statuses (Incident reports' words). */
 export const LEGACY_STATUSES = ['New', 'Acknowledged', 'Closed'] as const;
 

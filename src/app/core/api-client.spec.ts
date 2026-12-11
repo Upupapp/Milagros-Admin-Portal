@@ -492,4 +492,23 @@ describe('isStaleWrite (QA, 10 Dec 2026)', () => {
     );
     expect(describeError(new ApiError(409, 'RESOURCE_ALLOCATED', 'Cancel/release active allocations'))).toContain('out on an incident');
   });
+  it('names the closure field a refused closure needs, never the server’s words (E2E 11 Dec 2026)', () => {
+    const labels = { '/closure/exception': 'Why some proof is missing' };
+    const proof = describeError(
+      new ApiError(400, 'CLOSURE_EVIDENCE_REQUIRED', 'Provide response originals or an explicit justified exception'),
+      labels,
+    );
+    expect(proof).toContain('Why some proof is missing: fill this in.');
+    expect(proof).not.toContain('originals');
+    expect(proof).not.toContain('CLOSURE_EVIDENCE_REQUIRED');
+    expect(describeError(new ApiError(400, 'CLOSURE_COUNT_REQUIRED', 'Record assisted people, including explicit zero'))).toBe(
+      'Some details need fixing. People assisted: enter a number, 0 if none.',
+    );
+    expect(
+      describeError(new ApiError(409, 'RESPONSE_REQUIRED', 'Record response, or reviewed duplicate/not-actionable exception')),
+    ).toContain('once the response has started');
+    expect(describeError(new ApiError(400, 'NO_HANDOFF_REASON_REQUIRED', 'Explain why receiving handoff does not apply'))).toContain(
+      'Why no receiving coordination applies: fill this in.',
+    );
+  });
 });

@@ -68,11 +68,16 @@ import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
 import { dateTime, dayLabel, dayTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { PHASE_LABELS, RESIDENT_PHASE } from '../../core/status';
+import { PHASE_LABELS, residentView } from '../../core/status';
 import { InfoTip } from '../info-tip';
 import { DispatchDrafts } from '../../core/dispatch-draft';
+import { CommandSavedNotes } from '../../core/command-saved-note';
 import { fileSize, fileType } from '../../core/files-api';
+import { plural } from '../../core/overview';
 const CR = '/sakuna/command-and-response';
+/** When a closure can be proposed (the server's RESPONSE_REQUIRED rule, cases.ts closure). */
+const RESPONSE_REQUIRED_TEXT =
+  'Closure can be proposed once the response has started, or for a received report reviewed as a duplicate or not actionable.';
 /**
  * UI review FE-02: a reply that says for certain the command was not done. Any 4xx with an error code counts (400, 403,
  * 404, 409, 422 …); a network failure (status 0), a timeout (408) or a 5xx does not, since the command may have run.
@@ -169,8 +174,8 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
   closure: {
     '/closure/outcome': 'Proposed outcome',
     '/closure/summary': 'Private closure summary',
-    '/closure/people': 'Assisted people (explicit zero permitted)',
-    '/closure/exception': 'Why some proof is missing (if any)',
+    '/closure/people': 'People assisted (enter 0 if none)',
+    '/closure/exception': 'Why some proof is missing',
     '/closure/no_handoff_reason': 'Why no receiving coordination applies',
     '/closure/followup_owner_person_id': 'Follow-up owner',
     '/closure/followup': 'Accountable follow-up action',
@@ -213,6 +218,11 @@ export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | '
         default:
           return ref + ' saved.';
       }
+    // E2E (11 Dec 2026): a dispatch and a response update say what was done, on the screen the person lands on.
+    case 'dispatch':
+      return ref + ' dispatched. The team’s updates are posted under Response.';
+    case 'response':
+      return 'Update for ' + i.ref + ' posted.' + (i.phase === before ? '' : ' It moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.');
     case 'closure':
       return 'Closure of ' + i.ref + ' proposed. It waits for review by someone else who can close incidents.';
     case 'review':
@@ -220,6 +230,43 @@ export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | '
     default:
       return i.phase === before ? ref + ' saved.' : moved;
   }
+}
+/**
+ * E2E (11 Dec 2026): the server's virus scan state in words, for an uploaded file (`scan_status`) and for the file
+ * limits (`malware_scan`). "skipped" means no virus scanner is set up on this server, so files are not scanned
+ * (backend `collections.ts`, `files/service.ts`); nothing is ever called clean that was not scanned.
+ */
+export function virusScanText(status: string | null | undefined): string {
+  switch (status) {
+    case 'skipped':
+      return 'Not scanned for viruses: no virus scanner is set up on this server.';
+    case 'clean':
+      return 'Scanned for viruses: none found.';
+    case 'pending':
+      return 'The virus scan has not finished yet.';
+    case 'infected':
+      return 'The virus scan found a problem in this file. Remove it.';
+    default:
+      return status ? 'Virus scan: ' + plainKey(status).toLowerCase() + '.' : 'Virus scan: not reported.';
+  }
+}
+/** A photo or video type's short name, by the part of its MIME type after the slash. */
+const MEDIA_NAMES: Record<string, string> = {
+  jpeg: 'JPEG',
+  png: 'PNG',
+  webp: 'WebP',
+  heic: 'HEIC',
+  gif: 'GIF',
+  mp4: 'MP4',
+  quicktime: 'MOV',
+};
+/** E2E (11 Dec 2026): an allowed file type in words ("JPEG photo", "MP4 video", "PDF"), never the MIME type. */
+export function fileTypeWords(mime: string): string {
+  const m = mime.toLowerCase();
+  const name = MEDIA_NAMES[m.split('/')[1] ?? ''];
+  if (name && m.startsWith('image/')) return name + ' photo';
+  if (name && m.startsWith('video/')) return name + ' video';
+  return fileType(m);
 }
 const responseDraft = (): ResponseDraft => ({
   action: 'update',
@@ -410,7 +457,9 @@ export class LiveCommandPage {
    * E2E (10 Dec 2026): the last action's result, shown in the card where it was done (a toast alone was missed: a
    * closure proposal left only "Closure can be proposed once…" on the form). Cleared when the next action starts.
    */
-  readonly saved = signal<{ view: string; text: string } | null>(null);
+  readonly saved = signal<{ view: string; text: string; kind?: string } | null>(null);
+  /** E2E (11 Dec 2026): the last action's note, carried to the incident's next screen when the page opens it. */
+  private readonly savedNotes = inject(CommandSavedNotes);
   /** Person lookups on the resource page that have not answered yet ("Find lead", "Find team member"). */
   readonly finding = signal<string[]>([]);
   /** A lookup that found no one, by staff ID, said beside its field instead of at the top of the page. */
@@ -552,10 +601,13 @@ export class LiveCommandPage {
   readonly unitCount = unitCount;
   /** E2E (10 Dec 2026): file limits read "50 MB", not "52428800 total bytes". */
   readonly size = fileSize;
-  /** "JPEG image, PNG image, PDF" for the allowed file types. */
+  /** "JPEG photo, PNG photo, MP4 video, PDF" for the allowed file types (E2E 11 Dec 2026: "video/mp4" was shown as it is). */
   typesText(mimes: string[]) {
-    return [...new Set(mimes.map(fileType))].join(', ');
+    return [...new Set(mimes.map(fileTypeWords))].join(', ');
   }
+  /** "1 office", "3 barangays" (E2E 11 Dec 2026: it said "1 offices"). */
+  readonly plural = plural;
+  readonly virusScan = virusScanText;
   /**
    * E2E (10 Dec 2026): a resource's readiness in words. A team released from an incident has its check cleared by the
    * server on purpose (it is checked again before it goes out), so it reads "check readiness again", not "missing".
@@ -965,7 +1017,9 @@ export class LiveCommandPage {
       this.writing.set(true);
       this.retryAvailable.set(false);
       this.error.set('');
+      // A new action replaces the last one's note, here and on the incident's other screens.
       this.saved.set(null);
+      this.savedNotes.clear();
       let result: T;
       try {
         result = await task();
@@ -1317,6 +1371,10 @@ export class LiveCommandPage {
       case 'closure-review':
         return this.bundle()?.incident.evacuees_transported ? 'MDRRMO closure review' : 'Closure review';
       case 'resource-edit':
+        // E2E (11 Dec 2026): after a save the page stays on the step where it was done, so its "…saved." note is seen
+        // (saving a readiness check made the check current, and the page jumped back to step 1 without the note).
+        if (this.saved()?.view === 'resource-check') return 'Check the resource';
+        if (this.saved()?.view === 'resource-edit') return 'Details and readiness';
         return this.resource() && this.resourceStatus() && !this.resourceStatus()!.readiness_current
           ? 'Check the resource'
           : 'Details and readiness';
@@ -1584,6 +1642,11 @@ export class LiveCommandPage {
       this.id();
       untracked(() => {
         this.clear();
+        // E2E (11 Dec 2026): the last action's note stays on the incident's screen the person lands on (Validate opens
+        // Dispatch, Dispatch opens Response); another incident, or a screen that is not an incident's, drops it.
+        const note = this.caseView ? this.savedNotes.on(this.actor(), this.id()) : null;
+        if (!this.caseView) this.savedNotes.clear();
+        if (note) this.saved.set({ view: this.view, kind: note.kind, text: note.text });
         if (this.canView()) {
           void this.load();
           void this.sweepPending();
@@ -1666,12 +1729,54 @@ export class LiveCommandPage {
     if (i.phase === 'closed' || i.phase === 'legacy_closed') return 'This incident is closed.';
     if (i.evacuees_transported && !this.admissionReview()?.ready)
       return 'Proposing closure for a transport needs a current complete admission confirmation (read it above).';
-    return 'Closure can be proposed once the response has started, or for a received report triaged as a duplicate or not actionable.';
+    if (!this.closureOpen()) return RESPONSE_REQUIRED_TEXT;
+    // E2E (11 Dec 2026): said before the press, so the server's refusal is not the first time staff hear of it.
+    return 'Fill in “Why some proof is missing” first. ' + this.exceptionNeed();
   }
-  /** Why a closure decision cannot be recorded yet, when the review form is open but its button is not (QA follow-up). */
-  /** QA (10 Dec 2026): the status and line the resident's app shows for this phase (RESIDENT_PHASE, from the app). */
-  residentSees(phase: string) {
-    return RESIDENT_PHASE[phase] ?? null;
+  /** Closure can be proposed at this phase: the response has started, or a received report was reviewed as a duplicate or not actionable. */
+  private closureOpen() {
+    const i = this.bundle()?.incident;
+    return !!i && (i.phase === 'responding' || this.exceptionPath());
+  }
+  /** The server's exception path (cases.ts closure): a received report reviewed as a duplicate or not actionable, closed without a team. */
+  exceptionPath() {
+    const i = this.bundle()?.incident;
+    return !!i && i.phase === 'received' && ['duplicate', 'not_actionable'].includes(i.triage?.decision ?? '');
+  }
+  /**
+   * E2E (11 Dec 2026): why "Why some proof is missing" must be filled in, or '' when it is optional. The server requires
+   * it always on the exception path, and otherwise when neither this closure nor the last response has a photo or file
+   * (cases.ts closure, CLOSURE_EVIDENCE_REQUIRED). A closure photo does not replace it on the exception path. Only while a
+   * closure can be proposed.
+   */
+  exceptionNeed(): string {
+    const i = this.bundle()?.incident;
+    if (!i || !this.closureOpen()) return '';
+    if (this.exceptionPath()) return 'No team was sent, so say why there is no proof of a response.';
+    if (!this.closure().evidence_ids.length && !(i.response_evidence_ids ?? []).length)
+      return 'There are no photos or files from the response or for this closure, so say why there is no proof.';
+    return '';
+  }
+  /**
+   * E2E (11 Dec 2026): on the closure review, what a reviewer does after opening a proof file: the tick under Your review
+   * (it opens once every proof file is opened). '' for the other files, and for someone who cannot record the review.
+   */
+  proofNext(required: boolean): string {
+    return required && this.permission('Close')
+      ? 'When you have opened each proof file, tick “I opened and reviewed the closure proof” under Your review.'
+      : '';
+  }
+  /** The proof reason is needed and still empty. */
+  exceptionMissing() {
+    return !!this.exceptionNeed() && !this.closure().exception.trim();
+  }
+  /**
+   * QA (10 Dec 2026): the status and line the resident's app shows for this incident. E2E (11 Dec 2026): a report staff
+   * reviewed as not actionable or a duplicate reads as the app shows it then (the server's `review_outcome`, which is the
+   * triage decision while that review stands), not "Staff have not checked it yet".
+   */
+  residentSees(i: Pick<CommandCase, 'phase' | 'triage'>) {
+    return residentView(i.phase, i.triage?.decision);
   }
   /** A sentence without its closing full stop, so the page can end it once. */
   noStop(text: string | null | undefined) {
@@ -1690,11 +1795,7 @@ export class LiveCommandPage {
   }
   closureEligible() {
     const i = this.bundle()?.incident;
-    return (
-      !!i &&
-      (!i.evacuees_transported || !!this.admissionReview()?.ready) &&
-      (i.phase === 'responding' || (i.phase === 'received' && ['duplicate', 'not_actionable'].includes(i.triage?.decision || '')))
-    );
+    return !!i && (!i.evacuees_transported || !!this.admissionReview()?.ready) && this.closureOpen() && !this.exceptionMissing();
   }
   reviewEligible() {
     if (
@@ -2246,8 +2347,11 @@ export class LiveCommandPage {
         );
         if (kind === 'dispatch') this.drafts.clear();
         this.applyCase(result);
-        // E2E (10 Dec 2026): the same result in the card where the action was done, with what comes next.
-        this.saved.set({ view: this.view, text: savedText(kind, result.incident, b.incident.phase) });
+        // E2E (10 Dec 2026): the same result in the card where the action was done, with what comes next. E2E (11 Dec
+        // 2026): kept until the next action, also on the screen the page opens next for this incident (no timer).
+        const text = savedText(kind, result.incident, b.incident.phase);
+        this.saved.set({ view: this.view, kind, text });
+        this.savedNotes.keep({ person: this.actor(), incident: result.incident.id, kind, text });
         this.overview.set(null);
         // QA (10 Dec 2026): the saved incident is already on the page, so the next step opens without a manual reload.
         this.keys.clear();
@@ -2509,8 +2613,10 @@ export class LiveCommandPage {
    */
   dispatchProblems(): string[] {
     const out: string[] = [];
+    // E2E (11 Dec 2026): the team lead is named too when no team is chosen yet, so one message lists everything missing.
     if (!this.selectedResources().length) out.push('Choose teams: tick at least one team to send.');
-    else if (!this.dispatchLead()) out.push('Team lead: choose the team lead.');
+    if (!this.dispatchLead())
+      out.push(this.selectedResources().length ? 'Team lead: choose the team lead.' : 'Team lead: choose one from the teams you tick.');
     if (!this.dispatchInstructions().trim()) out.push('Instructions: fill this in.');
     const short = this.coverageShortfalls();
     if (this.selectedResources().length && short.length)
@@ -2655,8 +2761,16 @@ export class LiveCommandPage {
   proposeClosure() {
     const b = this.bundle();
     if (!b) return;
-    if (b.incident.evacuees_transported && !this.closureEligible()) {
+    if (b.incident.evacuees_transported && !this.admissionReview()?.ready) {
       this.error.set('A current complete admission confirmation is required before proposing transported closure.');
+      return;
+    }
+    // E2E (11 Dec 2026): the server refuses a closure without this reason (CLOSURE_EVIDENCE_REQUIRED); say so first.
+    if (this.exceptionMissing()) {
+      this.error.set(
+        'Some details need fixing. Nothing was sent; your entries are kept. Why some proof is missing: ' + this.exceptionNeed(),
+      );
+      this.reveal();
       return;
     }
     const payload = {
@@ -2788,6 +2902,12 @@ export class LiveCommandPage {
     this.resetChecks('review-');
     this.handle(error);
   }
+  /** E2E (11 Dec 2026): an upload's step and state in words ("Closure · Uploaded"), never "closure · uploaded". */
+  uploadLine(job: UploadJob) {
+    const stage = { assessment: 'Report', response: 'Response update', closure: 'Closure' }[job.stage],
+      state = { pending: 'Waiting to upload', uploaded: 'Uploaded', failed: 'Not uploaded' }[job.state];
+    return [job.file.name, stage, job.message || state].join(' · ');
+  }
   stageIds(stage: UploadJob['stage']) {
     return stage === 'assessment'
       ? this.fields().evidence_ids
@@ -2850,7 +2970,8 @@ export class LiveCommandPage {
                 ? {
                     ...j,
                     state: 'uploaded',
-                    message: 'Original uploaded; explicit stage save required to attach. Scan ' + file.scan_status,
+                    // E2E (11 Dec 2026): the file's id is already in this step's draft; saving or sending the step attaches it.
+                    message: 'Uploaded. It is attached when you save or send this step. ' + virusScanText(file.scan_status),
                   }
                 : j,
             ),

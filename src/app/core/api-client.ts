@@ -90,6 +90,13 @@ const COPY: Record<string, string> = {
   CANCEL_NOT_PERMITTED: "This dispatch can't be cancelled at this stage.",
   INDEPENDENT_CLOSURE_REVIEW_REQUIRED:
     "Another staff member with Close access must approve this closure. You can't approve a closure you proposed.",
+  // E2E (11 Dec 2026): a refused closure names the field to fill in (cases.ts closure), never the server's internal terms.
+  CLOSURE_EVIDENCE_REQUIRED:
+    'Some details need fixing. Why some proof is missing: fill this in. It is needed when no team was sent, or when there are no photos or files from the response or for the closure.',
+  CLOSURE_COUNT_REQUIRED: 'Some details need fixing. People assisted: enter a number, 0 if none.',
+  RESPONSE_REQUIRED:
+    'Closure can be proposed once the response has started, or for a received report reviewed as a duplicate or not actionable.',
+  NO_HANDOFF_REASON_REQUIRED: 'Some details need fixing. Why no receiving coordination applies: fill this in.',
   // Advisories: review and approval only work while the advisory is within its issue and expiry times.
   ADVISORY_NOT_CURRENT:
     'An advisory can be reviewed and approved only between its issue time and its expiry time. Wait until the issue time, or edit the draft so it starts now.',

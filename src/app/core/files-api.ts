@@ -51,6 +51,8 @@ const TYPE_NAMES: Record<string, string> = {
   'image/png': 'PNG image',
   'image/webp': 'WebP image',
   'image/heic': 'HEIC image',
+  // E2E (11 Dec 2026): an incident's video read as "video/mp4".
+  'video/mp4': 'MP4 video',
   'application/pdf': 'PDF',
 };
 

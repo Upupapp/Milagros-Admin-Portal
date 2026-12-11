@@ -36,6 +36,7 @@ describe('file words', () => {
   });
   it('names the type, size and file', () => {
     expect(fileType('image/jpeg')).toBe('JPEG image');
+    expect(fileType('video/mp4')).toBe('MP4 video');
     expect(fileType('application/pdf')).toBe('PDF');
     expect(fileType('text/csv')).toBe('text/csv');
     expect(fileSize(512)).toBe('512 B');

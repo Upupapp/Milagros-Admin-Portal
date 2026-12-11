@@ -151,3 +151,37 @@ describe('CommandOriginal says a file’s type and size in words (E2E 10 Dec 202
     expect(t).not.toContain('image/png');
   });
 });
+
+describe('CommandOriginal says plainly what was checked and what comes next (E2E 11 Dec 2026)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('says the file was opened and checked, then names the review tick when the page gives it', async () => {
+    const { f, page, release } = await setup();
+    f.componentRef.setInput(
+      'next',
+      'When you have opened each proof file, tick “I opened and reviewed the closure proof” under Your review.',
+    );
+    f.detectChanges();
+    release();
+    await page.inspect('open');
+    f.detectChanges();
+    const t = (f.nativeElement as HTMLElement).textContent!;
+    expect(t).toContain(
+      'File opened and checked: it is the file that was uploaded. When you have opened each proof file, tick “I opened and reviewed the closure proof” under Your review.',
+    );
+    expect(t).not.toContain('separate step');
+  });
+  it('says an older-app copy is a copy, and adds nothing when no step follows', async () => {
+    const { f, page } = await setup();
+    expect(page.doneText()).toBe('File opened and checked: it is the file that was uploaded.');
+    f.componentRef.setInput('metadata', {
+      id: 'file-a',
+      original_name: 'synthetic.png',
+      mime: 'image/png',
+      size: 10,
+      sha256: 'x',
+      available: true,
+      representation: 'legacy_normalized_copy',
+    });
+    expect(page.doneText()).toBe('File opened and checked. It is the older app’s copy, not the original.');
+  });
+});
