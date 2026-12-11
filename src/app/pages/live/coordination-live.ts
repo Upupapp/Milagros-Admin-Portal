@@ -1,3 +1,4 @@
+import { PlainRecord } from '../plain-record';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -67,7 +68,7 @@ type DateKey = 'source_checked_at' | 'source_expires_at';
 const OUTSIDE = ['DIRECTORY_OBJECT_SCOPE', 'DIRECTORY_OFFICE_SCOPE'];
 @Component({
   selector: 'app-coordination-live',
-  imports: [PageParts, FormsModule, RouterLink, NotHere, ContactTimeline, Icon],
+  imports: [PlainRecord, PageParts, FormsModule, RouterLink, NotHere, ContactTimeline, Icon],
   templateUrl: './coordination-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css', './coordination-live.css'],
   styles: [ROW_FILTER_CSS, 'pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}'],

@@ -128,10 +128,8 @@
               <span class="fine">Source {{ d.source.label }} · v{{ d.source.version }}</span>
               <span class="sp"></span>
               <details class="disc quiet right">
-                <summary><app-icon name="chevron" [size]="12" />Technical details</summary>
-                <pre>{{
-                  json({ capacity: d.source.capacity, baseline: d.source.baseline_provenance, eligibility: d.source.eligibility })
-                }}</pre>
+                <summary><app-icon name="chevron" [size]="12" />Details</summary>
+                <app-plain-record [value]="{ capacity: d.source.capacity, baseline: d.source.baseline_provenance, eligibility: d.source.eligibility }" />
               </details>
             </div>
             @for (c of d.source.centres; track c.centre_id) {
@@ -189,7 +187,7 @@
                     Configuration {{ c.id }} v{{ c.current_configuration_version }} / profile {{ c.current_profile_revision }} / dependency
                     {{ c.current_dependency_revision }}. Operational authority {{ c.operational_authority }}.
                   </p>
-                  <pre>{{ json(c.inventory) }}</pre>
+                  <app-plain-record [value]="c.inventory" />
                 </details>
               </div>
             }
@@ -297,7 +295,7 @@
             </div>
             <details class="disc">
               <summary><app-icon name="chevron" [size]="12" />Receiver check</summary>
-              <pre>{{ json(d.source.receiver.proof) }}</pre>
+              <app-plain-record [value]="d.source.receiver.proof" />
             </details>
             <div class="row">
               <h3>Sample reservation</h3>
@@ -310,7 +308,7 @@
             </div>
             <details class="disc">
               <summary><app-icon name="chevron" [size]="12" />Reservation</summary>
-              <pre>{{ json(d.source.reservation) }}</pre>
+              <app-plain-record [value]="d.source.reservation" />
             </details>
           }
           @case ('compare') {
@@ -349,8 +347,8 @@
             </ul>
             <details class="disc quiet">
               <summary><app-icon name="chevron" [size]="12" />Current source identity and member mappings</summary>
-              <pre>{{ json(d.identity) }}</pre>
-              <pre>{{ json(mappings) }}</pre>
+              <app-plain-record [value]="d.identity" />
+              <app-plain-record [value]="mappings" />
             </details>
           }
         }
@@ -396,12 +394,12 @@
             {{ r.proposed_selected_state ?? 'Unresolved' }} / reservation {{ r.proposed_reservation_state ?? 'Unresolved' }}. Baseline and
             held transit remain unchanged by every comparison.
           </p>
-          <pre>{{ json(r.proposed) }}</pre>
-          <pre>{{ json(r.deltas) }}</pre>
+          <app-plain-record [value]="r.proposed" />
+          <app-plain-record [value]="r.deltas" />
         </details>
         <details class="disc quiet right">
           <summary><app-icon name="chevron" [size]="12" />Original</summary>
-          <pre>{{ json(r) }}</pre>
+          <app-plain-record [value]="r" />
         </details>
       </div>
       <p class="fine">

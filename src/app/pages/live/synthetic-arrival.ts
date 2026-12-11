@@ -1,3 +1,4 @@
+import { PlainRecord } from '../plain-record';
 import { Component, HostListener, OnDestroy, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -14,7 +15,7 @@ import { InfoTip } from '../info-tip';
 export const shortAction = (a: string) => a.split(' ')[0] + (/\bprivate\b/.test(a) && !a.startsWith('View private') ? ' private' : '');
 @Component({
   selector: 'app-live-synthetic-arrival',
-  imports: [FormsModule, RouterLink, Icon, InfoTip],
+  imports: [PlainRecord, FormsModule, RouterLink, Icon, InfoTip],
   templateUrl: './synthetic-arrival.html',
   styleUrls: ['./practice.css'],
 })

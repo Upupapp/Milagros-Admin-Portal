@@ -336,20 +336,20 @@
           <p>
             Proposed counts only (blank when unresolved); no starting count or real status changed:
           </p>
-          <pre>{{ json(c.result.proposed) }}</pre>
+          <app-plain-record [value]="c.result.proposed" />
           <h3>Proposed selected-person and reservation movement</h3>
           <p>
             People in transit are not counted as present. These changes are a comparison only,
             never a saved movement or confirmation.
           </p>
-          <pre>{{ json(c.result.proposed_movement) }}</pre>
+          <app-plain-record [value]="c.result.proposed_movement" />
           <details>
             <summary>Inputs used for the first comparison</summary>
-            <pre>{{ json(c.manifest) }}</pre>
+            <app-plain-record [value]="c.manifest" />
           </details>
           <details>
             <summary>Current comparison inputs</summary>
-            <pre>{{ json(m) }}</pre>
+            <app-plain-record [value]="m" />
           </details>
         }
       </section>

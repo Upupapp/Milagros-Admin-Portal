@@ -1,3 +1,4 @@
+import { PlainRecord } from '../plain-record';
 import { plainKey } from '../../core/plain-words';
 import { CentreSummary } from './centre-summary';
 import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -79,7 +80,7 @@ export function centreCommandCopy(
 }
 @Component({
   selector: 'app-live-centre-profiles',
-  imports: [PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary, Pager, Icon],
+  imports: [PlainRecord, PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary, Pager, Icon],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

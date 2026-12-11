@@ -1,3 +1,4 @@
+import { PlainRecord } from '../plain-record';
 import { AdvisorySummary } from './advisory-summary';
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
 import { revealAlert } from '../reveal-alert';
@@ -72,7 +73,18 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
 
 @Component({
   selector: 'app-live-alerts',
-  imports: [ManilaPipe, PageParts, FormsModule, RouterLink, OfficeAssignmentHint, AdvisorySummary, Icon, InfoTip, ConfirmDialog],
+  imports: [
+    PlainRecord,
+    ManilaPipe,
+    PageParts,
+    FormsModule,
+    RouterLink,
+    OfficeAssignmentHint,
+    AdvisorySummary,
+    Icon,
+    InfoTip,
+    ConfirmDialog,
+  ],
   templateUrl: './alerts-live.html',
   styleUrls: ['../vulnerability.css', '../alerts.css', './alerts-live.css'],
 })

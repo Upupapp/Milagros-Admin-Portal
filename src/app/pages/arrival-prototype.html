@@ -174,7 +174,7 @@
             </button>
             <details>
               <summary>Current selected IDs and room</summary>
-              <pre>{{ json({ members: d.member_ids, room: d.room_id }) }}</pre>
+              <app-plain-record [value]="{ members: d.member_ids, room: d.room_id }" />
             </details>
             <h3>Explicit physical-observation simulation</h3>
             <p>
@@ -243,10 +243,10 @@
               }}.
             </p>
           }
-          <pre>{{ json(c.room_counts) }}</pre>
+          <app-plain-record [value]="c.room_counts" />
           <details>
             <summary>Event history (cannot be edited)</summary>
-            <pre>{{ json(c.events) }}</pre>
+            <app-plain-record [value]="c.events" />
           </details>
           <p>
             A wrong person or room needs an authorized correction, which is not available here. History and counts are never changed silently.
@@ -290,7 +290,7 @@
           current source/family/room/confirmation state; it cannot renew an expired or consumed
           confirmation.
         </p>
-        <pre>{{ json(r) }}</pre>
+        <app-plain-record [value]="r" />
         <p>
           Load the current sample again. It may have expired or changed since this result.
         </p>

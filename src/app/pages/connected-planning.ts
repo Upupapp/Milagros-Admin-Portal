@@ -1,3 +1,4 @@
+import { PlainRecord } from './plain-record';
 import { Component, HostListener, OnDestroy, effect, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -31,7 +32,7 @@ export const PLANNING_STEPS: [string, string][] = [
 ];
 @Component({
   selector: 'app-connected-planning',
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, Icon, InfoTip],
+  imports: [PlainRecord, FormsModule, RouterLink, NgTemplateOutlet, Icon, InfoTip],
   templateUrl: './connected-planning.html',
   styleUrls: ['./live/practice.css', './planning-rail.css'],
 })

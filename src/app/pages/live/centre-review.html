@@ -358,14 +358,7 @@
             </p>
             <details>
               <summary>Reviewer qualification and access at the time</summary>
-              <pre>{{
-                json({
-                  designation: d.reviewer_designation,
-                  profile_version: d.reviewer_profile_version,
-                  grants: d.reviewer_grants,
-                  token_version: d.reviewer_token_version,
-                })
-              }}</pre>
+              <app-plain-record [value]="{ designation: d.reviewer_designation, profile_version: d.reviewer_profile_version, grants: d.reviewer_grants, token_version: d.reviewer_token_version, }" />
             </details>
           }
           <label
@@ -442,7 +435,7 @@
               </p>
               <details>
                 <summary>Case details as recorded, with all inputs</summary>
-                <pre>{{ json(e.snapshot) }}</pre>
+                <app-plain-record [value]="e.snapshot" />
               </details>
             </article>
           }
@@ -463,16 +456,16 @@
         @if (current(); as c) {
           <details>
             <summary>Inputs as decided / as submitted</summary>
-            <pre>{{ json(c.decision?.manifest ?? c.case.manifest) }}</pre>
+            <app-plain-record [value]="c.decision?.manifest ?? c.case.manifest" />
           </details>
           <details>
             <summary>Current details for comparison</summary>
-            <pre>{{ json(c.current_manifest) }}</pre>
+            <app-plain-record [value]="c.current_manifest" />
           </details>
         } @else {
           <details>
             <summary>Current details for a new case</summary>
-            <pre>{{ json(manifest()) }}</pre>
+            <app-plain-record [value]="manifest()" />
           </details>
         }
       </section>
