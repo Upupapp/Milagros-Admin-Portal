@@ -12,6 +12,7 @@ import { Pager } from '../pager';
 import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { PREPAREDNESS_CHECK_TONE, PREPAREDNESS_STATE_TONE } from '../../core/status';
+import { PREPAREDNESS_VIEWS } from './risk-profiles-board';
 
 const RISK_ORDER = ['high', 'moderate', 'low', 'unassessed'];
 const RISK_TONE: Record<string, string> = { high: 'tone-rose', moderate: 'tone-gold', low: 'tone-green', unassessed: 'tone-slate' };
@@ -146,10 +147,7 @@ export class PreparednessBoard {
   protected readonly w = plainKey;
   /** QA (10 Dec 2026): "10 Dec 2026", as dates read everywhere else, not the stored 2026-12-10. */
   protected readonly day = fmtDate;
-  protected readonly views: BoardTab[] = [
-    { label: 'Registry', link: BASE, value: 'registry' },
-    { label: 'Planning', link: BASE + '/planning', value: 'planning' },
-  ];
+  protected readonly views: BoardTab[] = PREPAREDNESS_VIEWS;
   protected readonly canView = computed(
     () =>
       canOpenSub(this.access.current(), 'sakuna', 'barangay-preparedness') &&

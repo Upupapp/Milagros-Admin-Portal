@@ -103,7 +103,10 @@ const PAGE = 50;
       </div>
     </div>
     } @else {
-    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()" />
+    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()">
+      <!-- Owner (11 Dec 2026): with no tabs or search, the count goes in the banner instead of a row of its own. -->
+      @if (!area.statuses && !area.search) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
+    </app-page-frame>
     @if (tab.key === 'settings' && area.sub === 'barangays') { <app-announce-notice /> }
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
@@ -113,8 +116,9 @@ const PAGE = 50;
       <section class="card stack" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
         <!-- Owner (11 Dec 2026): the status tabs and the search sit on the card's own top row, the count at its right end;
              no row holds only the tabs or only the count. -->
+        <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
+        @if (area.statuses || area.search) {
         <div class="toolbar">
-          <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
           @if (area.statuses; as sts) {
             <div class="segbar" role="group" aria-label="Filter by status">
               @for (st of sts; track st) { <button type="button" class="filter" [class.on]="status() === st" [attr.aria-pressed]="status() === st" (click)="status.set(st)">{{ st }}@if (counts()[st] !== undefined) { · {{ counts()[st] }} }</button> }
@@ -125,6 +129,7 @@ const PAGE = 50;
           }
           <span class="muted tcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
         </div>
+        }
         @if (area.note) { <p class="muted">{{ area.note }}</p> }
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (items().length) {

@@ -70,7 +70,7 @@
     <div class="racts"><button class="btn" (click)="load()">Retry stock access</button></div>
   </section>
 }
-<div class="rsplit stockgrid" [class.solo]="view !== 'inventory'">
+<div class="rsplit stockgrid" [class.solo]="view !== 'inventory' || !context()">
   @if (context(); as c) {
     @if (!c.capabilities.view_inventory) {
       <section class="rcard">
