@@ -289,6 +289,7 @@ export function urgentView(
 @Component({
   selector: 'app-urgent-banner',
   imports: [RouterLink, Icon, NgTemplateOutlet],
+  host: { '[class.docked]': 'docked()' },
   template: `
     <p class="sr-only" aria-live="polite">{{ announced() }}</p>
     <ng-template #deco><img class="bg" src="img/signin-hills-1000.webp" srcset="img/signin-hills-1000.webp 1000w, img/signin-hills.webp 1800w" sizes="100vw" alt="" decoding="async" /><div class="bg-tint"></div><svg class="deco" aria-hidden="true" viewBox="0 0 1000 300" preserveAspectRatio="xMaxYMid slice"><circle class="ring" cx="940" cy="0" r="300" /><circle class="ring" cx="940" cy="0" r="190" /><path class="wave" d="M0 270 C 170 236, 320 300, 500 262 S 780 250, 1000 278 L 1000 300 L 0 300 Z" /></svg></ng-template>
@@ -338,6 +339,9 @@ export function urgentView(
     }
   `,
   styles: `
+    :host { display: block; }
+    /* Quick actions C (owner, 11 Dec 2026): the dashboard's quick actions are the banner's foot, so its lower corners are square. */
+    :host(.docked) .urgent { border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: none; }
     .urgent { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-6) var(--s-7); border-radius: var(--r-xl); background: var(--banner); color: var(--white); box-shadow: var(--shadow-feature); }
     .urgent > :not(.deco):not(.bg):not(.bg-tint) { position: relative; }
     .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; pointer-events: none; } .bg-tint { position: absolute; inset: 0; background: var(--banner); opacity: .8; pointer-events: none; }
@@ -387,6 +391,8 @@ export class UrgentBanner {
   readonly data = input<DashboardExtras | null>(null);
   readonly loading = input(false);
   readonly error = input(false);
+  /** The page puts a strip (the dashboard's quick actions) right under the banner. */
+  readonly docked = input(false);
   readonly view = computed(() => urgentView(this.data(), this.access.current(), { loading: this.loading(), error: this.error() }));
   /** The app's Home banners, as residents see them (Milagros-Mobile `home_feature_carousel.dart`), as a slideshow. */
   protected readonly slides = APP_BANNERS;

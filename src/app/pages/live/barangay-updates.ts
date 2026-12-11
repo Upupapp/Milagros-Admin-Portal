@@ -131,6 +131,8 @@ const KIND_ICON: Record<UpdateKind, string> = {
     `
     :host { --tone: var(--brand); --soft: var(--brand-50); }
     h2, h3, ul, p { margin: 0; }
+    /* Owner (11 Dec 2026): the status picker spreads its options evenly across the list's width. */
+    .split-list > .seg { display: flex; } .split-list > .seg button { flex: 1; }
     .waiting { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid var(--gold-300); border-radius: var(--r-lg); background: var(--gold-50); color: var(--gold-800); }
     .waiting h2 { font-size: var(--fs-sm); font-weight: 600; }
     .wcount { display: flex; align-items: center; justify-content: center; min-width: var(--ctl-sm); height: var(--ctl-sm); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--gold); color: var(--white); font-size: var(--fs-sm); font-weight: 600; }
