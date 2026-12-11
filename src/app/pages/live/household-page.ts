@@ -102,8 +102,14 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     .link:hover { text-decoration: underline; }
     .row3 { display: grid; gap: var(--s-3); }
     .r1 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .r2 { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
-    .r2.denied { grid-template-columns: minmax(0, 1fr); }
+    .spread { display: flex; flex: 1; flex-direction: column; justify-content: space-around; gap: var(--s-3); }
+    /* Applications and their months in one card (owner, 11 Dec 2026: no dead space); none in 12 months is one line. */
+    .apbody { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-4); align-items: center; }
+    .apsum { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+    .aptl { display: flex; flex-direction: column; min-width: 0; }
+    .oa { display: flex; flex: 1; align-items: center; justify-content: center; gap: var(--s-4); }
+    .oa .chips { flex-direction: column; align-items: flex-start; margin: 0; }
+    .oa .rt b { font-size: var(--fs-xl); }
     .side { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .box { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
     .box h2, .members h2, .homes h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
@@ -125,24 +131,33 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     .end { align-self: flex-end; margin-top: auto; }
     .stk { display: flex; flex-direction: column; gap: var(--s-1); }
     /* Proposal A (owner, 10 Dec 2026): the head card with the members' photos, then the members and needs beside the actions. */
-    .hcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-4); align-items: start; }
+    .hcard { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s-4); align-items: center; }
+    .counts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(calc(var(--ctl-xl) * 1.6), auto)); gap: var(--s-2); }
+    .counts li { display: flex; flex-direction: column; justify-content: center; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
+    .counts li:last-child:nth-child(odd) { grid-column: span 2; }
+    .counts b { font-size: var(--fs-2xl); font-weight: 600; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .counts span { font-size: var(--fs-xs); color: var(--muted); }
+    .counts li.alert { background: var(--gold-50); } .counts li.alert b { color: var(--gold-800); }
     .hcard > app-family-head { padding: 0; border: 0; box-shadow: none; background: none; min-width: 0; }
-    .pbanner { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; max-width: calc((var(--ctl-xl) * 1.8 + var(--s-3)) * 5 - var(--s-3)); }
+    .pbanner { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; max-width: calc((var(--ctl-xl) * 1.5 + var(--s-3)) * 5 - var(--s-3)); }
     .pb-h { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); }
     .pb-arrows { display: inline-flex; gap: var(--s-1); margin-left: auto; }
     .arw { display: inline-flex; align-items: center; justify-content: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--slate); cursor: pointer; }
     .arw:hover { color: var(--brand-700); border-color: var(--brand-700); }
     .ptiles { list-style: none; margin: 0; padding: 0 0 var(--s-1); display: flex; gap: var(--s-3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
-    .pt { flex: none; width: calc(var(--ctl-xl) * 1.8); scroll-snap-align: start; }
+    .pt { flex: none; width: calc(var(--ctl-xl) * 1.5); scroll-snap-align: start; }
     .pt-in { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); width: 100%; padding: var(--s-1) 0; border: 0; background: none; color: var(--ink); font-family: inherit; text-align: center; text-decoration: none; }
     a.pt-in:hover b { color: var(--brand-700); text-decoration: underline; }
-    .pt-in app-member-avatar { --mav: calc(var(--s-8) * 1.8); font-size: var(--fs-xl); }
+    .pt-in app-member-avatar { --mav: calc(var(--s-8) * 1.3); font-size: var(--fs-lg); }
     .pt-in b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: 500; }
     .pt-in > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-3xs); color: var(--muted); }
     .pt-in.add { cursor: pointer; color: var(--brand-700); }
-    .addc { display: inline-flex; align-items: center; justify-content: center; width: calc(var(--s-8) * 1.8); height: calc(var(--s-8) * 1.8); border: 1px dashed var(--brand-700); border-radius: 50%; background: var(--brand-50); }
+    .addc { display: inline-flex; align-items: center; justify-content: center; width: calc(var(--s-8) * 1.3); height: calc(var(--s-8) * 1.3); border: 1px dashed var(--brand-700); border-radius: 50%; background: var(--brand-50); }
     .pt-in.add:hover .addc { background: var(--white); }
-    .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); gap: var(--s-3); align-items: start; }
+    .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); gap: var(--s-3); align-items: stretch; }
+    /* Both columns end on one line: the last card of the shorter one takes the rest (owner, 11 Dec 2026: no dead space). */
+    .main > :last-child, .side > :last-child { flex-grow: 1; }
+    .apnone { display: flex; flex: 1; align-items: center; justify-content: center; gap: var(--s-2); }
     .main { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); flex-basis: 100%; }
     .hhead .wide { flex-basis: 100%; margin: 0; }
@@ -161,6 +176,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     .addbar:hover { background: var(--white); }
     .mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-xs); }
     @media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 1280px) { .hcard { grid-template-columns: minmax(0, 1fr) auto; } .hcard .pbanner { grid-column: 1 / -1; max-width: none; } }
     @media (max-width: 900px) { .hcard { grid-template-columns: minmax(0, 1fr); } .pbanner { max-width: none; } }
     @media (max-width: 760px) { .mhead { display: none; } }
     .fam-h { margin: var(--s-2) 0 0; font-size: var(--fs-sm); font-weight: 600; }
@@ -176,7 +192,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
       .htiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
-      .r1, .r2, .r2.denied { grid-template-columns: minmax(0, 1fr); }
+      .r1, .apbody { grid-template-columns: minmax(0, 1fr); }
     }
   `,
   ],
@@ -234,7 +250,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
         <!-- Proposal A (owner, 10 Dec 2026): the head card with every member's photo beside it, one size and spacing for any
              count, the Add slot last; past five slots the strip scrolls sideways. -->
         <div class="card hcard">
-          <app-family-head class="hhead" [level]="1" headingId="hh-h" [title]="(d.families[0]?.family_name || d.head?.name) + ' household'" [pill]="headPill()" [sub]="subline()" [tiles]="counts()">
+          <app-family-head class="hhead" [level]="1" headingId="hh-h" [title]="(d.families[0]?.family_name || d.head?.name) + ' household'" [pill]="headPill()" [sub]="subline()">
             <div acts class="acts">
               @if (d.head && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', d.head.account_id]">Open the head of household</a> }
               @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
@@ -243,6 +259,9 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
             @if (saved()) { <p class="note ok wide" role="status">{{ saved() }}</p> }
             @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
           </app-family-head>
+          <ul class="counts" aria-label="Counts">
+            @for (t of counts(); track t.label) { <li [class.alert]="t.alert && t.n !== 0"><b>{{ t.n + ' ' }}</b><span>{{ t.label }}</span></li> }
+          </ul>
           @let pics = portraits();
           @let addSlot = canEdit() && d.families.length > 0;
           @let slide = pics.length + (addSlot ? 1 : 0) > 5;
@@ -324,37 +343,37 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
             </section>
             <section class="card box" aria-labelledby="ew-h">
               <h2 id="ew-h">Education and work</h2>
-              <div class="stk"><span class="muted">Highest education</span><app-segment-bar name="Highest education of living members" [segments]="education()" [height]="16" /><app-legend [items]="educationLegend()" /></div>
-              <div class="stk"><span class="muted">Work</span><app-segment-bar name="Living members with an occupation recorded" [segments]="work()" [height]="16" /><app-legend [items]="workLegend()" /></div>
+              <div class="spread"><div class="stk"><span class="muted">Highest education</span><app-segment-bar name="Highest education of living members" [segments]="education()" [height]="16" /><app-legend [items]="educationLegend()" /></div>
+              <div class="stk"><span class="muted">Work</span><app-segment-bar name="Living members with an occupation recorded" [segments]="work()" [height]="16" /><app-legend [items]="workLegend()" /></div></div>
             </section>
           </div>
 
-          <div class="row3 r2" [class.denied]="apps()?.withheld?.length === 2">
-            @if (apps()?.withheld?.length === 2) {
-              <section class="card box" aria-labelledby="apl-h">
-                <h2 id="apl-h">Applications</h2>
-                <p class="muted">{{ kindWords(apps()!.withheld) }} are not in your access.</p>
-              </section>
-            } @else {
-              <section class="card box" aria-labelledby="apl-h" [attr.aria-busy]="!apps() && !appsError()">
-                <h2 id="apl-h">Applications</h2>
-                @if (appsError()) { <p class="note bad" role="alert">{{ appsError() }} <button type="button" class="btn small" (click)="loadApps()">Try again</button></p> }
-                @else if (apps(); as a) {
-                  <app-donut-chart name="Applications in the last 12 months by status" unit="applications" [parts]="statusParts()" [size]="112" [ring]="14" />
-                  @if (!a.items.length) { <p class="muted">No Dokyu requests or Tulong applications in the last 12 months.</p> }
-                  @if (a.withheld.length) { <p class="muted">{{ kindWords(a.withheld) }} are not in your access.</p> }
-                  @if (a.released_centavos !== null && a.items.length) { <p class="muted foot">Tulong received <b class="amt">{{ peso(a.released_centavos) }}</b></p> }
-                } @else { <p class="muted" role="status">Loading the applications…</p> }
-              </section>
-              <section class="card box" aria-labelledby="tl-h">
-                <div class="bar-h"><h2 id="tl-h">Over the last 12 months</h2><app-legend [items]="timelineLegend" /></div>
-                @if (apps(); as a) {
-                  <app-household-timeline [items]="a.items" [from]="a.from" [listing]="listing()" />
-                  @if (a.items.length) { <button type="button" class="link end" [attr.aria-expanded]="listing()" (click)="listing.set(!listing())">{{ listing() ? 'Show the timeline' : 'See all ' + a.items.length + (a.items.length === 1 ? ' application' : ' applications') }}</button> }
-                }
-              </section>
-            }
-          </div>
+          @if (apps()?.withheld?.length === 2) {
+            <section class="card box" aria-labelledby="apl-h">
+              <h2 id="apl-h">Applications</h2>
+              <p class="muted">{{ kindWords(apps()!.withheld) }} are not in your access.</p>
+            </section>
+          } @else {
+            <section class="card box apps" aria-labelledby="apl-h" [attr.aria-busy]="!apps() && !appsError()">
+              <div class="bar-h"><h2 id="apl-h">Applications · last 12 months</h2>@if (apps()?.items?.length) { <app-legend [items]="timelineLegend" /> }</div>
+              @if (appsError()) { <p class="note bad" role="alert">{{ appsError() }} <button type="button" class="btn small" (click)="loadApps()">Try again</button></p> }
+              @else if (apps(); as a) {
+                @if (a.items.length) {
+                  <div class="apbody">
+                    <div class="apsum">
+                      <app-donut-chart name="Applications in the last 12 months by status" unit="applications" [parts]="statusParts()" [size]="96" [ring]="12" />
+                      @if (a.released_centavos !== null) { <p class="muted">Tulong received <b class="amt">{{ peso(a.released_centavos) }}</b></p> }
+                    </div>
+                    <div class="aptl">
+                      <app-household-timeline [items]="a.items" [from]="a.from" [listing]="listing()" />
+                      <button type="button" class="link end" [attr.aria-expanded]="listing()" (click)="listing.set(!listing())">{{ listing() ? 'Show the timeline' : 'See all ' + a.items.length + (a.items.length === 1 ? ' application' : ' applications') }}</button>
+                    </div>
+                  </div>
+                } @else { <p class="muted apnone"><app-icon name="doc" [size]="16" />No Dokyu requests or Tulong applications in the last 12 months.</p> }
+                @if (a.withheld.length) { <p class="muted">{{ kindWords(a.withheld) }} are not in your access.</p> }
+              } @else { <p class="muted" role="status">Loading the applications…</p> }
+            </section>
+          }
           </div>
           <div class="side">
           <app-action-rail [actions]="railActions()" calm="Nothing on this household needs your action." />
@@ -368,11 +387,13 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
               </ul>
               @if (sc.others) { <p class="muted foot">Also {{ sc.others }}</p> }
             </section>
-            <section class="card box center" aria-labelledby="ap-h">
+            <section class="card box onapp" aria-labelledby="ap-h">
               <h2 id="ap-h">On the app</h2>
               @let o = onApp();
-              <div class="ring"><app-ring-gauge [share]="o.total ? o.linked / o.total : 0" [size]="112" [showText]="false" [label]="o.sentence" /><span class="rt" aria-hidden="true"><b>{{ o.linked }}/{{ o.total }}</b><span>{{ o.total === 1 ? 'member' : 'members' }}</span></span></div>
+              <div class="oa">
+              <div class="ring"><app-ring-gauge [share]="o.total ? o.linked / o.total : 0" [size]="104" [showText]="false" [label]="o.sentence" /><span class="rt" aria-hidden="true"><b>{{ o.linked }}/{{ o.total }}</b><span>{{ o.total === 1 ? 'member' : 'members' }}</span></span></div>
               <p class="chips">@if (o.headVerified) { <span class="pill plain tone-green">Head verified</span> }<span class="pill plain tone-slate">{{ o.total - o.linked }} without the app</span></p>
+              </div>
             </section>
           </div>
         </div>
