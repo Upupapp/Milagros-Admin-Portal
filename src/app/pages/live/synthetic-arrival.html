@@ -205,11 +205,11 @@
                         {{ s.source.limit ?? 'Unknown' }} people. Qualification {{ s.qualified ? 'Current (sample only)' : 'Unavailable' }}.
                         Baseline {{ s.counter.baseline }} was set for this sample group and is never guessed from missing records.
                       </p>
-                      <pre>{{ json(s.source) }}</pre>
+                      <app-plain-record [value]="s.source" />
                     </details>
                     <details class="disc">
                       <summary><app-icon name="chevron" [size]="12" />Room counters</summary>
-                      <pre>{{ json(s.counter.rooms) }}</pre>
+                      <app-plain-record [value]="s.counter.rooms" />
                     </details>
                   </div>
                 }
@@ -263,11 +263,11 @@
           <div class="foot">
             <details class="disc">
               <summary><app-icon name="chevron" [size]="12" />Recorded events</summary>
-              <pre>{{ json(f.aggregate.state.stays) }}</pre>
+              <app-plain-record [value]="f.aggregate.state.stays" />
             </details>
             <details class="disc">
               <summary><app-icon name="chevron" [size]="12" />Event history</summary>
-              <pre>{{ json(f.events) }}</pre>
+              <app-plain-record [value]="f.events" />
             </details>
             <span class="fine">Wrong person or room?</span><app-info about="Wrong person or room"><p>
                 A wrong person or room needs an authorized correction, which is not available here. Counts are never repaired, returned, checked out or transferred automatically.
@@ -364,12 +364,12 @@
               </p>
               <div class="row">
                 <details class="disc quiet">
-                  <summary><app-icon name="chevron" [size]="12" />Technical details: original receipt</summary>
-                  <pre>{{ json(known.original) }}</pre>
+                  <summary><app-icon name="chevron" [size]="12" />Original receipt</summary>
+                  <app-plain-record [value]="known.original" />
                 </details>
                 <details class="disc quiet">
-                  <summary><app-icon name="chevron" [size]="12" />Technical details: current status</summary>
-                  <pre>{{ json(known.current) }}</pre>
+                  <summary><app-icon name="chevron" [size]="12" />Current status</summary>
+                  <app-plain-record [value]="known.current" />
                 </details>
               </div>
             </div>
@@ -443,7 +443,7 @@
               <p>
                 Only your account, the sample group, the action and its references are kept here. Members, rooms, needs, evidence and QR details are never kept. Damaged or changed values are never erased automatically.
               </p>
-              <pre>{{ json(model.pending()) }}</pre>
+              <app-plain-record [value]="model.pending()" />
             </details>
           </div>
         </section>
@@ -464,12 +464,12 @@
           </p>
           <div class="row">
             <details class="disc quiet">
-              <summary><app-icon name="chevron" [size]="12" />Technical details: original outcome</summary>
-              <pre>{{ json(o.original) }}</pre>
+              <summary><app-icon name="chevron" [size]="12" />Original outcome</summary>
+              <app-plain-record [value]="o.original" />
             </details>
             <details class="disc quiet">
-              <summary><app-icon name="chevron" [size]="12" />Technical details: current status</summary>
-              <pre>{{ json(o.current) }}</pre>
+              <summary><app-icon name="chevron" [size]="12" />Current status</summary>
+              <app-plain-record [value]="o.current" />
             </details>
           </div>
         </section>

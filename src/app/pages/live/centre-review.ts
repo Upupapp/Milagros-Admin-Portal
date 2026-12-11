@@ -1,3 +1,4 @@
+import { PlainRecord } from '../plain-record';
 import { Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -39,7 +40,7 @@ const ACTION: Record<ReviewKind, string> = {
 };
 @Component({
   selector: 'app-live-centre-review',
-  imports: [FormsModule, RouterLink],
+  imports: [PlainRecord, FormsModule, RouterLink],
   templateUrl: './centre-review.html',
   styleUrls: ['../original-evidence.css', '../authority-review.css', './centre-review.css'],
 })

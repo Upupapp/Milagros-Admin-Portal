@@ -1,3 +1,4 @@
+import { PlainRecord } from './plain-record';
 import { Component, HostListener, OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -7,7 +8,7 @@ import { environment } from '../../environments/environment';
 import { EvacuationPlanning, PlanningComparison, PlanActor, PlanIntent, PlanScenario } from '../core/evacuation-planning';
 @Component({
   selector: 'app-evacuation-planning',
-  imports: [FormsModule, RouterLink],
+  imports: [PlainRecord, FormsModule, RouterLink],
   templateUrl: './evacuation-planning.html',
   styleUrls: ['./original-evidence.css', './authority-review.css', './evacuation-planning.css'],
 })

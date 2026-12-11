@@ -1,3 +1,4 @@
+import { PlainRecord } from '../plain-record';
 import { Component, computed, input, output, signal } from '@angular/core';
 import { CoordinationAudit, CoordinationHistory } from '../../core/coordination-api';
 import { AuditVerb, ContactNames, FieldChange, auditActor, auditVerb, editChanges } from '../../core/coordination-words';
@@ -34,11 +35,11 @@ export function timeRange(first: string, last: string): string {
 /**
  * A contact's history as a timeline (owner's board 31 A, 8 Dec 2026): days newest first, a plain verb, who acted and the
  * role they held then, the time, an edit's changed fields before → after, and each entry's raw audit record behind
- * Technical entry. With Hide views on, a run of views folds into one line that Show opens.
+ * "Everything recorded" (the entry in plain words). With Hide views on, a run of views folds into one line that Show opens.
  */
 @Component({
   selector: 'app-contact-timeline',
-  imports: [Icon],
+  imports: [PlainRecord, Icon],
   template: `
     @if (!days().length) {
       <p class="muted">{{ busy() ? 'Reading the history…' : 'Nothing recorded yet.' }}</p>
@@ -75,8 +76,8 @@ export function timeRange(first: string, last: string): string {
                     <span class="sp"></span>
                     <span class="muted time">{{ e.time }}</span>
                     <details class="tech">
-                      <summary><app-icon name="code" [size]="14" />Technical entry</summary>
-                      <pre>{{ json(e.a) }}</pre>
+                      <summary><app-icon name="code" [size]="14" />Everything recorded</summary>
+                      <app-plain-record [value]="e.a" />
                     </details>
                   </div>
                   @if (e.changes.length) {

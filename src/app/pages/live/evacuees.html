@@ -73,7 +73,14 @@
  <p class="fstate">{{stateText(c)}}@if(present(c)&&canCheckout()){ · center and room in Check out}</p>
  @if(!c.identity_current){<p class="note warn">The family record changed. Check the family before another action.</p>}
  <h3 class="sub">Current members</h3><ul class="mlist">@for(m of c.display.members;track m.member_id){<li><span class="av" aria-hidden="true">{{m.name.charAt(0)}}</span><span class="t">{{m.name}}</span>@if(m.is_head){<span class="pill plain tone-brand-soft">family head</span>}</li>}</ul>
- @if(can('View evacuee needs')&&c.private_needs){<details><summary>Private recorded needs</summary><pre>{{json(c.private_needs)}}</pre></details>}
+ @if(can('View evacuee needs')&&c.private_needs){@if(needs();as n){<details class="needs"><summary>Support needs · staff only <span class="fine">{{n.headline}}</span></summary>
+  <ul class="nlist">@for(m of n.members;track $index){<li><p class="nm">{{m.name}}</p>
+   @if(m.needs.length){<ul class="need">@for(x of m.needs;track x.label){<li><strong>{{x.label}}</strong>@if(x.help){: {{x.help}}}</li>}</ul>}@else{<p class="fine">No help needed</p>}
+   @if(m.groups.length){<p class="fine">{{m.groups.join(' · ')}}</p>}
+   @if(m.unsure.length){<p class="fine">Not sure yet: {{m.unsure.join(', ')}}</p>}</li>}</ul>
+  @if(n.resident.length){<h4>What the family said</h4><dl class="nfacts">@for(r of n.resident;track r.label){<dt>{{r.label}}</dt><dd>{{r.value}}</dd>}</dl>}
+  @if(n.planned.length){<h4>Staff plan</h4><dl class="nfacts">@for(r of n.planned;track r.label){<dt>{{r.label}}</dt><dd>{{r.value}}</dd>}</dl>}
+  <p class="fine">{{n.checked}}@if(n.updatedAt){ · updated {{when(n.updatedAt)}}}</p></details>}}
  @if(can('Manage evacuation')&&view==='family'){<div class="fsteps">@if(present(c)&&canCheckout()){<a class="btn primary" [routerLink]="['/sakuna/evacuee-monitoring/checkout',c.aggregate.id]">Check out</a>}<a class="btn" [class.primary]="!(present(c)&&canCheckout())" [routerLink]="['/sakuna/evacuee-monitoring',c.aggregate.id,'arrival']">Check arrival</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/preparation',c.aggregate.id]">Plan arrival or departure (nothing is recorded)</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/transfer',c.aggregate.id]">Review family transfer</a></div>}</aside>}
 <div class="bmain">@if(view==='family'){<p class="notice warn">Use Check arrival to see which admission actions you can take.</p>}
 @if(record();as c){

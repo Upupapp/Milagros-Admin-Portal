@@ -1,3 +1,4 @@
+import { PlainRecord } from './plain-record';
 import { Component, HostListener, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -14,7 +15,7 @@ const browserStorage: ReferenceStorage = {
 };
 @Component({
   selector: 'app-arrival-prototype',
-  imports: [FormsModule, RouterLink],
+  imports: [PlainRecord, FormsModule, RouterLink],
   templateUrl: './arrival-prototype.html',
   styleUrls: ['./original-evidence.css', './authority-review.css', './evacuation-planning.css', './connected-planning.css'],
 })

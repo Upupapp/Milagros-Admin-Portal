@@ -1,3 +1,4 @@
+import { PlainRecord } from '../plain-record';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -33,7 +34,7 @@ const UNAVAILABLE: Record<string, string> = { distribution: 'Distribution', deli
 
 @Component({
   selector: 'app-live-relief',
-  imports: [FormsModule, RouterLink, Icon, ReliefTabs],
+  imports: [PlainRecord, FormsModule, RouterLink, Icon, ReliefTabs],
   templateUrl: './relief-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

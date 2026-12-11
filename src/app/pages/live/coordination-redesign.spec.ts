@@ -349,11 +349,14 @@ describe('Board 31 A: the contact history as a timeline', () => {
     expect(edit.querySelector('.diff s')!.textContent).toBe('09170000000');
     expect(edit.querySelector('.diff .after')!.textContent).toBe('09171111111');
     expect(edit.querySelector('.time')!.textContent).toBe('11:59 AM');
-    // The raw audit record behind a closed Technical entry.
+    // The whole audit entry behind a closed fold, in plain words: no raw JSON (E2E 11 Dec 2026).
     const tech = edit.querySelector<HTMLDetailsElement>('details.tech')!;
     expect(tech.open).toBe(false);
-    expect(tech.querySelector('summary')!.textContent!.trim()).toBe('Technical entry');
-    expect(tech.querySelector('pre')!.textContent).toContain('"action": "coordination.edit"');
+    expect(tech.querySelector('summary')!.textContent!.trim()).toBe('Everything recorded');
+    expect(tech.querySelector('pre')).toBeNull();
+    const entry = tech.querySelector('app-plain-record')!.textContent!.replace(/\s+/g, ' ');
+    expect(entry).toContain('Coordination edit');
+    expect(entry).not.toContain('"action"');
     // Show opens the fold; Hide closes it again.
     fold.querySelector<HTMLButtonElement>('button')!.click();
     await settle(() => verbs().length === 6);

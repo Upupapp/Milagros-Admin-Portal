@@ -1,3 +1,4 @@
+import { PlainRecord } from './plain-record';
 import { Component, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -34,7 +35,7 @@ const emptyRule = (): OperationRule => ({
 });
 @Component({
   selector: 'app-coordination',
-  imports: [ManilaPipe, FormsModule, RouterLink],
+  imports: [PlainRecord, ManilaPipe, FormsModule, RouterLink],
   templateUrl: './coordination.html',
   styleUrls: ['./vulnerability.css', './centres.css'],
   styles: ['pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width:100%; }'],
