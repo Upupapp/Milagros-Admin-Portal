@@ -46,6 +46,8 @@ export function tabFromAddress(): WritableSignal<NoticeTab> {
     .n.new { background: var(--gold-50); color: var(--gold-800); }
     .side { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-left: auto; }
     .side:empty { display: none; }
+    /* On a phone the strip stays one line: the tabs scroll sideways and the page's controls keep their place. */
+    @media (max-width: 600px) { .nbar { flex-wrap: nowrap; } .ntabs { flex-wrap: nowrap; min-width: 0; overflow-x: auto; gap: var(--s-4); scrollbar-width: none; } button { white-space: nowrap; } }
   `,
 })
 export class NoticeTabs {

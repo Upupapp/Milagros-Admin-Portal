@@ -25,7 +25,7 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
     <app-notice-tabs [(tab)]="view" [waiting]="result()?.total ?? null" [unread]="notices.summary()?.unread ?? 0">
       @if (view() === 'work') {
         @if (allowed() && !denied() && result()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /> }
-        <button type="button" class="rf" (click)="refresh()" [disabled]="loading() || !allowed()"><app-icon name="rotate" [size]="14" />Refresh queue</button>
+        <button type="button" class="rf" (click)="refresh()" [disabled]="loading() || !allowed()"><app-icon name="rotate" [size]="14" /><span class="lbl">Refresh queue</span></button>
       }
     </app-notice-tabs>
     @if (view() === 'work') {
@@ -57,7 +57,7 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
     }
   `,
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.panel{gap:var(--s-3)}.rf{display:inline-flex;align-items:center;gap:var(--s-1);min-height:var(--ctl-sm);padding:0 var(--s-1);border:0;background:none;color:var(--brand-700);font:inherit;font-size:var(--fs-sm);font-weight:500;cursor:pointer}.rf:hover{text-decoration:underline}.rf:disabled{color:var(--muted);cursor:default;text-decoration:none}p,span,strong{overflow-wrap:anywhere}`,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.panel{gap:var(--s-3)}.rf{display:inline-flex;align-items:center;gap:var(--s-1);min-height:var(--ctl-sm);padding:0 var(--s-1);border:0;background:none;color:var(--brand-700);font:inherit;font-size:var(--fs-sm);font-weight:500;cursor:pointer}.rf:hover{text-decoration:underline}.rf:disabled{color:var(--muted);cursor:default;text-decoration:none}@media (max-width:600px){.rf{min-width:var(--ctl-sm);justify-content:center}.rf .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}p,span,strong{overflow-wrap:anywhere}`,
   ],
 })
 export class LiveWorkQueue {
