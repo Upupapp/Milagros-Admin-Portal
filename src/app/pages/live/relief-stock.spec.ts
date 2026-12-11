@@ -681,7 +681,7 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
     );
     const head = el.querySelector('.rhead')!;
     expect([...head.querySelectorAll('a')].map((a) => a.textContent!.trim())).toEqual([
-      'Physical correction',
+      'Correct a count',
       'New empty batch',
       'Receive stock',
     ]);

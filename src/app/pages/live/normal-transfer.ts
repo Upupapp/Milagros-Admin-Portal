@@ -225,7 +225,7 @@ export class NormalTransferPage {
     return {
       reserve: 'Reservation recorded',
       draft: 'Physical-stage draft saved',
-      confirm: 'Physical attestation recorded',
+      confirm: 'In-person check recorded',
       depart: 'Departure recorded',
       receive: 'Destination receipt recorded',
       cancel: 'Reservation cancelled',

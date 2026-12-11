@@ -131,7 +131,7 @@ describe('S05-O frozen API integration safety', () => {
     expect(c.chosen()?.configuration_id).toBeNull();
     expect(c.record()).toBeNull();
     expect(api.create).not.toHaveBeenCalled();
-    expect(f.nativeElement.textContent).toContain('Configuration not created');
+    expect(f.nativeElement.textContent).toContain('No setup yet');
     expect(c.context()?.actions).toContain('Edit configuration inventory');
   });
   it('persists only minimal account/environment reference before ambiguous create and recovers original versus current with GET only', async () => {
@@ -162,7 +162,7 @@ describe('S05-O frozen API integration safety', () => {
     await c.write('create');
     expect(c.pending()).not.toBeNull();
     expect(api.create).toHaveBeenCalledTimes(1);
-    expect(c.notice()).toContain('unresolved');
+    expect(c.notice()).toMatch(/unclear/);
   });
   it('blocks mutation immediately on actual actor/context change and clears private form state', async () => {
     const { f, c, api, actor } = await setup(true, 'assessment');
@@ -295,9 +295,9 @@ describe('S05-O frozen nested summaries', () => {
     f.detectChanges();
     const t = f.nativeElement.textContent;
     expect(t).toContain('0 people');
-    expect(t).toContain('Private evidence fields withheld');
-    expect(t).toContain('Private policy fields withheld');
-    expect(t).toContain('Source authority is unverified');
+    expect(t).toContain('You don’t have access to this evidence’s details.');
+    expect(t).toContain('You don’t have access to the draft rules.');
+    expect(t).toContain('No one has checked the source yet');
   });
   it('renders original historical versus current source/version separately with immutable room limits', async () => {
     const { c, f } = await setup(true, 'review');
@@ -323,12 +323,12 @@ describe('S05-O frozen nested summaries', () => {
     c.history.set([{ id: 'history', action: 'inventory', actor_user_id: null, recorded_at: '2026-10-16T12:00:00Z', snapshot: old }]);
     f.detectChanges();
     const t = f.nativeElement.textContent;
-    expect(t).toContain('Snapshot · Inventory');
+    expect(t).toContain('Saved version · Inventory');
     expect(t).not.toContain('Snapshot v2');
     expect(t).toContain('New current source');
     expect(t).toContain('Old zone / Old room');
-    expect(t).toContain('proposed 0 people');
-    expect(t).toContain('Source mismatch');
+    expect(t).toContain('limit 0 people');
+    expect(t).toContain('The profile changed');
     expect(t).not.toContain('Withheld');
   });
 });
@@ -385,7 +385,7 @@ describe('S05-O recovery and draft context boundaries', () => {
     expect(c.receipt()).toBeNull();
     expect(c.record()).toBeNull();
     expect(c.pending()?.kind).toBe('evidence');
-    expect(c.notice()).toContain('unresolved');
+    expect(c.notice()).toMatch(/unclear/);
     expect(api.evidence).toHaveBeenCalledTimes(1);
   });
 });
@@ -603,10 +603,10 @@ describe('UX-S05-O-002 same-actor private permission invalidation', () => {
     const el: HTMLElement = f.nativeElement;
     const txt = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
     const bar = el.querySelector('.pbar')!;
-    expect(txt(bar)).toContain('Managed center');
-    expect(txt(bar)).toContain('Approval unavailable');
-    expect(txt(bar)).toContain('Admission unavailable');
-    expect(txt(bar)).toContain('Read again');
+    expect(txt(bar)).toContain('Center');
+    expect(txt(bar)).toContain('Can’t be approved yet');
+    expect(txt(bar)).toContain('Can’t receive evacuees yet');
+    expect(txt(bar)).toContain('Reload');
     expect([...el.querySelectorAll('.utabs a')].map(txt)).toEqual([
       'Overview',
       'Rooms and zones',
@@ -618,7 +618,7 @@ describe('UX-S05-O-002 same-actor private permission invalidation', () => {
     ]);
     expect(txt(el.querySelector('.utabs a[aria-current="page"]'))).toBe('Overview');
     expect([...el.querySelectorAll('.tiles dt')].map(txt)).toEqual([
-      'Proposal',
+      'Review',
       'Reported capacity',
       'Usable capacity',
       'Occupancy',
@@ -626,13 +626,13 @@ describe('UX-S05-O-002 same-actor private permission invalidation', () => {
     ]);
     const rows = [...el.querySelectorAll('.ov table tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map(txt));
     expect(rows).toEqual([
-      ['Sample zone 1', 'Main hall', '300', 'Yes', 'Proposed active'],
-      ['Sample zone 1', 'Sample room 2', 'Unknown', 'Unknown', 'Proposed active'],
+      ['Sample zone 1', 'Main hall', '300', 'Yes', 'In use (not yet approved)'],
+      ['Sample zone 1', 'Sample room 2', 'Unknown', 'Unknown', 'In use (not yet approved)'],
     ]);
     const held = el.querySelector('.withheld-set')!;
-    expect(txt(held)).toContain('Withheld until set');
-    expect(txt(held)).toContain('Source authority is unverified');
-    expect(txt(held)).toContain('Applies to Super Admin too');
+    expect(txt(held)).toContain('Still needed');
+    expect(txt(held)).toContain('No one has checked the source yet');
+    expect(txt(held)).toContain('This applies to Super Admins too');
     expect(held.querySelector('a')?.getAttribute('href')).toContain('/sakuna/centre-configuration/policy');
   });
 });

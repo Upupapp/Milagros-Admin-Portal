@@ -107,7 +107,7 @@ export class CommandOriginal {
         throw new ApiError(
           409,
           'EVIDENCE_INTEGRITY_FAILED',
-          'Original bytes do not match returned metadata. Do not attest review; reload or request correction.',
+          'This file doesn’t match its saved details. Don’t mark it reviewed; reload it or ask for it to be corrected.',
         );
       if (mode === 'open') {
         const h = this.handle;

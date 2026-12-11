@@ -26,7 +26,7 @@ import {
   configurationReason,
 } from '../../core/centre-configuration-api';
 import { LiveConfigurationSummary } from './configuration-summary';
-import { dateTime, timeOfDay } from '../../core/dates';
+import { dateTime, fromManilaInput, manilaInput, timeOfDay } from '../../core/dates';
 import { Icon } from '../../core/ui';
 import { InfoTip } from '../info-tip';
 type CommandKind = 'create' | 'inventory' | 'policy' | 'evidence' | 'submit' | 'withdraw' | 'rebind';
@@ -42,6 +42,9 @@ export class LiveCentreConfiguration {
   readonly w = plainKey;
   readonly when = dateTime;
   readonly time = timeOfDay;
+  /** Date-and-time pickers show and take Manila time; the record keeps the instant (E2E 11 Dec 2026: no typed ISO times). */
+  readonly localTime = (v: string | null | undefined) => (v ? manilaInput(v) : '');
+  readonly fromLocal = (v: string) => (v ? fromManilaInput(v) : null);
   /** A room's zone by name, from the record already read. */
   zoneName(r: OView, id: string) {
     return r.inventory.zones.find((z) => z.id === id)?.name ?? 'No zone';
@@ -173,9 +176,7 @@ export class LiveCentreConfiguration {
     this.clearProtected();
     this.context.set(null);
     this.busy.set(false);
-    this.notice.set(
-      'Offline. Private data and drafts were cleared. Pending action references are kept; reconnect and reload before saving.',
-    );
+    this.notice.set('You’re offline. Staff-only details and unsaved changes were cleared. Reconnect and reload before saving.');
   }
   @HostListener('window:online') connected() {
     this.online.set(true);
@@ -197,7 +198,7 @@ export class LiveCentreConfiguration {
     if (ctx.person_id !== this.access.current().id) throw Error('Actor context mismatch');
     if (JSON.stringify(ctx.actions) !== JSON.stringify(this.context()?.actions)) {
       this.clearProtected();
-      this.notice.set('Permissions changed. Private data and drafts were cleared; any pending action stays blocked.');
+      this.notice.set('Your access changed. Staff-only details and unsaved changes were cleared.');
     }
     this.context.set(ctx);
   }
@@ -269,9 +270,7 @@ export class LiveCentreConfiguration {
       this.pending.set(p);
     } catch {
       this.invalidRef.set(true);
-      this.notice.set(
-        'Recovery reference is unavailable or corrupt. Saving is blocked; reconcile the original command before any replacement.',
-      );
+      this.notice.set('The record of your last save can’t be read. Saving is blocked until someone checks what was saved.');
     }
   }
   private keep(p: Pending) {
@@ -282,7 +281,7 @@ export class LiveCentreConfiguration {
       return true;
     } catch {
       this.invalidRef.set(true);
-      this.notice.set('Cannot retain the minimal recovery reference. No command was sent.');
+      this.notice.set('This browser couldn’t keep a note of the save, so nothing was sent. Try again.');
       return false;
     }
   }
@@ -294,7 +293,7 @@ export class LiveCentreConfiguration {
   private fail(e: unknown) {
     this.clearProtected();
     this.context.set(null);
-    this.errors.set([e instanceof ApiError ? describeError(e) : 'The configuration read could not be completed safely.']);
+    this.errors.set([e instanceof ApiError ? describeError(e) : 'The setup couldn’t be loaded. Try again.']);
   }
 
   async initialize() {
@@ -343,11 +342,8 @@ export class LiveCentreConfiguration {
         if (!this.valid(n)) return;
         this.record.set(r);
         this.resetFrom(r);
-      } else if (chosen) this.notice.set('No configuration has been created for this center. Reading does not create one.');
-      if (this.pending())
-        this.notice.set(
-          'An earlier save is unresolved. Check its receipt and the current configuration; new saves are blocked until then.',
-        );
+      } else if (chosen) this.notice.set('This center hasn’t been set up. Opening this page doesn’t start it.');
+      if (this.pending()) this.notice.set('An earlier save didn’t finish clearly. Check what was saved; new saves are blocked until then.');
     } catch (e) {
       if (this.valid(n)) this.fail(e);
     } finally {
@@ -383,7 +379,7 @@ export class LiveCentreConfiguration {
       return;
     }
     if (this.pending() || this.invalidRef()) {
-      this.notice.set('Reconcile the original center command before changing center.');
+      this.notice.set('Check what your last save did before choosing another center.');
       if (select) select.value = this.selected();
       return;
     }
@@ -554,12 +550,12 @@ export class LiveCentreConfiguration {
       this.dirty.set(false);
       this.conflict.set(false);
       this.resolved();
-      this.notice.set('Original receipt recovered by GET; current configuration read separately. No command was repeated.');
+      this.notice.set('Found what your last save recorded. Nothing was saved again.');
     } catch (e) {
       if (this.valid(n)) {
         if (!p && /^[-0-9a-f]{36}$/i.test(uuid) && this.chosen()) this.keep({ uuid, kind: 'lookup', centre_id: this.chosen()!.id });
         this.fail(e);
-        this.notice.set('Original command remains unresolved. No replacement or replay is permitted.');
+        this.notice.set('It’s still unclear what your last save did. Saving again is blocked.');
       }
     } finally {
       if (this.valid(n)) this.busy.set(false);
@@ -642,9 +638,7 @@ export class LiveCentreConfiguration {
       this.resetFrom(fresh);
       this.history.set([]);
       this.resolved();
-      this.notice.set(
-        'Saved configuration-only record. Original result and current configuration are shown separately; admission remains unavailable.',
-      );
+      this.notice.set('Saved. The center still can’t receive evacuees until it is approved.');
     } catch (e) {
       if (!this.valid(n)) return;
       if (e instanceof ApiError && [400, 409, 422].includes(e.status)) {
@@ -666,15 +660,13 @@ export class LiveCentreConfiguration {
           } catch (readError) {
             if (this.valid(n)) {
               this.fail(readError);
-              this.notice.set('The comparison is unavailable. Private data was cleared; do not accept or retry without checking.');
+              this.notice.set('The newer version couldn’t be loaded. Staff-only details were cleared; reload before saving again.');
             }
           }
         }
       } else {
         this.clearProtected();
-        this.notice.set(
-          'Save result unresolved. Check the earlier receipt and reload the configuration. New saves are blocked until then.',
-        );
+        this.notice.set('It’s unclear whether the save went through. Check what was saved and reload. New saves are blocked until then.');
         if (e instanceof ApiError && [401, 403].includes(e.status)) {
           this.clearProtected();
           this.context.set(null);

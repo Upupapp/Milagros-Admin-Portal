@@ -550,7 +550,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(row('Room now')).toBe('2 present / 1 family');
     expect(el.querySelector('.plist .member .block')).toBeNull();
     expect(row('Draft')).toBe('Not saved');
-    expect(row('Physical confirmation')).toBe('Not attested');
+    expect(row('In-person check')).toBe('Not checked yet');
     const boxes = Array.from(el.querySelectorAll('.plist input[type="checkbox"]')) as HTMLInputElement[];
     expect(boxes.map((b) => b.disabled)).toEqual([false, false, true]);
     boxes[0].click();
@@ -584,7 +584,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(row('Notes')).toBe('Destination: Sample relative’s houseFollow-up: Not known or not provided');
     page.model.confirmation.set({ token_id: 'token', expires_at: '2099-01-01T00:00:00Z' });
     fixture.detectChanges();
-    expect(row('Physical confirmation')).toContain('Expires');
+    expect(row('In-person check')).toContain('Expires');
   });
   it('after departures are recorded, the summary agrees with the receipt and spent actions are gone (E2E 11 Dec 2026)', async () => {
     await setup(true, false, true);
@@ -626,7 +626,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(page.departed()).toBe(true);
     expect(row('Left')).toContain('2 of 3');
     expect(row('Room now')).toBe('Left the center · 11 Dec 2026, 10:15 AM');
-    expect(row('Physical confirmation')).toBe('Attested · 11 Dec 2026, 10:14 AM');
+    expect(row('In-person check')).toBe('Checked · 11 Dec 2026, 10:14 AM');
     expect(row('Draft')).toBe('Used for the recorded departures');
     expect(el.querySelector('aside.csum [role="status"]')!.textContent).toBe(
       'Departures recorded 11 Dec 2026, 10:15 AM. The receipt is below.',
@@ -649,12 +649,12 @@ describe('normal checkout page deliberate staff boundaries', () => {
     // Set and read in one turn, so the page's one-second clock cannot move in between.
     page.now.set(Date.parse(expires_at) - 100_000);
     fixture.detectChanges();
-    expect(row('Physical confirmation')).toBe('Expires 10:16 AM · 1 min 40 s left');
+    expect(row('In-person check')).toBe('Expires 10:16 AM · 1 min 40 s left');
     page.now.set(Date.parse(expires_at) + 1000);
     fixture.detectChanges();
-    expect(row('Physical confirmation')).toBe('Expired at 10:16 AM');
+    expect(row('In-person check')).toBe('Expired at 10:16 AM');
     expect((fixture.nativeElement as HTMLElement).querySelector('aside.csum [role="alert"]')!.textContent).toBe(
-      'The physical confirmation expired at 10:16 AM. It lasts 2 minutes: attest again in 3 Confirm, then record the departures straight away.',
+      'The in-person check expired at 10:16 AM. It lasts 2 minutes: check again in 3 Confirm, then record the departures straight away.',
     );
   });
   it('Record departures stays disabled until the final checkbox is ticked, and records only then', async () => {
@@ -762,7 +762,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(Array.from(el.querySelectorAll('.gstep')).map((s) => s.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
       '1Who is leaving0 of 1 · Sample head, present',
       '2NotesAfter people are chosen',
-      '3ConfirmPhysical check, then record',
+      '3ConfirmCheck in person, then record',
     ]);
     expect(el.querySelector('.cgrid')).toBeNull();
     expect(el.querySelector('.notice')).toBeNull();

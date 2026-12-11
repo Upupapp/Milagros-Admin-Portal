@@ -1,7 +1,7 @@
 <div class="transfer-page">
   <header class="page-heading">
     <div><h1>Transfer selected family members</h1>
-      <p>Reserve a destination, record physical departure, then record receipt at the destination.</p></div>
+      <p>Reserve a place at the destination, record when they leave, then record when they arrive.</p></div>
     <nav aria-label="Transfer navigation"><a [routerLink]="['/sakuna/evacuee-monitoring/family',aggregateId()]">Back to family registry</a><a routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a></nav>
   </header>
 
@@ -10,10 +10,10 @@
   @else {
     @if (starting()||model.busy()) {<p role="status" aria-live="polite">Checking current transfer records…</p>}
     @if (model.error()) {<p class="error" role="alert">{{model.error()}}</p>}
-    @if (model.storageError()) {<p class="error" role="alert">The saved recovery reference could not be verified. Keep it and contact your coordinator before starting another command.</p>}
+    @if (model.storageError()) {<p class="error" role="alert">The note of your last save couldn’t be checked. Keep this page and ask your coordinator before saving anything else.</p>}
     @if (model.pending(); as pending) {
       <section class="card warning"><h2>Check the saved command outcome</h2><p>The response was not confirmed. Check this original command before trying another action.</p>
-        @if (pendingElsewhere()) {<a [routerLink]="['/sakuna/evacuee-monitoring/transfer',pending.aggregate_id]">Open the family for this recovery</a>}
+        @if (pendingElsewhere()) {<a [routerLink]="['/sakuna/evacuee-monitoring/transfer',pending.aggregate_id]">Open the family</a>}
         @else {<button type="button" [disabled]="model.busy()" (click)="model.recover()">Check original result</button>}
       </section>
     }
@@ -44,7 +44,7 @@
         @if(current.transfers.length||model.phase()!=='reserve'){<button type="button" [disabled]="model.locked()||!current.capabilities.reserve.allowed" (click)="model.prepareReservation()">Prepare another reservation</button>}
       </section>
 
-      @if(ownDrafts().length){<section class="card"><h2>Your saved physical-stage drafts</h2>
+      @if(ownDrafts().length){<section class="card"><h2>Your saved drafts</h2>
         @for(draft of ownDrafts();track draft.id){<article class="transfer-record"><h3>{{draft.purpose==='departure'?'Departure draft':'Receiving draft'}}</h3><p>{{draft.selection.source.centre_label}} → {{draft.selection.destination.centre_label}}</p><p>{{counted(draft.selection.member_ids.length,'selected person','selected people')}}</p><button type="button" [disabled]="model.locked()" (click)="model.resumeDraft(draft.id)">Review this saved draft</button></article>}
       </section>}
 
@@ -75,16 +75,16 @@
         <section class="card"><h2>{{phaseName(model.phase())}}</h2><p><strong>{{selection.source.centre_label}} / {{selection.source.room_label}}</strong> → <strong>{{selection.destination.centre_label}} / {{selection.destination.room_label}}</strong></p>
           <ul>@for(id of selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul>
           @if(model.phase()==='reserve'){<p class="notice">Reservation keeps these people recorded at the source. Destination reserved counts change when the reservation is recorded.</p>}
-          @else if(model.phase()==='cancel'){<p class="notice">Cancellation releases this reserved destination. It records no physical departure or return.</p>}
+          @else if(model.phase()==='cancel'){<p class="notice">Cancelling frees the reserved place. It doesn’t record anyone leaving or coming back.</p>}
           @else {
             <h3>{{physicalText()}}</h3><p>Review the exact people and places.</p>
-            <button type="button" [disabled]="!localAction()||!model.canSave()" (click)="save()">Save this physical-stage draft</button>
-            @if(model.draft()&&!model.draftMatchesReview()){<p class="notice">The saved draft differs from the current reviewed records. Save the reviewed selection again before attesting.</p>}
+            <button type="button" [disabled]="!localAction()||!model.canSave()" (click)="save()">Save this draft</button>
+            @if(model.draft()&&!model.draftMatchesReview()){<p class="notice">The saved draft differs from the current reviewed records. Save the reviewed selection again before the in-person check.</p>}
             <label for="transfer-observation">Manual observation source</label><textarea id="transfer-observation" rows="3" maxlength="2000" [ngModel]="manualSource()" (ngModelChange)="source($event)" [disabled]="!model.canAttest()"></textarea>
-            <label class="choice"><input type="checkbox" [checked]="physical()" [disabled]="!model.canAttest()" (change)="physicalChanged(checked($event))"/><span>I physically checked this exact selected group for {{model.phase()==='depart'?'departure from the recorded source':'receipt at this destination'}}.</span></label>
-            <button type="button" [disabled]="!canAttest()" (click)="attest()">Record this physical attestation</button>
-            @if(model.confirmation();as confirmation){<p class="hint">Attestation valid until {{confirmation.expires_at|manila:'time'}}. Review again if the people, places or current records change.</p>}
-            @if(model.confirmation()&&!confirmationLive()){<p class="notice" role="status">Physical attestation has expired. Check this group again and record a fresh attestation before recording movement.</p>}
+            <label class="choice"><input type="checkbox" [checked]="physical()" [disabled]="!model.canAttest()" (change)="physicalChanged(checked($event))"/><span>I checked these people in person for {{model.phase()==='depart'?'departure from the recorded source':'receipt at this destination'}}.</span></label>
+            <button type="button" [disabled]="!canAttest()" (click)="attest()">Record the in-person check</button>
+            @if(model.confirmation();as confirmation){<p class="hint">In-person check valid until {{confirmation.expires_at|manila:'time'}}. Review again if the people, places or current records change.</p>}
+            @if(model.confirmation()&&!confirmationLive()){<p class="notice" role="status">The in-person check has expired. Check the group again before recording that they left or arrived.</p>}
           }
           <label class="choice review"><input type="checkbox" [checked]="finalReviewed()" [disabled]="model.locked()||!model.reviewed()" (change)="finalReviewed.set(checked($event))"/><span>I reviewed the exact selected people, source, destination and current action above.</span></label>
           @if(model.phase()==='reserve'){<button type="button" class="primary" [disabled]="!localAction()||!model.canReserve()||!finalReviewed()" (click)="reserve()">Record destination reservation</button>}
@@ -99,7 +99,7 @@
       </section>
 
       @if(model.receipt();as receipt){<section class="card"><h2>Original command result</h2>@if(receipt.kind==='receive'){<label>Completed admission reference<input readonly [value]="'TRANSFER:'+receipt.client_uuid" /></label><p>Copy this reference into the incident’s transport section if you’re recording that trip. Its current status is checked again there.</p>}<h3>{{receiptName(receipt.kind)}}</h3><p>Recorded {{receipt.recorded_at|manila:'exact'}}</p><p>{{receiptState(receipt.transfer_state)}}</p><p>{{receipt.selection.source.centre_label}} / {{receipt.selection.source.room_label}} → {{receipt.selection.destination.centre_label}} / {{receipt.selection.destination.room_label}}</p><ul>@for(id of receipt.selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul><p class="hint">This is the original result and can't be changed. The current transfer records and counts above may have moved on.</p>
-        @if(receipt.counter_results.length){<h3>Counts recorded by this original command</h3>@for(counter of receipt.counter_results;track counter.centre_id){<article class="counter"><h4>{{centreName(counter.centre_id)}}</h4><p>Present {{counted(counter.counts.present,'person','people')}} / {{counted(counter.counts.present_families,'family','families')}} · Reserved {{counted(counter.counts.reserved,'person','people')}} / {{counted(counter.counts.reserved_families,'family','families')}}</p></article>}}@else{<p>This draft or attestation did not change recorded presence or reservations.</p>}
+        @if(receipt.counter_results.length){<h3>Counts recorded by this original command</h3>@for(counter of receipt.counter_results;track counter.centre_id){<article class="counter"><h4>{{centreName(counter.centre_id)}}</h4><p>Present {{counted(counter.counts.present,'person','people')}} / {{counted(counter.counts.present_families,'family','families')}} · Reserved {{counted(counter.counts.reserved,'person','people')}} / {{counted(counter.counts.reserved_families,'family','families')}}</p></article>}}@else{<p>Drafts and in-person checks don’t change who is checked in or any reservation.</p>}
         </section>}
 
       <section class="card"><h2>Compare changed records</h2><p>Get current records before preparing another command after a conflict.</p><button type="button" [disabled]="model.busy()||!!model.pending()" (click)="model.compare()">Compare current records</button>

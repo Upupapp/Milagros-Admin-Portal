@@ -412,7 +412,7 @@ export class ReliefStockPage {
     const lot = this.selected();
     if (!lot) return;
     if (!this.context()?.capabilities.view_ledger) {
-      this.ledgerError.set('Item ledger permission is required.');
+      this.ledgerError.set('You don’t have access to the stock record.');
       return;
     }
     const epoch = this.epoch;
@@ -463,7 +463,7 @@ export class ReliefStockPage {
     this.conflict.set(false);
     this.input.update((d) => ({ ...d, confirmed: false }));
     this.error.set('');
-    this.notice.set('Current batch and unit loaded. Your entered details are retained; review and confirm them again.');
+    this.notice.set('Loaded the current batch. Your entries are kept; check and confirm them again.');
   }
   async submit() {
     const lot = this.selected(),
@@ -585,9 +585,7 @@ export class ReliefStockPage {
       await this.readInventory(false);
       await this.readLedger(false);
     } catch {
-      this.ledgerError.set(
-        'Receipt recorded, but current inventory or ledger refresh failed. Use Refresh; do not enter the receipt again.',
-      );
+      this.ledgerError.set('Saved, but the stock couldn’t refresh. Press Refresh; don’t enter it again.');
     }
   }
   async sendOriginal() {
@@ -629,7 +627,7 @@ export class ReliefStockPage {
         ) {
           this.clearPending();
           this.conflict.set(e.status === 409);
-          this.refuse(describeError(e, STOCK_LABELS) + ' Entered details are retained.');
+          this.refuse(describeError(e, STOCK_LABELS) + ' Your entries are kept.');
         } else {
           this.handle(e);
           this.notice.set('Outcome unresolved. Keep the original entry reference and recover it before entering another stock movement.');

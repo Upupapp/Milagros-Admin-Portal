@@ -1876,7 +1876,7 @@ export class LiveCommandPage {
       return 'Reviewing the closure of a transport needs a current MDRRMO review assignment for this incident.';
     // Round 6: "No closure has been proposed." above already says why; the form needs no second sentence.
     if (!['closure_review'].includes(i.phase)) return '';
-    return 'Approving a transport closure needs the current complete admission evidence and your attestation above.';
+    return 'To approve closing a transport, every admission must be confirmed, and you must tick the box above.';
   }
   /**
    * E2E round 9 (11 Dec 2026): the closure was sent (it waits for review, or the incident is closed). Its form then shows
@@ -2178,7 +2178,7 @@ export class LiveCommandPage {
       (resource ? this.resourceConflict() || this.resourceRequiresReload() : this.conflict() || this.requiresReload())
     ) {
       this.error.set(
-        'Required action is unavailable or a request/version is pending. Input retained; explicitly reload or compare before further writes.',
+        'Someone saved a newer version, or you don’t have access to this. Your changes are kept; reload or compare before saving again.',
       );
       return false;
     }
@@ -2991,7 +2991,7 @@ export class LiveCommandPage {
     const b = this.bundle();
     if (!b) return;
     if (b.incident.evacuees_transported && !this.reviewEligible()) {
-      this.error.set('Current MDRRMO review authority and complete admission evidence are required.');
+      this.error.set('Only MDRRMO reviewers can do this, and every admission must be confirmed first.');
       return;
     }
     const decision = this.reviewDecision();

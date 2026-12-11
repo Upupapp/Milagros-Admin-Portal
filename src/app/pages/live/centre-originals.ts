@@ -192,9 +192,7 @@ export class LiveCentreOriginals {
   private fault(message: string) {
     this.invalidRef.set(true);
     this.clearProtected();
-    this.notice.set(
-      message + ' Original recovery storage is preserved. Replacement and all new intents remain blocked; reconcile the same reference.',
-    );
+    this.notice.set(message + ' The note of your upload is kept. New uploads are blocked until you check it.');
   }
   private restore() {
     this.pending.set(null);
@@ -227,7 +225,7 @@ export class LiveCentreOriginals {
       return true;
     } catch {
       this.pending.set(p);
-      this.fault('Cannot safely retain the minimal recovery reference. No command was sent.');
+      this.fault('This browser couldn’t keep a note of the upload, so nothing was sent. Try again.');
       return false;
     }
   }
@@ -255,7 +253,7 @@ export class LiveCentreOriginals {
       sessionStorage.setItem(this.key, raw);
       if (sessionStorage.getItem(this.key) !== raw) throw Error('Readback failed');
       this.invalidRef.set(false);
-      this.notice.set('Same reference retained safely. Refresh the current target, then recover by GET. No command or transfer was sent.');
+      this.notice.set('Your upload note is kept. Refresh, then check what was saved. Nothing was sent.');
     } catch {
       this.notice.set('Recovery storage still cannot be reconciled. Preserve the raw reference; no replacement is authorized.');
     }
@@ -623,10 +621,7 @@ export class LiveCentreOriginals {
         if (!this.valid(n) || !this.privateRead()) throw Error('Private current read unavailable');
         this.validateReceipt(receipt, p);
         this.receipt.set(receipt);
-        if (this.resolve())
-          this.notice.set(
-            'Original command receipt recovered by GET. Current configuration/original history read separately; no command repeated.',
-          );
+        if (this.resolve()) this.notice.set('Found what was saved. Nothing was saved again.');
       }
     } catch (e) {
       if (this.valid(n)) {
@@ -663,7 +658,7 @@ export class LiveCentreOriginals {
         this.phase.set('Cancellation confirmed');
       } else {
         this.notice.set('The file was saved before the cancel. Recover the same upload and its details; nothing is replaced or deleted.');
-        this.phase.set('Committed original retained');
+        this.phase.set('File saved');
       }
     } catch {
       if (this.valid(n)) {
@@ -730,7 +725,7 @@ export class LiveCentreOriginals {
       !confirm(
         kind === 'attach'
           ? 'Attach this reviewed original to the displayed evidence/configuration/profile revisions?'
-          : 'Unlink this original administratively? Original bytes and historical references are retained.',
+          : 'Remove this file from the evidence? The file and its history are kept.',
       )
     )
       return;

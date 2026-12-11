@@ -20,7 +20,11 @@ export const visibleText = (html) =>
     .replace(/[{}]/g, ' ');
 
 const CODES = /\b(?:OE0\d|S0\d-[A-Z]+|(?:Q|BE|FE|MB|QA|INV)-\d+)\b/g;
-const WORDS = /\b(?:canonical|scoped|actor|allowlist|projection|denominator|noncommit|Test-stage)\b/gi;
+// E2E 11 Dec 2026 ("a normal person wouldn't understand that"): no "retained input", "attestation", "unverified",
+// "citizen-safe", "ledger" or typed "ISO with timezone" times; pages say "your changes are kept", "in-person check",
+// "not checked yet", "the resident sees", "stock record" and use date-time pickers.
+const WORDS =
+  /\b(?:canonical|scoped|actor|allowlist|projection|denominator|noncommit|Test-stage|retained|attest(?:ed|ation|ing)?|unverified|citizen-safe|ledger|ISO with)\b/gi;
 
 test('live pages show no ticket codes', () => {
   const found = pages.flatMap((f) => [...visibleText(readFileSync(join(dir, f), 'utf8')).matchAll(CODES)].map((m) => `${f}: ${m[0]}`));

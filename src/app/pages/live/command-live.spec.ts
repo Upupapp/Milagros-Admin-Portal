@@ -102,7 +102,7 @@ describe('S03 protected command state', () => {
     current.set(person(['View', 'Edit'], ['barangay']));
     page.busy.set(false);
     expect(page['canWrite']('Edit', true)).toBe(false);
-    expect(page.error()).toContain('unavailable');
+    expect(page.error()).toContain('don’t have access');
   });
   it('submits closure with Respond and reserves independent review for Close', () => {
     const { page } = setup();

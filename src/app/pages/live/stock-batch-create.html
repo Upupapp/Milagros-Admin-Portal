@@ -77,14 +77,14 @@
         @if (!canCreate()) {
           <section class="rnote warn">
             <h3>Catalog creation permission required</h3>
-            <p>Your current account does not have Manage relief catalog. Role titles and stock-receipt authority do not grant it.</p>
+            <p>Your current account does not have Manage relief catalog. A job title or being allowed to receive stock doesn’t include it.</p>
           </section>
         }
       </form>
       }
       @if (pending(); as p) {
         <section class="rcard" aria-labelledby="batch-pending">
-          <h2 id="batch-pending">Submitted batch reference retained</h2>
+          <h2 id="batch-pending">Your batch entries are kept</h2>
           <dl class="rrows">
             <div>
               <dt>Batch code</dt>

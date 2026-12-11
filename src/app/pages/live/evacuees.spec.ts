@@ -197,7 +197,7 @@ describe('S06 family record assistance, not automatic arrival', () => {
     await waitIdle(page);
     fixture.detectChanges();
     expect(page.identity()?.identity).toBe('manual_confirmation_required');
-    expect(fixture.nativeElement.textContent).toContain('Manual identity confirmation required');
+    expect(fixture.nativeElement.textContent).toContain('Confirm who they are in person');
     expect(api.register).not.toHaveBeenCalled();
   });
   it('contains a malformed/mismatched response instead of showing private identity', async () => {
@@ -207,7 +207,7 @@ describe('S06 family record assistance, not automatic arrival', () => {
     page.lookupLocator();
     await waitIdle(page);
     expect(page.identity()).toBeNull();
-    expect(page.error()).toContain('could not be verified');
+    expect(page.error()).toMatch(/couldn’t be checked/);
   });
   it('does not echo private server messages from failed record lookup', async () => {
     const { page, api } = await locatorSetup();
@@ -217,7 +217,7 @@ describe('S06 family record assistance, not automatic arrival', () => {
     await waitIdle(page);
     expect(page.identity()).toBeNull();
     expect(page.error()).not.toContain('PRIVATE_SERVER_SENTINEL');
-    expect(page.error()).toContain('could not be checked');
+    expect(page.error()).toContain('couldn’t be loaded');
   });
   it('clears reference/identity on access denial and ignores late results after actor change', async () => {
     const { page, api, fixture, current } = await locatorSetup();
@@ -312,7 +312,7 @@ describe('S06 family record assistance, not automatic arrival', () => {
       await waitIdle(page);
       expect(page.registryMatch()).toBeNull();
       expect(page.registryChecked()).toBe(false);
-      expect(page.error()).toContain('could not be verified');
+      expect(page.error()).toMatch(/couldn’t be checked/);
       expect(api.register).not.toHaveBeenCalled();
     }
   });
@@ -384,7 +384,7 @@ describe('S06-I connected staff workflow', () => {
       () => fixture.detectChanges(),
     );
     const text = fixture.nativeElement.textContent as string;
-    expect(text).not.toContain('Record administrative assistance');
+    expect(text).not.toContain('Save assistance');
     // E2E 11 Dec 2026: said plainly, not as a quoted requirement.
     expect(text).toContain('Read only. To record assistance, you need Record evacuee assistance on Evacuee monitoring.');
     current.set(person());
@@ -394,7 +394,7 @@ describe('S06-I connected staff workflow', () => {
       () => !page.busy() && !!page.record(),
       () => fixture.detectChanges(),
     );
-    expect(fixture.nativeElement.textContent).toContain('Record administrative assistance');
+    expect(fixture.nativeElement.textContent).toContain('Save assistance');
   });
   it('requires current named actions and actual viewer, without inheriting old Check in/Assist actions', async () => {
     const { page, current, viewingAs } = await setup();
@@ -643,7 +643,7 @@ describe('S06-I connected staff workflow', () => {
     expect(api.context).not.toHaveBeenCalled();
     expect(page.record()).toBeNull();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('no physical confirmation');
+    expect(fixture.nativeElement.textContent).toContain('Arrival, transfer and checkout aren’t done on this page');
     expect(fixture.nativeElement.textContent).not.toContain('Confirm physical arrival');
   });
   it('invalidates a selected/reviewed identity when refreshing canonical choices', async () => {
@@ -1040,7 +1040,7 @@ describe('family registry: two columns, the three next steps on the left', () =>
       '/sakuna/evacuee-monitoring/transfer/registry-a',
     ]);
     const headings = Array.from(main.querySelectorAll('h2')).map((h) => h.textContent!.trim());
-    expect(headings).toEqual(expect.arrayContaining(['Administrative assistance', 'Registry history']));
+    expect(headings).toEqual(expect.arrayContaining(['Assistance given', 'Registry history']));
     expect(headings.some((h) => h.startsWith('Resident assistance requests'))).toBe(true);
     expect(main.querySelector('.fsteps')).toBeNull();
   });
@@ -1089,7 +1089,7 @@ describe('family registry: two columns, the three next steps on the left', () =>
       () => fixture.detectChanges(),
     );
     expect(links()).not.toContain('Check out');
-    expect(fixture.nativeElement.querySelector('.fstate')!.textContent).toBe('Registered identity · Not physically checked in');
+    expect(fixture.nativeElement.querySelector('.fstate')!.textContent).toBe('Registered · not checked in');
     // Viewing as someone else reloads the family; Record physical departure refuses that, so no link leads there.
     api.get.mockResolvedValue(checkedIn());
     viewingAs.set(true);
@@ -1102,7 +1102,7 @@ describe('family registry: two columns, the three next steps on the left', () =>
   });
   it('words the physical state by count', () => {
     const stay = (member_id: string, state: string) => ({ member_id, state });
-    expect(physicalStateLine({ stays: [], transfers: [] })).toBe('Registered identity · Not physically checked in');
+    expect(physicalStateLine({ stays: [], transfers: [] })).toBe('Registered · not checked in');
     expect(physicalStateLine({ stays: [stay('a', 'present'), stay('b', 'present'), stay('c', 'departed')], transfers: [] })).toBe(
       '2 members checked in · 1 member checked out',
     );

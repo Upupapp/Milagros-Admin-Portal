@@ -308,7 +308,7 @@ export class LiveCentreReview {
       return true;
     } catch {
       this.pending.set(p);
-      this.fault('Minimal reference could not be retained; no command sent.');
+      this.fault('This browser couldn’t keep a note of the save, so nothing was sent. Try again.');
       return false;
     }
   }
@@ -334,7 +334,7 @@ export class LiveCentreReview {
       sessionStorage.setItem(this.key, raw);
       if (sessionStorage.getItem(this.key) !== raw) throw Error('Readback');
       this.corrupt.set(false);
-      this.notice.set('Same reference retained; recover by GET or explicitly fence. No command replay.');
+      this.notice.set('Your save note is kept. Check what was saved; nothing is sent again.');
     } catch {
       this.notice.set('Reference still not available; a manual check is needed. Nothing is deleted and no new action is started.');
     }
@@ -607,7 +607,7 @@ export class LiveCentreReview {
     )
       return;
     if (reason.length > 2000 || [this.source, this.sourceRevision, this.notes].some((s) => s.length > 2000)) return;
-    if (!confirm('Record this sample decision against the versions shown? It gives no real authority.')) return;
+    if (!confirm('Record this sample decision? It doesn’t approve anything for real.')) return;
     const p: ReviewReference = {
       uuid: crypto.randomUUID(),
       kind,
@@ -687,8 +687,8 @@ export class LiveCentreReview {
     if (this.resolve())
       this.notice.set(
         r.state === 'closed_without_execution'
-          ? 'Explicit serialized terminal no-execution fence confirmed. No command replay or operational authority.'
-          : 'Receipt confirmed. The current case status was loaded separately. This gives no real authority.',
+          ? 'The earlier save was stopped, so it will never run. Nothing was approved.'
+          : 'Found what was saved. This doesn’t approve anything for real.',
       );
   }
   async recover(fence = false) {
@@ -733,7 +733,7 @@ export class LiveCentreReview {
     this.clear();
     this.ctx.set(null);
     this.busy.set(false);
-    this.notice.set('Offline: protected data/forms cleared; minimal unresolved reference retained. No automatic retry.');
+    this.notice.set('You’re offline. Staff-only details and forms were cleared; your save note is kept. Nothing is sent again by itself.');
   }
   @HostListener('window:online') connected() {
     this.online.set(true);

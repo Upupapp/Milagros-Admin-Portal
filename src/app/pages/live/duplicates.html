@@ -6,7 +6,7 @@
 @if (!allowed() || denied()) {
   <p class="card" role="status">Your current access does not include these records. No account details are displayed.</p>
 } @else {
-  @if (storageError()) { <p class="note warn" role="alert">Recovery information could not be read or saved. Decisions are disabled; no retained action is retried.</p> }
+  @if (storageError()) { <p class="note warn" role="alert">This browser couldn’t keep a note of your decision, so decisions are off for now. Nothing will be sent again by itself.</p> }
   @if (pending(); as p) {
     <section class="card stack" aria-label="Uncertain action recovery">
       <h2>Review an earlier action</h2><p>A "{{ w(p.action) }}" action may have been sent for this pair. It is not retried automatically.</p>
@@ -98,7 +98,7 @@
     <app-confirm-dialog [title]="action === 'same' ? 'Same person' : action === 'different' ? 'Different people' : 'Reopen pair'" [confirmLabel]="'Confirm ' + action" [busy]="writing()" [disabled]="!mayAct() || (action === 'reopen' && (reason().trim().length < 10 || reason().trim().length > 500))" (confirm)="submit()" (cancel)="asking.set(null)">
       @if (action === 'same') { <h3>Confirm same person</h3><p>Keep the first account. Block the second sign-up from verification and reject its open verification submissions. Neither account is deleted, and requests will not be moved.</p> }
       @else if (action === 'different') { <h3>Confirm different people</h3><p>Treat the accounts separately and remove the second account's block. This does not approve verification or restore earlier rejected submissions.</p> }
-      @else { <h3>Confirm reopening</h3><p>Put this pair back on hold and lift its block. Earlier verification rejections and earlier request moves remain. The server checks eligibility again when you confirm.</p><label class="field">Reason for reopening (10–500 characters)<textarea maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label> }
+      @else { <h3>Confirm reopening</h3><p>Put this pair back on hold and lift its block. Earlier verification rejections and earlier request moves remain. This is checked again when you confirm.</p><label class="field">Reason for reopening (10–500 characters)<textarea maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label> }
     </app-confirm-dialog>
   }
 }

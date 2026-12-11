@@ -333,7 +333,7 @@ export class ReliefReviewPage {
       ) {
         this.clearPending();
         this.conflict.set(true);
-        this.error.set('This draft or its review changed. Your input is retained. Compare the latest draft and reconsider.');
+        this.error.set('Someone changed this draft or its review. Your changes are kept; compare with the latest draft before saving.');
       } else if (e instanceof ApiError && [400, 422].includes(e.status)) {
         this.clearPending();
         this.fail(e);

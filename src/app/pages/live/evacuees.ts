@@ -97,7 +97,7 @@ export function physicalCounts(state: EvacBundle['aggregate']['state']) {
  */
 export function physicalStateLine(state: EvacBundle['aggregate']['state']): string {
   const c = physicalCounts(state);
-  if (c.none) return 'Registered identity · Not physically checked in';
+  if (c.none) return 'Registered · not checked in';
   const parts = [
     c.present ? plural(c.present, 'member', 'members') + ' checked in' : '',
     c.inTransit ? plural(c.inTransit, 'member', 'members') + ' in transit' : '',
@@ -221,7 +221,7 @@ export class LiveEvacuees {
           ? 'Arrival / departure preparation'
           : this.view === 'family'
             ? 'Family registry and assistance'
-            : 'Physical evacuation capability unavailable';
+            : 'Arrival, transfer and checkout aren’t available';
   readonly chips = computed(() => groupChips('evacuation-centres', this.access.current()));
   /** The registry's selected row (the first until one is picked). */
   readonly pickedId = signal('');
@@ -365,8 +365,8 @@ export class LiveEvacuees {
       this.clearLocatorFields();
       this.notice.set(
         this.pendingRef()
-          ? 'Identity display cleared. The unresolved operation reference remains pending.'
-          : 'Identity display cleared while hidden. Recheck the current family record.',
+          ? 'The family details were hidden. Your unfinished save is still kept.'
+          : 'The family details were hidden while you were away. Open the family again.',
       );
     }
   };
@@ -384,9 +384,8 @@ export class LiveEvacuees {
     try {
       return await request;
     } catch (e) {
-      if (e instanceof ApiError)
-        throw new ApiError(e.status, e.code, 'Current family information could not be checked. Review your access and retry.');
-      throw Error('Current family information could not be checked. Retry after reconnecting.');
+      if (e instanceof ApiError) throw new ApiError(e.status, e.code, 'The family couldn’t be loaded. Check your access and try again.');
+      throw Error('The family couldn’t be loaded. Reconnect and try again.');
     }
   }
   canLocate() {
@@ -427,13 +426,13 @@ export class LiveEvacuees {
       this.locatorNotice.set(
         parsed.reason === 'manual_entry_required'
           ? 'A bare family ID must be entered in the labeled manual field. This QR was not accepted.'
-          : 'This QR is not an evacuation family record reference. Use the readable family reference or manual family review.',
+          : 'This QR code isn’t a family reference. Type the family reference or name instead.',
       );
       return;
     }
     this.locator.set(parsed.readable);
     this.locatorMode.set('scan');
-    this.locatorNotice.set('Reference read only. Check the current record for your selected office.');
+    this.locatorNotice.set('Reference found. Check the family for your office.');
   }
   clearLocator() {
     if (this.busy() || this.pendingRef()) return;
@@ -455,7 +454,7 @@ export class LiveEvacuees {
       const f = await this.locatorRead(this.api.identity(parsed.family_id, office, this.controller.signal));
       if (g !== this.generation || office !== this.office()) return;
       if (!validFamilyIdentity(f, parsed.family_id))
-        throw Error('The current family response could not be verified. No admission action was enabled.');
+        throw Error('The family’s details couldn’t be checked, so nothing can be done with it yet. Try again.');
       this.identity.set(f);
       this.locatorNotice.set('Current family record loaded.');
     });
@@ -575,7 +574,7 @@ export class LiveEvacuees {
           ) ||
           !(p.next_cursor === null || (typeof p.next_cursor === 'string' && p.next_cursor.length > 0 && p.next_cursor.length <= 2000))
         )
-          throw Error('The scoped registry response could not be verified.');
+          throw Error('The registry couldn’t be checked. Try again.');
         const found = p.items.find((c) => c && c.aggregate && c.aggregate.family_id === f.family_id);
         if (found) {
           if (
@@ -586,7 +585,7 @@ export class LiveEvacuees {
             !Number.isSafeInteger(found.aggregate.version) ||
             found.aggregate.version < 1
           )
-            throw Error('The existing registry does not match this current family record. Use the scoped registry review.');
+            throw Error('The registration found doesn’t match this family. Check the family registry.');
           this.registryMatch.set(found);
           this.registryChecked.set(true);
           return;
@@ -599,7 +598,9 @@ export class LiveEvacuees {
         seen.add(p.next_cursor);
         cursor = p.next_cursor;
       }
-      throw Error('The complete scoped registry could not be checked. Use the family registry; do not create a duplicate.');
+      throw Error(
+        'Not every registration could be checked. Look in the family registry before registering, so you don’t make a duplicate.',
+      );
     });
   }
   openReviewedRegistry() {
@@ -643,7 +644,7 @@ export class LiveEvacuees {
       this.listQuery.set('');
       this.clearLocatorFields();
       this.context.set(null);
-      this.notice.set('Offline. Current information withheld; refresh after reconnecting. Retained input is not saved.');
+      this.notice.set('You’re offline. Details are hidden until you reconnect and refresh. Your changes aren’t saved yet.');
     };
     window.addEventListener('offline', offline);
     document.addEventListener('visibilitychange', this.locatorHidden);
@@ -678,7 +679,7 @@ export class LiveEvacuees {
   }
   private remember(ref: PendingRef) {
     const key = this.storageKey();
-    if (!key) throw Error('Sign in again before saving so this operation can be bound to your session.');
+    if (!key) throw Error('Sign in again before saving.');
     sessionStorage.setItem(key, JSON.stringify(ref));
     this.pendingRef.set(ref);
   }
@@ -822,7 +823,7 @@ export class LiveEvacuees {
       d.consumed_at ||
       d.confirmation !== null
     )
-      throw Error('This preparation is outside the independent arrival/departure scope. No physical action is available.');
+      throw Error('This plan isn’t for an arrival or departure, so there’s nothing to do here.');
     this.preparation.set(d);
     this.preparationFields.set({
       purpose: d.purpose,
@@ -984,10 +985,7 @@ export class LiveEvacuees {
     this.receipt.set({ uuid: p.ref.uuid, id: a.id, version: a.version, kind });
     this.readRequired.set(true);
     await this.loadFamily(g);
-    if (g === this.generation)
-      this.notice.set(
-        'Operation recorded. Current family, assistance and requests re-read; a receipt is the original result, not a delivery claim.',
-      );
+    if (g === this.generation) this.notice.set('Saved.');
   }
   private write(kind: Kind, execute: (key: EvacKey) => Promise<unknown>, expected_version: number) {
     if (this.pendingRef() || this.conflict() || this.readRequired()) return Promise.resolve();
@@ -1076,8 +1074,7 @@ export class LiveEvacuees {
       if (g !== this.generation) return;
       const current = await this.api.get(receipt.aggregate_id, this.controller.signal);
       if (g !== this.generation) return;
-      if (receipt.client_uuid !== uuid || receipt.kind !== 'assistance')
-        throw Error('Command receipt does not match this assistance reference.');
+      if (receipt.client_uuid !== uuid || receipt.kind !== 'assistance') throw Error('That save reference doesn’t match this assistance.');
       let cursor: string | undefined;
       let found: EvacAssistance | undefined;
       const seen = new Set<string>();
@@ -1086,11 +1083,12 @@ export class LiveEvacuees {
         if (g !== this.generation) return;
         found = p.items.find((a) => a.id === receipt.result_id);
         if (found || !p.next_cursor) break;
-        if (seen.has(p.next_cursor) || p.next_cursor === cursor) throw Error('Recovery paging repeated; the operation remains unresolved.');
+        if (seen.has(p.next_cursor) || p.next_cursor === cursor)
+          throw Error('The list kept repeating, so it’s still unclear what was saved. Try again.');
         seen.add(p.next_cursor);
         cursor = p.next_cursor;
       }
-      if (!found) throw Error('Original receipt found but current assistance is unavailable. The operation remains pending.');
+      if (!found) throw Error('The save was found, but the current assistance couldn’t be loaded. Try again.');
       this.recovered.set({ receipt, current, assistance: found });
       if (ref) {
         this.clearPending();
@@ -1099,7 +1097,7 @@ export class LiveEvacuees {
         this.readRequired.set(true);
         if (this.id === receipt.aggregate_id) await this.loadFamily(g);
       }
-      this.notice.set('Original command receipt found and current family read separately. No write or automatic retry was performed.');
+      this.notice.set('Found what was saved. Nothing was saved again.');
     });
   }
   compare() {

@@ -1,13 +1,12 @@
 <main class="page">
   <header>
-    <p class="eyebrow">MILAGROS · Sample administrative review</p>
-    <h1>Administrative policy and review</h1>
+    <p class="eyebrow">MILAGROS · Sample review</p>
+    <h1>Policy and review</h1>
     <p class="banner">
-      <strong>Sample administrative review. It gives no real authority.</strong>
+      <strong>Sample review. It doesn’t approve anything for real.</strong>
     </p>
     <p>
-      This private record holds a practice review. Real LGU policy, professional qualification,
-      safety approval and the authority to admit people are not part of it.
+      This private record holds a practice review. It isn’t real LGU policy, a professional qualification or a safety approval, and it doesn’t let anyone admit people.
     </p>
     <p>
       Opening a case checks it against the current records: the first time a change is found, it is
@@ -61,7 +60,7 @@
   }
   @if (corrupt()) {
     <section class="card" role="alert">
-      <h2>Recovery reference unavailable or corrupt</h2>
+      <h2>The note of your last save can’t be read</h2>
       <p>
         The saved reference is kept as it is. All new actions are blocked. Nothing is deleted or
         replaced automatically.
@@ -149,7 +148,7 @@
             </dd>
           </div>
           <div>
-            <dt>Current administrative status</dt>
+            <dt>Current status</dt>
             <dd>
               {{
                 r.applicability.administratively_current
@@ -183,15 +182,15 @@
           The current case and status can differ. Stopped without running:
           {{
             r.definitive_no_execution ? 'Yes, confirmed by a cancel' : 'Not confirmed'
-          }}. This receipt gives no real authority.
+          }}. This doesn’t approve anything for real.
         </p>
       </section>
     }
     @switch (view()) {
       @case ('overview') {
         <section class="card">
-          <h2>Authority overview</h2>
-          <p class="banner">Sample administrative review. It gives no real authority.</p>
+          <h2>Who can do what</h2>
+          <p class="banner">Sample review. It doesn’t approve anything for real.</p>
           <p>
             Real policy not available. Current sample prerequisites:
             {{
@@ -289,8 +288,7 @@
             </article>
           }
           <p>
-            No real LGU signatory or professional qualification is claimed. The action, past scope,
-            identity and qualification are checked again on every action.
+            No real LGU signatory or professional qualification is involved. Each action checks again who you are and what you may do.
           </p>
         </section>
       }
@@ -337,7 +335,7 @@
       @case ('decision') {
         <section class="card">
           <h2>Sample decision</h2>
-          <p class="banner">Sample administrative review. It gives no real authority.</p>
+          <p class="banner">Sample review. It doesn’t approve anything for real.</p>
           <p>
             Only a different reviewer, qualified for this purpose and given this action, can decide
             the submitted case. Missing prerequisites, old versions or a changed case history block
@@ -386,7 +384,7 @@
       @case ('lifecycle') {
         <section class="card">
           <h2>Revocation and separate replacement</h2>
-          <p class="banner">Sample administrative review. It gives no real authority.</p>
+          <p class="banner">Sample review. It doesn’t approve anything for real.</p>
           <p>
             Revoking needs the current case and decision, the current assigned reviewer and a reason.
             It can remove a result while the original file is not available; it does not repair or
@@ -419,7 +417,7 @@
       }
       @case ('history') {
         <section class="card">
-          <h2>History and recovery</h2>
+          <h2>History</h2>
           <p>
             History follows your current privacy access and every center the case covered. Open a case
             separately to see where it stands now.

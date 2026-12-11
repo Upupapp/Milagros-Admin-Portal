@@ -595,12 +595,12 @@ export class StockCorrectionPage {
       const r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal);
       if (epoch === this.epoch) {
         this.entries.set(r.items);
-        this.ledgerError.set(r.next_cursor ? 'Showing the current ledger page; older rows remain in Item ledger.' : '');
+        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; older ones are in Stock record.' : '');
       }
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.ledgerError.set('Original recorded; ledger refresh unavailable. Do not submit the count again.');
+        else this.ledgerError.set('Saved, but the stock record couldn’t refresh. Don’t save the count again.');
       }
     }
   }

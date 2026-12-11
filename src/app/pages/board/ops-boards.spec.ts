@@ -296,7 +296,7 @@ describe('FE-06 Evacuee monitoring board (API builds)', () => {
     el.querySelectorAll<HTMLButtonElement>('table.blist button.rowpick')[1].click();
     fixture.detectChanges();
     expect(el.querySelector('aside.bpanel h2')?.textContent).toBe('Synthetic family two');
-    expect(el.querySelector('aside.bpanel .tag')?.textContent).toContain('Identity changed');
+    expect(el.querySelector('aside.bpanel .tag')?.textContent).toContain('The family’s details changed');
     expect(Array.from(el.querySelectorAll('app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual([
       'Centers',
       'Map',

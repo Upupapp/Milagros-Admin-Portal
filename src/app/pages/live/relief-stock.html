@@ -8,7 +8,7 @@
   <span class="sp"></span>
   @if (view === 'inventory' && canView()) {
     <div class="acts">
-      <a class="btn" [routerLink]="link('stock-adjust')"><app-icon name="scale" [size]="16" />Physical correction</a>
+      <a class="btn" [routerLink]="link('stock-adjust')"><app-icon name="scale" [size]="16" />Correct a count</a>
       <a class="btn" [routerLink]="link('batch-create')"><app-icon name="plus" [size]="16" />New empty batch</a>
       <a class="btn primary" [routerLink]="link('stock-receive')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
         ><app-icon name="download" [size]="16" />Receive stock</a
@@ -36,7 +36,7 @@
   <p class="rhint" role="status" aria-live="polite">{{ writing() ? 'Recording the original stock entry…' : 'Loading current stock records…' }}</p>
 }
 @if (context()?.dependencies && access.viewingAs()) {
-  <p class="rnote warn">Viewing as another person. Physical stock entries require your own staff account.</p>
+  <p class="rnote warn">You’re viewing as someone else. Stock can only be recorded from your own account.</p>
 }
 @if (!canView()) {
   <section class="rcard">
@@ -174,7 +174,7 @@
                             @if (s.opening.state === 'unknown') {
                               <p
                                 class="goldtx"
-                                title="Stock received can’t give a true balance until someone records the opening physical count and its source."
+                                title="Stock received can’t give a true balance until someone records the first count and where it came from."
                               >
                                 Opening count unknown
                               </p>
@@ -241,7 +241,7 @@
       @if (l.opening.state === 'unknown') {
         <aside class="rnote warn">
           <h3>Opening balance unknown</h3>
-          <p>Stock received can’t give a true balance until someone records the opening physical count and its source.</p>
+          <p>Stock received can’t give a true balance until someone records the first count and where it came from.</p>
           @if (context()?.capabilities?.declare_opening && view === 'stock-receive') {
             <div class="racts"><button class="btn" [disabled]="locked() || busy()" (click)="changeMode('opening')">Declare opening count</button></div>
           } @else {
@@ -256,7 +256,7 @@
             recorded {{ when(l.opening.declaration.recorded_at) }}
           </p>
           <p>Source: {{ l.opening.declaration.source }}</p>
-          <p>This declaration is the recorded baseline; it is not an LGU approval or a repeatable count reset.</p>
+          <p>This is the starting count. It isn’t an LGU approval, and it can’t be used again to reset the count.</p>
         </aside>
       }
       @if (l.receive.reasons.length) {
@@ -270,14 +270,14 @@
   }
   @if (conflict()) {
     <section class="rcard">
-      <h2>Stock changed · entered details retained</h2>
+      <h2>Someone changed this stock · your entries are kept</h2>
       <p>No automatic conversion or version update is applied to your entered quantity.</p>
       <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="compare()">Compare current batch</button></div>
       @if (latest(); as n) {
         <p>Reviewed batch · {{ quantity(l.balance.on_hand) }} {{ l.unit.unit_code }}</p>
         <p>Current batch · {{ quantity(n.balance.on_hand) }} {{ n.unit.unit_code }} / precision {{ n.unit.precision }}</p>
-        <p>Retained quantity: {{ input().quantity }} · source {{ input().source }}</p>
-        <div class="racts"><button class="btn" [disabled]="!!pending()" (click)="adopt()">Use current batch and review retained details</button></div>
+        <p>Your quantity: {{ input().quantity }} · source {{ input().source }}</p>
+        <div class="racts"><button class="btn" [disabled]="!!pending()" (click)="adopt()">Use the current batch and check my entries</button></div>
       }
     </section>
   }
@@ -316,7 +316,7 @@
               required
           /></label>
         </div>
-        <p id="stock-unit-help" class="rhint">Use up to {{ l.unit.precision }} decimal places. Values are retained exactly; no rounding or unit conversion.</p>
+        <p id="stock-unit-help" class="rhint">Use up to {{ l.unit.precision }} decimal places. Numbers are kept exactly as typed: no rounding or converting units.</p>
         <label class="rfield"
           >Count / delivery source and evidence<textarea
             name="source"
@@ -342,8 +342,7 @@
           ></textarea>
         </label>
         <label class="check"
-          ><input name="confirmed" type="checkbox" [ngModel]="input().confirmed" (ngModelChange)="set('confirmed', $event)" required />I checked this batch,
-          original unit, physical quantity, time and source.</label
+          ><input name="confirmed" type="checkbox" [ngModel]="input().confirmed" (ngModelChange)="set('confirmed', $event)" required />I checked the batch, its unit, the quantity counted, the time and the source.</label
         >
         <div class="racts">
           <span class="sp"></span>
@@ -382,12 +381,12 @@
   @if (view === 'stock-ledger' || outcome()) {
     <section class="rcard">
       <div class="rtitle">
-        <h2>Immutable item ledger · {{ l.lot_code }}</h2>
+        <h2>Stock record (can’t be edited) · {{ l.lot_code }}</h2>
         <span class="sp"></span>
-        <button class="btn rbtn" [disabled]="busy() || writing()" (click)="ledger()"><app-icon name="rotate" [size]="16" />Refresh ledger</button>
+        <button class="btn rbtn" [disabled]="busy() || writing()" (click)="ledger()"><app-icon name="rotate" [size]="16" />Refresh</button>
       </div>
       <p class="rhint">
-        Opening counts and received stock increase on-hand stock; physical issues decrease it. Physical count corrections show a signed difference. Holds and
+        Starting counts and stock received add to what’s on hand; items handed out take away. A count correction shows the difference (+ or −). Holds and
         released holds change reserved stock. The balances below retain each recorded movement.
       </p>
       @if (ledgerError()) {

@@ -721,7 +721,7 @@ describe('normal arrival stepper', () => {
       () => fixture.detectChanges(),
     );
     await render();
-    expect(heading()).toBe('1. People physically arriving');
+    expect(heading()).toBe('1. People arriving');
   });
   it('shows how long the physical confirmation has left, and what to do once it has expired (E2E 11 Dec 2026)', async () => {
     await mount();
@@ -740,12 +740,10 @@ describe('normal arrival stepper', () => {
     page.now.set(Date.parse(expires) + 1000);
     fixture.detectChanges();
     const alert = el().querySelector('.panel [role="alert"]')!;
-    expect(alert.textContent).toContain(
-      'The physical confirmation expired at ' + timeOfDay(expires) + '. It lasts 2 minutes: attest again',
-    );
+    expect(alert.textContent).toContain('The in-person check expired at ' + timeOfDay(expires) + '. It lasts 2 minutes: check again');
     expect(button('Record arrival')!.disabled).toBe(true);
-    await click('Attest again');
-    expect(heading()).toBe('3. Confirm physical presence');
+    await click('Check again');
+    expect(heading()).toBe('3. Confirm they’re here');
   });
   /** Flow 06 final run (11 Dec 2026): the receipt read "Recorded center (current label unavailable)". */
   it('names the receipt’s center from the selection sent when the current options no longer list it', async () => {
@@ -773,13 +771,13 @@ describe('normal arrival stepper', () => {
   });
   it('cannot advance without people, then without a room and a saved draft', async () => {
     await mount();
-    expect(heading()).toBe('1. People physically arriving');
+    expect(heading()).toBe('1. People arriving');
     expect(stepButtons().map((b) => b.textContent!.replace(/^\d/, ''))).toEqual(['People', 'Room', 'Confirm', 'Record']);
     expect(stepButtons().map((b) => b.disabled)).toEqual([false, true, true, true]);
     expect(button('Next: Room')!.disabled).toBe(true);
     page.goStep(4);
     await render();
-    expect(heading()).toBe('1. People physically arriving');
+    expect(heading()).toBe('1. People arriving');
     (el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).click();
     await render();
     expect(page.model.selected()).toEqual(['member']);
@@ -815,14 +813,14 @@ describe('normal arrival stepper', () => {
     expect(heading()).toBe('2. Center and room');
     expect(radio().checked).toBe(true);
     await click('‹ Back');
-    expect(heading()).toBe('1. People physically arriving');
+    expect(heading()).toBe('1. People arriving');
     expect((el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).checked).toBe(true);
     await click('Next: Room');
     expect(radio().checked).toBe(true);
     await page.save();
     page.goStep(3);
     await render();
-    expect(heading()).toBe('3. Confirm physical presence');
+    expect(heading()).toBe('3. Confirm they’re here');
     await click('‹ Back');
     expect(heading()).toBe('2. Center and room');
     expect(page.model.placement()).toEqual({ centre_id: 'centre', room_id: 'room' });
@@ -844,7 +842,7 @@ describe('normal arrival stepper', () => {
     expect(button('Next: Record')!.disabled).toBe(true);
     page.goStep(4);
     await render();
-    expect(heading()).toBe('3. Confirm physical presence');
+    expect(heading()).toBe('3. Confirm they’re here');
     confirm();
     await render();
     await click('Next: Record');
@@ -858,7 +856,7 @@ describe('normal arrival stepper', () => {
     expect(page.arrivalReviewed()).toBe(true);
     expect(button('Record arrival')!.disabled).toBe(false);
     await click('‹ Back');
-    expect(heading()).toBe('3. Confirm physical presence');
+    expect(heading()).toBe('3. Confirm they’re here');
     expect(button('Record arrival')).toBeUndefined();
     expect(availability()).toContain('Choose the arriving people, then check rooms.');
   });

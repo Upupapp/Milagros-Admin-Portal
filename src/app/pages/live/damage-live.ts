@@ -558,7 +558,7 @@ export class LiveDamagePage {
   private canWrite(action: string) {
     if (!this.permission(action) || this.busy() || this.writing() || this.uploading() || this.conflict() || this.requiresReload()) {
       this.error.set(
-        'Required action is unavailable, a request is pending, or the returned/conflicting version needs explicit reload. Input retained.',
+        'Someone saved a newer version, or you don’t have access to this. Your changes are kept; reload or compare before saving again.',
       );
       return false;
     }
@@ -696,7 +696,7 @@ export class LiveDamagePage {
           kind +
           ' · returned v' +
           result.assessment.version +
-          '. Reload current state before another action. Resource references remain unverified/pending.',
+          '. Reload before doing anything else. Resource needs aren’t checked yet.',
       );
       await this.loadHistory();
     } catch (e) {

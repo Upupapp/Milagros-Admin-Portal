@@ -420,9 +420,9 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
       'Message text',
       'Protective action',
       'Assistance path',
-      'Authority',
+      'Issued by',
       'Optional HTTPS source reference',
-      'Authority verification source',
+      'How you confirmed who issued it',
       'Assistance verification source',
       'Audience',
       'Issue time',
@@ -434,7 +434,7 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     page.setField('authority', 'Sample authority');
     page.setField('authority_source', 'Sample memo');
     fixture.detectChanges();
-    expect(secs[1].querySelector('.csum')!.textContent).toBe('Authority Sample authority · authority source given · no HTTPS link');
+    expect(secs[1].querySelector('.csum')!.textContent).toBe('Issued by Sample authority · issuer source given · no HTTPS link');
   });
   it('E2E round 9 (11 Dec 2026): the office field has room for an office’s full name, the title on a line of its own', async () => {
     const { el } = await render();

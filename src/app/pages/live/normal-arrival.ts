@@ -304,7 +304,7 @@ export class NormalArrivalPage {
       SOURCE_EXPIRED: 'The reviewed source has expired. Recheck the current records.',
       SOURCE_CHANGED: 'The reviewed source changed. Compare current records before continuing.',
       READINESS_NOT_APPROVED: 'A current approved readiness declaration is required.',
-      CONFIRMATION_EXPIRED: 'Physical confirmation expired. Review and attest again.',
+      CONFIRMATION_EXPIRED: 'The in-person check expired. Check again.',
     };
     return (
       this.normalReasons[value] ??

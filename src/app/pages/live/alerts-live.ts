@@ -446,10 +446,10 @@ export class LiveAlertsPage {
   readonly addingCommunity = signal(false);
   /** The folded Sources section in one line, from the form's own values. */
   sourcesSummary(d: AlertContent) {
-    const given = [d.authority_source.trim() && 'authority', d.assistance_source.trim() && 'assistance'].filter(Boolean);
+    const given = [d.authority_source.trim() && 'issuer', d.assistance_source.trim() && 'assistance'].filter(Boolean);
     return [
-      d.authority.trim() ? 'Authority ' + d.authority.trim() : 'No authority yet',
-      given.length === 2 ? 'authority and assistance sources given' : given.length ? given[0] + ' source given' : 'no sources yet',
+      d.authority.trim() ? 'Issued by ' + d.authority.trim() : 'Issuer not given yet',
+      given.length === 2 ? 'issuer and assistance sources given' : given.length ? given[0] + ' source given' : 'no sources yet',
       d.source_url ? 'HTTPS link given' : 'no HTTPS link',
     ].join(' · ');
   }
@@ -659,7 +659,9 @@ export class LiveAlertsPage {
       this.conflict() ||
       this.requiresReload()
     ) {
-      this.error.set('Required permission or current revision is unavailable. Input retained; compare or reload before another command.');
+      this.error.set(
+        'Someone saved a newer version, or you don’t have access to this. Your changes are kept; reload or compare before saving again.',
+      );
       return false;
     }
     return true;
@@ -1197,7 +1199,7 @@ export class LiveAlertsPage {
     const b = this.bundle();
     if (!b || !this.allowed('Send advisory')) return;
     if (!this.approvedNow() || b.advisory.state !== 'Published') {
-      this.error.set('Current published authority is required before send/retry.');
+      this.error.set('Only a published advisory can be sent. Check that it is still published.');
       return;
     }
     const payload = {

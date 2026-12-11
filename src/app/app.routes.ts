@@ -495,7 +495,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
-        title: 'Record physical arrival · Milagros Admin',
+        title: 'Record arrival · Milagros Admin',
         loadComponent: () => import('./pages/live/normal-arrival').then((m) => m.NormalArrivalPage),
       },
       {
@@ -504,7 +504,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
-        title: 'Record physical departure · Milagros Admin',
+        title: 'Record departures · Milagros Admin',
         loadComponent: () => import('./pages/live/normal-checkout').then((m) => m.NormalCheckoutPage),
       },
       ...[

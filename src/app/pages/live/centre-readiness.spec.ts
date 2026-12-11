@@ -536,7 +536,7 @@ describe('center readiness summary and tabs', () => {
     expect(aside.querySelector('h2')!.textContent).toBe('Generated center');
     expect(Array.from(aside.querySelectorAll('.tiles dt')).map((t) => t.textContent)).toEqual([
       'Declaration state',
-      'Source authority',
+      'Who confirmed it',
       'Opening generation',
     ]);
     expect(aside.querySelector('.warnbox')!.textContent).toBe(readinessExecutionCopy('unavailable', 0));

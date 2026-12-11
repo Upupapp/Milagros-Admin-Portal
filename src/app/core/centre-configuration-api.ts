@@ -216,24 +216,24 @@ export class CentreConfigurationApi {
 }
 export function configurationReason(code: string) {
   const labels: Record<string, string> = {
-    source_authority_unverified: 'Source authority is unverified',
-    approval_policy_unset: 'Approval policy is unconfigured',
-    approver_policy_unset: 'Approver authority is unconfigured',
-    separation_policy_unset: 'Reviewer separation policy is unset',
-    assessment_authority_unverified: 'Assessment authority is unverified',
-    service_requirements_unset: 'Service requirements are unset',
-    inventory_unset: 'Room inventory is unset',
-    proposed_policy_expiry_reached: 'Proposed policy period has expired',
-    proposed_policy_effective_in_future: 'Proposed policy period has not started',
-    proposal_withdrawn: 'Administrative proposal was withdrawn',
-    profile_revision_mismatch: 'Evidence or configuration uses a different profile revision',
-    inventory_revision_mismatch: 'Evidence uses a different inventory revision',
-    policy_revision_mismatch: 'Evidence uses a different policy revision',
-    room_archived: 'Referenced room is archived',
-    proposed_effective_in_future: 'Proposed evidence period has not started',
-    proposed_expiry_reached: 'Proposed evidence period has expired',
-    source_validity_unset: 'Source validity has not been established',
-    evidence_withdrawn: 'Evidence was administratively withdrawn',
+    source_authority_unverified: 'No one has checked the source yet',
+    approval_policy_unset: 'No approval rules yet',
+    approver_policy_unset: 'No one is set up to approve',
+    separation_policy_unset: 'Not decided who reviews',
+    assessment_authority_unverified: 'No one has checked the assessment yet',
+    service_requirements_unset: 'Services needed aren’t set',
+    inventory_unset: 'No rooms yet',
+    proposed_policy_expiry_reached: 'The draft rules have expired',
+    proposed_policy_effective_in_future: 'The draft rules haven’t started yet',
+    proposal_withdrawn: 'The setup was taken back from review',
+    profile_revision_mismatch: 'The center’s profile changed since this was saved',
+    inventory_revision_mismatch: 'The rooms changed since this evidence was saved',
+    policy_revision_mismatch: 'The draft rules changed since this evidence was saved',
+    room_archived: 'A room it covers is archived',
+    proposed_effective_in_future: 'The evidence hasn’t taken effect yet',
+    proposed_expiry_reached: 'The evidence has expired',
+    source_validity_unset: 'No dates for when the source is valid',
+    evidence_withdrawn: 'The evidence was withdrawn',
   };
-  return labels[code] ?? 'An additional dependency requires review';
+  return labels[code] ?? 'Something else still needs checking';
 }

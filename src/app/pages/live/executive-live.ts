@@ -611,7 +611,7 @@ export class LiveExecutivePage {
     const p = this.selectedPlan();
     if (!p || !this.permission('Close improvements') || this.busy() || this.writing() || this.conflict() || this.requiresReload()) return;
     if (this.dirtyPlan() || !this.completionAttested() || !this.completionEvidence().trim()) {
-      this.error.set('Save and reload changes, then record completion evidence and explicitly attest this exact saved version.');
+      this.error.set('Save and reload your changes, then add the completion evidence and tick the box to confirm this saved version.');
       return;
     }
     const epoch = this.epoch;

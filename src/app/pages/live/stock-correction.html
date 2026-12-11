@@ -1,9 +1,9 @@
 <header class="rhead">
-  <h1>Physical stock correction</h1>
+  <h1>Correct a stock count</h1>
   <span class="sp"></span>
   @if (canView() && !authorityLost()) {
     <a class="rlink" [routerLink]="link('stock-ledger')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
-      ><app-icon name="chevron" [size]="14" />Item ledger</a
+      ><app-icon name="chevron" [size]="14" />Stock record</a
     >
   }
 </header>
@@ -57,8 +57,7 @@
     <section class="rcard">
       <h2>Current count review required</h2>
       <p>
-        The earlier command was rejected. Entered details are retained. Load the current stock and accept it, then recount; nothing is updated or corrected
-        automatically.
+        The earlier save was refused. Your entries are kept. Load the current stock, then count again; nothing is corrected automatically.
       </p>
     </section>
   }
@@ -105,7 +104,7 @@
               <dd>{{ quantity(l.balance.quarantined) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
-              <dt>Ledger unheld</dt>
+              <dt>Available (not on hold)</dt>
               <dd>{{ quantity(l.balance.available) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
           </dl>
@@ -117,7 +116,7 @@
             <p class="rnote warn">Opening count unknown. Correction cannot declare an opening or treat unknown stock as zero.</p>
           }
           @if (!l.adjust) {
-            <p class="rnote warn">This server has not supplied correction authority for this batch. No write is enabled.</p>
+            <p class="rnote warn">You can’t correct the count for this batch.</p>
           } @else if (!l.adjust.allowed) {
             <ul class="reasons">
               @for (r of l.adjust.reasons; track r) {
@@ -214,7 +213,7 @@
                         ></label
                       >
                       <label class="rfield"
-                        >Physical count time<input
+                        >When you counted<input
                           name="count-time"
                           type="datetime-local"
                           step="1"
@@ -282,7 +281,7 @@
                       <dd>{{ p.delta }} {{ l.unit.unit_code }}</dd>
                     </div>
                     <div>
-                      <dt>Ledger unheld after</dt>
+                      <dt>Available after</dt>
                       <dd>{{ p.available }} {{ l.unit.unit_code }}</dd>
                     </div>
                     <div>
@@ -324,7 +323,7 @@
       }
       @if (outcome(); as o) {
         <section class="rcard">
-          <h2>Original physical count result</h2>
+          <h2>Count you recorded</h2>
           <p>
             {{ o.original.changed ? 'Correction recorded' : 'Completed count · no stock change' }} · counted {{ o.original.counted_on_hand }}
             {{ o.original.unit.unit_code }} · signed difference {{ o.original.quantity }}
@@ -337,7 +336,7 @@
           <p>Reason: {{ o.original.reason }} · source: {{ o.original.source }}</p>
           <h3>Current stock returned separately</h3>
           <p>
-            On hand {{ quantity(o.current.balance.on_hand) }} · ledger unheld {{ quantity(o.current.balance.available) }} {{ o.current.unit.unit_code }} · checked
+            On hand {{ quantity(o.current.balance.on_hand) }} · available {{ quantity(o.current.balance.available) }} {{ o.current.unit.unit_code }} · checked
             {{ when(o.server_time) }}
           </p>
           <p class="rhint">The original stays unchanged when current stock advances. Read current stock and recount before another correction.</p>
@@ -347,7 +346,7 @@
   }
   @if (outcome() && context()?.capabilities?.view_ledger) {
     <section class="rcard">
-      <h2>Current ledger page (can't be changed)</h2>
+      <h2>Stock record (can't be changed)</h2>
       @if (ledgerError()) {
         <p role="status">{{ ledgerError() }}</p>
       }
@@ -361,7 +360,7 @@
           <p>{{ e.source }} · {{ e.reason }} · recorded {{ when(e.recorded_at) }}</p>
         </article>
       } @empty {
-        <p>No rows returned in this read. An unchanged count creates no new ledger movement.</p>
+        <p>No rows returned in this read. If the count didn’t change, nothing new is recorded.</p>
       }
     </section>
   }

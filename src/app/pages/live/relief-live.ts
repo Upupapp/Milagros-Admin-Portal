@@ -136,7 +136,7 @@ export class LiveReliefPage {
     ['overview', 'Relief overview'],
     ['inventory', 'Stock inventory'],
     ['stock-receive', 'Receive stock'],
-    ['stock-ledger', 'Item movement ledger'],
+    ['stock-ledger', 'Stock record'],
     ['request', 'Family draft'],
     ['approval', 'Staff draft reviews'],
     ['distribution', 'Distribution unavailable'],
@@ -407,12 +407,14 @@ export class LiveReliefPage {
     this.apply(r);
     this.keys.clear();
     this.error.set('');
-    this.notice.set('Latest draft adopted; your retained input was replaced deliberately.');
+    this.notice.set('Now showing their version. Your changes were discarded.');
     await this.historyRead();
   }
   async save() {
     if (!this.permission('Request relief') || this.busy() || this.writing() || this.conflict() || this.requiresReload()) {
-      this.error.set('Draft action unavailable; current authority/revision is required. Input retained.');
+      this.error.set(
+        'Someone saved a newer version, or you don’t have access to this. Your changes are kept; reload or compare before saving again.',
+      );
       return;
     }
     if (this.routeId() && !this.record()) {

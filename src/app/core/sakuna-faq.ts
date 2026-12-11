@@ -55,7 +55,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. Each count is what the server held when it was read ("Last checked", "Server checked", "As of"). It is not a live head count or a fresh physical observation, and it may already be out of date. A recorded status is not someone checking the person now.',
           'A lookup or a comparison shows one moment. It is no guarantee that it still holds, and it gives no authority or approval to act. Read again before you rely on a figure, and check the physical records again before any physical action.',
         ],
-        where: 'Family registry, Record physical departure, relief QR lookup, the sample tools',
+        where: 'Family registry, Record departures, relief QR lookup, the sample tools',
       },
       {
         id: 'drafts',
@@ -64,7 +64,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. A saved draft is not a submitted request, a check-in or validated evidence. Saving or opening a draft does not send a command, record an arrival, or approve, reserve, promise or deliver relief. Draft history is not a stock movement ledger.',
           'In the sample tools, only recorded arrivals change presence and counts. A draft, a confirmation, a planning fit or an unknown result is not a check-in.',
         ],
-        where: 'Relief references & family drafts, Record physical arrival, Damage & needs, Sample arrival',
+        where: 'Relief references & family drafts, Record arrival, Damage & needs, Sample arrival',
       },
       {
         id: 'history',
@@ -220,7 +220,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. Registration, finding a family, identity verification, a QR check, saved preparation, a readiness approval or a planning fit does not record an arrival or change occupancy. Only the arrival screen records who is in a center. A departure preparation does not prove that the family is present or that a valid transfer exists, and missing center authority is not a placement.',
           'The family registry lists registered identities. It is not an evacuation head count, and an empty registry does not mean there are no evacuees.',
         ],
-        where: 'Family registry, Record physical arrival, Family transfer, Sample arrival',
+        where: 'Family registry, Record arrival, Family transfer, Sample arrival',
       },
       {
         id: 'family-reference',
@@ -228,7 +228,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'Only which record to open. It is not a signed Resident ID, proof of identity, physical presence, a check-in or approval to admit. Verify each person and record the admission separately.',
         ],
-        where: 'Family registry, Record physical arrival',
+        where: 'Family registry, Record arrival',
       },
       {
         id: 'reservations',
@@ -244,7 +244,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'They are separate counts, as are reserved arrivals and zone capacities. A family counts as present while at least one member is present, and members who have not arrived are not counted. One member leaving does not remove the family from the count, and a room can lose its last family member while the family is still elsewhere in the center.',
         ],
-        where: 'Record physical departure, Family transfer, Evacuee monitoring, Centers',
+        where: 'Record departures, Family transfer, Evacuee monitoring, Centers',
       },
       {
         id: 'no-stay',
@@ -253,7 +253,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           '"No recorded stay" means the registry has no stay record for that person; it does not prove physical absence. An archived or expired admission source does not by itself require anyone to remain, and when a departure is blocked until the records are reconciled, that does not mean the people must stay.',
           'Admission warnings are separate from the exit rules.',
         ],
-        where: 'Record physical arrival, Record physical departure, Sample checkout',
+        where: 'Record arrival, Record departures, Sample checkout',
       },
       {
         id: 'assistance',

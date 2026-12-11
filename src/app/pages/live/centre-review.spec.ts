@@ -279,7 +279,7 @@ describe('connected synthetic review privacy exactness and ambiguity', () => {
     expect(api.command).not.toHaveBeenCalled();
     expect(api.fence).not.toHaveBeenCalled();
     f.detectChanges();
-    expect(f.nativeElement.textContent).toContain('Sample administrative review. It gives no real authority.');
+    expect(f.nativeElement.textContent).toContain('Sample review. It doesn’t approve anything for real.');
   });
   it('failed canonical manifest remains unavailable and never falls back to fixtures', async () => {
     api.manifest.mockRejectedValue(new ApiError(503, 'REVIEW_UNAVAILABLE', 'No source'));
