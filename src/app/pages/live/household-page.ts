@@ -147,7 +147,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     .hhead .wide { flex-basis: 100%; margin: 0; }
     .members { display: flex; flex-direction: column; gap: var(--s-2); }
     .mtools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .mfind { height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); font: inherit; font-size: var(--fs-xs); }
+    .mfind { height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; font-size: var(--fs-xs); }
     .mtable { --mcols: var(--ctl-lg) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.3fr) calc(var(--ctl-xl) * 1.2) calc(var(--ctl-xl) * 2.8); }
     .mtable.withneeds { --mcols: var(--ctl-lg) minmax(0, 2fr) minmax(0, 1fr) calc(var(--ctl-sm) * 3 + var(--s-1) * 2) minmax(0, 1.3fr) calc(var(--ctl-xl) * 1.2) calc(var(--ctl-xl) * 2.8); }
     .mtable.many { max-height: calc(var(--s-8) * 14); overflow-y: auto; }

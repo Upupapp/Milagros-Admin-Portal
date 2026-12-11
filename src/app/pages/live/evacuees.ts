@@ -123,7 +123,7 @@ export function physicalStateLine(state: EvacBundle['aggregate']['state']): stri
     .lrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
     .lfield { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
     .lfield select { width: auto; min-width: 16rem; min-height: var(--ctl); }
-    .sbox { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-1); border-radius: var(--r-pill); border: 1px solid var(--brand); background: var(--white); }
+    .sbox { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-1); border-radius: var(--r-md); border: 1px solid var(--brand); background: var(--white); }
     .sinput { flex: 1 1 14rem; display: flex; align-items: center; gap: var(--s-2); padding-left: var(--s-3); color: var(--muted); min-width: 0; }
     .sbox .sinput input:not([type='checkbox']) { min-height: var(--ctl); border: 0; padding: 0; background: none; }
     .sbox .btn { min-height: var(--ctl); }
