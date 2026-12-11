@@ -47,6 +47,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
             <button type="button" class="filter" [class.on]="show() === 'active'" [attr.aria-pressed]="show() === 'active'" (click)="show.set('active'); page.set(0)">Active · {{ counts().active }}</button>
             <button type="button" class="filter" [class.on]="show() === 'archived'" [attr.aria-pressed]="show() === 'archived'" (click)="show.set('archived'); page.set(0)">Archived · {{ counts().archived }}</button>
             </div>
+            <app-pager [total]="shown().length" [(page)]="page" label="Pages of audiences" />
           </div>
           <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="audiences" [empty]="show() === 'active' ? 'No audiences yet. Use New audience to make one.' : 'No archived audiences.'" (retry)="load()" />
           @if (shown().length) {
@@ -64,7 +65,6 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
                 }
               </tbody>
             </table></div>
-            <app-pager [total]="shown().length" [(page)]="page" label="Pages of audiences" />
           }
         </section>
 
@@ -102,7 +102,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
               <button type="button" class="btn small" [disabled]="busy()" (click)="archiving.set(true)">{{ c.active ? 'Archive' : 'Restore' }}</button>
             </div>
 
-            <h3>Residents</h3>
+            <div class="mhead"><h3>Residents</h3><app-pager [total]="members().length" [size]="5" [(page)]="memberPage" label="Pages of residents" /></div>
             @if (membersError()) { <div class="notice bad" role="alert">{{ membersError() }} <button type="button" class="btn small" (click)="loadMembers()">Try again</button></div> }
             @else if (membersLoading() && !members().length) { <p class="muted small" role="status">Loading residents…</p> }
             @else if (!members().length) { <p class="muted small">No residents yet.{{ c.active ? ' Find them below.' : '' }}</p> }
@@ -123,7 +123,6 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
                 </li>
               }
             </ul>
-            <app-pager [total]="members().length" [size]="5" [(page)]="memberPage" label="Pages of residents" />
 
             @if (c.active && !expired(c)) {
               <h3>Add a resident</h3>
@@ -179,6 +178,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     .find { flex-wrap: wrap; }
     .toolbar { margin-bottom: var(--s-2); }
     .side { gap: var(--s-2); } .side h2 { font-size: var(--fs-lg); font-weight: 600; } .side h3 { font-size: var(--fs-md); font-weight: 600; margin-top: var(--s-2); }
+    .mhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-2); } .side .mhead h3 { margin: 0; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .t { font-weight: 500; color: var(--ink); } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
     tr.on td { background: var(--brand-50); }

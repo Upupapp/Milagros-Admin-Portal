@@ -36,7 +36,8 @@ const BASE = '/sakuna/barangay-preparedness';
         <div class="slegend"><span>{{ count('pending') }} pending</span><span>{{ count('draft') }} drafts</span><span>{{ unassessed() }} not assessed</span></div>
       </div>
     </app-page-frame>
-    <!-- One bar per page (owner, 11 Dec 2026): the sections are the bar; Status, Recorded risk and Sort are dropdowns on its row. -->
+    <!-- One bar per page (owner, 11 Dec 2026): the sections are the bar; Status, Recorded risk and Sort are dropdowns on its row,
+         and the list's pager sits at its right end. -->
     <div class="viewrow">
       <app-board-tabs label="Preparedness views" [tabs]="views" selected="registry" />
       @if (canView()) {
@@ -53,6 +54,7 @@ const BASE = '/sakuna/barangay-preparedness';
               <option value="name" [selected]="sort() === 'name'">A to Z</option>
             </select>
           </label>
+          <app-pager [total]="shown().length" [size]="10" label="Pages of barangays" [(page)]="page" />
         </div>
       }
     </div>
@@ -76,7 +78,6 @@ const BASE = '/sakuna/barangay-preparedness';
               }</tbody>
             </table></div>
           }
-          <app-pager [total]="shown().length" [size]="10" label="Pages of barangays" [(page)]="page" />
         </section>
         <aside class="bcard bpanel rise d3" aria-label="Selected barangay">
           @if (picked(); as r) {

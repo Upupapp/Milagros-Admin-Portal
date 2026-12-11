@@ -154,7 +154,7 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => query('/staff/verification-queue').get('status') === 'Approved' && !text().includes('Sample Resident 20'));
   });
 
-  it('shows To review as compact cards, with the waiting bands in the toolbar and the count above the cards', async () => {
+  it('shows To review as compact cards, with the waiting bands and the count in the toolbar above the cards', async () => {
     Object.assign(db.queue[0], { waiting_days: 3, id_scan_file_id: 'f-id' }); // Sample Resident 20, waiting three days, ID photo sent
     const { settle, text, body, click } = await open('sa', '/residents/verification-queue');
     await settle(() => body.querySelectorAll('.vcard').length === 2);
@@ -171,8 +171,8 @@ describe('residents from the server (API mode, A2)', () => {
     // The bands count the open rows the server sent; this page holds the whole queue.
     expect(words(body.querySelector('.bands')!)).toBe('Waiting 1 today 0 for 1 day 1 for 2+ days');
     expect(words(body.querySelector('.count')!)).toContain('2 shown of 2 · oldest first');
-    // The count line sits above the cards.
-    const count = body.querySelector('.count')!;
+    // The count ends the toolbar row, above the cards.
+    const count = body.querySelector('.bar .count')!;
     expect(count.compareDocumentPosition(body.querySelector('.cards')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const r20 = card('Sample Resident 20');
     expect(words(r20)).toContain('3 days');
@@ -199,14 +199,15 @@ describe('residents from the server (API mode, A2)', () => {
     expect(text()).not.toContain('You can view the queue');
   });
 
-  it('puts the queue pager beside the count, and says the bands are this page’s when there are more', async () => {
+  it('puts the queue pager at the end of the toolbar row, and says the bands are this page’s when there are more', async () => {
     for (let i = 0; i < 24; i++)
       db.queue.push({ ...structuredClone(db.queue[0]), id: 'q-' + i, resident_no: 'MM-RES-2024-8' + String(i).padStart(3, '0') });
     const { settle, body, click } = await open('sa', '/residents/verification-queue');
     await settle(() => body.querySelectorAll('.vcard').length === 20);
-    const count = body.querySelector('.count')!;
-    expect(count.textContent).toContain('Page 1 of 2');
-    expect(count.querySelector('app-cursor-pager')).not.toBeNull();
+    const pager = body.querySelector('.bar app-cursor-pager')!;
+    expect(pager.textContent).toContain('1–20 of 26');
+    // With a pager the count no longer repeats how many.
+    expect(body.querySelector('.bar .count')!.textContent!.trim()).toBe('Oldest first');
     expect(body.querySelector('.bands')!.textContent).toContain('Waiting, on this page');
     click('Next');
     await settle(() => body.querySelectorAll('.vcard').length === 6);
@@ -459,7 +460,7 @@ describe('residents from the server (API mode, A2)', () => {
     for (let i = 2; i <= 12; i++)
       db.duplicates.push({ ...structuredClone(base), id: 'pair-' + i, ref: 'DUP-2026-' + String(i).padStart(4, '0') });
     const { access, settle, text, click } = await open('sa', '/residents/duplicate-accounts');
-    await settle(() => text().includes('Page 1 of 2'));
+    await settle(() => text().includes('1–10 of 12'));
     expect(query('/staff/duplicates').get('limit')).toBe('10');
     click('Next');
     await settle(() => query('/staff/duplicates').get('cursor') === '10' && text().includes('DUP-2026-0012'));

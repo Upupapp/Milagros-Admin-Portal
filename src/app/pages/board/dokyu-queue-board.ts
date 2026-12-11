@@ -96,6 +96,7 @@ export function publishedDays(words: unknown): number | null {
             @if (item()) { <button type="button" class="filter on" aria-pressed="true" (click)="item.set('')">Service: {{ item() }}<span class="sr-only">, remove this filter</span></button> }
           </app-filter-panel>
           <span class="bnote">{{ shown() }}</span>
+          <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of requests" (prev)="list.prev()" (next)="list.next()" />
         </div>
         @if (fileable().length) {
           <div class="walkin" role="group" aria-labelledby="wi-l">
@@ -120,7 +121,6 @@ export function publishedDays(words: unknown): number | null {
             }</tbody>
           </table></div>
         }
-        <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of requests" (prev)="list.prev()" (next)="list.next()" />
       </section>
       <aside class="bcard bpanel rise d3" [attr.aria-label]="'Selected ' + noun" [attr.aria-busy]="detailLoading()">
         @if (picked(); as r) {
@@ -409,6 +409,8 @@ export class DokyuQueueBoard {
   protected readonly shown = computed(() => {
     const t = this.list.total(),
       n = this.list.items().length;
+    // With more than one page the pager says "1–20 of 45", so the line only gives the order.
+    if (this.list.hasNext() || this.list.pageNo() > 0) return 'Oldest first';
     return t === null ? '' : 'Showing ' + n + ' of ' + t + ' · oldest first';
   });
   protected readonly emptyText = computed(() =>

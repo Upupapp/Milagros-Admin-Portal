@@ -39,7 +39,7 @@
 
   <div class="split">
     <section class="card" aria-labelledby="held-h">
-      <div class="head"><h2 id="held-h">Who holds what · {{ domain().item }}</h2>@if (loading()) { <span class="muted" role="status">Loading…</span> }</div>
+      <div class="head"><h2 id="held-h">Who holds what · {{ domain().item }}</h2>@if (loading()) { <span class="muted" role="status">Loading…</span> }@if (!holdingsError() && visible().length) { <app-pager [total]="shown().length" [(page)]="page" label="Pages of staff" /> }</div>
       @if (holdingsError()) {
         @if (holdingsDenied()) { <p class="msg warn" role="note">{{ holdingsError() }}</p> }
         @else { <p class="msg bad" role="alert">{{ holdingsError() }} <button type="button" class="btn small" (click)="loadHoldings()">Try again</button></p> }
@@ -59,7 +59,6 @@
               }
             </tbody>
           </table></div>
-          <app-pager [total]="shown().length" [(page)]="page" label="Pages of staff" />
         }
       }
     </section>

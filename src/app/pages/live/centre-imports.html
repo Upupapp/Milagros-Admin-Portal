@@ -104,6 +104,7 @@
               <button type="button" class="btn small" [disabled]="busy() || !selectedCount()" (click)="clearSelection()">Clear</button>
               <span class="val">{{ selectedCount() }} ticked</span>
             </span>
+            <app-pager [total]="rows().length" [size]="perPage" [page]="page()" (pageChange)="page.set($event)" label="Pages of centers" />
           </div>
           <div class="tablewrap">
             <table class="tbl rows">
@@ -202,12 +203,7 @@
               </tbody>
             </table>
           </div>
-          <div class="row">
-            <span class="fine">{{ rangeLine() }}</span>
-            <span class="sp"></span>
-            <span class="fine">Unticked rows are not sent; Skip records a row as skipped.</span>
-          </div>
-          <app-pager [total]="rows().length" [size]="perPage" [page]="page()" (pageChange)="page.set($event)" label="Pages of centers" />
+          <p class="fine">Unticked rows are not sent; Skip records a row as skipped.</p>
           @if (progress(); as pr) {
             <div class="stack" aria-live="polite">
               <p role="status" class="val">{{ progressLine() }}</p>

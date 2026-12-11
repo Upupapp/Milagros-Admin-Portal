@@ -1,4 +1,5 @@
 import { Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { AccessService } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import {
@@ -126,7 +127,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
 
 @Component({
   selector: 'app-overview-frame',
-  imports: [PageFrame, OverviewExport, Icon, KpiCard, SectionCards],
+  imports: [PageFrame, OverviewExport, Icon, KpiCard, SectionCards, NgTemplateOutlet],
   template: `
     <app-page-frame [tab]="tab()" active="overview" [title]="title()" [desc]="desc()" [live]="true" [pill]="pill()" [chip]="chip()"
       [action]="canExport() ? 'Export summary' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
@@ -137,6 +138,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
         </select><span class="dsub">{{ dateSub() }}</span></span>
         <span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
       </label>
+      @if (!parts().length) { <div inBanner class="bfilters"><ng-container [ngTemplateOutlet]="filtersTpl" /></div> }
       @if (testPayments()) {
         <p afterBanner class="sample-bar" role="note"><b>Test payments only.</b> Live payments are not switched on, so every figure here comes from test payments.</p>
       }
@@ -147,15 +149,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     <!-- Q-56: who may export the Dokyu, Tulong and Payments overviews is not decided; Export is absent there (spec §1.6). -->
     <!-- Kim's boards: one row of filters, square fields since Picker B (owner, 11 Dec 2026). Each select keeps its name (aria-label). -->
     <!-- Designer (9 Dec 2026): a page in parts shows its part buttons at the start of the filter row, so both sit on one line. -->
-    <div class="fbar" [class.has-parts]="parts().length > 0">
-      @if (parts().length) {
-        <!-- Owner-approved boards (30 Nov 2026): a long overview in parts, each with its own four figures and blocks. -->
-        <div class="parts segbar" role="group" aria-label="Overview parts">
-          @for (p of parts(); track p.key) {
-            <button type="button" [class.on]="p.key === part()" [attr.aria-pressed]="p.key === part()" (click)="partChange.emit(p.key)">{{ p.label }}</button>
-          }
-        </div>
-      }
+    <ng-template #filtersTpl>
       <form class="filters" role="search" aria-label="Filter the overview" (submit)="$event.preventDefault()">
         @if (shownPreset() === 'custom') {
           <label class="fp"><span class="pl">From</span><input type="date" [value]="customPicked() ? from() : ctl().filters().from" (change)="edit('from', $any($event.target).value)" /></label>
@@ -180,8 +174,22 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
           </label>
         }
       </form>
+    </ng-template>
+    <!-- Owner (11 Dec 2026): without part buttons the filters sit in the banner beside the dates, so no row holds only them. -->
+    @if (parts().length || refreshLine()) {
+    <div class="fbar" [class.has-parts]="parts().length > 0">
+      @if (parts().length) {
+        <!-- Owner-approved boards (30 Nov 2026): a long overview in parts, each with its own four figures and blocks. -->
+        <div class="parts segbar" role="group" aria-label="Overview parts">
+          @for (p of parts(); track p.key) {
+            <button type="button" [class.on]="p.key === part()" [attr.aria-pressed]="p.key === part()" (click)="partChange.emit(p.key)">{{ p.label }}</button>
+          }
+        </div>
+      }
+      @if (parts().length) { <ng-container [ngTemplateOutlet]="filtersTpl" /> }
       @if (refreshLine()) { <p class="asof" role="status">{{ refreshLine() }}</p> }
     </div>
+    }
     @if (customProblem()) { <p class="note bad" role="alert">{{ customProblem() }}</p> }
     @if (ctl().addressProblem() && !customProblem()) { <p class="note warn" role="status">{{ ctl().addressProblem() }}</p> }
     <p class="sr-only" role="status" aria-live="polite">{{ ctl().announce() }}</p>
@@ -221,6 +229,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .fp input { border: 0; background: transparent; color: var(--ink); font: inherit; min-height: var(--ctl-sm); }
     .fp .pl { color: var(--muted); } .fp > app-icon { color: var(--slate); flex: none; }
     .chev { position: absolute; right: var(--s-3); pointer-events: none; display: inline-flex; color: var(--slate); }
+    .bfilters { display: contents; } .bfilters .fp { min-height: var(--ctl-lg); border-color: var(--white); }
     .asof { margin: 0; font-size: var(--fs-sm); color: var(--gold-800); }
     .datepill { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-lg); padding: var(--s-1) var(--s-3); border-radius: var(--r-md); background: var(--white); color: var(--ink); max-width: 100%; }
     .datepill:focus-within { outline: 2px solid var(--white); outline-offset: 2px; }

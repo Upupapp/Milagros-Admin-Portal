@@ -34,6 +34,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
         <div class="bhead">
           <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search documents</span>
             <input type="search" [value]="q()" (input)="q.set($any($event.target).value); page.set(0)" placeholder="Search documents or offices" /></label>
+          <app-pager [total]="shown().length" [(page)]="page" label="Pages of documents" />
         </div>
         <app-list-state [loading]="cat.loading()" [error]="cat.error()" [count]="shown().length" what="the catalog" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="cat.load()" />
         @if (shown().length) {
@@ -49,7 +50,6 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
               </tr>
             }</tbody>
           </table></div>
-          <app-pager [total]="shown().length" [(page)]="page" label="Pages of documents" />
         }
       </section>
       <aside class="bcard bpanel rise d3" aria-label="Selected document's fee">

@@ -263,14 +263,6 @@ export class LiveCentreImports {
     if (n === 2) return this.rows().some((r) => !!r.result);
     return false;
   }
-  /** "1–20 of 34": the rows on this page of the table. */
-  rangeLine() {
-    const total = this.rows().length;
-    if (!total) return '';
-    const pages = Math.max(1, Math.ceil(total / ROWS_PER_PAGE)),
-      at = Math.min(this.page(), pages - 1);
-    return at * ROWS_PER_PAGE + 1 + '–' + Math.min(total, (at + 1) * ROWS_PER_PAGE) + ' of ' + total;
-  }
   previewValid() {
     return !!this.preview() && performance.now() - this.elapsedStart < this.previewLifetime;
   }

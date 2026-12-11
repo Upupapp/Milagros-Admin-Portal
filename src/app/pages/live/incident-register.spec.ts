@@ -435,7 +435,9 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     await t.settle(() => t.text().includes('IR-2026-0002'));
     t.button('Next')!.click();
     await t.settle(() => t.text().includes('IR-2026-0001') && !t.text().includes('IR-2026-0002'));
-    expect(t.text()).toContain('Page 2');
+    // The pager sits on the list's top row and gives the range ("21–40 of 45"); here the server's total is 2.
+    expect(t.body.querySelector('.bhead app-cursor-pager')!.textContent).toContain('of 2');
+    expect(t.button('Previous')!.disabled).toBe(false);
     t.button('Previous')!.click();
     await t.settle(() => t.text().includes('IR-2026-0002'));
   });

@@ -301,7 +301,7 @@ describe('canonical duplicate review and write recovery', () => {
     const cards = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.cards .pick'));
     expect(cards().map((c) => c.getAttribute('aria-current'))).toEqual(['true', 'false']);
     expect(el.querySelector('.panel h2')!.textContent!.trim()).toBe('DUP-SYNTHETIC · Synthetic first and Synthetic second');
-    expect(el.querySelector('.slim .count')!.textContent).toContain('2 open pairs');
+    expect(el.querySelector('.lhead .count')!.textContent).toContain('2 open pairs');
     // The decision buttons are at the top of the panel, before the two accounts.
     const head = el.querySelector('.panel .panel-head')!;
     expect(Array.from(head.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual([

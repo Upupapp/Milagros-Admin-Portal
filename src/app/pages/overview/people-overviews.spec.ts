@@ -289,9 +289,11 @@ describe('DB-31 Residents overview', () => {
     const { el, card } = await render(ResidentsOverview, RESIDENTS);
     expect(el.querySelector('section.kpis')).toBeNull();
     expect(el.querySelector('app-kpi-card')).toBeNull();
-    // "Open a section" comes straight after the filter bar, before the blocks.
-    const order = Array.from(el.querySelectorAll('.fbar, app-section-cards, .blocks')).map((e) => e.className || e.tagName.toLowerCase());
-    expect(order).toEqual(['fbar', 'app-section-cards', 'blocks']);
+    // "Open a section" comes straight after the banner, before the blocks: the filters sit in the banner (owner, 11 Dec 2026).
+    expect(el.querySelector('.fbar')).toBeNull();
+    expect(el.querySelector('.banner .bfilters select[aria-label="Barangay"]')).not.toBeNull();
+    const order = Array.from(el.querySelectorAll('app-section-cards, .blocks')).map((e) => e.className || e.tagName.toLowerCase());
+    expect(order).toEqual(['app-section-cards', 'blocks']);
     const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('app-section-cards a'));
     expect(links.map((a) => a.querySelector('.t')!.textContent)).toEqual(['Resident registry', 'Verification', 'Households']);
     expect(links.map((a) => a.getAttribute('href'))).toEqual([

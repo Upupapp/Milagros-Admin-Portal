@@ -1,4 +1,8 @@
-<app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [live]="true" desc="Review flagged accounts." />
+<app-page-frame [tab]="tab" active="duplicate-accounts" title="Duplicate accounts" [live]="true" desc="Review flagged accounts.">
+  @if (allowed() && !denied()) {
+    <ng-container inBanner><button type="button" class="btn light" [disabled]="loading() || writing()" (click)="loadList()">Refresh pairs</button></ng-container>
+  }
+</app-page-frame>
 @if (!allowed() || denied()) {
   <p class="card" role="status">Your current access does not include these records. No account details are displayed.</p>
 } @else {
@@ -13,18 +17,17 @@
   }
   @if (notice()) { <p class="note" role="status">{{ notice() }}</p> }
   @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
-  <div class="slim rise">
-    <h2 id="pairs-heading">Flagged pairs</h2>
-    @if (total() !== null) { <span class="count">{{ countText() }}</span> }
-    <label class="search"><span class="sr-only">Search pairs</span><app-icon name="search" [size]="14" /><input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Pair, name or resident number" [disabled]="writing()" /></label>
-    <div class="seg" role="group" aria-label="Show pairs">
-      @for (s of views; track s.key) { <button type="button" [attr.aria-pressed]="status() === s.key" [disabled]="writing()" (click)="status.set(s.key)">{{ s.label }}</button> }
-    </div>
-    <div class="end"><button type="button" class="btn small" [disabled]="loading() || writing()" (click)="loadList()">Refresh pairs</button></div>
-  </div>
   <div class="split rise d2">
-    <section class="side-list" aria-labelledby="pairs-heading" [attr.aria-busy]="loading()">
-      <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="10" [busy]="loading() || writing()" label="Pages of pairs" (prev)="loadList(false,true)" (next)="loadList(true)" />
+    <section class="side-list" aria-label="Flagged pairs" [attr.aria-busy]="loading()">
+      <!-- Owner (11 Dec 2026): no heading row; the search, the view and the pager sit on the list's own top row. -->
+      <div class="lhead">
+        <label class="search"><span class="sr-only">Search pairs</span><app-icon name="search" [size]="14" /><input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Pair, name or resident number" [disabled]="writing()" /></label>
+        <div class="seg" role="group" aria-label="Show pairs">
+          @for (s of views; track s.key) { <button type="button" [attr.aria-pressed]="status() === s.key" [disabled]="writing()" (click)="status.set(s.key)">{{ s.label }}</button> }
+        </div>
+        @if (total() !== null && !next() && page() === 0) { <span class="count">{{ countText() }}</span> }
+        <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="10" [busy]="loading() || writing()" label="Pages of pairs" (prev)="loadList(false,true)" (next)="loadList(true)" />
+      </div>
       @if (loading()) { <p class="muted" role="status">Loading flagged pairs…</p> }
       @if (!loading() && total() === 0) { <p class="card" role="status">No flagged pairs match this view.</p> }
       <ul class="cards">

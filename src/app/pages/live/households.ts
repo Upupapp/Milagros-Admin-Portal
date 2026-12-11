@@ -29,27 +29,28 @@ const LIMIT = 20;
   selector: 'app-live-households',
   imports: [PageFrame, Icon, ListState, CursorPager, LiveHouseholdPage, SectorClear],
   template: `
-    <app-page-frame [tab]="tab" active="households" title="Households" [desc]="desc" [live]="true" />
-    <div class="slim rise">
-      <h2 id="hh-h">All households</h2>
-      @if (shown()) { <span class="count">{{ shown() }}</span> }
-      <label class="search">
-        <span class="sr-only">Search households</span>
-        <app-icon name="search" [size]="14" />
-        <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Family name, head or resident number" />
-      </label>
-      @if (sector()) { <app-sector-clear [sector]="sector()" (cleared)="clearSector()" /> }
+    <app-page-frame [tab]="tab" active="households" title="Households" [desc]="desc" [live]="true">
       @if (canExport()) {
-        <div class="end">
-          <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('csv')"><app-icon name="download" [size]="14" />{{ busy() === 'csv' ? 'Preparing…' : 'Export CSV' }}</button>
-          <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('pdf')"><app-icon name="download" [size]="14" />{{ busy() === 'pdf' ? 'Preparing…' : 'Export PDF' }}</button>
-        </div>
+        <ng-container inBanner>
+        <button type="button" class="btn light" [disabled]="!!busy()" (click)="exportList('csv')"><app-icon name="download" [size]="14" />{{ busy() === 'csv' ? 'Preparing…' : 'Export CSV' }}</button>
+        <button type="button" class="btn light" [disabled]="!!busy()" (click)="exportList('pdf')"><app-icon name="download" [size]="14" />{{ busy() === 'pdf' ? 'Preparing…' : 'Export PDF' }}</button>
+        </ng-container>
       }
-    </div>
+    </app-page-frame>
     @if (note()) { <p class="muted" role="status" style="margin: 0">{{ note() }}</p> }
     <div class="split rise d2">
-      <section class="side-list" aria-labelledby="hh-h" [attr.aria-busy]="list.loading()">
-        <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of households" (prev)="list.prev()" (next)="list.next()" />
+      <section class="side-list" aria-label="Households" [attr.aria-busy]="list.loading()">
+        <!-- Owner (11 Dec 2026): no heading row; the search and the pager sit on the list's own top row. -->
+        <div class="lhead">
+          <label class="search">
+            <span class="sr-only">Search households</span>
+            <app-icon name="search" [size]="14" />
+            <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Family, head or resident no." />
+          </label>
+          @if (sector()) { <app-sector-clear [sector]="sector()" (cleared)="clearSector()" /> }
+          @if (shown() && !list.hasNext() && list.pageNo() === 0) { <span class="count">{{ shown() }}</span> }
+          <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of households" (prev)="list.prev()" (next)="list.next()" />
+        </div>
         <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="households" [empty]="emptyText()" (retry)="list.retry()" />
         <ul class="cards">
           @for (h of list.items(); track h.id) {

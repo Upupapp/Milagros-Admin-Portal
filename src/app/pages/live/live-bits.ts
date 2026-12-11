@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '@angular/core';
+import { Icon } from '../../core/ui';
 import { barangayName } from '../../core/barangays';
 
 /** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
@@ -41,15 +42,15 @@ export class ListState {
 /** Previous and Next over the server's cursors, with the server's total. Hidden when everything fits on one page. */
 @Component({
   selector: 'app-cursor-pager',
-  host: { '[style.display]': "page() > 0 || hasNext() ? 'block' : 'none'" },
+  imports: [Icon],
+  host: { '[style.display]': "page() > 0 || hasNext() ? 'block' : 'none'", style: 'margin-left: auto' },
   template: `
-    <nav class="pager" [attr.aria-label]="label()">
-      <span class="muted">Page {{ page() + 1 }}@if (total() !== null) { of {{ pages() }} · {{ total() }} in all }</span>
-      <button type="button" class="btn small" [disabled]="page() === 0 || busy()" (click)="prev.emit()">Previous</button>
-      <button type="button" class="btn small" [disabled]="!hasNext() || busy()" (click)="next.emit()">Next</button>
+    <nav class="pgr" [attr.aria-label]="label()">
+      <span class="range">{{ range() }}</span>
+      <button type="button" class="pg back" [disabled]="page() === 0 || busy()" (click)="prev.emit()" title="Previous page"><app-icon name="chevron" [size]="14" /><span class="sr-only">Previous</span></button>
+      <button type="button" class="pg" [disabled]="!hasNext() || busy()" (click)="next.emit()" title="Next page"><app-icon name="chevron" [size]="14" /><span class="sr-only">Next</span></button>
     </nav>
   `,
-  styles: `.pager { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); padding-top: var(--s-2); }`,
 })
 export class CursorPager {
   readonly page = input(0);
@@ -60,8 +61,12 @@ export class CursorPager {
   readonly label = input('Pages of rows');
   readonly prev = output<void>();
   readonly next = output<void>();
-  protected pages() {
-    return Math.max(1, Math.ceil((this.total() ?? 0) / this.size()));
+  /** "21–40 of 45" when the server gives a total, else "Page 2". */
+  protected range() {
+    const total = this.total();
+    if (total === null) return 'Page ' + (this.page() + 1);
+    const start = this.page() * this.size() + 1;
+    return `${Math.min(start, total)}–${Math.min(start + this.size() - 1, total)} of ${total}`;
   }
 }
 

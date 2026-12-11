@@ -153,7 +153,6 @@ const KIND_ICON: Record<UpdateKind, string> = {
     .k-moved_in { --tone: var(--brand); --soft: var(--brand-50); }
     .k-moved_out { --tone: var(--gold-600); --soft: var(--gold-50); }
     .lhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .lhead app-cursor-pager { margin-left: auto; }
     .count { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .timeline { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); overflow: hidden; }
     .timeline ul { gap: 0; }

@@ -112,7 +112,11 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
             <section class="card stack rise d2" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="t-h">
               <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
                 <h2 id="t-h" [class.sr-only]="p.title === p.sub">{{ p.title }}</h2>
-                <span class="muted">{{ rows().length }} shown · {{ p.hint }}</span>
+                <!-- The pager sits on this row, at its right end (owner, 11 Dec 2026); with more than one page it gives the count. -->
+                <span class="wrap" style="align-items: center; gap: var(--s-2); margin-left: auto">
+                  <span class="muted">@if (rows().length <= 10) { {{ rows().length }} shown · }{{ p.hint }}</span>
+                  <app-pager [total]="rows().length" [(page)]="pageNo" />
+                </span>
               </div>
               <div class="scroll-x">
                 <table style="min-width: 640px" [class.one-line]="p.oneLine"><caption class="sr-only">{{ p.title }}</caption>
@@ -158,7 +162,6 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
                   </tbody>
                 </table>
               </div>
-              <app-pager [total]="rows().length" [(page)]="pageNo" />
               @if (!rows().length) { <p class="empty">Nothing matches here. Clear the search or filter, or check your barangays and items.</p> }
               @if (p.note) { <p class="muted" style="line-height: 1.5; margin-top: var(--s-1)">{{ p.note }}</p> }
             </section>

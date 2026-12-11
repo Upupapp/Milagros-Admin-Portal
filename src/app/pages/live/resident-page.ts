@@ -312,10 +312,13 @@ function verificationChanges(attempts: Submission[]): Change[] {
               </div>
             </div>
           } @else {
-            <div class="tabs" role="tablist" aria-label="Resident">
-              <button type="button" role="tab" id="t-ov" aria-controls="p-ov" [class.on]="tab() === 'overview'" [attr.aria-selected]="tab() === 'overview'" (click)="tab.set('overview')">Overview</button>
-              <button type="button" role="tab" id="t-rq" aria-controls="p-rq" [class.on]="tab() === 'requests'" [attr.aria-selected]="tab() === 'requests'" (click)="tab.set('requests')">Requests{{ requestCount() === null ? '' : ' · ' + requestCount() }}</button>
-              <button type="button" role="tab" id="t-hi" aria-controls="p-hi" [class.on]="tab() === 'history'" [attr.aria-selected]="tab() === 'history'" (click)="tab.set('history')">History · {{ changes().length }}</button>
+            <div class="tabrow">
+              <div class="tabs" role="tablist" aria-label="Resident">
+                <button type="button" role="tab" id="t-ov" aria-controls="p-ov" [class.on]="tab() === 'overview'" [attr.aria-selected]="tab() === 'overview'" (click)="tab.set('overview')">Overview</button>
+                <button type="button" role="tab" id="t-rq" aria-controls="p-rq" [class.on]="tab() === 'requests'" [attr.aria-selected]="tab() === 'requests'" (click)="tab.set('requests')">Requests{{ requestCount() === null ? '' : ' · ' + requestCount() }}</button>
+                <button type="button" role="tab" id="t-hi" aria-controls="p-hi" [class.on]="tab() === 'history'" [attr.aria-selected]="tab() === 'history'" (click)="tab.set('history')">History · {{ changes().length }}</button>
+              </div>
+              @if (tab() === 'history') { <app-pager [total]="changes().length" [(page)]="page" label="Pages of changes" /> }
             </div>
             @if (tab() === 'overview') {
               <div class="ov" role="tabpanel" id="p-ov" aria-labelledby="t-ov">
@@ -386,7 +389,6 @@ function verificationChanges(attempts: Submission[]): Change[] {
                 <h2 class="sr-only">History</h2>
                 @for (h of historyPage().rows; track $index) { <div class="line"><span><b>{{ label(h) }}</b><small>{{ h.by ?? '' }} {{ date($any(h.at)) }}</small></span></div> }
                 @empty { <p class="muted">No changes yet.</p> }
-                @if (changes().length > 10) { <app-pager [total]="changes().length" [(page)]="page" label="Pages of changes" /> }
               </section>
             }
           }
@@ -396,6 +398,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
   `,
   styles: `
     h1 { font-size: var(--fs-2xl); font-weight: 600; }
+    .tabrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); } .detail .tabrow .tabs { align-self: center; }
     .who { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
     .nm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .meta { font-size: var(--fs-sm); color: var(--muted); }

@@ -439,9 +439,13 @@ export interface DeliveryRow {
   template: `
     <app-page-frame [tab]="tab" active="delivery-log" title="Delivery log" desc="What happened to each phone notification." [live]="true" />
     @if (broadcastId()) { <div class="notice ok" role="status">Showing one broadcast. <a [routerLink]="['/notifications/delivery-log']">Show all notifications</a></div> }
-    <div class="chips segbar" role="group" aria-label="Filter by result">
-      <button type="button" class="fchip" [class.on]="!status()" (click)="setStatus('')">All · {{ total() }}</button>
-      @for (k of keys; track k) { <button type="button" class="fchip" [class.on]="status() === k" (click)="setStatus(k)">{{ label(k) }} · {{ summary()[k] ?? 0 }}</button> }
+    <!-- The result filter and, at the right end, the pager: one row (owner, 11 Dec 2026). -->
+    <div class="toolbar dbar">
+      <div class="chips segbar" role="group" aria-label="Filter by result">
+        <button type="button" class="fchip" [class.on]="!status()" (click)="setStatus('')">All · {{ total() }}</button>
+        @for (k of keys; track k) { <button type="button" class="fchip" [class.on]="status() === k" (click)="setStatus(k)">{{ label(k) }} · {{ summary()[k] ?? 0 }}</button> }
+      </div>
+      <app-pager [total]="rows().length" [(page)]="page" label="Pages of deliveries" />
     </div>
     <section class="card" aria-labelledby="dl-h">
       <h2 id="dl-h" class="sr-only">Deliveries</h2>
@@ -461,7 +465,6 @@ export interface DeliveryRow {
             }
           </tbody>
         </table></div>
-        <app-pager [total]="rows().length" [(page)]="page" label="Pages of deliveries" />
         @if (shown().page === shown().pages - 1 && rows().length >= limit() && limit() < 500) { <button type="button" class="btn small" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button> }
       }
     </section>
@@ -470,7 +473,7 @@ export interface DeliveryRow {
     LIST_STYLES +
     FIELD_STYLES +
     `
-    .chips { margin-bottom: var(--s-2); }
+    .dbar { margin-bottom: var(--s-2); }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
   `,
 })

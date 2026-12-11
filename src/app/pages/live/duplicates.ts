@@ -62,6 +62,7 @@ export function validDuplicatePending(v: unknown): v is Pending {
     FIELD_STYLES,
     SPLIT_STYLES,
     `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}
+    .lhead .search{flex-basis:100%}
     .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--s-3)}
     .side{display:flex;flex-direction:column;gap:var(--s-1);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3);min-width:0;background:var(--brand-50)}.side.second{background:var(--gold-50)}
     .side h3{margin:0;color:var(--muted);font-size:var(--fs-xs);font-weight:400}.side strong{font-size:var(--fs-md);font-weight:600}.side p{margin:0;font-size:var(--fs-xs)}.side .btn{align-self:flex-start}
@@ -115,7 +116,7 @@ export class LiveDuplicates {
   readonly canRegistry = computed(() => this.allowed() && canOpenSub(this.access.current(), 'residents', 'resident-registry'));
   readonly canVerify = computed(() => this.allowed() && can(this.access.current(), 'residents', 'Duplicate accounts', 'Verify'));
   readonly status = signal('open');
-  /** Open, Settled and All, as the segmented control in the toolbar. */
+  /** Open, Settled and All, as the segmented control on the list's top row. */
   readonly views = [
     { key: 'open', label: 'Open' },
     { key: 'settled', label: 'Settled' },

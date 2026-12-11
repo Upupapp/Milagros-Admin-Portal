@@ -35,7 +35,8 @@ const PAGE = 10;
         <div class="bhead">
           <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search reference, name or document</span>
             <input type="search" placeholder="Search reference, name or document" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" /></label>
-          @if (total() !== null) { <span class="bnote">{{ total() }} {{ total() === 1 ? 'document' : 'documents' }}</span> }
+          @if (total() !== null && !next() && page() === 0) { <span class="bnote">{{ total() }} {{ total() === 1 ? 'document' : 'documents' }}</span> }
+          <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="pageSize" [busy]="loading()" label="Pages of documents" (prev)="prev()" (next)="more()" />
         </div>
         @if (denied()) {
           <p class="bnote warn" role="status">{{ denied() }}</p>
@@ -56,7 +57,6 @@ const PAGE = 10;
             }</tbody>
           </table></div>
         }
-        <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="pageSize" [busy]="loading()" label="Pages of documents" (prev)="prev()" (next)="more()" />
       </section>
       <aside class="bcard bpanel rise d3" aria-label="Selected document" [attr.aria-busy]="detailLoading()">
         @if (picked(); as x) {
