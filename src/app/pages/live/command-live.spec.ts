@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle } from '../../core/command-api';
 import { ApiError } from '../../core/api-client';
-import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal, freshReadinessTimes, savedText, unitCount } from './command-live';
+import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal, freshReadinessTimes, savedText, unitCount, virusScanText } from './command-live';
 import { DispatchDrafts } from '../../core/dispatch-draft';
 import { commandPendingKey } from '../../core/command-pending';
 import { API_CONFIG } from '../../core/api-config';
@@ -106,7 +106,8 @@ describe('S03 protected command state', () => {
   });
   it('submits closure with Respond and reserves independent review for Close', () => {
     const { page } = setup();
-    page.bundle.set({ incident: { id: 'case', version: 3 } } as CommandBundle);
+    // The response has a photo, so the closure needs no reason for missing proof (E2E 11 Dec 2026).
+    page.bundle.set({ incident: { id: 'case', version: 3, response_evidence_ids: ['r1'] } } as unknown as CommandBundle);
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.proposeClosure();
     expect(execute.mock.calls[0][1]).toBe('Respond');
@@ -275,7 +276,10 @@ describe('S03 protected command state', () => {
 
   it('allows a Respond proposal with complete admission proof without granting MDRRMO review authority', () => {
     const { page } = setup();
-    page.bundle.set({ incident: { id: 'case', version: 6, phase: 'responding', evacuees_transported: true } } as CommandBundle);
+    // The response has a photo, so no reason for missing proof is needed (E2E 11 Dec 2026).
+    page.bundle.set({
+      incident: { id: 'case', version: 6, phase: 'responding', evacuees_transported: true, response_evidence_ids: ['r1'] },
+    } as unknown as CommandBundle);
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.proposeClosure();
     expect(execute).not.toHaveBeenCalled();
@@ -663,6 +667,15 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     expect(page.openStep()).toBe('Check the resource');
     page.resourceStatus.set({ readiness_current: true } as never);
     expect(page.openStep()).toBe('Details and readiness');
+    // E2E (11 Dec 2026): a saved check makes the check current, and the page stays on the check, where its note is.
+    page.resourceStatus.set({ readiness_current: false } as never);
+    page.saved.set({ view: 'resource-check', text: 'Readiness check for Sample team saved.' });
+    page.resourceStatus.set({ readiness_current: true } as never);
+    expect(page.openStep()).toBe('Check the resource');
+    // A new resource saved on Details stays there, though its check is still to do.
+    page.saved.set({ view: 'resource-edit', text: 'Sample team added. Check its readiness before it can be sent.' });
+    page.resourceStatus.set({ readiness_current: false } as never);
+    expect(page.openStep()).toBe('Details and readiness');
   });
   it('names every missing triage item by its label in one message, sends nothing and keeps the entries', () => {
     const { page, current, fixture } = setup('validate');
@@ -807,7 +820,16 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.bundle.set({ incident: { id: 'case', version: 2, phase: 'validated', evacuees_transported: false } } as CommandBundle);
     expect(page.formLock('Respond')).toBe('');
     expect(page.closureWait()).toContain('once the response has started');
-    page.bundle.set({ incident: { id: 'case', version: 3, phase: 'responding', evacuees_transported: false } } as CommandBundle);
+    // E2E (11 Dec 2026): no photo or file from the response or for the closure: the proof reason is asked for first.
+    page.bundle.set({
+      incident: { id: 'case', version: 3, phase: 'responding', evacuees_transported: false, response_evidence_ids: [] },
+    } as unknown as CommandBundle);
+    expect(page.closureWait()).toBe(
+      'Fill in “Why some proof is missing” first. There are no photos or files from the response or for this closure, so say why there is no proof.',
+    );
+    page.bundle.set({
+      incident: { id: 'case', version: 3, phase: 'responding', evacuees_transported: false, response_evidence_ids: ['r1'] },
+    } as unknown as CommandBundle);
     expect(page.closureWait()).toBe('');
   });
 });
@@ -1225,6 +1247,92 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(page.readiness().source).toBe('Sample roll call');
     expect(page.readiness().roster_checked).toBe(true);
+  });
+  // E2E (11 Dec 2026): the last fixes from the final run.
+  it('E2E (11 Dec 2026): a saved action’s note stays on the screen the page opens next, until the next action', async () => {
+    const validated = { ...caseAt('validated', null, 2), triage: { decision: 'validate', requirements: [] } } as unknown as CommandCase;
+    const { page, api } = await render(['View', 'Verify', 'Dispatch'], caseAt('received', null), 'validate', '#cl-disaster-now', {
+      resources: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    await page.executeCase('verify', 'Verify', { decision: 'validate' }, async () => bundleOf(validated));
+    const said = 'Incident report IR-2026-0010 moved to Validated. Dispatch a team next.';
+    expect(page.saved()).toEqual({ view: 'validate', kind: 'verify', text: said });
+    // Validate then opens Dispatch for the same incident, a new screen: the note is there, in the Choose teams card.
+    api.get.mockResolvedValue(bundleOf(validated));
+    TestBed.inject(ActivatedRoute).snapshot.data['view'] = 'dispatch';
+    const next = TestBed.createComponent(LiveCommandPage);
+    const el = next.nativeElement as HTMLElement;
+    await until(
+      () => !next.componentInstance.busy() && !!el.querySelector('section.disp .note.ok'),
+      () => next.detectChanges(),
+    );
+    expect(el.querySelector('section.disp .note.ok[role="status"]')!.textContent).toBe(said);
+    // The next action replaces it.
+    const dispatched = { ...caseAt('dispatched', null, 3), triage: { decision: 'validate', requirements: [] } } as unknown as CommandCase;
+    await next.componentInstance.executeCase('dispatch', 'Dispatch', { lead_person_id: 'lead' }, async () => bundleOf(dispatched));
+    next.detectChanges();
+    expect(el.querySelector('section.disp .note.ok[role="status"]')!.textContent).toBe(
+      'Incident report IR-2026-0010 dispatched. The team’s updates are posted under Response.',
+    );
+    expect(el.textContent).not.toContain(said);
+  });
+  it('E2E (11 Dec 2026): a posted update is confirmed on Response, on every panel, until the next action', async () => {
+    const { fixture, el, page } = await render(['View', 'Respond'], caseAt('dispatched', null), 'response');
+    await page.executeCase('response', 'Respond', { action: 'update' }, async () => bundleOf(caseAt('responding', null, 2)));
+    await until(
+      () => !!el.querySelector('.note.ok[role="status"]'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('.note.ok[role="status"]')!.textContent).toBe('Update for IR-2026-0010 posted. It moved to Responding.');
+    click(el.querySelector('[aria-label="Response panels"]') as HTMLElement, 'Hand over');
+    fixture.detectChanges();
+    expect(el.querySelector('.note.ok[role="status"]')!.textContent).toBe('Update for IR-2026-0010 posted. It moved to Responding.');
+  });
+  it('E2E (11 Dec 2026): a report reviewed as not actionable shows what the resident’s app says now', async () => {
+    const reviewed = {
+      ...caseAt('received', null),
+      intake_source: 'citizen',
+      triage: { decision: 'not_actionable' },
+    } as unknown as CommandCase;
+    const { el } = await render(['View', 'Verify', 'Respond'], reviewed);
+    const line = el.querySelector('.rsees')!.textContent!;
+    expect(line).toBe(
+      'In the resident’s app: Under Review · Staff reviewed your report and found nothing a response team can act on, so no team will be sent.',
+    );
+    expect(line).not.toContain('not checked it yet');
+    // The header leads on to closure, not to Validate report.
+    expect(el.querySelector('.pagehead a.btn.primary')!.textContent!.trim()).toBe('Propose closure');
+  });
+  it('E2E (11 Dec 2026): closing a report no team was sent to asks why there is no proof before the send', async () => {
+    const reviewed = { ...caseAt('received', null), triage: { decision: 'not_actionable' } } as unknown as CommandCase;
+    const { fixture, el, page } = await render(['View', 'Respond'], reviewed, 'closure', '#closure-wait');
+    expect(el.querySelector('#closure-exception-why')!.textContent).toBe('No team was sent, so say why there is no proof of a response.');
+    expect(el.querySelector('textarea[required][aria-describedby="closure-exception-why"]')).not.toBeNull();
+    expect(el.querySelector('#closure-wait')!.textContent).toBe(
+      'Fill in “Why some proof is missing” first. No team was sent, so say why there is no proof of a response.',
+    );
+    const send = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent!.trim() === 'Send the closure for approval',
+    )!;
+    expect(send.disabled).toBe(true);
+    page.setClosure('exception', 'Synthetic: nothing a response team could act on.');
+    fixture.detectChanges();
+    expect(send.disabled).toBe(false);
+    expect(el.querySelector('#closure-wait')).toBeNull();
+  });
+  it('E2E (11 Dec 2026): the access and file limits are in words: "1 office", the file types and the virus scan', async () => {
+    const { el } = await render(['View'], caseAt('received', null), 'incident', '#cl-disaster-now', {
+      context: vi.fn().mockResolvedValue({
+        ...context,
+        media: { ...context.media, staff: { ...files, mimes: ['image/jpeg', 'video/mp4', 'application/pdf'] }, malware_scan: 'skipped' },
+      }),
+    });
+    const t = el.querySelector('.bmeta')!.textContent!;
+    expect(t).toContain('1 office · 1 barangay ·');
+    expect(t).toContain('JPEG photo, MP4 video, PDF.');
+    expect(t).toContain('Not scanned for viruses: no virus scanner is set up on this server.');
+    expect(t).not.toContain('video/mp4');
+    expect(t).not.toContain('skipped');
   });
 });
 
@@ -1833,6 +1941,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
       'Some details need fixing. Nothing was sent; your entries are kept. Choose teams: tick at least one team to send. ' +
+        'Team lead: choose one from the teams you tick. ' +
         'Instructions: fill this in. Teams, numbers, people and instructions fit this incident: tick this box.',
     );
   });
@@ -1908,6 +2017,12 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
       'Incident report IR-2026-0004 saved as not actionable. Closure can be proposed next.',
     );
     expect(savedText('review', i('closed'), 'closure_review')).toBe('Closure approved. Incident report IR-2026-0004 is closed.');
+    // E2E (11 Dec 2026): a dispatch and a posted update say what was done.
+    expect(savedText('dispatch', i('dispatched', 'validate'), 'validated')).toBe(
+      'Incident report IR-2026-0004 dispatched. The team’s updates are posted under Response.',
+    );
+    expect(savedText('response', i('responding'), 'dispatched')).toBe('Update for IR-2026-0004 posted. It moved to Responding.');
+    expect(savedText('response', i('responding'), 'responding')).toBe('Update for IR-2026-0004 posted.');
     // After a proposal the closure form no longer says closure "can be proposed once…".
     const { page } = setup('closure');
     page.bundle.set({
@@ -1942,7 +2057,15 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(page.resourceHistoryWord(h('released:x'))).toBe('Back from an incident · readiness to be checked again');
     expect(page.resourceHistoryWord(h('check'))).toBe('Readiness checked');
     expect(page.size(52428800)).toBe('50 MB');
-    expect(page.typesText(['image/jpeg', 'application/pdf'])).toBe('JPEG image, PDF');
+    // E2E (11 Dec 2026): every allowed type in words, the video too ("video/mp4" was shown as it is).
+    expect(page.typesText(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'application/pdf'])).toBe(
+      'JPEG photo, PNG photo, WebP photo, MP4 video, PDF',
+    );
+    expect(page.plural(1, 'office', 'offices')).toBe('1 office');
+    expect(page.plural(3, 'barangay', 'barangays')).toBe('3 barangays');
+    expect(virusScanText('skipped')).toBe('Not scanned for viruses: no virus scanner is set up on this server.');
+    expect(virusScanText('clean')).toBe('Scanned for viruses: none found.');
+    expect(virusScanText('pending')).toBe('The virus scan has not finished yet.');
   });
 
   it('keeps the dispatch draft while a team is checked, and gives it back on Dispatch', () => {
@@ -2019,5 +2142,71 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     });
     await page.saveResource();
     expect(page.saved()).toEqual({ view: 'resource-edit', text: 'Rescue team Alpha added. Check its readiness before it can be sent.' });
+  });
+
+  it('E2E (11 Dec 2026): an uploaded closure photo goes in the proposal, and a report no team was sent to still needs the reason', async () => {
+    const { page, api, current, fixture } = setup('closure');
+    current.set(person(['View', 'Respond']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.busy.set(false);
+    const bytes = new TextEncoder().encode('SYNTHETIC CLOSURE PHOTO');
+    const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    page.context.set({
+      person_id: 'staff',
+      offices: [],
+      barangays: [],
+      event_ids: null,
+      server_time: '2026-12-11T00:00:00Z',
+      media: { staff: { count: 5, per_file_bytes: 1024, total_bytes: 4096, mimes: ['image/jpeg'] } },
+    } as never);
+    page.bundle.set({
+      incident: { id: 'case', version: 3, phase: 'received', triage: { decision: 'not_actionable' }, response_evidence_ids: [] },
+      evidence: [],
+    } as unknown as CommandBundle);
+    Object.assign(api, {
+      upload: vi.fn().mockResolvedValue({
+        id: 'up1',
+        mime: 'image/jpeg',
+        size: bytes.length,
+        sha256,
+        original_name: 'proof.jpg',
+        scan_status: 'skipped',
+        attached: false,
+      }),
+    });
+    await page.chooseFiles({ target: { files: [new File([bytes], 'proof.jpg', { type: 'image/jpeg' })] } } as unknown as Event, 'closure');
+    expect(page.closure().evidence_ids).toEqual(['up1']);
+    expect(page.uploadLine(page.uploads()[0])).toBe(
+      'proof.jpg · Closure · Uploaded. It is attached when you save or send this step. Not scanned for viruses: no virus scanner is set up on this server.',
+    );
+    // No team was sent, so the photo does not replace the reason: the send button says so, and nothing is sent without it.
+    expect(page.exceptionNeed()).toBe('No team was sent, so say why there is no proof of a response.');
+    expect(page.closureEligible()).toBe(false);
+    expect(page.closureWait()).toBe(
+      'Fill in “Why some proof is missing” first. No team was sent, so say why there is no proof of a response.',
+    );
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.proposeClosure();
+    expect(execute).not.toHaveBeenCalled();
+    expect(page.error()).toBe(
+      'Some details need fixing. Nothing was sent; your entries are kept. Why some proof is missing: No team was sent, so say why there is no proof of a response.',
+    );
+    page.setClosure('exception', 'Synthetic: nothing a response team could act on.');
+    expect(page.closureEligible()).toBe(true);
+    page.proposeClosure();
+    expect(execute.mock.calls[0][2]).toMatchObject({
+      closure: { evidence_ids: ['up1'], exception: 'Synthetic: nothing a response team could act on.' },
+    });
+    // After a response, a closure file is enough; with no file anywhere the reason is needed again.
+    page.bundle.set({
+      incident: { id: 'case', version: 4, phase: 'responding', response_evidence_ids: [] },
+      evidence: [],
+    } as unknown as CommandBundle);
+    expect(page.exceptionNeed()).toBe('');
+    page.removeEvidence('closure', 'up1');
+    expect(page.exceptionNeed()).toBe('There are no photos or files from the response or for this closure, so say why there is no proof.');
   });
 });

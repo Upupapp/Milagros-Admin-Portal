@@ -6,7 +6,7 @@ import { CommandApi, CommandEvidence, CommandUploaded } from '../../core/command
 import { fileSize, fileType } from '../../core/files-api';
 @Component({
   selector: 'app-command-original',
-  template: `<article class="member stack"><p>{{metadata()?.original_name||'Original file'}} · @if(metadata();as m){{{type(m.mime)}} · {{size(m.size)}}}@else{File details load when you open it}</p><p>Your access is checked each time you open the file. No public link is made.</p>@if(!available()){<p class="note warn">The original file was not available last time. Open or Download checks your access and the file again. You can still request a correction.</p>}@if(pendingAttachment()){<p>Uploaded original is not yet attached to this saved incident. Save the draft before inspecting through its authenticated evidence route.</p>}@else{<div class="wrap"><button type="button" class="btn" [disabled]="busy()" (click)="inspect('open')">Open {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button><button type="button" class="btn" [disabled]="busy()" (click)="inspect('download')">Download {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button></div>}@if(busy()){<p role="status" aria-busy="true">Fetching and checking original bytes…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(done()){<p class="note" role="status">File opened and checked. An older-app copy stays a copy; confirming your review is a separate step.</p>}</article>`,
+  template: `<article class="member stack"><p>{{metadata()?.original_name||'Original file'}} · @if(metadata();as m){{{type(m.mime)}} · {{size(m.size)}}}@else{File details load when you open it}</p><p>Your access is checked each time you open the file. No public link is made.</p>@if(!available()){<p class="note warn">The original file was not available last time. Open or Download checks your access and the file again. You can still request a correction.</p>}@if(pendingAttachment()){<p>Uploaded original is not yet attached to this saved incident. Save the draft before inspecting through its authenticated evidence route.</p>}@else{<div class="wrap"><button type="button" class="btn" [disabled]="busy()" (click)="inspect('open')">Open {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button><button type="button" class="btn" [disabled]="busy()" (click)="inspect('download')">Download {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button></div>}@if(busy()){<p role="status" aria-busy="true">Fetching and checking original bytes…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(done()){<p class="note" role="status">{{doneText()}}</p>}</article>`,
   styleUrls: ['../vulnerability.css', '../command.css'],
 })
 export class CommandOriginal {
@@ -14,6 +14,22 @@ export class CommandOriginal {
   readonly fileId = input.required<string>();
   readonly context = input.required<string>();
   readonly metadata = input<CommandEvidence | CommandUploaded | null>(null);
+  /** What the person does next once the file is opened (the closure review's tick), or '' when nothing follows. */
+  readonly next = input('');
+  /**
+   * E2E (11 Dec 2026): the note after opening, in plain words: the file was opened and matches the one uploaded, an
+   * older-app copy is said to be a copy, and the next step is named ("confirming your review is a separate step" was not).
+   */
+  readonly doneText = computed(() =>
+    [
+      this.legacy()
+        ? 'File opened and checked. It is the older app’s copy, not the original.'
+        : 'File opened and checked: it is the file that was uploaded.',
+      this.next(),
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
   readonly inspected = output<{ id: string; sha256: string }>();
   readonly failed = output<unknown>();
   readonly busy = signal(true);
