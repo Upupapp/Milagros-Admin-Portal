@@ -6,6 +6,8 @@ export interface CountTile {
   label: string;
   /** Tinted, for the members who need help. */
   alert?: boolean;
+  /** A short breakdown beside the figure (the household page). */
+  side?: string;
 }
 
 /**

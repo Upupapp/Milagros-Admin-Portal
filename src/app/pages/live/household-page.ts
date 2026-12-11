@@ -131,9 +131,14 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     .end { align-self: flex-end; margin-top: auto; }
     .stk { display: flex; flex-direction: column; gap: var(--s-1); }
     /* Proposal A (owner, 10 Dec 2026): the head card with the members' photos, then the members and needs beside the actions. */
-    .hcard { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s-4); align-items: center; }
-    .counts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(calc(var(--ctl-xl) * 1.6), auto)); gap: var(--s-2); }
-    .counts li { display: flex; flex-direction: column; justify-content: center; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
+    .hcard { display: grid; grid-template-columns: fit-content(calc(var(--ctl-xl) * 10)) minmax(calc(var(--ctl-xl) * 4), 1fr) auto; gap: var(--s-4); align-items: center; }
+    /* The counts fill the space between the head and the photos, each with a short breakdown beside its figure (owner, 11 Dec 2026). */
+    .counts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); container-type: inline-size; }
+    .counts li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
+    .counts .kv { display: flex; flex-direction: column; min-width: 0; }
+    .counts .ks { display: flex; flex-direction: column; text-align: right; white-space: nowrap; }
+    .counts .ks span { color: var(--slate); }
+    @container (max-width: 340px) { .counts .ks { display: none; } }
     .counts li:last-child:nth-child(odd) { grid-column: span 2; }
     .counts b { font-size: var(--fs-2xl); font-weight: 600; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
     .counts span { font-size: var(--fs-xs); color: var(--muted); }
@@ -176,7 +181,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     .addbar:hover { background: var(--white); }
     .mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-xs); }
     @media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } }
-    @media (max-width: 1280px) { .hcard { grid-template-columns: minmax(0, 1fr) auto; } .hcard .pbanner { grid-column: 1 / -1; max-width: none; } }
+    @media (max-width: 1280px) { .hcard { grid-template-columns: fit-content(calc(var(--ctl-xl) * 10)) minmax(calc(var(--ctl-xl) * 4), 1fr); } .hcard .pbanner { grid-column: 1 / -1; max-width: none; } }
     @media (max-width: 900px) { .hcard { grid-template-columns: minmax(0, 1fr); } .pbanner { max-width: none; } }
     @media (max-width: 760px) { .mhead { display: none; } }
     .fam-h { margin: var(--s-2) 0 0; font-size: var(--fs-sm); font-weight: 600; }
@@ -260,7 +265,11 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
             @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
           </app-family-head>
           <ul class="counts" aria-label="Counts">
-            @for (t of counts(); track t.label) { <li [class.alert]="t.alert && t.n !== 0"><b>{{ t.n + ' ' }}</b><span>{{ t.label }}</span></li> }
+            @for (t of counts(); track t.label) { <li [class.alert]="t.alert && t.n !== 0"><span class="kv"><b>{{ t.n + ' ' }}</b><span>{{ t.label }}</span></span>@if (t.side) {
+                  <span class="ks">
+                    @for (l of t.side.split(' · '); track $index) { <span>{{ l }}</span> }
+                  </span>
+                }</li> }
           </ul>
           @let pics = portraits();
           @let addSlot = canEdit() && d.families.length > 0;
@@ -964,11 +973,20 @@ export class LiveHouseholdPage {
     const a = this.apps();
     const fourPs = this.sectors().tiles.find((t) => t.cls === '4Ps Beneficiary')?.n ?? 0;
     const help = this.needHelp();
+    const py = this.pyramid();
+    const w = +py.left.total,
+      m = +py.right.total;
+    const sexes = [w ? `${w} ${w === 1 ? 'woman' : 'women'}` : '', m ? `${m} ${m === 1 ? 'man' : 'men'}` : ''].filter(Boolean).join(' · ');
+    const kinds = (['dokyu', 'tulong'] as const)
+      .filter((k) => a && !a.withheld.includes(k))
+      .map((k) => `${k === 'dokyu' ? 'Dokyu' : 'Tulong'} ${a!.items.filter((i) => i.kind === k).length}`)
+      .join(' · ');
+    const of = people ? `of ${people}` : '';
     return [
-      { n: people, label: people === 1 ? 'Member' : 'Members' },
-      ...(a && a.withheld.length < 2 ? [{ n: a.items.length, label: 'Applications' }] : []),
-      ...(help === null ? [] : [{ n: help, label: 'Need help', alert: true }]),
-      { n: fourPs, label: '4Ps' },
+      { n: people, label: people === 1 ? 'Member' : 'Members', side: sexes },
+      ...(a && a.withheld.length < 2 ? [{ n: a.items.length, label: 'Applications', side: kinds }] : []),
+      ...(help === null ? [] : [{ n: help, label: 'Need help', alert: true, side: of }]),
+      { n: fourPs, label: '4Ps', side: of },
     ];
   });
   /**
