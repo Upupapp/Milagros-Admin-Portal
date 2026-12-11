@@ -1,7 +1,7 @@
 import { plainKey } from '../../core/plain-words';
 import { CentreSummary } from './centre-summary';
 import { EvacueeNeeds } from './evacuee-needs';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -46,11 +46,14 @@ import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { OPS_BOARD_STYLES } from '../board/ops-board';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { revealPart } from '../reveal-alert';
 type Kind = 'registration' | 'assistance' | 'complete' | 'preparation';
 interface PendingRef {
   uuid: string;
   kind: Kind;
 }
+/** Pages one name search reads, at the server's largest page (50): up to 2,000 families before it asks to go on. */
+const SEARCH_PAGES = 40;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const blankAid = (): EvacAssistanceFields => ({
   kind: '',
@@ -179,6 +182,8 @@ export class LiveEvacuees {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private destroy = inject(DestroyRef);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
   readonly view = this.route.snapshot.data['view'] as 'registry' | 'identity' | 'family' | 'preparation' | 'unavailable';
   private params = toSignal(this.route.paramMap.pipe(map((p) => ({ id: p.get('id'), draft: p.get('draftId') }))), {
     initialValue: { id: this.route.snapshot.paramMap.get('id'), draft: this.route.snapshot.paramMap.get('draftId') },
@@ -296,6 +301,10 @@ export class LiveEvacuees {
   readonly locatorNotice = signal('');
   readonly registryMatch = signal<EvacBundle | null>(null);
   readonly registryChecked = signal(false);
+  /** E2E 11 Dec 2026: what the last name search read, so the list says how far it looked. */
+  readonly searchNote = signal('');
+  /** E2E 11 Dec 2026: Register was refused because the family is already registered; the review links to that registration. */
+  readonly familyExists = signal(false);
   private generation = 0;
   private controller = new AbortController();
   private pending: { ref: PendingRef; execute: () => Promise<unknown> } | null = null;
@@ -324,6 +333,8 @@ export class LiveEvacuees {
     this.locatorNotice.set('');
     this.registryMatch.set(null);
     this.registryChecked.set(false);
+    this.searchNote.set('');
+    this.familyExists.set(false);
   }
   private async locatorRead<T>(request: Promise<T>): Promise<T> {
     try {
@@ -360,6 +371,8 @@ export class LiveEvacuees {
     this.locator.set(value.slice(0, 256));
     this.locatorMode.set('manual');
     this.locatorNotice.set('');
+    this.searchNote.set('');
+    this.familyExists.set(false);
     this.error.set('');
   }
   scannedLocator(value: string) {
@@ -417,10 +430,63 @@ export class LiveEvacuees {
     const q = this.nameQuery().toLowerCase();
     return q ? this.identities().filter((f) => f.display.family_name.toLowerCase().includes(q)) : this.identities();
   });
+  /** What the list says when no family shows: for a name, how many families were read and whether more remain. */
+  readonly noMatchText = computed(() => {
+    const n = this.identities().length;
+    if (!this.nameQuery()) return 'No families for this office. Refresh, or enter the full reference.';
+    if (this.identityNext()) return 'No match in the ' + plural(n, 'family', 'families') + ' read so far.';
+    return (
+      'No family in this office matches that name (' +
+      (n === 1 ? 'searched the only family' : 'searched all ' + plural(n, 'family', 'families')) +
+      ').'
+    );
+  });
+  /**
+   * E2E 11 Dec 2026: a name only filtered the families already read, so a family on a later page was "not here" until
+   * More families was pressed. The server's family list has no name search, so this reads the next pages until a family
+   * matches or the list ends (SEARCH_PAGES at a time), and says how far it read.
+   */
+  async searchFamilies() {
+    const office = this.office();
+    if (!this.nameQuery() || !office || !this.identityNext() || this.busy() || this.pendingRef() || !this.canLocate()) return;
+    this.identitiesFailed.set(false);
+    this.locatorNotice.set('');
+    await this.run(async (g) => {
+      const seen = new Set<string>();
+      for (let n = 0; n < SEARCH_PAGES && !this.familyMatches().length; n++) {
+        const cursor = this.identityNext();
+        if (!cursor || seen.has(cursor)) break;
+        seen.add(cursor);
+        let p;
+        try {
+          p = await this.api.identities(office, cursor, this.controller.signal, 50);
+        } catch (e) {
+          if (g === this.generation && office === this.office()) this.identitiesFailed.set(true);
+          throw e;
+        }
+        if (g !== this.generation || office !== this.office()) return;
+        this.identities.update((x) => [...x, ...p.items]);
+        this.identityNext.set(p.next_cursor);
+        this.identitiesUnavailable.update((u) => u + (p.unavailable ?? 0));
+      }
+      const read = plural(this.identities().length, 'family', 'families');
+      this.searchNote.set(
+        !this.identityNext()
+          ? 'Searched every family for this office (' + read + ').'
+          : this.familyMatches().length
+            ? 'Searched ' + read + ' so far; more may match further on.'
+            : 'Searched ' + read + ' so far. Search further to keep looking.',
+      );
+    });
+  }
   /** Check: a reference is looked up as before; a name with one match opens that family's review, several ask for a pick. */
   check() {
     if (this.busy() || this.pendingRef() || !this.office() || !this.canLocate()) return;
     const matches = this.familyMatches();
+    if (this.nameQuery() && !matches.length && this.identityNext())
+      return void this.searchFamilies().then(() => {
+        if (this.familyMatches().length) this.check();
+      });
     if (!this.nameQuery() || !matches.length) return this.lookupLocator();
     if (matches.length === 1) return this.chooseFamily(matches[0].family_id, this.nameQuery());
     this.error.set('');
@@ -428,10 +494,10 @@ export class LiveEvacuees {
   }
   findRegistry() {
     const f = this.identity();
-    if (!f || this.busy() || this.pendingRef() || !this.canLocate()) return;
+    if (!f || this.busy() || this.pendingRef() || !this.canLocate()) return Promise.resolve();
     this.registryMatch.set(null);
     this.registryChecked.set(false);
-    void this.run(async (g) => {
+    return this.run(async (g) => {
       let cursor: string | undefined;
       const seen = new Set<string>();
       for (let page = 0; page < 20; page++) {
@@ -782,14 +848,21 @@ export class LiveEvacuees {
   /** `keepName`: a name typed in the lookup box stays, so the list stays filtered to it while the family is reviewed. */
   chooseFamily(id: string, keepName = '') {
     if (this.busy() || this.pendingRef()) return;
+    const note = keepName ? this.searchNote() : '';
     this.clearLocatorFields();
-    if (keepName) this.locator.set(keepName);
+    if (keepName) {
+      this.locator.set(keepName);
+      this.searchNote.set(note);
+    }
     this.identity.set(null);
     this.reviewed.set(false);
     const office = this.office();
     void this.run(async (g) => {
       const f = await this.api.identity(id, office, this.controller.signal);
-      if (g === this.generation && office === this.office()) this.identity.set(f);
+      if (g !== this.generation || office !== this.office()) return;
+      this.identity.set(f);
+      // E2E 11 Dec 2026: a family near the bottom of a long list opened its review at the top of the page, off screen.
+      revealPart(this.host, this.injector, '#li-h');
     });
   }
   private async send(g: number, p: { ref: PendingRef; execute: () => Promise<unknown> }) {
@@ -799,8 +872,10 @@ export class LiveEvacuees {
     } catch (e) {
       if (g === this.generation && e instanceof ApiError) {
         if (e.code === 'EVAC_FAMILY_EXISTS') {
+          // E2E 11 Dec 2026: the refusal had no way to the registration. The review says so and links to it (register()).
           this.clearPending();
-          this.notice.set('This family is already registered. Open its registration before you continue.');
+          this.familyExists.set(true);
+          return;
         } else if (e.status === 409) {
           this.conflict.set(true);
           this.knownConflict = ['VERSION_CONFLICT', 'EVAC_SOURCE_CHANGED'].includes(e.code);
@@ -847,9 +922,9 @@ export class LiveEvacuees {
       );
   }
   private write(kind: Kind, execute: (key: EvacKey) => Promise<unknown>, expected_version: number) {
-    if (this.pendingRef() || this.conflict() || this.readRequired()) return;
+    if (this.pendingRef() || this.conflict() || this.readRequired()) return Promise.resolve();
     const ref = { uuid: crypto.randomUUID(), kind };
-    void this.run(async (g) => {
+    return this.run(async (g) => {
       this.remember(ref);
       const key = { client_uuid: ref.uuid, expected_version };
       const p = { ref, execute: () => execute(key) };
@@ -861,7 +936,12 @@ export class LiveEvacuees {
     const f = this.identity(),
       office = this.office();
     if (!f || !office || !this.reviewed() || !this.canWrite('Register evacuees')) return;
-    this.write('registration', (k) => this.api.register(f.family_id, office, k.client_uuid), 1);
+    this.familyExists.set(false);
+    // Already registered: find that registration in the person's access, so the review can link to it.
+    void this.write('registration', (k) => this.api.register(f.family_id, office, k.client_uuid), 1).then(() => {
+      if (this.familyExists() && this.identity() === f) return this.findRegistry();
+      return undefined;
+    });
   }
   saveAssistance() {
     const c = this.record();

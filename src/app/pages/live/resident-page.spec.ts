@@ -155,3 +155,83 @@ it('after Revoke verification the record stays on screen while it is read again,
   await until(() => s.pill() === 'Revoked' && (el.textContent ?? '').includes('Verification revoked.'));
   expect(el.textContent).not.toContain('Loading the resident');
 });
+
+/** E2E 11 Dec 2026: "History · 12" stayed the same after a revoke and an approval: History held only profile changes. */
+it('counts and lists the verification steps in History, newest first, beside the profile changes', async () => {
+  const s = setup('Approved');
+  s.api.resident.mockResolvedValue({
+    ...Object.values(RESIDENT_DETAILS)[0],
+    name: 'Synthetic citizen',
+    source: 'Mobile App',
+    status: 'Verified',
+    queue: 'Approved',
+    blocked: false,
+    latest_verification_id: 'v2',
+    history: [{ what: 'Occupation changed', by: 'Synthetic staff', at: '2026-11-02T00:00:00.000Z' }],
+  } as ResidentDetail);
+  const decided = { decided_by: 'Synthetic verifier', info_request: null };
+  s.api.verification.mockResolvedValue({
+    submission: { id: 'v2', attempt: 2, status: 'Approved', info_request: null, can_review: false },
+    history: [
+      {
+        ...decided,
+        id: 'v1',
+        attempt: 1,
+        status: 'Revoked',
+        submitted_at: '2026-12-01T01:00:00Z',
+        decided_at: '2026-12-11T01:00:00Z',
+        rejection: { reason: 'Verification revoked: synthetic reason', fixes: 'Submit again', when: '2026-12-11T01:00:00Z' },
+      },
+      {
+        ...decided,
+        id: 'v2',
+        attempt: 2,
+        status: 'Approved',
+        submitted_at: '2026-12-11T02:00:00Z',
+        decided_at: '2026-12-11T03:00:00Z',
+        rejection: null,
+      },
+    ],
+  });
+  const tabs = () => {
+    s.pill();
+    return Array.from(s.el.querySelectorAll('[role=tab]')).map((b) => b.textContent!.trim());
+  };
+  await until(() => tabs().includes('History · 5'));
+  (s.el.querySelector('#t-hi') as HTMLButtonElement).click();
+  s.pill();
+  const lines = Array.from(s.el.querySelectorAll('#p-hi .line b')).map((b) => b.textContent!.trim());
+  expect(lines).toEqual([
+    'Verification approved (attempt 2)',
+    'Verification sent (attempt 2)',
+    'Verification revoked (attempt 1)',
+    'Verification sent (attempt 1)',
+    'Occupation changed',
+  ]);
+  expect(s.el.querySelector('#p-hi .line small')!.textContent).toContain('Synthetic verifier');
+});
+
+/** E2E 11 Dec 2026: Home read "Purok 1, Purok 2": the address and the sitio / purok joined into one line. */
+it('shows the sitio / purok and the address under their own names on Home', async () => {
+  const s = setup('Approved');
+  s.api.resident.mockResolvedValue({
+    ...Object.values(RESIDENT_DETAILS)[0],
+    name: 'Synthetic citizen',
+    source: 'Mobile App',
+    purok: 'Purok 2',
+    address: 'Purok 1',
+  } as ResidentDetail);
+  const facts = () => {
+    s.pill();
+    return Array.from(s.el.querySelectorAll('#hm-h ~ .home dl > div')).map((d) => [
+      d.querySelector('dt')!.textContent!.trim(),
+      d.querySelector('dd')!.textContent!.trim(),
+    ]);
+  };
+  await until(() => facts().length > 0);
+  expect(facts().slice(0, 2)).toEqual([
+    ['Sitio / Purok', 'Purok 2'],
+    ['Address', 'Purok 1'],
+  ]);
+  expect(s.el.textContent).not.toContain('Purok 1, Purok 2');
+});

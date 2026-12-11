@@ -428,6 +428,10 @@ export class NormalArrivalModel {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
+  /** Puts the last command's receipt away, once the person moves on ("Record another arrival"). Never while one is unresolved. */
+  clearReceipt() {
+    if (!this.pending()) this.receipt.set(null);
+  }
   private invalidate() {
     this.confirmation.set(null);
     this.receipt.set(null);

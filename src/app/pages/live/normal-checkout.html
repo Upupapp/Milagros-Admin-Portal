@@ -29,10 +29,10 @@
 <fieldset class="plist" [disabled]="!canManage()||model.locked()"><legend class="fine">Select the people physically departing.</legend>
 @for(m of c.display.members;track m.member_id){<label class="member" [class.on]="model.selected().includes(m.member_id)"><input type="checkbox" [checked]="model.selected().includes(m.member_id)" [disabled]="!eligible(m.member_id)" (change)="chooseMember(m.member_id,$any($event.target).checked)" /><span class="grow"><span class="mname">{{m.name}}</span>@if(m.is_head){<span class="pill">family head</span>}@if(!commonPlace()&&stay(m.member_id)?.placement;as p){<span class="fine block">{{placeLabel(p)}}</span>}</span><span class="fine r">{{state(m.member_id)}}@if(lockedMember(m.member_id)){ · Active transfer: checkout unavailable}@else if(state(m.member_id)==='Recorded present'&&!eligible(m.member_id)){ · Not in the selected room}</span></label>}
 </fieldset>
-<div class="snav"><span class="fine grow">{{model.selected().length}} of {{c.display.members.length}} selected</span><button class="btn" type="button" [disabled]="!canManage()||model.locked()||!model.selected().length" (click)="model.reviewOptions()">Review source and counts</button></div>
+<div class="snav"><span class="fine grow">{{model.selected().length}} of {{c.display.members.length}} selected@if(departed()){ · departures recorded}</span>@if(!departed()){<button class="btn" type="button" [disabled]="!canManage()||model.locked()||!model.selected().length" (click)="model.reviewOptions()">Review source and counts</button>}</div>
 @if(countsShown()){<div class="counts" aria-label="Current counts">@for(read of c.counter_reads;track read.centre_id){@if(read.status==='current'&&read.result;as result){@if(!commonPlace()){<p><strong>{{centreName(read.centre_id)}}</strong> · {{count(result.counts.present)}} present / {{counted(result.counts.present_families,'family','families')}} · {{count(result.counts.reserved)}} reserved / {{counted(result.counts.reserved_families,'family','families')}}</p>@if(result.counts.rooms.length>1){<ul class="rooms">@for(room of result.counts.rooms;track room.room_id;let i=$index){<li>{{roomName(read.centre_id,room.room_id,i)}}: {{count(room.present)}} present / {{counted(room.present_families,'family','families')}} · {{count(room.reserved)}} reserved / {{counted(room.reserved_families,'family','families')}}</li>}</ul>}}}@else{<p><strong>{{centreName(read.centre_id)}}</strong> · Count not recorded yet.</p><ul class="rooms">@for(reason of read.reasons;track $index){<li>{{reason.detail}}</li>}</ul>}}
 @if(!c.counters_complete){<p class="warning">Some centers don’t have a checked count yet, so check-out can’t be recorded.</p>}</div>}
-@if(c.drafts.length||c.draft_conflicts.length){<div class="drafts"><h3>Saved drafts</h3>@for(d of c.drafts;track d.id){<div class="dline"><span class="grow">{{counted(d.selection.member_ids.length,'person','people')}} · {{d.consumed_at?'Consumed: read only':'Not consumed'}}</span><button class="btn small" type="button" [disabled]="model.locked()" (click)="clearPhysical();model.resumeDraft(d.id)">Review draft</button></div>}@for(d of c.draft_conflicts;track d.draft_id){<p class="fine">A saved draft changed elsewhere; its old confirmation is gone. Compare current records first.</p>}</div>}
+@if(savedDrafts().length||c.draft_conflicts.length){<div class="drafts"><h3>Saved drafts</h3>@for(d of savedDrafts();track d.id){<div class="dline"><span class="grow">{{counted(d.selection.member_ids.length,'person','people')}} · @if(d.consumed_at){departure recorded {{when(d.consumed_at)}}}@else{not used yet}</span>@if(!d.consumed_at){<button class="btn small" type="button" [disabled]="model.locked()" (click)="clearPhysical();model.resumeDraft(d.id)">Review draft</button>}</div>}@for(d of c.draft_conflicts;track d.draft_id){<p class="fine">A saved draft changed elsewhere; its old confirmation is gone. Compare current records first.</p>}</div>}
 </section>
 
 <section class="card stack" aria-labelledby="nc-notes"><h2 id="nc-notes"><span class="n">2</span> Departure notes</h2>
@@ -48,31 +48,32 @@
 </fieldset>
 <p class="fine">No medical or private details. Up to 2,000 characters.</p>
 <div class="snav"><span class="fine grow">A draft records no departure and changes no occupancy.</span><button class="btn primary" type="button" [disabled]="!canManage()||!model.canSave()" (click)="save()">Save draft</button></div>
-}@else{<p class="fine">Select people, then review the source and counts.</p>}
+}@else{<p class="fine">@if(departed()){Recorded with the departures: see the receipt below.}@else{Select people, then review the source and counts.}</p>}
 </section>
 
 <section class="card stack" aria-labelledby="nc-confirm"><h2 id="nc-confirm"><span class="n">3</span> Confirm</h2>
 @if(model.draft();as d){
-@if(d.consumed_at){<p class="notice">This draft has been consumed. It can't be attested or checked out again.</p>}
-<fieldset class="stack" [disabled]="!canManage()||model.locked()||d.consumed_at!==null"><label class="field">Manual identity and physical-departure source<textarea maxlength="4000" [ngModel]="manualSource()" (ngModelChange)="manualSource.set($event);physicalDeparture.set(false);finalReviewed.set(false)"></textarea></label><label class="check"><input type="checkbox" [ngModel]="physicalDeparture()" (ngModelChange)="physicalDeparture.set($event);finalReviewed.set(false)" />I checked these exact people and their physical departure from this recorded room.</label><div class="snav"><span class="fine grow">A QR identity, saved note or expired declaration doesn't confirm departure.</span><button class="btn" type="button" [disabled]="!canAttest()" (click)="attest()">Attest draft</button></div></fieldset>
+@if(d.consumed_at){<p class="notice">These departures were recorded {{when(d.consumed_at)}}. This draft can't be used again.</p>}@else{
+<fieldset class="stack" [disabled]="!canManage()||model.locked()"><label class="field">Manual identity and physical-departure source<textarea maxlength="4000" [ngModel]="manualSource()" (ngModelChange)="manualSource.set($event);physicalDeparture.set(false);finalReviewed.set(false)"></textarea></label><label class="check"><input type="checkbox" [ngModel]="physicalDeparture()" (ngModelChange)="physicalDeparture.set($event);finalReviewed.set(false)" />I checked these exact people and their physical departure from this recorded room.</label><div class="snav"><span class="fine grow">A QR identity, saved note or expired declaration doesn't confirm departure.</span><button class="btn" type="button" [disabled]="!canAttest()" (click)="attest()">Attest draft</button></div></fieldset>}
 }@else{<p class="fine">Save a draft to confirm the departure.</p>}
 </section>
 </div>
 
 <aside class="card csum" aria-labelledby="nc-sum"><h2 id="nc-sum">Checkout summary</h2>
 <dl class="kv">
-<div><dt>Leaving</dt><dd>{{leaving().length}} of {{c.display.members.length}}@if(leaving().length){<span class="chips">@for(n of leaving();track $index){<span class="lchip">{{n}}</span>}</span>}</dd></div>
+<div><dt>{{departed()?'Left':'Leaving'}}</dt><dd>{{leaving().length}} of {{c.display.members.length}}@if(leaving().length){<span class="chips">@for(n of leaving();track $index){<span class="lchip">{{n}}</span>}</span>}</dd></div>
 <div><dt>Stays</dt><dd>{{staying().length?staying().join(', '):'None'}}</dd></div>
 <div><dt>Source room</dt><dd>@if(selectedSource();as s){<span>{{s.centre_label}} / {{s.room_label}} · read only</span>}@else if(commonPlace();as p){<span>{{placeLabel(p)}}</span>}@else{Not reviewed}</dd></div>
-<div><dt>Room now</dt><dd>{{roomNow()}}</dd></div>
+<div><dt>Room now</dt><dd>@if(departed()&&model.receipt();as r){Left the center · {{when(r.recorded_at)}}}@else{ {{roomNow()}} }</dd></div>
 <div><dt>Notes</dt><dd>@if(model.draft();as d){Destination: {{d.departure.reported_destination.status==='recorded'?d.departure.reported_destination.detail:'Not known or not provided'}}<br />Follow-up: {{d.departure.follow_up_note.status==='recorded'?d.departure.follow_up_note.detail:'Not known or not provided'}}}@else{Not saved}</dd></div>
-<div><dt>Draft</dt><dd>@if(model.draft();as d){Saved · {{d.consumed_at?'consumed':'not consumed'}}}@else{Not saved}</dd></div>
-<div><dt>Physical confirmation</dt><dd>@if(model.confirmation();as f){Expires {{when(f.expires_at)}}}@else{Not attested}</dd></div>
+<div><dt>Draft</dt><dd>@if(model.draft();as d){@if(d.consumed_at){Used for the recorded departures}@else{Saved · not used yet}}@else{Not saved}</dd></div>
+<div><dt>Physical confirmation</dt><dd>@if(departed()){@if(attestedAt();as at){Attested · {{when(at)}}}@else{Attested before the departures were recorded}}@else if(model.confirmation();as f){ {{expiryText(f.expires_at)}} }@else{Not attested}</dd></div>
 </dl>
-@if(model.confirmation()&&!confirmationLive()){<p class="warning" role="alert">Physical confirmation expired or is invalid. Attest again.</p>}
+@if(departed()&&model.receipt();as r){<p class="notice" role="status">Departures recorded {{when(r.recorded_at)}}. The receipt is below.</p>}@else{
+@if(model.confirmation();as f){@if(!confirmationLive()){<p class="warning" role="alert">The physical confirmation expired at {{time(f.expires_at)}}. It lasts 2 minutes: attest again in 3 Confirm, then record the departures straight away.</p>}}
 <label class="check"><input type="checkbox" name="final-reviewed" [disabled]="!canManage()||model.locked()||!confirmationLive()" [ngModel]="finalReviewed()" (ngModelChange)="finalReviewed.set($event)" />I checked the people, their room, the notes and the current counts.</label>
 <button class="btn primary wide" type="button" [disabled]="!canCommit()" (click)="checkout()">Record departures</button>
-<p class="fine">Only the selected people leave.</p>
+<p class="fine">Only the selected people leave.</p>}
 </aside>
 </div>
 }

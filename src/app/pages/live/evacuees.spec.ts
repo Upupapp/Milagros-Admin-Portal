@@ -266,6 +266,41 @@ describe('S06 family record assistance, not automatic arrival', () => {
     expect(navigate).toHaveBeenCalledWith(['/sakuna/evacuee-monitoring/family', existing.aggregate.id]);
     expect(api.register).not.toHaveBeenCalled();
   });
+  it('a registration refused as already registered links to that registration (E2E 11 Dec 2026)', async () => {
+    const { page, api, fixture } = await setup('identity');
+    page.chooseOffice('office-a');
+    await waitIdle(page);
+    api.identity.mockResolvedValue(locatorIdentity());
+    page.chooseFamily(locatorFamily);
+    await waitIdle(page);
+    const existing = family();
+    existing.aggregate = {
+      ...existing.aggregate,
+      id: '00000000-0000-4000-8000-000000000004',
+      family_id: locatorFamily,
+      household_id: locatorHousehold,
+    };
+    api.list.mockResolvedValue({ items: [existing], next_cursor: null });
+    api.register.mockRejectedValueOnce(new ApiError(409, 'EVAC_FAMILY_EXISTS', 'Family already has an evacuation registry record'));
+    page.reviewed.set(true);
+    page.register();
+    await until(
+      () => !page.busy() && !!page.registryMatch(),
+      () => fixture.detectChanges(),
+    );
+    const el = fixture.nativeElement as HTMLElement;
+    const link = Array.from(el.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Open its registration');
+    expect(link?.getAttribute('href')).toBe('/sakuna/evacuee-monitoring/family/' + existing.aggregate.id);
+    expect(el.textContent).toContain(
+      'This family is already registered, so nothing new was recorded. Its registration is at Canonical assigned office.',
+    );
+    expect(el.textContent).not.toContain('Family already has an evacuation registry record');
+    expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent?.trim())).not.toContain(
+      'Register identity · no physical check-in',
+    );
+    expect(page.error()).toBe('');
+    expect(page.pendingRef()).toBeNull();
+  });
   it('contains malformed registry pages and never mistakes them for no existing record', async () => {
     const { page, api } = await locatorSetup();
     page.updateLocator(locatorFamily);
@@ -310,7 +345,8 @@ describe('S06-I connected staff workflow', () => {
     );
     const text = fixture.nativeElement.textContent as string;
     expect(text).not.toContain('Record administrative assistance');
-    expect(text).toContain('recording assistance needs "Record evacuee assistance"');
+    // E2E 11 Dec 2026: said plainly, not as a quoted requirement.
+    expect(text).toContain('Read only. To record assistance, you need Record evacuee assistance on Evacuee monitoring.');
     current.set(person());
     signedIn.set(person());
     fixture.detectChanges();
@@ -718,7 +754,60 @@ describe('family lookup: one search box, matches on the left, identity review on
     page.updateLocator('nobody here');
     fixture.detectChanges();
     expect(listed(el)).toEqual([]);
-    expect(el.textContent).toContain('No family here matches that name.');
+    expect(el.textContent).toContain('No family in this office matches that name (searched all 2 families).');
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent === 'Search all families')).toBe(false);
+  });
+  /** E2E 11 Dec 2026: "E2E Sample Resident" was "not here" until More families was pressed; the server's list has no name search. */
+  const later = {
+    family_id: 'family-z',
+    display: { family_name: 'Sample later household', members: [{ member_id: 'member-z', name: 'Sample later head', is_head: true }] },
+  };
+  it('a name reads the families not loaded yet until the list ends, and says how far it read', async () => {
+    const s = await setup('identity');
+    s.api.identities
+      .mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }], next_cursor: 'page-2' })
+      .mockResolvedValueOnce({ items: [second], next_cursor: 'page-3' })
+      .mockResolvedValueOnce({ items: [later], next_cursor: null });
+    s.page.chooseOffice('office-a');
+    await waitIdle(s.page);
+    const el = s.fixture.nativeElement as HTMLElement;
+    s.page.updateLocator('later');
+    s.fixture.detectChanges();
+    expect(listed(el)).toEqual([]);
+    expect(el.textContent).toContain('No match in the 1 family read so far.');
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'Search all families') as HTMLButtonElement).click();
+    await waitIdle(s.page);
+    s.fixture.detectChanges();
+    expect(s.api.identities).toHaveBeenNthCalledWith(2, 'office-a', 'page-2', expect.any(AbortSignal), 50);
+    expect(s.api.identities).toHaveBeenNthCalledWith(3, 'office-a', 'page-3', expect.any(AbortSignal), 50);
+    expect(listed(el)).toEqual(['Sample later household']);
+    expect(el.textContent).toContain('Searched every family for this office (3 families).');
+    expect(s.api.identity).not.toHaveBeenCalled();
+  });
+  it('Check on a name not loaded yet reads on until a family matches, opens its review and moves to it', async () => {
+    const s = await setup('identity');
+    s.api.identities
+      .mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }], next_cursor: 'page-2' })
+      .mockResolvedValueOnce({ items: [second], next_cursor: 'page-3' });
+    s.api.identity.mockResolvedValue({ ...locatorIdentity(), family_id: 'family-b', member_ids: ['member-b'], display: second.display });
+    s.page.chooseOffice('office-a');
+    await waitIdle(s.page);
+    const el = s.fixture.nativeElement as HTMLElement;
+    s.page.updateLocator('second');
+    s.fixture.detectChanges();
+    checkButton(el).click();
+    await until(
+      () => !s.page.busy() && !!s.page.identity(),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.api.identities).toHaveBeenCalledTimes(2);
+    expect(s.api.identity).toHaveBeenCalledWith('family-b', 'office-a', expect.any(AbortSignal));
+    expect(listed(el)).toEqual(['Sample second household']);
+    expect(el.textContent).toContain('Searched 2 families so far; more may match further on.');
+    await until(
+      () => document.activeElement?.id === 'li-h',
+      () => s.fixture.detectChanges(),
+    );
   });
   it('a reference or family ID checks that one record, as before', async () => {
     const { page, api, fixture, el } = await lookup();

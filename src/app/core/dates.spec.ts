@@ -16,6 +16,7 @@ import {
   manilaMidnight,
   monthIn,
   monthYear,
+  timeLeft,
   timeOfDay,
   today,
   weekday,
@@ -121,5 +122,16 @@ describe('dates: the one date helper', () => {
       expect(manilaInput('2026-10-16T16:00:05.250Z')).toBe('2026-10-17T00:00:05.250');
       expect(manilaInput(null)).toBe('');
     });
+  });
+  it('counts down a short hold, such as a physical confirmation, and says nothing once it has passed (E2E 11 Dec 2026)', () => {
+    const at = '2026-12-11T02:16:00.000Z',
+      t = Date.parse(at);
+    expect(timeLeft(at, t - 100_000)).toBe('1 min 40 s left');
+    expect(timeLeft(at, t - 120_000)).toBe('2 min left');
+    expect(timeLeft(at, t - 45_000)).toBe('45 s left');
+    expect(timeLeft(at, t - 400)).toBe('1 s left');
+    expect(timeLeft(at, t)).toBe('');
+    expect(timeLeft(at, t + 5000)).toBe('');
+    expect(timeLeft(null, t)).toBe('');
   });
 });

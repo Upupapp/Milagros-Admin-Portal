@@ -143,9 +143,10 @@ export class EvacuationApi {
     return this.api.get<EvacPage<{ id: string; name: string }>>('/staff/evacuation-offices', { query: { limit: 25, cursor }, signal });
   }
   /** `unavailable` (backend, 10 Dec 2026): families on this page left out because they can't be registered as they stand. */
-  identities(office_id: string, cursor?: string, signal?: AbortSignal) {
+  /** `limit`: 25 a page for the list; a name search reads 50 (the server's largest) at a time. The list has no name search. */
+  identities(office_id: string, cursor?: string, signal?: AbortSignal, limit = 25) {
     return this.api.get<EvacPage<EvacIdentity> & { unavailable?: number }>('/staff/evacuation-family-identities', {
-      query: { office_id, limit: 25, cursor },
+      query: { office_id, limit, cursor },
       signal,
     });
   }

@@ -26,6 +26,7 @@ import {
   EDUCATION,
   QueueRow,
   REGISTRY_NUMBERS,
+  Submission,
   ResidentDetail,
   ResidentPatch,
   ResidentsApi,
@@ -34,6 +35,7 @@ import {
   mobileSourceLabel,
   phMobile,
   registryNo,
+  verificationDecidedOn,
   verificationLabel,
 } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
@@ -66,14 +68,47 @@ const KINDS = {
   household: { label: 'Household', color: 'var(--brand)' },
   personal: { label: 'Personal', color: 'var(--slate)' },
   sectors: { label: 'Sectors', color: 'var(--gold-600)' },
+  verification: { label: 'Verification', color: 'var(--processing)' },
 } as const;
 const SECTOR_FIELDS = ['classes', 'is_farmer', 'is_fisherfolk', 'rsbsa_no', 'fishr_no'];
 function kindOf(h: Change): keyof typeof KINDS {
+  if (h['kind'] === 'verification') return 'verification';
   const field = typeof h['field'] === 'string' ? (h['field'] as string) : '',
     what = (h.what ?? '').toLowerCase();
   if (field.startsWith('household.') || field.startsWith('family_member.') || what.startsWith('household')) return 'household';
   if (SECTOR_FIELDS.includes(field) || /sector|rsbsa|fishr/.test(what)) return 'sectors';
   return 'personal';
+}
+
+/** "Verification approved", "More information asked", …: what an attempt's decision did, by its label. */
+const DECISION_WORDS: Record<string, string> = {
+  Approved: 'Verification approved',
+  Rejected: 'Verification rejected',
+  Revoked: 'Verification revoked',
+  'Info requested': 'More information asked',
+};
+/**
+ * E2E 11 Dec 2026: History listed only profile changes (the server's `history`), so a revoke and an approval left
+ * "History · 12" as it was. The resident's verification attempts add when each was sent and how it was decided. The
+ * server keeps one decision per attempt: a revoked attempt carries the revocation, not its earlier approval.
+ */
+function verificationChanges(attempts: Submission[]): Change[] {
+  const seen = new Set<string>();
+  return attempts
+    .filter((s) => !!s?.id && !seen.has(s.id) && !!seen.add(s.id))
+    .flatMap((s) => {
+      const out: Change[] = [{ what: `Verification sent (attempt ${s.attempt})`, at: s.submitted_at, kind: 'verification' }];
+      const when = verificationDecidedOn(s),
+        label = verificationLabel(s);
+      if (when)
+        out.push({
+          what: `${DECISION_WORDS[label] ?? 'Verification ' + label.toLowerCase()} (attempt ${s.attempt})`,
+          by: (label === 'Info requested' ? s.info_request?.requested_by : s.decided_by) ?? undefined,
+          at: when,
+          kind: 'verification',
+        });
+      return out;
+    });
 }
 
 /**
@@ -308,7 +343,9 @@ function kindOf(h: Change): keyof typeof KINDS {
                   <div class="home">
                     <span class="tile" aria-hidden="true"><app-icon name="home" [size]="18" /></span>
                     <dl class="facts one">
-                      <div><dt>Address</dt><dd>{{ fullAddress(p) || 'Not recorded' }}</dd></div>
+                      <!-- E2E 11 Dec 2026: "Purok 1, Purok 2" joined the address and the purok; each is shown under its own name. -->
+                      <div><dt>Sitio / Purok</dt><dd>{{ p.purok || 'Not recorded' }}</dd></div>
+                      <div><dt>Address</dt><dd>{{ p.address || 'Not recorded' }}</dd></div>
                       <div><dt>Housing ownership</dt><dd>{{ p.household?.housingOwnership?.trim() || 'Not recorded' }}</dd></div>
                     </dl>
                   </div>
@@ -462,6 +499,8 @@ export class LiveResidentPage {
   private readonly api = inject(ResidentsApi);
   protected readonly r = signal<ResidentDetail | null>(null);
   protected readonly verification = signal<QueueRow | null>(null);
+  /** Every verification attempt of this resident, for History; empty for someone who cannot open the queue. */
+  protected readonly attempts = signal<Submission[]>([]);
   protected readonly error = signal('');
   protected readonly missing = signal('');
   protected readonly mode = signal<Mode>('view');
@@ -529,9 +568,9 @@ export class LiveResidentPage {
   protected readonly requestCount = signal<number | null>(null);
   protected readonly page = signal(0);
   protected readonly allActivity = signal(false);
-  /** The record's changes, newest first. */
+  /** The record's changes and its verification steps, newest first. */
   protected readonly changes = computed(() =>
-    (this.r()?.history ?? [])
+    [...(this.r()?.history ?? []), ...verificationChanges(this.attempts())]
       .map((h, i) => ({ h, i }))
       .sort((a, b) => String(b.h.at ?? '').localeCompare(String(a.h.at ?? '')) || a.i - b.i)
       .map((x) => x.h),
@@ -614,7 +653,9 @@ export class LiveResidentPage {
         rows: [
           row('Mobile', p.mobile, 'mobile', this.mobileLabel(), this.mobileTone()),
           row('Email', p.email, 'email'),
-          row('Address', this.fullAddress(p), 'address'),
+          // E2E 11 Dec 2026: the two fields are shown apart, as the app and the review show them, not joined into one line.
+          row('Sitio / Purok', p.purok, 'purok'),
+          row('Address', p.address, 'address'),
         ],
       },
       { title: 'Home and sectors', rows: home },
@@ -677,6 +718,7 @@ export class LiveResidentPage {
     if (!keep) {
       this.r.set(null);
       this.verification.set(null);
+      this.attempts.set([]);
       // A refresh keeps the tab and the Requests count: the record stays on screen and its requests card is not read again.
       this.tab.set('overview');
       this.requestCount.set(null);
@@ -706,7 +748,8 @@ export class LiveResidentPage {
         const v = await this.latestVerification(r);
         if (!current()) return;
         this.r.set(r);
-        this.verification.set(v);
+        this.verification.set(v?.submission ?? null);
+        this.attempts.set(v?.attempts ?? []);
       } else {
         this.r.set(r);
         void this.findVerification(r, current);
@@ -726,13 +769,19 @@ export class LiveResidentPage {
    */
   private async findVerification(r: ResidentDetail, current: () => boolean = () => true) {
     this.verification.set(null);
+    this.attempts.set([]);
     const v = await this.latestVerification(r);
-    if (v && current() && this.r()?.id === r.id) this.verification.set(v);
+    if (v && current() && this.r()?.id === r.id) {
+      this.verification.set(v.submission);
+      this.attempts.set(v.attempts);
+    }
   }
-  private async latestVerification(r: ResidentDetail): Promise<QueueRow | null> {
+  /** The latest verification and every attempt of the resident (the verification's `history`). */
+  private async latestVerification(r: ResidentDetail): Promise<{ submission: QueueRow; attempts: Submission[] } | null> {
     if (!r.latest_verification_id || !canOpenSub(this.me(), 'residents', 'verification-queue')) return null;
     try {
-      return (await this.api.verification(r.latest_verification_id)).submission;
+      const d = await this.api.verification(r.latest_verification_id);
+      return { submission: d.submission, attempts: Array.isArray(d.history) ? d.history : [] };
     } catch {
       // The link is a convenience; the queue page still lists it.
       return null;
