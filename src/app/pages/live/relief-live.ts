@@ -45,7 +45,7 @@ const UNAVAILABLE: Record<string, string> = { distribution: 'Distribution', deli
     .opt.on{background:var(--brand-50);border-color:var(--brand-200)}.opt .top{display:flex;align-items:flex-start;gap:var(--s-2)}.opt input{margin:var(--s-0) 0 0;accent-color:var(--brand);flex:none}
     .opt b{font-size:var(--fs-sm);font-weight:500;color:var(--ink);overflow-wrap:anywhere}.opt dl{margin:0}.opt dl>div{display:grid;grid-template-columns:4rem minmax(0,1fr);gap:var(--s-2);padding:var(--s-1) 0;border-top:1px solid var(--brand-100);font-size:var(--fs-xs)}
     .opt dt{color:var(--muted)}.opt dd{margin:0;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .steps-body{display:flex;flex-direction:column;gap:var(--s-3);flex:1 1 auto}.steps-body>.rfoot{margin-top:auto}.main{min-height:28rem}.side{position:sticky;top:var(--s-4)}
+    .steps-body{display:flex;flex-direction:column;gap:var(--s-3);flex:1 1 auto}.steps-body>.rfoot{margin-top:auto}.side{position:sticky;top:var(--s-4)}
     .lock{display:flex;align-items:flex-start;gap:var(--s-3)}.lock .ic{width:var(--ctl-sm);height:var(--ctl-sm);flex:none;border-radius:50%;background:var(--slate-50);color:var(--slate);display:grid;place-items:center}
     .grow{flex:1 1 16rem}.goldtx{color:var(--gold-800)}.lock b{display:block;font-size:var(--fs-md);font-weight:600;color:var(--ink)}.lock p{color:var(--text);font-size:var(--fs-sm)}`,
   ],

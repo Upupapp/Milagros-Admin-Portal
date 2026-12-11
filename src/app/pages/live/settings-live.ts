@@ -245,6 +245,8 @@ const DEFAULT_SEAL = 'img/seal.png';
           <img [src]="defaultSeal" alt="Official seal of the Municipality of Milagros" width="120" height="120" />
           <span class="muted">The official seal of the Municipality of Milagros.</span>
         </div>
+        <!-- Full width, seal on the left and the details on the right (owner, 11 Dec 2026: 5A). -->
+        <div class="bbody stack">
         @if (!editing()) {
           <dl class="kv">
             <div><dt>App name</dt><dd>{{ v.app_name }}@if (updated().has('app_name')) { <span class="pill tone-gold upd">Updated</span> }</dd></div>
@@ -271,6 +273,7 @@ const DEFAULT_SEAL = 'img/seal.png';
             <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(false)">Cancel</button>
           </div>
         }
+        </div>
       </section>
     }
   `,
@@ -278,8 +281,9 @@ const DEFAULT_SEAL = 'img/seal.png';
     LIST_STYLES +
     FIELD_STYLES +
     `
-    .brand { max-width: 640px; gap: var(--s-3); }
-    .seal { display: flex; align-items: center; gap: var(--s-3); } .seal app-content-thumb, .seal img { width: 120px; flex: none; }
+    .brand { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--s-3) var(--s-5); }
+    .seal { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); flex: 0 0 auto; max-width: 12rem; text-align: center; } .seal app-content-thumb, .seal img { width: 120px; flex: none; }
+    .bbody { flex: 1 1 20rem; min-width: 0; gap: var(--s-3); }
     .colour { display: flex; gap: var(--s-2); align-items: center; } .colour input[type=color] { flex: none; width: var(--ctl); height: var(--ctl); padding: 0; border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); cursor: pointer; }
     .note1 { display: block; font-size: var(--fs-xs); }
     .swatch { display: inline-block; width: 14px; height: 14px; border-radius: var(--r-sm); border: 1px solid var(--line); margin-right: var(--s-1); vertical-align: -2px; }

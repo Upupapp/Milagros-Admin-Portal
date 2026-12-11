@@ -101,9 +101,10 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     button.link { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
     .link:hover { text-decoration: underline; }
     .row3 { display: grid; gap: var(--s-3); }
-    .r1 { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.8fr); }
-    .r2 { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr); }
-    .r2.denied { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .r1 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .r2 { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
+    .r2.denied { grid-template-columns: minmax(0, 1fr); }
+    .side { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .box { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
     .box h2, .members h2, .homes h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
     .box.center { align-items: center; } .box.center h2 { align-self: flex-start; }
@@ -171,7 +172,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     .htiles .k { font-size: var(--fs-3xs); color: var(--muted); }
     .htiles .upd { margin: 0; }
     @media (max-width: 1100px) {
-      .r1, .r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: start; }
       .htiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
     @media (max-width: 720px) {
@@ -313,6 +314,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
               @if (many && needCol()) { <app-need-legend /> }
               @if (canEdit() && d.families.length && (editing() === 'member' || editing() === 'add')) { <ng-container [ngTemplateOutlet]="memberForm" /> }
             </section>
+          <!-- Owner (11 Dec 2026, 2B): Sectors and On the app sit in the side column under the next action, so it has no empty strip. -->
           <div class="row3 r1">
             <section class="card box" aria-labelledby="as-h">
               <h2 id="as-h">Age and sex</h2>
@@ -320,21 +322,10 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
               <app-pyramid name="Living members by age and sex" [bands]="py.bands" [left]="py.left" [right]="py.right" />
               @if (py.note) { <p class="muted foot">{{ py.note }}</p> }
             </section>
-            <section class="card box" aria-labelledby="sc-h">
-              <div class="bar-h"><h2 id="sc-h">Sectors</h2>@if (canVulnerability() && d.families[0]) { <a class="link" [routerLink]="['/residents/household-vulnerability/profile', d.families[0].id]">Vulnerability record</a> }</div>
-              @let sc = sectors();
-              <ul class="tiles" aria-label="Living members by sector">
-                @for (t of sc.tiles; track t.cls) {
-                  <li [class.zero]="!t.n"><span class="ti" aria-hidden="true"><app-icon [name]="t.icon" [size]="16" /></span><span class="tv"><b>{{ t.n }}</b><span> {{ t.label }}</span></span></li>
-                }
-              </ul>
-              @if (sc.others) { <p class="muted foot">Also {{ sc.others }}</p> }
-            </section>
-            <section class="card box center" aria-labelledby="ap-h">
-              <h2 id="ap-h">On the app</h2>
-              @let o = onApp();
-              <div class="ring"><app-ring-gauge [share]="o.total ? o.linked / o.total : 0" [size]="112" [showText]="false" [label]="o.sentence" /><span class="rt" aria-hidden="true"><b>{{ o.linked }}/{{ o.total }}</b><span>{{ o.total === 1 ? 'member' : 'members' }}</span></span></div>
-              <p class="chips">@if (o.headVerified) { <span class="pill plain tone-green">Head verified</span> }<span class="pill plain tone-slate">{{ o.total - o.linked }} without the app</span></p>
+            <section class="card box" aria-labelledby="ew-h">
+              <h2 id="ew-h">Education and work</h2>
+              <div class="stk"><span class="muted">Highest education</span><app-segment-bar name="Highest education of living members" [segments]="education()" [height]="16" /><app-legend [items]="educationLegend()" /></div>
+              <div class="stk"><span class="muted">Work</span><app-segment-bar name="Living members with an occupation recorded" [segments]="work()" [height]="16" /><app-legend [items]="workLegend()" /></div>
             </section>
           </div>
 
@@ -363,14 +354,27 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
                 }
               </section>
             }
-            <section class="card box" aria-labelledby="ew-h">
-              <h2 id="ew-h">Education and work</h2>
-              <div class="stk"><span class="muted">Highest education</span><app-segment-bar name="Highest education of living members" [segments]="education()" [height]="16" /><app-legend [items]="educationLegend()" /></div>
-              <div class="stk"><span class="muted">Work</span><app-segment-bar name="Living members with an occupation recorded" [segments]="work()" [height]="16" /><app-legend [items]="workLegend()" /></div>
+          </div>
+          </div>
+          <div class="side">
+          <app-action-rail [actions]="railActions()" calm="Nothing on this household needs your action." />
+            <section class="card box" aria-labelledby="sc-h">
+              <div class="bar-h"><h2 id="sc-h">Sectors</h2>@if (canVulnerability() && d.families[0]) { <a class="link" [routerLink]="['/residents/household-vulnerability/profile', d.families[0].id]">Vulnerability record</a> }</div>
+              @let sc = sectors();
+              <ul class="tiles" aria-label="Living members by sector">
+                @for (t of sc.tiles; track t.cls) {
+                  <li [class.zero]="!t.n"><span class="ti" aria-hidden="true"><app-icon [name]="t.icon" [size]="16" /></span><span class="tv"><b>{{ t.n }}</b><span> {{ t.label }}</span></span></li>
+                }
+              </ul>
+              @if (sc.others) { <p class="muted foot">Also {{ sc.others }}</p> }
+            </section>
+            <section class="card box center" aria-labelledby="ap-h">
+              <h2 id="ap-h">On the app</h2>
+              @let o = onApp();
+              <div class="ring"><app-ring-gauge [share]="o.total ? o.linked / o.total : 0" [size]="112" [showText]="false" [label]="o.sentence" /><span class="rt" aria-hidden="true"><b>{{ o.linked }}/{{ o.total }}</b><span>{{ o.total === 1 ? 'member' : 'members' }}</span></span></div>
+              <p class="chips">@if (o.headVerified) { <span class="pill plain tone-green">Head verified</span> }<span class="pill plain tone-slate">{{ o.total - o.linked }} without the app</span></p>
             </section>
           </div>
-          </div>
-          <app-action-rail [actions]="railActions()" calm="Nothing on this household needs your action." />
         </div>
 
         <section class="card homes" aria-labelledby="hm-h">

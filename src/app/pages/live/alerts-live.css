@@ -65,7 +65,12 @@ pre {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
   gap: var(--s-3);
-  align-items: stretch;
+  align-items: start;
+}
+/* The preview is as tall as the phone and stays in view beside the long form. */
+.cprev {
+  position: sticky;
+  top: var(--s-3);
 }
 @media (max-width: 1100px) {
   .cpanes {

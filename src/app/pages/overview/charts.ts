@@ -256,7 +256,7 @@ export interface LegendItem {
   `,
   styles: `:host { display: contents; } .ct { width: 100%; font-variant-numeric: tabular-nums; } .ct caption { text-align: left; font-size: var(--fs-sm); color: var(--muted); padding-bottom: var(--s-1); } .ct th[scope="row"] { font-weight: 400; text-align: left; }`,
 })
-class ChartTable {
+export class ChartTable {
   readonly caption = input('');
   readonly head = input<string[]>([]);
   readonly rows = input<(string | number)[][]>([]);
