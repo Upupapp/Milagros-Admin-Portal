@@ -63,7 +63,7 @@
 <dl class="kv">
 <div><dt>{{departed()?'Left':'Leaving'}}</dt><dd>{{leaving().length}} of {{c.display.members.length}}@if(leaving().length){<span class="chips">@for(n of leaving();track $index){<span class="lchip">{{n}}</span>}</span>}</dd></div>
 <div><dt>Stays</dt><dd>{{staying().length?staying().join(', '):'None'}}</dd></div>
-<div><dt>Source room</dt><dd>@if(selectedSource();as s){<span>{{s.centre_label}} / {{s.room_label}} · read only</span>}@else if(commonPlace();as p){<span>{{placeLabel(p)}}</span>}@else{Not reviewed}</dd></div>
+<div><dt>Source room</dt><dd>@if(selectedSource();as s){<span>{{s.centre_label}} / {{s.room_label}}</span>}@else if(commonPlace();as p){<span>{{placeLabel(p)}}</span>}@else{Not reviewed}</dd></div>
 <div><dt>Room now</dt><dd>@if(departed()&&model.receipt();as r){Left the center · {{when(r.recorded_at)}}}@else{ {{roomNow()}} }</dd></div>
 <div><dt>Notes</dt><dd>@if(model.draft();as d){Destination: {{d.departure.reported_destination.status==='recorded'?d.departure.reported_destination.detail:'Not known or not provided'}}<br />Follow-up: {{d.departure.follow_up_note.status==='recorded'?d.departure.follow_up_note.detail:'Not known or not provided'}}}@else{Not saved}</dd></div>
 <div><dt>Draft</dt><dd>@if(model.draft();as d){@if(d.consumed_at){Used for the recorded departures}@else{Saved · not used yet}}@else{Not saved}</dd></div>

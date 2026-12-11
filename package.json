@@ -6,11 +6,12 @@
     "start": "ng serve --configuration consolidated",
     "start:local": "ng serve --configuration development",
     "build": "ng build --configuration consolidated",
+    "drop": "node scripts/netlify-drop.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
     "format": "prettier --write \"src/**/*.{ts,css}\" \"scripts/**/*.mjs\" vitest-base.config.ts",
     "format:check": "prettier --check \"src/**/*.{ts,css}\" \"scripts/**/*.mjs\" vitest-base.config.ts",
-    "check": "npm run format:check && node --test scripts/netlify-ignore.test.mjs scripts/style-check.test.mjs scripts/original-viewer.test.mjs scripts/staff-wording.test.mjs scripts/security-headers.test.mjs && ng test --watch=false && ng build",
+    "check": "npm run format:check && node --test scripts/netlify-ignore.test.mjs scripts/netlify-drop.test.mjs scripts/style-check.test.mjs scripts/original-viewer.test.mjs scripts/staff-wording.test.mjs scripts/security-headers.test.mjs && ng test --watch=false && ng build",
     "build:consolidated": "ng build --configuration consolidated"
   },
   "private": true,

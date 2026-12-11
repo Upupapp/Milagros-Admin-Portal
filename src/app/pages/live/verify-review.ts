@@ -6,7 +6,14 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ContentImages } from '../../core/content-image';
 import { RecordTab } from '../../core/resident-groups';
-import { ResidentsApi, Submission, VerificationDetail, verificationDecidedOn, verificationLabel } from '../../core/residents-api';
+import {
+  ResidentsApi,
+  Submission,
+  VerificationDetail,
+  revokedApart,
+  verificationDecidedOn,
+  verificationLabel,
+} from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { Toasts } from '../../core/toast';
@@ -63,7 +70,8 @@ const RECORD = '/residents/verification/';
             <div><dt>ID shown</dt><dd>{{ d.submission.id_type }}</dd></div>
             <div><dt>Sectors</dt><dd><app-sector-chips [sectors]="sectors()" /></dd></div>
           </dl>
-          <p class="muted">Check the sectors against the ID and papers.</p>
+          <!-- E2E 11 Dec 2026: an approved verification still said "Check the sectors…"; the hint is for the review only. -->
+          @if (reviewing()) { <p class="muted">Check the sectors against the ID and papers.</p> }
           <div class="wrap" style="gap: var(--s-3)">
             @for (ph of photos(); track ph.label) {
               <figure class="photo"><figcaption class="muted">{{ ph.label }}</figcaption>
@@ -73,7 +81,7 @@ const RECORD = '/residents/verification/';
           </div>
         </section>
 
-        @if (open() && canVerify() && d.submission.can_review) {
+        @if (reviewing()) {
           <section class="card stack" style="gap: var(--s-3)" aria-labelledby="chk-h">
             <h2 id="chk-h">Checks</h2>
             @if (imagesMissing()) { <p class="note warn" role="note">Waiting for the ID photo and selfie. You can ask the resident to upload them, or reject.</p> }
@@ -118,16 +126,17 @@ const RECORD = '/residents/verification/';
         } @else if (d.submission.info_request; as ir) {
           <section class="card stack" style="gap: var(--s-1)"><h2>Info requested</h2><p>{{ ir.reason }}</p><p class="muted">Message to the resident: {{ ir.message }}</p><p class="muted">Asked by {{ ir.requested_by }} on {{ date(ir.requested_at) }}.@if (latest()) { The resident answers in the app, which opens a new attempt.}</p></section>
         } @else if (d.submission.rejection) {
-          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p>@if (decidedOn(d.submission); as when) { <p class="muted">{{ label(d.submission) }} on {{ date(when) }}{{ d.submission.decided_by ? ' by ' + d.submission.decided_by : '' }}.</p> }</section>
-        } @else if (decidedOn(d.submission); as when) {
+          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p>@for (line of decisions(d.submission); track $index) { <p class="muted">{{ line }}.</p> }</section>
+        } @else if (decision(d.submission)) {
           <!-- E2E 11 Dec 2026: an approved attempt had no decision line, unlike a revoked or rejected one. -->
-          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p class="muted">{{ label(d.submission) }} on {{ date(when) }}{{ d.submission.decided_by ? ' by ' + d.submission.decided_by : '' }}.</p></section>
+          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2>@for (line of decisions(d.submission); track $index) { <p class="muted">{{ line }}.</p> }</section>
         }
 
+        <!-- E2E 11 Dec 2026: an earlier attempt read "Revoked 11 Dec 2026" with no by-line; each reads its own decision line. -->
         @for (g of attempts(); track g.id) {
           <section class="card stack" style="gap: var(--s-2)" [attr.aria-labelledby]="g.id">
             <h2 [id]="g.id">{{ g.title }}</h2>
-            @for (h of g.items; track h.id) { <div class="line"><span><b>Attempt {{ h.attempt }} · {{ label(h) }}</b><small>Submitted {{ date(h.submitted_at) }}@if (decidedOn(h); as when) { · {{ label(h) }} {{ date(when) }} }@if (h.rejection) { · {{ h.rejection.reason }} }</small></span></div> }
+            @for (h of g.items; track h.id) { <div class="line"><span><b>Attempt {{ h.attempt }} · {{ label(h) }}</b><small>Submitted {{ date(h.submitted_at) }}@if (decision(h); as line) { · {{ line }} }@if (h.rejection) { · {{ h.rejection.reason }} }</small></span></div> }
           </section>
         }
       </div>
@@ -162,6 +171,8 @@ export class LiveVerifyReview {
   protected readonly canRegistry = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
   protected readonly canVerify = computed(() => can(this.access.current(), 'residents', 'Verification queue', 'Verify'));
   protected readonly open = computed(() => ['Pending Review', 'Resubmitted'].includes(this.v()?.submission.status ?? ''));
+  /** This person can decide this attempt now: the checks and the review's hints show only then. */
+  protected readonly reviewing = computed(() => this.open() && this.canVerify() && !!this.v()?.submission.can_review);
   /**
    * The resident's other attempts, newest first, as later and earlier ones (E2E 10 Dec 2026: attempt 1 listed attempts 2
    * and 3 as "Earlier attempts").
@@ -347,9 +358,26 @@ export class LiveVerifyReview {
       this.busy.set(false);
     }
   }
-  /** When an attempt was decided (`verificationDecidedOn`); null while it waits. */
-  protected decidedOn(s: Submission): string | null {
-    return verificationDecidedOn(s);
+  /**
+   * "Approved on 11 Dec 2026 by MSWDO Staff 2": an attempt's decisions from its own `decided_at` / `decided_by`
+   * (`verificationDecidedOn`); none while it waits. Round 9 (11 Dec 2026): a server that keeps the revocation apart
+   * (`revoked_at` / `revoked_by`) gives a revoked attempt two lines, its approval and its revocation, so the approver is
+   * never named as the one who revoked it. On an older server the revoke is written over `decided_*`, one line, as before.
+   */
+  protected decisions(s: Submission): string[] {
+    const line = (label: string, when: string, by: string | null | undefined) => `${label} on ${fmtDate(when)}${by ? ' by ' + by : ''}`;
+    const apart = revokedApart(s);
+    if (apart)
+      return [
+        ...(apart.approved.at ? [line('Approved', apart.approved.at, apart.approved.by)] : []),
+        line('Revoked', apart.revoked.at, apart.revoked.by),
+      ];
+    const when = verificationDecidedOn(s);
+    return when ? [line(verificationLabel(s), when, s.decided_by ?? s.info_request?.requested_by)] : [];
+  }
+  /** The decisions on one line, for an attempt in the list of other attempts; '' while it waits. */
+  protected decision(s: Submission): string {
+    return this.decisions(s).join(' · ');
   }
   protected initialsOf = initials;
   protected date = fmtDate;

@@ -7,7 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { ResidentsApi, DuplicatePair as StaffDuplicate } from '../../core/residents-api';
 import { until } from '../../../testing/until';
-import { LiveDuplicates, validDuplicatePending } from './duplicates';
+import { LiveDuplicates, detailKey, foundWords, validDuplicatePending } from './duplicates';
 
 const person: Person = {
   id: 'reviewer-a',
@@ -300,7 +300,7 @@ describe('canonical duplicate review and write recovery', () => {
     );
     const cards = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.cards .pick'));
     expect(cards().map((c) => c.getAttribute('aria-current'))).toEqual(['true', 'false']);
-    expect(el.querySelector('.panel h2')!.textContent).toContain('DUP-SYNTHETIC · Synthetic first');
+    expect(el.querySelector('.panel h2')!.textContent!.trim()).toBe('DUP-SYNTHETIC · Synthetic first and Synthetic second');
     expect(el.querySelector('.lhead .count')!.textContent).toContain('2 open pairs');
     // The decision buttons are at the top of the panel, before the two accounts.
     const head = el.querySelector('.panel .panel-head')!;
@@ -315,7 +315,7 @@ describe('canonical duplicate review and write recovery', () => {
       () => s.fixture.detectChanges(),
     );
     expect(cards().map((c) => c.getAttribute('aria-current'))).toEqual(['false', 'true']);
-    expect(el.querySelector('.panel h2')!.textContent).toContain('DUP-SECOND · Synthetic first B');
+    expect(el.querySelector('.panel h2')!.textContent!.trim()).toBe('DUP-SECOND · Synthetic first B and Synthetic second B');
     Array.from(el.querySelectorAll<HTMLButtonElement>('.panel-head button'))
       .find((b) => b.textContent!.trim() === 'Different people')!
       .click();
@@ -407,6 +407,8 @@ describe('a pair whose residents changed their details since it was flagged', ()
   });
   const flagged = { rule: 'name_birthdate_barangay', fields: ['name', 'birthdate', 'barangay'], score: 100 };
   const text = (s: ReturnType<typeof setup>) => (s.fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
+  const words = (e: Element) => (e.textContent ?? '').replace(/\s+/g, ' ');
+  const panel = (s: ReturnType<typeof setup>) => (s.fixture.nativeElement as HTMLElement).querySelector('.panel')!;
   const decisions = (s: ReturnType<typeof setup>) =>
     Array.from(s.fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .map((b) => b.textContent?.trim())
@@ -423,6 +425,8 @@ describe('a pair whose residents changed their details since it was flagged', ()
     expect(text(s)).toContain("The residents' details changed since this pair was flagged.");
     expect(text(s)).toContain('When flagged: Match 100');
     expect(text(s)).toContain('Now: Match 80 · Same name and date of birth (name and date of birth match).');
+    expect(text(s)).not.toContain('No longer matches');
+    expect(panel(s).querySelector('.scorebar')).not.toBeNull();
     expect(decisions(s)).toEqual(['Same person: keep first account', 'Different people']);
   });
 
@@ -432,7 +436,42 @@ describe('a pair whose residents changed their details since it was flagged', ()
     expect(text(s)).toContain("The residents' details changed since this pair was flagged.");
     expect(text(s)).toContain('They no longer match by name and date of birth, by mobile number or by email.');
     expect(text(s)).not.toContain('Now: Match');
+    // E2E 11 Dec 2026: no flagged score and full bar beside that note; the flagged rule stays, named as such.
+    expect(words(panel(s))).toContain('No longer matches · when flagged: Same name, date of birth and barangay');
+    expect(words(panel(s))).not.toContain('Match 100');
+    expect(panel(s).querySelector('.scorebar')).toBeNull();
     expect(decisions(s)).toEqual(['Same person: keep first account', 'Different people']);
+  });
+
+  it('a card whose pair no longer matches says so, with no score or bar; a pair that still matches keeps both', async () => {
+    const s = setup();
+    const gone: StaffDuplicate = { ...pair(), match: flagged, match_now: null, details_changed: true };
+    const still: StaffDuplicate = {
+      ...pair(),
+      id: 'pair-b',
+      ref: 'DUP-SECOND',
+      match: flagged,
+      match_now: flagged,
+      details_changed: false,
+    };
+    s.api.duplicates.mockResolvedValue({ total: 2, items: [gone, still], next_cursor: null });
+    s.api.duplicate.mockImplementation(async (id: string) => (id === 'pair-b' ? still : gone));
+    await s.page.loadList();
+    const el = s.fixture.nativeElement as HTMLElement;
+    const cards = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.cards .pick'));
+    await until(
+      () => cards().length === 2 && s.page.detail()?.id === 'pair-a' && !!el.querySelector('.panel h2'),
+      () => s.fixture.detectChanges(),
+    );
+    expect(words(cards()[0])).toContain('No longer matches · Brgy. Tawad');
+    expect(words(cards()[0])).not.toContain('Match 100');
+    expect(words(cards()[0])).not.toContain('details changed');
+    expect(cards()[0].querySelector('.scorebar')).toBeNull();
+    expect(words(cards()[1])).toContain('Match 100 · Brgy. Tawad');
+    expect(cards()[1].querySelector('.scorebar')).not.toBeNull();
+    // The open pair's panel says the same under its heading.
+    expect(panel(s).querySelector('.scorebar')).toBeNull();
+    expect(words(panel(s))).not.toContain('Match 100');
   });
 
   it('says nothing more when the details still match, or when an older server sends neither field', async () => {
@@ -447,5 +486,137 @@ describe('a pair whose residents changed their details since it was flagged', ()
     s.fixture.detectChanges();
     expect(text(s)).not.toContain('details changed');
     expect(text(s)).not.toContain('When flagged');
+  });
+});
+
+/** E2E round 9 (11 Dec 2026): "(matches)" beside two dates of birth of a pair that no longer matches; "found by Register". */
+describe('the details of a pair are compared as they are now, and its source is named in plain words', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+  const flagged = { rule: 'name_birthdate_barangay', fields: ['name', 'birthdate', 'barangay'], score: 100 };
+  const sides = (first: [string, string][], second: [string, string][]) =>
+    pair().sides.map((s, i) => ({ ...s, fields: i === 0 ? first : second }));
+  const shown = (s: ReturnType<typeof setup>) =>
+    Array.from((s.fixture.nativeElement as HTMLElement).querySelectorAll('.side dd')).map((e) =>
+      (e.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    );
+  const panel = (s: ReturnType<typeof setup>) =>
+    ((s.fixture.nativeElement as HTMLElement).querySelector('.panel')?.textContent ?? '').replace(/\s+/g, ' ');
+
+  it('E2E round 9 (11 Dec 2026): reads "(matches)" only beside details that are recorded and the same on both accounts now', async () => {
+    const s = setup();
+    const el = s.fixture.nativeElement as HTMLElement;
+    // The server's list still says the dates of birth match; the accounts carry different dates now.
+    await review(s, {
+      ...pair(),
+      match: flagged,
+      match_now: null,
+      details_changed: true,
+      sides: sides(
+        [
+          ['Date of birth', '2000-01-01'],
+          ['Address', 'Purok 1, Tawad'],
+          ['ID shown', 'Not recorded'],
+        ],
+        [
+          ['Date of birth', '2000-02-01'],
+          ['Address', ' purok 1,  TAWAD '],
+          ['ID shown', 'Not recorded'],
+        ],
+      ),
+      same: [true, false, true],
+    });
+    await until(
+      () => el.querySelectorAll('.side dd').length === 6,
+      () => s.fixture.detectChanges(),
+    );
+    expect(shown(s)).toEqual([
+      '1 Jan 2000',
+      'Purok 1, Tawad (matches)',
+      'Not recorded',
+      '1 Feb 2000',
+      'purok 1, TAWAD (matches)',
+      'Not recorded',
+    ]);
+    expect(el.querySelectorAll('.side dd.match').length).toBe(2);
+
+    // The same calendar day written as a date and as a Manila date and time still matches.
+    await review(s, {
+      ...pair(),
+      sides: sides([['Date of birth', '2000-01-01']], [['Date of birth', '2000-01-01T00:00:00+08:00']]),
+      same: [false],
+    });
+    await until(
+      () => shown(s).length === 2,
+      () => s.fixture.detectChanges(),
+    );
+    expect(shown(s).every((t) => t.endsWith('(matches)'))).toBe(true);
+  });
+
+  it('E2E round 9 (11 Dec 2026): two equal masked mobile numbers match only when the current match names the mobile number', async () => {
+    const s = setup();
+    const mobile = sides([['Mobile', '09XX XXX 0004']], [['Mobile', '09XX XXX 0004']]);
+    await review(s, { ...pair(), match: flagged, match_now: flagged, details_changed: false, sides: mobile, same: [true] });
+    await until(
+      () => shown(s).length === 2,
+      () => s.fixture.detectChanges(),
+    );
+    expect(shown(s)).toEqual(['09XX XXX 0004', '09XX XXX 0004']);
+    const byMobile = { rule: 'mobile', fields: ['mobile'], score: 90 };
+    await review(s, { ...pair(), match: byMobile, match_now: byMobile, details_changed: false, sides: mobile, same: [true] });
+    await until(
+      () => shown(s).every((t) => t.endsWith('(matches)')),
+      () => s.fixture.detectChanges(),
+    );
+    expect(
+      s.page.sameNow({ ...pair(), match: byMobile, match_now: null, details_changed: true, sides: mobile }, ['Mobile', '09XX XXX 0004']),
+    ).toBe(false);
+  });
+
+  it('E2E round 9 (11 Dec 2026): says where the pair was found in plain words, for every source the server sends', async () => {
+    const s = setup();
+    await review(s, { ...pair(), detected_by: 'register' });
+    await until(
+      () => panel(s).includes('Found at sign-up'),
+      () => s.fixture.detectChanges(),
+    );
+    expect(panel(s)).not.toContain('found by');
+    expect(panel(s)).not.toContain('Register');
+    await review(s, { ...pair(), match: flagged, match_now: null, details_changed: true, detected_by: 'scan' });
+    await until(
+      () => panel(s).includes('No longer matches') && panel(s).includes('Found in the nightly check'),
+      () => s.fixture.detectChanges(),
+    );
+    expect(foundWords('Register')).toBe('Found at sign-up');
+    expect(foundWords('import_review')).toBe('Found by the duplicate check');
+    expect(foundWords('')).toBe('Found by the duplicate check');
+    expect(detailKey('Not recorded')).toBe('');
+    expect(detailKey('1999-12-31T16:00:00Z')).toBe('2000-01-01');
+  });
+});
+
+/** E2E 11 Dec 2026: "DUP-0001 · <first name>" named one account of a pair whose second account carries another name. */
+describe('a pair is named by both its accounts', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+  const heading = (el: HTMLElement) => el.querySelector('.panel h2')?.textContent?.trim();
+
+  it('in the panel heading and on its card; one name once when both accounts carry it', async () => {
+    const s = setup();
+    const el = s.fixture.nativeElement as HTMLElement;
+    await review(s);
+    await until(
+      () => !!el.querySelector('.cards .pick .name') && !!heading(el),
+      () => s.fixture.detectChanges(),
+    );
+    expect(heading(el)).toBe('DUP-SYNTHETIC · Synthetic first and Synthetic second');
+    expect(el.querySelector('.cards .pick .name')!.textContent!.trim()).toBe('Synthetic first and Synthetic second');
+    await review(s, { ...pair(), sides: pair().sides.map((x) => ({ ...x, name: 'Synthetic same' })) });
+    expect(heading(el)).toBe('DUP-SYNTHETIC · Synthetic same (both accounts)');
+    expect(s.page.pairNames({ ...pair(), sides: [] })).toBe('');
   });
 });

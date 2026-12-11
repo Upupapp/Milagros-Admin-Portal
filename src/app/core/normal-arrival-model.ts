@@ -52,6 +52,78 @@ export async function arrivalRequestHash(body: unknown) {
 const same = (a: unknown, b: unknown) => canonicalArrivalJSON(a) === canonicalArrivalJSON(b),
   idsSame = (a: string[], b: string[]) => same([...a].sort(), [...b].sort()),
   uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const byKey = <T>(list: readonly T[], key: (v: T) => string) => [...list].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+const selectionFacts = (s: NASelection) => ({
+  ...s,
+  member_ids: [...s.member_ids].sort(),
+  members: byKey(s.members, (m) => m.member_id),
+  sources: byKey(s.sources, (v) => v.centre_id),
+});
+const countFacts = <T extends { rooms: { room_id: string }[] }>(c: T) => ({ ...c, rooms: byKey(c.rooms, (r) => r.room_id) });
+/**
+ * A family's arrival record as a person reviews it, for comparing two reads (E2E round 9, 11 Dec 2026). The read's own
+ * time is left out; ids, people, stays, transfers, drafts, counters and reasons are compared as sets, keys in any order.
+ */
+function recordFacts(c: NACurrent): string {
+  const { server_time: _time, ...record } = c;
+  return canonicalArrivalJSON({
+    ...record,
+    aggregate: {
+      ...c.aggregate,
+      state: {
+        stays: byKey(c.aggregate.state.stays, (s) => s.member_id),
+        transfers: byKey(
+          c.aggregate.state.transfers.map((t) => ({ ...t, member_ids: [...t.member_ids].sort() })),
+          (t) => t.id,
+        ),
+      },
+    },
+    display: { ...c.display, members: byKey(c.display.members, (m) => m.member_id) },
+    drafts: byKey(
+      c.drafts.map((d) => ({ ...d, member_ids: [...d.member_ids].sort(), selection: selectionFacts(d.selection) })),
+      (d) => d.id,
+    ),
+    draft_conflicts: byKey(c.draft_conflicts, (d) => d.draft_id + '\n' + d.draft_version),
+    counters: byKey(
+      c.counters.map((v) => ({ ...v, counts: countFacts(v.counts) })),
+      (v) => v.centre_id,
+    ),
+    authority: { ...c.authority, reasons: [...c.authority.reasons].sort() },
+  });
+}
+/** One destination centre of an options read, as a person reviews it, compared the same way. */
+function centreFacts(c: NAOptions['items'][number]): string {
+  return canonicalArrivalJSON({
+    ...c,
+    reasons: [...c.reasons].sort(),
+    counts: c.counts && countFacts(c.counts),
+    rooms: byKey(
+      c.rooms.map((r) => ({ ...r, reasons: [...r.reasons].sort(), selection: r.selection && selectionFacts(r.selection) })),
+      (r) => r.room_id,
+    ),
+  });
+}
+/**
+ * Whether the destination options a person reviewed still read the same. Only options read for the same people compare;
+ * the later read is its first page, so a reviewed centre missing from it counts only when that page is the whole list.
+ */
+function sameOptions(reviewed: NAOptions | null, latest: NAOptions | null): boolean {
+  if (!reviewed || !latest) return true;
+  const people = (o: NAOptions) => o.selected_needs.map((n) => n.member_id);
+  if (!idsSame(people(reviewed), people(latest))) return true;
+  const head = (o: NAOptions) =>
+    canonicalArrivalJSON({
+      aggregate_version: o.aggregate_version,
+      identity_fingerprint: o.identity_fingerprint,
+      needs_revision: o.needs_revision,
+      selected_needs: byKey(o.selected_needs, (n) => n.member_id),
+      members: byKey(o.members, (m) => m.member_id),
+    });
+  if (head(reviewed) !== head(latest)) return false;
+  const before = new Map(reviewed.items.map((c) => [c.centre_id, centreFacts(c)]));
+  if (latest.items.some((c) => before.get(c.centre_id) !== centreFacts(c))) return false;
+  return latest.next_cursor !== null || reviewed.items.every((c) => latest.items.some((v) => v.centre_id === c.centre_id));
+}
 const unknownCounts = () => ({ present: null, present_families: null, reserved: null, reserved_families: null, available: null });
 const text = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const positive = (v: unknown) => Number.isSafeInteger(v) && Number(v) > 0;
@@ -139,6 +211,23 @@ function validDraft(d: NADraft) {
     (d.consumed_at === null || text(d.consumed_at))
   );
 }
+
+type RoomFact = 'unknown' | 'yes' | 'no' | null;
+/**
+ * A room's declared facts in plain words (E2E 11 Dec 2026: "Ready yes; accessible no; medical no; assisted no"). They come
+ * from the center's approved readiness declaration. The server lets a room take people only when it is ready, and takes a
+ * person who needs mobility, medical or assisted-evacuation support only where the room is accessible, has medical support
+ * or has assisted-evacuation support (`normal-arrival/authority.ts`).
+ */
+export function roomSupportText(r: { ready: RoomFact; accessible: RoomFact; medical: RoomFact; assisted: RoomFact }): string {
+  const fact = (v: RoomFact, yes: string, no: string, unknown: string) => (v === 'yes' ? yes : v === 'no' ? no : unknown);
+  return [
+    fact(r.ready, 'Ready for use', 'Not ready', 'Readiness not recorded'),
+    fact(r.accessible, 'Accessible', 'Not accessible', 'Access not recorded'),
+    fact(r.medical, 'Medical support', 'No medical support', 'Medical support not recorded'),
+    fact(r.assisted, 'Assisted-evacuation support', 'No assisted-evacuation support', 'Assisted-evacuation support not recorded'),
+  ].join(' · ');
+}
 export class NormalArrivalModel {
   readonly globalContext = signal<NAGlobalContext | null>(null);
   readonly context = signal<NAContext | null>(null);
@@ -154,6 +243,8 @@ export class NormalArrivalModel {
   readonly conflict = signal(false);
   readonly storageError = signal(false);
   readonly latest = signal<NAContext | null>(null);
+  /** True after "Compare latest arrival records" found the records as the person reviewed them; any later step clears it. */
+  readonly unchanged = signal(false);
   readonly locked = computed(() => this.busy() || !!this.pending() || this.storageError() || this.conflict());
   readonly selectedRoom = computed(() => {
     const p = this.placement();
@@ -250,6 +341,7 @@ export class NormalArrivalModel {
     this.current.set(null);
     this.latest.set(null);
     this.latestRaw = null;
+    this.unchanged.set(false);
     this.optionPage = null;
     this.draft.set(null);
     this.confirmation.set(null);
@@ -365,7 +457,7 @@ export class NormalArrivalModel {
             },
             allowed: r.available,
             reasons: r.reasons,
-            support_summary: `Ready ${r.ready ?? 'not recorded'}; accessible ${r.accessible ?? 'not recorded'}; medical ${r.medical ?? 'not recorded'}; assisted ${r.assisted ?? 'not recorded'}`,
+            support_summary: roomSupportText(r),
             binding:
               source && s
                 ? {
@@ -408,6 +500,7 @@ export class NormalArrivalModel {
     if (this.busy()) return;
     const epoch = this.epoch;
     this.busy.set(true);
+    this.unchanged.set(false);
     try {
       const { global, raw } = await this.fetchCurrent();
       if (epoch !== this.epoch) return;
@@ -437,6 +530,7 @@ export class NormalArrivalModel {
     this.receipt.set(null);
     this.latest.set(null);
     this.latestRaw = null;
+    this.unchanged.set(false);
     this.error.set('');
   }
   chooseMember(id: string, on: boolean) {
@@ -471,6 +565,7 @@ export class NormalArrivalModel {
     const epoch = this.epoch,
       ids = [...this.selected()];
     this.busy.set(true);
+    this.unchanged.set(false);
     try {
       const raw = await this.api.current(this.aggregate, this.controller.signal),
         o = await this.api.options(
@@ -503,19 +598,32 @@ export class NormalArrivalModel {
     if (!this.optionPage?.next_cursor) return Promise.resolve();
     return this.options(true);
   }
+  /**
+   * Reads the records again and compares them with the ones reviewed. E2E round 9 (11 Dec 2026): this raised "The reviewed
+   * records changed" on every read, as it never compared. Now the same facts are compared on both sides (recordFacts,
+   * sameOptions): when they match it says nothing changed; a conflict a write already reported stays until adopted.
+   */
   async compare() {
     if (this.busy() || this.pending()) return;
     const epoch = this.epoch;
     this.busy.set(true);
+    this.unchanged.set(false);
     try {
       const raw = await this.api.current(this.aggregate, this.controller.signal),
         o = this.selected().length ? await this.api.options(this.aggregate, [...this.selected()], undefined, this.controller.signal) : null;
       if (epoch !== this.epoch) return;
       this.checkCurrent(raw);
       if (o) this.checkOptions(o, raw, this.selected());
+      const reviewed = this.current();
+      this.confirmation.set(null);
+      if (!this.conflict() && reviewed && recordFacts(reviewed) === recordFacts(raw) && sameOptions(this.optionPage, o)) {
+        this.latestRaw = null;
+        this.latest.set(null);
+        this.unchanged.set(true);
+        return;
+      }
       this.latestRaw = { current: raw, options: o };
       this.latest.set(this.project(raw, o));
-      this.confirmation.set(null);
       this.conflict.set(true);
     } catch (e) {
       if (epoch === this.epoch) this.fail(e);
@@ -543,6 +651,7 @@ export class NormalArrivalModel {
     this.selected.set([...d.member_ids]);
     this.placement.set(structuredClone(d.placement));
     this.receipt.set(null);
+    this.unchanged.set(false);
     this.setConfirmation(d);
   }
   private setConfirmation(d: NADraft) {
@@ -668,6 +777,7 @@ export class NormalArrivalModel {
       },
       body = build({ contract: NORMAL_ARRIVAL_CONTRACT, client_uuid: p.uuid, attempt_id: p.attempt_id });
     this.busy.set(true);
+    this.unchanged.set(false);
     let dispatched = false;
     try {
       const hash = await arrivalRequestHash(body);

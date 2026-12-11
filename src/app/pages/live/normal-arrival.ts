@@ -104,6 +104,26 @@ export class NormalArrivalPage {
    * a draft already used. A recorded arrival is the stepper's result: every step done, the receipt, and what comes next.
    */
   readonly arrived = computed(() => this.model.receipt()?.kind === 'arrive');
+  /**
+   * The family's reasons under Current availability (E2E 11 Dec 2026: "Choose the arriving people, then check rooms." stayed
+   * on the Record step and on the result): none on Record and once the arrival is recorded.
+   */
+  readonly availability = computed(() => (this.arrived() || this.step() === 4 ? [] : (this.model.context()?.reasons ?? [])));
+  /**
+   * Saved arrival drafts, each once: those not used yet first, then by when they were used, newest first (E2E 11 Dec 2026:
+   * the same "… · 1 person · Consumed by a recorded arrival" line twice, with no date). As on the checkout page.
+   */
+  readonly savedDrafts = computed(() => {
+    const seen = new Set<string>(),
+      order = (d: { consumed_at: string | null; updated_at: string }) => d.consumed_at ?? '9999' + d.updated_at;
+    return (this.model.current()?.drafts ?? [])
+      .filter((d) => !seen.has(d.id) && !!seen.add(d.id))
+      .sort((a, b) => order(b).localeCompare(order(a)));
+  });
+  /** E2E round 9 (11 Dec 2026): "Saved arrival drafts" while one is not used yet; "Earlier arrival drafts" once every one is. */
+  readonly draftsHeading = computed(() =>
+    this.savedDrafts().some((d) => !d.consumed_at) ? 'Saved arrival drafts' : 'Earlier arrival drafts',
+  );
   /** Someone in the family can still arrive, and this person may record it. */
   readonly anotherPossible = computed(() => this.canManage() && (this.model.context()?.members ?? []).some((m) => m.eligible));
   /** The physical confirmation's two minutes (the server's hold) have run out. */
@@ -297,6 +317,14 @@ export class NormalArrivalPage {
   /** A room's own reasons: the center's reason, which every room of it repeats, is said once on the center. */
   roomReasons(centre: { reasons: string[] }, room: { reasons: string[] }) {
     return room.reasons.filter((r) => !centre.reasons.includes(r));
+  }
+  /**
+   * A center's reasons. E2E round 9 (11 Dec 2026): a center with no rooms read "Unknown / Unknown" in every figure, "Not set
+   * up for arrivals…" and "No current active rooms are available." It now reads one line, "Not set up for arrivals: no rooms
+   * yet.", with no figures; its other reasons stay, and the one that says it has no rooms is not said twice.
+   */
+  centreReasons(centre: { reasons: string[]; rooms: unknown[] }) {
+    return centre.rooms.length ? centre.reasons : centre.reasons.filter((r) => r !== 'READINESS_CONFIGURATION_REQUIRED');
   }
   /** What every row would repeat, said once for the list: a shared support-needs line, and each reason with its people. */
   readonly memberNotes = computed(() => {

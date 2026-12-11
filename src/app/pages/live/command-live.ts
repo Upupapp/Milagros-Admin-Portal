@@ -68,7 +68,7 @@ import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
 import { dateTime, dayLabel, dayTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { PHASE_LABELS, residentView } from '../../core/status';
+import { PHASE_LABELS, incidentState, noTeamOutcome, residentView } from '../../core/status';
 import { InfoTip } from '../info-tip';
 import { DispatchDrafts } from '../../core/dispatch-draft';
 import { CommandSavedNotes } from '../../core/command-saved-note';
@@ -226,6 +226,9 @@ export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | '
     case 'closure':
       return 'Closure of ' + i.ref + ' proposed. It waits for review by someone else who can close incidents.';
     case 'review':
+      // E2E round 7 (11 Dec 2026): reopening a closed incident is its own action, named as such.
+      if (['closed', 'legacy_closed'].includes(before) && i.phase === 'received')
+        return ref + ' reopened. It is back to Received, to be validated again.';
       return i.phase === 'closed' ? 'Closure approved. ' + ref + ' is closed.' : i.phase === before ? ref + ' saved.' : moved;
     default:
       return i.phase === before ? ref + ' saved.' : moved;
@@ -309,24 +312,34 @@ const readinessDraft = (): CommandReadiness => ({
   equipment_checked: false,
   comms_checked: false,
 });
-/** A new readiness check: checked a moment ago (never later than the server's clock), valid for just under 24 hours. */
+/**
+ * A new readiness check: checked a moment ago (five seconds back, to the second, so never later than the server's clock),
+ * valid for 24 hours. E2E round 7 (11 Dec 2026): it expires at the 24-hour limit itself, so the expiry and the bar's
+ * "24 h limit" name the same time (they were a minute apart).
+ */
 export const freshReadinessTimes = (now = Date.now(), changedAt?: string) => {
-  let checked = Math.floor((now - 60_000) / 60_000) * 60_000;
+  let checked = Math.floor((now - 5_000) / 1000) * 1000;
   // QA (10 Dec 2026): a check can't come before the resource's last change (the server refuses it), so a team
   // that was just edited starts its check a second after that change.
   const changed = changedAt ? Date.parse(changedAt) : NaN;
   if (Number.isFinite(changed) && checked <= changed) checked = Math.ceil((changed + 1) / 1000) * 1000;
-  return { checked_at: new Date(checked).toISOString(), expires_at: new Date(checked + 24 * 3_600_000 - 60_000).toISOString() };
+  return { checked_at: new Date(checked).toISOString(), expires_at: new Date(checked + 24 * 3_600_000).toISOString() };
 };
 /** A resource's saved check as a draft. QA (10 Dec 2026): a new check starts at now and runs 24 hours, not at the old
- *  check's expired times. */
+ *  check's expired times. E2E round 7 (11 Dec 2026): a current check keeps its ticks as saved; an expired one's ticks
+ *  belong to that old check, so a new check starts with none. */
 const savedReadiness = (r: CommandResource): CommandReadiness => {
   const saved = r.readiness
     ? (Object.fromEntries(
         Object.keys(readinessDraft()).map((k) => [k, r.readiness![k as keyof CommandReadiness]]),
       ) as unknown as CommandReadiness)
     : readinessDraft();
-  if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now()) Object.assign(saved, freshReadinessTimes(Date.now(), r.updated_at));
+  if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now())
+    Object.assign(saved, freshReadinessTimes(Date.now(), r.updated_at), {
+      roster_checked: false,
+      equipment_checked: false,
+      comms_checked: false,
+    });
   return saved;
 };
 const resourceFields = (r: CommandResource): CommandResourceFields => ({
@@ -427,7 +440,7 @@ export class LiveCommandPage {
   readonly closure = signal(closureDraft());
   readonly publicMessage = signal('');
   /** E2E (10 Dec 2026): no decision until the reviewer chooses one, so a closure is never returned by accident. */
-  readonly reviewDecision = signal<'' | 'approve' | 'return' | 'reopen'>('');
+  readonly reviewDecision = signal<'' | 'approve' | 'return'>('');
   readonly reviewReason = signal('');
   readonly reviewAttested = signal(false);
   readonly inspected = signal<string[]>([]);
@@ -473,6 +486,13 @@ export class LiveCommandPage {
   readonly fromIncident: string | null = this.route.snapshot.queryParamMap?.get('from') ?? null;
   /** History, teams sent, handover and (on Dispatch) the team list are still loading after the incident opened. */
   readonly supportingLoading = signal(false);
+  /** The team list of the incident's barangay is being read (its first page). */
+  readonly resourcesLoading = signal(false);
+  /**
+   * E2E round 9 (11 Dec 2026): Dispatch says it is loading until the incident and the teams of its own barangay are in;
+   * it never shows the first barangay on the list, or "no teams serve this barangay", while they load.
+   */
+  readonly teamsLoading = computed(() => !this.bundle() || this.supportingLoading() || this.resourcesLoading());
   readonly supportingError = signal('');
   private epoch = 0;
   private listSequence = 0;
@@ -505,7 +525,7 @@ export class LiveCommandPage {
     const b = this.bundle();
     if (this.caseView && b)
       return [
-        { label: 'Phase', value: this.w(b.incident.phase) },
+        { label: 'Phase', value: this.stateOf(b.incident).label },
         { label: 'Resident says', value: urgencyWord(b.incident.intake.reported_urgency) },
         {
           label: 'Staff rating',
@@ -573,14 +593,48 @@ export class LiveCommandPage {
   nextLabel(step: string, decision?: string | null): string {
     return step === 'validate' && decision ? 'Change the decision' : (this.nextLabels[step] ?? '');
   }
-  /** Each stage tab against the incident's phase: done, the current one, or still to come. */
-  stageState(stage: string, phase: string): string {
+  /**
+   * Each stage tab against the incident's phase: done, the current one, or still to come. E2E round 7 (11 Dec 2026): a
+   * report reviewed as not actionable or a duplicate goes to closure without a team, so Dispatch and Response are skipped,
+   * never ticked as done. E2E round 9 (11 Dec 2026): Validate is done there: the review that decided it was recorded on it.
+   */
+  stageState(stage: string, phase: string, decision?: string | null): string {
     const order = ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review'];
     const at: Record<string, number> = { received: 1, validated: 2, dispatched: 3, responding: 3, closure_review: 5, closed: 6 };
+    const noTeam = !!noTeamOutcome(decision) && ['received', 'closure_review', 'closed'].includes(phase);
+    if (noTeam && ['dispatch', 'response'].includes(stage)) return 'skipped';
+    if (noTeam && stage === 'validate') return 'done';
     const i = order.indexOf(stage),
-      n = at[phase];
+      n = noTeam && phase === 'received' ? 4 : at[phase];
     if (i < 0 || n === undefined) return '';
     return i < n ? 'done' : i === n ? 'now' : 'later';
+  }
+  /** E2E round 7: the incident's pill, the review outcome ("Not actionable") while a report waits to close without a team. */
+  stateOf(i: Pick<CommandCase, 'phase' | 'triage'>) {
+    return incidentState(i.phase, i.triage?.decision);
+  }
+  /** The report was reviewed as not actionable or a duplicate: it is closed without sending a team. */
+  noTeam() {
+    return !!noTeamOutcome(this.bundle()?.incident.triage?.decision);
+  }
+  /** E2E round 9 (11 Dec 2026): what the review decided, in words ("not actionable", "duplicate"), or '' for a report sent a team. */
+  noTeamWord(decision?: string | null) {
+    const d = noTeamOutcome(decision);
+    return d === 'duplicate' ? 'duplicate' : d === 'not_actionable' ? 'not actionable' : '';
+  }
+  /** The Validate tab of a report closed without a team says what its review decided ("Reviewed: not actionable"). */
+  stageNote(stage: string, phase: string, decision?: string | null) {
+    const word = this.noTeamWord(decision);
+    return word && stage === 'validate' && ['received', 'closure_review', 'closed'].includes(phase) ? 'Reviewed: ' + word : '';
+  }
+  /**
+   * A closure's outcome in words. E2E round 9 (11 Dec 2026): a report reviewed as not actionable or a duplicate is closed
+   * without a response, whatever outcome its form carried ("Resolved" by default), so it says that.
+   */
+  closureOutcome(outcome: string) {
+    const word = this.noTeamWord(this.bundle()?.incident.triage?.decision);
+    if (!word) return outcomeWord(outcome);
+    return (this.closedCase() ? 'Closed without a response: ' : 'To close without a response: ') + word;
   }
   readonly decisions = [
     ['validate', 'Validate'],
@@ -1308,6 +1362,15 @@ export class LiveCommandPage {
     );
   }
   readonly localTime = reliefLocalTime;
+  /**
+   * E2E round 9 (11 Dec 2026): a readiness time in its field to the minute (step 60, no seconds); the browser draws the
+   * field in its own format ("12/11/2026 01:46 PM"), so the same time is said beside it in words, as the window below
+   * says it ("11 Dec, 1:46 PM"). A time left untouched keeps its seconds; one typed is to the minute.
+   */
+  minuteInput(iso: string) {
+    return reliefLocalTime(iso).slice(0, 16);
+  }
+  readonly inWords = (iso: string) => (Number.isFinite(Date.parse(iso)) ? dayTime(iso) : '');
   readonly json = (v: unknown) => JSON.stringify(v, null, 2);
   readonly phases: CommandPhase[] = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed', 'legacy_closed'];
   readonly capabilities: CommandNeed['capability'][] = [
@@ -1644,7 +1707,7 @@ export class LiveCommandPage {
         this.clear();
         // E2E (11 Dec 2026): the last action's note stays on the incident's screen the person lands on (Validate opens
         // Dispatch, Dispatch opens Response); another incident, or a screen that is not an incident's, drops it.
-        const note = this.caseView ? this.savedNotes.on(this.actor(), this.id()) : null;
+        const note = this.caseView ? this.savedNotes.on(this.actor(), this.id(), this.view) : null;
         if (!this.caseView) this.savedNotes.clear();
         if (note) this.saved.set({ view: this.view, kind: note.kind, text: note.text });
         if (this.canView()) {
@@ -1652,6 +1715,15 @@ export class LiveCommandPage {
           void this.sweepPending();
         } else this.busy.set(false);
       });
+    });
+    // E2E round 7 (11 Dec 2026): Dispatch showed its error under the old "moved to Validated" note. A new error replaces
+    // the last action's note, here and on the incident's other screens.
+    effect(() => {
+      if (this.error())
+        untracked(() => {
+          this.saved.set(null);
+          this.savedNotes.clear();
+        });
     });
     if (this.view === 'queue' || this.view === 'command') {
       const focus = () => this.refresher.nudge();
@@ -1684,6 +1756,14 @@ export class LiveCommandPage {
   dispatchEligible() {
     const i = this.bundle()?.incident;
     return !!i && i.phase === 'validated' && i.verified_revision === i.content_revision;
+  }
+  /**
+   * The report is not validated (or was changed since), so Dispatch waits for that. E2E round 9 (11 Dec 2026): only then;
+   * once teams are sent the incident is past validation, and this never shows while the dispatch's result loads.
+   */
+  dispatchNeedsValidation() {
+    const i = this.bundle()?.incident;
+    return !!i && (i.phase === 'received' || (i.phase === 'validated' && i.verified_revision !== i.content_revision));
   }
   cancelEligible() {
     return this.casePhase('dispatched') && this.bundle()!.incident.response_revision === 0;
@@ -1747,22 +1827,26 @@ export class LiveCommandPage {
    * E2E (11 Dec 2026): why "Why some proof is missing" must be filled in, or '' when it is optional. The server requires
    * it always on the exception path, and otherwise when neither this closure nor the last response has a photo or file
    * (cases.ts closure, CLOSURE_EVIDENCE_REQUIRED). A closure photo does not replace it on the exception path. Only while a
-   * closure can be proposed.
+   * closure can be proposed; E2E round 7 (11 Dec 2026): on a report closed without a team it stays required once the
+   * closure is sent (the field went back to "(if any)").
    */
   exceptionNeed(): string {
     const i = this.bundle()?.incident;
-    if (!i || !this.closureOpen()) return '';
-    if (this.exceptionPath()) return 'No team was sent, so say why there is no proof of a response.';
+    if (!i) return '';
+    if (this.noTeam() && ['received', 'closure_review', 'closed'].includes(i.phase))
+      return 'No team was sent, so say why there is no proof of a response.';
+    if (!this.closureOpen()) return '';
     if (!this.closure().evidence_ids.length && !(i.response_evidence_ids ?? []).length)
       return 'There are no photos or files from the response or for this closure, so say why there is no proof.';
     return '';
   }
   /**
    * E2E (11 Dec 2026): on the closure review, what a reviewer does after opening a proof file: the tick under Your review
-   * (it opens once every proof file is opened). '' for the other files, and for someone who cannot record the review.
+   * (it opens once every proof file is opened). '' for the other files, for someone who cannot record the review, and
+   * once the decision is recorded (E2E round 7).
    */
   proofNext(required: boolean): string {
-    return required && this.permission('Close')
+    return required && this.permission('Close') && this.reviewOpen()
       ? 'When you have opened each proof file, tick “I opened and reviewed the closure proof” under Your review.'
       : '';
   }
@@ -1788,10 +1872,16 @@ export class LiveCommandPage {
     const a = this.admissionReview();
     if (i.evacuees_transported && !a?.can_review)
       return 'Reviewing the closure of a transport needs a current MDRRMO review assignment for this incident.';
-    if (this.reviewDecision() === 'reopen') return 'Reopening is available once the incident is closed.';
     // Round 6: "No closure has been proposed." above already says why; the form needs no second sentence.
     if (!['closure_review'].includes(i.phase)) return '';
     return 'Approving a transport closure needs the current complete admission evidence and your attestation above.';
+  }
+  /**
+   * E2E round 9 (11 Dec 2026): the closure was sent (it waits for review, or the incident is closed). Its form then shows
+   * what was sent, read only: no file to add or remove and nothing to send again; the status line above says where it is.
+   */
+  closureSent() {
+    return this.casePhase('closure_review', 'closed', 'legacy_closed');
   }
   closureEligible() {
     const i = this.bundle()?.incident;
@@ -1807,7 +1897,87 @@ export class LiveCommandPage {
             !this.admissionAttested())))
     )
       return false;
-    return this.reviewDecision() === 'reopen' ? this.casePhase('closed', 'legacy_closed') : this.casePhase('closure_review');
+    return this.casePhase('closure_review');
+  }
+  /** The closure is waiting for its decision (the review form is open only then). */
+  reviewOpen() {
+    return this.casePhase('closure_review');
+  }
+  /** The incident is closed: its closure decision is shown read only. */
+  closedCase() {
+    return this.casePhase('closed', 'legacy_closed');
+  }
+  /** E2E round 7: the history entry of the decision that closed the incident (the latest approved review), if loaded. */
+  readonly decisionEntry = computed(
+    () =>
+      this.history()
+        .filter((h) => h.action === 'review' && h.snapshot?.phase === 'closed')
+        .sort((a, b) => b.recorded_at.localeCompare(a.recorded_at))[0] ?? null,
+  );
+  /**
+   * E2E round 7 (11 Dec 2026): a closed incident's closure decision, read only: the outcome, who decided and when (the
+   * server keeps the reviewer in the incident's history, not on the incident). Null while the incident is not closed.
+   */
+  readonly decision = computed(() => {
+    const i = this.bundle()?.incident;
+    if (!i || !['closed', 'legacy_closed'].includes(i.phase)) return null;
+    if (i.phase === 'legacy_closed')
+      return { outcome: 'Closed before this system, not reviewed', by: 'Not recorded', when: 'Not recorded', reason: '' };
+    const word = this.noTeamWord(i.triage?.decision);
+    const outcome = word
+      ? 'Approved · closed without a response: ' + word
+      : 'Approved · closed' + (i.closure ? ' as ' + outcomeWord(i.closure.outcome).toLowerCase() : '');
+    const h = this.decisionEntry();
+    if (!h) {
+      const unknown = this.supportingLoading() ? 'Loading…' : 'Not recorded';
+      return { outcome, by: unknown, when: unknown, reason: '' };
+    }
+    return { outcome, by: this.deciderName(h.acting_person_id, i.office_id), when: this.time(h.recorded_at), reason: h.source };
+  });
+  /**
+   * Who recorded the decision: their name in the incident's office, or that the name is not available here. E2E round 9
+   * (11 Dec 2026): the viewer's own decision names them too, with "(you)" after it, never a bare "You".
+   */
+  private deciderName(id: string, office: string) {
+    const key = office + '|' + id;
+    if (id && id === this.context()?.person_id) {
+      const me = this.people()[key] || this.access.current().name;
+      return me ? me + ' (you)' : 'You';
+    }
+    if (this.people()[key]) return this.people()[key];
+    return this.finding().includes(key) ? 'Looking up…' : 'Name not available';
+  }
+  /** Looks up the name of whoever closed the incident, for the read-only decision. */
+  private resolveDecider() {
+    const i = this.bundle()?.incident,
+      h = this.decisionEntry();
+    if (this.view !== 'closure-review' || i?.phase !== 'closed' || !h || h.acting_person_id === this.context()?.person_id) return;
+    if (!this.people()[i.office_id + '|' + h.acting_person_id]) void this.resolvePerson(h.acting_person_id, i.office_id);
+  }
+  /** E2E round 7: "Reopen this incident" shows its own short form; nothing is chosen for the person. */
+  readonly reopening = signal(false);
+  reopenEligible() {
+    return this.closedCase() && !!this.reviewReason().trim();
+  }
+  /**
+   * Reopens a closed incident (the server's review decision "reopen", Close permission, closed incidents only). It goes
+   * back to Received: the validation, the response and the closure are cleared and done again.
+   */
+  reopen() {
+    const b = this.bundle();
+    if (!b || !this.closedCase()) return;
+    if (!this.reviewReason().trim()) {
+      this.error.set('Some details need fixing. Nothing was sent; your entries are kept. Why reopen it: fill this in.');
+      this.reveal();
+      return;
+    }
+    const payload = {
+      decision: 'reopen' as const,
+      reason: this.reviewReason(),
+      evidence_attested: false,
+      public_message: this.publicMessage(),
+    };
+    void this.executeCase('review', 'Close', payload, (key) => this.api.review(b.incident.id, { ...key, ...payload }));
   }
   municipal() {
     return this.access.current().superAdmin || this.access.current().scope === 'lgu';
@@ -1955,6 +2125,7 @@ export class LiveCommandPage {
     this.error.set('');
     this.notice.set('');
     this.supportingError.set('');
+    this.resourcesLoading.set(false);
     this.writing.set(false);
     this.uploading.set(false);
     this.busy.set(true);
@@ -2071,6 +2242,8 @@ export class LiveCommandPage {
     this.admissionReview.set(null);
     this.admissionAttested.set(false);
     this.resourceSequence++;
+    this.resourcesLoading.set(false);
+    this.dispatchTried.set(false);
     this.bundle.set(structuredClone(b));
     this.fields.set(structuredClone(b.incident.assessment));
     this.officeId.set(b.incident.office_id);
@@ -2120,9 +2293,14 @@ export class LiveCommandPage {
     this.relation.set(null);
     this.handoff.set(null);
     this.reviewReason.set('');
-    // E2E (10 Dec 2026): a closed incident can only be reopened; otherwise the reviewer chooses (no "Return" by default).
-    this.reviewDecision.set(['closed', 'legacy_closed'].includes(b.incident.phase) ? 'reopen' : '');
+    // E2E (10 Dec 2026): the reviewer chooses (no "Return" by default). E2E round 7 (11 Dec 2026): never a preselected
+    // decision; a closed incident shows its decision read only, and reopening it is a separate action (reopen()).
+    this.reviewDecision.set('');
+    this.reopening.set(false);
     this.publicMessage.set('');
+    // An uploaded file is attached once its step is sent; a reload drops what was not sent. Only uploads still waiting
+    // or refused stay, to retry.
+    this.uploads.update((rows) => (rows.some((j) => j.state === 'uploaded') ? rows.filter((j) => j.state !== 'uploaded') : rows));
   }
   async supporting() {
     const epoch = this.epoch;
@@ -2135,6 +2313,7 @@ export class LiveCommandPage {
         this.loadHandoff(),
         ...(['resources', 'dispatch'].includes(this.view) ? [this.loadResources()] : []),
       ]);
+      if (epoch === this.epoch) this.resolveDecider();
     } catch (e) {
       if (epoch === this.epoch) this.supportingError.set(describeError(e));
     } finally {
@@ -2201,6 +2380,7 @@ export class LiveCommandPage {
       sequence = ++this.resourceSequence;
     if (!this.barangayId()) return;
     this.busy.set(true);
+    if (!more) this.resourcesLoading.set(true);
     try {
       const r = await this.api.resources(
         this.barangayId(),
@@ -2215,7 +2395,10 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
-      if (epoch === this.epoch && sequence === this.resourceSequence) this.busy.set(false);
+      if (epoch === this.epoch && sequence === this.resourceSequence) {
+        this.busy.set(false);
+        this.resourcesLoading.set(false);
+      }
     }
   }
   /** E2E (10 Dec 2026): Dispatch opens again with what the person had typed before "Check readiness". */
@@ -2347,21 +2530,23 @@ export class LiveCommandPage {
         );
         if (kind === 'dispatch') this.drafts.clear();
         this.applyCase(result);
+        // QA (10 Dec 2026): after Validate or Dispatch, open the next step instead of leaving the finished form on screen.
+        const next =
+          (kind === 'verify' || kind === 'dispatch') && phase !== b.incident.phase
+            ? this.caseNext(phase, result.incident.triage?.decision)
+            : null;
         // E2E (10 Dec 2026): the same result in the card where the action was done, with what comes next. E2E (11 Dec
-        // 2026): kept until the next action, also on the screen the page opens next for this incident (no timer).
+        // 2026): kept until the next action, also on the screen the page opens next for this incident (no timer); round
+        // 7: only there, so another action's screen does not repeat it.
         const text = savedText(kind, result.incident, b.incident.phase);
         this.saved.set({ view: this.view, kind, text });
-        this.savedNotes.keep({ person: this.actor(), incident: result.incident.id, kind, text });
+        this.savedNotes.keep({ person: this.actor(), incident: result.incident.id, kind, view: next ?? this.view, text });
         this.overview.set(null);
         // QA (10 Dec 2026): the saved incident is already on the page, so the next step opens without a manual reload.
         this.keys.clear();
         this.notice.set('');
         await this.supporting();
-        // QA (10 Dec 2026): after Validate or Dispatch, open the next step instead of leaving the finished form on screen.
-        if ((kind === 'verify' || kind === 'dispatch') && phase !== b.incident.phase) {
-          const next = this.caseNext(phase, result.incident.triage?.decision);
-          if (next) void this.router.navigate(this.link(next, result.incident.id)).catch(() => {});
-        }
+        if (next) void this.router.navigate(this.link(next, result.incident.id)).catch(() => {});
       },
       () => this.conflict.set(true),
     );
@@ -2559,19 +2744,28 @@ export class LiveCommandPage {
     return this.selectedResources().find((r) => r.resource_id === id);
   }
   /**
-   * Disp-B (owner's pick, 10 Dec 2026): the teams whose readiness is current come first, the free ones before those out on
-   * another incident; the teams that need a readiness check are folded under them, named in the fold's line.
+   * Disp-B (owner's pick, 10 Dec 2026): the teams ready to send (readiness current, one free) come first; the teams that
+   * need a readiness check are folded under them, named in the fold's line. E2E round 9 (11 Dec 2026): the teams in use
+   * have a heading of their own, so "Ready to send" never counts 0 above a card that reads "In use".
    */
-  readonly readyTeams = computed(() => {
-    // A team out on an incident (busyElsewhere) is listed with the ready ones as in use: its readiness can't be checked
-    // again while it is out, so it never belongs under "Needs a readiness check".
-    const listed = this.resources().filter((r) => r.readiness_current || !!this.busyElsewhere(r));
-    const free = (r: CommandResourceBundle) => r.readiness_current && r.available_quantity >= 1 && !this.busyElsewhere(r);
-    return [...listed.filter(free), ...listed.filter((r) => !free(r))];
-  });
-  readonly freeTeams = computed(
-    () => this.readyTeams().filter((r) => r.readiness_current && r.available_quantity >= 1 && !this.busyElsewhere(r)).length,
+  readonly readyTeams = computed(() =>
+    this.resources().filter((r) => r.readiness_current && r.available_quantity >= 1 && !this.busyElsewhere(r)),
   );
+  readonly freeTeams = computed(() => this.readyTeams().length);
+  /**
+   * In use: out on an incident, or none free. A team out on an incident (busyElsewhere) is listed here even when its check
+   * has run out: its readiness can't be checked again while it is out, so it never belongs under "Needs a readiness check".
+   */
+  readonly inUseTeams = computed(() =>
+    this.resources().filter((r) => !!this.busyElsewhere(r) || (r.readiness_current && r.available_quantity < 1)),
+  );
+  /** The in-use group's heading: where those teams are, when they are all in the same place. */
+  inUseHeading() {
+    const where = this.inUseTeams().map((r) => this.busyElsewhere(r) ?? '');
+    if (where.every((w) => w.startsWith('On another incident'))) return 'In use on other incidents';
+    if (where.every((w) => w === 'Already sent to this incident')) return 'Already sent to this incident';
+    return 'In use';
+  }
   readonly staleTeams = computed(() => this.resources().filter((r) => !r.readiness_current && !this.busyElsewhere(r)));
   staleNames() {
     return this.staleTeams()
@@ -2646,10 +2840,21 @@ export class LiveCommandPage {
       .map((n) => ({ capability: n.capability, unit: n.unit, needed: n.quantity, selected: have.get(n.capability + ':' + n.unit) ?? 0 }))
       .filter((s) => s.selected < s.needed);
   }
+  /** Dispatch was pressed with something missing: the fields it names are marked until they are filled in. */
+  readonly dispatchTried = signal(false);
+  /** E2E round 9 (11 Dec 2026): a field the "Some details need fixing" message names, marked invalid while it still lacks it. */
+  dispatchInvalid(key: 'teams' | 'lead' | 'instructions' | 'suitability') {
+    if (!this.dispatchTried()) return false;
+    if (key === 'teams') return !this.selectedResources().length;
+    if (key === 'lead') return !this.dispatchLead();
+    if (key === 'instructions') return !this.dispatchInstructions().trim();
+    return !this.suitability();
+  }
   dispatch() {
     const b = this.bundle();
     if (!b) return;
     const problems = this.dispatchProblems();
+    this.dispatchTried.set(problems.length > 0);
     if (problems.length) {
       this.error.set(['Some details need fixing. Nothing was sent; your entries are kept.', ...problems].join(' '));
       this.reveal();
@@ -2789,7 +2994,7 @@ export class LiveCommandPage {
     }
     const decision = this.reviewDecision();
     if (!decision) {
-      this.error.set('Decision: choose Approve, Return or Reopen. Nothing was sent.');
+      this.error.set('Decision: choose Approve or Return. Nothing was sent.');
       this.reveal();
       return;
     }
@@ -2908,6 +3113,19 @@ export class LiveCommandPage {
       state = { pending: 'Waiting to upload', uploaded: 'Uploaded', failed: 'Not uploaded' }[job.state];
     return [job.file.name, stage, job.message || state].join(' · ');
   }
+  /** E2E round 7 (11 Dec 2026): uploads still waiting or refused; the uploads card shows only while there are any. */
+  readonly uploadsLeft = computed(() => this.uploads().filter((j) => j.state !== 'uploaded'));
+  /**
+   * E2E round 7: beside a file on a step's form, that it is not sent yet (saving or sending the step attaches it), with
+   * its virus scan; '' once the step was saved with it.
+   */
+  unsentNote(stage: UploadJob['stage'], id: string): string {
+    const i = this.bundle()?.incident,
+      kept = !i ? [] : stage === 'assessment' ? i.assessment.evidence_ids : stage === 'closure' ? (i.closure?.evidence_ids ?? []) : [];
+    if (kept.includes(id)) return '';
+    const m = this.metadataCache()[id];
+    return 'Not sent yet: attached when you save or send this step.' + (m && 'scan_status' in m ? ' ' + virusScanText(m.scan_status) : '');
+  }
   stageIds(stage: UploadJob['stage']) {
     return stage === 'assessment'
       ? this.fields().evidence_ids
@@ -2971,7 +3189,8 @@ export class LiveCommandPage {
                     ...j,
                     state: 'uploaded',
                     // E2E (11 Dec 2026): the file's id is already in this step's draft; saving or sending the step attaches it.
-                    message: 'Uploaded. It is attached when you save or send this step. ' + virusScanText(file.scan_status),
+                    // E2E round 7: the step's file list says so (unsentNote) until it is sent.
+                    message: 'Uploaded. ' + virusScanText(file.scan_status),
                   }
                 : j,
             ),
@@ -3006,8 +3225,8 @@ export class LiveCommandPage {
     this.readiness.set(savedReadiness(r));
     this.latestResource.set(null);
     this.resourceConflict.set(false);
-    this.resetChecks('resource-check-');
-    this.readiness.update((d) => ({ ...d, roster_checked: false, equipment_checked: false, comms_checked: false }));
+    // E2E round 7 (11 Dec 2026): the check shows its ticks as saved (they were cleared after Save readiness).
+    this.readinessTimesEdited.set(false);
   }
   setResource<K extends keyof CommandResourceFields>(key: K, value: CommandResourceFields[K]) {
     this.resourceFields.update((r) => ({ ...r, [key]: value }));
@@ -3036,7 +3255,19 @@ export class LiveCommandPage {
     this.readiness.update((r) => ({ ...r, [key]: value }));
   }
   setReadinessTime(key: 'checked_at' | 'expires_at', value: string) {
+    this.readinessTimesEdited.set(true);
     this.setReadiness(key, reliefTimeFromPHT(value));
+  }
+  /**
+   * E2E round 7 (11 Dec 2026): the person set the check's times themselves. Until they do, the check is timed when it is
+   * saved (Checked said 11:05, the time the page opened, for a check saved at 11:08).
+   */
+  readonly readinessTimesEdited = signal(false);
+  /** E2E round 7: what a saved readiness check confirmed, for its history ("Roster, Equipment, Communications"). */
+  checksText(c: CommandReadiness | null | undefined): string {
+    if (!c) return '';
+    const done = this.readinessChecks.filter(([key]) => c[key]).map(([, label]) => label);
+    return done.length ? done.join(', ') : 'Nothing ticked';
   }
   /** The backend refuses to edit or recheck a resource that is out on an incident (RESOURCE_ALLOCATED); Res-A says so first. */
   resourceAllocated() {
@@ -3048,6 +3279,7 @@ export class LiveCommandPage {
     if (!r) return;
     this.resetChecks('resource-check-');
     this.readiness.set(savedReadiness(r));
+    this.readinessTimesEdited.set(false);
   }
   /** Res-A: the check's window on a 24-hour bar: how long it lasts and whether it stays inside the limit. */
   readonly readinessWindow = computed(() => {
@@ -3143,6 +3375,11 @@ export class LiveCommandPage {
       return;
     }
     if (check && !r) return;
+    // E2E round 7: a check the person did not time themselves is timed now, at the save, and the form shows that time.
+    if (check && !this.readinessTimesEdited()) {
+      Object.assign(readiness, freshReadinessTimes(Date.now(), r!.updated_at));
+      this.readiness.update((d) => ({ ...d, checked_at: readiness.checked_at, expires_at: readiness.expires_at }));
+    }
     if (check && Date.parse(readiness.checked_at) > Date.now() + 60_000) {
       this.error.set("The check time can't be later than now. Use the time the team was checked.");
       return;

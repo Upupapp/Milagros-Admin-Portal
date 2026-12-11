@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG } from './api-config';
-import { EvacuationApi } from './evacuation-api';
+import { EvacuationApi, nameSearchQ } from './evacuation-api';
 import { ApiClient } from './api-client';
 describe('Independent S06 transport boundaries', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -39,6 +39,23 @@ describe('Independent S06 transport boundaries', () => {
         private_note: fields.private_note,
       },
     });
+  });
+  it('round 9 (11 Dec 2026): a name search sends the typed name as q, trimmed, only from 2 to 100 characters', async () => {
+    const api = setup();
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ items: [], next_cursor: null }));
+    });
+    await api.identities('office-a', 'page-2', undefined, 50, '  Sample Dela Cruz ');
+    await api.identities('office-a', undefined, undefined, 50, 'S');
+    await api.identities('office-a', undefined, undefined, 50, 'x'.repeat(101));
+    await api.identities('office-a');
+    const params = urls.map((u) => new URL(u).searchParams);
+    expect(params.map((p) => p.get('q'))).toEqual(['Sample Dela Cruz', null, null, null]);
+    expect(params[0].get('cursor')).toBe('page-2');
+    expect(params[0].get('limit')).toBe('50');
+    expect(nameSearchQ(' ab ')).toBe('ab');
   });
   it('propagates withheld authority as unavailable without substituting an empty historical success', async () => {
     const api = setup(),

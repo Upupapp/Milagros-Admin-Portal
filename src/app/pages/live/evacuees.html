@@ -3,12 +3,12 @@
   @if(can('Register evacuees')){<a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="plus" [size]="16" />Register identity only</a>}
 </app-page-frame>
 <app-board-tabs label="Evacuation centers sections" [tabs]="chips()" selected="/sakuna/evacuee-monitoring" />
-@if(busy()){<p role="status">Working…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}
+@if(working()){<p role="status">Working…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}
 @if(view==='unavailable'){<section class="card stack"><h2>Physical actions are not available here</h2><p>There is no physical confirmation, arrival, transfer, receipt or checkout action here. Return to the identity registry or administrative assistance.</p></section>}
 @if(pendingRef();as p){<section class="note warn stack"><h2>{{conflict()?'Conflict · input retained':'Unresolved operation · reconcile before another write'}}</h2><p class="reference">{{w(p.kind)}}</p><p>What you type here stays only on this screen. Reloading or switching accounts clears it. Only the reference number is remembered in this tab.</p>@if(canRetry()){<button class="btn" [disabled]="busy()" (click)="retry()">Retry exact original operation</button>}@if(recoverySupported()){<button class="btn" [disabled]="busy()||access.viewingAs()" (click)="recover()">Read original command receipt and current family</button>}@else{<p>Receipt lookup by reference covers assistance only. A registration or preparation can be tried again with the same input before you leave. If that input was cleared, check the registry or saved preparation with the responsible administrator; it cannot be replaced here.</p>}</section>}
 @if(view==='registry'){<p class="notice warn">Use Check arrival to see which admission actions you can take.</p><app-evacuee-needs />}@if(view==='registry'&&!canOpenCentreDirectory()){<app-centre-summary />}@if(view==='registry'){<div class="bsplit">
-  <section class="bcard" aria-labelledby="ev-h" [attr.aria-busy]="busy()">
-    <div class="bhead"><h2 id="ev-h">Registered identities <span class="bnote">{{rows().length}} shown</span></h2></div>
+  <section class="bcard" aria-labelledby="ev-h" [attr.aria-busy]="busy()||listing()">
+    <div class="bhead"><h2 id="ev-h">Registered identities @if(listed()){<span class="bnote">{{rows().length}} shown</span>}</h2></div>
     @if(rows().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Registered identities</caption>
       <thead><tr><th>Family</th><th>Registry state</th><th class="r">Last checked</th></tr></thead>
       <tbody>@for(c of rows();track c.aggregate.id){
@@ -17,7 +17,7 @@
           <td><span [class]="'tag dot tone-'+(c.identity_current?'green':'gold')">{{c.identity_current?'Identity current':'Identity changed'}}</span><span class="s">{{stateText(c)}}</span></td>
           <td class="r">{{when(c.server_time)}}</td>
         </tr>}</tbody>
-    </table></div>}@else{<p>No families registered in your area yet.</p><app-office-assignment-hint domain="evacuation" />}
+    </table></div>}@else if(listed()){<p>No families registered in your area yet.</p><app-office-assignment-hint domain="evacuation" />}@else if(listing()){<p class="muted" role="status">Loading families…</p>}
     <div class="bfoot">@if(next()){<button class="btn" [disabled]="busy()" (click)="refreshRegistry(true)">Load more registry records</button>}<button class="btn" [disabled]="busy()" (click)="refreshRegistry()">Refresh registry</button></div>
   </section>
   <aside class="bcard bpanel" aria-label="Selected family">
@@ -50,10 +50,10 @@
  <section class="bcard" aria-labelledby="lf-h"><div class="lhead"><h2 id="lf-h">Families @if(nameQuery()){<span class="bnote">matching “{{nameQuery()}}”</span>}</h2><button type="button" class="btn link" [disabled]="busy()||!!pendingRef()" (click)="loadIdentities()">Refresh</button></div>
   <ul class="flist">@for(f of familyMatches();track f.family_id){<li><button type="button" class="fpick" [class.on]="identity()?.family_id===f.family_id" [attr.aria-pressed]="identity()?.family_id===f.family_id" [attr.aria-label]="'Review '+f.display.family_name" [disabled]="busy()||!!pendingRef()" (click)="chooseFamily(f.family_id,nameQuery())"><span class="dot" aria-hidden="true"></span><span class="t">{{f.display.family_name}}</span><span class="s">@if(headName(f);as head){Head: {{head}} · }{{plural(f.display.members.length, 'current member', 'current members')}}@if(f.app_sign_in===false){ · No app account}</span></button></li>}</ul>
   @if(identitiesFailed()){<p class="fine bad" role="alert">The family list didn’t load (the reason is at the top of the page). Refresh to try again, or check a reference.</p>}
-  @else if(!familyMatches().length){<p class="fine">{{noMatchText()}}</p>@if(nameQuery()&&identityNext()){<button type="button" class="btn link" [disabled]="busy()||!!pendingRef()||!canLocate()" (click)="searchFamilies()">{{searchNote()?'Search further':'Search all families'}}</button>}}
+  @else if(!familyMatches().length){<p class="fine">{{noMatchText()}}</p>@if(nameQuery()&&moreToRead()){<button type="button" class="btn link" [disabled]="busy()||!!pendingRef()||!canLocate()" (click)="searchFamilies()">{{searchNote()?'Search further':'Search all families'}}</button>}}
   @if(nameQuery()&&familyMatches().length&&searchNote()){<p class="fine" role="status">{{searchNote()}}</p>}
   @if(identitiesUnavailable();as n){<p class="fine">@if(identityNext()){So far, }{{n===1?'1 family is':n+' families are'}} not listed because {{n===1?'it':'they'}} can’t be registered as {{n===1?'it stands':'they stand'}}: a blocked or turned-off account, or a household record to correct. Check a reference to see why.</p>}
-  @if(identityNext()){<button type="button" class="btn link" [disabled]="busy()||!!pendingRef()" (click)="loadIdentities(true)">More families</button>}
+  @if(moreToRead()){<button type="button" class="btn link" [disabled]="busy()||!!pendingRef()" (click)="loadIdentities(true)">More families</button>}
   <p class="fine hint">QR image is read on this device; it is not uploaded.</p>
  </section>
  <section class="bcard" aria-labelledby="li-h">@if(identity();as f){<div class="lhead"><h2 id="li-h" tabindex="-1">Review family identity</h2><span [class]="'pill plain tone-'+(f.identity==='manual_confirmation_required'?'gold':'green')">{{f.identity==='manual_confirmation_required'?'Manual identity confirmation required':f.identity==='verified_resident_qr'?'Current signed resident identity':'Verified linked account · family record lookup only'}}</span></div>@if(f.app_sign_in===false){<p class="fine">No Milagros app account: this family was added by staff or imported. Confirm who they are in person. They won’t get updates in the app.</p>}

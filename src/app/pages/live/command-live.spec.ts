@@ -725,15 +725,16 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     expect(page.error()).toBe('Some details need fixing. I checked · Duplicates: confirm duplicates were checked.');
   });
   it("a new readiness check never starts before the resource's last change (QA, 10 Dec 2026)", () => {
-    const now = Date.parse('2026-12-10T10:07:30.000Z');
-    // Changed long ago: the check starts a minute back, on the minute, and runs just under 24 hours.
+    const now = Date.parse('2026-12-10T10:07:30.400Z');
+    // Changed long ago: the check starts five seconds back, on the second. E2E round 7: it runs exactly 24 hours, so the
+    // expiry is the bar's "24 h limit".
     expect(freshReadinessTimes(now, '2026-12-10T09:00:00.000Z')).toEqual({
-      checked_at: '2026-12-10T10:06:00.000Z',
-      expires_at: '2026-12-11T10:05:00.000Z',
+      checked_at: '2026-12-10T10:07:25.000Z',
+      expires_at: '2026-12-11T10:07:25.000Z',
     });
-    // Changed 20 seconds ago: the check starts the second after that change, still not later than now.
-    const t = freshReadinessTimes(now, '2026-12-10T10:07:10.400Z');
-    expect(t.checked_at).toBe('2026-12-10T10:07:11.000Z');
+    // Changed two seconds ago: the check starts the second after that change, still not later than now.
+    const t = freshReadinessTimes(now, '2026-12-10T10:07:28.400Z');
+    expect(t.checked_at).toBe('2026-12-10T10:07:29.000Z');
     expect(Date.parse(t.checked_at)).toBeLessThanOrEqual(now);
     expect(Date.parse(t.expires_at) - Date.parse(t.checked_at)).toBeLessThanOrEqual(24 * 3_600_000);
   });
@@ -1319,6 +1320,12 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(send.disabled).toBe(false);
     expect(el.querySelector('#closure-wait')).toBeNull();
+    // The closure's own files use the portal's file picker, not the browser's bare "Choose Files".
+    const pick = Array.from(el.querySelectorAll('label.filepick')).find((l) =>
+      l.textContent!.includes('Photos and files for the closure'),
+    )!;
+    expect(pick.querySelector('.fplabel')!.textContent!.trim()).toBe('Add photo or file');
+    expect(pick.querySelector('input[type="file"]')).not.toBeNull();
   });
   it('E2E (11 Dec 2026): the access and file limits are in words: "1 office", the file types and the virus scan', async () => {
     const { el } = await render(['View'], caseAt('received', null), 'incident', '#cl-disaster-now', {
@@ -1333,6 +1340,557 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(t).toContain('Not scanned for viruses: no virus scanner is set up on this server.');
     expect(t).not.toContain('video/mp4');
     expect(t).not.toContain('skipped');
+  });
+  // E2E round 7 (11 Dec 2026): the fixes from the screenshot run.
+  const closureOf = (exception = '') => ({
+    outcome: 'resolved',
+    summary: 'Sample: family moved to higher ground.',
+    people: 6,
+    evidence_ids: [],
+    exception,
+    handoff_required: false,
+    no_handoff_reason: 'No other office needed',
+    followup_owner_person_id: null,
+    followup: '',
+    response_revision: 1,
+    proposed_by_user_id: 'other',
+    proposed_at: '2026-11-09T06:55:00Z',
+  });
+  const closedCase = () =>
+    ({ ...caseAt('closed', null, 6), response_evidence_ids: ['r1'], closure: closureOf() }) as unknown as CommandCase;
+  const approvedEntry = (c: CommandCase) => ({
+    id: 'h-review',
+    version: 1,
+    created_at: '2026-11-09T08:00:00Z',
+    updated_at: '2026-11-09T08:00:00Z',
+    incident_id: 'a',
+    actor_user_id: 'u-reviewer',
+    acting_person_id: 'reviewer',
+    occurred_at: '2026-11-09T08:00:00Z',
+    recorded_at: '2026-11-09T08:00:00Z',
+    action: 'review',
+    source: 'Sample: proof checked.',
+    snapshot: c,
+  });
+  const proofFile = {
+    id: 'r1',
+    mime: 'image/jpeg',
+    size: 2048,
+    sha256: 'x',
+    available: true,
+    original_name: 'rescue.jpg',
+    representation: 'original',
+  };
+  it('E2E round 7: a closed incident shows its closure decision read only: who, when and the outcome, with no form', async () => {
+    const closed = closedCase();
+    const person = vi.fn().mockResolvedValue({ person_id: 'reviewer', name: 'MDRRMO Staff 2' });
+    const review = vi.fn().mockResolvedValue(bundleOf(caseAt('received', null, 7)));
+    const { fixture, el, page } = await render(['View', 'Close'], closed, 'closure-review', '.rpanel .rdone', {
+      get: vi.fn().mockResolvedValue({ ...bundleOf(closed), evidence: [proofFile] }),
+      history: vi.fn().mockResolvedValue({ items: [approvedEntry(closed)], next_cursor: null }),
+      person,
+      review,
+    });
+    const panel = el.querySelector('.railcol .rpanel')!;
+    await until(
+      () => panel.querySelector('.rdone')!.textContent!.includes('MDRRMO Staff 2'),
+      () => fixture.detectChanges(),
+    );
+    expect(panel.querySelector('h2')!.textContent).toBe('Closure decision');
+    expect(words(panel.querySelectorAll('.rdone dt'))).toEqual(['Decision', 'Decided by', 'When', 'Reason']);
+    expect(words(panel.querySelectorAll('.rdone dd'))).toEqual([
+      'Approved · closed as resolved',
+      'MDRRMO Staff 2',
+      '9 Nov 2026, 4:00 PM',
+      'Sample: proof checked.',
+    ]);
+    expect(person).toHaveBeenCalledWith('reviewer', 'office', expect.anything());
+    // No decision form, nothing chosen, nothing to record.
+    expect(panel.querySelector('select')).toBeNull();
+    expect(page.reviewDecision()).toBe('');
+    expect(words(panel.querySelectorAll('button'))).not.toContain('Record closure decision');
+    // The report's files are counted, not "Opened 0 of 1", and none asks to be opened before approving.
+    const report = el.querySelector('section.crev')!;
+    expect(report.querySelector('.crows')!.textContent).toContain('1 photo or file');
+    expect(report.textContent).not.toContain('Opened 0 of 1');
+    expect(report.textContent).not.toContain('open it before approving');
+    // Reopening is its own, deliberate action: a form of its own, and nothing is sent without a reason.
+    expect(panel.querySelector('fieldset.reopen')).toBeNull();
+    click(panel as HTMLElement, 'Reopen this incident');
+    fixture.detectChanges();
+    const form = panel.querySelector('fieldset.reopen')!;
+    expect(form.querySelector('legend')!.textContent).toBe('Reopen this incident');
+    expect(form.querySelector('#reopen-what')!.textContent).toContain('back to Received');
+    const send = () =>
+      Array.from(form.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Reopen the incident')!;
+    expect(send().disabled).toBe(true);
+    page.reviewReason.set('Sample: the water is rising again.');
+    fixture.detectChanges();
+    expect(send().disabled).toBe(false);
+    send().click();
+    await until(
+      () => !!el.querySelector('.rpanel .note.ok'),
+      () => fixture.detectChanges(),
+    );
+    expect(review).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({ decision: 'reopen', reason: 'Sample: the water is rising again.', evidence_attested: false }),
+    );
+    expect(el.querySelector('.rpanel .note.ok')!.textContent).toBe(
+      'Incident report IR-2026-0010 reopened. It is back to Received, to be validated again.',
+    );
+  });
+  it('E2E round 7: someone who cannot Close sees a closed incident’s decision without a way to reopen it', async () => {
+    const closed = closedCase();
+    const { el } = await render(['View'], closed, 'closure-review', '.rpanel .rdone', {
+      history: vi.fn().mockResolvedValue({ items: [approvedEntry(closed)], next_cursor: null }),
+      person: vi.fn().mockResolvedValue({ person_id: 'reviewer', name: 'MDRRMO Staff 2' }),
+    });
+    const panel = el.querySelector('.railcol .rpanel')!;
+    expect(panel.querySelector('h2')!.textContent).toBe('Closure decision');
+    expect(words(panel.querySelectorAll('button'))).not.toContain('Reopen this incident…');
+    expect(panel.querySelector('select')).toBeNull();
+  });
+  it('E2E round 7 and 9: a report reviewed as not actionable says so in its pill, Validate is done and Dispatch and Response skipped', async () => {
+    const reviewed = { ...caseAt('received', null), triage: { decision: 'not_actionable' } } as unknown as CommandCase;
+    const { el } = await render(['View', 'Verify', 'Respond'], reviewed);
+    const pill = el.querySelector('.pagehead .ctitle .ctags .tag.dot')!;
+    expect(pill.textContent).toBe('Not actionable');
+    expect(pill.className).toContain('tone-slate');
+    const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
+    const states = Array.from(nav.querySelectorAll('a.st:not(.tl)')).map((a) => [
+      a.textContent!.replace(/\s+/g, ' ').trim(),
+      ['done', 'now', 'later', 'skipped'].find((s) => a.classList.contains(s)),
+    ]);
+    expect(states).toEqual([
+      ['Report', 'done'],
+      // E2E round 9 (11 Dec 2026): the not-actionable decision was recorded on Validate, so it is done, not skipped.
+      ['Validate (reviewed: not actionable)', 'done'],
+      ['Dispatch (skipped: no team was sent)', 'skipped'],
+      ['Response (skipped: no team was sent)', 'skipped'],
+      ['5Closure', 'now'],
+      ['6Review', 'later'],
+    ]);
+    expect(nav.querySelectorAll('a.st.skipped app-icon').length).toBe(2);
+    expect(nav.querySelectorAll('a.st')[1].getAttribute('title')).toBe('Reviewed: not actionable');
+  });
+  it('E2E round 7: once its closure is sent, a report closed without a team still names what staff recorded and why proof is missing', async () => {
+    const sent = {
+      ...caseAt('closure_review', null, 4),
+      triage: { decision: 'not_actionable' },
+      closure: closureOf('Synthetic: nothing a response team could act on.'),
+    } as unknown as CommandCase;
+    const { el } = await render(['View', 'Close'], sent, 'closure-review', '.rpanel');
+    expect(el.querySelector('section.crev h2')!.textContent).toBe('What staff recorded');
+    // Nothing was ticked as done that never happened.
+    const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
+    expect(nav.querySelectorAll('a.st.skipped').length).toBe(2);
+    expect(nav.querySelector('a.st.now')!.textContent).toContain('Review');
+    // The pill shows the phase it is in now.
+    expect(el.querySelector('.pagehead .ctags .tag.dot')!.textContent).toBe('Closure review');
+  });
+  it('E2E round 7: the sent closure of a report no team went to keeps “Why some proof is missing” as required', async () => {
+    const sent = {
+      ...caseAt('closure_review', null, 4),
+      triage: { decision: 'not_actionable' },
+      closure: closureOf('Synthetic: nothing a response team could act on.'),
+    } as unknown as CommandCase;
+    const { el } = await render(['View', 'Respond'], sent, 'closure', '#closure-wait');
+    expect(el.querySelector('#closure-exception-why')!.textContent).toBe('No team was sent, so say why there is no proof of a response.');
+    expect(el.textContent).not.toContain('Why some proof is missing (if any)');
+    // E2E round 9 (11 Dec 2026): sent, the closure reads only: no file to add, nothing to send again.
+    expect(el.querySelector<HTMLFieldSetElement>('#closure-wait ~ fieldset')!.disabled).toBe(true);
+    expect(el.querySelector('label.filepick')).toBeNull();
+  });
+  it('E2E round 7: the remove button stays on its need’s row; only the fields wrap', async () => {
+    const { fixture, el, page } = await render(['View', 'Verify'], caseAt('received', null), 'validate');
+    page.addNeed('triage');
+    fixture.detectChanges();
+    const row = el.querySelector('.needs .needrow')!;
+    const fields = row.querySelector('.needfields')!;
+    expect(fields.parentElement).toBe(row);
+    expect(fields.querySelectorAll('select, input').length).toBe(3);
+    const remove = row.querySelector('button.iconbtn')!;
+    expect(remove.parentElement).toBe(row);
+    expect(remove.getAttribute('aria-label')).toBe('Remove requirement 1');
+  });
+  it('E2E round 7: a note is shown only on the screen it was meant for, and a new error replaces it', async () => {
+    const { fixture, page } = await render(['View', 'Respond'], caseAt('dispatched', null), 'response');
+    await page.executeCase('response', 'Respond', { action: 'update' }, async () => bundleOf(caseAt('responding', null, 2)));
+    expect(page.saved()?.text).toBe('Update for IR-2026-0010 posted. It moved to Responding.');
+    // A refusal on the same screen replaces the note.
+    page.error.set('Some details need fixing. Nothing was sent; your entries are kept.');
+    await until(
+      () => page.saved() === null,
+      () => fixture.detectChanges(),
+    );
+    // Posted again, then the Closure step is opened: the update's note stays on Response.
+    page.error.set('');
+    await page.executeCase('response', 'Respond', { action: 'update' }, async () => bundleOf(caseAt('responding', null, 3)));
+    expect(page.saved()).not.toBeNull();
+    TestBed.inject(ActivatedRoute).snapshot.data['view'] = 'closure';
+    const next = TestBed.createComponent(LiveCommandPage);
+    const el = next.nativeElement as HTMLElement;
+    await until(
+      () => !next.componentInstance.busy() && !!el.querySelector('#closure-wait'),
+      () => next.detectChanges(),
+    );
+    expect(next.componentInstance.saved()).toBeNull();
+    expect(el.textContent).not.toContain('Update for IR-2026-0010 posted.');
+  });
+  it('E2E round 7: the uploads card shows only while a file is uploading or was refused', async () => {
+    const { fixture, el, page } = await render(['View', 'Respond'], caseAt('responding', null), 'response');
+    const file = (name: string) => new File(['SYNTHETIC'], name, { type: 'image/jpeg' });
+    page.uploads.set([
+      { id: 'u1', file: file('sent.jpg'), stage: 'response', state: 'uploaded', message: 'Uploaded.' },
+      { id: 'u2', file: file('refused.jpg'), stage: 'response', state: 'failed', message: 'This file is not allowed.' },
+    ]);
+    fixture.detectChanges();
+    const card = () => Array.from(el.querySelectorAll('section.card')).find((s) => /Files (being|not) uploaded/.test(s.textContent!));
+    expect(card()!.querySelector('h2')!.textContent).toBe('Files not uploaded');
+    expect(card()!.textContent).not.toContain('sent.jpg');
+    expect(card()!.textContent).toContain('refused.jpg · Response update · This file is not allowed.');
+    expect(words(card()!.querySelectorAll('button'))).toEqual(['Retry the uploads']);
+    page.uploads.set([{ id: 'u1', file: file('sent.jpg'), stage: 'response', state: 'uploaded', message: 'Uploaded.' }]);
+    fixture.detectChanges();
+    expect(card()).toBeUndefined();
+    expect(el.textContent).not.toContain('Retry the uploads');
+  });
+  it('E2E round 7: a saved readiness check keeps its ticks, is timed at the save, and its history names what was checked', async () => {
+    const changed = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    const base = {
+      id: 'a',
+      version: 3,
+      created_at: changed,
+      updated_at: changed,
+      name: 'Sample rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 0,
+      capabilities: [],
+      notes: '',
+      readiness: null as Record<string, unknown> | null,
+      readiness_fingerprint: null,
+    };
+    let now = base;
+    const readiness = vi.fn(async (_id: string, body: { readiness: Record<string, unknown> }) => {
+      const at = new Date().toISOString();
+      now = {
+        ...base,
+        version: 4,
+        updated_at: at,
+        readiness: { ...body.readiness, actor_user_id: 'u', acting_person_id: 'staff', recorded_at: at },
+      };
+      return now;
+    });
+    const { fixture, el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', 'fieldset.rcheck', {
+      getResource: vi.fn(async () => ({
+        resource: now,
+        readiness_current: now !== base,
+        reason: now === base ? 'readiness_missing_or_expired' : null,
+        available_quantity: 1,
+      })),
+      resourceHistory: vi.fn(async () => ({
+        items:
+          now === base
+            ? []
+            : [
+                {
+                  id: 'h1',
+                  version: 1,
+                  created_at: now.updated_at,
+                  updated_at: now.updated_at,
+                  resource_id: 'a',
+                  actor_user_id: 'u',
+                  acting_person_id: 'staff',
+                  recorded_at: now.updated_at,
+                  action: 'check',
+                  snapshot: now,
+                },
+              ],
+        next_cursor: null,
+      })),
+      readiness,
+    });
+    const check = el.querySelector('fieldset.rcheck')!;
+    // Two labels, two names: the check's time, and what was checked.
+    expect(check.querySelector('.formgrid label.field')!.firstChild!.textContent).toBe('Checked at');
+    expect(check.querySelector('#rc-checked')!.textContent).toBe('What was checked');
+    // The expiry is the bar's "24 h limit" itself.
+    const d = page.readiness();
+    expect(Date.parse(d.expires_at) - Date.parse(d.checked_at)).toBe(24 * 3_600_000);
+    expect(page.readinessWindow()!.text).toBe('Ready for 24 h 0 m');
+    // The page was opened ten minutes before the check is saved; nobody set the time by hand.
+    page.readiness.update((r) => ({
+      ...r,
+      checked_at: new Date(Date.now() - 600_000).toISOString(),
+      expires_at: new Date(Date.now() - 600_000 + 24 * 3_600_000).toISOString(),
+    }));
+    page.setReadiness('state', 'available');
+    page.setReadiness('source', 'Sample roll call');
+    page.setReadiness('roster_checked', true);
+    page.setReadiness('equipment_checked', true);
+    page.setReadiness('comms_checked', true);
+    (page as unknown as { fromIncident: string }).fromIncident = 'a';
+    const before = Date.now();
+    await page.saveResource(true);
+    const sent = readiness.mock.calls[0][1].readiness as { checked_at: string; expires_at: string };
+    expect(Date.parse(sent.checked_at)).toBeGreaterThanOrEqual(before - 6_000);
+    expect(Date.parse(sent.expires_at) - Date.parse(sent.checked_at)).toBe(24 * 3_600_000);
+    // After the save the check shows what was saved: its ticks stay, and its history names them.
+    expect(page.readiness()).toMatchObject({ roster_checked: true, equipment_checked: true, comms_checked: true });
+    await until(
+      () =>
+        check.querySelectorAll('.chips input:checked').length === 3 && (el.textContent ?? '').includes('Roster, Equipment, Communications'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.textContent).toContain('What was checkedRoster, Equipment, Communications · confirmed by Sample roll call');
+    // The way back to dispatch is on a line of its own, not run into the sentence before it.
+    const note = check.querySelector('.note.ok')!;
+    expect(note.textContent).toContain('Readiness check for Sample rescue team saved. Go back to dispatch to send it.');
+    expect(note.querySelector('br + a')!.textContent).toBe('Back to dispatch');
+  });
+
+  // E2E round 9 (11 Dec 2026): the last fixes from the screenshot run.
+  const team = (id: string, name: string, current: boolean, free: number) => ({
+    resource: {
+      id,
+      version: 1,
+      name,
+      kind: 'team',
+      office_id: 'office',
+      quantity: 1,
+      reserved_quantity: 1 - free,
+      capabilities: [{ capability: 'medical', quantity: 4, unit: 'persons' }],
+      lead_person_id: 'p1',
+      member_person_ids: [],
+      readiness: current ? { checked_at: new Date().toISOString() } : null,
+    },
+    readiness_current: current,
+    reason: current ? null : 'readiness_missing_or_expired',
+    available_quantity: free,
+  });
+  it('E2E round 9: Dispatch says it is loading until the incident and its own barangay’s teams are in, never the first barangay', async () => {
+    localStorage.clear();
+    const current = signal<Person>(person(['View', 'Dispatch']));
+    const incident = deferred<CommandBundle>(),
+      teams = deferred<{ items: unknown[]; next_cursor: null }>();
+    const resources = vi.fn(() => teams.promise);
+    TestBed.configureTestingModule({
+      imports: [LiveCommandPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        {
+          provide: CommandApi,
+          useValue: {
+            // Bacolod comes first A to Z; the incident is in Tawad.
+            context: vi.fn().mockResolvedValue({
+              ...context,
+              barangays: [
+                { id: 'b1', name: 'Tawad' },
+                { id: 'b0', name: 'Bacolod' },
+              ],
+            }),
+            events: vi.fn().mockResolvedValue({ items: events, next_cursor: null }),
+            get: vi.fn(() => incident.promise),
+            history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            assignments: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            getHandoff: vi.fn().mockResolvedValue(null),
+            resources,
+          },
+        },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'dispatch' } }, paramMap: of(convertToParamMap({ id: 'a' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveCommandPage);
+    const el = fixture.nativeElement as HTMLElement;
+    const card = () => el.querySelector('section.disp');
+    const text = () => (card()?.textContent ?? '').replace(/\s+/g, ' ');
+    await until(
+      () => text().includes('Loading the incident…'),
+      () => fixture.detectChanges(),
+    );
+    expect(card()!.getAttribute('aria-busy')).toBe('true');
+    expect(text()).not.toContain('Serving');
+    expect(text()).not.toContain('No response teams');
+    incident.resolve(bundleOf(caseAt('validated', null)));
+    await until(
+      () => text().includes('Loading the teams that serve this barangay…'),
+      () => fixture.detectChanges(),
+    );
+    expect(text()).not.toContain('Bacolod');
+    expect(text()).not.toContain('No response teams');
+    expect(resources).toHaveBeenCalledWith('b1', undefined, expect.anything());
+    expect(resources).not.toHaveBeenCalledWith('b0', expect.anything(), expect.anything());
+    teams.resolve({ items: [], next_cursor: null });
+    await until(
+      () => text().includes('No response teams or assets serve this barangay yet.'),
+      () => fixture.detectChanges(),
+    );
+    expect(card()!.querySelector('.servechip')!.textContent).toContain('Brgy. Tawad');
+    expect(card()!.getAttribute('aria-busy')).toBe('false');
+    // There is no barangay to choose on this screen, so it does not ask for one.
+    expect(text()).not.toContain('Choose another barangay');
+  });
+  it('E2E round 9: Dispatch says the report must be validated only before it is; never once teams are sent', async () => {
+    const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('dispatched', null), 'dispatch', 'section.disp');
+    const note = () => (el.querySelector('section.disp')!.textContent ?? '').includes('must be validated');
+    expect(note()).toBe(false);
+    expect(page.dispatchNeedsValidation()).toBe(false);
+    page.bundle.set(bundleOf(caseAt('received', null)));
+    fixture.detectChanges();
+    expect(note()).toBe(true);
+    // Validated, then changed: it needs validating again.
+    page.bundle.set(bundleOf({ ...caseAt('validated', null), content_revision: 2 } as unknown as CommandCase));
+    expect(page.dispatchNeedsValidation()).toBe(true);
+    page.bundle.set(bundleOf(caseAt('validated', null)));
+    expect(page.dispatchNeedsValidation()).toBe(false);
+  });
+  it('E2E round 9: an empty dispatch names what is missing in an alert and marks each of those fields until it is filled in', async () => {
+    const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch', 'section.disp');
+    page.resources.set([team('t3', 'Sample medical team', true, 1)] as never);
+    fixture.detectChanges();
+    const card = el.querySelector('section.disp')!;
+    const invalid = (sel: string) => card.querySelector(sel)!.getAttribute('aria-invalid');
+    expect(invalid('.sendpart select')).toBe('false');
+    click(card as HTMLElement, 'Dispatch');
+    fixture.detectChanges();
+    const alert = el.querySelector('p.note.bad[role="alert"]')!;
+    expect(alert.textContent).toContain('Some details need fixing. Nothing was sent; your entries are kept.');
+    expect(invalid('.team input[type="checkbox"]')).toBe('true');
+    expect(invalid('.sendpart select')).toBe('true');
+    expect(invalid('.sendpart textarea[required]')).toBe('true');
+    expect(invalid('input[name="dispatch-suitability"]')).toBe('true');
+    // Each field loses its mark as it is filled in; the others keep theirs.
+    page.setDispatch('instructions', 'Sample: go to the evacuation point.');
+    fixture.detectChanges();
+    expect(invalid('.sendpart textarea[required]')).toBe('false');
+    expect(invalid('.sendpart select')).toBe('true');
+  });
+  it('E2E round 9: teams in use are under a heading of their own, never counted as ready to send', async () => {
+    const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch', 'section.disp');
+    page.resources.set([team('t2', 'Sample team out', true, 0)] as never);
+    fixture.detectChanges();
+    const card = el.querySelector('section.disp')!;
+    const groups = () => Array.from(card.querySelectorAll('.tgroup')).map((g) => g.querySelector('b')!.textContent);
+    expect(groups()).toEqual(['In use on other incidents']);
+    expect(card.textContent).not.toContain('Ready to send');
+    page.resources.set([team('t2', 'Sample team out', true, 0), team('t3', 'Sample medical team', true, 1)] as never);
+    fixture.detectChanges();
+    expect(groups()).toEqual(['Ready to send', 'In use on other incidents']);
+    expect(Array.from(card.querySelectorAll('.tgroup .gn')).map((g) => g.textContent)).toEqual(['1', '1']);
+  });
+  it('E2E round 9: once its closure is sent, the form shows what was sent, read only, under a status line', async () => {
+    const reviewed = { ...caseAt('responding', null, 3), triage: { decision: 'validate' } } as unknown as CommandCase;
+    const sent = { ...caseAt('closure_review', null, 4), closure: { ...closureOf(), evidence_ids: ['r1'] } } as unknown as CommandCase;
+    const closure = vi.fn().mockResolvedValue({ ...bundleOf(sent), evidence: [proofFile] });
+    const { fixture, el, page } = await render(['View', 'Respond'], reviewed, 'closure', 'label.filepick', { closure });
+    expect(page.closureSent()).toBe(false);
+    page.setClosure('summary', 'Sample: family moved to higher ground.');
+    page.setClosure('no_handoff_reason', 'No other office needed');
+    page.setClosure('exception', 'Sample: the photos are on the responder’s phone.');
+    fixture.detectChanges();
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Send the closure for approval')!
+      .click();
+    await until(
+      () => closure.mock.calls.length > 0 && !!el.querySelector('fieldset.sent') && !page.writing() && !page.supportingLoading(),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('fieldset.sent')!.parentElement!.querySelector('.note.ok[role="status"]')!.textContent).toBe(
+      'Closure of IR-2026-0010 proposed. It waits for review by someone else who can close incidents.',
+    );
+    expect(page.closureSent()).toBe(true);
+    const form = el.querySelector<HTMLFieldSetElement>('fieldset.sent')!;
+    expect(form.disabled).toBe(true);
+    // What was sent stays to read; nothing can be removed, added or sent again.
+    expect(form.textContent).toContain('rescue.jpg');
+    expect(Array.from(form.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual([]);
+    expect(form.querySelector('label.filepick')).toBeNull();
+  });
+  it('E2E round 9: a readiness time is to the minute in its field, and said in words beside it as the window says it', async () => {
+    const changed = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    const resource = {
+      id: 'a',
+      version: 3,
+      created_at: changed,
+      updated_at: changed,
+      name: 'Sample rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 0,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+      readiness_fingerprint: null,
+    };
+    const { el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', 'fieldset.rcheck', {
+      getResource: vi.fn(async () => ({
+        resource,
+        readiness_current: false,
+        reason: 'readiness_missing_or_expired',
+        available_quantity: 1,
+      })),
+      resourceHistory: vi.fn(async () => ({ items: [], next_cursor: null })),
+    });
+    const check = el.querySelector('fieldset.rcheck')!;
+    const inputs = Array.from(check.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]'));
+    expect(inputs.length).toBe(2);
+    for (const input of inputs) {
+      expect(input.getAttribute('step')).toBe('60');
+      expect(input.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    }
+    const said = Array.from(check.querySelectorAll('.formgrid .hint.inwords')).map((h) => h.textContent);
+    expect(said[0]).toBe(page.readinessWindow()!.start);
+    expect(said[1]).toBe(page.readinessWindow()!.limit);
+  });
+  it('E2E round 9: a closure decision the viewer recorded names them, with “(you)” after the name', async () => {
+    const closed = closedCase();
+    const { fixture, el } = await render(['View', 'Close'], closed, 'closure-review', '.rpanel .rdone', {
+      history: vi.fn().mockResolvedValue({ items: [{ ...approvedEntry(closed), acting_person_id: 'staff' }], next_cursor: null }),
+    });
+    const by = () => el.querySelectorAll('.rpanel .rdone dd')[1]?.textContent;
+    await until(
+      () => by() === 'Synthetic (you)',
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('.rpanel .rdone')!.textContent).not.toMatch(/\bYou\b/);
+  });
+  it('E2E round 9: a closed report reviewed as not actionable or a duplicate says it was closed without a response', async () => {
+    for (const [decision, word] of [
+      ['not_actionable', 'not actionable'],
+      ['duplicate', 'duplicate'],
+    ]) {
+      const closed = { ...closedCase(), triage: { decision } } as unknown as CommandCase;
+      const { fixture, el } = await render(['View', 'Close'], closed, 'closure-review', '.rpanel .rdone', {
+        history: vi.fn().mockResolvedValue({ items: [approvedEntry(closed)], next_cursor: null }),
+        person: vi.fn().mockResolvedValue({ person_id: 'reviewer', name: 'MDRRMO Staff 2' }),
+      });
+      await until(
+        () => el.querySelector('.rpanel .rdone')!.textContent!.includes('MDRRMO Staff 2'),
+        () => fixture.detectChanges(),
+      );
+      const tile = Array.from(el.querySelectorAll('section.crev .ctiles > div')).find(
+        (d) => d.querySelector('dt')!.textContent === 'Outcome',
+      )!;
+      expect(tile.querySelector('dd')!.textContent).toBe('Closed without a response: ' + word);
+      expect(tile.querySelector('dd')!.className).not.toContain('good');
+      expect(el.querySelectorAll('.rpanel .rdone dd')[0].textContent).toBe('Approved · closed without a response: ' + word);
+      expect(el.textContent).not.toContain('closed as resolved');
+      const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
+      expect(nav.querySelectorAll('a.st')[1].className).toContain('done');
+      expect(nav.querySelectorAll('a.st.skipped').length).toBe(2);
+      TestBed.resetTestingModule();
+    }
   });
 });
 
@@ -2041,7 +2599,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.review();
     expect(execute).not.toHaveBeenCalled();
-    expect(page.error()).toContain('Decision: choose Approve, Return or Reopen.');
+    expect(page.error()).toContain('Decision: choose Approve or Return.');
   });
 
   it('words readiness truthfully after a team comes back, and resource history in plain words', () => {
@@ -2180,7 +2738,13 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     await page.chooseFiles({ target: { files: [new File([bytes], 'proof.jpg', { type: 'image/jpeg' })] } } as unknown as Event, 'closure');
     expect(page.closure().evidence_ids).toEqual(['up1']);
     expect(page.uploadLine(page.uploads()[0])).toBe(
-      'proof.jpg · Closure · Uploaded. It is attached when you save or send this step. Not scanned for viruses: no virus scanner is set up on this server.',
+      'proof.jpg · Closure · Uploaded. Not scanned for viruses: no virus scanner is set up on this server.',
+    );
+    // E2E round 7: nothing is left uploading or refused, so the uploads card is gone; the file's line on the form says it
+    // is not sent yet.
+    expect(page.uploadsLeft()).toEqual([]);
+    expect(page.unsentNote('closure', 'up1')).toBe(
+      'Not sent yet: attached when you save or send this step. Not scanned for viruses: no virus scanner is set up on this server.',
     );
     // No team was sent, so the photo does not replace the reason: the send button says so, and nothing is sent without it.
     expect(page.exceptionNeed()).toBe('No team was sent, so say why there is no proof of a response.');

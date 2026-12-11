@@ -153,7 +153,71 @@ it('dates an earlier attempt by when it was revoked, and labels the day it was s
   ]);
   await until(() => text().includes('Earlier attempts'));
   const line = Array.from(page().querySelectorAll('.line')).find((l) => (l.textContent ?? '').includes('Attempt 1'));
-  expect(words(line ?? null)).toContain('Submitted 2 Nov 2026 · Revoked 11 Dec 2026 · Verification revoked: synthetic reason');
+  // E2E 11 Dec 2026: the line also names who decided it, as the attempt on screen does.
+  expect(words(line ?? null)).toContain(
+    'Submitted 2 Nov 2026 · Revoked on 11 Dec 2026 by Synthetic verifier · Verification revoked: synthetic reason',
+  );
+});
+
+it('gives every other attempt its own decision line, from its own date and decider (E2E 11 Dec 2026)', async () => {
+  const approvedBy = attempt({ ...approved3, decided_at: '2026-12-06T01:00:00Z', decided_by: 'Synthetic approver' });
+  const text = setup(rejected2, [asked, rejected2, approvedBy]);
+  await until(() => text().includes('Later attempts') && text().includes('Earlier attempts'));
+  const lineOf = (n: number) =>
+    words(Array.from(page().querySelectorAll('.line')).find((l) => (l.textContent ?? '').includes(`Attempt ${n}`)) ?? null);
+  expect(lineOf(3)).toContain('Approved on 6 Dec 2026 by Synthetic approver');
+  expect(lineOf(1)).toContain('Info requested on 2 Dec 2026 by Synthetic verifier');
+  // The attempt still waiting has no decision line.
+  TestBed.resetTestingModule();
+  const waiting = setup(attempt({ id: 'v2', attempt: 2, status: 'Pending Review', decided_at: null, decided_by: null }), [
+    rejected2,
+    asked,
+  ]);
+  await until(() => waiting().includes('Earlier attempts'));
+  expect(waiting()).not.toContain('Pending Review on');
+});
+
+it('round 9 (11 Dec 2026): a revocation kept apart names who approved and who revoked, each with its date', async () => {
+  const apart = attempt({
+    status: 'Revoked',
+    submitted_at: '2026-11-02T01:00:00Z',
+    decided_at: '2026-11-03T01:00:00Z',
+    decided_by: 'Synthetic approver',
+    revoked_at: '2026-12-11T01:00:00Z',
+    revoked_by: 'Synthetic revoker',
+    rejection: { reason: 'Verification revoked: synthetic reason', fixes: 'Submit again', when: '2026-12-11T01:00:00Z' },
+  });
+  // On screen: two lines, the approval and then the revocation.
+  const text = setup(apart, [apart]);
+  await until(() => text().includes('Verification revoked: synthetic reason'));
+  const said = Array.from(page().querySelectorAll('section.card p.muted')).map((p) => words(p));
+  expect(said).toContain('Approved on 3 Nov 2026 by Synthetic approver.');
+  expect(said).toContain('Revoked on 11 Dec 2026 by Synthetic revoker.');
+  expect(text()).not.toContain('Revoked on 11 Dec 2026 by Synthetic approver');
+  // As an earlier attempt: both on its line.
+  TestBed.resetTestingModule();
+  const later = setup(attempt({ id: 'v2', attempt: 2, status: 'Pending Review', decided_at: null }), [
+    apart,
+    attempt({ id: 'v2', attempt: 2 }),
+  ]);
+  await until(() => later().includes('Earlier attempts'));
+  const line = Array.from(page().querySelectorAll('.line')).find((l) => (l.textContent ?? '').includes('Attempt 1'));
+  expect(words(line ?? null)).toContain(
+    'Submitted 2 Nov 2026 · Approved on 3 Nov 2026 by Synthetic approver · Revoked on 11 Dec 2026 by Synthetic revoker',
+  );
+  // An older server (no revoked_at, or null on one revoked before): decided_* is the revocation, one line, as before.
+  TestBed.resetTestingModule();
+  const older = attempt({
+    ...apart,
+    decided_at: '2026-12-11T01:00:00Z',
+    decided_by: 'Synthetic revoker',
+    revoked_at: null,
+    revoked_by: null,
+  });
+  const before = setup(older, [older]);
+  await until(() => before().includes('Verification revoked: synthetic reason'));
+  expect(before().replace(/\s+/g, ' ')).toContain('Revoked on 11 Dec 2026 by Synthetic revoker.');
+  expect(before()).not.toContain('Approved on');
 });
 
 it('says when the verification on screen was revoked, and by whom', async () => {
@@ -167,6 +231,8 @@ it('says when the verification on screen was approved, and by whom, as it does f
   const text = setup(approved, [approved]);
   await until(() => text().includes('Synthetic citizen') && !!page().querySelector('h1'));
   expect(text().replace(/\s+/g, ' ')).toContain('Approved on 11 Dec 2026 by Synthetic verifier.');
+  // E2E 11 Dec 2026: the review's to-do hint is gone once the attempt is decided.
+  expect(text()).not.toContain('Check the sectors');
   // E2E 11 Dec 2026: the review shows the sitio / purok beside the address, as the resident record does.
   const purok = Array.from(page().querySelectorAll('.facts dt')).find((dt) => dt.textContent === 'Sitio / Purok');
   expect(purok?.nextElementSibling?.textContent).toBe('Purok 2');
@@ -295,6 +361,16 @@ it('sends one decision request when Approve is clicked twice', async () => {
   release();
   await until(() => s.text().includes('is now verified'));
   expect(s.api.decide).toHaveBeenCalledTimes(1);
+});
+
+it('shows the review hint while the attempt can be decided, and drops it once approved (E2E 11 Dec 2026)', async () => {
+  const s = openForApproval(() => Promise.resolve());
+  await until(() => !!s.text() && !!s.approve() && !s.approve().disabled);
+  expect(s.text()).toContain('Check the sectors against the ID and papers.');
+  s.approve().click();
+  await until(() => s.text().includes('is now verified'));
+  expect(s.text()).not.toContain('Check the sectors');
+  expect(s.text().replace(/\s+/g, ' ')).toContain('Approved on 10 Dec 2026 by Synthetic verifier.');
 });
 
 it('a repeat refused as already decided, after the approval was saved, reads as saved', async () => {

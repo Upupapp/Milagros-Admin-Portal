@@ -260,6 +260,25 @@ export function phaseTone(p: string | null | undefined): Tone {
   const code = own(PHASE_TONE, p) ? p : Object.keys(PHASE_LABELS).find((k) => PHASE_LABELS[k] === p);
   return code ? PHASE_TONE[code] : toneOf(p);
 }
+/** A review that found a received report needs no team: the triage decision in the words the Validate step uses. */
+export const REVIEW_OUTCOME_LABELS: Record<'not_actionable' | 'duplicate', string> = {
+  not_actionable: 'Not actionable',
+  duplicate: 'Duplicate',
+};
+/** The triage decision that closes a report without sending a team (the server's exception path), or null. */
+export function noTeamOutcome(decision: string | null | undefined): 'not_actionable' | 'duplicate' | null {
+  return decision === 'not_actionable' || decision === 'duplicate' ? decision : null;
+}
+/**
+ * E2E (11 Dec 2026, round 7): an incident's pill. A received report staff reviewed as not actionable or a duplicate reads
+ * as that outcome ("Not actionable"), not "Received" as if nobody had looked at it; slate, as it waits for nothing but its
+ * closure. Every other phase reads and colours as its phase.
+ */
+export function incidentState(phase: string, decision?: string | null): { label: string; tone: Tone } {
+  const outcome = noTeamOutcome(decision);
+  if (phase === 'received' && outcome) return { label: REVIEW_OUTCOME_LABELS[outcome], tone: 'slate' };
+  return { label: phaseLabel(phase), tone: phaseTone(phase) };
+}
 
 // ── Other records' states (each word as that list shows it) ─────────────────────────────────────────────────────
 

@@ -11,7 +11,7 @@ import { PageFrame } from '../page-frame';
 import { ConfirmDialog, CursorPager, FIELD_STYLES } from './live-bits';
 import { SPLIT_STYLES } from './split-styles';
 import { Toasts } from '../../core/toast';
-import { fmtDate } from '../../core/dates';
+import { fmtDate, manilaDay } from '../../core/dates';
 
 type Decision = 'same' | 'different' | 'reopen';
 interface Pending {
@@ -34,6 +34,35 @@ const MATCH_FIELDS: Readonly<Record<string, string>> = {
   mobile: 'mobile number',
   email: 'email',
 };
+/** "a", "a and b", "a, b and c". */
+function andList(words: string[]) {
+  return words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : (words[0] ?? '');
+}
+/**
+ * Where the matcher found the pair (Milagros-Backend duplicates/matcher.ts `detected_by`: when an account registers, or
+ * the nightly scan over every account), in plain words. E2E round 9 (11 Dec 2026): the panel read "found by Register".
+ */
+const FOUND_BY: Readonly<Record<string, string>> = {
+  register: 'Found at sign-up',
+  scan: 'Found in the nightly check',
+};
+/** How a pair was found, in plain words; a source this portal does not know yet reads as the duplicate check. */
+export function foundWords(source: string | null | undefined): string {
+  return FOUND_BY[(source ?? '').trim().toLowerCase()] ?? 'Found by the duplicate check';
+}
+/** A masked value ("09XX XXX 1234") shows only part of the detail, so two equal masks do not prove the details match. */
+const MASKED = /XX|\*\*|••/;
+/** The server's match field for a detail it sends masked. */
+const MASKED_FIELD: Readonly<Record<string, string>> = { Mobile: 'mobile', Email: 'email' };
+/**
+ * A detail of an account as the two accounts are compared now: spaces and case ignored, a date or date and time as its
+ * Manila calendar day; '' when it is not recorded.
+ */
+export function detailKey(value: string | null | undefined): string {
+  const v = (value ?? '').trim().replace(/\s+/g, ' ');
+  if (!v || v.toLowerCase() === 'not recorded') return '';
+  return manilaDay(v) || v.toLowerCase();
+}
 
 export function validDuplicatePending(v: unknown): v is Pending {
   if (!v || typeof v !== 'object') return false;
@@ -79,8 +108,37 @@ export class LiveDuplicates {
   }
   /** The matched details in plain words: "name, date of birth and barangay". */
   fieldWords(fields: string[]) {
-    const words = fields.map((f) => MATCH_FIELDS[f] ?? fieldLabel(plainKey(f)).toLowerCase());
-    return words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : (words[0] ?? '');
+    return andList(fields.map((f) => MATCH_FIELDS[f] ?? fieldLabel(plainKey(f)).toLowerCase()));
+  }
+  /**
+   * Both accounts of a pair by name, for its card and the panel heading (E2E 11 Dec 2026: the heading named only the
+   * first account): "A and B", or "A (both accounts)" when the two names are the same.
+   */
+  pairNames(p: StaffDuplicate) {
+    const names = p.sides.map((s) => (s.name || '').trim()).filter(Boolean);
+    return names.length > 1 && names.every((n) => n === names[0]) ? names[0] + ' (both accounts)' : andList(names);
+  }
+  /**
+   * E2E 11 Dec 2026: the server compared the two accounts as they are now and no rule matches them any more
+   * (`details_changed` with `match_now` null). The card and the panel then say "No longer matches" instead of the flagged
+   * score and its bar; the flagged rule stays in the panel, and staff still decide.
+   */
+  noLongerMatches(p: StaffDuplicate) {
+    return !!p.details_changed && !p.match_now;
+  }
+  readonly foundWords = foundWords;
+  /**
+   * E2E round 9 (11 Dec 2026): "(matches)" stayed beside both dates of birth of a pair that no longer matches, read from the
+   * server's `same` list. A detail now reads "(matches)" only when every account has it recorded and the same now (the
+   * same calendar day for a date). A masked detail also needs the server's current match to name it.
+   */
+  sameNow(p: StaffDuplicate, field: readonly [string, string]): boolean {
+    const key = detailKey(field[1]);
+    if (!key || p.sides.length < 2) return false;
+    const same = p.sides.every((s) => s.fields.some((f) => f[0] === field[0] && detailKey(f[1]) === key));
+    if (!same || !MASKED.test(field[1])) return same;
+    const now = p.details_changed ? p.match_now : (p.match_now ?? p.match);
+    return !!now && now.fields.includes(MASKED_FIELD[field[0]] ?? '');
   }
   readonly fieldLabel = fieldLabel;
   readonly human = humanDates;
