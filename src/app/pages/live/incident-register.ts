@@ -117,7 +117,8 @@ export interface DisasterName {
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="ir-h">Reports</h2>
-        <span class="muted">{{ countText() }}</span>
+        @if (!paged()) { <span class="muted">{{ countText() }}</span> }
+        <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
       </div>
       @if (rangeText()) { <p class="muted" role="status">{{ rangeText() }}</p> }
       @if (denied()) {
@@ -143,7 +144,6 @@ export interface DisasterName {
           }</tbody>
         </table></div>
       }
-      <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
     </section>
     }
   `,
@@ -279,6 +279,8 @@ export class LiveIncidentRegister {
   /** Cursors of the pages before this one (page 0 has none). */
   private readonly trail = signal<(string | null)[]>([]);
   readonly page = computed(() => this.trail().length);
+  /** More than one page: the pager shows the range ("1–20 of 45"), so the count beside it is not repeated. */
+  readonly paged = computed(() => this.page() > 0 || !!this.next());
   private cursor: string | null = null;
 
   readonly filtered = computed(() => {

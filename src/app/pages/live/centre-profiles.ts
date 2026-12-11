@@ -99,7 +99,6 @@ export function centreCommandCopy(
     .plist a { color: var(--brand-700); font-weight: 500; text-decoration: none; }
     .plist a:hover { text-decoration: underline; }
     .pfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); padding: var(--s-2) var(--s-4) var(--s-3); }
-    .pfoot app-pager { flex: 1 1 auto; }
     .pfoot:empty { display: none; }
     .pfoot .fine { margin-right: auto; font-size: var(--fs-xs); color: var(--muted); }
     .ptitle { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }

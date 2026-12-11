@@ -51,14 +51,14 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
     </section>
 
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="inbox-h">
-      <!-- One bar per page (owner, 11 Dec 2026): Show is the bar; Type and Office are dropdowns on its row. -->
+      <!-- One bar per page (owner, 11 Dec 2026): Show is the bar; Type and Office are dropdowns on its row, and the pager ends it. -->
       <div class="viewrow">
         <h2 id="inbox-h" style="margin-right: auto">Conversations</h2>
         <div class="segbar" role="group" aria-label="Show">
           <button type="button" class="filter" [class.on]="filter() === 'all'" [attr.aria-pressed]="filter() === 'all'" (click)="choose('all')">All</button>
           <button type="button" class="filter" [class.on]="filter() === 'unread'" [attr.aria-pressed]="filter() === 'unread'" (click)="choose('unread')">Unread@if (unreadTotal()) { ({{ unreadTotal() }}) }</button>
         </div>
-        @if (kinds().length > 1 || offices().length > 1) {
+        @if (kinds().length > 1 || offices().length > 1 || visible().length > 10) {
           <div class="vfields">
             @if (kinds().length > 1) {
               <label class="vfield"><span>Type</span>
@@ -76,6 +76,7 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
                 </select>
               </label>
             }
+            <app-pager [total]="visible().length" [(page)]="page" label="Pages of chats" />
           </div>
         }
       </div>
@@ -112,7 +113,6 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
             </li>
           }
         </ul>
-        <app-pager [total]="visible().length" [(page)]="page" label="Pages of chats" />
       }
     </section>
   `,

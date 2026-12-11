@@ -33,7 +33,19 @@ const day = (d: Date) => manilaDay(d);
       @if (canView()) { <a inBanner class="btn light" [routerLink]="[base, 'needs']"><app-icon name="mail" [size]="16" />Review requests</a> }
       @if (inv()?.capabilities?.receive_stock) { <a inBanner class="btn ghost" [routerLink]="[base, 'stock-receive']"><app-icon name="download" [size]="16" />Receive stock</a> }
     </app-page-frame>
-    <app-board-tabs label="Relief views" [tabs]="views()" selected="board" />
+    <!-- Board 5 (owner, 30 Nov 2026): where relief went, by barangay and by item, for the chosen period. The period
+         sits on the tabs row (owner, 11 Dec 2026), not on a row of its own. -->
+    <div class="viewrow">
+      <app-board-tabs label="Relief views" [tabs]="views()" selected="board" />
+      @if (canView()) {
+        <div class="vfields filters" role="group" aria-label="Releases">
+          <label class="vfield"><span>Releases</span><select [value]="period()" (change)="setPeriod($any($event.target).value)">
+          @for (p of periods; track p.key) { <option [value]="p.key" [selected]="p.key === period()">{{ p.label }}</option> }
+          @for (d of disasters(); track d.id) { <option [value]="'event:' + d.id" [selected]="period() === 'event:' + d.id">{{ d.name }}</option> }
+        </select></label>
+        </div>
+      }
+    </div>
     @if (canView()) {
       @if (error()) { <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
       <section class="bcard rise d1" aria-labelledby="rf-h">
@@ -47,13 +59,6 @@ const day = (d: Date) => manilaDay(d);
           </ol>
         } @else if (!busy()) { <p class="bempty">Relief figures are not available to you.</p> }
       </section>
-      <!-- Board 5 (owner, 30 Nov 2026): where relief went, by barangay and by item, for the chosen period. -->
-      <div class="filters" role="group" aria-label="Releases">
-        <label class="fl">Period<select [value]="period()" (change)="setPeriod($any($event.target).value)">
-          @for (p of periods; track p.key) { <option [value]="p.key" [selected]="p.key === period()">{{ p.label }}</option> }
-          @for (d of disasters(); track d.id) { <option [value]="'event:' + d.id" [selected]="period() === 'event:' + d.id">{{ d.name }}</option> }
-        </select></label>
-      </div>
       <div class="bsplit">
         <section class="bcard rise d2" aria-labelledby="rb-h" [attr.aria-busy]="pBusy()">
           <div class="bhead"><h2 id="rb-h">Releases by barangay</h2>@if (byBrgy(); as rows) { <span class="bnote">{{ brgyLine() }}</span> }</div>
@@ -119,9 +124,9 @@ const day = (d: Date) => manilaDay(d);
   styles:
     BOARD_STYLES +
     `
-    .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
-    .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); max-width: 100%; min-width: 0; } /* the period list never runs past a phone screen (designer, 9 Dec 2026) */ .fl select { flex: 1 1 auto; min-width: 0; text-overflow: ellipsis; }
-    .fl select { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
+    .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); max-width: 100%; min-width: 0; }
+    /* the period list never runs past a phone screen (designer, 9 Dec 2026) */
+    .filters .vfield { max-width: 100%; min-width: 0; } .filters .vfield select { flex: 1 1 auto; min-width: 0; text-overflow: ellipsis; }
     .rb td.w { width: 45%; } .rb .r { font-variant-numeric: tabular-nums; } .rb tbody tr { cursor: default; } .rb b { font-weight: 500; color: var(--ink); }
     .rb .bar { display: block; height: 10px; }
     .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

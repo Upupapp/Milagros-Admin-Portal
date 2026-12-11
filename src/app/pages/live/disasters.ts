@@ -156,7 +156,7 @@ const manilaToday = () => manilaDay(Date.now());
         <!-- Designer (9 Dec 2026): one row per open disaster, every figure in its own column, so many disasters stay
              easy to scan and compare. On a phone each row becomes a small card (table.as-cards). -->
         <section class="bcard rise" aria-labelledby="dz-open-h">
-          <div class="bhead"><h2 id="dz-open-h">Open disasters</h2><span class="bnote">{{ openShown().length }}</span></div>
+          <div class="bhead"><h2 id="dz-open-h">Open disasters</h2>@if (openShown().length <= 10) { <span class="bnote">{{ openShown().length }}</span> }<app-pager [total]="openShown().length" [size]="10" [(page)]="openPage" label="Pages of open disasters" /></div>
           <div class="scroll-x fit" tabindex="0" role="region" aria-label="Open disasters; scroll sideways if needed"><table class="as-cards dtable"><caption class="sr-only">Active and monitoring disasters</caption>
             <thead><tr><th scope="col">Disaster</th><th scope="col">Status</th><th scope="col" class="num">Open incidents</th><th scope="col">Damage reports</th><th scope="col">Affected</th><th scope="col">SitRep</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
             <tbody>@for (i of openPaged().rows; track i.disaster.id) {
@@ -179,12 +179,11 @@ const manilaToday = () => manilaDay(Date.now());
               </tr>
             }</tbody>
           </table></div>
-          <app-pager [total]="openShown().length" [size]="10" [(page)]="openPage" label="Pages of open disasters" />
         </section>
       }
       @if (doneShown().length) {
         <section class="bcard rise" aria-labelledby="dz-done-h">
-          <div class="bhead"><h2 id="dz-done-h">Completed disasters</h2><span class="bnote">{{ doneShown().length }}@if (q().trim()) { of {{ done().length }} }</span></div>
+          <div class="bhead"><h2 id="dz-done-h">Completed disasters</h2>@if (doneShown().length <= 10) { <span class="bnote">{{ doneShown().length }}@if (q().trim()) { of {{ done().length }} }</span> }<app-pager [total]="doneShown().length" [size]="10" [(page)]="donePage" label="Pages of completed disasters" /></div>
           <div class="scroll-x" tabindex="0" aria-label="Completed disasters; scroll sideways if needed"><table><caption class="sr-only">Completed disasters</caption>
             <thead><tr><th scope="col">Name</th><th scope="col">Dates</th><th scope="col" class="num">Families affected</th>@if (listsShown()) { <th scope="col" class="num">Families on imported evacuee lists</th> }<th scope="col" class="num">Incidents</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
             <tbody>@for (i of donePaged().rows; track i.disaster.id) {
@@ -195,7 +194,6 @@ const manilaToday = () => manilaDay(Date.now());
                 <td><a [routerLink]="[base, i.disaster.id]">Open</a></td></tr>
             }</tbody>
           </table></div>
-          <app-pager [total]="doneShown().length" [size]="10" [(page)]="donePage" label="Pages of completed disasters" />
         </section>
       }
       @if (schedule(); as sc) {

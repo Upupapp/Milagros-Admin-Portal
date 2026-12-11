@@ -28,7 +28,7 @@ const BANDS = [
 
 /**
  * Residents › Verification › To review, from the server, oldest first, limited to the person's barangays (residents
- * redesign, 24 Nov 2026): a slim toolbar with the waiting bands, the count and pager above the cards, and compact cards.
+ * redesign, 24 Nov 2026): a slim toolbar with the waiting bands, the count and the pager at its end, and compact cards.
  */
 @Component({
   selector: 'app-live-verification-queue',
@@ -58,15 +58,16 @@ const BANDS = [
           }
         </div>
       }
-    </div>
-    <section class="list stack rise d2" aria-labelledby="vq-h" [attr.aria-busy]="list.loading()">
-      <h2 id="vq-h" class="sr-only">{{ heading() }}</h2>
-      <div class="count">
-        <span class="muted"
-          ><span class="n">{{ list.items().length }}</span> shown@if (list.total() !== null) { of {{ list.total() }} } · oldest first</span
+      <!-- Owner (11 Dec 2026): the count and the pager end the toolbar row; the count says how many only when the pager is hidden. -->
+      <div class="end">
+        <span class="count muted"
+          >@if (!list.hasNext() && list.pageNo() === 0) {<span class="n">{{ list.items().length }}</span> shown@if (list.total() !== null) { of {{ list.total() }} } · oldest first} @else {Oldest first}</span
         >
         <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of the queue" (prev)="list.prev()" (next)="list.next()" />
       </div>
+    </div>
+    <section class="list stack rise d2" aria-labelledby="vq-h" [attr.aria-busy]="list.loading()">
+      <h2 id="vq-h" class="sr-only">{{ heading() }}</h2>
       @if (undated) { <p class="muted">{{ undated }}</p> }
       @if (!canVerify()) { <p class="muted">You can view the queue, but your access does not include: Verify.</p> }
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="the queue" [empty]="emptyText()" (retry)="list.retry()" />
@@ -117,9 +118,10 @@ const BANDS = [
     .seg button.on { background: var(--brand); color: var(--white); }
     .bands { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin-left: auto; }
     .list { container-type: inline-size; gap: var(--s-2); }
-    .count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--ctl-sm); }
+    .end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; }
+    .bands + .end { margin-left: 0; }
+    .count { font-size: var(--fs-xs); white-space: nowrap; }
     .count .n { color: var(--ink); font-weight: 500; }
-    .count app-cursor-pager { margin-top: calc(-1 * var(--s-2)); margin-left: auto; }
     .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
     @container (max-width: 900px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @container (max-width: 560px) { .cards { grid-template-columns: minmax(0, 1fr); } }

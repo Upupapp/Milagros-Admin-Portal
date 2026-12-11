@@ -7,9 +7,13 @@ export const SPLIT_STYLES = `
   .slim { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .slim h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
   .slim .count { color: var(--muted); font-size: var(--fs-xs); }
-  .slim .search { position: relative; display: flex; align-items: center; flex: 0 1 300px; margin-left: var(--s-2); color: var(--muted); }
-  .slim .search app-icon { position: absolute; left: var(--s-2); }
-  .slim .search input { width: 100%; box-sizing: border-box; min-height: var(--ctl-sm); height: var(--ctl-sm); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-xs); }
+  .lhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); }
+  .lhead .count { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+  .lhead .search { flex: 1 1 200px; margin-left: 0; }
+  :is(.slim, .lhead) .search { position: relative; display: flex; align-items: center; color: var(--muted); }
+  .slim .search { flex: 0 1 300px; margin-left: var(--s-2); }
+  :is(.slim, .lhead) .search app-icon { position: absolute; left: var(--s-2); }
+  :is(.slim, .lhead) .search input { width: 100%; box-sizing: border-box; min-height: var(--ctl-sm); height: var(--ctl-sm); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-xs); }
   .slim .end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin-left: auto; }
   .seg { display: inline-flex; align-items: stretch; gap: var(--s-0); box-sizing: border-box; height: var(--ctl-sm); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
   .seg button { padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }

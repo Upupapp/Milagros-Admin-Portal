@@ -101,7 +101,8 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
             <details [open]="offOpen()" (toggle)="offOpen.set($any($event.target).open)">
               <summary><h2 id="sc-off-h">Switched off</h2><span class="bnote">{{ switchedOffRows().length }} {{ switchedOffRows().length === 1 ? 'service' : 'services' }} residents cannot see</span>
                 <span class="show" aria-hidden="true">{{ offOpen() ? 'Hide' : 'Show' }}<app-icon name="down" [size]="14" /></span></summary>
-              <p class="bnote">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
+              <div class="offbar"><p class="bnote">Not in the app and closed to new requests. Each keeps its history, and requests already filed stay in the queue.</p>
+                <app-pager [total]="switchedOffRows().length" [size]="5" [(page)]="offAt" label="Pages of switched-off services" /></div>
               <div class="scroll-x"><table class="blist plain" style="min-width: 480px"><caption class="sr-only">Switched off</caption>
                 <thead><tr><th>Service</th><th>Group</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (s of offPage().rows; track s.key) {
@@ -113,7 +114,6 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
                   </tr>
                 }</tbody>
               </table></div>
-              <app-pager [total]="switchedOffRows().length" [size]="5" [(page)]="offAt" label="Pages of switched-off services" />
             </details>
           </section>
         }
@@ -230,6 +230,9 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
     .offs .show { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; }
     .offs details[open] .show app-icon { transform: rotate(180deg); }
     .offs details[open] > :not(summary) { margin-top: var(--s-2); }
+    /* The note above the switched-off table, with its pager at the right end. */
+    .offbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .offbar p { flex: 1 1 16rem; }
     .ptitle { display: flex; flex-direction: column; gap: var(--s-0); }
     .ptabs { display: flex; flex-wrap: wrap; gap: var(--s-4); border-bottom: 1px solid var(--line); }
     .ptabs button { min-height: var(--ctl); padding: 0 var(--s-0); margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }

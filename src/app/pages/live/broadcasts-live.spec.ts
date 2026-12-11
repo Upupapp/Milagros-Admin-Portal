@@ -324,18 +324,18 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     const { settle, text, click, body } = await open('/notifications/delivery-log');
     await settle(() => text().includes('Sample notice 0'));
     expect(body.querySelectorAll('tbody tr').length).toBe(10);
-    expect(text()).toContain('1 to 10 of 100');
+    expect(text()).toContain('1–10 of 100');
     expect(text()).not.toContain('Show more');
     click('Next');
-    expect(text()).toContain('11 to 20 of 100');
+    expect(text()).toContain('11–20 of 100');
     expect(text()).toContain('Sample notice 10');
     for (let i = 0; i < 8; i++) click('Next');
-    expect(text()).toContain('91 to 100 of 100');
+    expect(text()).toContain('91–100 of 100');
     click('Show more');
     await settle(() => text().includes('of 200'));
     expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/delivery-log').at(-1)!.search).get('limit')).toBe('200');
     click('Sent to a phone · 230');
-    await settle(() => text().includes('1 to 10 of'));
+    await settle(() => text().includes('1–10 of'));
   });
 
   it('filters the delivery log by result and by broadcast', async () => {

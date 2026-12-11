@@ -47,7 +47,10 @@ const PAGE = 50;
     <div class="master rise d2">
       <section class="card mlist" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
         <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
-        <label class="srch msearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" [placeholder]="m.search" /></label>
+        <div class="mbar">
+          <label class="srch msearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" [placeholder]="m.search" /></label>
+          <app-pager [total]="levelRows().length" [size]="m.pageSize" [(page)]="mpage" [label]="'Pages of ' + plural(area.noun)" />
+        </div>
         <div class="seg segbar fill" role="group" [attr.aria-label]="m.filter.label">
           @for (o of ['All'].concat(m.filter.options); track o) { <button type="button" [class.on]="level() === o" [attr.aria-pressed]="level() === o" (click)="setLevel(o)">{{ o }}</button> }
         </div>
@@ -61,7 +64,6 @@ const PAGE = 50;
               </button></li>
             }
           </ul>
-          <app-pager [total]="levelRows().length" [size]="m.pageSize" [(page)]="mpage" [label]="'Pages of ' + plural(area.noun)" />
           @if (next()) { <div class="wrap" style="justify-content: center"><button type="button" class="btn" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button></div> }
         }
       </section>
@@ -103,27 +105,25 @@ const PAGE = 50;
     } @else {
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()" />
     @if (tab.key === 'settings' && area.sub === 'barangays') { <app-announce-notice /> }
-    @if (area.statuses || area.search) {
-      <div class="toolbar rise">
-        @if (area.statuses; as sts) {
-          <div class="segbar" role="group" aria-label="Filter by status">
-            @for (st of sts; track st) { <button type="button" class="filter" [class.on]="status() === st" [attr.aria-pressed]="status() === st" (click)="status.set(st)">{{ st }}@if (counts()[st] !== undefined) { · {{ counts()[st] }} }</button> }
-          </div>
-        }
-        @if (area.search) {
-          <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" placeholder="Search" /></label>
-        }
-      </div>
-    }
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
 
     <div class="wrap rise d2" style="gap: var(--s-3); align-items: flex-start">
       <section class="card stack" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
-        <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+        <!-- Owner (11 Dec 2026): the status tabs and the search sit on the card's own top row, the count at its right end;
+             no row holds only the tabs or only the count. -->
+        <div class="toolbar">
           <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
-          <span class="muted">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
+          @if (area.statuses; as sts) {
+            <div class="segbar" role="group" aria-label="Filter by status">
+              @for (st of sts; track st) { <button type="button" class="filter" [class.on]="status() === st" [attr.aria-pressed]="status() === st" (click)="status.set(st)">{{ st }}@if (counts()[st] !== undefined) { · {{ counts()[st] }} }</button> }
+            </div>
+          }
+          @if (area.search) {
+            <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" placeholder="Search" /></label>
+          }
+          <span class="muted tcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
         </div>
         @if (area.note) { <p class="muted">{{ area.note }}</p> }
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
@@ -242,6 +242,7 @@ const PAGE = 50;
     LIST_STYLES +
     `.notice.bad { background: var(--rose-50); color: var(--rose); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .tcount { margin-left: auto; }
     .side { flex: 1 1 320px; min-width: 0; gap: var(--s-3); }
     .title { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); } .title h2 { min-width: 0; overflow-wrap: anywhere; }
     .side .btn, .side .btn:hover { box-shadow: none; }
@@ -276,7 +277,9 @@ const PAGE = 50;
     .lnk:hover { text-decoration: underline; }
     .master { display: grid; grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
     .mlist { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
-    .msearch { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
+    /* The search and, at its right end, the pager: one row (owner, 11 Dec 2026). */
+    .mbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .msearch { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
     .msearch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
     .mlist .msearch input[type='search'] { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); }
     .srch input:focus { outline: none; }

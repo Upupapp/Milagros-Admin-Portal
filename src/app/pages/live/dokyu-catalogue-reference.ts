@@ -42,7 +42,8 @@ export interface CatalogService {
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="cr-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="cr-h">Fees by document</h2>
-        <span class="muted">{{ shown().length }} {{ shown().length === 1 ? 'document' : 'documents' }}</span>
+        @if (shown().length <= 10) { <span class="muted">{{ shown().length }} {{ shown().length === 1 ? 'document' : 'documents' }}</span> }
+        <app-pager [total]="shown().length" [(page)]="page" label="Pages of documents" />
       </div>
       <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="the catalog" [empty]="q() ? 'Nothing matches this search.' : 'No Dokyu document is published yet.'" (retry)="load()" />
       @if (shown().length) {
@@ -58,7 +59,6 @@ export interface CatalogService {
             </tr>
           }</tbody>
         </table></div>
-        <app-pager [total]="shown().length" [(page)]="page" label="Pages of documents" />
       }
     </section>
   `,

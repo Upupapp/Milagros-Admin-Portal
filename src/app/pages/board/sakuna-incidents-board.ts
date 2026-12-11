@@ -75,7 +75,8 @@ const TYPE_ICON: Record<string, string> = {
 
     <!-- Board 3 (owner, 30 Nov 2026), tidied by the designer (9 Dec 2026). Picker B (owner, 11 Dec 2026): square fields,
          no pills. Row 1 says what you are looking for (search, phase) and holds the Filters panel (type, disaster and the
-         dates, the less-used filters); row 2 holds Clear filters and, at its right end, the view switch. Each field
+         dates, the less-used filters), then Clear filters and, at its right end, the view switch (owner, 11 Dec 2026: no
+         row holds only the switch). Each field
          keeps its visible name inside it ("Phase", "From"). One bar per page (owner, 11 Dec 2026): Source is a dropdown
          beside Phase, not a second bar under the sections. -->
     <section class="bcard toolbar" role="group" aria-label="Filter reports">
@@ -119,9 +120,6 @@ const TYPE_ICON: Record<string, string> = {
             <label class="fp"><span class="pl">To</span><input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
           </div>
         </app-filter-panel>
-      </div>
-      @if (filtered() || view() === 'list') {
-      <div class="frow">
         @if (filtered()) { <button type="button" class="btn small clear" (click)="clearFilters()">Clear filters</button> }
         @if (view() === 'list') {
           <div class="seg layout" role="group" aria-label="Show">
@@ -130,7 +128,6 @@ const TYPE_ICON: Record<string, string> = {
           </div>
         }
       </div>
-      }
     </section>
     @if (figuresIgnore() && view() === 'list') { <p class="bnote" role="status">{{ figuresIgnore() }}</p> }
     @if (aError() && view() === 'list') { <p class="bnote" role="status">{{ aError() }}</p> }
@@ -152,7 +149,7 @@ const TYPE_ICON: Record<string, string> = {
             </app-incident-map>
           </section>
           <section class="bcard" aria-labelledby="ir-h2" [attr.aria-busy]="loading()">
-            <div class="bhead"><h2 id="ir-h2">Reports <span class="bnote">{{ countText() }}</span></h2><ng-container [ngTemplateOutlet]="views" /></div>
+            <div class="bhead"><h2 id="ir-h2">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
             @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
             @if (denied()) {
               <p class="notice warn" role="status">{{ denied() }}</p>
@@ -174,13 +171,12 @@ const TYPE_ICON: Record<string, string> = {
                 }</tbody>
               </table></div>
             }
-            <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
           </section>
         </div>
       } @else {
       <div class="bsplit">
         <section class="bcard" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
-          <div class="bhead"><h2 id="ir-h">Reports <span class="bnote">{{ countText() }}</span></h2><ng-container [ngTemplateOutlet]="views" /></div>
+          <div class="bhead"><h2 id="ir-h">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
           @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
           @if (denied()) {
             <p class="notice warn" role="status">{{ denied() }}</p>
@@ -204,7 +200,6 @@ const TYPE_ICON: Record<string, string> = {
               }</tbody>
             </table></div>
           }
-          <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
         </section>
         <aside class="bcard bpanel" aria-label="Selected report">
           @if (picked(); as x) {
@@ -277,6 +272,8 @@ const TYPE_ICON: Record<string, string> = {
     app-filter-panel .fp input { flex: 1 1 auto; text-align: right; }
     .dates { display: flex; flex-direction: column; gap: var(--s-2); }
     .layout { margin-left: auto; }
+    /* The list card's top row: the heading, then the List | Summary switch and the pager at the right end. */
+    .bhead h2 { flex: 1 1 auto; }
     @media (max-width: 760px) {
       .toolbar .bsearch { flex: 1 1 100%; min-width: 0; }
       .toolbar .layout { flex: 1 1 100%; margin-left: 0; } .toolbar .layout button { flex: 1 1 0; justify-content: center; }

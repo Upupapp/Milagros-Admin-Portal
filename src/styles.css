@@ -464,6 +464,43 @@ th.r,
 /* Picker B (owner, 11 Dec 2026): no filter pills. A choose-one filter or a view switch is one segmented bar: a grey
    track with square corners, the chosen option a white tile. Up to five options sit in the bar; the rest go under
    "More" (`.segmore`). Less-used filters live in a Filters panel (`app-filter-panel`). */
+/* Compact pager (owner, 11 Dec 2026): "1–20 of 28" and two arrow buttons, on its list's toolbar row, never a row of its own. */
+.pgr {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-1);
+}
+.pgr .range {
+  margin-right: var(--s-1);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.pgr .pg {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+}
+.pgr .pg:hover:not(:disabled) {
+  border-color: var(--brand-200);
+  color: var(--brand-700);
+}
+.pgr .pg:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pgr .pg.back app-icon {
+  transform: scaleX(-1);
+}
+
 .segbar {
   display: inline-flex;
   flex-wrap: wrap;

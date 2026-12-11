@@ -27,7 +27,9 @@ import { Pager, pageOf } from './pager';
     </div>
 
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="r-h">
-      <div class="wrap" style="justify-content: space-between; align-items: baseline; gap: var(--s-2)"><h2 id="r-h">{{ query().trim() ? 'Matching roles' : group() }}</h2><span class="muted">{{ rows().length }} roles</span></div>
+      <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)"><h2 id="r-h">{{ query().trim() ? 'Matching roles' : group() }}</h2>
+        @if (rows().length <= 8) { <span class="muted">{{ rows().length }} roles</span> }
+        <app-pager [total]="rows().length" [size]="8" [(page)]="page" label="Pages of roles" /></div>
       <div class="scroll-x">
         <table style="min-width: 760px"><caption class="sr-only">{{ query().trim() ? 'Matching roles' : group() }}</caption>
           <thead><tr><th>Position</th><th>Where it comes from</th><th>Level of access</th><th>People</th><th><span class="sr-only">Actions</span></th></tr></thead>
@@ -44,7 +46,6 @@ import { Pager, pageOf } from './pager';
           </tbody>
         </table>
       </div>
-      <app-pager [total]="rows().length" [size]="8" [(page)]="page" label="Pages of roles" />
       @if (!rows().length) { <p class="muted">No role matches that. Clear the search.</p> }
       <p class="muted" style="line-height: 1.5">Positions follow the Local Government Code (RA 7160, Sec. 443 for the municipality and Sec. 387 for the barangay), the special laws that created later offices, and the offices the Municipality of Milagros lists on its website. Which tabs each position opens here is a starting point for the LGU to confirm.</p>
     </section>

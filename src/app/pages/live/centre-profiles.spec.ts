@@ -395,7 +395,7 @@ describe('Evacuation-center profiles registry table', () => {
     const { fixture, el } = await registry(23, null);
     expect(names(el)).toHaveLength(10);
     expect(names(el)[0]).toBe('Sample center 0');
-    expect(el.querySelector('app-pager')!.textContent).toContain('1 to 10 of 23');
+    expect(el.querySelector('app-pager')!.textContent).toContain('1–10 of 23');
     const next = Array.from(el.querySelectorAll('app-pager button')).find((b) => b.textContent === 'Next') as HTMLButtonElement;
     next.click();
     fixture.detectChanges();

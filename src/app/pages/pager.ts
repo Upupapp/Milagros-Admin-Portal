@@ -1,4 +1,5 @@
 import { Component, computed, input, model } from '@angular/core';
+import { Icon } from '../core/ui';
 
 /** Rows of one page, with the page kept inside the range when the list shrinks. */
 export function pageOf<T>(rows: T[], page: number, size = 10): { rows: T[]; start: number; page: number; pages: number } {
@@ -7,22 +8,21 @@ export function pageOf<T>(rows: T[], page: number, size = 10): { rows: T[]; star
   return { rows: rows.slice(at * size, at * size + size), start: at * size, page: at, pages };
 }
 
-/** "11 to 20 of 34", Previous and Next. Shown only when there is more than one page: a list stays one scroll. */
+/** "11–20 of 34" and two arrow buttons, on the list's toolbar row. Shown only when there is more than one page. */
 @Component({
   selector: 'app-pager',
+  imports: [Icon],
   // With one page there is nothing to show, and the empty element must not take a gap in its list.
-  host: { '[style.display]': "pages() > 1 ? 'block' : 'none'" },
+  host: { '[style.display]': "pages() > 1 ? 'block' : 'none'", style: 'margin-left: auto' },
   template: `
     @if (pages() > 1) {
-      <nav class="pager" [attr.aria-label]="label()">
-        <span class="muted">{{ at() * size() + 1 }} to {{ end() }} of {{ total() }}</span>
-        <button type="button" class="btn small" [disabled]="at() === 0" (click)="page.set(at() - 1)">Previous</button>
-        <span class="muted">Page {{ at() + 1 }} of {{ pages() }}</span>
-        <button type="button" class="btn small" [disabled]="at() >= pages() - 1" (click)="page.set(at() + 1)">Next</button>
+      <nav class="pgr" [attr.aria-label]="label()">
+        <span class="range">{{ at() * size() + 1 }}–{{ end() }} of {{ total() }}</span>
+        <button type="button" class="pg back" [disabled]="at() === 0" (click)="page.set(at() - 1)" title="Previous page"><app-icon name="chevron" [size]="14" /><span class="sr-only">Previous</span></button>
+        <button type="button" class="pg" [disabled]="at() >= pages() - 1" (click)="page.set(at() + 1)" title="Next page"><app-icon name="chevron" [size]="14" /><span class="sr-only">Next</span></button>
       </nav>
     }
   `,
-  styles: `.pager { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); padding-top: var(--s-2); }`,
 })
 export class Pager {
   readonly total = input.required<number>();

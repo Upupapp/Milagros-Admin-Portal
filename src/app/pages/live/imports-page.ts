@@ -40,7 +40,10 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
           </div>
         }
         <section class="card stack" style="gap: var(--s-2)" aria-labelledby="im-h" [attr.aria-busy]="list.loading()">
-          <h2 id="im-h">Past imports</h2>
+          <div class="hrow">
+            <h2 id="im-h">Past imports</h2>
+            <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of imports" (prev)="list.prev()" (next)="list.next()" />
+          </div>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="imports" empty="No imports yet. Start one with New import." (retry)="list.retry()" />
           @if (list.items().length) {
             <div class="scroll-x"><table style="min-width: 720px"><caption class="sr-only">Past imports</caption>
@@ -58,12 +61,11 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
               </tbody>
             </table></div>
           }
-          <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of imports" (prev)="list.prev()" (next)="list.next()" />
         </section>
       }
     }
   `,
-  styles: LIST_STYLES,
+  styles: [LIST_STYLES, `.hrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); } .hrow h2 { margin: 0; }`],
 })
 export class ImportsPage {
   private readonly route = inject(ActivatedRoute);

@@ -69,6 +69,7 @@ const notesOf = (r: EvacueeRecord) =>
               <option value="all" [selected]="centre() === null">All centers</option>
               @for (c of t.by_centre; track c.centre; let i = $index) { <option [value]="i" [selected]="centre() === c.centre">{{ centreName(c.centre) }}</option> }
             </select></label>
+            <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [size]="list.size" [busy]="list.loading()" label="Pages of people" (prev)="list.prev()" (next)="list.next()" />
           </div>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="people" empty="No one on the lists matches." (retry)="list.retry()" />
           @if (list.items().length) {
@@ -84,7 +85,6 @@ const notesOf = (r: EvacueeRecord) =>
               }</tbody>
             </table></div>
           }
-          <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [size]="list.size" [busy]="list.loading()" label="Pages of people" (prev)="list.prev()" (next)="list.next()" />
         </section>
       } @else {
         <div class="bempty" role="status"><p>No evacuee list has been imported for this disaster yet.</p>

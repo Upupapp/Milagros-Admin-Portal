@@ -97,8 +97,10 @@ describe('Households as a split page', () => {
     // Member dots: the head's initials first, one dot per other member; the rows have no validation field to tag.
     expect(Array.from(s.cards()[0].querySelectorAll('.dot')).map((d) => d.textContent!.trim())).toEqual(['SV', '']);
     expect(s.el.textContent).not.toContain('Needs validation');
-    expect(s.el.querySelector('.slim .count')!.textContent).toContain('2 households');
-    expect(Array.from(s.el.querySelectorAll('.slim .end button')).map((b) => b.textContent!.trim())).toEqual(['Export CSV', 'Export PDF']);
+    // Owner (11 Dec 2026): no heading row; the count sits on the list's own top row while there is one page, and Export is in the banner.
+    expect(s.el.querySelector('.slim')).toBeNull();
+    expect(s.el.querySelector('.lhead .count')!.textContent).toContain('2 households');
+    expect(Array.from(s.el.querySelectorAll('.banner button')).map((b) => b.textContent!.trim())).toEqual(['Export CSV', 'Export PDF']);
     s.cards()[1].click();
     await s.settle(() => s.panelText().includes('Manalo household'));
     expect(s.cards().map((c) => c.getAttribute('aria-current'))).toEqual(['false', 'true']);
@@ -123,7 +125,7 @@ describe('Households as a split page', () => {
     expect(Array.from(s.el.querySelectorAll('.panel-head .btn'))).toHaveLength(0);
     expect(s.panelText()).toContain('Correcting these details needs Edit on Households.');
     expect(s.el.querySelectorAll('.panel tbody button, .panel tbody a')).toHaveLength(0);
-    expect(s.el.querySelector('.slim .end')).toBeNull();
+    expect(s.el.querySelector('.banner button')).toBeNull();
     // The full household page is under the same sub function, so its link stays.
     expect(s.el.querySelector('.panel-head a.link')!.getAttribute('href')).toBe('/residents/household/h1');
   });

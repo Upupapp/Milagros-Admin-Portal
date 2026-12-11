@@ -51,7 +51,8 @@ const PAGE = 10;
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="pk-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="pk-h">{{ status() === 'released' ? 'Released' : status() === 'all' ? 'Waiting and released' : 'Waiting for pickup' }}</h2>
-        @if (total() !== null) { <span class="muted">{{ total() }} {{ total() === 1 ? 'document' : 'documents' }}</span> }
+        @if (total() !== null && !next() && page() === 0) { <span class="muted">{{ total() }} {{ total() === 1 ? 'document' : 'documents' }}</span> }
+        <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="pageSize" [busy]="loading()" label="Pages of documents" (prev)="prev()" (next)="more()" />
       </div>
       @if (denied()) {
         <p class="note warn" role="status">{{ denied() }}</p>
@@ -76,7 +77,6 @@ const PAGE = 10;
           }</tbody>
         </table></div>
       }
-      <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="pageSize" [busy]="loading()" label="Pages of documents" (prev)="prev()" (next)="more()" />
     </section>
   `,
   styles:

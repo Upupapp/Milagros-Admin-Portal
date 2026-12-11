@@ -185,6 +185,9 @@
         }
       </div>
       <button class="btn primary small" [disabled]="busy()">Apply</button>
+      @if (view === 'registry') {
+        <app-pager [total]="ordered().length" [(page)]="page" label="Pages of barangays" />
+      }
     </form>
     @if (view === 'registry') {
       <section class="card list" aria-labelledby="rp-h">
@@ -264,7 +267,6 @@
         }
         <div class="lfoot">
           <span class="muted" role="status">Showing {{ rows().length }} of {{ total() }}</span>
-          <app-pager [total]="ordered().length" [(page)]="page" label="Pages of barangays" />
           @if (cursor()) {
             <button class="btn small" [disabled]="busy()" (click)="load(true)">Load more barangays</button>
           }
