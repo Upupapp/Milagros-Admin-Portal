@@ -9,6 +9,7 @@ import { NoticeTabs, tabFromAddress } from '../notice-tabs';
 import { PageFrame } from '../page-frame';
 import { SystemNotices } from '../system-notices';
 import { WorkBoard } from '../work-board';
+import { Icon } from '../../core/ui';
 import { AutoRefresh, LiveUpdates, newSince } from './live-refresh';
 
 // The work model moved to core/work-items.ts so the bell and both builds share it; these stay importable from here.
@@ -17,19 +18,21 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
 
 @Component({
   selector: 'app-live-work-queue',
-  imports: [PageFrame, LiveUpdates, NoticeTabs, WorkBoard, SystemNotices],
+  imports: [PageFrame, LiveUpdates, NoticeTabs, WorkBoard, SystemNotices, Icon],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My notifications" [live]="true"
       desc="Records waiting for an action from you." />
-    <app-notice-tabs [(tab)]="view" [waiting]="result()?.total ?? null" [unread]="notices.summary()?.unread ?? 0" />
+    <app-notice-tabs [(tab)]="view" [waiting]="result()?.total ?? null" [unread]="notices.summary()?.unread ?? 0">
+      @if (view() === 'work') {
+        @if (allowed() && !denied() && result()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /> }
+        <button type="button" class="rf" (click)="refresh()" [disabled]="loading() || !allowed()"><app-icon name="rotate" [size]="14" />Refresh queue</button>
+      }
+    </app-notice-tabs>
     @if (view() === 'work') {
       <section id="np-work" role="tabpanel" aria-labelledby="nt-work" class="stack panel" [attr.aria-busy]="loading()">
         <h2 id="work-heading" class="sr-only">Waiting for action</h2>
-        <div class="wrap heading">
-          @if (allowed() && !denied() && result(); as queue) { <p class="muted" role="status">{{ queue.total }} waiting</p> }
-          @if (allowed() && !denied() && result()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /> }
-          <button type="button" class="btn small" (click)="refresh()" [disabled]="loading() || !allowed()">Refresh queue</button>
-        </div>
+        <!-- The count is on the tab; said once more for screen readers. -->
+        @if (allowed() && !denied() && result(); as queue) { <p class="sr-only" role="status">{{ queue.total }} waiting</p> }
         @if (!allowed() || denied()) {
           <p class="note warn" role="status">Your current access does not include this queue. No records are displayed.</p>
         } @else if (loading()) {
@@ -54,7 +57,7 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
     }
   `,
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.panel{gap:var(--s-3)}.heading{align-items:center;gap:var(--s-2) var(--s-3)}.heading .btn{margin-left:auto}p,span,strong{overflow-wrap:anywhere}`,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.panel{gap:var(--s-3)}.rf{display:inline-flex;align-items:center;gap:var(--s-1);min-height:var(--ctl-sm);padding:0 var(--s-1);border:0;background:none;color:var(--brand-700);font:inherit;font-size:var(--fs-sm);font-weight:500;cursor:pointer}.rf:hover{text-decoration:underline}.rf:disabled{color:var(--muted);cursor:default;text-decoration:none}p,span,strong{overflow-wrap:anywhere}`,
   ],
 })
 export class LiveWorkQueue {
