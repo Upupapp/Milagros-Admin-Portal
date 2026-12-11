@@ -1,3 +1,0 @@
-[  139994ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/sakuna-analytics/evacuation-centres?from=2026-09-12&to=2026-12-10:1
-[  234519ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/normal-checkout/context?contract=S06-CHECKOUT-1:1
-[  234588ms] [ERROR] Failed to load resource: the server responded with a status of 401 () @ https://milagros-admin.netlify.app/api/v1/staff/normal-checkout/families/f82fe3eb-771a-4921-9af4-b56838fd7bef?contract=S06-CHECKOUT-1:1

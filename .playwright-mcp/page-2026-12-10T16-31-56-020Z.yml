@@ -1,7 +1,0 @@
-- generic [ref=e484]:
-  - generic "Dialog":
-    - group:
-      - generic [ref=e485]: Sign out?
-      - generic [ref=e486]: Your profile, photo, requests and uploaded documents will be removed from this device. You can register or sign in again anytime.
-    - button "Cancel" [ref=e487]
-    - button "Sign out" [ref=e488]
