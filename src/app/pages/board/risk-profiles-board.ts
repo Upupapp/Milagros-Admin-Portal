@@ -90,10 +90,10 @@ export const SQUARES_STYLES = `
     </div>
     @if (canView()) {
       <section class="cards" aria-label="Key figures" [attr.aria-busy]="busy()">
-        <app-kpi-card class="rise d1" label="High risk · validated" icon="alert" tone="tone-rose" [value]="'' + highValidated()" note="Current only" [chart]="false" [side]="true">
+        <app-kpi-card class="rise d1" label="High risk · validated" icon="alert" tone="tone-rose" [value]="'' + highValidated()" note="Validated and still current" [chart]="false" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(riskMix())"><span class="kseg">@for (m of riskMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of riskMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" note="All assessments" [chart]="false" [link]="base + '/planning'" [side]="true">
+        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" note="Across all barangays" [chart]="false" [link]="base + '/planning'" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(checkMix())"><span class="kseg">@for (m of checkMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of checkMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
         <app-kpi-card class="rise d1" label="Exposed households" icon="home" tone="tone-brand-soft" [value]="exposed().total.toLocaleString('en-PH')" [note]="'In ' + exposed().n + ' of ' + rows().length + ' assessments'" [chart]="false" [side]="true">
@@ -134,7 +134,7 @@ export const SQUARES_STYLES = `
         </section>
         <section class="bcard rise d3 fill" aria-labelledby="rc-h">
           <h2 id="rc-h">Readiness by check</h2>
-          <p class="bnote">From {{ count('validated') }} validated reviews.</p>
+          <p class="bnote">Counted from the {{ count('validated') }} validated, current assessments.</p>
           <ul class="bars">@for (c of byCheck(); track c.domain) {
             <li><div class="bl"><span>{{ c.label }}</span><span class="bnote">{{ c.complete }} of {{ c.n }} complete</span></div>
               <div class="seg" aria-hidden="true"><span class="c" [style.flex-grow]="c.complete"></span><span class="o" [style.flex-grow]="c.open"></span><span class="u" [style.flex-grow]="c.unknown"></span></div></li>

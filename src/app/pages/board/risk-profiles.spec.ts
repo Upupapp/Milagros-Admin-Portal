@@ -182,7 +182,7 @@ describe('Barangay risk profile page (A2)', () => {
         },
       },
     );
-    expect(el.textContent).toContain('2 of 3 incidents mapped');
+    expect(el.textContent).toContain('2 of 3 incidents in the last 12 months are on the map');
     expect(el.querySelectorAll('.pinm').length).toBe(2);
     expect(el.textContent).toContain('Typhoon sample A');
     expect(el.querySelector('.dt tbody td.n')?.textContent?.trim()).toBe('<5');
@@ -206,7 +206,7 @@ describe('Barangay risk profile page (A2)', () => {
     );
     expect(el.textContent).toContain('Not official yet');
     expect(el.textContent).not.toContain('of 5 complete');
-    expect(el.textContent).toContain('Not in your access.');
+    expect(el.textContent).toContain('You don’t have access to this.');
     expect(el.querySelectorAll('.bempty').length).toBeGreaterThanOrEqual(4);
     expect(hrefs(el)).not.toContain('/sakuna/disasters');
     expect(hrefs(el)).not.toContain('/residents/household-vulnerability');
