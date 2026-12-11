@@ -379,3 +379,66 @@ describe('normal arrival frozen contract state', () => {
     expect(data.size).toBe(1);
   });
 });
+
+/** E2E round 9 (11 Dec 2026): "Compare latest arrival records" said "The reviewed records changed" when nothing had. */
+describe('comparing the latest arrival records with the ones reviewed', () => {
+  /** The same value with its keys in another order, as a later read may send them. */
+  const reorder = <T extends object>(v: T): T => Object.fromEntries(Object.entries(v).reverse()) as T;
+  it('E2E round 9 (11 Dec 2026): finds nothing changed when only the read time, the key order and the order of lists differ', async () => {
+    const { model, api } = await setup();
+    await choose(model);
+    expect(model.unchanged()).toBe(false);
+    api.current.mockImplementation(async () => {
+      const c = current();
+      c.server_time = '2026-12-11T09:00:00.000Z';
+      c.authority.reasons = ['SAMPLE_REASON_B', 'ARRIVAL_OPTIONS_REQUIRED'];
+      return reorder(c);
+    });
+    api.options.mockImplementation(async () => reorder({ ...options(), server_time: 'later' }));
+    // The reviewed read had the reasons in the other order.
+    const first = current();
+    first.authority.reasons = ['ARRIVAL_OPTIONS_REQUIRED', 'SAMPLE_REASON_B'];
+    model.current.set(first);
+    await model.compare();
+    expect(model.conflict()).toBe(false);
+    expect(model.unchanged()).toBe(true);
+    expect(model.latest()).toBeNull();
+    expect(model.locked()).toBe(false);
+    // Any later step clears the note.
+    model.chooseRoom('centre', 'room');
+    expect(model.unchanged()).toBe(false);
+  });
+  it('E2E round 9 (11 Dec 2026): says the records changed when a room, a person or a draft reads differently', async () => {
+    const { model, api } = await setup();
+    await choose(model);
+    api.options.mockImplementation(async () => {
+      const o = options();
+      o.items[0].rooms[0].present = 1;
+      return o;
+    });
+    await model.compare();
+    expect(model.conflict()).toBe(true);
+    expect(model.unchanged()).toBe(false);
+    expect(model.latest()?.centres[0].rooms[0].counts.present).toBe(1);
+
+    const other = await setup();
+    await choose(other.model);
+    other.api.current.mockImplementation(async () => {
+      const c = current();
+      c.display.members[0].name = 'Sample Resident 04';
+      return c;
+    });
+    await other.model.compare();
+    expect(other.model.conflict()).toBe(true);
+    expect(other.model.unchanged()).toBe(false);
+  });
+  it('E2E round 9 (11 Dec 2026): keeps a conflict a write reported, even when the records read the same', async () => {
+    const { model } = await setup();
+    await choose(model);
+    model.conflict.set(true);
+    await model.compare();
+    expect(model.conflict()).toBe(true);
+    expect(model.unchanged()).toBe(false);
+    expect(model.latest()).not.toBeNull();
+  });
+});

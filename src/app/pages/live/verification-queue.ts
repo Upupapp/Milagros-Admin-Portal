@@ -97,7 +97,7 @@ const BANDS = [
                   <a class="btn small" [class.primary]="r.can_review && canVerify()" [routerLink]="['/residents/verification', r.id]" [attr.aria-label]="(r.can_review && canVerify() ? 'Review ' : 'View ') + r.name"
                     >{{ r.can_review && canVerify() ? 'Review' : 'View' }}</a
                   >
-                  <span class="muted">{{ r.decided_at ? 'Decided ' + date(r.decided_at) : 'Submitted ' + date(r.submitted_at) }}</span>
+                  <span class="muted">{{ r.decided_at ? 'Decided ' + date(r.revoked_at || r.decided_at) : 'Submitted ' + date(r.submitted_at) }}</span>
                 </div>
               </div>
             </li>

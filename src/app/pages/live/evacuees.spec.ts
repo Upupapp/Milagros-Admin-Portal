@@ -723,6 +723,39 @@ describe('AC 1.3 office assignment hint on the family registry', () => {
     expect(list()!.getAttribute('aria-busy')).toBe('false');
     await settleHint(fixture, hint.asked);
   });
+  // E2E round 9 (11 Dec 2026): while it loaded, the page mixed "Working…", "Loading…" in every figure and "Loading families…".
+  it('E2E round 9 (11 Dec 2026): while the page loads, each area says it is loading once, with "…", and the page adds no Working', async () => {
+    let arrive!: (p: { items: EvacBundle[]; next_cursor: string | null }) => void;
+    const { fixture, api, text, hint } = mount(1, 1, () => new Promise((r) => (arrive = r)));
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => api.list.mock.calls.length > 0 && text().includes('Loading families…') && text().includes('Loading the families’ needs…'),
+      () => fixture.detectChanges(),
+    );
+    expect(fixture.componentInstance.busy()).toBe(true);
+    expect(text()).not.toContain('Working');
+    expect(text()).not.toContain('...');
+    expect(text().split('Loading families…')).toHaveLength(2);
+    // The figures wait blank; the needs card under them says it once for that area.
+    expect(el.querySelector('app-evacuee-needs .tiles4')!.textContent).not.toContain('Loading');
+    expect(el.querySelector('app-evacuee-needs .tiles4')!.getAttribute('aria-busy')).toBe('true');
+    expect(el.querySelector('app-evacuee-needs')!.textContent!.split('Loading')).toHaveLength(2);
+    // Every loading line left on the page belongs to a different area, and each ends with the one "…" character.
+    const lines = Array.from(el.querySelectorAll('[role="status"]'))
+      .map((e) => (e.textContent ?? '').trim())
+      .filter((t) => /Loading|Working/.test(t));
+    expect(lines.length).toBeGreaterThan(1);
+    expect(new Set(lines).size).toBe(lines.length);
+    expect(lines.every((t) => t.endsWith('…'))).toBe(true);
+
+    arrive({ items: [], next_cursor: null });
+    await until(
+      () => text().includes('No families registered in your area yet.'),
+      () => fixture.detectChanges(),
+    );
+    expect(text()).not.toContain('Loading families…');
+    await settleHint(fixture, hint.asked);
+  });
 });
 
 /** Owner's picks (8 Dec 2026): Family lookup B (one search box) and Family registry A (two columns). */
@@ -804,10 +837,11 @@ describe('family lookup: one search box, matches on the left, identity review on
     (Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'Search all families') as HTMLButtonElement).click();
     await waitIdle(s.page);
     s.fixture.detectChanges();
-    expect(s.api.identities).toHaveBeenNthCalledWith(2, 'office-a', 'page-2', expect.any(AbortSignal), 50);
-    expect(s.api.identities).toHaveBeenNthCalledWith(3, 'office-a', 'page-3', expect.any(AbortSignal), 50);
+    // Round 9: the name goes too, as q; this server ignores it and sends every family, which are matched here.
+    expect(s.api.identities).toHaveBeenNthCalledWith(2, 'office-a', 'page-2', expect.any(AbortSignal), 50, 'later');
+    expect(s.api.identities).toHaveBeenNthCalledWith(3, 'office-a', 'page-3', expect.any(AbortSignal), 50, 'later');
     expect(listed(el)).toEqual(['Sample later household']);
-    expect(el.textContent).toContain('Searched every family for this office (3 families).');
+    expect(el.textContent).toContain('Searched every family for this office.');
     expect(s.api.identity).not.toHaveBeenCalled();
   });
   it('Check on a name not loaded yet reads on until a family matches, opens its review and moves to it', async () => {
@@ -829,11 +863,63 @@ describe('family lookup: one search box, matches on the left, identity review on
     expect(s.api.identities).toHaveBeenCalledTimes(2);
     expect(s.api.identity).toHaveBeenCalledWith('family-b', 'office-a', expect.any(AbortSignal));
     expect(listed(el)).toEqual(['Sample second household']);
-    expect(el.textContent).toContain('Searched 2 families so far; more may match further on.');
+    expect(el.textContent).toContain('Searched part of the list so far; more may match further on.');
     await until(
       () => document.activeElement?.id === 'li-h',
       () => s.fixture.detectChanges(),
     );
+  });
+  it('round 9 (11 Dec 2026): a name search sends q, reads on past an empty page, and still matches here what any server sends', async () => {
+    const s = await setup('identity');
+    s.api.identities
+      // The list's first page, read without a name.
+      .mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }], next_cursor: 'page-2' })
+      // A server that filters by q read its 200 families and found none there: an empty page, the list goes on.
+      .mockResolvedValueOnce({ items: [], next_cursor: 'page-3' })
+      // A server that ignores q sends every family: only the one whose name matches is shown.
+      .mockResolvedValueOnce({ items: [second, later], next_cursor: null });
+    s.page.chooseOffice('office-a');
+    await waitIdle(s.page);
+    const el = s.fixture.nativeElement as HTMLElement;
+    s.page.updateLocator('  later ');
+    s.fixture.detectChanges();
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'Search all families') as HTMLButtonElement).click();
+    await until(
+      () => !s.page.busy() && s.api.identities.mock.calls.length === 3,
+      () => s.fixture.detectChanges(),
+    );
+    s.fixture.detectChanges();
+    expect(s.api.identities).toHaveBeenNthCalledWith(1, 'office-a', undefined, expect.any(AbortSignal));
+    expect(s.api.identities).toHaveBeenNthCalledWith(2, 'office-a', 'page-2', expect.any(AbortSignal), 50, 'later');
+    expect(s.api.identities).toHaveBeenNthCalledWith(3, 'office-a', 'page-3', expect.any(AbortSignal), 50, 'later');
+    expect(listed(el)).toEqual(['Sample later household']);
+    expect(el.textContent).toContain('Searched every family for this office.');
+    // The name cleared, the list read under it would skip the families between its pages: More families starts again.
+    s.api.identities.mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }, second, later], next_cursor: null });
+    s.page.updateLocator('');
+    s.fixture.detectChanges();
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'More families') as HTMLButtonElement).click();
+    await until(
+      () => !s.page.busy() && s.api.identities.mock.calls.length === 4,
+      () => s.fixture.detectChanges(),
+    );
+    s.fixture.detectChanges();
+    expect(s.api.identities).toHaveBeenLastCalledWith('office-a', undefined, expect.any(AbortSignal));
+    expect(listed(el)).toEqual(['Synthetic canonical family', 'Sample second household', 'Sample later household']);
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent === 'More families')).toBe(false);
+  });
+  it('round 9 (11 Dec 2026): a one-letter name is matched here only; no q is sent for it', async () => {
+    const s = await setup('identity');
+    s.api.identities
+      .mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }], next_cursor: 'page-2' })
+      .mockResolvedValueOnce({ items: [second], next_cursor: null });
+    s.page.chooseOffice('office-a');
+    await waitIdle(s.page);
+    s.page.updateLocator('z');
+    s.fixture.detectChanges();
+    await s.page.searchFamilies();
+    expect(s.api.identities).toHaveBeenNthCalledWith(2, 'office-a', 'page-2', expect.any(AbortSignal), 50, '');
+    expect(s.page.listQuery()).toBe('');
   });
   it('a reference or family ID checks that one record, as before', async () => {
     const { page, api, fixture, el } = await lookup();

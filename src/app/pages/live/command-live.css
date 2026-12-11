@@ -73,6 +73,11 @@ pre {
   color: var(--muted);
   font-weight: 400;
 }
+/* E2E round 9 (11 Dec 2026): a readiness time in words under its field, as the window below says it. */
+.hint.inwords {
+  margin-left: 0;
+  font-size: var(--fs-xs);
+}
 fieldset.plain {
   border: 0;
   padding: 0;
@@ -1322,6 +1327,14 @@ textarea.short {
 .gdot.warn {
   background: var(--gold);
 }
+.gdot.off {
+  background: var(--muted);
+}
+/* E2E round 9 (11 Dec 2026): the teams in use, under their own heading below the ready ones. */
+.tgroup.inuse {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
 .tfold {
   padding-top: var(--s-3);
   border-top: 1px solid var(--line);
@@ -1552,4 +1565,39 @@ textarea.short {
   .crows {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* E2E round 9 (11 Dec 2026): notes look as on a record's page (`.detail .note` in src/styles.css): a status line on a
+   tint, an error as an alert in rose. They were plain text here. The fields an error names are outlined in rose, as on
+   the portal's other forms. */
+.note {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.note.ok {
+  background: var(--green-50);
+  color: var(--green);
+}
+.note.warn {
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.note.bad {
+  background: var(--rose-50);
+  color: var(--rose);
+}
+.disp input[aria-invalid='true'],
+.disp select[aria-invalid='true'],
+.disp textarea[aria-invalid='true'] {
+  border-color: var(--rose);
+}
+.disp .team:has(> .trow > input[aria-invalid='true']) {
+  border-color: var(--rose);
+}
+.disp label.check:has(> input[aria-invalid='true']) {
+  color: var(--rose);
 }

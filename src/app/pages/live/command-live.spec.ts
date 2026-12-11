@@ -1320,6 +1320,12 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(send.disabled).toBe(false);
     expect(el.querySelector('#closure-wait')).toBeNull();
+    // The closure's own files use the portal's file picker, not the browser's bare "Choose Files".
+    const pick = Array.from(el.querySelectorAll('label.filepick')).find((l) =>
+      l.textContent!.includes('Photos and files for the closure'),
+    )!;
+    expect(pick.querySelector('.fplabel')!.textContent!.trim()).toBe('Add photo or file');
+    expect(pick.querySelector('input[type="file"]')).not.toBeNull();
   });
   it('E2E (11 Dec 2026): the access and file limits are in words: "1 office", the file types and the virus scan', async () => {
     const { el } = await render(['View'], caseAt('received', null), 'incident', '#cl-disaster-now', {
@@ -1445,7 +1451,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(words(panel.querySelectorAll('button'))).not.toContain('Reopen this incident…');
     expect(panel.querySelector('select')).toBeNull();
   });
-  it('E2E round 7: a report reviewed as not actionable says so in its pill, and skips Validate, Dispatch and Response', async () => {
+  it('E2E round 7 and 9: a report reviewed as not actionable says so in its pill, Validate is done and Dispatch and Response skipped', async () => {
     const reviewed = { ...caseAt('received', null), triage: { decision: 'not_actionable' } } as unknown as CommandCase;
     const { el } = await render(['View', 'Verify', 'Respond'], reviewed);
     const pill = el.querySelector('.pagehead .ctitle .ctags .tag.dot')!;
@@ -1458,13 +1464,15 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     ]);
     expect(states).toEqual([
       ['Report', 'done'],
-      ['Validate (skipped: no team was sent)', 'skipped'],
+      // E2E round 9 (11 Dec 2026): the not-actionable decision was recorded on Validate, so it is done, not skipped.
+      ['Validate (reviewed: not actionable)', 'done'],
       ['Dispatch (skipped: no team was sent)', 'skipped'],
       ['Response (skipped: no team was sent)', 'skipped'],
       ['5Closure', 'now'],
       ['6Review', 'later'],
     ]);
-    expect(nav.querySelectorAll('a.st.skipped app-icon').length).toBe(3);
+    expect(nav.querySelectorAll('a.st.skipped app-icon').length).toBe(2);
+    expect(nav.querySelectorAll('a.st')[1].getAttribute('title')).toBe('Reviewed: not actionable');
   });
   it('E2E round 7: once its closure is sent, a report closed without a team still names what staff recorded and why proof is missing', async () => {
     const sent = {
@@ -1476,7 +1484,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(el.querySelector('section.crev h2')!.textContent).toBe('What staff recorded');
     // Nothing was ticked as done that never happened.
     const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
-    expect(nav.querySelectorAll('a.st.skipped').length).toBe(3);
+    expect(nav.querySelectorAll('a.st.skipped').length).toBe(2);
     expect(nav.querySelector('a.st.now')!.textContent).toContain('Review');
     // The pill shows the phase it is in now.
     expect(el.querySelector('.pagehead .ctags .tag.dot')!.textContent).toBe('Closure review');
@@ -1490,12 +1498,9 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const { el } = await render(['View', 'Respond'], sent, 'closure', '#closure-wait');
     expect(el.querySelector('#closure-exception-why')!.textContent).toBe('No team was sent, so say why there is no proof of a response.');
     expect(el.textContent).not.toContain('Why some proof is missing (if any)');
-    // The closure's own files use the portal's file picker, not the browser's bare "Choose Files".
-    const pick = Array.from(el.querySelectorAll('label.filepick')).find((l) =>
-      l.textContent!.includes('Photos and files for the closure'),
-    )!;
-    expect(pick.querySelector('.fplabel')!.textContent!.trim()).toBe('Add photo or file');
-    expect(pick.querySelector('input[type="file"]')).not.toBeNull();
+    // E2E round 9 (11 Dec 2026): sent, the closure reads only: no file to add, nothing to send again.
+    expect(el.querySelector<HTMLFieldSetElement>('#closure-wait ~ fieldset')!.disabled).toBe(true);
+    expect(el.querySelector('label.filepick')).toBeNull();
   });
   it('E2E round 7: the remove button stays on its need’s row; only the fields wrap', async () => {
     const { fixture, el, page } = await render(['View', 'Verify'], caseAt('received', null), 'validate');
@@ -1613,7 +1618,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     });
     const check = el.querySelector('fieldset.rcheck')!;
     // Two labels, two names: the check's time, and what was checked.
-    expect(words(check.querySelectorAll('.formgrid label.field'))[0]).toBe('Checked at');
+    expect(check.querySelector('.formgrid label.field')!.firstChild!.textContent).toBe('Checked at');
     expect(check.querySelector('#rc-checked')!.textContent).toBe('What was checked');
     // The expiry is the bar's "24 h limit" itself.
     const d = page.readiness();
@@ -1648,6 +1653,244 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const note = check.querySelector('.note.ok')!;
     expect(note.textContent).toContain('Readiness check for Sample rescue team saved. Go back to dispatch to send it.');
     expect(note.querySelector('br + a')!.textContent).toBe('Back to dispatch');
+  });
+
+  // E2E round 9 (11 Dec 2026): the last fixes from the screenshot run.
+  const team = (id: string, name: string, current: boolean, free: number) => ({
+    resource: {
+      id,
+      version: 1,
+      name,
+      kind: 'team',
+      office_id: 'office',
+      quantity: 1,
+      reserved_quantity: 1 - free,
+      capabilities: [{ capability: 'medical', quantity: 4, unit: 'persons' }],
+      lead_person_id: 'p1',
+      member_person_ids: [],
+      readiness: current ? { checked_at: new Date().toISOString() } : null,
+    },
+    readiness_current: current,
+    reason: current ? null : 'readiness_missing_or_expired',
+    available_quantity: free,
+  });
+  it('E2E round 9: Dispatch says it is loading until the incident and its own barangay’s teams are in, never the first barangay', async () => {
+    localStorage.clear();
+    const current = signal<Person>(person(['View', 'Dispatch']));
+    const incident = deferred<CommandBundle>(),
+      teams = deferred<{ items: unknown[]; next_cursor: null }>();
+    const resources = vi.fn(() => teams.promise);
+    TestBed.configureTestingModule({
+      imports: [LiveCommandPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        {
+          provide: CommandApi,
+          useValue: {
+            // Bacolod comes first A to Z; the incident is in Tawad.
+            context: vi.fn().mockResolvedValue({
+              ...context,
+              barangays: [
+                { id: 'b1', name: 'Tawad' },
+                { id: 'b0', name: 'Bacolod' },
+              ],
+            }),
+            events: vi.fn().mockResolvedValue({ items: events, next_cursor: null }),
+            get: vi.fn(() => incident.promise),
+            history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            assignments: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            getHandoff: vi.fn().mockResolvedValue(null),
+            resources,
+          },
+        },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'dispatch' } }, paramMap: of(convertToParamMap({ id: 'a' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveCommandPage);
+    const el = fixture.nativeElement as HTMLElement;
+    const card = () => el.querySelector('section.disp');
+    const text = () => (card()?.textContent ?? '').replace(/\s+/g, ' ');
+    await until(
+      () => text().includes('Loading the incident…'),
+      () => fixture.detectChanges(),
+    );
+    expect(card()!.getAttribute('aria-busy')).toBe('true');
+    expect(text()).not.toContain('Serving');
+    expect(text()).not.toContain('No response teams');
+    incident.resolve(bundleOf(caseAt('validated', null)));
+    await until(
+      () => text().includes('Loading the teams that serve this barangay…'),
+      () => fixture.detectChanges(),
+    );
+    expect(text()).not.toContain('Bacolod');
+    expect(text()).not.toContain('No response teams');
+    expect(resources).toHaveBeenCalledWith('b1', undefined, expect.anything());
+    expect(resources).not.toHaveBeenCalledWith('b0', expect.anything(), expect.anything());
+    teams.resolve({ items: [], next_cursor: null });
+    await until(
+      () => text().includes('No response teams or assets serve this barangay yet.'),
+      () => fixture.detectChanges(),
+    );
+    expect(card()!.querySelector('.servechip')!.textContent).toContain('Brgy. Tawad');
+    expect(card()!.getAttribute('aria-busy')).toBe('false');
+    // There is no barangay to choose on this screen, so it does not ask for one.
+    expect(text()).not.toContain('Choose another barangay');
+  });
+  it('E2E round 9: Dispatch says the report must be validated only before it is; never once teams are sent', async () => {
+    const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('dispatched', null), 'dispatch', 'section.disp');
+    const note = () => (el.querySelector('section.disp')!.textContent ?? '').includes('must be validated');
+    expect(note()).toBe(false);
+    expect(page.dispatchNeedsValidation()).toBe(false);
+    page.bundle.set(bundleOf(caseAt('received', null)));
+    fixture.detectChanges();
+    expect(note()).toBe(true);
+    // Validated, then changed: it needs validating again.
+    page.bundle.set(bundleOf({ ...caseAt('validated', null), content_revision: 2 } as unknown as CommandCase));
+    expect(page.dispatchNeedsValidation()).toBe(true);
+    page.bundle.set(bundleOf(caseAt('validated', null)));
+    expect(page.dispatchNeedsValidation()).toBe(false);
+  });
+  it('E2E round 9: an empty dispatch names what is missing in an alert and marks each of those fields until it is filled in', async () => {
+    const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch', 'section.disp');
+    page.resources.set([team('t3', 'Sample medical team', true, 1)] as never);
+    fixture.detectChanges();
+    const card = el.querySelector('section.disp')!;
+    const invalid = (sel: string) => card.querySelector(sel)!.getAttribute('aria-invalid');
+    expect(invalid('.sendpart select')).toBe('false');
+    click(card as HTMLElement, 'Dispatch');
+    fixture.detectChanges();
+    const alert = el.querySelector('p.note.bad[role="alert"]')!;
+    expect(alert.textContent).toContain('Some details need fixing. Nothing was sent; your entries are kept.');
+    expect(invalid('.team input[type="checkbox"]')).toBe('true');
+    expect(invalid('.sendpart select')).toBe('true');
+    expect(invalid('.sendpart textarea[required]')).toBe('true');
+    expect(invalid('input[name="dispatch-suitability"]')).toBe('true');
+    // Each field loses its mark as it is filled in; the others keep theirs.
+    page.setDispatch('instructions', 'Sample: go to the evacuation point.');
+    fixture.detectChanges();
+    expect(invalid('.sendpart textarea[required]')).toBe('false');
+    expect(invalid('.sendpart select')).toBe('true');
+  });
+  it('E2E round 9: teams in use are under a heading of their own, never counted as ready to send', async () => {
+    const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch', 'section.disp');
+    page.resources.set([team('t2', 'Sample team out', true, 0)] as never);
+    fixture.detectChanges();
+    const card = el.querySelector('section.disp')!;
+    const groups = () => Array.from(card.querySelectorAll('.tgroup')).map((g) => g.querySelector('b')!.textContent);
+    expect(groups()).toEqual(['In use on other incidents']);
+    expect(card.textContent).not.toContain('Ready to send');
+    page.resources.set([team('t2', 'Sample team out', true, 0), team('t3', 'Sample medical team', true, 1)] as never);
+    fixture.detectChanges();
+    expect(groups()).toEqual(['Ready to send', 'In use on other incidents']);
+    expect(Array.from(card.querySelectorAll('.tgroup .gn')).map((g) => g.textContent)).toEqual(['1', '1']);
+  });
+  it('E2E round 9: once its closure is sent, the form shows what was sent, read only, under a status line', async () => {
+    const reviewed = { ...caseAt('responding', null, 3), triage: { decision: 'validate' } } as unknown as CommandCase;
+    const sent = { ...caseAt('closure_review', null, 4), closure: { ...closureOf(), evidence_ids: ['r1'] } } as unknown as CommandCase;
+    const closure = vi.fn().mockResolvedValue({ ...bundleOf(sent), evidence: [proofFile] });
+    const { fixture, el, page } = await render(['View', 'Respond'], reviewed, 'closure', 'label.filepick', { closure });
+    expect(page.closureSent()).toBe(false);
+    page.setClosure('summary', 'Sample: family moved to higher ground.');
+    page.setClosure('no_handoff_reason', 'No other office needed');
+    page.setClosure('exception', 'Sample: the photos are on the responder’s phone.');
+    fixture.detectChanges();
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Send the closure for approval')!
+      .click();
+    await until(
+      () => closure.mock.calls.length > 0 && !!el.querySelector('fieldset.sent') && !page.writing() && !page.supportingLoading(),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('fieldset.sent')!.parentElement!.querySelector('.note.ok[role="status"]')!.textContent).toBe(
+      'Closure of IR-2026-0010 proposed. It waits for review by someone else who can close incidents.',
+    );
+    expect(page.closureSent()).toBe(true);
+    const form = el.querySelector<HTMLFieldSetElement>('fieldset.sent')!;
+    expect(form.disabled).toBe(true);
+    // What was sent stays to read; nothing can be removed, added or sent again.
+    expect(form.textContent).toContain('rescue.jpg');
+    expect(Array.from(form.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual([]);
+    expect(form.querySelector('label.filepick')).toBeNull();
+  });
+  it('E2E round 9: a readiness time is to the minute in its field, and said in words beside it as the window says it', async () => {
+    const changed = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    const resource = {
+      id: 'a',
+      version: 3,
+      created_at: changed,
+      updated_at: changed,
+      name: 'Sample rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 0,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+      readiness_fingerprint: null,
+    };
+    const { el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', 'fieldset.rcheck', {
+      getResource: vi.fn(async () => ({
+        resource,
+        readiness_current: false,
+        reason: 'readiness_missing_or_expired',
+        available_quantity: 1,
+      })),
+      resourceHistory: vi.fn(async () => ({ items: [], next_cursor: null })),
+    });
+    const check = el.querySelector('fieldset.rcheck')!;
+    const inputs = Array.from(check.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]'));
+    expect(inputs.length).toBe(2);
+    for (const input of inputs) {
+      expect(input.getAttribute('step')).toBe('60');
+      expect(input.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    }
+    const said = Array.from(check.querySelectorAll('.formgrid .hint.inwords')).map((h) => h.textContent);
+    expect(said[0]).toBe(page.readinessWindow()!.start);
+    expect(said[1]).toBe(page.readinessWindow()!.limit);
+  });
+  it('E2E round 9: a closure decision the viewer recorded names them, with “(you)” after the name', async () => {
+    const closed = closedCase();
+    const { fixture, el } = await render(['View', 'Close'], closed, 'closure-review', '.rpanel .rdone', {
+      history: vi.fn().mockResolvedValue({ items: [{ ...approvedEntry(closed), acting_person_id: 'staff' }], next_cursor: null }),
+    });
+    const by = () => el.querySelectorAll('.rpanel .rdone dd')[1]?.textContent;
+    await until(
+      () => by() === 'Synthetic (you)',
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('.rpanel .rdone')!.textContent).not.toMatch(/\bYou\b/);
+  });
+  it('E2E round 9: a closed report reviewed as not actionable or a duplicate says it was closed without a response', async () => {
+    for (const [decision, word] of [
+      ['not_actionable', 'not actionable'],
+      ['duplicate', 'duplicate'],
+    ]) {
+      const closed = { ...closedCase(), triage: { decision } } as unknown as CommandCase;
+      const { fixture, el } = await render(['View', 'Close'], closed, 'closure-review', '.rpanel .rdone', {
+        history: vi.fn().mockResolvedValue({ items: [approvedEntry(closed)], next_cursor: null }),
+        person: vi.fn().mockResolvedValue({ person_id: 'reviewer', name: 'MDRRMO Staff 2' }),
+      });
+      await until(
+        () => el.querySelector('.rpanel .rdone')!.textContent!.includes('MDRRMO Staff 2'),
+        () => fixture.detectChanges(),
+      );
+      const tile = Array.from(el.querySelectorAll('section.crev .ctiles > div')).find(
+        (d) => d.querySelector('dt')!.textContent === 'Outcome',
+      )!;
+      expect(tile.querySelector('dd')!.textContent).toBe('Closed without a response: ' + word);
+      expect(tile.querySelector('dd')!.className).not.toContain('good');
+      expect(el.querySelectorAll('.rpanel .rdone dd')[0].textContent).toBe('Approved · closed without a response: ' + word);
+      expect(el.textContent).not.toContain('closed as resolved');
+      const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
+      expect(nav.querySelectorAll('a.st')[1].className).toContain('done');
+      expect(nav.querySelectorAll('a.st.skipped').length).toBe(2);
+      TestBed.resetTestingModule();
+    }
   });
 });
 

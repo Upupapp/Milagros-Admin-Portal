@@ -232,8 +232,19 @@ describe('AC 1.3 office assignment hint on the advisory library', () => {
   it('Final-QA L-4: shows the stored stage In_review as plain words', async () => {
     const { fixture } = await render(1, [{ ...advisory, state: 'In_review' }]);
     const text = (fixture.nativeElement as HTMLElement).textContent!;
-    expect(text).toContain('stored In review');
+    expect(text).toContain('In review');
     expect(text).not.toContain('In_review');
+  });
+  it('E2E round 9 (11 Dec 2026): a row reads its level, stage and version in plain words; a withdrawn one has no level', async () => {
+    const { fixture } = await render(1, [
+      { ...advisory, version: 10, state: 'Withdrawn', content: { ...advisory.content, authority: 'Sample authority', level: 'warning' } },
+      { ...advisory, id: 'a2', version: 2, content: { ...advisory.content, authority: 'Sample authority', level: 'warning' } },
+    ]);
+    const rows = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('article.member p')).map((p) =>
+      p.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(rows).toEqual(['Sample authority · Withdrawn · version 10', 'Sample authority · Warning · Draft · version 2']);
+    expect(rows.join(' ')).not.toMatch(/stored|· v\d/);
   });
 });
 
@@ -424,6 +435,14 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     page.setField('authority_source', 'Sample memo');
     fixture.detectChanges();
     expect(secs[1].querySelector('.csum')!.textContent).toBe('Authority Sample authority · authority source given · no HTTPS link');
+  });
+  it('E2E round 9 (11 Dec 2026): the office field has room for an office’s full name, the title on a line of its own', async () => {
+    const { el } = await render();
+    const row = el.querySelector('.gmsg')!;
+    expect(Array.from(row.children).map(fieldName)).toEqual(['Title', 'Advisory office', 'Severity']);
+    // A select cannot wrap its text: the row wraps instead, so the office is never squeezed to a third of the pane.
+    expect(getComputedStyle(row).display).toBe('flex');
+    expect(getComputedStyle(row).flexWrap).toBe('wrap');
   });
   it('shows chosen communities as chips; Add community opens the checklist and Manage audiences stays', async () => {
     const { el, page, fixture } = await render();
@@ -692,6 +711,10 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     );
     expect(badges(el)[2]).toBe('Done');
     expect(text(el.querySelector('.asum .bhead .pill'))).toBe('Withdrawn');
+    // E2E round 9 (11 Dec 2026): the rail is taller than the tiles here (no action cards); its extra height goes below
+    // the tiles, never into a gap between the authority line and the tiles.
+    expect(getComputedStyle(el.querySelector('.asum')!).gridTemplateRows).toBe('auto 1fr');
+    expect(el.querySelector('.asum .bhead + .amain')).not.toBeNull();
   });
 
   it('final run (11 Dec 2026): a withdrawn advisory offers nothing that no longer applies, and says when and by whom', async () => {
