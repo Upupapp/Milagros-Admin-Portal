@@ -19,18 +19,10 @@
 
 @if(view==='command'){<div class="bmain">@if(busy()){<p class="note" role="status">Loading current monitoring totals. Previous totals are hidden during refresh.</p>}@if(overview();as o){<app-live-updates [fresh]="freshText()" [checkedAt]="liveCheckedAt()" [failing]="liveFailing()" (seen)="markSeen()" /><app-command-overview [overview]="o" [seen]="seenPhases()" />}</div>}
 @if(view==='queue'){<section class="bcard toolbar" role="group" aria-label="Filter the incident queue">
-  <!-- Picker B (owner, 11 Dec 2026): one segmented bar; of its eight options five show and the rest are under More. -->
-  @let phasesMore = phases.slice(4);
-  @let phaseInMore = !!phase() && phasesMore.indexOf($any(phase())) >= 0;
-  <div class="row"><div class="segbar seg phases" role="group" aria-label="Phase">
-    <button type="button" [class.on]="!phase()" [attr.aria-pressed]="!phase()" (click)="setPhase('')">{{phaseCount('')!==null?'All permitted phases ':'All permitted phases'}}@if(phaseCount('')!==null){<span class="n">{{phaseCount('')}}</span>}</button>
-    @for(p of phases.slice(0,4);track p){<button type="button" [class.on]="phase()===p" [attr.aria-pressed]="phase()===p" (click)="setPhase(p)">{{phaseCount(p)!==null?w(p)+' ':w(p)}}@if(phaseCount(p)!==null){<span class="n">{{phaseCount(p)}}</span>}</button>}
-    <details class="segmore" #phaseMore [class.on]="phaseInMore"><summary>{{phaseInMore?w(phase()):'More'}}</summary><div class="segmenu">
-      @for(p of phasesMore;track p){<button type="button" [class.on]="phase()===p" [attr.aria-pressed]="phase()===p" (click)="setPhase(p);phaseMore.open=false">{{phaseCount(p)!==null?w(p)+' ':w(p)}}@if(phaseCount(p)!==null){<span class="n">{{phaseCount(p)}}</span>}</button>}
-    </div></details>
-  </div></div>
+  <!-- One bar per page (owner, 11 Dec 2026): the sections above are the bar; Phase is a dropdown beside Event. -->
   <div class="row">
     <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search the queue</span><input type="search" placeholder="Search the queue" [ngModel]="search()" (ngModelChange)="search.set($event)" /></label>
+    <label class="pick"><span>Phase</span><select aria-label="Phase" (change)="setPhase($any($event.target).value)"><option value="" [selected]="!phase()">All permitted phases@if(phaseCount('')!==null){ ({{phaseCount('')}})}</option>@for(p of phases;track p){<option [value]="p" [selected]="phase()===p">{{w(p)}}@if(phaseCount(p)!==null){ ({{phaseCount(p)}})}</option>}</select></label>
     <label class="pick"><span>Event</span><select [ngModel]="eventId()" (ngModelChange)="eventId.set($event);caseCursor.set(null);loadCases()"><option [ngValue]="null">All permitted events / unassociated</option>@for(e of events();track e.id){<option [value]="e.id">{{e.name}}</option>}</select></label>
   </div>
 </section>

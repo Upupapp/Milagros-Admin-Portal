@@ -17,17 +17,10 @@
 }
 @if(view==='queue'){<section class="bcard toolbar" role="group" aria-label="Filter the incident queue">
   <p class="bnote">Legacy New maps to Received. Legacy Acknowledged is still Received with validation unconfirmed; legacy Closed requires historical evidence reconciliation. No legacy status proves dispatch or handoff.</p>
-  <!-- Picker B (owner, 11 Dec 2026): one segmented bar; of its eight options five show and the rest are under More. -->
-  @let stagesMore = stageFilters.slice(5);
-  @let stageInMore = stagesMore.includes(filter());
-  <div class="row"><div class="segbar" role="group" aria-label="Response stage">
-    @for(s of stageFilters.slice(0,5);track s){<button type="button" [class.on]="filter()===s" [attr.aria-pressed]="filter()===s" (click)="filter.set(s);page.set(1)">{{s+' '}}<span class="n">{{stageCount(s)}}</span></button>}
-    @if(stagesMore.length){<details class="segmore" #stageMore [class.on]="stageInMore"><summary>{{stageInMore?filter():'More'}}</summary><div class="segmenu">
-      @for(s of stagesMore;track s){<button type="button" [class.on]="filter()===s" [attr.aria-pressed]="filter()===s" (click)="filter.set(s);page.set(1);stageMore.open=false">{{s+' '}}<span class="n">{{stageCount(s)}}</span></button>}
-    </div></details>}
-  </div></div>
+  <!-- One bar per page (owner, 11 Dec 2026): the sections above are the bar; Stage is a dropdown beside Severity. -->
   <div class="row">
     <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search incident or barangay</span><input type="search" placeholder="Search incident or barangay" [ngModel]="query()" (ngModelChange)="query.set($event);page.set(1)" /></label>
+    <label class="pick"><span>Stage</span><select aria-label="Response stage" [ngModel]="filter()" (ngModelChange)="filter.set($event);page.set(1)">@for(s of stageFilters;track s){<option [value]="s">{{s}} ({{stageCount(s)}})</option>}</select></label>
     <label class="pick"><span>Severity filter</span><select [ngModel]="severity()" (ngModelChange)="severity.set($event);page.set(1)"><option>All</option>@for(s of severities;track s){<option>{{s}}</option>}</select></label>
   </div>
 </section>

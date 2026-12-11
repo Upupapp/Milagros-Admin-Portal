@@ -57,17 +57,16 @@ export class EvacueesPage {
   readonly time = exactDateTime;
   readonly phase = registrationState;
   readonly canView = computed(() => registrationPermission(this.access.current()));
+  /** The registrations the person may read, before the search and the Family state filter. */
+  readonly readable = computed(() => this.store.all().filter((r) => this.store.canRead(this.access.current(), r)));
   readonly rows = computed(() =>
-    this.store
-      .all()
-      .filter((r) => this.store.canRead(this.access.current(), r))
-      .filter(
-        (r) =>
-          `${this.family(r.family_id)?.name} ${this.centreName(r.centre_id)} ${this.phase(r)}`
-            .toLowerCase()
-            .includes(this.query().toLowerCase()) &&
-          (this.status() === 'All' || this.phase(r) === this.status()),
-      ),
+    this.readable().filter(
+      (r) =>
+        `${this.family(r.family_id)?.name} ${this.centreName(r.centre_id)} ${this.phase(r)}`
+          .toLowerCase()
+          .includes(this.query().toLowerCase()) &&
+        (this.status() === 'All' || this.phase(r) === this.status()),
+    ),
   );
   readonly facilities = computed(() =>
     this.centres
@@ -138,6 +137,10 @@ export class EvacueesPage {
   readonly tab = tabByKey('sakuna')!;
   readonly chips = computed(() => groupChips('evacuation-centres', this.access.current(), {}, 'local'));
   readonly statusFilters = ['All', 'Present', 'Reserved transfer', 'In transit', 'Checked out'];
+  /** How many readable registrations are in a family state ("All" counts every one). */
+  stateCount(s: string) {
+    return s === 'All' ? this.readable().length : this.readable().filter((r) => this.phase(r) === s).length;
+  }
   readonly figures = computed<BannerFigure[]>(() => {
     const r = this.saved();
     if (r && !['registry', 'checkin', 'confirm'].includes(this.view))

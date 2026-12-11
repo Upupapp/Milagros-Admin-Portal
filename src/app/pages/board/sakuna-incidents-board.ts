@@ -75,8 +75,9 @@ const TYPE_ICON: Record<string, string> = {
 
     <!-- Board 3 (owner, 30 Nov 2026), tidied by the designer (9 Dec 2026). Picker B (owner, 11 Dec 2026): square fields,
          no pills. Row 1 says what you are looking for (search, phase) and holds the Filters panel (type, disaster and the
-         dates, the less-used filters); row 2 holds the source switch and, at its right end, the view switch. Each field
-         keeps its visible name inside it ("Phase", "From"). -->
+         dates, the less-used filters); row 2 holds Clear filters and, at its right end, the view switch. Each field
+         keeps its visible name inside it ("Phase", "From"). One bar per page (owner, 11 Dec 2026): Source is a dropdown
+         beside Phase, not a second bar under the sections. -->
     <section class="bcard toolbar" role="group" aria-label="Filter reports">
       <div class="frow">
         <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search reports</span>
@@ -90,6 +91,11 @@ const TYPE_ICON: Record<string, string> = {
             <optgroup label="Older app reports">
               @for (s of legacyStatuses; track s) { <option [value]="'legacy:' + s" [selected]="statusValue() === 'legacy:' + s">{{ s }}</option> }
             </optgroup>
+          </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
+        </label>
+        <label class="fp"><span class="pl">Source</span>
+          <select aria-label="Filter by source" (change)="set({ source: $any($event.target).value })">
+            @for (s of sources; track s[0]) { <option [value]="s[0]" [selected]="(filters().source ?? '') === s[0]">{{ s[1] }}</option> }
           </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
         </label>
         <app-filter-panel [active]="panelOn()" [results]="matched()" [noun]="['report', 'reports']" align="right" (clear)="clearExtras()">
@@ -114,12 +120,8 @@ const TYPE_ICON: Record<string, string> = {
           </div>
         </app-filter-panel>
       </div>
+      @if (filtered() || view() === 'list') {
       <div class="frow">
-        <div class="seg src" role="group" aria-label="Filter by source">
-          @for (s of sources; track s[0]) {
-            <button type="button" [class.on]="filters().source === s[0]" [attr.aria-pressed]="filters().source === s[0]" (click)="set({ source: s[0] })">{{ s[1] }}</button>
-          }
-        </div>
         @if (filtered()) { <button type="button" class="btn small clear" (click)="clearFilters()">Clear filters</button> }
         @if (view() === 'list') {
           <div class="seg layout" role="group" aria-label="Show">
@@ -128,6 +130,7 @@ const TYPE_ICON: Record<string, string> = {
           </div>
         }
       </div>
+      }
     </section>
     @if (figuresIgnore() && view() === 'list') { <p class="bnote" role="status">{{ figuresIgnore() }}</p> }
     @if (aError() && view() === 'list') { <p class="bnote" role="status">{{ aError() }}</p> }
@@ -256,7 +259,7 @@ const TYPE_ICON: Record<string, string> = {
     BOARD_STYLES +
     SAKUNA_BOARD_STYLES +
     `
-    /* Designer (9 Dec 2026): every filter is one height (the source switch's), in two even rows. Picker B (owner,
+    /* Designer (9 Dec 2026): every filter is one height (--fh), in two even rows. Picker B (owner,
        11 Dec 2026): the fields are square. */
     .toolbar { --fh: calc(var(--ctl-sm) + var(--s-2)); gap: var(--s-3); }
     .frow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }

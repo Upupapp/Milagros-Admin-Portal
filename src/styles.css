@@ -626,6 +626,54 @@ th.r,
     transition: none;
   }
 }
+/* One bar per page (owner, 11 Dec 2026, design B): a page's sections stay the bar, and any other choose-one filter
+   (Status, Sort, Source) is a labelled dropdown at the right end of the same row (`.viewrow`, `.vfield`). */
+.viewrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  min-width: 0;
+}
+.viewrow > .vfields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-left: auto;
+}
+.vfield {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-1) 0 var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.vfield:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.vfield select {
+  --chev-x: var(--s-2);
+  min-height: calc(var(--ctl-sm) - var(--s-1));
+  padding-left: 0;
+  border: 0;
+  background-color: transparent;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  field-sizing: content;
+  box-shadow: none;
+}
+.vfield select:focus {
+  outline: none;
+}
 /* UI review FE-12: a wide table scrolls inside its card, never the page. */
 .table-wrap {
   overflow-x: auto;

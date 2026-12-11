@@ -65,7 +65,7 @@ test('a form control is outlined in --muted or darker, never the pale lines (1.4
 
 test('no focus rule takes the ring off a control (2.4.7), except where its wrapper draws the ring', () => {
   // These controls sit inside a pill whose :focus-within draws the 2px ring instead.
-  const wrapped = /^\.(fp|datepill|psel|srch) (select|input)/;
+  const wrapped = /^\.(fp|datepill|psel|srch|vfield) (select|input)/;
   const bad = rules()
     .filter(
       (r) => /:focus/.test(r.sel) && /\b(input|select|textarea|button|a)\b|\.btn/.test(r.sel) && /outline\s*:\s*(none|0)\b/.test(r.body),

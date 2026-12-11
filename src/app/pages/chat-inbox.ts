@@ -51,33 +51,34 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
     </section>
 
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="inbox-h">
-      <div class="wrap" style="gap: var(--s-2); align-items: center">
+      <!-- One bar per page (owner, 11 Dec 2026): Show is the bar; Type and Office are dropdowns on its row. -->
+      <div class="viewrow">
         <h2 id="inbox-h" style="margin-right: auto">Conversations</h2>
         <div class="segbar" role="group" aria-label="Show">
           <button type="button" class="filter" [class.on]="filter() === 'all'" [attr.aria-pressed]="filter() === 'all'" (click)="choose('all')">All</button>
           <button type="button" class="filter" [class.on]="filter() === 'unread'" [attr.aria-pressed]="filter() === 'unread'" (click)="choose('unread')">Unread@if (unreadTotal()) { ({{ unreadTotal() }}) }</button>
         </div>
+        @if (kinds().length > 1 || offices().length > 1) {
+          <div class="vfields">
+            @if (kinds().length > 1) {
+              <label class="vfield"><span>Type</span>
+                <select aria-label="Type" (change)="pickKind($any($event.target).value)">
+                  <option value="" [selected]="!kind()">All types</option>
+                  @for (k of kinds(); track k.key) { <option [value]="k.key" [selected]="kind() === k.key">{{ k.label }}@if (unreadOf(k.key, office())) { ({{ unreadOf(k.key, office()) }}) }</option> }
+                </select>
+              </label>
+            }
+            @if (offices().length > 1) {
+              <label class="vfield"><span>Office</span>
+                <select aria-label="Office" (change)="pickOffice($any($event.target).value)">
+                  <option value="" [selected]="!office()">All offices</option>
+                  @for (o of offices(); track o) { <option [value]="o" [selected]="o === office()">{{ o }}@if (unreadOf(kind(), o)) { ({{ unreadOf(kind(), o) }} unread) }</option> }
+                </select>
+              </label>
+            }
+          </div>
+        }
       </div>
-      @if (kinds().length > 1 || offices().length > 1) {
-        <div class="wrap" style="gap: var(--s-2) var(--s-4); align-items: flex-end">
-          @if (kinds().length > 1) {
-            <div class="segbar" role="group" aria-label="Type">
-              <button type="button" class="filter" [class.on]="!kind()" [attr.aria-pressed]="!kind()" (click)="pickKind('')">All types</button>
-              @for (k of kinds(); track k.key) {
-                <button type="button" class="filter" [class.on]="kind() === k.key" [attr.aria-pressed]="kind() === k.key" (click)="pickKind(k.key)">{{ k.label }}@if (unreadOf(k.key, office())) { ({{ unreadOf(k.key, office()) }}) }</button>
-              }
-            </div>
-          }
-          @if (offices().length > 1) {
-            <label class="field office">Office
-              <select (change)="pickOffice($any($event.target).value)">
-                <option value="" [selected]="!office()">All offices</option>
-                @for (o of offices(); track o) { <option [value]="o" [selected]="o === office()">{{ o }}@if (unreadOf(kind(), o)) { ({{ unreadOf(kind(), o) }} unread) }</option> }
-              </select>
-            </label>
-          }
-        </div>
-      }
       @if (error()) {
         <div class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></div>
       } @else if (rows() === null) {
@@ -116,7 +117,7 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
     </section>
   `,
   styles: `
-    .field.office { flex: 0 1 360px; }
+    .vfield { max-width: 100%; } .vfield select { min-width: 0; text-overflow: ellipsis; }
     .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .row { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3) var(--s-2); border-top: 1px solid var(--slate-50); text-decoration: none; color: var(--ink); border-radius: var(--r-md); }
     .row:hover { background: var(--brand-wash); }

@@ -46,14 +46,6 @@ dd {
 .sample b {
   font-weight: 500;
 }
-/* Picker B: the function switch and the Show filter are segmented bars (global .segbar). */
-.domains,
-.filters {
-  align-self: flex-start;
-}
-.filters {
-  margin-bottom: var(--s-2);
-}
 .msg {
   margin: 0;
   padding: var(--s-2) var(--s-3);

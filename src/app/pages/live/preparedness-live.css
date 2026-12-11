@@ -69,8 +69,7 @@ h3 {
   border-radius: var(--r-md);
   background: var(--slate-50);
 }
-.seg a,
-.seg button {
+.seg a {
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
@@ -87,19 +86,16 @@ h3 {
   white-space: nowrap;
   cursor: pointer;
 }
-.seg a:hover,
-.seg button:hover {
+.seg a:hover {
   background: var(--white);
   color: var(--ink);
 }
-.seg [aria-current='page'],
-.seg [aria-pressed='true'] {
+.seg [aria-current='page'] {
   background: var(--white);
   color: var(--brand-700);
   box-shadow: var(--shadow-sm);
 }
-.seg a:focus-visible,
-.seg button:focus-visible {
+.seg a:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 1px;
 }

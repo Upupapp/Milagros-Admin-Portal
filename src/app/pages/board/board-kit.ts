@@ -1,5 +1,5 @@
-import { Component, computed, input, model } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, inject, input, model } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { ChipRow } from '../../core/ui';
 
 /** One chip of a board's tab row: a link to another view, or a filter value on this one. */
@@ -22,6 +22,16 @@ export interface BoardTab {
   // Picker B (owner, 11 Dec 2026): one segmented bar, no pills. A filter row with more than six options shows five
   // and puts the rest under "More"; a row of links (another view) keeps every link in the bar.
   template: `
+    @if (field()) {
+      <!-- One bar per page (owner, 11 Dec 2026): a filter beside the page's sections is a labelled dropdown. -->
+      <label class="vfield btabs-field"><span>{{ field() }}</span>
+        <select [attr.aria-label]="label()" (change)="choose($any($event.target).value)">
+          @for (t of tabs(); track t.label) {
+            <option [value]="t.value ?? t.label" [selected]="t.value === selected()">{{ t.label }}@if (t.count !== undefined && t.count !== null) { ({{ t.count }}) }</option>
+          }
+        </select>
+      </label>
+    } @else {
     <!-- UI review FE-11: one line that scrolls sideways on a phone. -->
     <nav class="btabs segbar" appChipRow [attr.aria-label]="label()">
       @for (t of shown(); track t.label) {
@@ -42,9 +52,11 @@ export interface BoardTab {
         </details>
       }
     </nav>
+    }
   `,
   styles: `
     :host { display: block; min-width: 0; }
+    :host:has(.btabs-field) { display: inline-block; }
     .btabs { overflow: visible; }
   `,
 })
@@ -52,6 +64,15 @@ export class BoardTabs {
   readonly tabs = input.required<BoardTab[]>();
   readonly label = input('Views');
   readonly selected = model('');
+  /** Shows the options as one labelled dropdown ("Status"), for a filter that sits beside the page's own sections. */
+  readonly field = input('');
+  private readonly router = inject(Router);
+  protected choose(v: string) {
+    const t = this.tabs().find((x) => (x.value ?? x.label) === v);
+    if (!t) return;
+    if (t.link) void this.router.navigate([t.link], { queryParams: t.query ?? {} });
+    else this.selected.set(t.value ?? '');
+  }
   /** A filter row (no links) longer than this shows five options and folds the rest under "More". */
   private readonly fold = computed(() => {
     const t = this.tabs();

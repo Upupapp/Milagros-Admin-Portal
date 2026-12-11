@@ -22,14 +22,17 @@ const PAGE = 50;
   imports: [PageFrame, RouterLink, ListState, ConfirmDialog],
   template: `
     <app-page-frame [tab]="tab" active="transactions" title="Transactions" [desc]="desc" [live]="true" />
-    <div class="toolbar rise">
-      <span class="blab" aria-hidden="true">Status</span>
+    <!-- One bar per page (owner, 11 Dec 2026): Status is the bar; Method is a dropdown on its row. -->
+    <div class="viewrow rise">
       <div class="segbar" role="group" aria-label="Filter by status">
         @for (s of statuses; track s) { <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ label(s) }}</button> }
       </div>
-      <span class="blab" aria-hidden="true">Method</span>
-      <div class="segbar" role="group" aria-label="Filter by method">
-        @for (m of methods; track m) { <button type="button" class="filter" [class.on]="method() === m" [attr.aria-pressed]="method() === m" (click)="method.set(m)">{{ m }}</button> }
+      <div class="vfields">
+        <label class="vfield"><span>Method</span>
+          <select aria-label="Filter by method" (change)="method.set($any($event.target).value)">
+            @for (m of methods; track m) { <option [value]="m" [selected]="method() === m">{{ m }}</option> }
+          </select>
+        </label>
       </div>
     </div>
     @if (undated) { <p class="muted">{{ undated }}</p> }
@@ -85,7 +88,7 @@ const PAGE = 50;
   `,
   styles:
     LIST_STYLES +
-    `.blab { font-size: var(--fs-sm); color: var(--muted); } .blab + .segbar + .blab { margin-left: var(--s-3); } .notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
+    `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
     .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea { width: 100%; box-sizing: border-box; resize: vertical; }`,
 })
 export class LivePayments {

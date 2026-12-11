@@ -29,6 +29,19 @@ class TabsHost {
   sel = 'All open';
 }
 
+@Component({
+  imports: [BoardTabs],
+  template: `<app-board-tabs field="Status" label="Filter by status" [tabs]="tabs" [(selected)]="sel" />`,
+})
+class FieldHost {
+  tabs: BoardTab[] = [
+    { label: 'All', value: '', count: 5 },
+    { label: 'Open', value: 'open', count: 3 },
+    { label: 'Closed', value: 'closed', count: 2 },
+  ];
+  sel = '';
+}
+
 /** Picker B (owner, 11 Dec 2026): less-used filters behind one Filters button; long filter rows fold under More. */
 describe('Picker B', () => {
   it('opens and closes the Filters panel, counts what is on and clears it, keeping its controls in the page', () => {
@@ -83,5 +96,20 @@ describe('Picker B', () => {
     expect(f.componentInstance.sel).toBe('Released');
     expect(bar.querySelector('summary')!.textContent!.trim()).toBe('Released');
     expect(bar.querySelector('.segmore')!.classList).toContain('on');
+  });
+
+  it('shows a filter beside the page sections as one labelled dropdown when given a field name', () => {
+    TestBed.configureTestingModule({});
+    const f = TestBed.createComponent(FieldHost);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.btabs')).toBeNull();
+    expect(el.querySelector('label.vfield span')!.textContent!.trim()).toBe('Status');
+    const sel = el.querySelector<HTMLSelectElement>('label.vfield select')!;
+    expect(Array.from(sel.options).map((o) => o.textContent!.trim())).toEqual(['All (5)', 'Open (3)', 'Closed (2)']);
+    sel.value = 'closed';
+    sel.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(f.componentInstance.sel).toBe('closed');
   });
 });

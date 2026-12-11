@@ -32,7 +32,13 @@ interface Tile {
     <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage & needs" [board]="true" [live]="true" icon="home" [figures]="figures()" [desc]="desc">
       @if (canCapture()) { <a inBanner class="btn light" [routerLink]="[base, 'capture']"><app-icon name="plus" [size]="16" />Capture an assessment</a> }
     </app-page-frame>
-    <app-board-tabs label="Damage views" [tabs]="views()" selected="board" />
+    <!-- One bar per page (owner, 11 Dec 2026): the sections are the bar; Status is a dropdown on its row. -->
+    <div class="viewrow">
+      <app-board-tabs label="Damage views" [tabs]="views()" selected="board" />
+      @if (canView() && events().length && tiles().length) {
+        <div class="vfields"><app-board-tabs field="Status" label="Filter by status" [tabs]="statusChips()" [(selected)]="status" /></div>
+      }
+    </div>
     @if (canView()) {
       <div class="bsplit">
         <div class="col">
@@ -47,7 +53,6 @@ interface Tile {
               <p class="bempty">No disaster event is recorded yet. Assessments are filed under an event.
                 @if (canAddEvent()) { <a [routerLink]="[base, 'registry']">Add a disaster event</a> }</p>
             } @else if (tiles().length) {
-              <app-board-tabs label="Filter by status" [tabs]="statusChips()" [(selected)]="status" />
               <div class="grid" role="list">
                 @for (t of tiles(); track t.id) {
                   <button type="button" role="listitem" class="tile" [class]="'tile ' + shade(t)" [class.on]="t.id === pickedId()" [class.dim]="!matches(t)" [attr.aria-pressed]="t.id === pickedId()" (click)="pickedId.set(t.id)">

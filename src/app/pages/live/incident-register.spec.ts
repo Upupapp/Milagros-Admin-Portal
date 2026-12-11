@@ -202,7 +202,10 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   it('sends the filters and the top-bar barangay (as its server id) to the server', async () => {
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0001'));
-    t.button('Residents (app)')!.click();
+    // One bar per page (owner, 11 Dec 2026): Source is a dropdown beside Phase.
+    const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
+    source.value = 'resident';
+    source.dispatchEvent(new Event('change'));
     await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('source=resident')));
     const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
     status.value = 'phase:validated';
@@ -223,7 +226,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(first.get('source')).toBe('imported');
     expect(first.get('from')).toBe('2016-11-26');
     expect(first.get('to')).toBe('2026-11-23');
-    expect(t.body.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Imported');
+    const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
+    expect(source.selectedOptions[0]?.textContent?.trim()).toBe('Imported');
   });
 
   it('board 3: "Map and list" pins the reports on the page; a pin selects its row and shows a card that opens it; the choice is remembered', async () => {
@@ -238,7 +242,9 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     });
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.body.querySelectorAll('app-incident-map .pin').length === 2);
-    expect(t.body.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('All sources');
+    expect(t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!.selectedOptions[0]?.textContent?.trim()).toBe(
+      'All sources',
+    );
     expect(t.button('Map and list')!.getAttribute('aria-pressed')).toBe('true');
     expect(t.text()).toContain('2 of 3 reports on this page have a location');
     // The row without a place says so; it is still listed.
@@ -545,7 +551,9 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     };
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.body.querySelectorAll('.bfigs .bfig').length === 4);
-    t.button('Residents (app)')!.click();
+    const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
+    source.value = 'resident';
+    source.dispatchEvent(new Event('change'));
     await t.settle(() => t.text().includes('Older app, not adopted: not included by your filter'));
     expect(t.text()).toContain('Entered by staff: not included by your filter');
     expect(t.text()).not.toContain('not in your access');
