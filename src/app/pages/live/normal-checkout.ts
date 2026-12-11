@@ -8,7 +8,7 @@ import { describeError } from '../../core/api-client';
 import { NormalCheckoutApi } from '../../core/normal-checkout-api';
 import { NormalCheckoutModel } from '../../core/normal-checkout-model';
 import { plainKey } from '../../core/plain-words';
-import { dateTime } from '../../core/dates';
+import { dateTime, timeLeft, timeOfDay } from '../../core/dates';
 import { plural } from '../../core/overview';
 import { Icon } from '../../core/ui';
 @Component({
@@ -20,6 +20,7 @@ import { Icon } from '../../core/ui';
 export class NormalCheckoutPage {
   readonly w = plainKey;
   readonly when = dateTime;
+  readonly time = timeOfDay;
   readonly access = inject(AccessService);
   readonly api = inject(NormalCheckoutApi);
   private config = inject(API_CONFIG);
@@ -85,6 +86,44 @@ export class NormalCheckoutPage {
     const room = read?.status === 'current' ? read.result?.counts.rooms.find((r) => r.room_id === s.room_id) : undefined;
     return room ? `${this.count(room.present)} present / ${this.counted(room.present_families, 'family', 'families')}` : 'Unknown';
   });
+  /**
+   * E2E 11 Dec 2026: after a recorded checkout the summary read "Room now: Unknown" and "Physical confirmation: Not
+   * attested" beside a receipt that said the room was empty. The departure on screen is recorded: its draft is used up
+   * and its checkout receipt is on the page.
+   */
+  readonly departed = computed(() => {
+    const r = this.model.receipt(),
+      d = this.model.draft();
+    return r?.kind === 'checkout' && !!d?.consumed_at && r.draft_id === d.id;
+  });
+  /** When the recorded departure's physical confirmation was attested, from its attestation receipt; null if not read here. */
+  readonly attestedAt = computed(() => {
+    const r = this.model.receipt();
+    if (!r || !r.confirmation_id) return null;
+    return (
+      this.model
+        .outcomes()
+        .find(
+          (o) => o.original.kind === 'confirm' && o.original.draft_id === r.draft_id && o.original.confirmation_id === r.confirmation_id,
+        )?.original.recorded_at ?? null
+    );
+  });
+  /**
+   * The drafts listed under Saved drafts: each once, newest first, without the one the receipt on this page already
+   * shows (E2E 11 Dec 2026: "1 person · Consumed: read only" twice, with no dates).
+   */
+  readonly savedDrafts = computed(() => {
+    const shown = this.departed() ? this.model.receipt()?.draft_id : null,
+      seen = new Set<string>();
+    return (this.model.current()?.drafts ?? [])
+      .filter((d) => d.id !== shown && !seen.has(d.id) && !!seen.add(d.id))
+      .sort((a, b) => (b.consumed_at ?? '9999').localeCompare(a.consumed_at ?? '9999'));
+  });
+  /** "Expires 10:16 AM · 1 min 40 s left", then "Expired at 10:16 AM": the server holds a confirmation for 2 minutes. */
+  expiryText(at: string) {
+    const left = timeLeft(at, this.now());
+    return left ? 'Expires ' + timeOfDay(at) + ' · ' + left : 'Expired at ' + timeOfDay(at);
+  }
   readonly confirmationLive = computed(() => {
     this.now();
     const f = this.model.confirmation();

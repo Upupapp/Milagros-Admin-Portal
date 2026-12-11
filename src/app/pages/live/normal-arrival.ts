@@ -1,5 +1,5 @@
 import { plainKey } from '../../core/plain-words';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -8,8 +8,9 @@ import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
 import { NormalArrivalApi } from '../../core/normal-arrival-api';
 import { NormalArrivalModel } from '../../core/normal-arrival-model';
-import { dateTime } from '../../core/dates';
+import { dateTime, timeLeft, timeOfDay } from '../../core/dates';
 import { plural } from '../../core/overview';
+import { revealPart } from '../reveal-alert';
 
 /** The support needs an arrival needs known, in the order staff read them. */
 const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const;
@@ -23,6 +24,8 @@ const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const;
 export class NormalArrivalPage {
   readonly access = inject(AccessService);
   private api = inject(NormalArrivalApi);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
   private config = inject(API_CONFIG);
   private params = toSignal(inject(ActivatedRoute).paramMap);
   private epoch = 0;
@@ -96,6 +99,18 @@ export class NormalArrivalPage {
   });
   /** The step shown: the one asked for, never past what the records allow (Back keeps every choice). */
   readonly step = computed(() => Math.min(this.wantStep(), this.reachable()));
+  /**
+   * E2E 11 Dec 2026: after an arrival was recorded the stepper fell back to Confirm, with an empty attestation form for
+   * a draft already used. A recorded arrival is the stepper's result: every step done, the receipt, and what comes next.
+   */
+  readonly arrived = computed(() => this.model.receipt()?.kind === 'arrive');
+  /** Someone in the family can still arrive, and this person may record it. */
+  readonly anotherPossible = computed(() => this.canManage() && (this.model.context()?.members ?? []).some((m) => m.eligible));
+  /** The physical confirmation's two minutes (the server's hold) have run out. */
+  readonly confirmationExpired = computed(() => {
+    const f = this.model.confirmation();
+    return !!f && !(Date.parse(f.expires_at) > this.now());
+  });
   /** Moves to a step the records already allow, so a later change never jumps the page forward by itself. */
   goStep(n: number) {
     this.wantStep.set(Math.max(1, Math.min(this.reachable(), n)));
@@ -178,6 +193,15 @@ export class NormalArrivalPage {
   }
   readonly w = plainKey;
   readonly when = dateTime;
+  readonly time = timeOfDay;
+  /**
+   * "Expires 10:16 AM · 1 min 40 s left", then "Expired at 10:16 AM". E2E 11 Dec 2026: the server holds a physical
+   * confirmation for 2 minutes, and "Expires 11 Dec 2026, 10:16 AM" did not say how little time that leaves.
+   */
+  expiryText(at: string) {
+    const left = timeLeft(at, this.now());
+    return left ? 'Expires ' + timeOfDay(at) + ' · ' + left : 'Expired at ' + timeOfDay(at);
+  }
   clearAttestation() {
     this.manualSource.set('');
     this.physicallyPresent.set(false);
@@ -216,20 +240,37 @@ export class NormalArrivalPage {
     );
     return sent?.centre_label ?? 'Recorded center (current label unavailable)';
   }
+  /**
+   * Why a center or room can't take these people now, and what to do, by the server's reason (E2E 11 Dec 2026: every
+   * center that could not take arrivals read the same "Arrival could not be confirmed"). The center codes come from the
+   * server's readiness check of each center (normal-arrival/authority.ts and centre-readiness/basis.ts).
+   */
   private readonly normalReasons: Record<string, string> = {
-    ARRIVAL_OPTIONS_REQUIRED: 'Choose the arriving people and check current destination options.',
-    ARRIVAL_APPROVAL_REQUIRED: 'A current approved readiness declaration and reconciled opening are required.',
-    ARRIVAL_CAPACITY: 'The selected people exceed current center or room person capacity.',
-    ARRIVAL_COUNTER_RECONCILIATION: 'The recorded counts and room placements need to be matched by an authorized person.',
+    ARRIVAL_OPTIONS_REQUIRED: 'Choose the arriving people, then check rooms.',
+    ARRIVAL_APPROVAL_REQUIRED: 'Not open for arrivals: the MDRRMO has not approved its readiness. Choose another center.',
+    ARRIVAL_SOURCE_CHANGED:
+      'Its readiness approval has lapsed: the center or its head count changed after it was approved. Choose another center until the MDRRMO approves it again.',
+    ARRIVAL_UNAVAILABLE:
+      'Not ready for arrivals: its readiness checks fail now (a room or limit not ready, or more people than a limit). Choose another center.',
+    ARRIVAL_COUNTER_RECONCILIATION:
+      "Its head count doesn't match the people recorded there. Choose another center until an authorized person matches the counts.",
+    ARRIVAL_CAPACITY: "Full: these people would pass the center's or the room's person limit. Choose another room.",
     ARRIVAL_NEEDS_UNKNOWN:
       'A selected person’s medical, mobility or assisted needs are not recorded. Their needs must be recorded before arrival.',
-    ARRIVAL_ROOM_UNAVAILABLE: 'This room is no longer an available active destination.',
-    ARRIVAL_SOURCE_CHANGED:
-      "The center's approved readiness or its head count changed since it was last read. Read the current records before you record an arrival.",
-    ARRIVAL_SUPPORT: 'The room cannot meet the selected people’s recorded support requirements.',
-    ARRIVAL_UNAVAILABLE: 'Current normal arrival authority is unavailable.',
-    EVAC_ALREADY_ACTIVE: 'A selected person already has an active recorded stay.',
+    ARRIVAL_ROOM_UNAVAILABLE: 'This room is not open: it is not marked ready or has no person limit. Choose another room.',
+    ARRIVAL_SUPPORT: 'This room can’t meet the selected people’s recorded support needs. Choose another room.',
+    EVAC_ALREADY_ACTIVE: 'A selected person is already recorded at a center or in transit.',
     EVAC_MEMBER_IDENTITY_CHANGED: 'A member’s record changed. Recheck the family records.',
+    EVAC_CENTRE_AUTHORITY_UNAVAILABLE: "Arrivals can't be recorded at this center from here. Choose another center.",
+    READINESS_CONFIGURATION_REQUIRED: 'Not set up for arrivals: the center has no rooms set up yet. Choose another center.',
+    READINESS_SYNTHETIC_SOURCE: "A test center: real arrivals can't be recorded here. Choose another center.",
+    READINESS_INDEX_INCOMPLETE: "Its counts aren't checked yet, so its free places are unknown. Choose another center.",
+    READINESS_INDEX_INCONSISTENT: "Its room placements don't match its records. Choose another center until they are matched.",
+    READINESS_PROJECTION_MISMATCH: "Its room placements don't match its records. Choose another center until they are matched.",
+    READINESS_OVERLAP: 'Some people there are both present and reserved, so its free places are unknown. Choose another center.',
+    READINESS_IDENTITY_CHANGED: 'A family recorded there changed, so its counts need checking. Choose another center.',
+    READINESS_ROOM_UNAVAILABLE: 'Its count names a room that is closed or missing. Choose another center.',
+    READINESS_SOURCE_CHANGED: 'Its set-up changed and must be saved again in Center readiness. Choose another center.',
   };
   reasonLabel(value: string) {
     const labels: Record<string, string> = {
@@ -248,12 +289,14 @@ export class NormalArrivalPage {
     return (
       this.normalReasons[value] ??
       labels[value] ??
-      (/^[A-Z][A-Z0-9_]+$/.test(value) ? 'Arrival could not be confirmed. Recheck the current source, support needs and access.' : value)
+      (/^[A-Z][A-Z0-9_]+$/.test(value)
+        ? "This center can't take these people right now. Choose another center, or ask the MDRRMO to check its readiness."
+        : value)
     );
   }
-  /** Opening generations of the reviewed sources, each once ("1", or "1, 2"). */
-  openings(sources: { opening_generation: number }[] | null | undefined) {
-    return [...new Set((sources ?? []).map((s) => s.opening_generation))].join(', ');
+  /** A room's own reasons: the center's reason, which every room of it repeats, is said once on the center. */
+  roomReasons(centre: { reasons: string[] }, room: { reasons: string[] }) {
+    return room.reasons.filter((r) => !centre.reasons.includes(r));
   }
   /** What every row would repeat, said once for the list: a shared support-needs line, and each reason with its people. */
   readonly memberNotes = computed(() => {
@@ -294,11 +337,24 @@ export class NormalArrivalPage {
   async save() {
     if (this.canManage()) await this.model.save();
   }
+  /** After attesting, Record is next: the confirmation lasts only 2 minutes. */
   async attest() {
-    if (this.canAttest()) await this.model.attest(this.manualSource());
+    if (!this.canAttest()) return;
+    await this.model.attest(this.manualSource());
+    if (this.confirmed()) this.goStep(4);
   }
   async arrive() {
-    if (this.canArrive()) await this.model.arrive();
+    if (!this.canArrive()) return;
+    await this.model.arrive();
+    if (this.arrived()) revealPart(this.host, this.injector, '#step-done');
+  }
+  /** "Record another arrival": the receipt is put away and the family read again, from step 1. */
+  async recordAnother() {
+    if (this.model.locked()) return;
+    this.clearAttestation();
+    this.model.clearReceipt();
+    this.wantStep.set(1);
+    await this.model.refresh();
   }
   async recover() {
     if (!this.pendingElsewhere()) await this.model.recover();

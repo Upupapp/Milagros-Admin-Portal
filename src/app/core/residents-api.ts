@@ -163,6 +163,15 @@ export function verificationLabel(v: { status: string; info_request?: InfoReques
   return v.status === 'Rejected' && v.info_request ? 'Info requested' : v.status;
 }
 
+/**
+ * When an attempt was decided: a revocation's own date, not the day the attempt was sent (E2E 11 Dec 2026: an earlier
+ * attempt showed "2 Nov 2026" beside a revoke reason added on 11 Dec). Null while the attempt waits.
+ */
+export function verificationDecidedOn(s: Submission): string | null {
+  if (s.status === 'Pending Review' || s.status === 'Resubmitted') return null;
+  return s.rejection?.when ?? s.info_request?.requested_at ?? s.decided_at ?? null;
+}
+
 export interface QueueRow extends Submission {
   /** Backend (E2E 10 Dec 2026): true on the resident's latest attempt; older servers omit it. */
   latest_attempt?: boolean;

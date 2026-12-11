@@ -198,6 +198,20 @@ export function ago(v: When, now: When = Date.now()): string {
   return dateShort(t, n);
 }
 
+/**
+ * "1 min 40 s left", "1 min left", "45 s left" until an instant a few minutes away (a short hold, such as a physical
+ * confirmation); '' once it has passed, or when there is none.
+ */
+export function timeLeft(v: When, now: When = Date.now()): string {
+  const t = instant(v);
+  if (t === null) return '';
+  const s = Math.ceil((t - (instant(now) ?? Date.now())) / 1000);
+  if (s <= 0) return '';
+  const m = Math.floor(s / 60),
+    r = s % 60;
+  return [m ? m + ' min' : '', r ? r + ' s' : ''].filter(Boolean).join(' ') + ' left';
+}
+
 /** "Today", "Yesterday", or "Tue 24 Nov" (with the year in another year), in Milagros time. */
 export function dayLabel(v: When, now: When = Date.now()): string {
   const t = instant(v);

@@ -579,11 +579,82 @@ describe('normal checkout page deliberate staff boundaries', () => {
       },
     } as unknown as NCDraft);
     fixture.detectChanges();
-    expect(row('Draft')).toBe('Saved · not consumed');
+    expect(row('Draft')).toBe('Saved · not used yet');
     expect(row('Notes')).toBe('Destination: Sample relative’s houseFollow-up: Not known or not provided');
     page.model.confirmation.set({ token_id: 'token', expires_at: '2099-01-01T00:00:00Z' });
     fixture.detectChanges();
     expect(row('Physical confirmation')).toContain('Expires');
+  });
+  it('after departures are recorded, the summary agrees with the receipt and spent actions are gone (E2E 11 Dec 2026)', async () => {
+    await setup(true, false, true);
+    const before = presentCurrent(),
+      after = presentCurrent(),
+      selection = { member_ids: ['a', 'b'], source },
+      departure = {
+        reported_destination: { status: 'recorded' as const, detail: 'Sample relative’s house' },
+        follow_up_note: { status: 'not_known_or_not_provided' as const, detail: '' },
+      };
+    after.aggregate.state.stays = after.aggregate.state.stays.map((s) => ({ ...s, state: 'departed' as const, placement: null }));
+    after.counter_reads = [];
+    const used = {
+        id: 'draft',
+        consumed_at: '2026-12-11T02:15:00.000Z',
+        confirmation: { token_id: 'token', expires_at: '2026-12-11T02:16:00.000Z' },
+        selection,
+        departure,
+      } as unknown as NCDraft,
+      older = {
+        ...used,
+        id: 'older-draft',
+        consumed_at: '2026-12-10T01:00:00.000Z',
+        selection: { member_ids: ['c'], source },
+      } as unknown as NCDraft;
+    after.drafts = [used, older, used];
+    page.model.current.set(after);
+    page.model.selected.set(['a', 'b']);
+    page.model.draft.set(used);
+    const receipt = { draft_id: 'draft', confirmation_id: 'token', selection, departure, counter_results: [] };
+    page.model.outcomes.set([
+      { original: { ...receipt, kind: 'confirm', recorded_at: '2026-12-11T02:14:00.000Z' }, current: before },
+      { original: { ...receipt, kind: 'checkout', recorded_at: '2026-12-11T02:15:00.000Z' }, current: after },
+    ] as unknown as NCOutcome[]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(page.departed()).toBe(true);
+    expect(row('Left')).toContain('2 of 3');
+    expect(row('Room now')).toBe('Left the center · 11 Dec 2026, 10:15 AM');
+    expect(row('Physical confirmation')).toBe('Attested · 11 Dec 2026, 10:14 AM');
+    expect(row('Draft')).toBe('Used for the recorded departures');
+    expect(el.querySelector('aside.csum [role="status"]')!.textContent).toBe(
+      'Departures recorded 11 Dec 2026, 10:15 AM. The receipt is below.',
+    );
+    expect(recordButton()).toBeUndefined();
+    expect(el.querySelector('aside.csum input[name="final-reviewed"]')).toBeNull();
+    expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent)).not.toContain('Review source and counts');
+    expect(el.querySelector('#nc-confirm ~ fieldset, section[aria-labelledby="nc-confirm"] fieldset')).toBeNull();
+    // The draft the receipt shows is not listed again; the older one is listed once, dated, with nothing to press.
+    const lines = Array.from(el.querySelectorAll('.drafts .dline')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
+    expect(lines).toEqual(['1 person · departure recorded 10 Dec 2026, 9:00 AM']);
+    expect(el.querySelector('.drafts button')).toBeNull();
+    expect(el.textContent).not.toMatch(/consumed/i);
+  });
+  it('shows how long the physical confirmation has left, and what to do once it has expired (E2E 11 Dec 2026)', async () => {
+    await setup(true, false, true);
+    page.model.current.set(presentCurrent());
+    const expires_at = '2026-12-11T02:16:00.000Z';
+    page.model.confirmation.set({ token_id: 'token', expires_at });
+    // Set and read in one turn, so the page's one-second clock cannot move in between.
+    page.now.set(Date.parse(expires_at) - 100_000);
+    fixture.detectChanges();
+    expect(row('Physical confirmation')).toBe('Expires 10:16 AM · 1 min 40 s left');
+    page.now.set(Date.parse(expires_at) + 1000);
+    fixture.detectChanges();
+    expect(row('Physical confirmation')).toBe('Expired at 10:16 AM');
+    expect((fixture.nativeElement as HTMLElement).querySelector('aside.csum [role="alert"]')!.textContent).toBe(
+      'The physical confirmation expired at 10:16 AM. It lasts 2 minutes: attest again in 3 Confirm, then record the departures straight away.',
+    );
   });
   it('Record departures stays disabled until the final checkbox is ticked, and records only then', async () => {
     await setup(true, false, true);

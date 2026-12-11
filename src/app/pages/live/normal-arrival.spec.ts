@@ -14,9 +14,11 @@ import {
   NASelection,
   NADraft,
   NADraftBody,
+  NAArriveBody,
   NAOutcome,
 } from '../../core/normal-arrival-api';
 import { NormalArrivalPage } from './normal-arrival';
+import { timeOfDay } from '../../core/dates';
 const actor = { user_id: 'actual-auth-user', person_id: 'staff-person' },
   stamp = '2026-10-18T00:00:00Z';
 function person(): Person {
@@ -187,6 +189,44 @@ function outcome(body: NADraftBody): NAOutcome {
       selection: body.selection,
       selection_hash: 'd'.repeat(64),
       counter_results: [],
+      recorded_at: stamp,
+    },
+    current: raw,
+  };
+}
+/** The arrival recorded: the draft used up, the person present, the counts after (E2E 11 Dec 2026). */
+function arrived(body: NAArriveBody): NAOutcome {
+  const raw = currentRecord(),
+    used = { ...draft(), version: 2, consumed_at: stamp, confirmation: { token_id: body.confirmation_id, expires_at: stamp } };
+  raw.aggregate = {
+    ...raw.aggregate,
+    version: 2,
+    state: {
+      stays: [{ member_id: 'member', family_id: 'family', state: 'present', placement: { centre_id: 'centre', room_id: 'room' } }],
+      transfers: [],
+    },
+  };
+  raw.display = { ...raw.display, members: [...raw.display.members, { member_id: 'member-2', name: 'Second person', is_head: false }] };
+  raw.drafts = [used];
+  const counts = { present: 1, present_families: 1, reserved: 0, reserved_families: 0 };
+  return {
+    original: {
+      namespace: 'S06-ARRIVAL-1',
+      client_uuid: body.client_uuid,
+      attempt_id: body.attempt_id,
+      kind: 'arrive',
+      actor_user_id: actor.user_id,
+      acting_person_id: actor.person_id,
+      aggregate_id: 'aggregate',
+      aggregate_version: 2,
+      family_id: 'family',
+      office_id: 'office',
+      draft_id: 'draft',
+      draft_version: body.expected_draft_version + 1,
+      confirmation_id: body.confirmation_id,
+      selection: selection(),
+      selection_hash: body.selection_hash,
+      counter_results: [{ centre_id: 'centre', opening_generation: 3, counter_version: 2, counts: { ...counts, rooms: [] } }],
       recorded_at: stamp,
     },
     current: raw,
@@ -556,6 +596,144 @@ describe('normal arrival stepper', () => {
     expect(text).not.toContain('mobility,');
     expect(notice!.querySelector('a')).toBeNull();
     expect(text).toContain('Ask the Super Admin, or staff with Household vulnerability access, to record them');
+  });
+  it('says why each other center cannot take these people, once per center, with what to do (E2E 11 Dec 2026)', async () => {
+    api['options'].mockImplementation(async (_id: string, ids: string[]) => {
+      const o = options(ids),
+        open = o.items[0],
+        closed = { ...open.rooms[0], room_id: 'room-2', label: 'Other room', available: false, selection: null, selection_hash: null };
+      return {
+        ...o,
+        items: [
+          open,
+          {
+            ...open,
+            centre_id: 'centre-2',
+            label: 'Other center',
+            available: false,
+            reasons: ['READINESS_CONFIGURATION_REQUIRED'],
+            counts: null,
+            rooms: [{ ...closed, reasons: ['READINESS_CONFIGURATION_REQUIRED'] }],
+          },
+          {
+            ...open,
+            centre_id: 'centre-3',
+            label: 'Third center',
+            available: false,
+            reasons: ['ARRIVAL_SOURCE_CHANGED'],
+            counts: null,
+            rooms: [],
+          },
+          {
+            ...open,
+            centre_id: 'centre-4',
+            label: 'Fourth center',
+            available: false,
+            reasons: ['A_NEW_SERVER_REASON'],
+            counts: null,
+            rooms: [],
+          },
+        ],
+      };
+    });
+    await mount();
+    (el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).click();
+    await render();
+    await click('Next: Room');
+    await click('Check rooms');
+    await until(
+      () => !page.model.busy() && !!page.model.context()?.options_complete,
+      () => fixture.detectChanges(),
+    );
+    await render();
+    const text = el().querySelector('.panel')!.textContent!;
+    expect(text.split('Not set up for arrivals: the center has no rooms set up yet. Choose another center.')).toHaveLength(2);
+    expect(text).toContain('Its readiness approval has lapsed');
+    expect(text).toContain(
+      "This center can't take these people right now. Choose another center, or ask the MDRRMO to check its readiness.",
+    );
+    expect(text).not.toContain('Arrival could not be confirmed');
+  });
+  it('names the room checked without its opening number (E2E 11 Dec 2026)', async () => {
+    await mount();
+    page.chooseMember('member', true);
+    await page.model.options();
+    page.chooseRoom('centre', 'room');
+    page.goStep(2);
+    await render();
+    const notice = Array.from(el().querySelectorAll('.panel .notice'))
+      .map((n) => n.textContent!.replace(/\s+/g, ' '))
+      .join(' ');
+    expect(notice).toContain('Room checked for 1 person: Current center / Current room.');
+    expect(el().textContent).not.toMatch(/opening/i);
+  });
+  it('after the arrival is recorded, stays on the result with every step done, and offers Record another arrival (E2E 11 Dec 2026)', async () => {
+    api['arrive'].mockImplementation(async (_id: string, body: NAArriveBody) => arrived(body));
+    await mount();
+    page.chooseMember('member', true);
+    await page.model.options();
+    page.chooseRoom('centre', 'room');
+    await page.save();
+    confirm();
+    page.goStep(4);
+    await render();
+    page.arrivalReviewed.set(true);
+    await render();
+    await click('Record arrival');
+    await until(
+      () => !page.model.busy() && page.arrived(),
+      () => fixture.detectChanges(),
+    );
+    await render();
+    expect(heading()).toBe('Arrival recorded');
+    expect(stepButtons().every((b) => b.disabled)).toBe(true);
+    expect(stepButtons().map((b) => b.textContent!.charAt(0))).toEqual(['✓', '✓', '✓', '✓']);
+    const panel = el().querySelector('.panel')!;
+    expect(panel.textContent).toContain('1 person at Original center / Original room');
+    expect(panel.textContent).toContain('Counts after, Original center: 1 person / 1 family present');
+    expect(panel.textContent).not.toContain('Attest draft');
+    expect(el().textContent).not.toMatch(/opening|consumed/i);
+    // The admission reference is kept for the incident's transport section, under technical details.
+    const details = panel.querySelector('details')!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('summary')!.textContent).toBe('Technical details: admission reference');
+    expect((details.querySelector('input') as HTMLInputElement).value).toBe('ARRIVAL:' + api['arrive'].mock.calls[0][1].client_uuid);
+    expect(el().textContent).not.toContain('Original command receipt');
+    await until(
+      () => document.activeElement?.id === 'step-done',
+      () => fixture.detectChanges(),
+    );
+    await click('Record another arrival');
+    await until(
+      () => !page.model.busy() && !page.arrived(),
+      () => fixture.detectChanges(),
+    );
+    await render();
+    expect(heading()).toBe('1. People physically arriving');
+  });
+  it('shows how long the physical confirmation has left, and what to do once it has expired (E2E 11 Dec 2026)', async () => {
+    await mount();
+    page.chooseMember('member', true);
+    await page.model.options();
+    page.chooseRoom('centre', 'room');
+    await page.save();
+    confirm();
+    page.goStep(4);
+    await render();
+    const expires = page.model.confirmation()!.expires_at;
+    // Set and read in one turn, so the page's one-second clock cannot move in between.
+    page.now.set(Date.parse(expires) - 100_000);
+    fixture.detectChanges();
+    expect(el().querySelector('.panel dl')!.textContent).toContain('Expires ' + timeOfDay(expires) + ' · 1 min 40 s left');
+    page.now.set(Date.parse(expires) + 1000);
+    fixture.detectChanges();
+    const alert = el().querySelector('.panel [role="alert"]')!;
+    expect(alert.textContent).toContain(
+      'The physical confirmation expired at ' + timeOfDay(expires) + '. It lasts 2 minutes: attest again',
+    );
+    expect(button('Record arrival')!.disabled).toBe(true);
+    await click('Attest again');
+    expect(heading()).toBe('3. Confirm physical presence');
   });
   /** Flow 06 final run (11 Dec 2026): the receipt read "Recorded center (current label unavailable)". */
   it('names the receipt’s center from the selection sent when the current options no longer list it', async () => {

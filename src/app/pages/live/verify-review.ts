@@ -6,7 +6,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ContentImages } from '../../core/content-image';
 import { RecordTab } from '../../core/resident-groups';
-import { ResidentsApi, Submission, VerificationDetail, verificationLabel } from '../../core/residents-api';
+import { ResidentsApi, Submission, VerificationDetail, verificationDecidedOn, verificationLabel } from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { Toasts } from '../../core/toast';
@@ -57,7 +57,8 @@ const RECORD = '/residents/verification/';
           <dl class="facts">
             <div><dt>Name</dt><dd>{{ d.resident.name }}</dd></div>
             <div><dt>Date of birth</dt><dd>{{ date(d.resident.birthdate) || 'Not recorded' }}</dd></div>
-            <div><dt>Address</dt><dd>{{ d.resident.address }}</dd></div>
+            <div><dt>Sitio / Purok</dt><dd>{{ d.resident.purok || 'Not recorded' }}</dd></div>
+            <div><dt>Address</dt><dd>{{ d.resident.address || 'Not recorded' }}</dd></div>
             <div><dt>Mobile</dt><dd>{{ d.resident.mobile || 'Not recorded' }}</dd></div>
             <div><dt>ID shown</dt><dd>{{ d.submission.id_type }}</dd></div>
             <div><dt>Sectors</dt><dd><app-sector-chips [sectors]="sectors()" /></dd></div>
@@ -118,6 +119,9 @@ const RECORD = '/residents/verification/';
           <section class="card stack" style="gap: var(--s-1)"><h2>Info requested</h2><p>{{ ir.reason }}</p><p class="muted">Message to the resident: {{ ir.message }}</p><p class="muted">Asked by {{ ir.requested_by }} on {{ date(ir.requested_at) }}.@if (latest()) { The resident answers in the app, which opens a new attempt.}</p></section>
         } @else if (d.submission.rejection) {
           <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p>@if (decidedOn(d.submission); as when) { <p class="muted">{{ label(d.submission) }} on {{ date(when) }}{{ d.submission.decided_by ? ' by ' + d.submission.decided_by : '' }}.</p> }</section>
+        } @else if (decidedOn(d.submission); as when) {
+          <!-- E2E 11 Dec 2026: an approved attempt had no decision line, unlike a revoked or rejected one. -->
+          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p class="muted">{{ label(d.submission) }} on {{ date(when) }}{{ d.submission.decided_by ? ' by ' + d.submission.decided_by : '' }}.</p></section>
         }
 
         @for (g of attempts(); track g.id) {
@@ -343,13 +347,9 @@ export class LiveVerifyReview {
       this.busy.set(false);
     }
   }
-  /**
-   * When an attempt was decided: a revocation's own date, not the day the attempt was sent (E2E 11 Dec 2026: an earlier
-   * attempt showed "2 Nov 2026" beside a revoke reason added on 11 Dec). Null while the attempt waits.
-   */
+  /** When an attempt was decided (`verificationDecidedOn`); null while it waits. */
   protected decidedOn(s: Submission): string | null {
-    if (s.status === 'Pending Review' || s.status === 'Resubmitted') return null;
-    return s.rejection?.when ?? s.info_request?.requested_at ?? s.decided_at ?? null;
+    return verificationDecidedOn(s);
   }
   protected initialsOf = initials;
   protected date = fmtDate;

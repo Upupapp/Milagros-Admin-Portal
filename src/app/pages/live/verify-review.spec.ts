@@ -162,6 +162,23 @@ it('says when the verification on screen was revoked, and by whom', async () => 
   expect(text().replace(/\s+/g, ' ')).toContain('Revoked on 11 Dec 2026 by Synthetic verifier.');
 });
 
+it('says when the verification on screen was approved, and by whom, as it does for a revoked one (E2E 11 Dec 2026)', async () => {
+  const approved = attempt({ status: 'Approved', decided_at: '2026-12-11T01:00:00Z', decided_by: 'Synthetic verifier' });
+  const text = setup(approved, [approved]);
+  await until(() => text().includes('Synthetic citizen') && !!page().querySelector('h1'));
+  expect(text().replace(/\s+/g, ' ')).toContain('Approved on 11 Dec 2026 by Synthetic verifier.');
+  // E2E 11 Dec 2026: the review shows the sitio / purok beside the address, as the resident record does.
+  const purok = Array.from(page().querySelectorAll('.facts dt')).find((dt) => dt.textContent === 'Sitio / Purok');
+  expect(purok?.nextElementSibling?.textContent).toBe('Purok 2');
+  TestBed.resetTestingModule();
+  const plain = setup(
+    attempt({ decided_at: '2026-12-11T01:00:00Z', rejection: { reason: 'Synthetic reason', fixes: 'Synthetic fix' } }),
+    [],
+  );
+  await until(() => plain().includes('Synthetic reason'));
+  expect(plain().replace(/\s+/g, ' ')).toContain('Rejected on 11 Dec 2026 by Synthetic verifier.');
+});
+
 it('titles a decided verification "Verification of", and one still waiting "Verify"', async () => {
   let text = setup(approved3, [asked, rejected2, approved3]);
   await until(() => text().includes('Synthetic citizen') && !!page().querySelector('h1'));

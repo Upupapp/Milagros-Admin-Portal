@@ -3,6 +3,13 @@ import { afterNextRender, type ElementRef, type Injector } from '@angular/core';
 /** Marks the message that {@link revealAlert} moves the reader to. Put it on the action's error or notice. */
 const REVEAL_ATTRIBUTE = 'data-reveal';
 
+/** Scrolls `target` into view and focuses it, so a screen reader reads it too. */
+function moveTo(target: HTMLElement, block: ScrollLogicalPosition) {
+  if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+  if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block });
+  target.focus({ preventScroll: true });
+}
+
 /**
  * Moves the reader to the message an action just produced (Final-QA L-1). A long form shows its error at the top,
  * often far above the button that was pressed, so after the next render this scrolls the first visible
@@ -15,10 +22,23 @@ export function revealAlert(host: ElementRef<HTMLElement>, injector: Injector) {
       const target = [...host.nativeElement.querySelectorAll<HTMLElement>(`[${REVEAL_ATTRIBUTE}]`)].find(
         (el) => el.getClientRects().length > 0 || !el.hidden,
       );
-      if (!target) return;
-      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-      if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'center' });
-      target.focus({ preventScroll: true });
+      if (target) moveTo(target, 'center');
+    },
+    { injector },
+  );
+}
+
+/**
+ * Moves the reader to the part of the page a choice just opened (E2E 11 Dec 2026: a family picked near the bottom of a
+ * long list opened its review at the top of the page, off screen). After the next render the element `selector` names
+ * under `host`, usually the part's heading, is scrolled to the top of the view and focused. Call it from the person's
+ * own action, as {@link revealAlert}.
+ */
+export function revealPart(host: ElementRef<HTMLElement>, injector: Injector, selector: string) {
+  afterNextRender(
+    () => {
+      const target = host.nativeElement.querySelector<HTMLElement>(selector);
+      if (target) moveTo(target, 'start');
     },
     { injector },
   );
