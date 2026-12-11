@@ -190,6 +190,7 @@ export class KpiChart {
   host: { '[style.--kpi-tone]': 'toneColour()' },
   template: `
     <ng-template #body>
+      <span class="kbody" [class.split]="side()">
       <span class="kt">
         <span class="lab"><span class="ico" aria-hidden="true"><app-icon [name]="icon()" [size]="12" /></span><span class="name" [attr.title]="label()">{{ label() }}</span></span>
         <span class="num">
@@ -207,6 +208,8 @@ export class KpiChart {
           @if (tags().length) { <span class="tags">@for (t of tags(); track t.text) { <span [class]="'tg ' + t.tone" [attr.title]="t.text">{{ t.text }}</span> }</span> }
         </span>
       </span>
+      @if (side()) { <span class="kside"><ng-content select="[kpiSide]" /></span> }
+      </span>
       @if (chart()) { <app-kpi-chart [points]="series()" [label]="chartLabel()" [emptyText]="emptyText()" /> }
       @if (linkWords()) { <span class="sr-only">{{ linkWords() }}</span> }
     </ng-template>
@@ -222,6 +225,11 @@ export class KpiChart {
       box-shadow: inset 0 3px 0 var(--kpi-tone), var(--shadow); color: var(--ink); text-decoration: none; min-width: 0; }
     .kt { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) calc(var(--s-3) + var(--s-0)) 0; min-width: 0; }
     .nochart .kt { padding-bottom: var(--s-3); }
+    /* Owner, 11 Dec 2026 (no dead space): a card may put a small breakdown beside its figure ([kpiSide]). */
+    .kbody { display: flex; flex-direction: column; min-width: 0; }
+    .kbody.split { flex-direction: row; flex: 1 1 auto; }
+    .split .kt { flex: 1 1 52%; }
+    .kside { flex: 0 1 48%; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: var(--s-3) var(--s-3) var(--s-3) 0; }
     /* UI review FE-09 (3 Dec 2026): room for two lines of the label on every card, so the figures in a row share one line even when one label wraps. */
     .lab { display: flex; align-items: center; gap: calc(var(--s-1) + var(--s-0)); min-width: 0; min-height: calc(2 * 1.3 * var(--fs-xs)); font-size: var(--fs-xs); font-weight: 500; color: var(--muted); line-height: 1.3; }
     .lab .name { flex: 1 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
@@ -259,6 +267,8 @@ export class KpiCard {
   /** UI review FE-09: a longer form of the explanation for the tooltip, when the card shows a shorter one. */
   readonly noteTitle = input('');
   readonly delta = input<KpiDelta | null>(null);
+  /** The card shows the content marked `kpiSide` beside the figure (a small breakdown), filling the card's width. */
+  readonly side = input(false);
   /** Small labels on the line under the explanation ("Partial data", "Test payments"), in a pill tone (`tone-gold`, `tone-slate`). */
   readonly tags = input<readonly { text: string; tone: string }[]>([]);
   /** The figure's daily values for the chart; fewer than two known values draw the empty dashed line. */

@@ -1,0 +1,403 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { ApiError } from '../../core/api-client';
+import { fmtDate } from '../../core/dates';
+import { tabByKey } from '../../core/nav';
+import { plainKey } from '../../core/plain-words';
+import { preparednessError } from '../../core/preparedness-api';
+import { CHECKS, GROUP_WORDS, RiskGroup, RiskProfileApi, RiskRow, small } from '../../core/risk-profile-api';
+import { Icon } from '../../core/ui';
+import { KpiCard } from '../kpi-card';
+import { ListState } from '../live/live-bits';
+import { PageFrame } from '../page-frame';
+import { Pager } from '../pager';
+import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
+
+export const RISK_BASE = '/sakuna/barangay-preparedness';
+const RISK_ORDER = ['high', 'moderate', 'low', 'unassessed'];
+export const RISK_TONE: Record<string, string> = { high: 'tone-rose', moderate: 'tone-gold', low: 'tone-green', unassessed: 'tone-slate' };
+export const GROUP_TONE: Record<RiskGroup, string> = {
+  validated: 'tone-green',
+  pending: 'tone-gold',
+  stale: 'tone-slate',
+  unassessed: 'tone-slate',
+};
+const DAY_MS = 86_400_000;
+
+/** The board's section bar: Risk profiles first (owner, 11 Dec 2026, Approach A), then the registry and planning lists. */
+export const PREPAREDNESS_VIEWS: BoardTab[] = [
+  { label: 'Risk profiles', link: RISK_BASE + '/risk', value: 'risk' },
+  { label: 'Registry', link: RISK_BASE, value: 'registry' },
+  { label: 'Planning', link: RISK_BASE + '/planning', value: 'planning' },
+];
+
+/** Shared styles for the readiness squares (overview table and barangay page). */
+export const SQUARES_STYLES = `
+  .sq { display: inline-flex; gap: var(--s-0); vertical-align: middle; }
+  .sq i { width: 12px; height: 12px; border-radius: 0; background: var(--slate-50); border: 1px dashed var(--muted); }
+  .sq i.complete { background: var(--green); border: 1px solid var(--green); }
+  .sq i.open { background: var(--gold); border: 1px solid var(--gold); }
+  .sq.faded { opacity: .45; }
+  .sqn { margin-left: var(--s-2); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+  .sqn b { font-weight: 500; color: var(--ink); }
+`;
+
+/**
+ * Sakuna › Barangay preparedness › Risk profiles (owner's pick A1, 11 Dec 2026). One row per barangay from
+ * `GET /staff/barangay-risk-profiles`: the recorded category and assessment state, readiness (Complete planning checks of
+ * five, counted only for a validated assessment within its review date), exposed households, seniors and PWD from the
+ * registry, and incidents in the last 12 months. No calculated hazard score. A row opens the barangay's risk profile.
+ */
+@Component({
+  selector: 'app-risk-profiles-board',
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, Pager, KpiCard],
+  template: `
+    <app-page-frame [tab]="tab" active="barangay-preparedness" title="Barangay preparedness" [board]="true" [live]="true" icon="check" [desc]="desc">
+      <div bannerAside class="season" aria-label="Season progress">
+        <div class="shead"><span>Season progress</span><span><b>{{ count('validated') }}</b> of {{ rows().length }} validated</span></div>
+        <div class="meter" aria-hidden="true">
+          <span class="v" [style.width.%]="pct('validated')"></span><span class="p" [style.width.%]="pct('pending')"></span><span class="d" [style.width.%]="pct('stale')"></span>
+        </div>
+        <div class="slegend"><span>{{ count('pending') }} not official yet</span><span>{{ count('stale') }} review expired</span><span>{{ count('unassessed') }} not assessed</span></div>
+      </div>
+    </app-page-frame>
+    <div class="viewrow">
+      <app-board-tabs label="Preparedness views" [tabs]="views" selected="risk" />
+      @if (canView()) {
+        <div class="vfields">
+          <label class="vfield"><span>Recorded risk</span>
+            <select aria-label="Filter by recorded risk" (change)="risk.set($any($event.target).value)">
+              <option value="all" [selected]="risk() === 'all'">All ({{ rows().length }})</option>
+              @for (r of riskOrder; track r) { <option [value]="r" [selected]="risk() === r">{{ w(r) }} ({{ byRisk(r) }})</option> }
+            </select>
+          </label>
+          <label class="vfield"><span>Assessment</span>
+            <select aria-label="Filter by assessment" (change)="group.set($any($event.target).value)">
+              <option value="all" [selected]="group() === 'all'">All</option>
+              @for (g of groups; track g) { <option [value]="g" [selected]="group() === g">{{ groupWords[g] }} ({{ count(g) }})</option> }
+            </select>
+          </label>
+          <label class="vfield"><span>Sort</span>
+            <select aria-label="Sort" (change)="sort.set($any($event.target).value)">
+              <option value="attention" [selected]="sort() === 'attention'">Needs attention</option>
+              <option value="name" [selected]="sort() === 'name'">A to Z</option>
+            </select>
+          </label>
+          <app-pager [total]="shown().length" [size]="10" label="Pages of barangays" [(page)]="page" />
+        </div>
+      }
+    </div>
+    @if (canView()) {
+      <section class="cards" aria-label="Key figures" [attr.aria-busy]="busy()">
+        <app-kpi-card class="rise d1" label="High risk · validated" icon="alert" tone="tone-rose" [value]="'' + highValidated()" note="Current reviews only" [chart]="false" [side]="true">
+          <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(riskMix())"><span class="kseg">@for (m of riskMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of riskMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
+        </app-kpi-card>
+        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" note="Across all assessments" [chart]="false" [link]="base + '/planning'" [side]="true">
+          <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(checkMix())"><span class="kseg">@for (m of checkMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of checkMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
+        </app-kpi-card>
+        <app-kpi-card class="rise d1" label="Exposed households" icon="home" tone="tone-brand-soft" [value]="exposed().total.toLocaleString('en-PH')" [note]="'In ' + exposed().n + ' of ' + rows().length + ' assessments'" [chart]="false" [side]="true">
+          <span kpiSide class="kb" role="img" [attr.aria-label]="'Most exposed: ' + mixWords(topExposed())">@for (m of topExposed(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> } @empty { <span class="kl">None recorded yet</span> }</span>
+        </app-kpi-card>
+        <app-kpi-card class="rise d1" label="Not validated" icon="clock" tone="tone-slate" [value]="'' + (rows().length - count('validated'))" [note]="'Of ' + rows().length + ' barangays'" [chart]="false" [side]="true">
+          <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(stateMix())"><span class="kseg">@for (m of stateMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of stateMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
+        </app-kpi-card>
+      </section>
+      <div class="rgrid">
+        <section class="bcard rise d2 span2" aria-labelledby="rp-h" [attr.aria-busy]="busy()">
+          <div class="bhead"><h2 id="rp-h">Barangays to look at first</h2><span class="bnote">As of {{ asOf() }}</span></div>
+          <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangays in your access.'" (retry)="load()" />
+          @if (shown().length) {
+            <div class="scroll-x"><table class="blist" style="min-width: 680px"><caption class="sr-only">Barangays to look at first</caption>
+              <thead><tr><th>Barangay</th><th>Recorded risk</th><th>Assessment</th><th>Readiness</th><th>Exposed households</th><th>Seniors · PWD</th><th>Incidents (12 mo)</th></tr></thead>
+              <tbody>@for (r of pageRows(); track r.barangay_id) {
+                <tr (click)="open(r)">
+                  <td><a class="rowpick t" [routerLink]="[base, 'risk', r.barangay_id]" (click)="$event.stopPropagation()">{{ r.barangay }}</a>
+                    <span class="s">{{ r.hazard || 'Hazard not recorded' }}</span></td>
+                  <td><span [class]="'tag ' + riskTone(r.risk)">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) }}</span></td>
+                  <td><span [class]="'tag ' + groupTone[r.group]">{{ groupWords[r.group] }}</span></td>
+                  <td class="nowrap">
+                    @if (r.group === 'unassessed') { <span class="bnote">No assessment</span> }
+                    @else {
+                      <span class="sq" [class.faded]="!r.readiness.counted" [attr.aria-label]="squaresLabel(r)" role="img">@for (c of ordered(r); track c.domain) { <i [class]="c.status"></i> }</span>
+                      @if (r.readiness.counted) { <span class="sqn"><b>{{ r.readiness.complete }}</b> of 5</span> }
+                      @else { <span class="sqn">{{ r.group === 'stale' ? 'Not counted' : 'Not official' }}</span> }
+                    }
+                  </td>
+                  <td>@if (r.exposed_households !== null) { <b class="num">{{ r.exposed_households.toLocaleString('en-PH') }}</b> } @else { <span class="bnote">Not recorded</span> }</td>
+                  <td class="nowrap">@if (r.people; as p) { {{ few(p.seniors) }} · {{ few(p.pwd) }} } @else { <span class="bnote">Not in your access</span> }</td>
+                  <td>@if (r.incidents_12mo !== null) { {{ r.incidents_12mo }} } @else { <span class="bnote">Not in your access</span> }</td>
+                </tr>
+              }</tbody>
+            </table></div>
+          }
+        </section>
+        <section class="bcard rise d3 fill" aria-labelledby="rc-h">
+          <h2 id="rc-h">Readiness by check</h2>
+          <p class="bnote">Validated assessments within their review date only ({{ count('validated') }}).</p>
+          <ul class="bars">@for (c of byCheck(); track c.domain) {
+            <li><div class="bl"><span>{{ c.label }}</span><span class="bnote">{{ c.complete }} of {{ c.n }} complete</span></div>
+              <div class="seg" aria-hidden="true"><span class="c" [style.flex-grow]="c.complete"></span><span class="o" [style.flex-grow]="c.open"></span><span class="u" [style.flex-grow]="c.unknown"></span></div></li>
+          }</ul>
+          <div class="legend"><span><i class="c"></i>Complete</span><span><i class="o"></i>Open</span><span><i class="u"></i>Not reviewed</span></div>
+          <h3 class="bsub">Barangays by readiness</h3>
+          <dl class="kvs four">@for (m of words(); track m.label) { <div><dt>{{ m.label }}</dt><dd>{{ m.n }}</dd></div> }</dl>
+          <h3 class="bsub">Reviews ending in 30 days</h3>
+          @if (ending().length) {
+            <ul class="ending">@for (r of ending(); track r.barangay_id) {
+              <li><span>{{ r.barangay }} <span class="bnote">· {{ day(r.expires_on!) }}</span></span>
+                <a class="tag tone-gold" [routerLink]="[base, canEdit() ? 'edit' : 'profile', r.barangay_id]">{{ canEdit() ? 'Renew' : 'Open' }}</a></li>
+            }</ul>
+          } @else { <p class="bnote">None in the next 30 days.</p> }
+          <div class="bfoot end"><a class="btn" [routerLink]="[base, 'planning']">Open Planning<app-icon name="arrow" [size]="16" /></a></div>
+        </section>
+      </div>
+    } @else {
+      <p class="bempty">This page needs Barangay preparedness access. Ask an administrator for it.</p>
+    }
+  `,
+  styles:
+    BOARD_STYLES +
+    SQUARES_STYLES +
+    `
+    .season { flex: 0 1 300px; min-width: 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--on-brand-soft); border: 1px solid var(--on-brand-line); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
+    .shead { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); font-size: var(--fs-sm); color: var(--brand-100); }
+    .shead b { font-size: var(--fs-xl); font-weight: 600; color: var(--white); }
+    .meter { display: flex; height: 8px; border-radius: var(--r-pill); background: var(--on-brand-line); overflow: hidden; }
+    .meter .v { background: var(--white); } .meter .p { background: var(--gold); } .meter .d { background: var(--gold-300); }
+    .slegend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--brand-100); }
+    .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
+    .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: stretch; }
+    .span2 { grid-column: auto; }
+    @media (max-width: 1100px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; } }
+    .num { font-weight: 500; color: var(--ink); }
+    .cards { --kpi-h: 124px; }
+    .kb { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-2xs); color: var(--muted); }
+    .kr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-1); }
+    .kl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kr i.d { width: 6px; height: 6px; border-radius: 50%; }
+    .kseg { display: flex; gap: var(--s-0); height: 6px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); margin-bottom: var(--s-0); }
+    .kb .r { background: var(--rose); } .kb .g { background: var(--gold); } .kb .gr { background: var(--green); } .kb .s { background: var(--muted); } .kb .b { background: var(--brand); }
+    .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+    .fill { height: 100%; }
+    .bfoot.end { margin-top: auto; }
+    .kvs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kvs.four dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nowrap, .blist .s { white-space: nowrap; }
+    a.rowpick.t { text-decoration: none; }
+    a.rowpick.t:hover { text-decoration: underline; }
+    .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+    .bl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); margin-bottom: var(--s-1); }
+    .seg { display: flex; height: 8px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }
+    .seg .c, .legend .c { background: var(--green); } .seg .o, .legend .o { background: var(--gold); } .seg .u, .legend .u { background: var(--line); }
+    .legend { display: flex; flex-wrap: wrap; gap: var(--s-3); font-size: var(--fs-xs); color: var(--muted); }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: var(--r-sm); margin-right: var(--s-1); vertical-align: middle; }
+    .ending { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); }
+    .ending li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
+    .ending a.tag { text-decoration: none; }
+  `,
+})
+export class RiskProfilesBoard {
+  private readonly access = inject(AccessService);
+  private readonly api = inject(RiskProfileApi);
+  private readonly router = inject(Router);
+  protected readonly tab = tabByKey('sakuna')!;
+  protected readonly base = RISK_BASE;
+  protected readonly views = PREPAREDNESS_VIEWS;
+  protected readonly w = plainKey;
+  protected readonly day = fmtDate;
+  protected readonly few = small;
+  protected readonly riskOrder = RISK_ORDER;
+  protected readonly groups: RiskGroup[] = ['validated', 'pending', 'stale', 'unassessed'];
+  protected readonly groupWords = GROUP_WORDS;
+  protected readonly groupTone = GROUP_TONE;
+  protected readonly desc = 'Each barangay’s recorded risk and readiness. No calculated hazard score.';
+  protected readonly canView = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'barangay-preparedness') &&
+      can(this.access.current(), 'sakuna', 'Barangay preparedness', 'View'),
+  );
+  protected readonly canEdit = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Barangay preparedness', 'Edit'));
+
+  private readonly all = signal<RiskRow[]>([]);
+  protected readonly asOfDay = signal('');
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected readonly risk = signal('all');
+  protected readonly group = signal('all');
+  protected readonly sort = signal<'attention' | 'name'>('attention');
+  protected readonly page = signal(0);
+  private epoch = 0;
+
+  protected readonly asOf = computed(() => (this.asOfDay() ? fmtDate(this.asOfDay()) : '–'));
+  /** The barangays in the person's current scope (the top bar's barangay picker). */
+  protected readonly rows = computed(() => {
+    const f = this.access.scopeFilter();
+    return f === 'ALL' ? this.all() : this.all().filter((r) => r.barangay === f);
+  });
+  protected readonly shown = computed(() => {
+    const k = this.risk(),
+      g = this.group();
+    const list = this.rows().filter((r) => (k === 'all' || r.risk === k) && (g === 'all' || r.group === g));
+    return [...list].sort(this.sort() === 'name' ? (a, b) => a.barangay.localeCompare(b.barangay) : attention);
+  });
+  protected readonly pageRows = computed(() => this.shown().slice(this.page() * 10, this.page() * 10 + 10));
+  protected readonly highValidated = computed(() => this.rows().filter((r) => r.risk === 'high' && r.group === 'validated').length);
+  protected readonly openChecks = computed(() => this.rows().reduce((s, r) => s + (r.group === 'unassessed' ? 0 : r.readiness.open), 0));
+  protected readonly exposed = computed(() => {
+    const known = this.rows().filter((r) => r.exposed_households !== null);
+    return { total: known.reduce((s, r) => s + (r.exposed_households ?? 0), 0), n: known.length };
+  });
+  protected readonly byCheck = computed(() => {
+    const counted = this.rows().filter((r) => r.readiness.counted);
+    return CHECKS.map((c) => {
+      const st = counted.map((r) => r.checks.find((x) => x.domain === c.domain)?.status ?? 'unknown');
+      return {
+        ...c,
+        n: counted.length,
+        complete: st.filter((s) => s === 'complete').length,
+        open: st.filter((s) => s === 'open').length,
+        unknown: st.filter((s) => s === 'unknown').length,
+      };
+    });
+  });
+  /** The breakdowns beside the key figures (owner, 11 Dec 2026: no dead space). */
+  protected readonly riskMix = computed(() =>
+    mix([
+      { label: 'High', n: this.byRisk('high'), tone: 'r' },
+      { label: 'Moderate', n: this.byRisk('moderate'), tone: 'g' },
+      { label: 'Low', n: this.byRisk('low'), tone: 'gr' },
+      { label: 'Not assessed', n: this.byRisk('unassessed'), tone: 's' },
+    ]),
+  );
+  protected readonly checkMix = computed(() => {
+    const on = this.rows().filter((r) => r.group !== 'unassessed');
+    const sum = (k: 'complete' | 'open' | 'unknown') => on.reduce((s, r) => s + r.readiness[k], 0);
+    return mix([
+      { label: 'Complete', n: sum('complete'), tone: 'gr' },
+      { label: 'Open', n: sum('open'), tone: 'g' },
+      { label: 'Not reviewed', n: sum('unknown'), tone: 's' },
+    ]);
+  });
+  protected readonly topExposed = computed(() =>
+    mix(
+      this.rows()
+        .filter((r) => r.exposed_households !== null)
+        .sort((a, b) => b.exposed_households! - a.exposed_households! || a.barangay.localeCompare(b.barangay))
+        .slice(0, 3)
+        .map((r) => ({ label: r.barangay, n: r.exposed_households!, tone: 'b' })),
+    ),
+  );
+  protected readonly stateMix = computed(() =>
+    mix([
+      { label: 'Not official yet', n: this.count('pending'), tone: 'g' },
+      { label: 'Review expired', n: this.count('stale'), tone: 's' },
+      { label: 'Not assessed', n: this.count('unassessed'), tone: 'r' },
+    ]),
+  );
+  /** Counted barangays by their readiness word, and those not counted. */
+  protected readonly words = computed(() => {
+    const counted = this.rows().filter((r) => r.readiness.counted);
+    const n = (lo: number, hi: number) => counted.filter((r) => r.readiness.complete >= lo && r.readiness.complete <= hi).length;
+    return [
+      { label: 'Ready', n: n(5, 5) },
+      { label: 'Partly ready', n: n(3, 4) },
+      { label: 'Needs support', n: n(0, 2) },
+      { label: 'Not counted', n: this.rows().length - counted.length },
+    ];
+  });
+  /** Validated reviews whose date falls within the next 30 days, soonest first. */
+  protected readonly ending = computed(() => {
+    const today = this.asOfDay();
+    if (!today) return [];
+    const limit = new Date(Date.parse(today + 'T00:00:00Z') + 30 * DAY_MS).toISOString().slice(0, 10);
+    return this.rows()
+      .filter((r) => r.group === 'validated' && r.expires_on && r.expires_on <= limit)
+      .sort((a, b) => a.expires_on!.localeCompare(b.expires_on!))
+      .slice(0, 5);
+  });
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.epoch++);
+    effect(() => {
+      this.access.current();
+      untracked(() => void this.load());
+    });
+    effect(() => {
+      this.risk();
+      this.group();
+      this.sort();
+      this.access.scopeFilter();
+      untracked(() => this.page.set(0));
+    });
+  }
+
+  async load() {
+    const epoch = ++this.epoch;
+    this.all.set([]);
+    this.error.set('');
+    if (!this.canView()) return;
+    this.busy.set(true);
+    try {
+      const r = await this.api.list();
+      if (epoch !== this.epoch) return;
+      this.all.set(r.items);
+      this.asOfDay.set(r.as_of);
+    } catch (e) {
+      if (epoch === this.epoch)
+        this.error.set(e instanceof ApiError || e instanceof Error ? preparednessError(e) : 'Could not load the risk profiles.');
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+
+  protected count(g: string) {
+    return this.rows().filter((r) => r.group === g).length;
+  }
+  protected byRisk(k: string) {
+    return this.rows().filter((r) => r.risk === k).length;
+  }
+  protected pct(g: string) {
+    const n = this.rows().length;
+    return n ? (this.count(g) / n) * 100 : 0;
+  }
+  protected riskTone(r: string) {
+    return RISK_TONE[r] ?? 'tone-slate';
+  }
+  protected ordered(r: RiskRow) {
+    return orderedChecks(r);
+  }
+  protected squaresLabel(r: RiskRow) {
+    return squaresLabel(r);
+  }
+  protected mixWords(m: { label: string; n: number }[]) {
+    return m.map((x) => `${x.label} ${x.n}`).join(', ');
+  }
+  protected open(r: RiskRow) {
+    void this.router.navigate([RISK_BASE, 'risk', r.barangay_id]);
+  }
+}
+
+/** Each part's share of the largest, for the bars beside a key figure. */
+function mix(list: { label: string; n: number; tone: string }[]) {
+  const max = Math.max(1, ...list.map((x) => x.n));
+  return list.map((x) => ({ ...x, pct: (x.n / max) * 100 }));
+}
+/** The five checks in the fixed order, whatever order the server lists them in. */
+export function orderedChecks(r: RiskRow) {
+  return CHECKS.map((c) => r.checks.find((x) => x.domain === c.domain) ?? { domain: c.domain, owner: '', status: 'unknown' as const });
+}
+export function squaresLabel(r: RiskRow) {
+  const words = `${r.readiness.complete} complete, ${r.readiness.open} open, ${r.readiness.unknown} not reviewed`;
+  return r.readiness.counted ? `Readiness: ${words}` : `Not counted (${GROUP_WORDS[r.group].toLowerCase()}): ${words}`;
+}
+/** "Needs attention": high recorded risk first, then the lowest counted readiness, then the most exposed households. */
+function attention(a: RiskRow, b: RiskRow) {
+  const ready = (r: RiskRow) => (r.readiness.counted ? r.readiness.complete : -1);
+  return (
+    RISK_ORDER.indexOf(a.risk) - RISK_ORDER.indexOf(b.risk) ||
+    ready(a) - ready(b) ||
+    (b.exposed_households ?? -1) - (a.exposed_households ?? -1) ||
+    a.barangay.localeCompare(b.barangay)
+  );
+}

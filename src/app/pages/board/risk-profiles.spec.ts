@@ -1,0 +1,192 @@
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { until } from '../../../testing/until';
+import { AccessService, Person } from '../../core/access';
+import { RiskProfileApi, RiskProfiles, RiskRow, readinessWord, small } from '../../core/risk-profile-api';
+import { RiskProfilesBoard } from './risk-profiles-board';
+import { RiskProfilePage } from './risk-profile-page';
+
+const person = (tabs: Person['tabs']): Person => ({
+  id: 'synthetic',
+  name: 'Synthetic staff',
+  role: 'Staff',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs,
+});
+const prep = { subs: ['barangay-preparedness'], items: { 'Barangay preparedness': ['View'] } };
+const access = (p: Person) => ({ current: signal(p), scopeFilter: signal('ALL'), signedIn: () => p, viewingAs: () => false, mode: 'api' });
+const D = ['assistance', 'response', 'centres', 'relief', 'communication'] as const;
+
+function row(name: string, over: Partial<RiskRow> & { st?: RiskRow['checks'][number]['status'][] } = {}): RiskRow {
+  const st = over.st ?? ['complete', 'complete', 'complete', 'open', 'unknown'];
+  const n = (s: string) => st.filter((x) => x === s).length;
+  const group = over.group ?? 'validated';
+  return {
+    barangay_id: 'id-' + name,
+    barangay: name,
+    group,
+    risk: 'high',
+    freshness: 'current',
+    validation: 'validated',
+    hazard: 'Synthetic flood',
+    assessed_on: '2026-10-01',
+    expires_on: '2027-06-30',
+    exposed_households: 40,
+    capacity: 30,
+    capacity_source: 'Synthetic list',
+    assets: 'Synthetic boat',
+    gaps: 'Synthetic gap',
+    checks: D.map((d, i) => ({ domain: d, owner: 'Synthetic owner', status: st[i] })),
+    readiness: { counted: group === 'validated', complete: n('complete'), open: n('open'), unknown: n('unknown') },
+    people: {
+      people: 1000,
+      households: 230,
+      families: 250,
+      children: 360,
+      seniors: 90,
+      pwd: 3,
+      solo_parent: 20,
+      four_ps: 120,
+      farmer: 150,
+      fisherfolk: 40,
+      households_with: { senior: 70, pwd: 3, four_ps: 30, solo_parent: 18 },
+    },
+    incidents_12mo: 4,
+    ...over,
+  };
+}
+const page = (items: RiskRow[], over: Partial<RiskProfiles> = {}): RiskProfiles => ({
+  as_of: '2026-12-11',
+  access: { people: true, incidents: true },
+  items,
+  trend: null,
+  ...over,
+});
+
+describe('Barangay risk profiles (A1)', () => {
+  it('counts readiness only for validated current reviews and sorts high risk with the lowest readiness first', async () => {
+    const rows = [
+      row('Synthetic Ready', { st: ['complete', 'complete', 'complete', 'complete', 'complete'] }),
+      row('Synthetic Pending', { group: 'pending', validation: 'pending' }),
+      row('Synthetic Low', { risk: 'low', exposed_households: null, people: null, incidents_12mo: null }),
+      row('Synthetic Weak', { st: ['open', 'unknown', 'unknown', 'unknown', 'complete'] }),
+    ];
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: access(person({ sakuna: prep })) },
+        { provide: RiskProfileApi, useValue: { list: async () => page(rows) } },
+      ],
+    });
+    const f = TestBed.createComponent(RiskProfilesBoard);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    await until(
+      () => el.querySelectorAll('tbody tr').length === 4,
+      () => f.detectChanges(),
+    );
+    const names = Array.from(el.querySelectorAll('tbody a.t')).map((a) => a.textContent?.trim());
+    expect(names).toEqual(['Synthetic Pending', 'Synthetic Weak', 'Synthetic Ready', 'Synthetic Low']);
+    const cells = (name: string) => Array.from(el.querySelectorAll('tbody tr')).find((tr) => tr.textContent?.includes(name))!.textContent!;
+    expect(cells('Synthetic Ready')).toContain('5 of 5');
+    expect(cells('Synthetic Pending')).toContain('Not official');
+    expect(cells('Synthetic Pending')).not.toContain('of 5');
+    expect(cells('Synthetic Low')).toContain('Not in your access');
+    expect(cells('Synthetic Low')).toContain('Not recorded');
+    expect(cells('Synthetic Weak')).toContain('90 · <5');
+    expect(el.querySelector('tbody a.t')?.getAttribute('href')).toBe('/sakuna/barangay-preparedness/risk/id-Synthetic%20Pending');
+    const kpis = el.querySelector('.cards')!.textContent!;
+    expect(kpis).toContain('High risk · validated');
+    expect(kpis).toContain('In 3 of 4 assessments');
+    // Each card shows its breakdown beside the figure (no dead space): risk mix, check states, most exposed, states.
+    expect(el.querySelectorAll('.cards .kb').length).toBe(4);
+    expect(el.querySelector('.cards .kb')?.getAttribute('aria-label')).toBe('High 3, Moderate 0, Low 1, Not assessed 0');
+    // Readiness by check counts the three validated rows only.
+    expect(el.querySelector('.bars')?.textContent).toContain('2 of 3 complete');
+    // No Edit: the review list offers Open, never Renew.
+    expect(el.textContent).not.toContain('Renew');
+  });
+
+  it('shows nothing but the access note without Barangay preparedness View', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: access(person({ sakuna: { subs: ['incident-reports'], items: {} } })) },
+        { provide: RiskProfileApi, useValue: { list: async () => page([]) } },
+      ],
+    });
+    const f = TestBed.createComponent(RiskProfilesBoard);
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).textContent).toContain('needs Barangay preparedness access');
+  });
+
+  it('words readiness and hides small counts', () => {
+    expect([5, 4, 3, 2, 0].map(readinessWord)).toEqual(['Ready', 'Partly ready', 'Partly ready', 'Needs support', 'Needs support']);
+    expect([0, 1, 4, 5, 1200].map(small)).toEqual(['0', '<5', '<5', '5', '1,200']);
+  });
+});
+
+describe('Barangay risk profile page (A2)', () => {
+  async function open(p: Person, r: RiskRow, over: Partial<RiskProfiles> = {}) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: access(p) },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: r.barangay_id })) } },
+        { provide: RiskProfileApi, useValue: { one: async () => page([r], over) } },
+      ],
+    });
+    const f = TestBed.createComponent(RiskProfilePage);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    await until(
+      () => !!el.querySelector('.rgrid'),
+      () => f.detectChanges(),
+    );
+    return el;
+  }
+  const hrefs = (el: HTMLElement) => Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+
+  it('shows the ring, sectors and history, with links only to pages the person can open', async () => {
+    const trend = {
+      bucket: 'month' as const,
+      points: [
+        { start: '2026-11-01', count: 2 },
+        { start: '2026-12-01', count: 1 },
+      ],
+    };
+    const el = await open(
+      person({
+        sakuna: { ...prep, subs: ['barangay-preparedness', 'incident-reports'] },
+        residents: { subs: ['household-vulnerability'], items: {} },
+      }),
+      row('Synthetic A'),
+      { trend },
+    );
+    expect(el.textContent).toContain('3 of 5 complete');
+    expect(el.textContent).toContain('Partly ready');
+    expect(el.textContent).toContain('Not in the registry');
+    expect(el.querySelector('.cols')?.getAttribute('aria-label')).toContain('Nov 2026 2');
+    expect(hrefs(el)).toContain('/sakuna/incident-reports');
+    expect(hrefs(el)).toContain('/residents/household-vulnerability');
+    expect(hrefs(el)).not.toContain('/sakuna/evacuation-centres');
+    expect(hrefs(el)).not.toContain('/sakuna/damage-and-needs');
+    expect(hrefs(el)).not.toContain('/sakuna/advisories-and-alerts/compose');
+  });
+
+  it('keeps each panel without access, says so, and does not count a pending review', async () => {
+    const el = await open(
+      person({ sakuna: prep }),
+      row('Synthetic P', { group: 'pending', validation: 'pending', people: null, incidents_12mo: null }),
+    );
+    expect(el.textContent).toContain('Not official yet');
+    expect(el.textContent).not.toContain('of 5 complete');
+    expect(el.textContent).toContain('Registry counts need Residents');
+    expect(el.textContent).toContain('Incidents are not in your access');
+    expect(hrefs(el)).not.toContain('/residents/household-vulnerability');
+    expect(hrefs(el)).not.toContain('/sakuna/incident-reports');
+  });
+});

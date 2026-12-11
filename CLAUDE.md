@@ -24,6 +24,9 @@ Angular 22 portal for the Milagros, Masbate citizen app. Read `README.md` and `d
 - **Owner's UI rules.** Every widget and button leads to its landing or next page: no dead controls. Keep a
   page to about one scroll; if it would pass two scrolls, make it a stepper or split it into clusters (tabs,
   pages, pagination). Prefer steppers for multi-part tasks. See `docs/STYLE.md`.
+- **No dead space (owner, 11 Dec 2026), in every design.** Cards in a row share one height and fill it; a KPI
+  card uses its width (a small breakdown beside the figure: `app-kpi-card [side]` with `kpiSide` content); a
+  card's button sits at its bottom. Check every mockup and built page for empty areas before showing it.
 - **Residents and Digital ID** share one record per resident in `core/resident-store.ts`; the flows are in
   `docs/RESIDENTS_AND_ID.md`. A `computed` must never call a store method that writes: the page renders blank.
 - **Record pages:** a new list whose rows are records gets a spec in `core/records.ts`, not a new component.

@@ -690,6 +690,25 @@ export const routes: Routes = [
         title: 'Barangay preparedness · Milagros Admin',
         loadComponent: () => import('./pages/board/preparedness-board').then((m) => m.PreparednessBoard),
       },
+      // Owner's picks A1 and A2 (11 Dec 2026): risk profiles of every barangay, and one barangay's page.
+      {
+        path: 'sakuna/barangay-preparedness/risk',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'barangay-preparedness', view: 'risk' },
+        title: 'Risk profiles · Milagros Admin',
+        loadComponent: () => import('./pages/board/risk-profiles-board').then((m) => m.RiskProfilesBoard),
+      },
+      {
+        path: 'sakuna/barangay-preparedness/risk/:id',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'barangay-preparedness', view: 'risk' },
+        title: 'Barangay risk profile · Milagros Admin',
+        loadComponent: () => import('./pages/board/risk-profile-page').then((m) => m.RiskProfilePage),
+      },
       ...[
         ['/registry', 'registry'],
         ['/planning', 'planning'],

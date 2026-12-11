@@ -387,6 +387,15 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         where: 'Barangay preparedness',
       },
       {
+        id: 'readiness',
+        q: 'How is a barangay’s readiness counted on Risk profiles?',
+        a: [
+          'Readiness is the number of the five planning checks marked Complete: 5 reads Ready, 3 or 4 Partly ready, 0 to 2 Needs support. It counts only for a validated assessment whose review date has not passed. A pending assessment reads Not official yet, and an expired review reads Review expired; neither is counted. Open and Not reviewed checks are shown apart, and Not reviewed is never read as zero.',
+          'Population, incidents and reported center capacity never enter readiness. Registry counts and incidents show only with Residents or incident access; without it the panel says so. A count of 1 to 4 people in one barangay shows as <5.',
+        ],
+        where: 'Barangay preparedness › Risk profiles',
+      },
+      {
         id: 'preferences',
         q: "Does a family's preferred pickup, transport or center reserve anything?",
         a: ["No. Residents' preferences are kept apart from the staff proposal and never reserve resources."],
