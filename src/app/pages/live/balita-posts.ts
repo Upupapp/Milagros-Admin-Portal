@@ -12,6 +12,7 @@ import { ConfirmDialog } from './live-bits';
 import { AutoRefresh } from './live-refresh';
 import type { StaffComment } from './post-comments';
 import { KpiCard, KpiDelta } from '../kpi-card';
+import { FilterPanel } from '../filter-panel';
 import {
   BARANGAY_NAMES,
   BalitaFilters,
@@ -67,7 +68,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
 
 @Component({
   selector: 'app-balita-posts',
-  imports: [RouterLink, Icon, ContentThumb, ConfirmDialog, KpiCard, BalitaExport],
+  imports: [RouterLink, Icon, ContentThumb, ConfirmDialog, KpiCard, BalitaExport, FilterPanel],
   template: `
     <div class="btop">
     <section class="banner rise bl-banner">
@@ -91,22 +92,25 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     @if (done()) { <p class="note ok" role="status" tabindex="-1" #doneEl>{{ done() }}</p> }
 
     <div class="frow">
-      <label class="psel"><app-icon name="pin" [size]="15" /><span class="sr-only">Barangay</span>
-        <select aria-label="Barangay" [value]="f().barangay" (change)="set({ barangay: $any($event.target).value })">
-          <option value="">All barangays</option><option [value]="whole">Whole LGU posts</option>
-          @for (b of barangays; track b) { <option [value]="b" [selected]="b === f().barangay">{{ b }}</option> }
-        </select><app-icon class="chev" name="down" [size]="14" /></label>
-      <label class="psel"><span class="sr-only">Kind</span>
-        <select aria-label="Kind" [value]="f().kind" (change)="set({ kind: $any($event.target).value })">
-          <option value="">All kinds</option>@for (k of kinds; track k) { <option [value]="k" [selected]="k === f().kind">{{ k }}</option> }
-        </select><app-icon class="chev" name="down" [size]="14" /></label>
-      <label class="psel"><span class="sr-only">Category</span>
-        <select aria-label="Category" [value]="f().category" (change)="set({ category: $any($event.target).value })">
-          <option value="">All categories</option>
-          @for (c of activeCats(); track c.key) { <option [value]="c.key" [selected]="c.key === f().category">{{ c.name }}</option> }
-          <option [value]="none" [selected]="f().category === none">No category</option>
-          @for (c of hiddenCats(); track c.key) { <option [value]="c.key" [selected]="c.key === f().category">{{ c.name }} (hidden)</option> }
-        </select><app-icon class="chev" name="down" [size]="14" /></label>
+      <!-- Picker B (owner, 11 Dec 2026): Barangay, Kind and Category scope the whole page, in the Filters panel. -->
+      <app-filter-panel [active]="extrasOn()" [results]="postsState() === 'ok' ? total() : null" [noun]="['post', 'posts']" (clear)="clearExtras()">
+        <label class="fl">Barangay
+          <select aria-label="Barangay" [value]="f().barangay" (change)="set({ barangay: $any($event.target).value })">
+            <option value="">All barangays</option><option [value]="whole">Whole LGU posts</option>
+            @for (b of barangays; track b) { <option [value]="b" [selected]="b === f().barangay">{{ b }}</option> }
+          </select></label>
+        <label class="fl">Kind
+          <select aria-label="Kind" [value]="f().kind" (change)="set({ kind: $any($event.target).value })">
+            <option value="">All kinds</option>@for (k of kinds; track k) { <option [value]="k" [selected]="k === f().kind">{{ k }}</option> }
+          </select></label>
+        <label class="fl">Category
+          <select aria-label="Category" [value]="f().category" (change)="set({ category: $any($event.target).value })">
+            <option value="">All categories</option>
+            @for (c of activeCats(); track c.key) { <option [value]="c.key" [selected]="c.key === f().category">{{ c.name }}</option> }
+            <option [value]="none" [selected]="f().category === none">No category</option>
+            @for (c of hiddenCats(); track c.key) { <option [value]="c.key" [selected]="c.key === f().category">{{ c.name }} (hidden)</option> }
+          </select></label>
+      </app-filter-panel>
       @if (updated()) {
         <p class="upd" [class.bad]="stale()"><span class="dot" aria-hidden="true"></span><span>{{ updated() }}</span></p>
         <p class="sr-only" aria-live="polite">{{ stale() ? updated() : '' }}</p>
@@ -126,7 +130,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
       <section class="card posts" aria-labelledby="bp-h">
         <div class="hrow"><h2 id="bp-h">Posts</h2>@if (canWrite()) { <a class="link" routerLink="/balita/balita-posts/new">Write a post</a> }</div>
         <div class="trow">
-          <div class="tabs" role="group" aria-label="Filter by status">
+          <div class="tabs segbar" role="group" aria-label="Filter by status">
             @for (t of tabs(); track t.key) { <button type="button" class="tab" [class.on]="f().status === t.key" [attr.aria-pressed]="f().status === t.key" (click)="set({ status: t.key })">{{ t.key }}@if (postsState() === 'ok') { <span class="n"> {{ t.n }}</span> }</button> }
           </div>
           <label class="srch"><app-icon name="search" [size]="15" /><span class="sr-only">Search posts</span>
@@ -234,10 +238,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     /* BL-31: a floating panel under the banner's right edge; inline on phones (spec §6). */
     .xpanel { position: absolute; z-index: 20; right: 0; top: calc(100% + var(--s-2)); width: min(46rem, 100%); }
     .frow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .psel { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); padding: 0 calc(var(--s-6) + var(--s-1)) 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
-    .psel select { appearance: none; -webkit-appearance: none; field-sizing: content; border: 0; background: transparent; padding: 0; min-height: calc(var(--ctl-sm) - 2px); color: var(--ink); font-size: var(--fs-sm); max-width: 12rem; cursor: pointer; }
-    .psel select:focus-visible { outline: none; } .psel:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .psel .chev { position: absolute; right: var(--s-3); pointer-events: none; color: var(--muted); }
+    .fl select { max-width: 12rem; }
     .upd { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
     .upd .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); } .upd.bad .dot { background: var(--gold); }
     .figs { --kpi-h: 161.6px; display: grid; gap: var(--s-3); grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -251,10 +252,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     .hrow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); } .hrow h2 { font-size: var(--fs-lg); font-weight: 600; }
     .link { color: var(--brand-700); font-size: var(--fs-sm); }
     .trow { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
-    .tabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    .tab { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; }
-    .tab .n { color: var(--muted); } .tab.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 600; } .tab.on .n { color: var(--brand-100); }
-    .srch { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--muted); min-width: 0; }
+    .srch { flex: 1 1 12rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); min-width: 0; }
     .srch input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); } .srch input:focus { outline: none; } .srch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
     .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .rows li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--s-3); align-items: center; padding: var(--s-3) 0; border-top: 1px solid var(--line); }
@@ -524,6 +522,11 @@ export class BalitaPosts {
   protected clear() {
     this.q.set('');
     this.set({ ...NO_FILTERS });
+  }
+  /** How many of the Filters panel's three are on, and its Clear all (status and search stay). */
+  protected readonly extrasOn = computed(() => [this.f().barangay, this.f().kind, this.f().category].filter(Boolean).length);
+  protected clearExtras() {
+    this.set({ barangay: '', kind: '', category: '' });
   }
   private typing: ReturnType<typeof setTimeout> | undefined;
   /** Search runs on Enter or after 300 ms (spec §2.4). */

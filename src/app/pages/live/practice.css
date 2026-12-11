@@ -266,33 +266,6 @@ p {
   opacity: 0.5;
   cursor: not-allowed;
 }
-/* Arrival | My results: a segmented switch over the steps. */
-.seg {
-  display: inline-flex;
-  gap: var(--s-0);
-  padding: var(--s-0);
-  border-radius: var(--r-pill);
-  background: var(--brand-50);
-  border: 1px solid var(--brand-100);
-}
-.seg a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--ctl-sm);
-  min-width: 7rem;
-  padding: 0 var(--s-4);
-  border-radius: var(--r-pill);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  text-decoration: none;
-}
-.seg a[aria-current='page'] {
-  background: var(--white);
-  color: var(--brand-700);
-  box-shadow: var(--shadow-sm);
-}
 /* The horizontal stepper: numbered steps joined by a line. */
 .steps {
   list-style: none;
@@ -687,9 +660,6 @@ hr.div {
   .grid2,
   .grid3 {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .seg a {
-    min-width: 0;
   }
 }
 .people legend {

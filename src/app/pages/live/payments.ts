@@ -22,12 +22,17 @@ const PAGE = 50;
   imports: [PageFrame, RouterLink, ListState, ConfirmDialog],
   template: `
     <app-page-frame [tab]="tab" active="transactions" title="Transactions" [desc]="desc" [live]="true" />
-    <div class="toolbar rise">
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
+    <!-- One bar per page (owner, 11 Dec 2026): Status is the bar; Method is a dropdown on its row. -->
+    <div class="viewrow rise">
+      <div class="segbar" role="group" aria-label="Filter by status">
         @for (s of statuses; track s) { <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ label(s) }}</button> }
       </div>
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by method">
-        @for (m of methods; track m) { <button type="button" class="filter" [class.on]="method() === m" [attr.aria-pressed]="method() === m" (click)="method.set(m)">{{ m }}</button> }
+      <div class="vfields">
+        <label class="vfield"><span>Method</span>
+          <select aria-label="Filter by method" (change)="method.set($any($event.target).value)">
+            @for (m of methods; track m) { <option [value]="m" [selected]="method() === m">{{ m }}</option> }
+          </select>
+        </label>
       </div>
     </div>
     @if (undated) { <p class="muted">{{ undated }}</p> }

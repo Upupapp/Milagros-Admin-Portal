@@ -36,22 +36,27 @@ const BASE = '/sakuna/barangay-preparedness';
         <div class="slegend"><span>{{ count('pending') }} pending</span><span>{{ count('draft') }} drafts</span><span>{{ unassessed() }} not assessed</span></div>
       </div>
     </app-page-frame>
-    <app-board-tabs label="Preparedness views" [tabs]="views" selected="registry" />
+    <!-- One bar per page (owner, 11 Dec 2026): the sections are the bar; Status, Recorded risk and Sort are dropdowns on its row. -->
+    <div class="viewrow">
+      <app-board-tabs label="Preparedness views" [tabs]="views" selected="registry" />
+      @if (canView()) {
+        <div class="vfields">
+          <app-board-tabs field="Status" label="Filter by assessment" [tabs]="stateChips()" [(selected)]="state" />
+          <label class="vfield"><span>Recorded risk</span>
+            <select aria-label="Filter by recorded risk" (change)="risk.set($any($event.target).value)">
+              @for (r of riskChips(); track r.value) { <option [value]="r.value" [selected]="risk() === r.value">{{ r.label }} ({{ r.count }})</option> }
+            </select>
+          </label>
+          <label class="vfield"><span>Sort</span>
+            <select aria-label="Sort" (change)="sort.set($any($event.target).value)">
+              <option value="risk" [selected]="sort() === 'risk'">Risk first</option>
+              <option value="name" [selected]="sort() === 'name'">A to Z</option>
+            </select>
+          </label>
+        </div>
+      }
+    </div>
     @if (canView()) {
-      <section class="bcard rise d1 filters" aria-label="Filters">
-        <div class="frow">
-          <app-board-tabs label="Filter by assessment" [tabs]="stateChips()" [(selected)]="state" />
-          <div class="sort" role="group" aria-label="Sort">
-            <button type="button" [class.on]="sort() === 'risk'" [attr.aria-pressed]="sort() === 'risk'" (click)="sort.set('risk')">Risk first</button>
-            <button type="button" [class.on]="sort() === 'name'" [attr.aria-pressed]="sort() === 'name'" (click)="sort.set('name')">A to Z</button>
-          </div>
-        </div>
-        <div class="frow risk"><span class="bnote">Recorded risk</span>
-          @for (r of riskChips(); track r.value) {
-            <button type="button" class="filter" [class.on]="risk() === r.value" [attr.aria-pressed]="risk() === r.value" (click)="risk.set(r.value)">{{ r.label }} · {{ r.count }}</button>
-          }
-        </div>
-      </section>
       <div class="bsplit">
         <section class="bcard rise d2" aria-labelledby="pb-h" [attr.aria-busy]="busy()">
           <h2 id="pb-h" class="sr-only">Barangays</h2>
@@ -117,14 +122,6 @@ const BASE = '/sakuna/barangay-preparedness';
     .meter { display: flex; height: 8px; border-radius: var(--r-pill); background: var(--on-brand-line); overflow: hidden; }
     .meter .v { background: var(--white); } .meter .p { background: var(--gold); } .meter .d { background: var(--gold-300); }
     .slegend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--brand-100); }
-    .filters { gap: var(--s-2); }
-    .frow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
-    .frow.risk { justify-content: flex-start; }
-    .sort { display: inline-flex; padding: var(--s-0); border-radius: var(--r-pill); background: var(--slate-50); }
-    .sort button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
-    .sort button.on { background: var(--white); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-sm); }
-    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
-    .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
     .num { font-weight: 500; color: var(--ink); }
     .track.mini { width: 110px; max-width: 100%; margin-bottom: var(--s-1); }
     .blist .s { white-space: nowrap; }

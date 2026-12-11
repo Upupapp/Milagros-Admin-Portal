@@ -109,7 +109,7 @@ const itemsLine = (items: ReliefItemFigures[]) => items.map((i) => i.item + ' ' 
     `
     .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .dates { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
-    .fp { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
+    .fp { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
     .fp:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; border-color: var(--brand); box-shadow: var(--focus-ring); }
     .fp input { border: 0; background: transparent; color: var(--ink); font: inherit; min-height: var(--ctl-sm); } .fp input:focus-visible { outline: none; }
     .pl { color: var(--muted); }

@@ -6,7 +6,7 @@ import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { AutoRefresh, LiveUpdates } from './live-refresh';
-import { DashboardExtras, UrgentBanner } from '../overview/urgent-banner';
+import { DashboardExtras, UrgentBanner, urgentView } from '../overview/urgent-banner';
 import { NeedsAction, RequestCharts } from '../overview/dashboard-blocks';
 import { DonutChart } from '../overview/charts';
 import { waitDays } from '../../core/service-analytics-api';
@@ -63,10 +63,13 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     @if (!allowed() || denied()) {
       <p class="note warn" role="status">Your current access does not include this dashboard. No totals are displayed.</p>
     } @else {
-      <app-urgent-banner [data]="snapshot()" [loading]="loading()" [error]="!!error()" />
-      @if (quick().length) {
-        <nav class="quick" aria-label="Quick actions"><span class="muted qlab" aria-hidden="true">Quick actions</span>@for (q of quick(); track q.path) { <a class="btn" [routerLink]="q.path"><app-icon [name]="q.icon" [size]="16" />{{ q.label }}</a> }</nav>
-      }
+      <!-- Quick actions C (owner, 11 Dec 2026): the quick actions are the banner's foot, a strip on the same green. -->
+      <div class="bancard" [class.with-quick]="quick().length > 0">
+        <app-urgent-banner [data]="snapshot()" [loading]="loading()" [error]="!!error()" [docked]="quick().length > 0 && bannerShown()" />
+        @if (quick().length) {
+          <nav class="quick" [class.solo]="!bannerShown()" aria-label="Quick actions"><span class="qlab" aria-hidden="true">Quick actions</span>@for (q of quick(); track q.path) { <a class="btn" [routerLink]="q.path"><app-icon [name]="q.icon" [size]="16" />{{ q.label }}</a> }</nav>
+        }
+      </div>
       @if (loading()) {
         <p role="status">Loading current totals…</p>
       } @else if (error()) {
@@ -128,7 +131,7 @@ export function validDashboard(value: unknown): value is DashboardSnapshot {
     @if (canQueue() && (!allowed() || denied())) { <a class="btn queue-link" routerLink="/dashboard/my-work-queue">Open my work queue</a> }
   `,
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2)}.kpis{--kpi-h:185.2px;display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.quick{align-items:center}.qlab{font-size:var(--fs-sm);margin-right:var(--s-1)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks .span-two{grid-column:span 4}.blocks .span-one{grid-column:span 2}.blocks .span-full{grid-column:1/-1}}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:600px){.quick{display:grid;grid-template-columns:1fr 1fr}.quick .qlab{grid-column:1/-1}.quick .btn{justify-content:center;white-space:nowrap;font-size:var(--fs-sm);min-width:0}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.bancard.with-quick{border-radius:var(--r-xl);box-shadow:var(--shadow-feature)}.quick{display:flex;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-3) var(--s-7);border-top:1px solid var(--on-brand-line);border-radius:0 0 var(--r-xl) var(--r-xl);background:var(--brand-800)}.quick.solo{border-top:0;border-radius:var(--r-xl);background:var(--banner)}.quick .btn{border-color:var(--on-brand-line);background:var(--on-brand-soft);color:var(--white)}.quick .btn:hover{border-color:var(--white);background:var(--on-brand-chip);color:var(--white)}.quick .btn:focus-visible{outline:2px solid var(--white);outline-offset:2px}.kpis{--kpi-h:185.2px;display:grid;gap:var(--s-3);grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:768px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1280px){.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}}.quick{align-items:center}.qlab{font-size:var(--fs-xs);font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--brand-100);margin-right:var(--s-2)}.blocks{display:grid;gap:var(--s-3);grid-template-columns:minmax(0,1fr)}@media (min-width:1000px){.blocks{grid-template-columns:repeat(6,minmax(0,1fr))}.blocks .span-two{grid-column:span 4}.blocks .span-one{grid-column:span 2}.blocks .span-full{grid-column:1/-1}}.all summary{display:list-item;line-height:var(--ctl);font-size:var(--fs-lg);font-weight:600;cursor:pointer}.all[open]{display:flex;flex-direction:column;gap:var(--s-2)}.retry{gap:var(--s-2);align-items:center}.ow{gap:var(--s-2)}@media (max-width:600px){.quick{display:grid;grid-template-columns:1fr 1fr;padding:var(--s-3) var(--s-4)}.quick .qlab{grid-column:1/-1}.quick .btn{justify-content:center;white-space:nowrap;font-size:var(--fs-sm);min-width:0}}.heading{justify-content:space-between;gap:var(--s-2)}.totals-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--s-2);margin:0}.total{padding:var(--s-3);border-radius:var(--r-md);background:var(--brand-wash);min-width:0}.total dl{margin:0}dt{color:var(--slate);font-size:var(--fs-sm)}dd{margin:var(--s-2) 0 0;font-size:var(--fs-2xl);font-weight:600}.section-link,.queue-link{align-self:flex-start}.rise{margin-top:var(--s-1)}.card-link{display:inline-block;margin-top:var(--s-2);font-size:var(--fs-sm)}.section-link{margin-top:var(--s-2)}section.stack>h3{margin:var(--s-5) 0 var(--s-2);font-size:var(--fs-lg);font-weight:600;color:var(--brand-700)}section.stack>h3::after{content:'';display:block;width:28px;height:3px;margin-top:var(--s-1);border-radius:var(--r-pill);background:var(--gold)}@media (max-width:480px){.totals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}p,dt,dd,a{overflow-wrap:anywhere}`,
   ],
 })
 export class LiveDashboard {
@@ -216,6 +219,10 @@ export class LiveDashboard {
   cardValue(card: DashboardCard): string {
     return card.key.endsWith('_centavos') ? peso(card.value) : this.number(card.value);
   }
+  /** Whether the urgent banner shows at all: without it the quick actions are a green strip of their own. */
+  protected readonly bannerShown = computed(
+    () => urgentView(this.snapshot(), this.access.current(), { loading: this.loading(), error: !!this.error() }).state !== 'hidden',
+  );
   /** DB-42 quick actions, each only with its grant. */
   readonly quick = computed(() => {
     const me = this.access.current();

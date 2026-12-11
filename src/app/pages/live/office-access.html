@@ -12,11 +12,23 @@
     <p>A Sakuna work queue shows only records from the offices assigned to that person. Someone with a function such as Command &amp; response but no office sees an empty queue. Giving the function is done on <a routerLink="/access/permissions">Staff permissions</a>; who gets which office is the LGU's decision.</p>
   </section>
 
-  <nav class="domains" aria-label="Sakuna functions">
-    @for (d of domains; track d.key) {
-      <button type="button" class="filter" [class.on]="d.key === domain().key" [attr.aria-pressed]="d.key === domain().key" (click)="chooseDomain(d.key)">{{ d.item }}</button>
+  <!-- One bar per page (owner, 11 Dec 2026): the function switch is the bar; Show is a dropdown on its row. -->
+  <div class="viewrow">
+    <nav class="segbar" aria-label="Sakuna functions">
+      @for (d of domains; track d.key) {
+        <button type="button" class="filter" [class.on]="d.key === domain().key" [attr.aria-pressed]="d.key === domain().key" (click)="chooseDomain(d.key)">{{ d.item }}</button>
+      }
+    </nav>
+    @if (!holdingsError()) {
+      <div class="vfields">
+        <label class="vfield"><span>Show</span>
+          <select aria-label="Show" (change)="setFilter($any($event.target).value)">
+            @for (f of filters; track f[0]) { <option [value]="f[0]" [selected]="filter() === f[0]">{{ f[1] }} ({{ counts()[f[0]] }})</option> }
+          </select>
+        </label>
+      </div>
     }
-  </nav>
+  </div>
 
   @if (notice()) { <p class="msg ok" role="status">{{ notice() }}</p> }
   @if (conflict()) { <p class="msg warn" role="alert">{{ conflict() }}</p> }
@@ -32,11 +44,6 @@
         @if (holdingsDenied()) { <p class="msg warn" role="note">{{ holdingsError() }}</p> }
         @else { <p class="msg bad" role="alert">{{ holdingsError() }} <button type="button" class="btn small" (click)="loadHoldings()">Try again</button></p> }
       } @else {
-        <div class="filters" role="group" aria-label="Show">
-          @for (f of filters; track f[0]) {
-            <button type="button" class="filter" [class.on]="filter() === f[0]" [attr.aria-pressed]="filter() === f[0]" (click)="setFilter(f[0])">{{ f[1] }} · {{ counts()[f[0]] }}</button>
-          }
-        </div>
         @if (holdings() && !shown().length) { <p class="muted">No staff in this view.</p> }
         @if (visible().length) {
           <div class="tablewrap"><table><caption class="sr-only">Who holds what · {{ domain().item }}</caption>

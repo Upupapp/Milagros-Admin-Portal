@@ -54,17 +54,22 @@ interface Card {
         <div class="mfoot">@if (totals().known) { <span>{{ fmt(totals().families) }} families</span><span>{{ fmt(totals().reserved) }} places held for arrivals</span> } @else { <span>{{ totals().why }}</span> }</div>
       </div>
     </app-page-frame>
-    <app-board-tabs label="Evacuation centers sections" [tabs]="chips()" [selected]="'/sakuna/evacuation-centres'" />
-    <div class="bhead">
-      <div class="seg" role="group" aria-label="Filter by status">
-        <button type="button" [class.on]="status() === ''" [attr.aria-pressed]="status() === ''" (click)="status.set('')">All <span class="n">{{ cards().length }}</span></button>
-        @for (s of statuses; track s) {
-          <button type="button" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ s }} <span class="n">{{ countOf(s) }}</span></button>
-        }
-      </div>
-      <div class="seg" role="group" aria-label="Sort">
-        <button type="button" [class.on]="sort() === 'full'" [attr.aria-pressed]="sort() === 'full'" (click)="sort.set('full')">Fullest first</button>
-        <button type="button" [class.on]="sort() === 'name'" [attr.aria-pressed]="sort() === 'name'" (click)="sort.set('name')">A to Z</button>
+    <!-- One bar per page (owner, 11 Dec 2026): the sections are the bar; Status and Sort are dropdowns on its row. -->
+    <div class="viewrow">
+      <app-board-tabs label="Evacuation centers sections" [tabs]="chips()" [selected]="'/sakuna/evacuation-centres'" />
+      <div class="vfields">
+        <label class="vfield"><span>Status</span>
+          <select aria-label="Filter by status" (change)="status.set($any($event.target).value)">
+            <option value="" [selected]="status() === ''">All ({{ cards().length }})</option>
+            @for (s of statuses; track s) { <option [value]="s" [selected]="status() === s">{{ s }} ({{ countOf(s) }})</option> }
+          </select>
+        </label>
+        <label class="vfield"><span>Sort</span>
+          <select aria-label="Sort" (change)="sort.set($any($event.target).value)">
+            <option value="full" [selected]="sort() === 'full'">Fullest first</option>
+            <option value="name" [selected]="sort() === 'name'">A to Z</option>
+          </select>
+        </label>
       </div>
     </div>
     @if (countsNote()) { <p class="notice warn" role="status">{{ countsNote() }}</p> }

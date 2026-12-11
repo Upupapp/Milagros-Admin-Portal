@@ -56,19 +56,16 @@ export function revealActiveChip(row: HTMLElement) {
  */
 export const ROW_FILTER_CSS = `
   .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-width: 0; }
-  .srch { flex: 0 1 16rem; min-width: 10rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
+  .srch { flex: 0 1 16rem; min-width: 10rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
   .srch input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); }
   .srch input:focus { outline: none; }
   .srch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
   .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); white-space: nowrap; }
-  .fl select { flex: none; border-radius: var(--r-pill); font-weight: 500; field-sizing: content; }
+  .fl select { flex: none; border-radius: var(--r-md); font-weight: 500; field-sizing: content; }
   .chk { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); font-size: var(--fs-sm); color: var(--text); white-space: nowrap; cursor: pointer; }
   .chk input { margin: 0; }
 `;
 
-export const FILTER_CSS = `
-  .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; transition: transform 120ms ease-out; }
-  .filter:active { transform: scale(0.97); }
-  @media (prefers-reduced-motion: reduce) { .filter { transition: none; } .filter:active { transform: none; } }
-  .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
-`;
+/** Picker B (owner, 11 Dec 2026): filter buttons take their look from styles.css (`.segbar`, `.filter`); kept so pages
+ * that add it still compile. */
+export const FILTER_CSS = ``;

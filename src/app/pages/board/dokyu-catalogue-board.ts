@@ -215,7 +215,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
     `
     .bsplit { grid-template-columns: minmax(0, 1fr) minmax(320px, 470px); align-items: stretch; }
     .bpanel { align-self: start; border-color: var(--brand-200); }
-    .pick select { min-height: var(--ctl-lg); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
+    .pick select { min-height: var(--ctl-lg); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .bhead h2 { font-size: var(--fs-lg); }
     .blist.plain tbody tr { cursor: default; }
     td .tag + .tag { margin-left: var(--s-1); }

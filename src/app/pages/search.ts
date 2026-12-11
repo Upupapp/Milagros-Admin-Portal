@@ -22,10 +22,21 @@ import { Icon } from '../core/ui';
       @if (q()) {
         <p class="muted" role="status">{{ hits().length }} {{ hits().length === 1 ? 'result' : 'results' }} for "{{ q() }}", from the {{ size() }} things you can open.</p>
         @if (hits().length) {
-          <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter results by kind">
-            <button type="button" class="chipb" [class.on]="!only()" [attr.aria-pressed]="!only()" (click)="only.set(null)">All {{ hits().length }}</button>
-            @for (g of counts(); track g.type) {
-              <button type="button" class="chipb" [class.on]="only() === g.type" [attr.aria-pressed]="only() === g.type" (click)="only.set(g.type)">{{ g.label }} {{ g.n }}</button>
+          <!-- Picker B (owner, 11 Dec 2026): one segmented bar; past six options, five show and the rest are under More. -->
+          <div class="segbar kinds" role="group" aria-label="Filter results by kind">
+            <button type="button" class="chipb" [class.on]="!only()" [attr.aria-pressed]="!only()" (click)="only.set(null)">All <span class="n">{{ hits().length }}</span></button>
+            @for (g of kindsShown(); track g.type) {
+              <button type="button" class="chipb" [class.on]="only() === g.type" [attr.aria-pressed]="only() === g.type" (click)="only.set(g.type)">{{ g.label }} <span class="n">{{ g.n }}</span></button>
+            }
+            @if (kindsRest().length) {
+              <details class="segmore" #more [class.on]="restOn()">
+                <summary>{{ restLabel() }}</summary>
+                <div class="segmenu">
+                  @for (g of kindsRest(); track g.type) {
+                    <button type="button" class="chipb" [class.on]="only() === g.type" [attr.aria-pressed]="only() === g.type" (click)="only.set(g.type); more.open = false">{{ g.label }} <span class="n">{{ g.n }}</span></button>
+                  }
+                </div>
+              </details>
             }
           </div>
         }
@@ -71,7 +82,9 @@ import { Icon } from '../core/ui';
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .big { position: relative; display: flex; align-items: center; color: var(--muted); } .big app-icon { position: absolute; left: 14px; }
     .big input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-lg); border: 1px solid var(--muted); background: var(--paper); color: var(--ink); font-size: var(--fs-lg); }
-    .chipb { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; } .chipb.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+    /* The recent-search links keep their chip look; the kind filter is the global segmented bar. */
+    .kinds { align-self: flex-start; }
+    a.chipb { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
     .hit { width: 100%; min-height: var(--ctl-lg); display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) var(--s-2); border: 0; border-radius: var(--r-md); background: transparent; text-align: left; text-decoration: none; color: var(--ink); cursor: pointer; transition: background .15s ease; } .hit:hover { background: var(--paper); }
     .hit app-icon { color: var(--brand); } .hit b { display: block; font-size: var(--fs-md); font-weight: 500; } .hit small { display: block; font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
     .m { background: var(--gold-50); color: var(--gold-800); border-radius: 3px; }
@@ -101,6 +114,12 @@ export class Search {
   protected readonly counts = computed(() =>
     TYPE_ORDER.map((type) => ({ type, label: TYPE_LABEL[type], n: this.hits().filter((h) => h.type === type).length })).filter((g) => g.n),
   );
+  /** "All" and the kinds make the bar's options; past six, the first five show and the rest fold under "More". */
+  private readonly fold = computed(() => (this.counts().length + 1 > 6 ? 4 : this.counts().length));
+  protected readonly kindsShown = computed(() => this.counts().slice(0, this.fold()));
+  protected readonly kindsRest = computed(() => this.counts().slice(this.fold()));
+  protected readonly restOn = computed(() => this.kindsRest().some((g) => g.type === this.only()));
+  protected readonly restLabel = computed(() => this.kindsRest().find((g) => g.type === this.only())?.label ?? 'More');
   protected readonly groups = computed(() =>
     TYPE_ORDER.filter((t) => !this.only() || this.only() === t)
       .map((type) => {

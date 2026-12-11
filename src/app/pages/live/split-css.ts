@@ -14,7 +14,7 @@ export const SPLIT_CSS = `
   .split-head { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); background: var(--brand-wash); border-bottom: 1px solid var(--line); }
   .split-body { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-4); }
   .slim-search { position: relative; display: flex; align-items: center; flex: 0 1 300px; color: var(--muted); }
-  .slim-search input { width: 100%; min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+  .slim-search input { width: 100%; min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
   .seg { display: inline-flex; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
   .seg button { min-height: calc(var(--ctl-sm) - 2 * var(--s-0) - 2px); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; white-space: nowrap; }
   .seg button:hover { color: var(--ink); background: var(--brand-wash); }

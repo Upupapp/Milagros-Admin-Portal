@@ -116,7 +116,7 @@ export function countsText(i: Import): string {
 
       <section class="card stack" aria-labelledby="is-rows" [attr.aria-busy]="rows.loading()">
         <h2 id="is-rows">Rows</h2>
-        <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show rows">
+        <div class="segbar" role="group" aria-label="Show rows">
           <button type="button" class="filter" [class.on]="!outcome()" [attr.aria-pressed]="!outcome()" (click)="outcome.set(null)">All</button>
           @for (o of order; track o) { <button type="button" class="filter" [class.on]="outcome() === o" [attr.aria-pressed]="outcome() === o" (click)="outcome.set(o)">{{ outcomes[o].label }}</button> }
         </div>
@@ -150,6 +150,7 @@ export function countsText(i: Import): string {
   styles:
     LIST_STYLES +
     `
+    .stack > .segbar { align-self: flex-start; }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .note ul { margin: var(--s-1) 0 0; padding-left: var(--s-5); }
     .figs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }

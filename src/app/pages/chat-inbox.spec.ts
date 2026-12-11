@@ -109,13 +109,18 @@ describe('the request chat inbox (sample-data build)', () => {
   });
 
   describe('filters (owner, 23 Nov 2026)', () => {
-    const types = (t: Awaited<ReturnType<typeof local>>) =>
-      Array.from(t.body.querySelectorAll<HTMLButtonElement>('main [role=group][aria-label=Type] button')).map(text);
-    const type = (t: Awaited<ReturnType<typeof local>>, label: string) =>
-      Array.from(t.body.querySelectorAll<HTMLButtonElement>('main [role=group][aria-label=Type] button')).find((b) =>
-        text(b).startsWith(label),
-      )!;
-    const office = (t: Awaited<ReturnType<typeof local>>) => t.body.querySelector<HTMLSelectElement>('main select');
+    // One bar per page (11 Dec 2026): Type is a dropdown on the Show bar's row.
+    const typeSelect = (t: Awaited<ReturnType<typeof local>>) => t.body.querySelector<HTMLSelectElement>('main select[aria-label=Type]');
+    const types = (t: Awaited<ReturnType<typeof local>>) => Array.from(typeSelect(t)?.options ?? []).map(text);
+    /** The type now chosen in the dropdown, by its text. */
+    const chosenType = (t: Awaited<ReturnType<typeof local>>) => text(typeSelect(t)!.selectedOptions[0]);
+    const pickType = (t: Awaited<ReturnType<typeof local>>, label: string) => {
+      const sel = typeSelect(t)!;
+      sel.value = Array.from(sel.options).find((o) => text(o).startsWith(label))!.value;
+      sel.dispatchEvent(new Event('change'));
+      t.tick();
+    };
+    const office = (t: Awaited<ReturnType<typeof local>>) => t.body.querySelector<HTMLSelectElement>('main select[aria-label=Office]');
     const pickOffice = (t: Awaited<ReturnType<typeof local>>, name: string) => {
       const sel = office(t)!;
       sel.value = name;
@@ -127,11 +132,11 @@ describe('the request chat inbox (sample-data build)', () => {
       const t = await local('sa');
       await until(() => t.rows().length === 6, t.tick);
       expect(types(t)).toEqual(['All types', 'Dokyu (1)', 'Tulong (3)']);
-      expect(type(t, 'All types').getAttribute('aria-pressed')).toBe('true');
-      type(t, 'Tulong').click();
+      expect(chosenType(t)).toBe('All types');
+      pickType(t, 'Tulong');
       await until(() => t.rows().length === 4, t.tick);
       expect(t.refs()).toEqual(['TUL-2026-0236', 'TUL-2026-0241', 'TUL-2026-0231', 'TUL-2026-0198']);
-      expect(type(t, 'Tulong').getAttribute('aria-pressed')).toBe('true');
+      expect(chosenType(t)).toMatch(/^Tulong/);
       expect(text(t.chip('Unread'))).toBe('Unread (3)');
       t.chip('Unread').click();
       await until(() => t.rows().length === 2, t.tick);
@@ -147,10 +152,10 @@ describe('the request chat inbox (sample-data build)', () => {
         .find((b) => text(b) === 'Show all chats')!
         .click();
       await until(() => t.rows().length === 3, t.tick);
-      expect(type(t, 'All types').getAttribute('aria-pressed')).toBe('true');
+      expect(chosenType(t)).toBe('All types');
       t.chip('All').click();
       await until(() => t.rows().length === 6, t.tick);
-      type(t, 'Dokyu').click();
+      pickType(t, 'Dokyu');
       await until(() => t.rows().length === 2, t.tick);
       expect(t.refs()).toEqual(['DOK-2026-1188', 'DOK-2026-1192']);
     });
@@ -158,7 +163,7 @@ describe('the request chat inbox (sample-data build)', () => {
     it('shows no type filter to someone who opens one type only', async () => {
       const t = await local('tawad1');
       await until(() => text(t.body.querySelector('main')).includes('No conversations yet'), t.tick);
-      expect(t.body.querySelector('main [role=group][aria-label=Type]')).toBeNull();
+      expect(typeSelect(t)).toBeNull();
       expect(office(t)).toBeNull();
     });
   });
@@ -228,7 +233,7 @@ describe('the request chat inbox against the API', () => {
     expect(get.mock.calls.filter((c) => c[0] === '/staff/request-chats')).toHaveLength(1);
     expect(text(el)).toContain('Unread (2)');
     // One type and one office: no type or office filter to choose from.
-    expect(el.querySelector('[role=group][aria-label=Type]')).toBeNull();
+    expect(el.querySelector('select[aria-label=Type]')).toBeNull();
     expect(el.querySelector('select')).toBeNull();
   });
 
@@ -302,12 +307,14 @@ describe('the request chat inbox against the API', () => {
     it('filters by type (only the types the person opens) and office, keeping the unread counts right', async () => {
       const t = open(mdrrmo);
       await until(() => t.el.querySelectorAll('a.row').length === 2, t.tick);
-      const typeButtons = () => Array.from(t.el.querySelectorAll<HTMLButtonElement>('[role=group][aria-label=Type] button'));
+      // One bar per page (11 Dec 2026): Type and Office are dropdowns.
+      const typeSel = t.el.querySelector<HTMLSelectElement>('select[aria-label=Type]')!;
       // Tulong (View on an item) and Command & response: two types, never Dokyu.
-      expect(typeButtons().map(text)).toEqual(['All types', 'Tulong (2)', 'Incident reports (1)']);
-      const sel = t.el.querySelector<HTMLSelectElement>('select')!;
+      expect(Array.from(typeSel.options).map(text)).toEqual(['All types', 'Tulong (2)', 'Incident reports (1)']);
+      const sel = t.el.querySelector<HTMLSelectElement>('select[aria-label=Office]')!;
       expect(Array.from(sel.options).map((o) => o.value)).toEqual(['', MDRRMO, 'Municipal Social Welfare and Development Office']);
-      typeButtons()[2].click();
+      typeSel.value = typeSel.options[2].value;
+      typeSel.dispatchEvent(new Event('change'));
       await until(() => t.el.querySelectorAll('a.row').length === 1, t.tick);
       expect(text(t.el.querySelector('a.row'))).toContain('IR-2026-0001');
       expect(text(t.el)).toContain('Unread (1)');
@@ -322,7 +329,7 @@ describe('the request chat inbox against the API', () => {
       const only: Person = { ...mdrrmo, tabs: { sakuna: mdrrmo.tabs['sakuna'] } };
       const t = open(only);
       await until(() => t.el.querySelectorAll('a.row').length === 1, t.tick);
-      expect(t.el.querySelector('[role=group][aria-label=Type]')).toBeNull();
+      expect(t.el.querySelector('select[aria-label=Type]')).toBeNull();
       expect(t.el.querySelector('select')).toBeNull();
     });
 

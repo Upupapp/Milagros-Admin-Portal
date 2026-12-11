@@ -188,7 +188,7 @@ describe('API builds: each chat type follows the service, the item and the baran
       () => el.querySelectorAll('a.row').length === 2,
       () => f.detectChanges(),
     );
-    expect(Array.from(el.querySelectorAll('[role=group][aria-label=Type] button')).map(text)).toEqual([
+    expect(Array.from(el.querySelector<HTMLSelectElement>('select[aria-label=Type]')!.options).map(text)).toEqual([
       'All types',
       'Dokyu (1)',
       'Tulong (1)',
@@ -217,7 +217,7 @@ describe('API builds: each chat type follows the service, the item and the baran
       () => el.querySelectorAll('a.row').length === 1,
       () => f.detectChanges(),
     );
-    expect(el.querySelector('[role=group][aria-label=Type]')).toBeNull();
+    expect(el.querySelector('select[aria-label=Type]')).toBeNull();
     expect(text(el)).not.toContain('DOK-');
     expect(text(el)).not.toContain('TUL-');
   });

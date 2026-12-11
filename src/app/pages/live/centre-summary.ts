@@ -174,7 +174,7 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
     .xnote ul { margin: var(--s-1) 0 0; padding-left: var(--s-5); }
     .tbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .tstart { flex: 1 1 200px; min-width: 0; font-size: var(--fs-sm); color: var(--muted); }
-    .range { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); }
+    .range { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); }
     .range input { border: 0; min-height: var(--ctl-sm); padding: 0 var(--s-1); }
     .range:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
     .menu { position: relative; }

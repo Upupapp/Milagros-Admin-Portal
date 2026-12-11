@@ -174,7 +174,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
               <label class="field check"><input type="radio" name="iw-onmatch" value="fill" [checked]="onMatch() === 'fill'" (change)="onMatch.set('fill')" /><span>Fill in details their records are missing (nothing already filled in is changed; Undo empties them again)</span></label>
             </fieldset>
           }
-          <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Show rows">
+          <div class="segbar" role="group" aria-label="Show rows">
             <button type="button" class="filter" [class.on]="show() === 'all'" [attr.aria-pressed]="show() === 'all'" (click)="filter('all')">All ({{ checked().length }})</button>
             @for (o of shownOrder(); track o) { <button type="button" class="filter" [class.on]="show() === o" [attr.aria-pressed]="show() === o" (click)="filter(o)">{{ outcomes[o].label }} ({{ counts()[o] }})</button> }
           </div>
@@ -265,7 +265,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     .vrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .preview th, .preview td { font-size: var(--fs-xs); white-space: nowrap; }
     td { font-size: var(--fs-sm); color: var(--slate); vertical-align: top; }
-    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid var(--line); background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+    .stack > .segbar { align-self: flex-start; }
     .pager { justify-content: flex-end; align-items: center; gap: var(--s-2); }
     progress { width: 100%; }
     @media (max-width: 640px) { .mrow { grid-template-columns: 1fr; } }

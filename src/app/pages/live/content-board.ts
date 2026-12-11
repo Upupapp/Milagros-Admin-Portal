@@ -48,7 +48,7 @@ const PAGE = 50;
       <section class="card mlist" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
         <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
         <label class="srch msearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" [placeholder]="m.search" /></label>
-        <div class="seg" role="group" [attr.aria-label]="m.filter.label">
+        <div class="seg segbar fill" role="group" [attr.aria-label]="m.filter.label">
           @for (o of ['All'].concat(m.filter.options); track o) { <button type="button" [class.on]="level() === o" [attr.aria-pressed]="level() === o" (click)="setLevel(o)">{{ o }}</button> }
         </div>
         <app-list-state [loading]="loading()" [error]="error()" [count]="levelRows().length" [what]="area.title.toLowerCase()" [empty]="filtered() || level() !== 'All' ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
@@ -106,7 +106,7 @@ const PAGE = 50;
     @if (area.statuses || area.search) {
       <div class="toolbar rise">
         @if (area.statuses; as sts) {
-          <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
+          <div class="segbar" role="group" aria-label="Filter by status">
             @for (st of sts; track st) { <button type="button" class="filter" [class.on]="status() === st" [attr.aria-pressed]="status() === st" (click)="status.set(st)">{{ st }}@if (counts()[st] !== undefined) { · {{ counts()[st] }} }</button> }
           </div>
         }
@@ -276,13 +276,10 @@ const PAGE = 50;
     .lnk:hover { text-decoration: underline; }
     .master { display: grid; grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
     .mlist { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
-    .msearch { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
+    .msearch { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
     .msearch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
     .mlist .msearch input[type='search'] { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); }
     .srch input:focus { outline: none; }
-    .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-pill); background: var(--brand-50); }
-    .seg button { min-height: var(--ctl-sm); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--slate); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-    .seg button.on { background: var(--white); color: var(--brand-700); font-weight: 500; box-shadow: var(--shadow-sm); }
     .mrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .mrow { width: 100%; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
     .mrow:hover { background: var(--brand-50); }

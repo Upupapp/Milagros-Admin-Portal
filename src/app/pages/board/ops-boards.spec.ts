@@ -127,17 +127,21 @@ describe('FE-06 Command & response board (API builds)', () => {
     localStorage.clear();
   });
 
-  it('shows the queue as a list with the first incident in the panel, phase chips with the server totals, and its next step', async () => {
+  it('shows the queue as a list with the first incident in the panel, phase options with the server totals, and its next step', async () => {
     const { fixture, el } = await command('queue', ['View', 'Verify']);
     await until(
-      () => !fixture.componentInstance.busy() && (el.textContent ?? '').includes('IR-2026-0011') && !!el.querySelector('.seg .n'),
+      () =>
+        !fixture.componentInstance.busy() &&
+        (el.textContent ?? '').includes('IR-2026-0011') &&
+        !!el.querySelector('select[aria-label="Phase"] option')?.textContent?.includes('('),
       () => fixture.detectChanges(),
     );
+    // One bar per page (owner, 11 Dec 2026): the phases are a dropdown beside Event, each with its server total.
     expect(
-      Array.from(el.querySelectorAll('.seg button'))
-        .map((b) => b.textContent!.replace(/\s+/g, ' ').trim())
+      Array.from(el.querySelectorAll('select[aria-label="Phase"] option'))
+        .map((o) => o.textContent!.replace(/\s+/g, ' ').trim())
         .slice(0, 3),
-    ).toEqual(['All permitted phases 6', 'Received 4', 'Validated 2']);
+    ).toEqual(['All permitted phases (6)', 'Received (4)', 'Validated (2)']);
     const panel = el.querySelector('aside.bpanel')!;
     expect(panel.querySelector('h2')?.textContent).toBe('Sample a');
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/a');
@@ -162,14 +166,16 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(Array.from(panel.querySelectorAll('.bfoot a')).map((a) => a.textContent!.trim())).toEqual(['Open incident IR-2026-0011']);
   });
 
-  it('keeps the queue when the phase totals cannot be read (the chips just have no counts)', async () => {
+  it('keeps the queue when the phase totals cannot be read (the phase options just have no counts)', async () => {
     const { fixture, el, api } = await command('queue', ['View']);
     api.overview.mockRejectedValue(new Error('offline'));
     await until(
       () => !fixture.componentInstance.busy() && (el.textContent ?? '').includes('IR-2026-0010'),
       () => fixture.detectChanges(),
     );
-    expect(el.querySelector('.seg .n')).toBeNull();
+    const options = Array.from(el.querySelectorAll('select[aria-label="Phase"] option')).map((o) => o.textContent!.trim());
+    expect(options[0]).toBe('All permitted phases');
+    expect(options.some((t) => /\(\d+\)/.test(t))).toBe(false);
     expect(fixture.componentInstance.error()).toBe('');
   });
 

@@ -145,12 +145,12 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
       <app-overview-export id="ov-export" [section]="section()" [filtersLine]="filtersLine()" [query]="queryFn" (closed)="closeExport()" />
     }
     <!-- Q-56: who may export the Dokyu, Tulong and Payments overviews is not decided; Export is absent there (spec §1.6). -->
-    <!-- Kim's boards: one row of pill filters. Each select keeps its name (aria-label). -->
+    <!-- Kim's boards: one row of filters, square fields since Picker B (owner, 11 Dec 2026). Each select keeps its name (aria-label). -->
     <!-- Designer (9 Dec 2026): a page in parts shows its part buttons at the start of the filter row, so both sit on one line. -->
     <div class="fbar" [class.has-parts]="parts().length > 0">
       @if (parts().length) {
         <!-- Owner-approved boards (30 Nov 2026): a long overview in parts, each with its own four figures and blocks. -->
-        <div class="parts" role="group" aria-label="Overview parts">
+        <div class="parts segbar" role="group" aria-label="Overview parts">
           @for (p of parts(); track p.key) {
             <button type="button" [class.on]="p.key === part()" [attr.aria-pressed]="p.key === part()" (click)="partChange.emit(p.key)">{{ p.label }}</button>
           }
@@ -214,7 +214,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .sample-bar { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); } .sample-bar b { font-weight: 600; }
     .fbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
     .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
-    .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; margin: 0; }
+    .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; margin: 0; }
     .fp:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; border-color: var(--brand); box-shadow: var(--focus-ring); }
     .fp select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 0 var(--s-5) 0 0; min-height: var(--ctl-sm); max-width: 100%; cursor: pointer; }
     .fp select:focus-visible, .fp input:focus-visible { outline: none; }
@@ -235,12 +235,8 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     .secs > summary .n { min-width: var(--s-6); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); text-align: center; }
     .secs[open] > summary { border-bottom: 1px solid var(--line); }
     .secs > app-section-cards { display: block; padding: var(--s-4); }
-    .parts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .fbar.has-parts { justify-content: flex-start; } .fbar.has-parts .filters { margin-left: auto; }
     @media (max-width: 1000px) { .fbar.has-parts .filters { margin-left: 0; } }
-    .parts button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--text); font-size: var(--fs-md); cursor: pointer; }
-    .parts button:hover { background: var(--brand-wash); border-color: var(--brand-200); }
-    .parts button.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); }
     .kpis { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (min-width: 768px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 1280px) { .kpis { grid-template-columns: repeat(min(6, var(--cols)), minmax(0, 1fr)); } }

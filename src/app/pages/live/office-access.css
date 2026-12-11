@@ -46,31 +46,6 @@ dd {
 .sample b {
   font-weight: 500;
 }
-.domains,
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-.filters {
-  margin-bottom: var(--s-2);
-}
-.filter {
-  min-height: var(--ctl-sm);
-  padding: 0 var(--s-3);
-  border-radius: var(--r-pill);
-  border: 1px solid var(--line);
-  background: var(--white);
-  color: var(--slate);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
-.filter.on {
-  border-color: var(--brand);
-  background: var(--brand-50);
-  color: var(--brand-700);
-  font-weight: 500;
-}
 .msg {
   margin: 0;
   padding: var(--s-2) var(--s-3);

@@ -124,7 +124,7 @@ import { ToastHost } from './toasts';
           @if (groupRow(); as row) {
             <!-- FE-01: a board page draws the group's tabs itself, as chips under its banner. -->
             @if (!boardPage()) {
-            <nav class="grouptabs" [attr.aria-label]="row.label + ' sections'">
+            <nav class="grouptabs segbar" [attr.aria-label]="row.label + ' sections'">
               @for (t of row.tabs; track t.path) {
                 <a [routerLink]="t.path" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
               }
@@ -217,10 +217,8 @@ import { ToastHost } from './toasts';
       .field select { max-width: 160px; }
     }
     main { padding: var(--s-4) var(--s-5) var(--s-7); display: flex; flex-direction: column; gap: var(--s-3); } main:focus { outline: none; }
-    .grouptabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    .grouptabs a { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); display: flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); background: var(--white); color: var(--slate); border: 1px solid var(--line); }
-    .grouptabs a:hover { background: var(--brand-wash); border-color: var(--brand-200); color: var(--ink); }
-    .grouptabs a.active { background: var(--brand); color: var(--white); border-color: var(--brand); font-weight: 500; box-shadow: var(--shadow-brand); }
+    /* Picker B: the group's tabs are one segmented bar (global .segbar), as wide as its links. */
+    .grouptabs { align-self: flex-start; }
     .drills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin: var(--s-4) 0 var(--s-2); padding: var(--s-2) var(--s-1); font-size: var(--fs-sm); }
     .drills .dt { font-weight: 500; color: var(--text); }
     .drills .dpill { font-size: var(--fs-xs); font-weight: 500; padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--gold-50); color: var(--gold-800); }

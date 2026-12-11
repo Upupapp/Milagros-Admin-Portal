@@ -57,9 +57,12 @@ const sample = (pop: number) => ({
       </div>
     </section>
 
-    <div class="views" role="tablist" aria-label="Dashboard views">
-      <button type="button" role="tab" [attr.aria-selected]="view() === 'summary'" [class.on]="view() === 'summary'" (click)="view.set('summary')">Summary</button>
-      <button type="button" role="tab" [attr.aria-selected]="view() === 'barangays'" [class.on]="view() === 'barangays'" (click)="view.set('barangays')">By barangay</button>
+    <!-- Picker B (owner, 11 Dec 2026): the two views are one segmented bar; "show all" stays a button beside it. -->
+    <div class="views">
+      <div class="segbar" role="tablist" aria-label="Dashboard views">
+        <button type="button" role="tab" [attr.aria-selected]="view() === 'summary'" [class.on]="view() === 'summary'" (click)="view.set('summary')">Summary</button>
+        <button type="button" role="tab" [attr.aria-selected]="view() === 'barangays'" [class.on]="view() === 'barangays'" (click)="view.set('barangays')">By barangay</button>
+      </div>
       @if (access.scopeFilter() !== 'ALL') { <button type="button" class="clear" (click)="access.scopeFilter.set('ALL')">Showing Brgy. {{ access.scopeFilter() }} · show all</button> }
     </div>
 
@@ -165,9 +168,8 @@ const sample = (pop: number) => ({
     .btn.ghost { border-color: var(--on-brand-line); background: var(--on-brand-soft); color: var(--white); } .btn.ghost:hover { background: var(--on-brand-line); border-color: var(--on-brand-line); } .btn.ghost app-icon { color: var(--brand-200); }
     .photo { flex: 1 1 320px; max-width: 440px; } .photo figure { margin: 0; border-radius: var(--r-lg); height: 168px; border: 3px solid var(--on-brand-line); } .photo .none { display: flex; align-items: center; justify-content: center; background: var(--on-brand-soft); border-style: dashed; } .photo .none span { font-size: var(--fs-xs); color: var(--brand-100); } .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .float { position: absolute; left: -14px; bottom: -14px; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: var(--shadow-feature); } .float b { display: block; font-size: var(--fs-lg); font-weight: 600; }
-    .views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
-    .views button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-md); cursor: pointer; }
-    .views button.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); } .views .clear { border-color: var(--brand-100); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); }
+    .views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .views .clear { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--brand-100); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
     .legend.plain, .stage.plain { pointer-events: none; }
     .stats { --kpi-h: 138.8px; }
     .legend, .stage, .rec { text-decoration: none; color: var(--ink); } .legend { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); min-height: var(--ctl-sm); padding: 0 var(--s-1); border-radius: var(--r-md); } .legend b { font-weight: 500; }

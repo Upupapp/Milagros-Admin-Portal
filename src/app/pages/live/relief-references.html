@@ -9,7 +9,7 @@
   @if(busy()||writing()){<p role="status" aria-live="polite" class="rhint">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
   @if(!context()&&!busy()){<p>Your relief access could not be read.</p><button type="button" class="btn small" (click)="load()">Try again</button>}
   @if(context()){
-   <div class="seg" role="group" aria-label="Record lists">@for(k of kinds;track k){<button type="button" [attr.aria-pressed]="list()===k" (click)="list.set(k)">{{listLabel[k]}} · {{count(k)}}</button>}</div>
+   <div class="seg segbar fill" role="group" aria-label="Record lists">@for(k of kinds;track k){<button type="button" [attr.aria-pressed]="list()===k" (click)="list.set(k)">{{listLabel[k]}} · {{count(k)}}</button>}</div>
    @switch(list()){
     @case('warehouse'){<ul class="records" aria-label="Warehouses you can use for stock">@for(w of warehouses();track w.id){<li><span><b>{{w.name}}</b><small>{{officeShort(w.office_id)}} · {{barangayName(w.barangay_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('warehouse',w.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">No warehouse is assigned to you yet.</li>}</ul>}
     @case('item'){<ul class="records" aria-label="Items">@for(i of items();track i.id){<li><span><b>{{i.name}}</b><small>{{i.unit_code}} · {{i.precision}} decimal places · {{officeShort(i.office_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">No items in the offices of your warehouses yet.</li>}</ul>}

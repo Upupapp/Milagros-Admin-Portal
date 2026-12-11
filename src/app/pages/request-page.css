@@ -30,35 +30,7 @@
     order: -1;
   }
 }
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1);
-  border-bottom: 1px solid var(--line);
-  padding-bottom: var(--s-2);
-}
-.tabs button {
-  min-height: var(--ctl);
-  padding: 0 var(--s-4);
-  border-radius: var(--r-pill);
-  border: 0;
-  background: transparent;
-  color: var(--slate);
-  font-size: var(--fs-md);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-.tabs button:hover {
-  background: var(--brand-wash);
-  color: var(--ink);
-}
-.tabs button.on {
-  background: var(--brand);
-  color: var(--white);
-  font-weight: 500;
-}
+/* Picker B: the record tabs take the global `.detail .tabs` segmented bar; only the count badge is local. */
 .tabs .count {
   min-height: var(--s-5);
   padding: 0 var(--s-2);
@@ -70,8 +42,8 @@
   align-items: center;
 }
 .tabs button.on .count {
-  background: var(--on-brand-soft);
-  color: var(--white);
+  background: var(--brand-50);
+  color: var(--brand-700);
 }
 .hist {
   list-style: none;

@@ -19,22 +19,31 @@ export function tabFromAddress(): WritableSignal<NoticeTab> {
  */
 @Component({
   selector: 'app-notice-tabs',
+  // Picker B (owner, 11 Dec 2026): the two tabs are one segmented bar, as every filter on the site is, with the page's
+  // own controls (Refresh) at the right end of the same line, so the strip is one compact row.
   template: `
-    <div class="ntabs" role="tablist" aria-label="My notifications">
-      <button type="button" role="tab" id="nt-work" aria-controls="np-work" [attr.aria-selected]="tab() === 'work'" [class.on]="tab() === 'work'" (click)="pick('work')">
-        Waiting for action@if (waiting() !== null) { {{ ' ' }}<span class="n">{{ waiting() }}</span> }
-      </button>
-      <button type="button" role="tab" id="nt-system" aria-controls="np-system" [attr.aria-selected]="tab() === 'system'" [class.on]="tab() === 'system'" (click)="pick('system')">
-        System notices@if (unread()) { {{ ' ' }}<span class="n">{{ unread() }} new</span> }
-      </button>
+    <div class="nbar">
+      <div class="ntabs segbar" role="tablist" aria-label="My notifications">
+        <button type="button" role="tab" id="nt-work" aria-controls="np-work" [attr.aria-selected]="tab() === 'work'" [class.on]="tab() === 'work'" (click)="pick('work')">
+          Waiting for action@if (waiting() !== null) { {{ ' ' }}<span class="n">{{ waiting() }}</span> }
+        </button>
+        <button type="button" role="tab" id="nt-system" aria-controls="np-system" [attr.aria-selected]="tab() === 'system'" [class.on]="tab() === 'system'" (click)="pick('system')">
+          System notices@if (unread()) { {{ ' ' }}<span class="n new">{{ unread() }} new</span> }
+        </button>
+      </div>
+      <div class="side"><ng-content /></div>
     </div>
   `,
   styles: `
-    .ntabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    button { min-height: var(--ctl-sm); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--text); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-2); }
-    button:hover { border-color: var(--brand-200); background: var(--brand-wash); }
-    button.on { border-color: var(--brand); background: var(--brand); color: var(--white); }
-    .n { opacity: 0.85; font-variant-numeric: tabular-nums; }
+    .nbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+    .ntabs button { min-height: var(--ctl-sm); padding: 0 var(--s-4); }
+    .n { display: inline-flex; align-items: center; justify-content: center; min-width: var(--s-6); height: var(--s-5); padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--white); color: var(--slate); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums; }
+    .on .n { background: var(--brand); color: var(--white); }
+    .n.new { background: var(--gold-50); color: var(--gold-800); }
+    .side { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-left: auto; }
+    .side:empty { display: none; }
+    /* On a phone the strip stays one line: the bar scrolls sideways and the page's controls keep their place. */
+    @media (max-width: 600px) { .nbar { flex-wrap: nowrap; } .ntabs { min-width: 0; } .ntabs button { padding: 0 var(--s-3); gap: var(--s-1); } }
   `,
 })
 export class NoticeTabs {

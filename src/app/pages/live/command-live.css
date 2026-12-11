@@ -661,34 +661,9 @@ textarea.short {
 .team .qtyrow {
   padding-left: calc(var(--s-5) + var(--s-3) + var(--ctl-lg) + var(--s-3));
 }
+/* Picker B (owner, 11 Dec 2026): the response panels' switch is a segmented bar (styles.css .segbar). */
 .subtabs {
-  display: inline-flex;
-  flex-wrap: wrap;
   align-self: flex-start;
-  gap: var(--s-1);
-  padding: var(--s-1);
-  border-radius: var(--r-pill);
-  background: var(--slate-50);
-}
-.subtabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-height: var(--ctl);
-  padding: 0 var(--s-4);
-  border: 0;
-  border-radius: var(--r-pill);
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-md);
-  cursor: pointer;
-}
-.subtabs button.on {
-  background: var(--white);
-  color: var(--ink);
-  font-weight: 500;
-  box-shadow: var(--shadow-sm);
 }
 .fplabel {
   display: inline-flex;
@@ -1222,37 +1197,14 @@ textarea.short {
   align-items: center;
   gap: var(--s-2) var(--s-4);
 }
+/* The triage switches (Decision, Severity) take their look from SAKUNA_BOARD_STYLES (.seg, the same as styles.css .segbar); kept here: */
 .seg {
-  display: inline-flex;
-  flex-wrap: wrap;
   justify-self: start;
-  gap: var(--s-0);
-  padding: var(--s-1);
-  border-radius: var(--r-md);
-  background: var(--slate-50);
 }
 .seg button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-  min-height: var(--ctl-sm);
-  padding: 0 var(--s-3);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--muted);
   font: inherit;
   font-size: var(--fs-sm);
   font-weight: 500;
-  cursor: pointer;
-}
-.seg button:hover {
-  color: var(--ink);
-}
-.seg button.on {
-  background: var(--white);
-  color: var(--brand-700);
-  box-shadow: var(--shadow-sm);
 }
 .seg button:disabled {
   cursor: default;
