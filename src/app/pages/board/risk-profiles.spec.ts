@@ -186,8 +186,8 @@ describe('Barangay risk profile page (A2)', () => {
     expect(el.querySelectorAll('.pinm').length).toBe(2);
     expect(el.textContent).toContain('Typhoon sample A');
     expect(el.querySelector('.dt tbody td.n')?.textContent?.trim()).toBe('<5');
-    expect(el.textContent).toContain('2 in the directory');
-    expect(el.textContent).toContain('Evacuation centersNot in your access');
+    expect(el.textContent).toContain('2 listed');
+    expect(el.querySelector('.res')?.textContent).toContain('No access');
     expect(el.querySelector('.dial')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('3 of 5 complete');
     expect(el.textContent).toContain('Partly ready');
     expect(el.textContent).toContain('Not in the registry');

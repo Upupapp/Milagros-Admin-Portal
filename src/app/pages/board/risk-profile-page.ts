@@ -141,26 +141,28 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
             @if (detail()?.centres; as cs) {
               @for (c of cs; track c.id) {
                 <li><span class="ri"><app-icon name="building" [size]="16" /></span>
-                  <span class="rt">@if (canCentres()) { <a [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a> } @else { {{ c.name }} }
-                    <small>Capacity {{ c.capacity ?? '–' }}{{ c.services.length ? ' · ' + c.services.join(', ') : '' }}</small></span>
+                  <span class="rt">@if (canCentres()) { <a [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a> } @else { {{ c.name }} }</span>
                   <span [class]="'tag ' + centreTone(c.status)">{{ w(c.status) }}</span></li>
               } @empty {
-                <li><span class="ri"><app-icon name="building" [size]="16" /></span><span class="rt">Evacuation center<small>None recorded</small></span><span class="tag tone-slate">Unknown</span></li>
+                <li><span class="ri"><app-icon name="building" [size]="16" /></span><span class="rt">Evacuation center</span><span class="tag tone-slate">None</span></li>
               }
             } @else {
-              <li><span class="ri"><app-icon name="building" [size]="16" /></span><span class="rt">Evacuation centers<small>Not in your access</small></span></li>
+              <li><span class="ri"><app-icon name="building" [size]="16" /></span><span class="rt">Evacuation centers</span><span class="tag tone-slate">No access</span></li>
             }
             @if (detail()?.teams; as ts) {
               @for (t of ts; track t.name) {
-                <li><span class="ri"><app-icon name="users" [size]="16" /></span><span class="rt">{{ t.name }}<small>{{ t.office }} team · covers {{ t.coverage.join(', ') }}</small></span>
-                  <span [class]="'tag ' + teamTone(t.status)">{{ w(t.status) }}</span></li>
+                <li><span class="ri"><app-icon name="users" [size]="16" /></span><span class="rt">{{ t.name }}</span><span [class]="'tag ' + teamTone(t.status)">{{ w(t.status) }}</span></li>
               } @empty {
-                <li><span class="ri"><app-icon name="users" [size]="16" /></span><span class="rt">Response team<small>None recorded</small></span><span class="tag tone-slate">Unknown</span></li>
+                <li><span class="ri"><app-icon name="users" [size]="16" /></span><span class="rt">Response team</span><span class="tag tone-slate">None</span></li>
               }
+            } @else {
+              <li><span class="ri"><app-icon name="users" [size]="16" /></span><span class="rt">Response team</span><span class="tag tone-slate">No access</span></li>
             }
-            <li><span class="ri"><app-icon name="box" [size]="16" /></span><span class="rt">Relief stock<small>Not recorded for this barangay</small></span><span class="tag tone-slate">Unknown</span></li>
+            <li><span class="ri"><app-icon name="box" [size]="16" /></span><span class="rt">Relief stock</span><span class="tag tone-slate">Unknown</span></li>
             @if (detail()?.contacts !== null && detail()?.contacts !== undefined) {
-              <li><span class="ri"><app-icon name="phone" [size]="16" /></span><span class="rt">Coordination contacts<small>{{ detail()!.contacts }} in the directory</small></span></li>
+              <li><span class="ri"><app-icon name="phone" [size]="16" /></span><span class="rt">Coordination contacts</span><span class="tag tone-green">{{ detail()!.contacts }} listed</span></li>
+            } @else {
+              <li><span class="ri"><app-icon name="phone" [size]="16" /></span><span class="rt">Coordination contacts</span><span class="tag tone-slate">No access</span></li>
             }
           </ul>
           <p class="bnote foot">Capacity is what each center reports. It has not been checked on site.</p>
@@ -258,12 +260,11 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     .legend { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .k { width: 10px; height: 10px; border-radius: var(--r-sm); display: inline-block; } .k.ot { margin-left: var(--s-2); }
     /* resources */
-    .res { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .res li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-3); align-items: center; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+    .res { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; flex: 1 1 auto; }
+    .res li { flex: 1 1 auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-3); align-items: center; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
     .ri { width: 32px; height: 32px; border-radius: var(--r-md); background: var(--paper); color: var(--brand-700); display: inline-flex; align-items: center; justify-content: center; }
     .rt { font-size: var(--fs-sm); color: var(--ink); min-width: 0; } .rt a { color: var(--ink); }
     .rt small { display: block; font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
-    .foot { margin-top: auto; }
     /* past disasters */
     .dt { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     .dt th { text-align: left; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); padding: var(--s-2) var(--s-2); border-bottom: 1px solid var(--line); }
