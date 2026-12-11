@@ -18,7 +18,8 @@ import {
   NAOutcome,
 } from '../../core/normal-arrival-api';
 import { NormalArrivalPage } from './normal-arrival';
-import { timeOfDay } from '../../core/dates';
+import { roomSupportText } from '../../core/normal-arrival-model';
+import { dateTime, timeOfDay } from '../../core/dates';
 const actor = { user_id: 'actual-auth-user', person_id: 'staff-person' },
   stamp = '2026-10-18T00:00:00Z';
 function person(): Person {
@@ -550,6 +551,11 @@ describe('normal arrival stepper', () => {
     Array.from(el().querySelectorAll('.panel button')).find((b) => b.textContent!.trim() === text) as HTMLButtonElement | undefined;
   const heading = () => el().querySelector('.panel h2')!.textContent;
   const stepButtons = () => Array.from(el().querySelectorAll('ol.steps button')) as HTMLButtonElement[];
+  /** The Current availability card's text, or null when it is not shown. */
+  const availability = () => {
+    const h = Array.from(el().querySelectorAll('section.card h2')).find((x) => x.textContent === 'Current availability');
+    return h ? h.closest('section')!.textContent : null;
+  };
   async function click(text: string) {
     const b = button(text);
     expect(b, text).toBeDefined();
@@ -666,6 +672,10 @@ describe('normal arrival stepper', () => {
       .join(' ');
     expect(notice).toContain('Room checked for 1 person: Current center / Current room.');
     expect(el().textContent).not.toMatch(/opening/i);
+    // E2E 11 Dec 2026: the room's facts read "Ready yes; accessible yes; medical yes; assisted yes".
+    expect(el().querySelector('.panel .room .fine')!.textContent).toBe(
+      'Ready for use · Accessible · Medical support · Assisted-evacuation support',
+    );
   });
   it('after the arrival is recorded, stays on the result with every step done, and offers Record another arrival (E2E 11 Dec 2026)', async () => {
     api['arrive'].mockImplementation(async (_id: string, body: NAArriveBody) => arrived(body));
@@ -693,6 +703,8 @@ describe('normal arrival stepper', () => {
     expect(panel.textContent).toContain('Counts after, Original center: 1 person / 1 family present');
     expect(panel.textContent).not.toContain('Attest draft');
     expect(el().textContent).not.toMatch(/opening|consumed/i);
+    // E2E 11 Dec 2026: "Choose the arriving people, then check rooms." stayed above the result.
+    expect(availability()).toBeNull();
     // The admission reference is kept for the incident's transport section, under technical details.
     const details = panel.querySelector('details')!;
     expect(details.open).toBe(false);
@@ -837,6 +849,8 @@ describe('normal arrival stepper', () => {
     await render();
     await click('Next: Record');
     expect(heading()).toBe('4. Record arrival');
+    // E2E 11 Dec 2026: the reminder to choose people and check rooms is gone on Record; it is back on the earlier steps.
+    expect(availability()).toBeNull();
     expect(button('Record arrival')!.disabled).toBe(true);
     const review = el().querySelector('.panel label.check input[type="checkbox"]') as HTMLInputElement;
     review.click();
@@ -846,6 +860,35 @@ describe('normal arrival stepper', () => {
     await click('‹ Back');
     expect(heading()).toBe('3. Confirm physical presence');
     expect(button('Record arrival')).toBeUndefined();
+    expect(availability()).toContain('Choose the arriving people, then check rooms.');
+  });
+  it('lists each saved draft once with its date, newest first, and offers Review only on one not used yet (E2E 11 Dec 2026)', async () => {
+    const used = { ...draft(), id: 'used', version: 2, consumed_at: '2026-12-11T02:20:00Z', updated_at: '2026-12-11T02:20:00Z' },
+      older = { ...used, id: 'older', consumed_at: '2026-12-10T01:00:00Z', updated_at: '2026-12-10T01:00:00Z' },
+      open = { ...draft(), id: 'open', updated_at: '2026-12-11T03:00:00Z' };
+    api['current'].mockImplementation(async (id: string) => ({ ...currentRecord(id), drafts: [older, used, open, used] }));
+    await mount();
+    expect(availability()).toContain('Choose the arriving people, then check rooms.');
+    const lines = Array.from(el().querySelectorAll('.drafts .dline'));
+    expect(lines.map((l) => l.querySelector('span')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Original center / Original room · 1 person · saved ' + dateTime(open.updated_at) + ' · not used yet',
+      'Original center / Original room · 1 person · arrival recorded ' + dateTime(used.consumed_at),
+      'Original center / Original room · 1 person · arrival recorded ' + dateTime(older.consumed_at),
+    ]);
+    expect(lines.map((l) => l.querySelector('button')?.textContent ?? null)).toEqual(['Review this saved draft', null, null]);
+    expect(el().textContent).not.toMatch(/consumed/i);
+  });
+});
+
+// E2E 11 Dec 2026: a room's facts read "Ready yes; accessible no; medical no; assisted no".
+describe('normal arrival room facts', () => {
+  it('names each fact in plain words, and an unrecorded one as not recorded', () => {
+    expect(roomSupportText({ ready: 'yes', accessible: 'no', medical: 'no', assisted: 'no' })).toBe(
+      'Ready for use · Not accessible · No medical support · No assisted-evacuation support',
+    );
+    expect(roomSupportText({ ready: 'no', accessible: 'unknown', medical: null, assisted: 'yes' })).toBe(
+      'Not ready · Access not recorded · Medical support not recorded · Assisted-evacuation support',
+    );
   });
 });
 

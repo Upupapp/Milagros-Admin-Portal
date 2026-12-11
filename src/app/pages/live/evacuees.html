@@ -7,8 +7,8 @@
 @if(view==='unavailable'){<section class="card stack"><h2>Physical actions are not available here</h2><p>There is no physical confirmation, arrival, transfer, receipt or checkout action here. Return to the identity registry or administrative assistance.</p></section>}
 @if(pendingRef();as p){<section class="note warn stack"><h2>{{conflict()?'Conflict · input retained':'Unresolved operation · reconcile before another write'}}</h2><p class="reference">{{w(p.kind)}}</p><p>What you type here stays only on this screen. Reloading or switching accounts clears it. Only the reference number is remembered in this tab.</p>@if(canRetry()){<button class="btn" [disabled]="busy()" (click)="retry()">Retry exact original operation</button>}@if(recoverySupported()){<button class="btn" [disabled]="busy()||access.viewingAs()" (click)="recover()">Read original command receipt and current family</button>}@else{<p>Receipt lookup by reference covers assistance only. A registration or preparation can be tried again with the same input before you leave. If that input was cleared, check the registry or saved preparation with the responsible administrator; it cannot be replaced here.</p>}</section>}
 @if(view==='registry'){<p class="notice warn">Use Check arrival to see which admission actions you can take.</p><app-evacuee-needs />}@if(view==='registry'&&!canOpenCentreDirectory()){<app-centre-summary />}@if(view==='registry'){<div class="bsplit">
-  <section class="bcard" aria-labelledby="ev-h" [attr.aria-busy]="busy()">
-    <div class="bhead"><h2 id="ev-h">Registered identities <span class="bnote">{{rows().length}} shown</span></h2></div>
+  <section class="bcard" aria-labelledby="ev-h" [attr.aria-busy]="busy()||listing()">
+    <div class="bhead"><h2 id="ev-h">Registered identities @if(listed()){<span class="bnote">{{rows().length}} shown</span>}</h2></div>
     @if(rows().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Registered identities</caption>
       <thead><tr><th>Family</th><th>Registry state</th><th class="r">Last checked</th></tr></thead>
       <tbody>@for(c of rows();track c.aggregate.id){
@@ -17,7 +17,7 @@
           <td><span [class]="'tag dot tone-'+(c.identity_current?'green':'gold')">{{c.identity_current?'Identity current':'Identity changed'}}</span><span class="s">{{stateText(c)}}</span></td>
           <td class="r">{{when(c.server_time)}}</td>
         </tr>}</tbody>
-    </table></div>}@else{<p>No families registered in your area yet.</p><app-office-assignment-hint domain="evacuation" />}
+    </table></div>}@else if(listed()){<p>No families registered in your area yet.</p><app-office-assignment-hint domain="evacuation" />}@else if(listing()){<p class="muted" role="status">Loading families…</p>}
     <div class="bfoot">@if(next()){<button class="btn" [disabled]="busy()" (click)="refreshRegistry(true)">Load more registry records</button>}<button class="btn" [disabled]="busy()" (click)="refreshRegistry()">Refresh registry</button></div>
   </section>
   <aside class="bcard bpanel" aria-label="Selected family">

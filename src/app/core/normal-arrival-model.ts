@@ -139,6 +139,23 @@ function validDraft(d: NADraft) {
     (d.consumed_at === null || text(d.consumed_at))
   );
 }
+
+type RoomFact = 'unknown' | 'yes' | 'no' | null;
+/**
+ * A room's declared facts in plain words (E2E 11 Dec 2026: "Ready yes; accessible no; medical no; assisted no"). They come
+ * from the center's approved readiness declaration. The server lets a room take people only when it is ready, and takes a
+ * person who needs mobility, medical or assisted-evacuation support only where the room is accessible, has medical support
+ * or has assisted-evacuation support (`normal-arrival/authority.ts`).
+ */
+export function roomSupportText(r: { ready: RoomFact; accessible: RoomFact; medical: RoomFact; assisted: RoomFact }): string {
+  const fact = (v: RoomFact, yes: string, no: string, unknown: string) => (v === 'yes' ? yes : v === 'no' ? no : unknown);
+  return [
+    fact(r.ready, 'Ready for use', 'Not ready', 'Readiness not recorded'),
+    fact(r.accessible, 'Accessible', 'Not accessible', 'Access not recorded'),
+    fact(r.medical, 'Medical support', 'No medical support', 'Medical support not recorded'),
+    fact(r.assisted, 'Assisted-evacuation support', 'No assisted-evacuation support', 'Assisted-evacuation support not recorded'),
+  ].join(' · ');
+}
 export class NormalArrivalModel {
   readonly globalContext = signal<NAGlobalContext | null>(null);
   readonly context = signal<NAContext | null>(null);
@@ -365,7 +382,7 @@ export class NormalArrivalModel {
             },
             allowed: r.available,
             reasons: r.reasons,
-            support_summary: `Ready ${r.ready ?? 'not recorded'}; accessible ${r.accessible ?? 'not recorded'}; medical ${r.medical ?? 'not recorded'}; assisted ${r.assisted ?? 'not recorded'}`,
+            support_summary: roomSupportText(r),
             binding:
               source && s
                 ? {

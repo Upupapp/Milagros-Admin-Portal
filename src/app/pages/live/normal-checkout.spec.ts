@@ -566,7 +566,8 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(row('Stays')).toBe('Sample elder');
     page.model.options.set({ source, counter_reads: c.counter_reads, authority: c.authority } as unknown as NCOptions);
     fixture.detectChanges();
-    expect(row('Source room')).toBe('Sample center A (test only) / Sample room 1 · read only');
+    // E2E 11 Dec 2026: "· read only" beside the room, though nothing in the summary can be changed.
+    expect(row('Source room')).toBe('Sample center A (test only) / Sample room 1');
     expect(row('Room now')).toBe('2 present / 1 family');
     page.model.draft.set({
       id: 'draft',

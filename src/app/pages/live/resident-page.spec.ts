@@ -24,7 +24,7 @@ const verifier: Person = {
   },
 };
 
-function setup(status: string) {
+function setup(status: string, person: Person = verifier) {
   const r = {
     ...Object.values(RESIDENT_DETAILS)[0],
     name: 'Synthetic citizen',
@@ -43,7 +43,7 @@ function setup(status: string) {
     providers: [
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: r.id })) } },
-      { provide: AccessService, useValue: { current: signal(verifier), signedIn: signal(verifier), scopeFilter: signal('ALL') } },
+      { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } },
       { provide: ResidentsApi, useValue: api },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://synthetic.test/api/v1' } },
     ],
@@ -234,4 +234,23 @@ it('shows the sitio / purok and the address under their own names on Home', asyn
     ['Address', 'Purok 1'],
   ]);
   expect(s.el.textContent).not.toContain('Purok 1, Purok 2');
+});
+
+/** E2E 11 Dec 2026: the note ran into its link ("…in Duplicate accounts.Open Duplicate accounts"). */
+it('keeps the open-pair note and its link apart', async () => {
+  const residents = verifier.tabs['residents'];
+  const s = setup('Approved', { ...verifier, tabs: { residents: { ...residents, subs: [...residents.subs, 'duplicate-accounts'] } } });
+  s.api.resident.mockResolvedValue({
+    ...Object.values(RESIDENT_DETAILS)[0],
+    name: 'Synthetic citizen',
+    duplicate_status: 'open',
+  } as ResidentDetail);
+  const note = () => {
+    s.pill();
+    return Array.from(s.el.querySelectorAll('.note')).find((n) => (n.textContent ?? '').includes('open pair'));
+  };
+  await until(() => !!note()?.querySelector('a'));
+  expect(note()!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+    'This account is in an open pair in Duplicate accounts. Open Duplicate accounts to settle it.',
+  );
 });

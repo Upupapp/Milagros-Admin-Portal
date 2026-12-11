@@ -241,7 +241,7 @@ export class LiveEvacuees {
     const more = (n: number, next: string | null) => String(n) + (next ? '+' : '');
     if (this.view === 'registry') {
       const changed = this.rows().filter((c) => !c.identity_current).length;
-      return this.context()
+      return this.context() && this.listed()
         ? [
             { label: 'Registered identities', value: more(this.rows().length, this.next()) },
             { label: 'Identity changed', value: String(changed), tone: changed ? 'warning' : undefined },
@@ -270,6 +270,13 @@ export class LiveEvacuees {
   readonly reviewed = signal(false);
   readonly rows = signal<EvacBundle[]>([]);
   readonly next = signal<string | null>(null);
+  /**
+   * The registry's first page has arrived (E2E 11 Dec 2026: the list read "0 shown" and "No families registered" while it
+   * was still loading). Counts and the empty line wait for it.
+   */
+  readonly listed = signal(false);
+  /** The first page is on its way (no failure or offline notice to show instead): the list reads Loading families. */
+  readonly listing = computed(() => !this.listed() && !this.error() && !this.notice());
   readonly record = signal<EvacBundle | null>(null);
   readonly latest = signal<EvacBundle | null>(null);
   readonly aid = signal(blankAid());
@@ -573,6 +580,7 @@ export class LiveEvacuees {
       this.recovered.set(null);
       this.record.set(null);
       this.rows.set([]);
+      this.listed.set(false);
       this.latest.set(null);
       this.assistance.set([]);
       this.requests.set([]);
@@ -646,6 +654,7 @@ export class LiveEvacuees {
     this.identity.set(null);
     this.rows.set([]);
     this.next.set(null);
+    this.listed.set(false);
     this.record.set(null);
     this.latest.set(null);
     this.assistance.set([]);
@@ -732,6 +741,7 @@ export class LiveEvacuees {
         if (g === this.generation) {
           this.rows.set(p.items);
           this.next.set(p.next_cursor);
+          this.listed.set(true);
         }
       } else if (this.view === 'identity') {
         const p = await this.api.offices(undefined, this.controller.signal);
@@ -1075,6 +1085,7 @@ export class LiveEvacuees {
   }
   refreshRegistry(more = false) {
     this.rows.set(more ? this.rows() : []);
+    if (!more) this.listed.set(false);
     void this.run(async (g) => {
       const context = await this.api.context(this.controller.signal);
       if (g !== this.generation) return;
@@ -1083,6 +1094,7 @@ export class LiveEvacuees {
       if (g === this.generation) {
         this.rows.set(more ? [...this.rows(), ...p.items] : p.items);
         this.next.set(p.next_cursor);
+        this.listed.set(true);
       }
     });
   }

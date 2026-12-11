@@ -104,6 +104,22 @@ export class NormalArrivalPage {
    * a draft already used. A recorded arrival is the stepper's result: every step done, the receipt, and what comes next.
    */
   readonly arrived = computed(() => this.model.receipt()?.kind === 'arrive');
+  /**
+   * The family's reasons under Current availability (E2E 11 Dec 2026: "Choose the arriving people, then check rooms." stayed
+   * on the Record step and on the result): none on Record and once the arrival is recorded.
+   */
+  readonly availability = computed(() => (this.arrived() || this.step() === 4 ? [] : (this.model.context()?.reasons ?? [])));
+  /**
+   * Saved arrival drafts, each once: those not used yet first, then by when they were used, newest first (E2E 11 Dec 2026:
+   * the same "… · 1 person · Consumed by a recorded arrival" line twice, with no date). As on the checkout page.
+   */
+  readonly savedDrafts = computed(() => {
+    const seen = new Set<string>(),
+      order = (d: { consumed_at: string | null; updated_at: string }) => d.consumed_at ?? '9999' + d.updated_at;
+    return (this.model.current()?.drafts ?? [])
+      .filter((d) => !seen.has(d.id) && !!seen.add(d.id))
+      .sort((a, b) => order(b).localeCompare(order(a)));
+  });
   /** Someone in the family can still arrive, and this person may record it. */
   readonly anotherPossible = computed(() => this.canManage() && (this.model.context()?.members ?? []).some((m) => m.eligible));
   /** The physical confirmation's two minutes (the server's hold) have run out. */

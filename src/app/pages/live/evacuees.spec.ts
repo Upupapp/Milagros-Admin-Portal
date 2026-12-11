@@ -631,7 +631,7 @@ describe('S06-I connected staff workflow', () => {
 });
 
 describe('AC 1.3 office assignment hint on the family registry', () => {
-  async function render(offices: number | null, extra: number | null, items: EvacBundle[] = []) {
+  function mount(offices: number | null, extra: number | null, list: () => Promise<{ items: EvacBundle[]; next_cursor: string | null }>) {
     sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 'synthetic-unit-session', sessionId: 'session-a' }));
     const current = signal(person()),
       signedIn = signal<Person | null>(person()),
@@ -645,7 +645,7 @@ describe('AC 1.3 office assignment hint on the family registry', () => {
         relief: 'unavailable',
         server_time: 'now',
       }),
-      list: vi.fn().mockResolvedValue({ items, next_cursor: null }),
+      list: vi.fn(list),
     };
     TestBed.configureTestingModule({
       imports: [LiveEvacuees],
@@ -663,6 +663,10 @@ describe('AC 1.3 office assignment hint on the family registry', () => {
     });
     const fixture = TestBed.createComponent(LiveEvacuees);
     const text = () => (fixture.nativeElement as HTMLElement).textContent!;
+    return { fixture, hint, api, text };
+  }
+  async function render(offices: number | null, extra: number | null, items: EvacBundle[] = []) {
+    const { fixture, hint, api, text } = mount(offices, extra, async () => ({ items, next_cursor: null }));
     await until(
       () =>
         api.list.mock.calls.length > 0 &&
@@ -696,6 +700,28 @@ describe('AC 1.3 office assignment hint on the family registry', () => {
   it('is not on a registry that has families', async () => {
     const { fixture } = await render(0, null, [family()]);
     expect(hintText(fixture)).toBe('');
+  });
+  // E2E 11 Dec 2026: the list read "0 shown" and "No families registered in your area yet" before the families arrived.
+  it('reads Loading families until the first page arrives, and says none only after it', async () => {
+    let arrive!: (p: { items: EvacBundle[]; next_cursor: string | null }) => void;
+    const { fixture, api, text, hint } = mount(1, 1, () => new Promise((r) => (arrive = r)));
+    const list = () => (fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="ev-h"]');
+    await until(
+      () => api.list.mock.calls.length > 0 && text().includes('Loading families…'),
+      () => fixture.detectChanges(),
+    );
+    expect(list()!.getAttribute('aria-busy')).toBe('true');
+    expect(text()).not.toContain('No families registered');
+    expect(text()).not.toContain('0 shown');
+    arrive({ items: [], next_cursor: null });
+    await until(
+      () => text().includes('No families registered in your area yet.'),
+      () => fixture.detectChanges(),
+    );
+    expect(text()).not.toContain('Loading families…');
+    expect(text()).toContain('0 shown');
+    expect(list()!.getAttribute('aria-busy')).toBe('false');
+    await settleHint(fixture, hint.asked);
   });
 });
 
