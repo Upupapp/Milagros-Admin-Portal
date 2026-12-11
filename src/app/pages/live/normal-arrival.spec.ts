@@ -878,6 +878,97 @@ describe('normal arrival stepper', () => {
     expect(lines.map((l) => l.querySelector('button')?.textContent ?? null)).toEqual(['Review this saved draft', null, null]);
     expect(el().textContent).not.toMatch(/consumed/i);
   });
+  it('E2E round 9 (11 Dec 2026): names the drafts "Earlier arrival drafts" once every one has been used', async () => {
+    const used = { ...draft(), id: 'used', version: 2, consumed_at: '2026-12-11T02:20:00Z', updated_at: '2026-12-11T02:20:00Z' };
+    api['current'].mockImplementation(async (id: string) => ({ ...currentRecord(id), drafts: [used] }));
+    await mount();
+    const title = () => el().querySelector('.drafts h3')?.textContent?.trim();
+    expect(title()).toBe('Earlier arrival drafts');
+    page.model.current.set({ ...page.model.current()!, drafts: [used, { ...draft(), id: 'open', updated_at: '2026-12-11T03:00:00Z' }] });
+    await until(
+      () => title() === 'Saved arrival drafts',
+      () => fixture.detectChanges(),
+    );
+  });
+  /** People chosen and rooms checked, as a person reviews them before comparing. */
+  async function checkRooms() {
+    (el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).click();
+    await render();
+    await click('Next: Room');
+    await click('Check rooms');
+    await until(
+      () => !page.model.busy() && !!page.model.context()?.options_complete,
+      () => fixture.detectChanges(),
+    );
+    await render();
+  }
+  it('E2E round 9 (11 Dec 2026): a center with no rooms reads one line, with no Unknown figures', async () => {
+    api['options'].mockImplementation(async (_id: string, ids: string[]) => {
+      const o = options(ids);
+      return {
+        ...o,
+        items: [
+          o.items[0],
+          {
+            ...o.items[0],
+            centre_id: 'centre-2',
+            label: 'Sample center without rooms',
+            available: false,
+            reasons: ['READINESS_CONFIGURATION_REQUIRED'],
+            person_limit: null,
+            counts: null,
+            rooms: [],
+          },
+        ],
+      };
+    });
+    await mount();
+    await checkRooms();
+    const centres = Array.from(el().querySelectorAll('section.destination'));
+    const empty = centres.find((s) => s.querySelector('h3')?.textContent === 'Sample center without rooms')!;
+    const text = empty.textContent!.replace(/\s+/g, ' ');
+    expect(text.split('Not set up for arrivals: no rooms yet.')).toHaveLength(2);
+    expect(text).not.toContain('Unknown');
+    expect(text).not.toContain('No current active rooms are available.');
+    expect(text).not.toContain('has no rooms set up yet');
+    expect(empty.querySelector('dl.counts')).toBeNull();
+    // A center with rooms keeps its figures.
+    expect(centres.find((s) => s.querySelector('h3')?.textContent === 'Current center')!.querySelector('dl.counts')).not.toBeNull();
+  });
+  it('E2E round 9 (11 Dec 2026): Compare latest arrival records says nothing changed when the records read the same', async () => {
+    await mount();
+    await checkRooms();
+    // The same records read again: a later read time, the keys in another order.
+    const later = '2026-12-11T03:00:00.000Z',
+      reorder = <T extends object>(v: T): T => Object.fromEntries(Object.entries(v).reverse()) as T;
+    api['current'].mockImplementation(async (id: string) => reorder({ ...currentRecord(id), server_time: later }));
+    api['options'].mockImplementation(async (_id: string, ids: string[]) => reorder({ ...options(ids), server_time: later }));
+    const compare = () =>
+      Array.from(el().querySelectorAll('button')).find(
+        (b) => b.textContent!.trim() === 'Compare latest arrival records',
+      ) as HTMLButtonElement;
+    compare().click();
+    await until(
+      () => !page.model.busy() && (el().textContent ?? '').includes('Nothing changed since you reviewed.'),
+      () => fixture.detectChanges(),
+    );
+    expect(el().textContent).not.toContain('The reviewed records changed');
+    expect(page.model.locked()).toBe(false);
+
+    // A room's figures changed since: it says so, and offers the latest records.
+    api['options'].mockImplementation(async (_id: string, ids: string[]) => {
+      const o = options(ids);
+      o.items[0].rooms[0].present = 1;
+      return o;
+    });
+    compare().click();
+    await until(
+      () => !page.model.busy() && (el().textContent ?? '').includes('The reviewed records changed'),
+      () => fixture.detectChanges(),
+    );
+    expect(el().textContent).not.toContain('Nothing changed since you reviewed');
+    expect(el().textContent).toContain('Latest records');
+  });
 });
 
 // E2E 11 Dec 2026: a room's facts read "Ready yes; accessible no; medical no; assisted no".

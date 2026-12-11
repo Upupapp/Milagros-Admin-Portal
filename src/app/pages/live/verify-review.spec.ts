@@ -177,6 +177,49 @@ it('gives every other attempt its own decision line, from its own date and decid
   expect(waiting()).not.toContain('Pending Review on');
 });
 
+it('round 9 (11 Dec 2026): a revocation kept apart names who approved and who revoked, each with its date', async () => {
+  const apart = attempt({
+    status: 'Revoked',
+    submitted_at: '2026-11-02T01:00:00Z',
+    decided_at: '2026-11-03T01:00:00Z',
+    decided_by: 'Synthetic approver',
+    revoked_at: '2026-12-11T01:00:00Z',
+    revoked_by: 'Synthetic revoker',
+    rejection: { reason: 'Verification revoked: synthetic reason', fixes: 'Submit again', when: '2026-12-11T01:00:00Z' },
+  });
+  // On screen: two lines, the approval and then the revocation.
+  const text = setup(apart, [apart]);
+  await until(() => text().includes('Verification revoked: synthetic reason'));
+  const said = Array.from(page().querySelectorAll('section.card p.muted')).map((p) => words(p));
+  expect(said).toContain('Approved on 3 Nov 2026 by Synthetic approver.');
+  expect(said).toContain('Revoked on 11 Dec 2026 by Synthetic revoker.');
+  expect(text()).not.toContain('Revoked on 11 Dec 2026 by Synthetic approver');
+  // As an earlier attempt: both on its line.
+  TestBed.resetTestingModule();
+  const later = setup(attempt({ id: 'v2', attempt: 2, status: 'Pending Review', decided_at: null }), [
+    apart,
+    attempt({ id: 'v2', attempt: 2 }),
+  ]);
+  await until(() => later().includes('Earlier attempts'));
+  const line = Array.from(page().querySelectorAll('.line')).find((l) => (l.textContent ?? '').includes('Attempt 1'));
+  expect(words(line ?? null)).toContain(
+    'Submitted 2 Nov 2026 · Approved on 3 Nov 2026 by Synthetic approver · Revoked on 11 Dec 2026 by Synthetic revoker',
+  );
+  // An older server (no revoked_at, or null on one revoked before): decided_* is the revocation, one line, as before.
+  TestBed.resetTestingModule();
+  const older = attempt({
+    ...apart,
+    decided_at: '2026-12-11T01:00:00Z',
+    decided_by: 'Synthetic revoker',
+    revoked_at: null,
+    revoked_by: null,
+  });
+  const before = setup(older, [older]);
+  await until(() => before().includes('Verification revoked: synthetic reason'));
+  expect(before().replace(/\s+/g, ' ')).toContain('Revoked on 11 Dec 2026 by Synthetic revoker.');
+  expect(before()).not.toContain('Approved on');
+});
+
 it('says when the verification on screen was revoked, and by whom', async () => {
   const text = setup(revokedLater, [revokedLater]);
   await until(() => text().includes('Verification revoked: synthetic reason'));

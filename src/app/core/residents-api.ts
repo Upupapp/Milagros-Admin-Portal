@@ -141,8 +141,15 @@ export interface Submission {
   id_scan_file_id: string | null;
   selfie_file_id: string | null;
   submitted_at: string;
+  /** The review's decision. On a Revoked attempt with `revoked_at`, this is its approval; without it, the revocation. */
   decided_at: string | null;
   decided_by: string | null;
+  /**
+   * Round 9 (11 Dec 2026, a backend not deployed everywhere yet): when and by whom a Revoked attempt was revoked, kept apart
+   * from its approval (`decided_*`). Absent from older servers, and null on attempts revoked before then.
+   */
+  revoked_at?: string | null;
+  revoked_by?: string | null;
   checks: Record<string, boolean> | null;
   rejection: { reason: string; fixes: string; when?: string } | null;
   /** v1.1.1: staff asked for more information. The status stays Rejected; the portal says "Info requested". */
@@ -169,7 +176,20 @@ export function verificationLabel(v: { status: string; info_request?: InfoReques
  */
 export function verificationDecidedOn(s: Submission): string | null {
   if (s.status === 'Pending Review' || s.status === 'Resubmitted') return null;
+  if (s.status === 'Revoked' && s.revoked_at) return s.revoked_at;
   return s.rejection?.when ?? s.info_request?.requested_at ?? s.decided_at ?? null;
+}
+
+/**
+ * Round 9 (11 Dec 2026): a Revoked attempt from a server that records the revocation apart: its approval (`decided_*`)
+ * and its revocation (`revoked_*`), each with its own date and person. Null for any other attempt, and for one revoked
+ * on a server without `revoked_at` (or before 11 Dec 2026), where `decided_*` is the revocation itself, as before.
+ */
+export function revokedApart(
+  s: Submission,
+): { approved: { at: string | null; by: string | null }; revoked: { at: string; by: string | null } } | null {
+  if (s.status !== 'Revoked' || !s.revoked_at) return null;
+  return { approved: { at: s.decided_at, by: s.decided_by }, revoked: { at: s.revoked_at, by: s.revoked_by ?? null } };
 }
 
 export interface QueueRow extends Submission {

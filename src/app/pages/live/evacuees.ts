@@ -33,6 +33,7 @@ import {
   EvacPreparationFields,
   EvacCommandReceipt,
   EvacKey,
+  nameSearchQ,
 } from '../../core/evacuation-api';
 import { parseFamilyRecordLocator, LocatorInputMode } from '../../core/family-record-locator';
 import { validFamilyIdentity } from '../../core/family-record-validation';
@@ -262,6 +263,16 @@ export class LiveEvacuees {
   readonly office = signal('');
   readonly identities = signal<EvacIdentity[]>([]);
   readonly identityNext = signal<string | null>(null);
+  /**
+   * Round 9 (11 Dec 2026): the name (`q`) the families after the first page were read with, '' when read unfiltered.
+   * `identityNext` goes on from there under that name only: a server that filters by it skipped the families between.
+   */
+  readonly listQuery = signal('');
+  /**
+   * More families can be read: the list goes on, or it was read under another name than the one wanted now (typed, or
+   * none), so it reads again from the start.
+   */
+  readonly moreToRead = computed(() => !!this.identityNext() || (!!this.listQuery() && this.listQuery() !== nameSearchQ(this.nameQuery())));
   /** QA (10 Dec 2026): families the backend left out of the picker (no sign-in, blocked account, record to correct). */
   readonly identitiesUnavailable = signal(0);
   /** The family list itself failed to load, so "no families" would be wrong. */
@@ -277,6 +288,11 @@ export class LiveEvacuees {
   readonly listed = signal(false);
   /** The first page is on its way (no failure or offline notice to show instead): the list reads Loading families. */
   readonly listing = computed(() => !this.listed() && !this.error() && !this.notice());
+  /**
+   * The page's own "Working…" line, for an action no area of the page reports. E2E round 9 (11 Dec 2026): while the families
+   * list loaded, the page read "Working…", "Loading…" and "Loading families…" at once; the list's own line is the one then.
+   */
+  readonly working = computed(() => this.busy() && !(this.view === 'registry' && this.listing()));
   readonly record = signal<EvacBundle | null>(null);
   readonly latest = signal<EvacBundle | null>(null);
   readonly aid = signal(blankAid());
@@ -324,6 +340,7 @@ export class LiveEvacuees {
       this.busy.set(false);
       this.identity.set(null);
       this.identities.set([]);
+      this.listQuery.set('');
       this.reviewed.set(false);
       this.clearLocatorFields();
       this.notice.set(
@@ -441,7 +458,12 @@ export class LiveEvacuees {
   readonly noMatchText = computed(() => {
     const n = this.identities().length;
     if (!this.nameQuery()) return 'No families for this office. Refresh, or enter the full reference.';
-    if (this.identityNext()) return 'No match in the ' + plural(n, 'family', 'families') + ' read so far.';
+    if (this.moreToRead())
+      return this.listQuery() && this.listQuery() === nameSearchQ(this.nameQuery())
+        ? 'No match in the part of the list searched so far.'
+        : 'No match in the ' + plural(n, 'family', 'families') + ' read so far.';
+    // Read by name on the server: the families read are the ones it found, not every family, so no count is given.
+    if (this.listQuery()) return 'No family in this office matches that name (searched every family).';
     return (
       'No family in this office matches that name (' +
       (n === 1 ? 'searched the only family' : 'searched all ' + plural(n, 'family', 'families')) +
@@ -450,36 +472,46 @@ export class LiveEvacuees {
   });
   /**
    * E2E 11 Dec 2026: a name only filtered the families already read, so a family on a later page was "not here" until
-   * More families was pressed. The server's family list has no name search, so this reads the next pages until a family
-   * matches or the list ends (SEARCH_PAGES at a time), and says how far it read.
+   * More families was pressed. This reads the next pages until a family matches or the list ends (SEARCH_PAGES at a
+   * time), and says how far it read. Round 9 (11 Dec 2026): it also sends the name as `q`; a server that filters by it
+   * sends only the families it finds (a page may be empty with more to come), one without it sends every family. Either
+   * way the families shown are the ones whose name matches here (`familyMatches`), as before. A list read under another
+   * name reads again from the start.
    */
   async searchFamilies() {
-    const office = this.office();
-    if (!this.nameQuery() || !office || !this.identityNext() || this.busy() || this.pendingRef() || !this.canLocate()) return;
+    const office = this.office(),
+      q = nameSearchQ(this.nameQuery()),
+      restart = !!this.listQuery() && this.listQuery() !== q;
+    if (!this.nameQuery() || !office || !this.moreToRead() || this.busy() || this.pendingRef() || !this.canLocate()) return;
     this.identitiesFailed.set(false);
     this.locatorNotice.set('');
     await this.run(async (g) => {
       const seen = new Set<string>();
-      for (let n = 0; n < SEARCH_PAGES && !this.familyMatches().length; n++) {
-        const cursor = this.identityNext();
-        if (!cursor || seen.has(cursor)) break;
-        seen.add(cursor);
+      let fresh = restart;
+      for (let n = 0; n < SEARCH_PAGES && (fresh || !this.familyMatches().length); n++) {
+        // An empty page with a cursor is not the end: a filtering server read its 200 families and found none there.
+        const cursor = fresh ? undefined : this.identityNext();
+        if (!fresh && (!cursor || seen.has(cursor))) break;
+        if (cursor) seen.add(cursor);
         let p;
         try {
-          p = await this.api.identities(office, cursor, this.controller.signal, 50);
+          p = await this.api.identities(office, cursor ?? undefined, this.controller.signal, 50, q);
         } catch (e) {
           if (g === this.generation && office === this.office()) this.identitiesFailed.set(true);
           throw e;
         }
         if (g !== this.generation || office !== this.office()) return;
-        this.identities.update((x) => [...x, ...p.items]);
+        this.identities.update((x) => (fresh ? p.items : [...x, ...p.items]));
         this.identityNext.set(p.next_cursor);
-        this.identitiesUnavailable.update((u) => u + (p.unavailable ?? 0));
+        this.identitiesUnavailable.update((u) => (fresh ? 0 : u) + (p.unavailable ?? 0));
+        this.listQuery.set(q);
+        fresh = false;
       }
-      const read = plural(this.identities().length, 'family', 'families');
+      // Read by name on the server, the families read are the ones it found, not how many it searched: no count then.
+      const read = this.listQuery() ? 'part of the list' : plural(this.identities().length, 'family', 'families');
       this.searchNote.set(
         !this.identityNext()
-          ? 'Searched every family for this office (' + read + ').'
+          ? 'Searched every family for this office' + (this.listQuery() ? '.' : ' (' + read + ').')
           : this.familyMatches().length
             ? 'Searched ' + read + ' so far; more may match further on.'
             : 'Searched ' + read + ' so far. Search further to keep looking.',
@@ -490,7 +522,7 @@ export class LiveEvacuees {
   check() {
     if (this.busy() || this.pendingRef() || !this.office() || !this.canLocate()) return;
     const matches = this.familyMatches();
-    if (this.nameQuery() && !matches.length && this.identityNext())
+    if (this.nameQuery() && !matches.length && this.moreToRead())
       return void this.searchFamilies().then(() => {
         if (this.familyMatches().length) this.check();
       });
@@ -588,6 +620,7 @@ export class LiveEvacuees {
       this.assistanceHistory.set([]);
       this.identity.set(null);
       this.identities.set([]);
+      this.listQuery.set('');
       this.clearLocatorFields();
       this.context.set(null);
       this.notice.set('Offline. Current information withheld; refresh after reconnecting. Retained input is not saved.');
@@ -651,6 +684,7 @@ export class LiveEvacuees {
     this.office.set('');
     this.identities.set([]);
     this.identityNext.set(null);
+    this.listQuery.set('');
     this.identity.set(null);
     this.rows.set([]);
     this.next.set(null);
@@ -814,6 +848,7 @@ export class LiveEvacuees {
     this.identity.set(null);
     this.identities.set([]);
     this.identityNext.set(null);
+    this.listQuery.set('');
     this.reviewed.set(false);
     if (id) this.loadIdentities();
   }
@@ -834,20 +869,23 @@ export class LiveEvacuees {
       this.reviewed.set(false);
     }
     const office = this.office();
-    if (!more) this.identitiesUnavailable.set(0);
+    // Round 9: the list was read on under a name; listing on from there would skip the families between, so it starts again.
+    const next = more && !this.listQuery();
+    if (!next) this.identitiesUnavailable.set(0);
     this.identitiesFailed.set(false);
     void this.run(async (g) => {
       let p;
       try {
-        p = await this.api.identities(office, more ? (this.identityNext() ?? undefined) : undefined, this.controller.signal);
+        p = await this.api.identities(office, next ? (this.identityNext() ?? undefined) : undefined, this.controller.signal);
       } catch (e) {
         if (g === this.generation && office === this.office()) this.identitiesFailed.set(true);
         throw e;
       }
       if (g === this.generation && office === this.office()) {
-        this.identities.set(more ? [...this.identities(), ...p.items] : p.items);
+        this.identities.set(next ? [...this.identities(), ...p.items] : p.items);
         this.identityNext.set(p.next_cursor);
-        this.identitiesUnavailable.update((n) => (more ? n : 0) + (p.unavailable ?? 0));
+        this.identitiesUnavailable.update((n) => (next ? n : 0) + (p.unavailable ?? 0));
+        this.listQuery.set('');
       }
     });
   }

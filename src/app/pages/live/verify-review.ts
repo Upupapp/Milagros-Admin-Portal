@@ -6,7 +6,14 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ContentImages } from '../../core/content-image';
 import { RecordTab } from '../../core/resident-groups';
-import { ResidentsApi, Submission, VerificationDetail, verificationDecidedOn, verificationLabel } from '../../core/residents-api';
+import {
+  ResidentsApi,
+  Submission,
+  VerificationDetail,
+  revokedApart,
+  verificationDecidedOn,
+  verificationLabel,
+} from '../../core/residents-api';
 import { Icon, initials } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { Toasts } from '../../core/toast';
@@ -119,10 +126,10 @@ const RECORD = '/residents/verification/';
         } @else if (d.submission.info_request; as ir) {
           <section class="card stack" style="gap: var(--s-1)"><h2>Info requested</h2><p>{{ ir.reason }}</p><p class="muted">Message to the resident: {{ ir.message }}</p><p class="muted">Asked by {{ ir.requested_by }} on {{ date(ir.requested_at) }}.@if (latest()) { The resident answers in the app, which opens a new attempt.}</p></section>
         } @else if (d.submission.rejection) {
-          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p>@if (decision(d.submission); as line) { <p class="muted">{{ line }}.</p> }</section>
-        } @else if (decision(d.submission); as line) {
+          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p>{{ d.submission.rejection.reason }}</p><p class="muted">What to fix: {{ d.submission.rejection.fixes }}</p>@for (line of decisions(d.submission); track $index) { <p class="muted">{{ line }}.</p> }</section>
+        } @else if (decision(d.submission)) {
           <!-- E2E 11 Dec 2026: an approved attempt had no decision line, unlike a revoked or rejected one. -->
-          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2><p class="muted">{{ line }}.</p></section>
+          <section class="card stack" style="gap: var(--s-1)"><h2>{{ label(d.submission) }}</h2>@for (line of decisions(d.submission); track $index) { <p class="muted">{{ line }}.</p> }</section>
         }
 
         <!-- E2E 11 Dec 2026: an earlier attempt read "Revoked 11 Dec 2026" with no by-line; each reads its own decision line. -->
@@ -352,14 +359,25 @@ export class LiveVerifyReview {
     }
   }
   /**
-   * "Approved on 11 Dec 2026 by MSWDO Staff 2": an attempt's decision from its own `decided_at` / `decided_by`
-   * (`verificationDecidedOn`); '' while it waits. The server writes a revoke over both, so a revoked attempt names the revoker.
+   * "Approved on 11 Dec 2026 by MSWDO Staff 2": an attempt's decisions from its own `decided_at` / `decided_by`
+   * (`verificationDecidedOn`); none while it waits. Round 9 (11 Dec 2026): a server that keeps the revocation apart
+   * (`revoked_at` / `revoked_by`) gives a revoked attempt two lines, its approval and its revocation, so the approver is
+   * never named as the one who revoked it. On an older server the revoke is written over `decided_*`, one line, as before.
    */
-  protected decision(s: Submission): string {
+  protected decisions(s: Submission): string[] {
+    const line = (label: string, when: string, by: string | null | undefined) => `${label} on ${fmtDate(when)}${by ? ' by ' + by : ''}`;
+    const apart = revokedApart(s);
+    if (apart)
+      return [
+        ...(apart.approved.at ? [line('Approved', apart.approved.at, apart.approved.by)] : []),
+        line('Revoked', apart.revoked.at, apart.revoked.by),
+      ];
     const when = verificationDecidedOn(s);
-    if (!when) return '';
-    const by = s.decided_by ?? s.info_request?.requested_by;
-    return `${verificationLabel(s)} on ${fmtDate(when)}${by ? ' by ' + by : ''}`;
+    return when ? [line(verificationLabel(s), when, s.decided_by ?? s.info_request?.requested_by)] : [];
+  }
+  /** The decisions on one line, for an attempt in the list of other attempts; '' while it waits. */
+  protected decision(s: Submission): string {
+    return this.decisions(s).join(' · ');
   }
   protected initialsOf = initials;
   protected date = fmtDate;

@@ -35,6 +35,7 @@ import {
   mobileSourceLabel,
   phMobile,
   registryNo,
+  revokedApart,
   verificationDecidedOn,
   verificationLabel,
 } from '../../core/residents-api';
@@ -58,6 +59,14 @@ const CORRECT_LABELS: FieldLabels = { '/rsbsa_no': 'RSBSA number', '/fishr_no': 
 /** How a sent key reads in "Saved. Changed: …"; the record keeps the registry numbers in camelCase. */
 const SAVED_WORDS: Record<string, string> = { classes: 'sectors', rsbsa_no: 'RSBSA number', fishr_no: 'FishR number' };
 const RECORD_KEY: Record<string, string> = { rsbsa_no: 'rsbsaNo', fishr_no: 'fishrNo' };
+/** The parts of the mobile app's Resident profile (its section titles) that the profile's percentage is made of. */
+const PROFILE_PARTS: Record<string, string> = {
+  personal: 'Personal information',
+  family: 'Family information',
+  household: 'Household information',
+};
+/** Filled as the profile's percentage counts it (Milagros-Backend residents/profile.ts): not blank and not "—". */
+const recorded = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== '' && String(v).trim() !== '—';
 type Form = Omit<ResidentPatch, 'expected_version'>;
 type Change = NonNullable<ResidentDetail['history']>[number];
 type Tab = 'overview' | 'requests' | 'history';
@@ -89,8 +98,9 @@ const DECISION_WORDS: Record<string, string> = {
 };
 /**
  * E2E 11 Dec 2026: History listed only profile changes (the server's `history`), so a revoke and an approval left
- * "History · 12" as it was. The resident's verification attempts add when each was sent and how it was decided. The
- * server keeps one decision per attempt: a revoked attempt carries the revocation, not its earlier approval.
+ * "History · 12" as it was. The resident's verification attempts add when each was sent and how it was decided. An older
+ * server keeps one decision per attempt (a revoked attempt carries the revocation, not its earlier approval); one with
+ * `revoked_at` keeps both (round 9).
  */
 function verificationChanges(attempts: Submission[]): Change[] {
   const seen = new Set<string>();
@@ -98,6 +108,25 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .filter((s) => !!s?.id && !seen.has(s.id) && !!seen.add(s.id))
     .flatMap((s) => {
       const out: Change[] = [{ what: `Verification sent (attempt ${s.attempt})`, at: s.submitted_at, kind: 'verification' }];
+      // Round 9 (11 Dec 2026): a server that keeps the revocation apart gives its approval and its revocation, each by
+      // its own person; an older one writes the revoke over the decision (one entry, as before).
+      const apart = revokedApart(s);
+      if (apart) {
+        if (apart.approved.at)
+          out.push({
+            what: `Verification approved (attempt ${s.attempt})`,
+            by: apart.approved.by ?? undefined,
+            at: apart.approved.at,
+            kind: 'verification',
+          });
+        out.push({
+          what: `Verification revoked (attempt ${s.attempt})`,
+          by: apart.revoked.by ?? undefined,
+          at: apart.revoked.at,
+          kind: 'verification',
+        });
+        return out;
+      }
       const when = verificationDecidedOn(s),
         label = verificationLabel(s);
       if (when)
@@ -326,7 +355,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
                   <span class="ring"><app-ring-gauge [share]="p.completeness / 100" [size]="92" [showText]="false" [label]="'Profile ' + p.completeness + ' percent complete'" /><b aria-hidden="true">{{ p.completeness }}%</b></span>
                   <div class="stack" style="gap: var(--s-1)">
                     <h2 id="pc-h">{{ p.completeness >= 100 ? 'Profile complete' : 'Profile not complete' }}</h2>
-                    <small class="muted">{{ notRecorded().length ? 'Not recorded: ' + notRecorded().join(', ') : 'Every field is filled' }}</small>
+                    <small class="muted">{{ completeNote() }}</small>
                   </div>
                 </section>
                 <section class="card stack" style="gap: var(--s-2)" aria-labelledby="ct-h">
@@ -485,10 +514,6 @@ export class LiveResidentPage {
           ? 'imported from a file'
           : (source ?? '');
   }
-  /** The address with its purok or sitio, as it was entered. */
-  protected fullAddress(p: { address?: string | null; purok?: string | null }) {
-    return [p.address, p.purok].filter((x) => !!x && x.trim()).join(', ');
-  }
 
   /** An option value as shown, in sentence case (the value kept stays as it is). */
   protected readonly opt = optionLabel;
@@ -612,7 +637,12 @@ export class LiveResidentPage {
     }
     return rows;
   });
-  /** The fields this page shows that have nothing in them. */
+  /**
+   * The details this page shows that the profile's percentage counts and that have nothing in them. The percentage is the
+   * mobile app's (ResidentProfile.overallCompletionPercent, which the server computes the same way): Email and Education
+   * are optional there and do not count, so they are not listed (E2E round 9, 11 Dec 2026: "100%" beside "Not recorded:
+   * Education"). The details below still show them as Not recorded.
+   */
   protected readonly notRecorded = computed(() => {
     const p = this.r();
     if (!p) return [];
@@ -621,13 +651,27 @@ export class LiveResidentPage {
       ['Sex', p.sex],
       ['Civil status', p.civilStatus],
       ['Mobile', p.mobile],
-      ['Email', p.email],
       ['Occupation', p.occupation],
-      ['Education', p.education],
-      ['Address', this.fullAddress(p)],
-      ['Housing ownership', p.household?.housingOwnership?.trim()],
+      ['Sitio / Purok', p.purok],
+      ['Address', p.address],
+      ['Housing ownership', p.household?.housingOwnership],
     ];
-    return fields.filter(([, v]) => !v).map(([k]) => k);
+    return fields.filter(([, v]) => !recorded(v)).map(([k]) => k);
+  });
+  /**
+   * The line under the profile's percentage. It never says something is missing beside 100%, nor that everything is
+   * recorded below it: when the missing details are ones this page does not show, it names the app's parts not complete.
+   */
+  protected readonly completeNote = computed(() => {
+    const p = this.r();
+    if (!p) return '';
+    const missing = this.notRecorded();
+    if (missing.length) return 'Not recorded: ' + missing.join(', ');
+    if (p.completeness >= 100) return 'Every required detail is recorded';
+    const parts = Object.entries(p.completenessSections?.sections ?? {})
+      .filter(([, state]) => state !== 'Complete')
+      .map(([key]) => PROFILE_PARTS[key] ?? key);
+    return parts.length ? 'Not complete: ' + parts.join(', ') : 'Some required details are not recorded';
   });
   /** The walk-in's details sheet, in three groups; an empty field has Add when the person may fill it in. */
   protected readonly sheet = computed(() => {

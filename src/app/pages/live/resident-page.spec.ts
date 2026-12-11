@@ -211,6 +211,57 @@ it('counts and lists the verification steps in History, newest first, beside the
   expect(s.el.querySelector('#p-hi .line small')!.textContent).toContain('Synthetic verifier');
 });
 
+it('round 9 (11 Dec 2026): a revocation kept apart lists its approval and its revocation, each by its own person; an older one stays one entry', async () => {
+  for (const apart of [true, false]) {
+    const s = setup('Approved');
+    s.api.resident.mockResolvedValue({
+      ...Object.values(RESIDENT_DETAILS)[0],
+      name: 'Synthetic citizen',
+      source: 'Mobile App',
+      status: 'Verified',
+      queue: 'Approved',
+      blocked: false,
+      latest_verification_id: 'v1',
+      history: [],
+    } as ResidentDetail);
+    const revoked = {
+      id: 'v1',
+      attempt: 1,
+      status: 'Revoked',
+      submitted_at: '2026-12-01T01:00:00Z',
+      info_request: null,
+      rejection: { reason: 'Verification revoked: synthetic reason', fixes: 'Submit again', when: '2026-12-11T01:00:00Z' },
+      // A server that keeps the revocation apart: decided_* is the approval. An older one: decided_* is the revocation.
+      ...(apart
+        ? {
+            decided_at: '2026-12-02T01:00:00Z',
+            decided_by: 'Synthetic approver',
+            revoked_at: '2026-12-11T01:00:00Z',
+            revoked_by: 'Synthetic revoker',
+          }
+        : { decided_at: '2026-12-11T01:00:00Z', decided_by: 'Synthetic revoker' }),
+    };
+    s.api.verification.mockResolvedValue({ submission: { ...revoked, can_review: false }, history: [revoked] });
+    const tabs = () => {
+      s.pill();
+      return Array.from(s.el.querySelectorAll('[role=tab]')).map((b) => b.textContent!.trim());
+    };
+    await until(() => tabs().includes(apart ? 'History · 3' : 'History · 2'));
+    (s.el.querySelector('#t-hi') as HTMLButtonElement).click();
+    s.pill();
+    const lines = Array.from(s.el.querySelectorAll('#p-hi .line')).map((l) => [
+      l.querySelector('b')!.textContent!.trim(),
+      l.querySelector('small')!.textContent!.trim(),
+    ]);
+    expect(lines).toEqual([
+      ['Verification revoked (attempt 1)', 'Synthetic revoker 11 Dec 2026'],
+      ...(apart ? [['Verification approved (attempt 1)', 'Synthetic approver 2 Dec 2026']] : []),
+      ['Verification sent (attempt 1)', '1 Dec 2026'],
+    ]);
+    TestBed.resetTestingModule();
+  }
+});
+
 /** E2E 11 Dec 2026: Home read "Purok 1, Purok 2": the address and the sitio / purok joined into one line. */
 it('shows the sitio / purok and the address under their own names on Home', async () => {
   const s = setup('Approved');
@@ -253,4 +304,58 @@ it('keeps the open-pair note and its link apart', async () => {
   expect(note()!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
     'This account is in an open pair in Duplicate accounts. Open Duplicate accounts to settle it.',
   );
+});
+
+/**
+ * E2E round 9 (11 Dec 2026): "100% Profile complete" beside "Not recorded: Education". The percentage is the mobile app's
+ * (personal, family and household details); Email and Education are optional there and are not listed beside it.
+ */
+describe('the profile card agrees with its percentage', () => {
+  const detail = (o: Partial<ResidentDetail>) =>
+    ({
+      ...Object.values(RESIDENT_DETAILS)[0],
+      name: 'Sample Resident 04',
+      blocked: false,
+      household: { housingOwnership: 'Owned' },
+      ...o,
+    }) as ResidentDetail;
+  const sections = (household: string) => ({ personal: 'Complete', family: 'Complete', household });
+  const card = (s: ReturnType<typeof setup>) => {
+    s.pill();
+    return (s.el.querySelector('.prof')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  };
+
+  it('E2E round 9 (11 Dec 2026): a 100% profile lists nothing as not recorded, with no email and no education', async () => {
+    const s = setup('Approved');
+    s.api.resident.mockResolvedValue(
+      detail({ completeness: 100, email: null, education: null, completenessSections: { overall: 100, sections: sections('Complete') } }),
+    );
+    await until(() => card(s).includes('100%'));
+    expect(card(s)).toContain('Profile complete');
+    expect(card(s)).toContain('Every required detail is recorded');
+    expect(card(s)).not.toContain('Not recorded');
+    expect(card(s)).not.toContain('Education');
+    expect(card(s)).not.toContain('Email');
+  });
+
+  it('E2E round 9 (11 Dec 2026): lists the details the percentage counts that are not recorded', async () => {
+    const s = setup('Approved');
+    s.api.resident.mockResolvedValue(
+      detail({ completeness: 64, occupation: null, purok: '—', completenessSections: { overall: 64, sections: sections('In Progress') } }),
+    );
+    await until(() => card(s).includes('64%'));
+    expect(card(s)).toContain('Profile not complete');
+    expect(card(s)).toContain('Not recorded: Occupation, Sitio / Purok');
+  });
+
+  it('E2E round 9 (11 Dec 2026): below 100% with every shown detail recorded, names the parts of the profile not complete', async () => {
+    // Every detail this page shows is recorded, but the household's water source (not shown here) is not.
+    const t = setup('Approved');
+    t.api.resident.mockResolvedValue(
+      detail({ completeness: 87, completenessSections: { overall: 87, sections: sections('In Progress') } }),
+    );
+    await until(() => card(t).includes('87%'));
+    expect(card(t)).toContain('Not complete: Household information');
+    expect(card(t)).not.toContain('Every required detail is recorded');
+  });
 });

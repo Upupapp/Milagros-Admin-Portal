@@ -85,7 +85,9 @@ describe('Resident record B (signed up in the app)', () => {
     await until(() => s.text().includes('Requests · 1'));
     expect(s.tabs()).toEqual(['Overview', 'Requests · 1', 'History · 4']);
     for (const h of ['Profile not complete', 'Contact', 'Home', 'About', 'Latest changes']) expect(s.text()).toContain(h);
-    expect(s.text()).toContain('Not recorded: Email');
+    // E2E round 9 (11 Dec 2026): the profile card lists only what its percentage counts; Email is optional, as in the app.
+    expect(s.text()).toContain('Not recorded: Housing ownership');
+    expect(s.text()).not.toContain('Not recorded: Email');
     expect(s.text()).toContain('Solo parent');
     expect(s.text()).toContain('Household 1 · Personal 2 · Sectors 1');
     // Newest first, three of them.

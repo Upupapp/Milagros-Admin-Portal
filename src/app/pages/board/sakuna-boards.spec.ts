@@ -220,6 +220,92 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(picked.querySelector<HTMLElement>('.tbar i')!.style.width).toBe('100%');
   });
 
+  it('E2E round 9 (11 Dec 2026): History shows no level on a withdrawn advisory, and its time line names when it was withdrawn', async () => {
+    const now = Date.now(),
+      withdrawnAt = iso(now - 2 * HOUR);
+    const content = (title: string, expires: number) => ({
+      office_id: 'o1',
+      title,
+      authority: 'MDRRMO',
+      authority_source: 'x',
+      level: 'warning',
+      audience: 'municipality_public',
+      community_ids: [],
+      body: 'Synthetic.',
+      protective_action: 'Synthetic action.',
+      assistance: 'Synthetic help.',
+      assistance_source: 'x',
+      source_url: null,
+      issued_at: iso(now - 48 * HOUR),
+      expires_at: iso(expires),
+      push_text: 'Synthetic push',
+      sms_text: 'unused',
+    });
+    const row = (id: string, state: string, c: ReturnType<typeof content>) => ({
+      id,
+      version: 4,
+      created_at: iso(now - 50 * HOUR),
+      updated_at: iso(now - HOUR),
+      advisory_id: id,
+      office_id: 'o1',
+      content: c,
+      content_revision: 1,
+      state,
+      review: null,
+      approval: null,
+      published_at: iso(now - 40 * HOUR),
+      published_by_user_id: 'u',
+      withdrawal_reason: state === 'Withdrawn' ? 'Sample reason' : null,
+      superseded_by: null,
+      legacy_origin: null,
+    });
+    // The server lists the later one first; the board shows the one that expired first first and picks it.
+    const later = row('w1', 'Withdrawn', content('TEST synthetic later withdrawn advisory', now + 14 * HOUR));
+    const first = row('w2', 'Withdrawn', content('TEST synthetic first withdrawn advisory', now - 20 * HOUR));
+    const old = row('e1', 'Published', content('TEST synthetic expired advisory', now - 10 * HOUR));
+    const t = await open('/sakuna/advisories-and-alerts', (c) => {
+      if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: [later, first, old], next_cursor: null } };
+      const id = /^\/staff\/alert-advisories\/(\w+)\/history$/.exec(c.path)?.[1];
+      if (id === 'w1' || id === 'w2')
+        return {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: 'h-' + id,
+                advisory_id: id,
+                action: 'withdraw',
+                reason: 'Sample',
+                recorded_at: id === 'w2' ? withdrawnAt : iso(now - HOUR),
+              },
+            ],
+            next_cursor: null,
+            withheld_scopes: false,
+          },
+        };
+      return undefined;
+    });
+    await t.settle(() => t.text().includes('All quiet'));
+    Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button'))
+      .find((b) => b.textContent!.includes('History'))!
+      .click();
+    await t.settle(() => t.body.querySelectorAll('.acard').length === 3 && t.text().includes('Withdrawn ' + dateTime(withdrawnAt)));
+    // The chosen advisory's time is asked for first, before the cards after it.
+    const asked = api.calls.filter((c) => c.path.endsWith('/history')).map((c) => c.path);
+    expect(asked[0]).toBe('/staff/alert-advisories/w2/history');
+    const card = (title: string) => Array.from(t.body.querySelectorAll('.acard')).find((c) => c.textContent!.includes(title))!;
+    for (const title of ['TEST synthetic first withdrawn advisory', 'TEST synthetic later withdrawn advisory']) {
+      expect(card(title).querySelector('.lv')).toBeNull();
+      expect(card(title).className).not.toContain('lv-');
+    }
+    // One that simply expired keeps its level.
+    expect(card('TEST synthetic expired advisory').querySelector('.lv')!.textContent!.trim()).toBe('Warning');
+    const pane = t.body.querySelector('.agrid .bcard')!;
+    expect(pane.textContent).toContain('TEST synthetic first withdrawn advisory');
+    expect(Array.from(pane.querySelectorAll('.tag')).map((x) => x.textContent!.trim())).toEqual(['Withdrawn']);
+    expect(pane.querySelector('.tl b')!.textContent!.trim()).toBe('Withdrawn ' + dateTime(withdrawnAt));
+  });
+
   it('QA-04 H2: Advisories without an advisory office says so, never that nothing is reaching residents', async () => {
     const t = await open(
       '/sakuna/advisories-and-alerts',

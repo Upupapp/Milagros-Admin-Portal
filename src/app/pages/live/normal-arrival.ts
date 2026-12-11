@@ -120,6 +120,10 @@ export class NormalArrivalPage {
       .filter((d) => !seen.has(d.id) && !!seen.add(d.id))
       .sort((a, b) => order(b).localeCompare(order(a)));
   });
+  /** E2E round 9 (11 Dec 2026): "Saved arrival drafts" while one is not used yet; "Earlier arrival drafts" once every one is. */
+  readonly draftsHeading = computed(() =>
+    this.savedDrafts().some((d) => !d.consumed_at) ? 'Saved arrival drafts' : 'Earlier arrival drafts',
+  );
   /** Someone in the family can still arrive, and this person may record it. */
   readonly anotherPossible = computed(() => this.canManage() && (this.model.context()?.members ?? []).some((m) => m.eligible));
   /** The physical confirmation's two minutes (the server's hold) have run out. */
@@ -313,6 +317,14 @@ export class NormalArrivalPage {
   /** A room's own reasons: the center's reason, which every room of it repeats, is said once on the center. */
   roomReasons(centre: { reasons: string[] }, room: { reasons: string[] }) {
     return room.reasons.filter((r) => !centre.reasons.includes(r));
+  }
+  /**
+   * A center's reasons. E2E round 9 (11 Dec 2026): a center with no rooms read "Unknown / Unknown" in every figure, "Not set
+   * up for arrivals…" and "No current active rooms are available." It now reads one line, "Not set up for arrivals: no rooms
+   * yet.", with no figures; its other reasons stay, and the one that says it has no rooms is not said twice.
+   */
+  centreReasons(centre: { reasons: string[]; rooms: unknown[] }) {
+    return centre.rooms.length ? centre.reasons : centre.reasons.filter((r) => r !== 'READINESS_CONFIGURATION_REQUIRED');
   }
   /** What every row would repeat, said once for the list: a shared support-needs line, and each reason with its people. */
   readonly memberNotes = computed(() => {

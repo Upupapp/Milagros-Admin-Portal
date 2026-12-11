@@ -168,15 +168,30 @@ pre {
 .g2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+/* E2E round 9 (11 Dec 2026): the title on its own line, then the office wide enough for its full name ("Municipal
+   Disaster Risk Reduction and Management Office", a select cannot wrap) beside the severity; the severity drops to its
+   own line when the pane is too narrow for both. */
 .gmsg {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 0.8fr);
+  display: flex;
+  flex-wrap: wrap;
+}
+.gmsg > * {
+  min-width: 0;
+}
+.gmsg > :nth-child(1) {
+  flex: 1 1 100%;
+}
+.gmsg > :nth-child(2) {
+  flex: 999 1 28rem;
+}
+.gmsg > :nth-child(3) {
+  flex: 1 1 9rem;
 }
 .gaud {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
 }
 @media (max-width: 700px) {
   .g2,
-  .gmsg,
   .gaud {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -433,6 +448,9 @@ pre {
 .asum {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 17.5rem);
+  /* The rail spans both rows: when it is the taller side (a withdrawn advisory, with no action cards), its extra
+     height goes below the tiles, never between the authority line and the tiles. */
+  grid-template-rows: auto 1fr;
   gap: var(--s-3) var(--s-4);
   align-items: start;
 }

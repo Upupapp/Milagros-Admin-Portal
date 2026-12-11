@@ -486,6 +486,13 @@ export class LiveCommandPage {
   readonly fromIncident: string | null = this.route.snapshot.queryParamMap?.get('from') ?? null;
   /** History, teams sent, handover and (on Dispatch) the team list are still loading after the incident opened. */
   readonly supportingLoading = signal(false);
+  /** The team list of the incident's barangay is being read (its first page). */
+  readonly resourcesLoading = signal(false);
+  /**
+   * E2E round 9 (11 Dec 2026): Dispatch says it is loading until the incident and the teams of its own barangay are in;
+   * it never shows the first barangay on the list, or "no teams serve this barangay", while they load.
+   */
+  readonly teamsLoading = computed(() => !this.bundle() || this.supportingLoading() || this.resourcesLoading());
   readonly supportingError = signal('');
   private epoch = 0;
   private listSequence = 0;
@@ -588,14 +595,15 @@ export class LiveCommandPage {
   }
   /**
    * Each stage tab against the incident's phase: done, the current one, or still to come. E2E round 7 (11 Dec 2026): a
-   * report reviewed as not actionable or a duplicate goes to closure without a team, so Validate, Dispatch and Response
-   * are skipped, never ticked as done.
+   * report reviewed as not actionable or a duplicate goes to closure without a team, so Dispatch and Response are skipped,
+   * never ticked as done. E2E round 9 (11 Dec 2026): Validate is done there: the review that decided it was recorded on it.
    */
   stageState(stage: string, phase: string, decision?: string | null): string {
     const order = ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review'];
     const at: Record<string, number> = { received: 1, validated: 2, dispatched: 3, responding: 3, closure_review: 5, closed: 6 };
     const noTeam = !!noTeamOutcome(decision) && ['received', 'closure_review', 'closed'].includes(phase);
-    if (noTeam && ['validate', 'dispatch', 'response'].includes(stage)) return 'skipped';
+    if (noTeam && ['dispatch', 'response'].includes(stage)) return 'skipped';
+    if (noTeam && stage === 'validate') return 'done';
     const i = order.indexOf(stage),
       n = noTeam && phase === 'received' ? 4 : at[phase];
     if (i < 0 || n === undefined) return '';
@@ -608,6 +616,25 @@ export class LiveCommandPage {
   /** The report was reviewed as not actionable or a duplicate: it is closed without sending a team. */
   noTeam() {
     return !!noTeamOutcome(this.bundle()?.incident.triage?.decision);
+  }
+  /** E2E round 9 (11 Dec 2026): what the review decided, in words ("not actionable", "duplicate"), or '' for a report sent a team. */
+  noTeamWord(decision?: string | null) {
+    const d = noTeamOutcome(decision);
+    return d === 'duplicate' ? 'duplicate' : d === 'not_actionable' ? 'not actionable' : '';
+  }
+  /** The Validate tab of a report closed without a team says what its review decided ("Reviewed: not actionable"). */
+  stageNote(stage: string, phase: string, decision?: string | null) {
+    const word = this.noTeamWord(decision);
+    return word && stage === 'validate' && ['received', 'closure_review', 'closed'].includes(phase) ? 'Reviewed: ' + word : '';
+  }
+  /**
+   * A closure's outcome in words. E2E round 9 (11 Dec 2026): a report reviewed as not actionable or a duplicate is closed
+   * without a response, whatever outcome its form carried ("Resolved" by default), so it says that.
+   */
+  closureOutcome(outcome: string) {
+    const word = this.noTeamWord(this.bundle()?.incident.triage?.decision);
+    if (!word) return outcomeWord(outcome);
+    return (this.closedCase() ? 'Closed without a response: ' : 'To close without a response: ') + word;
   }
   readonly decisions = [
     ['validate', 'Validate'],
@@ -1335,6 +1362,15 @@ export class LiveCommandPage {
     );
   }
   readonly localTime = reliefLocalTime;
+  /**
+   * E2E round 9 (11 Dec 2026): a readiness time in its field to the minute (step 60, no seconds); the browser draws the
+   * field in its own format ("12/11/2026 01:46 PM"), so the same time is said beside it in words, as the window below
+   * says it ("11 Dec, 1:46 PM"). A time left untouched keeps its seconds; one typed is to the minute.
+   */
+  minuteInput(iso: string) {
+    return reliefLocalTime(iso).slice(0, 16);
+  }
+  readonly inWords = (iso: string) => (Number.isFinite(Date.parse(iso)) ? dayTime(iso) : '');
   readonly json = (v: unknown) => JSON.stringify(v, null, 2);
   readonly phases: CommandPhase[] = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed', 'legacy_closed'];
   readonly capabilities: CommandNeed['capability'][] = [
@@ -1721,6 +1757,14 @@ export class LiveCommandPage {
     const i = this.bundle()?.incident;
     return !!i && i.phase === 'validated' && i.verified_revision === i.content_revision;
   }
+  /**
+   * The report is not validated (or was changed since), so Dispatch waits for that. E2E round 9 (11 Dec 2026): only then;
+   * once teams are sent the incident is past validation, and this never shows while the dispatch's result loads.
+   */
+  dispatchNeedsValidation() {
+    const i = this.bundle()?.incident;
+    return !!i && (i.phase === 'received' || (i.phase === 'validated' && i.verified_revision !== i.content_revision));
+  }
   cancelEligible() {
     return this.casePhase('dispatched') && this.bundle()!.incident.response_revision === 0;
   }
@@ -1832,6 +1876,13 @@ export class LiveCommandPage {
     if (!['closure_review'].includes(i.phase)) return '';
     return 'Approving a transport closure needs the current complete admission evidence and your attestation above.';
   }
+  /**
+   * E2E round 9 (11 Dec 2026): the closure was sent (it waits for review, or the incident is closed). Its form then shows
+   * what was sent, read only: no file to add or remove and nothing to send again; the status line above says where it is.
+   */
+  closureSent() {
+    return this.casePhase('closure_review', 'closed', 'legacy_closed');
+  }
   closureEligible() {
     const i = this.bundle()?.incident;
     return !!i && (!i.evacuees_transported || !!this.admissionReview()?.ready) && this.closureOpen() && !this.exceptionMissing();
@@ -1872,7 +1923,10 @@ export class LiveCommandPage {
     if (!i || !['closed', 'legacy_closed'].includes(i.phase)) return null;
     if (i.phase === 'legacy_closed')
       return { outcome: 'Closed before this system, not reviewed', by: 'Not recorded', when: 'Not recorded', reason: '' };
-    const outcome = 'Approved · closed' + (i.closure ? ' as ' + outcomeWord(i.closure.outcome).toLowerCase() : '');
+    const word = this.noTeamWord(i.triage?.decision);
+    const outcome = word
+      ? 'Approved · closed without a response: ' + word
+      : 'Approved · closed' + (i.closure ? ' as ' + outcomeWord(i.closure.outcome).toLowerCase() : '');
     const h = this.decisionEntry();
     if (!h) {
       const unknown = this.supportingLoading() ? 'Loading…' : 'Not recorded';
@@ -1880,10 +1934,16 @@ export class LiveCommandPage {
     }
     return { outcome, by: this.deciderName(h.acting_person_id, i.office_id), when: this.time(h.recorded_at), reason: h.source };
   });
-  /** Who recorded the decision: "You", their name in the incident's office, or that the name is not available here. */
+  /**
+   * Who recorded the decision: their name in the incident's office, or that the name is not available here. E2E round 9
+   * (11 Dec 2026): the viewer's own decision names them too, with "(you)" after it, never a bare "You".
+   */
   private deciderName(id: string, office: string) {
-    if (id && id === this.context()?.person_id) return 'You';
     const key = office + '|' + id;
+    if (id && id === this.context()?.person_id) {
+      const me = this.people()[key] || this.access.current().name;
+      return me ? me + ' (you)' : 'You';
+    }
     if (this.people()[key]) return this.people()[key];
     return this.finding().includes(key) ? 'Looking up…' : 'Name not available';
   }
@@ -2065,6 +2125,7 @@ export class LiveCommandPage {
     this.error.set('');
     this.notice.set('');
     this.supportingError.set('');
+    this.resourcesLoading.set(false);
     this.writing.set(false);
     this.uploading.set(false);
     this.busy.set(true);
@@ -2181,6 +2242,8 @@ export class LiveCommandPage {
     this.admissionReview.set(null);
     this.admissionAttested.set(false);
     this.resourceSequence++;
+    this.resourcesLoading.set(false);
+    this.dispatchTried.set(false);
     this.bundle.set(structuredClone(b));
     this.fields.set(structuredClone(b.incident.assessment));
     this.officeId.set(b.incident.office_id);
@@ -2317,6 +2380,7 @@ export class LiveCommandPage {
       sequence = ++this.resourceSequence;
     if (!this.barangayId()) return;
     this.busy.set(true);
+    if (!more) this.resourcesLoading.set(true);
     try {
       const r = await this.api.resources(
         this.barangayId(),
@@ -2331,7 +2395,10 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
-      if (epoch === this.epoch && sequence === this.resourceSequence) this.busy.set(false);
+      if (epoch === this.epoch && sequence === this.resourceSequence) {
+        this.busy.set(false);
+        this.resourcesLoading.set(false);
+      }
     }
   }
   /** E2E (10 Dec 2026): Dispatch opens again with what the person had typed before "Check readiness". */
@@ -2677,19 +2744,28 @@ export class LiveCommandPage {
     return this.selectedResources().find((r) => r.resource_id === id);
   }
   /**
-   * Disp-B (owner's pick, 10 Dec 2026): the teams whose readiness is current come first, the free ones before those out on
-   * another incident; the teams that need a readiness check are folded under them, named in the fold's line.
+   * Disp-B (owner's pick, 10 Dec 2026): the teams ready to send (readiness current, one free) come first; the teams that
+   * need a readiness check are folded under them, named in the fold's line. E2E round 9 (11 Dec 2026): the teams in use
+   * have a heading of their own, so "Ready to send" never counts 0 above a card that reads "In use".
    */
-  readonly readyTeams = computed(() => {
-    // A team out on an incident (busyElsewhere) is listed with the ready ones as in use: its readiness can't be checked
-    // again while it is out, so it never belongs under "Needs a readiness check".
-    const listed = this.resources().filter((r) => r.readiness_current || !!this.busyElsewhere(r));
-    const free = (r: CommandResourceBundle) => r.readiness_current && r.available_quantity >= 1 && !this.busyElsewhere(r);
-    return [...listed.filter(free), ...listed.filter((r) => !free(r))];
-  });
-  readonly freeTeams = computed(
-    () => this.readyTeams().filter((r) => r.readiness_current && r.available_quantity >= 1 && !this.busyElsewhere(r)).length,
+  readonly readyTeams = computed(() =>
+    this.resources().filter((r) => r.readiness_current && r.available_quantity >= 1 && !this.busyElsewhere(r)),
   );
+  readonly freeTeams = computed(() => this.readyTeams().length);
+  /**
+   * In use: out on an incident, or none free. A team out on an incident (busyElsewhere) is listed here even when its check
+   * has run out: its readiness can't be checked again while it is out, so it never belongs under "Needs a readiness check".
+   */
+  readonly inUseTeams = computed(() =>
+    this.resources().filter((r) => !!this.busyElsewhere(r) || (r.readiness_current && r.available_quantity < 1)),
+  );
+  /** The in-use group's heading: where those teams are, when they are all in the same place. */
+  inUseHeading() {
+    const where = this.inUseTeams().map((r) => this.busyElsewhere(r) ?? '');
+    if (where.every((w) => w.startsWith('On another incident'))) return 'In use on other incidents';
+    if (where.every((w) => w === 'Already sent to this incident')) return 'Already sent to this incident';
+    return 'In use';
+  }
   readonly staleTeams = computed(() => this.resources().filter((r) => !r.readiness_current && !this.busyElsewhere(r)));
   staleNames() {
     return this.staleTeams()
@@ -2764,10 +2840,21 @@ export class LiveCommandPage {
       .map((n) => ({ capability: n.capability, unit: n.unit, needed: n.quantity, selected: have.get(n.capability + ':' + n.unit) ?? 0 }))
       .filter((s) => s.selected < s.needed);
   }
+  /** Dispatch was pressed with something missing: the fields it names are marked until they are filled in. */
+  readonly dispatchTried = signal(false);
+  /** E2E round 9 (11 Dec 2026): a field the "Some details need fixing" message names, marked invalid while it still lacks it. */
+  dispatchInvalid(key: 'teams' | 'lead' | 'instructions' | 'suitability') {
+    if (!this.dispatchTried()) return false;
+    if (key === 'teams') return !this.selectedResources().length;
+    if (key === 'lead') return !this.dispatchLead();
+    if (key === 'instructions') return !this.dispatchInstructions().trim();
+    return !this.suitability();
+  }
   dispatch() {
     const b = this.bundle();
     if (!b) return;
     const problems = this.dispatchProblems();
+    this.dispatchTried.set(problems.length > 0);
     if (problems.length) {
       this.error.set(['Some details need fixing. Nothing was sent; your entries are kept.', ...problems].join(' '));
       this.reveal();

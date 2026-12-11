@@ -132,6 +132,15 @@ export interface EvacPreparation extends EvacRow {
   consumed_at: string | null;
 }
 
+/**
+ * The family-name search the server takes as `q` on GET /staff/evacuation-family-identities: the typed name trimmed, 2 to
+ * 100 characters; '' when it is shorter or longer, so nothing is sent and the list comes unfiltered.
+ */
+export function nameSearchQ(name: string | null | undefined): string {
+  const q = (name ?? '').trim();
+  return q.length >= 2 && q.length <= 100 ? q : '';
+}
+
 @Injectable({ providedIn: 'root' })
 export class EvacuationApi {
   private api = inject(ApiClient);
@@ -142,11 +151,16 @@ export class EvacuationApi {
   offices(cursor?: string, signal?: AbortSignal) {
     return this.api.get<EvacPage<{ id: string; name: string }>>('/staff/evacuation-offices', { query: { limit: 25, cursor }, signal });
   }
-  /** `unavailable` (backend, 10 Dec 2026): families on this page left out because they can't be registered as they stand. */
-  /** `limit`: 25 a page for the list; a name search reads 50 (the server's largest) at a time. The list has no name search. */
-  identities(office_id: string, cursor?: string, signal?: AbortSignal, limit = 25) {
+  /**
+   * `unavailable` (backend, 10 Dec 2026): families on this page left out because they can't be registered as they stand.
+   * `limit`: 25 a page for the list; a name search reads 50 (the server's largest) at a time.
+   * `q` (round 9, 11 Dec 2026): a name search also sends the typed name, when it is one the server takes (`nameSearchQ`).
+   * A server that filters by it reads at most 200 families a request, so a page can hold fewer than `limit` families, or
+   * none, with `next_cursor` still set; a server without it ignores `q` and sends every family.
+   */
+  identities(office_id: string, cursor?: string, signal?: AbortSignal, limit = 25, q?: string) {
     return this.api.get<EvacPage<EvacIdentity> & { unavailable?: number }>('/staff/evacuation-family-identities', {
-      query: { office_id, limit, cursor },
+      query: { office_id, limit, cursor, q: nameSearchQ(q) || undefined },
       signal,
     });
   }

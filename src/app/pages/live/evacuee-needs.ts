@@ -105,9 +105,13 @@ export class EvacueeNeeds {
     if (!s || this.needs()) return '';
     return 'Family support needs are not shown: ' + (s.reasons.map(reasonText).join('; ') || 'not in your access') + '.';
   });
+  /**
+   * A figure's place while the first read is on its way stays blank (the row is aria-busy): E2E round 9 (11 Dec 2026), the
+   * evacuees page read "Loading…" in every figure beside "Loading the families’ needs…". The needs card below says it once.
+   */
   private num(field: string): { value: string; say: string } {
     const s = newField<number>(this.reply(), field, ['roster', 'managed']);
-    if (!this.reply()) return { value: '', say: this.error() ? 'Could not load' : 'Loading…' };
+    if (!this.reply()) return { value: '', say: this.error() ? 'Could not load' : '' };
     if (s?.data !== null && s?.data !== undefined && typeof s.data === 'number') return { value: fmt(s.data), say: '' };
     if (field === 'families_sheltered' && typeof this.managed()?.present_families === 'number')
       return { value: fmt(this.managed()!.present_families!), say: '' };
@@ -117,7 +121,7 @@ export class EvacueeNeeds {
     const m = this.managed(),
       r = this.roster(),
       loading = !this.reply();
-    const wait = loading ? (this.error() ? 'Could not load' : 'Loading…') : 'Not in your access';
+    const wait = loading ? (this.error() ? 'Could not load' : '') : 'Not in your access';
     const open = this.num('open_centres'),
       fam = this.num('families_sheltered');
     const people = r ? { value: fmt(r.present_people), say: '' } : { value: '', say: wait };
