@@ -333,6 +333,46 @@ describe('S06 family record assistance, not automatic arrival', () => {
 });
 describe('S06-I connected staff workflow', () => {
   beforeEach(() => sessionStorage.clear());
+  it('shows the family’s recorded needs in plain words, never the raw record (E2E 11 Dec 2026)', async () => {
+    const { page, fixture } = await setup();
+    await until(
+      () => !page.busy() && !!page.record(),
+      () => fixture.detectChanges(),
+    );
+    const none = { status: 'none', help: '' };
+    page.record.set({
+      ...family(),
+      private_needs: {
+        owner_account_id: 'owner-uuid-a',
+        family_id: 'family-a',
+        household_id: 'household-a',
+        members: [
+          {
+            individual_id: 'member-a',
+            medical: none,
+            mobility: { status: 'required', help: 'Uses a wheelchair (sample)' },
+            assisted: none,
+            senior: 'unknown',
+            pwd: 'unknown',
+            infant: 'no',
+          },
+        ],
+        preferences: { pickup: '', transport: '', support: '', centre: '' },
+        plan: { pickup: '', transport: '', support: '', centre: '', team: '' },
+        validation: { state: 'needs_validation', source: 'citizen', actor_user_id: null, at: null },
+      },
+    });
+    fixture.detectChanges();
+    const box = fixture.nativeElement.querySelector('details.needs') as HTMLElement;
+    const text = box.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('Support needs · staff only 1 of 1 member needs help');
+    expect(text).toContain('Synthetic head');
+    expect(text).toContain('Help with walking or moving: Uses a wheelchair (sample)');
+    expect(text).toContain('Not sure yet: Senior citizen, Person with disability');
+    expect(text).toContain('Not checked by staff yet');
+    expect(box.querySelector('pre')).toBeNull();
+    expect(text).not.toMatch(/owner_account_id|owner-uuid-a|individual_id|household-a|[{}]/);
+  });
   it('FE-29: someone who reads and prints the roster only (the MDRRMO) sees no assistance form, only that it needs its action', async () => {
     const { page, fixture, current, signedIn } = await setup();
     const reader = person('mdrrmo1', ['View', 'View evacuee needs', 'Export reports']);

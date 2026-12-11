@@ -9,6 +9,7 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { plural } from '../../core/overview';
+import { familyNeeds } from '../../core/family-needs';
 /** E2E1-06: a refused form names its fields by their visible labels (the assistance form's fields body). */
 export const EVAC_LABELS: FieldLabels = {
   '/fields/kind': 'Assistance kind',
@@ -157,6 +158,20 @@ export function physicalStateLine(state: EvacBundle['aggregate']['state']): stri
     .mlist li { display: flex; align-items: center; gap: var(--s-2); }
     .mlist .t { flex: 1; }
     .av { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; flex: none; }
+    .needs { border-top: 1px solid var(--line); padding-top: var(--s-3); }
+    .needs > summary { cursor: pointer; font-weight: 500; }
+    .needs > summary .fine { font-weight: 400; margin-left: var(--s-2); }
+    .needs[open] > summary { margin-bottom: var(--s-3); }
+    .nlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+    .nlist > li { display: flex; flex-direction: column; gap: var(--s-1); }
+    .nlist p { margin: 0; }
+    .nlist .nm { font-weight: 500; }
+    .need { margin: 0; padding-left: var(--s-4); list-style: disc; display: flex; flex-direction: column; gap: var(--s-1); }
+    .needs > p.fine { margin: var(--s-2) 0 0; }
+    .nfacts { margin: var(--s-3) 0 0; display: grid; grid-template-columns: auto 1fr; gap: var(--s-1) var(--s-3); font-size: var(--fs-sm); }
+    .nfacts dt { color: var(--muted); }
+    .nfacts dd { margin: 0; overflow-wrap: anywhere; }
+    .needs h4 { margin: var(--s-3) 0 0; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
     .fsteps { display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .fsteps .btn { justify-content: center; text-align: center; }
     .aidform > summary { list-style: none; align-self: flex-start; display: inline-flex; }
@@ -294,6 +309,11 @@ export class LiveEvacuees {
    */
   readonly working = computed(() => this.busy() && !(this.view === 'registry' && this.listing()));
   readonly record = signal<EvacBundle | null>(null);
+  /** The family's recorded support needs in plain words (no ids or codes); null when there is nothing to show. */
+  readonly needs = computed(() => {
+    const c = this.record();
+    return c ? familyNeeds(c.private_needs, c.display.members) : null;
+  });
   readonly latest = signal<EvacBundle | null>(null);
   readonly aid = signal(blankAid());
   readonly assistance = signal<EvacAssistance[]>([]);
@@ -1197,8 +1217,5 @@ export class LiveEvacuees {
       ids.add(item.id);
     }
     return [...previous, ...items];
-  }
-  json(value: unknown) {
-    return JSON.stringify(value, null, 2);
   }
 }
