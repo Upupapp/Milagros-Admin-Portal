@@ -35,8 +35,9 @@ export interface BannerFigure {
         <p>{{ desc() }}</p>
         <div class="bact">
           @if (chip()) { <span class="pill plain alert">{{ chip() }}</span> }
-          <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>
+          @if (!pillAfter()) { <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span> }
           <ng-container [ngTemplateOutlet]="inBannerSlot" />
+          @if (pillAfter()) { <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span> }
         </div>
       </div>
       @if (figures().length) {
@@ -136,6 +137,8 @@ export class PageFrame {
   readonly actionControls = input('');
   /** FE-01: the sub-tab board banner (figures inside, no sub-pill row: the boards use the side navigation). */
   readonly board = input(false);
+  /** Board banner: the Live/Sample pill after the page's own pills (the risk profile reads risk, validation, then data). */
+  readonly pillAfter = input(false);
   /** Board banner figures: white cards, value over label. `tone` tints the card (danger, warning, info). */
   readonly figures = input<BannerFigure[]>([]);
   /** Board banner icon, when it is not the tab's. */

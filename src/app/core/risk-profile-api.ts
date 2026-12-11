@@ -38,11 +38,25 @@ export interface RiskRow {
   people: RiskPeople | null;
   incidents_12mo: number | null;
 }
+/** One barangay's page only (`barangay_id`): each part is null when it is not in the person's access. */
+export interface RiskDetail {
+  /** Disasters with a validated damage assessment for this barangay, newest first. */
+  disasters: { id: string; name: string; started_on: string | null; families_affected: number | null; evacuated: number | null }[] | null;
+  /** Incidents received in the last 12 months; pins only for those with a map location. */
+  incidents: { total: number; located: number; pins: { lat: number; lng: number; flood: boolean }[] } | null;
+  /** Evacuation centers in this barangay, as their profiles report them. */
+  centres: { id: string; name: string; capacity: number | null; services: string[]; status: string }[] | null;
+  /** Command response teams that cover this barangay. */
+  teams: { name: string; office: string; coverage: string[]; status: string }[] | null;
+  /** Directory contacts for this barangay. */
+  contacts: number | null;
+}
 export interface RiskProfiles {
   as_of: string;
   access: { people: boolean; incidents: boolean };
   items: RiskRow[];
   trend: { bucket: 'month'; points: { start: string; count: number }[] } | null;
+  detail?: RiskDetail | null;
 }
 
 /** The five planning checks in the order the assessment lists them, with the words the portal uses. */

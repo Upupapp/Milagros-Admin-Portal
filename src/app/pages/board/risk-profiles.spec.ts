@@ -164,9 +164,31 @@ describe('Barangay risk profile page (A2)', () => {
         residents: { subs: ['household-vulnerability'], items: {} },
       }),
       row('Synthetic A'),
-      { trend },
+      {
+        trend,
+        detail: {
+          disasters: [{ id: 'e1', name: 'Typhoon sample A', started_on: '2026-10-14', families_affected: 3, evacuated: null }],
+          incidents: {
+            total: 3,
+            located: 2,
+            pins: [
+              { lat: 12.2, lng: 123.4, flood: true },
+              { lat: 12.3, lng: 123.5, flood: false },
+            ],
+          },
+          centres: null,
+          teams: [],
+          contacts: 2,
+        },
+      },
     );
-    expect(el.textContent).toContain('3 of 5 complete');
+    expect(el.textContent).toContain('2 of 3 incidents have a map location');
+    expect(el.querySelectorAll('.pinm').length).toBe(2);
+    expect(el.textContent).toContain('Typhoon sample A');
+    expect(el.querySelector('.dt tbody td.n')?.textContent?.trim()).toBe('<5');
+    expect(el.textContent).toContain('2 in the directory');
+    expect(el.textContent).toContain('Evacuation centersNot in your access');
+    expect(el.querySelector('.dial')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('3 of 5 complete');
     expect(el.textContent).toContain('Partly ready');
     expect(el.textContent).toContain('Not in the registry');
     expect(el.querySelector('.cols')?.getAttribute('aria-label')).toContain('Nov 2026 2');
@@ -186,6 +208,9 @@ describe('Barangay risk profile page (A2)', () => {
     expect(el.textContent).not.toContain('of 5 complete');
     expect(el.textContent).toContain('Registry counts need Residents');
     expect(el.textContent).toContain('Incidents are not in your access');
+    expect(el.textContent).toContain('Incident locations are not in your access');
+    expect(el.textContent).toContain('Disasters are not in your access');
+    expect(hrefs(el)).not.toContain('/sakuna/disasters');
     expect(hrefs(el)).not.toContain('/residents/household-vulnerability');
     expect(hrefs(el)).not.toContain('/sakuna/incident-reports');
   });
