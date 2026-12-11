@@ -77,9 +77,20 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
               <input type="search" [value]="query()" (input)="query.set($any($event.target).value); pageNo.set(0)" placeholder="Search this page" />
             </label>
             @if (statuses().length > 1) {
-              <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
-                @for (s of ['All'].concat(statuses()); track s) {
+              <!-- Picker B (owner, 11 Dec 2026): one segmented bar; past six options, five show and the rest are under More. -->
+              <div class="segbar" role="group" aria-label="Filter by status">
+                @for (s of statusShown(); track s) {
                   <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s); pageNo.set(0)">{{ s }}</button>
+                }
+                @if (statusRest().length) {
+                  <details class="segmore" #more [class.on]="statusRest().includes(status())">
+                    <summary>{{ statusRest().includes(status()) ? status() : 'More' }}</summary>
+                    <div class="segmenu">
+                      @for (s of statusRest(); track s) {
+                        <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s); pageNo.set(0); more.open = false">{{ s }}</button>
+                      }
+                    </div>
+                  </details>
                 }
               </div>
             }
@@ -208,7 +219,6 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .search { position: relative; display: flex; align-items: center; flex: 0 1 280px; color: var(--muted); } .search app-icon { position: absolute; left: 12px; }
     .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
-    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; } .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
     .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
     .empty { padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
     .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); } .facts div { display: flex; flex-direction: column; gap: var(--s-0); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); white-space: pre-line; overflow-wrap: anywhere; }
@@ -328,6 +338,10 @@ export class ConfigPage {
     const i = this.col('status');
     return i < 0 ? [] : Array.from(new Set(this.scoped().map((r) => String(r.cells[i]))));
   });
+  /** The status bar's options: "All" and each status; past six, the first five show and the rest fold under "More". */
+  private readonly statusOpts = computed(() => ['All', ...this.statuses()]);
+  protected readonly statusShown = computed(() => (this.statusOpts().length > 6 ? this.statusOpts().slice(0, 5) : this.statusOpts()));
+  protected readonly statusRest = computed(() => (this.statusOpts().length > 6 ? this.statusOpts().slice(5) : []));
 
   protected readonly rows = computed(() => {
     const q = this.query().trim().toLowerCase();

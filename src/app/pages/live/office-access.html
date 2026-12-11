@@ -12,7 +12,7 @@
     <p>A Sakuna work queue shows only records from the offices assigned to that person. Someone with a function such as Command &amp; response but no office sees an empty queue. Giving the function is done on <a routerLink="/access/permissions">Staff permissions</a>; who gets which office is the LGU's decision.</p>
   </section>
 
-  <nav class="domains" aria-label="Sakuna functions">
+  <nav class="domains segbar" aria-label="Sakuna functions">
     @for (d of domains; track d.key) {
       <button type="button" class="filter" [class.on]="d.key === domain().key" [attr.aria-pressed]="d.key === domain().key" (click)="chooseDomain(d.key)">{{ d.item }}</button>
     }
@@ -32,7 +32,7 @@
         @if (holdingsDenied()) { <p class="msg warn" role="note">{{ holdingsError() }}</p> }
         @else { <p class="msg bad" role="alert">{{ holdingsError() }} <button type="button" class="btn small" (click)="loadHoldings()">Try again</button></p> }
       } @else {
-        <div class="filters" role="group" aria-label="Show">
+        <div class="filters segbar" role="group" aria-label="Show">
           @for (f of filters; track f[0]) {
             <button type="button" class="filter" [class.on]="filter() === f[0]" [attr.aria-pressed]="filter() === f[0]" (click)="setFilter(f[0])">{{ f[1] }} · {{ counts()[f[0]] }}</button>
           }

@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { ROLES, ROLE_GROUPS, RoleGroup } from '../core/roles';
-import { FILTER_CSS, Icon } from '../core/ui';
+import { Icon } from '../core/ui';
 import { PageFrame } from './page-frame';
 import { Pager, pageOf } from './pager';
 
@@ -21,7 +21,7 @@ import { Pager, pageOf } from './pager';
         <app-icon name="search" [size]="16" />
         <input type="search" [value]="query()" (input)="query.set($any($event.target).value); page.set(0)" placeholder="Search a position or an office" />
       </label>
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Kind of office">
+      <div class="segbar" role="group" aria-label="Kind of office">
         @for (g of groups; track g) { <button type="button" class="filter" [class.on]="group() === g" [attr.aria-pressed]="group() === g" (click)="group.set(g); page.set(0)">{{ g }}</button> }
       </div>
     </div>
@@ -50,7 +50,6 @@ import { Pager, pageOf } from './pager';
     </section>
   `,
   styles: [
-    FILTER_CSS,
     `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .search { position: relative; flex: 1 1 240px; max-width: 320px; display: flex; align-items: center; } .search app-icon { position: absolute; left: var(--s-2); color: var(--muted); }

@@ -56,7 +56,7 @@ export function periodRange(days: number, today = manilaToday()): { from: string
           <p class="muted">The written summary, figures and lists you choose, for the period below.</p>
           <button type="button" class="period" [attr.aria-expanded]="choosing()" aria-controls="bx-period" (click)="choosing.set(!choosing())"><app-icon name="calendar" [size]="14" />{{ periodLine() }}<span class="sr-only">, change the period</span></button>
           @if (choosing()) {
-            <fieldset class="periods" id="bx-period"><legend class="sr-only">Period</legend>
+            <fieldset class="periods segbar" id="bx-period"><legend class="sr-only">Period</legend>
               @for (d of periods; track d) { <label class="pchip" [class.on]="days() === d"><input type="radio" name="bx-days" class="sr-only" [checked]="days() === d" (change)="days.set(d); choosing.set(false)" />Last {{ d }} days</label> }
             </fieldset>
           }
@@ -105,10 +105,12 @@ export function periodRange(days: number, today = manilaToday()): { from: string
     .top { display: flex; align-items: flex-start; gap: var(--s-3); } .ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
     .kpi-ico { width: 38px; height: 38px; }
     h2 { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); } h2:focus { outline: none; } h2:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .period { display: inline-flex; align-items: center; gap: var(--s-1); margin-top: var(--s-1); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--slate-50); color: var(--text); font-size: var(--fs-xs); cursor: pointer; }
-    .periods { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; border: 0; }
-    .pchip { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); font-size: var(--fs-xs); color: var(--ink); cursor: pointer; }
-    .pchip.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 600; } .pchip:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .period { display: inline-flex; align-items: center; gap: var(--s-1); margin-top: var(--s-1); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--slate-50); color: var(--text); font-size: var(--fs-xs); cursor: pointer; }
+    /* Picker B: the periods are one segmented bar (global .segbar); a radio's label takes the bar's tile look. */
+    .periods { margin: 0; min-width: 0; }
+    .pchip { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-sm); color: var(--slate); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+    .pchip:hover { background: var(--white); color: var(--ink); }
+    .pchip.on { background: var(--white); color: var(--brand-700); box-shadow: var(--shadow-sm); } .pchip:focus-within { outline: 2px solid var(--brand); outline-offset: 1px; }
     .x { flex: none; width: var(--ctl); height: var(--ctl); border-radius: 50%; border: 1px solid var(--line); background: var(--white); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
     .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-5); }
     fieldset { margin: 0; padding: 0; border: 0; min-width: 0; } legend, .lab { padding: 0 0 var(--s-2); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }

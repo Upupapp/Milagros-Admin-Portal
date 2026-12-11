@@ -42,9 +42,11 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
       <div class="split">
         <section class="card" aria-labelledby="aud-h">
           <h2 id="aud-h" class="sr-only">Audiences</h2>
-          <div class="toolbar" role="group" aria-label="Show">
+          <div class="toolbar">
+            <div class="segbar" role="group" aria-label="Show">
             <button type="button" class="filter" [class.on]="show() === 'active'" [attr.aria-pressed]="show() === 'active'" (click)="show.set('active'); page.set(0)">Active · {{ counts().active }}</button>
             <button type="button" class="filter" [class.on]="show() === 'archived'" [attr.aria-pressed]="show() === 'archived'" (click)="show.set('archived'); page.set(0)">Archived · {{ counts().archived }}</button>
+            </div>
           </div>
           <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="audiences" [empty]="show() === 'active' ? 'No audiences yet. Use New audience to make one.' : 'No archived audiences.'" (retry)="load()" />
           @if (shown().length) {

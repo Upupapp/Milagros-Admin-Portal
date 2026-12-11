@@ -23,10 +23,12 @@ const PAGE = 50;
   template: `
     <app-page-frame [tab]="tab" active="transactions" title="Transactions" [desc]="desc" [live]="true" />
     <div class="toolbar rise">
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
+      <span class="blab" aria-hidden="true">Status</span>
+      <div class="segbar" role="group" aria-label="Filter by status">
         @for (s of statuses; track s) { <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ label(s) }}</button> }
       </div>
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by method">
+      <span class="blab" aria-hidden="true">Method</span>
+      <div class="segbar" role="group" aria-label="Filter by method">
         @for (m of methods; track m) { <button type="button" class="filter" [class.on]="method() === m" [attr.aria-pressed]="method() === m" (click)="method.set(m)">{{ m }}</button> }
       </div>
     </div>
@@ -83,7 +85,7 @@ const PAGE = 50;
   `,
   styles:
     LIST_STYLES +
-    `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
+    `.blab { font-size: var(--fs-sm); color: var(--muted); } .blab + .segbar + .blab { margin-left: var(--s-3); } .notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
     .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea { width: 100%; box-sizing: border-box; resize: vertical; }`,
 })
 export class LivePayments {

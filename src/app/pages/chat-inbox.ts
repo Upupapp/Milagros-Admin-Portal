@@ -4,7 +4,7 @@ import { AccessService, Person, canManageChats, canOpenChatKind } from '../core/
 import { StaffChatRow, chatError, chatLink, previewOf, rowTime } from '../core/chat';
 import { RequestChats } from '../core/chat-api';
 import { ChatSample } from '../core/chat-sample';
-import { FILTER_CSS, Icon, initials } from '../core/ui';
+import { Icon, initials } from '../core/ui';
 import { Pager, pageOf } from './pager';
 
 /** How often the inbox asks for new chats while it is open. */
@@ -53,7 +53,7 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="inbox-h">
       <div class="wrap" style="gap: var(--s-2); align-items: center">
         <h2 id="inbox-h" style="margin-right: auto">Conversations</h2>
-        <div class="wrap" style="gap: var(--s-2)" role="group" aria-label="Show">
+        <div class="segbar" role="group" aria-label="Show">
           <button type="button" class="filter" [class.on]="filter() === 'all'" [attr.aria-pressed]="filter() === 'all'" (click)="choose('all')">All</button>
           <button type="button" class="filter" [class.on]="filter() === 'unread'" [attr.aria-pressed]="filter() === 'unread'" (click)="choose('unread')">Unread@if (unreadTotal()) { ({{ unreadTotal() }}) }</button>
         </div>
@@ -61,7 +61,7 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
       @if (kinds().length > 1 || offices().length > 1) {
         <div class="wrap" style="gap: var(--s-2) var(--s-4); align-items: flex-end">
           @if (kinds().length > 1) {
-            <div class="wrap" style="gap: var(--s-2)" role="group" aria-label="Type">
+            <div class="segbar" role="group" aria-label="Type">
               <button type="button" class="filter" [class.on]="!kind()" [attr.aria-pressed]="!kind()" (click)="pickKind('')">All types</button>
               @for (k of kinds(); track k.key) {
                 <button type="button" class="filter" [class.on]="kind() === k.key" [attr.aria-pressed]="kind() === k.key" (click)="pickKind(k.key)">{{ k.label }}@if (unreadOf(k.key, office())) { ({{ unreadOf(k.key, office()) }}) }</button>
@@ -116,7 +116,6 @@ function chatTypesFor(p: Person, live: boolean): (typeof CHAT_TYPES)[number][] {
     </section>
   `,
   styles: `
-    ${FILTER_CSS}
     .field.office { flex: 0 1 360px; }
     .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .row { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3) var(--s-2); border-top: 1px solid var(--slate-50); text-decoration: none; color: var(--ink); border-radius: var(--r-md); }

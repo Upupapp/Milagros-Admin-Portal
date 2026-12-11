@@ -67,7 +67,7 @@ export const RELIEF_PAGES: { group: 'requests' | 'inventory' | 'handoff'; headin
   host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'open.set(false)' },
   template: `
     <div class="rtrow">
-      <nav class="rtabs" aria-label="Relief views">
+      <nav class="rtabs segbar" aria-label="Relief views">
         @for (t of tabs(); track t.key) {
           <a [routerLink]="t.link" [class.on]="t.key === active()" [attr.aria-current]="t.key === active() ? 'page' : null">{{ t.label }}</a>
         }
@@ -103,12 +103,9 @@ export const RELIEF_PAGES: { group: 'requests' | 'inventory' | 'handoff'; headin
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .rtrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .rtabs { display: flex; flex-wrap: wrap; gap: var(--s-2); flex: 1 1 auto; min-width: 0; }
-    .rtabs a { min-height: var(--ctl-sm); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--ink);
-      font-size: var(--fs-sm); font-weight: 500; display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
-    @media (hover: hover) and (pointer: fine) { .rtabs a:hover { background: var(--brand-wash); border-color: var(--brand-200); } }
-    .rtabs a.on, .rtabs a.on:hover { background: var(--brand); border-color: var(--brand); color: var(--white); box-shadow: var(--shadow-brand); }
-    .rmenu { position: relative; }
+    /* Picker B: the five relief tabs are one segmented bar (global .segbar). */
+    .rtabs { min-width: 0; }
+    .rmenu { position: relative; margin-left: auto; }
     .rmenu .btn { display: inline-flex; align-items: center; gap: var(--s-2); }
     .rmenu .btn.open { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
     .rpop { position: absolute; right: 0; top: calc(100% + var(--s-1)); z-index: 20; width: 16rem; padding: var(--s-2); background: var(--white); border: 1px solid var(--line);

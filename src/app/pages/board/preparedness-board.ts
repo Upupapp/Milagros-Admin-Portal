@@ -41,15 +41,17 @@ const BASE = '/sakuna/barangay-preparedness';
       <section class="bcard rise d1 filters" aria-label="Filters">
         <div class="frow">
           <app-board-tabs label="Filter by assessment" [tabs]="stateChips()" [(selected)]="state" />
-          <div class="sort" role="group" aria-label="Sort">
+          <div class="segbar sort" role="group" aria-label="Sort">
             <button type="button" [class.on]="sort() === 'risk'" [attr.aria-pressed]="sort() === 'risk'" (click)="sort.set('risk')">Risk first</button>
             <button type="button" [class.on]="sort() === 'name'" [attr.aria-pressed]="sort() === 'name'" (click)="sort.set('name')">A to Z</button>
           </div>
         </div>
         <div class="frow risk"><span class="bnote">Recorded risk</span>
-          @for (r of riskChips(); track r.value) {
-            <button type="button" class="filter" [class.on]="risk() === r.value" [attr.aria-pressed]="risk() === r.value" (click)="risk.set(r.value)">{{ r.label }} · {{ r.count }}</button>
-          }
+          <div class="segbar" role="group" aria-label="Filter by recorded risk">
+            @for (r of riskChips(); track r.value) {
+              <button type="button" class="filter" [class.on]="risk() === r.value" [attr.aria-pressed]="risk() === r.value" (click)="risk.set(r.value)">{{ r.label }} · {{ r.count }}</button>
+            }
+          </div>
         </div>
       </section>
       <div class="bsplit">
@@ -120,11 +122,6 @@ const BASE = '/sakuna/barangay-preparedness';
     .filters { gap: var(--s-2); }
     .frow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
     .frow.risk { justify-content: flex-start; }
-    .sort { display: inline-flex; padding: var(--s-0); border-radius: var(--r-pill); background: var(--slate-50); }
-    .sort button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
-    .sort button.on { background: var(--white); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-sm); }
-    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
-    .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
     .num { font-weight: 500; color: var(--ink); }
     .track.mini { width: 110px; max-width: 100%; margin-bottom: var(--s-1); }
     .blist .s { white-space: nowrap; }

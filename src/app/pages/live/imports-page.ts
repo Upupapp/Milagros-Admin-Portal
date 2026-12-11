@@ -34,7 +34,7 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
       @default {
         @if (area.kinds.length > 1) {
           <div class="toolbar">
-            <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="What was imported">
+            <div class="segbar" role="group" aria-label="What was imported">
               @for (k of area.kinds; track k) { <button type="button" class="filter" [class.on]="kind() === k" [attr.aria-pressed]="kind() === k" (click)="kind.set(k)">{{ kinds[k].title }}@if (tabCounts()[k]; as n) { <span class="n"> ({{ n }})</span> }</button> }
             </div>
           </div>

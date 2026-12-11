@@ -19,6 +19,7 @@ import {
 } from '../../core/registry-api';
 import { Icon, initials } from '../../core/ui';
 import { PageFrame } from '../page-frame';
+import { FilterPanel } from '../filter-panel';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
@@ -47,7 +48,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
  */
 @Component({
   selector: 'app-live-resident-registry',
-  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager],
+  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager, FilterPanel],
   template: `
     <app-page-frame [tab]="tab" active="resident-registry" title="Resident registry" [desc]="desc" [live]="true">
       @if (canAdd()) { <a inBanner class="btn light" routerLink="/residents/resident-registry/new">Add resident</a> }
@@ -61,40 +62,40 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
         <app-icon name="search" [size]="14" />
         <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Name or resident number" />
       </label>
-      <div class="seg" role="group" aria-label="Record">
+      <div class="seg segbar" role="group" aria-label="Record">
         @for (k of kinds(); track k.value) {
           <button type="button" [class.on]="kind() === k.value" [attr.aria-pressed]="kind() === k.value" (click)="kind.set(k.value)">{{ k.label }}@if (k.n !== null) { <span class="n"> {{ k.n }}</span> }</button>
         }
       </div>
+      <label class="cs" [class.on]="!!status()"><span class="sr-only">Status</span>
+        <select [value]="status()" (change)="status.set($any($event.target).value)">
+          <option value="">Any status</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+        </select><app-icon class="chev" name="down" [size]="12" /></label>
+      <app-filter-panel [active]="extrasOn()" [results]="list.total()" [noun]="['person', 'people']" (clear)="clearExtras()">
+        <label class="fl"><span>Sector</span>
+          <select [value]="sector()" (change)="sector.set($any($event.target).value)">
+            <option value="">All sectors</option>@for (s of sectors; track s.key) { <option [value]="s.key" [selected]="s.key === sector()">{{ s.label }}</option> }
+          </select></label>
+        <label class="fl"><span>Sex</span>
+          <select [value]="sex()" (change)="sex.set($any($event.target).value)">
+            <option value="">Any sex</option><option value="Male">Male</option><option value="Female">Female</option><option value="not_recorded">Sex not recorded</option>
+          </select></label>
+        <label class="fl"><span>Age</span>
+          <select [value]="age()" (change)="age.set($any($event.target).value)">
+            <option value="">All ages</option>@for (a of ages; track a.key) { <option [value]="a.key">{{ a.label }}</option> }
+          </select></label>
+        <label class="fl"><span>Living, deceased or moved out</span>
+          <select [value]="life()" (change)="life.set($any($event.target).value)">
+            <option value="living">Living here</option><option value="deceased">Deceased</option><option value="moved_out">Moved out</option><option value="all">Everyone on record</option>
+          </select></label>
+        <button type="button" class="filter" [class.on]="imported()" [attr.aria-pressed]="imported()" (click)="imported.set(!imported())">Imported</button>
+      </app-filter-panel>
       @if (canExport()) {
         <div class="exports">
           <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('csv')"><app-icon name="download" [size]="14" />{{ busy() === 'csv' ? 'Preparing…' : 'Export CSV' }}</button>
           <button type="button" class="btn small" [disabled]="!!busy()" (click)="exportList('pdf')"><app-icon name="download" [size]="14" />{{ busy() === 'pdf' ? 'Preparing…' : 'Export PDF' }}</button>
         </div>
       }
-    </div>
-    <div class="toolbar tb chips rise">
-      <label class="cs" [class.on]="!!status()"><span class="sr-only">Status</span>
-        <select [value]="status()" (change)="status.set($any($event.target).value)">
-          <option value="">Any status</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
-        </select><app-icon class="chev" name="down" [size]="12" /></label>
-      <label class="cs" [class.on]="!!sector()"><span class="sr-only">Sector</span>
-        <select [value]="sector()" (change)="sector.set($any($event.target).value)">
-          <option value="">All sectors</option>@for (s of sectors; track s.key) { <option [value]="s.key" [selected]="s.key === sector()">{{ s.label }}</option> }
-        </select><app-icon class="chev" name="down" [size]="12" /></label>
-      <label class="cs" [class.on]="!!sex()"><span class="sr-only">Sex</span>
-        <select [value]="sex()" (change)="sex.set($any($event.target).value)">
-          <option value="">Any sex</option><option value="Male">Male</option><option value="Female">Female</option><option value="not_recorded">Sex not recorded</option>
-        </select><app-icon class="chev" name="down" [size]="12" /></label>
-      <label class="cs" [class.on]="!!age()"><span class="sr-only">Age</span>
-        <select [value]="age()" (change)="age.set($any($event.target).value)">
-          <option value="">All ages</option>@for (a of ages; track a.key) { <option [value]="a.key">{{ a.label }}</option> }
-        </select><app-icon class="chev" name="down" [size]="12" /></label>
-      <label class="cs" [class.on]="life() !== 'all'"><span class="sr-only">Living, deceased or moved out</span>
-        <select [value]="life()" (change)="life.set($any($event.target).value)">
-          <option value="living">Living here</option><option value="deceased">Deceased</option><option value="moved_out">Moved out</option><option value="all">Everyone on record</option>
-        </select><app-icon class="chev" name="down" [size]="12" /></label>
-      <button type="button" class="filter" [class.on]="imported()" [attr.aria-pressed]="imported()" (click)="imported.set(!imported())">Imported</button>
     </div>
     @if (note()) { <p class="note" [class.err]="noteErr()" role="status">{{ note() }}</p> }
     <div class="split rise d2">
@@ -197,16 +198,11 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
      .tb { gap: var(--s-2); }
      .tb .search { flex: 0 1 300px; }
      .tb .search input { min-height: var(--ctl-sm); padding-left: var(--s-7); font-size: var(--fs-xs); }
-     .seg { display: inline-flex; align-items: center; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
-     .seg button { min-height: calc(var(--ctl-sm) - var(--s-1) - 2px); padding: 0 calc(var(--s-2) + var(--s-0)); border: 0; border-radius: calc(var(--r-sm) - var(--s-0)); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
-     .seg button.on { background: var(--brand); color: var(--white); }
-     .seg .n { margin-left: var(--s-0); font-variant-numeric: tabular-nums; opacity: .8; }
      .exports { display: flex; gap: var(--s-1); margin-left: auto; } .tb .btn.small { min-height: var(--ctl-sm); font-size: var(--fs-xs); }
      .cs { position: relative; display: inline-flex; align-items: center; }
-     .cs select { appearance: none; -webkit-appearance: none; min-height: var(--ctl-sm); padding: 0 var(--s-6) 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-pill); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
+     .cs select { appearance: none; -webkit-appearance: none; min-height: var(--ctl-sm); padding: 0 var(--s-6) 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
      .cs.on select { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
      .cs .chev { position: absolute; right: var(--s-2); pointer-events: none; display: inline-flex; color: var(--slate); }
-     .chips .filter { border-style: dashed; border-color: var(--muted); }
      .split { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: var(--s-4); align-items: start; }
      .listcol { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
      .lhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-2); }
@@ -275,6 +271,18 @@ export class LiveResidentRegistry {
   protected readonly life = signal('living');
   /** Historical imports: only what staff imported from a file (`?imported=true` from an import's summary). */
   protected readonly imported = signal(this.fromLink('imported', ['true']) === 'true');
+  /** Picker B: the less-used filters behind Filters (sector, sex, age, living or not, imported). */
+  protected readonly extrasOn = computed(
+    () =>
+      Number(!!this.sector()) + Number(!!this.sex()) + Number(!!this.age()) + Number(this.life() !== 'living') + Number(this.imported()),
+  );
+  protected clearExtras() {
+    this.sector.set('');
+    this.sex.set('');
+    this.age.set('');
+    this.life.set('living');
+    this.imported.set(false);
+  }
   protected readonly canImport = computed(() => canImportResidents(this.access.current()));
   protected readonly canExport = computed(() => canExportRegistry(this.access.current()));
   protected readonly canAdd = computed(() => canAddResident(this.access.current()));

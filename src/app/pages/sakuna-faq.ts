@@ -23,7 +23,7 @@ import { PageFrame } from './page-frame';
         <input type="search" placeholder="Search the FAQ, e.g. reservation, unknown, delivered" autocomplete="off"
           [value]="query()" (input)="query.set($any($event.target).value)" />
       </label>
-      <nav class="jump" aria-label="FAQ topics">
+      <nav class="jump segbar" aria-label="FAQ topics">
         @for (g of groups; track g.id) {
           <a routerLink="." [fragment]="g.id" [class.on]="!searching() && open() === g.id" (click)="show(g.id)">{{ g.title }} <span class="n">{{ g.items.length }}</span></a>
         }
@@ -52,13 +52,10 @@ import { PageFrame } from './page-frame';
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
     .find { gap: var(--s-3); }
-    .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
+    .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
     .search input:focus-visible { border-color: var(--brand); }
-    .jump { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    .jump a { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); display: inline-flex; align-items: center; gap: var(--s-1); text-decoration: none; font-size: var(--fs-sm); background: var(--white); color: var(--slate); border: 1px solid var(--line); }
-    .jump a:hover { background: var(--brand-wash); border-color: var(--brand-200); color: var(--ink); }
-    .jump a.on { background: var(--brand); color: var(--white); border-color: var(--brand); font-weight: 500; }
-    .jump .n { font-size: var(--fs-xs); opacity: .8; }
+    /* Picker B: the topics are one segmented bar (global .segbar) that wraps, on a phone too; they navigate, so no More. */
+    .jump { align-self: flex-start; flex-wrap: wrap; overflow-x: visible; }
     .linkish { min-height: var(--ctl-sm); border: 0; background: transparent; color: var(--brand-700); font-size: var(--fs-xs); text-decoration: underline; cursor: pointer; }
     .group > summary { display: flex; align-items: baseline; gap: var(--s-2); cursor: pointer; list-style: none; }
     .group > summary::-webkit-details-marker { display: none; }

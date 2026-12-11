@@ -263,35 +263,6 @@ pre {
 }
 
 /* The phone preview: display only, from the form's values. */
-.pvtabs {
-  display: flex;
-  gap: var(--s-1);
-  padding: var(--s-1);
-  border-radius: var(--r-pill);
-  background: var(--brand-50);
-}
-.pvtabs button {
-  flex: 1 1 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s-1);
-  min-height: var(--ctl-sm);
-  border: 0;
-  border-radius: var(--r-pill);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.pvtabs button.on {
-  background: var(--white);
-  color: var(--brand-700);
-  font-weight: 500;
-  box-shadow: var(--shadow-sm);
-}
 .phone {
   align-self: center;
   width: min(100%, 15rem);

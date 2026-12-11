@@ -144,7 +144,7 @@ const manilaToday = () => manilaDay(Date.now());
         <section class="bcard dtools" aria-label="Find a disaster">
           <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Find a disaster by name</span>
             <input type="search" placeholder="Find a disaster by name" [value]="q()" (input)="find($any($event.target).value)" /></label>
-          <div class="dseg" role="group" aria-label="Show">
+          <div class="segbar" role="group" aria-label="Show">
             @for (o of showOptions(); track o.key) {
               <button type="button" [class.on]="show() === o.key" [attr.aria-pressed]="show() === o.key" (click)="pick(o.key)">{{ o.label }} <span class="n">{{ o.n }}</span></button>
             }
@@ -353,11 +353,7 @@ const manilaToday = () => manilaDay(Date.now());
     .dtable .nc { color: var(--muted); font-size: var(--fs-sm); } .dtable .go { text-align: right; white-space: nowrap; }
     .dtable .due { display: inline-block; }
     .dtools { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
-    .dtools .bsearch { flex: 1 1 18rem; } .dtools .bsearch input { min-height: var(--ctl); font-size: var(--fs-sm); }
-    .dseg { display: inline-flex; flex-wrap: wrap; gap: var(--s-1); padding: var(--s-1); border-radius: calc(var(--ctl-sm) / 2 + var(--s-1)); background: var(--paper); }
-    .dseg button { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
-    .dseg button.on { background: var(--white); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-sm); }
-    .dseg .n { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+    .dtools .bsearch { flex: 1 1 18rem; } .dtools .bsearch input { min-height: var(--ctl); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .dcard { display: flex; flex-direction: column; gap: var(--s-2); }
     .dcard .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .dcard h2 { font-size: var(--fs-lg); margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

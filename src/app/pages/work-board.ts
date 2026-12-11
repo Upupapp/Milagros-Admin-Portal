@@ -1,6 +1,7 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon, ROW_FILTER_CSS } from '../core/ui';
+import { FilterPanel } from './filter-panel';
 import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, kindOf, phaseOf, waitedFor } from '../core/work-items';
 
 /**
@@ -10,7 +11,7 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
  */
 @Component({
   selector: 'app-work-board',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, FilterPanel],
   template: `
     <div class="filters" role="group" aria-label="Filter my work">
       <label class="srch"><app-icon name="search" [size]="16" /><input type="search" placeholder="Name, reference or barangay" aria-label="Search my work" [value]="f().q" (input)="set({ q: $any($event.target).value })" /></label>
@@ -20,26 +21,29 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
           @for (s of stages(); track s.key) { <option [value]="s.key" [selected]="f().stage === s.key">{{ s.label }} ({{ s.n }})</option> }
         </select>
       </label>
-      <label class="fl">Kind
-        <select (change)="set({ kind: $any($event.target).value })">
-          <option value="" [selected]="!f().kind">All kinds ({{ cards().length }})</option>
-          @for (k of kinds(); track k.label) { <option [value]="k.label" [selected]="f().kind === k.label">{{ k.label }} ({{ k.n }})</option> }
-        </select>
-      </label>
-      <label class="fl">Waiting
-        <select (change)="set({ days: +$any($event.target).value })">
-          <option value="0" [selected]="!f().days">Any time</option>
-          <option value="1" [selected]="f().days === 1">Over 1 day</option>
-          <option value="3" [selected]="f().days === 3">Over 3 days</option>
-        </select>
-      </label>
-      <label class="fl">Sort
-        <select (change)="set({ newest: $any($event.target).value === 'new' })">
-          <option value="old" [selected]="!f().newest">Oldest first</option>
-          <option value="new" [selected]="f().newest">Newest first</option>
-        </select>
-      </label>
-      <label class="chk"><input type="checkbox" [checked]="f().fresh" (change)="set({ fresh: $any($event.target).checked })" />New since my last visit</label>
+      <!-- Picker B (owner, 11 Dec 2026): search and Stage stay on the row; the other filters sit in the Filters panel. -->
+      <app-filter-panel [active]="extrasOn()" [results]="shownCount()" [noun]="['record', 'records']" (clear)="clearExtras()">
+        <label class="fl">Kind
+          <select (change)="set({ kind: $any($event.target).value })">
+            <option value="" [selected]="!f().kind">All kinds ({{ cards().length }})</option>
+            @for (k of kinds(); track k.label) { <option [value]="k.label" [selected]="f().kind === k.label">{{ k.label }} ({{ k.n }})</option> }
+          </select>
+        </label>
+        <label class="fl">Waiting
+          <select (change)="set({ days: +$any($event.target).value })">
+            <option value="0" [selected]="!f().days">Any time</option>
+            <option value="1" [selected]="f().days === 1">Over 1 day</option>
+            <option value="3" [selected]="f().days === 3">Over 3 days</option>
+          </select>
+        </label>
+        <label class="fl">Sort
+          <select (change)="set({ newest: $any($event.target).value === 'new' })">
+            <option value="old" [selected]="!f().newest">Oldest first</option>
+            <option value="new" [selected]="f().newest">Newest first</option>
+          </select>
+        </label>
+        <label class="chk"><input type="checkbox" [checked]="f().fresh" (change)="set({ fresh: $any($event.target).checked })" />New since my last visit</label>
+      </app-filter-panel>
     </div>
     @if (cards().length && !shownCount()) {
       <p class="none" role="status">No work matches these filters. <button type="button" class="btn small" (click)="clear()">Clear filters</button></p>
@@ -89,6 +93,14 @@ export class WorkBoard {
   }
   protected clear() {
     this.f.set(NO_WORK_FILTER);
+  }
+  /** The filters in the Filters panel that are on (Kind, Waiting, Sort, New since my last visit). */
+  protected readonly extrasOn = computed(() => {
+    const f = this.f();
+    return [f.kind, f.days, f.newest, f.fresh].filter(Boolean).length;
+  });
+  protected clearExtras() {
+    this.set({ kind: '', days: 0, newest: false, fresh: false });
   }
   /** New since my last visit: not there then (everything, on a first visit), or marked New since. */
   private readonly fresh = (c: WorkCard) => {

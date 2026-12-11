@@ -23,7 +23,7 @@ import { serviceStatus } from '../../core/status';
         <app-icon name="search" [size]="16" />
         <input type="search" [value]="q()" (input)="q.set($any($event.target).value)" placeholder="Name, group or office" />
       </label>
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by status">
+      <div class="segbar" role="group" aria-label="Filter by status">
         @for (s of statuses; track s) { <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ s }}</button> }
       </div>
     </div>

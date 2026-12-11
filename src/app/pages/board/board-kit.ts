@@ -1,4 +1,4 @@
-import { Component, input, model } from '@angular/core';
+import { Component, computed, input, model } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ChipRow } from '../../core/ui';
 
@@ -19,35 +19,48 @@ export interface BoardTab {
 @Component({
   selector: 'app-board-tabs',
   imports: [RouterLink, ChipRow],
+  // Picker B (owner, 11 Dec 2026): one segmented bar, no pills. A filter row with more than six options shows five
+  // and puts the rest under "More"; a row of links (another view) keeps every link in the bar.
   template: `
-    <!-- UI review FE-11: one line that scrolls sideways on a phone, and always with more than 8 tabs. -->
-    <nav class="btabs" appChipRow [many]="tabs().length > 8" [attr.aria-label]="label()">
-      @for (t of tabs(); track t.label) {
+    <!-- UI review FE-11: one line that scrolls sideways on a phone. -->
+    <nav class="btabs segbar" appChipRow [attr.aria-label]="label()">
+      @for (t of shown(); track t.label) {
         @if (t.link) {
           <a [routerLink]="t.link" [queryParams]="t.query ?? null" [class.on]="t.value !== undefined && t.value === selected()" [attr.aria-current]="t.value !== undefined && t.value === selected() ? 'page' : null">{{ t.label }}@if (t.count !== undefined && t.count !== null) { <span class="n">{{ t.count }}</span> }</a>
         } @else {
           <button type="button" [class.on]="t.value === selected()" [attr.aria-pressed]="t.value === selected()" (click)="selected.set(t.value ?? '')">{{ t.label }}@if (t.count !== undefined && t.count !== null) { <span class="n">{{ t.count }}</span> }</button>
         }
       }
+      @if (rest().length) {
+        <details class="segmore" #more [class.on]="restOn()">
+          <summary>{{ restOn() ? restLabel() : 'More' }}</summary>
+          <div class="segmenu">
+            @for (t of rest(); track t.label) {
+              <button type="button" [class.on]="t.value === selected()" [attr.aria-pressed]="t.value === selected()" (click)="selected.set(t.value ?? ''); more.open = false">{{ t.label }}@if (t.count !== undefined && t.count !== null) { <span class="n">{{ t.count }}</span> }</button>
+            }
+          </div>
+        </details>
+      }
     </nav>
   `,
   styles: `
-    .btabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    a, button { min-height: var(--ctl); padding: 0 var(--s-4); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md);
-      display: inline-flex; align-items: center; gap: var(--s-2); text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease, transform 120ms ease-out; }
-    @media (hover: hover) and (pointer: fine) { a:hover, button:hover { background: var(--brand-wash); border-color: var(--brand-200); } }
-    /* UI review FE-16: a chip answers the press. */
-    a:active, button:active { transform: scale(0.97); }
-    @media (prefers-reduced-motion: reduce) { a:active, button:active { transform: none; } }
-    .on, .on:hover { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); }
-    .n { min-width: var(--s-6); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); text-align: center; font-weight: 500; }
-    .on .n { background: var(--on-brand-soft); color: var(--white); }
+    :host { display: block; min-width: 0; }
+    .btabs { overflow: visible; }
   `,
 })
 export class BoardTabs {
   readonly tabs = input.required<BoardTab[]>();
   readonly label = input('Views');
   readonly selected = model('');
+  /** A filter row (no links) longer than this shows five options and folds the rest under "More". */
+  private readonly fold = computed(() => {
+    const t = this.tabs();
+    return t.length > 6 && t.every((x) => !x.link) ? 5 : t.length;
+  });
+  protected readonly shown = computed(() => this.tabs().slice(0, this.fold()));
+  protected readonly rest = computed(() => this.tabs().slice(this.fold()));
+  protected readonly restOn = computed(() => this.rest().some((t) => t.value === this.selected()));
+  protected readonly restLabel = computed(() => this.rest().find((t) => t.value === this.selected())?.label ?? 'More');
 }
 
 /**
@@ -85,7 +98,7 @@ export const BOARD_STYLES = `
   .bempty { padding: var(--s-4); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
   .bsearch { position: relative; display: flex; align-items: center; flex: 1 1 280px; color: var(--muted); }
   .bsearch app-icon { position: absolute; left: var(--s-3); }
-  .bsearch input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
+  .bsearch input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
   .tag { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
   .tag.dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 `;

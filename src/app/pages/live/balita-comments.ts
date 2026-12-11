@@ -24,13 +24,13 @@ const PAGE = 20;
       <h1 id="ac-h">All comments</h1>
       <p class="muted">Residents' comments on Balita posts, newest first. Hidden ones leave the app; residents see “Hidden by the LGU”.</p>
       <div class="frow">
-        <div class="tabs" role="group" aria-label="Filter by visibility">
+        <div class="tabs segbar" role="group" aria-label="Filter by visibility">
           @for (s of states; track s) { <button type="button" class="tab" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="pickStatus(s)">{{ s }}</button> }
         </div>
         <label class="psel"><span class="sr-only">Post</span>
           <select aria-label="Post" [value]="post()" (change)="pickPost($any($event.target).value)">
             <option value="">All posts</option>@for (p of posts(); track p.id) { <option [value]="p.id" [selected]="p.id === post()">{{ p.title }}</option> }
-          </select><app-icon class="chev" name="down" [size]="14" /></label>
+          </select></label>
       </div>
       @switch (state()) {
         @case ('loading') { <p class="muted" role="status">Loading comments…</p> }
@@ -75,13 +75,9 @@ const PAGE = 20;
     .wrapc { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4) calc(var(--s-4) + var(--s-0)); }
     h1 { font-size: var(--fs-2xl); font-weight: 600; }
     .frow { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
-    .tabs { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-    .tab { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; }
-    .tab.on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 600; }
-    .psel { position: relative; display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0 calc(var(--s-6) + var(--s-1)) 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); max-width: 100%; }
-    .psel select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; padding: 0; min-height: calc(var(--ctl-sm) - 2px); color: var(--ink); font-size: var(--fs-sm); max-width: 20rem; min-width: 0; cursor: pointer; }
-    .psel select:focus-visible { outline: none; } .psel:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .psel .chev { position: absolute; right: var(--s-3); pointer-events: none; color: var(--muted); }
+    /* Picker B: the post filter is a square field with the shared chevron. */
+    .psel { display: inline-flex; max-width: 100%; min-width: 0; }
+    .psel select { max-width: 20rem; min-width: 0; cursor: pointer; }
     .cms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .cms li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
     .who { display: flex; justify-content: space-between; gap: var(--s-2); width: 100%; font-size: var(--fs-xs); color: var(--muted); } .who b { color: var(--text); font-weight: 600; }

@@ -10,6 +10,7 @@ import { LiveIncidentRegister } from '../live/incident-register';
 import { CursorPager, ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs, waited } from './board-kit';
+import { FilterPanel } from '../filter-panel';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 import { IncidentMap, MapPin } from '../live/incident-map';
 import { load, save } from '../../core/persist';
@@ -45,7 +46,19 @@ const TYPE_ICON: Record<string, string> = {
  */
 @Component({
   selector: 'app-sakuna-incidents-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager, IncidentSummary, ExportButtons, NgTemplateOutlet, IncidentMap],
+  imports: [
+    PageFrame,
+    BoardTabs,
+    RouterLink,
+    Icon,
+    ListState,
+    CursorPager,
+    IncidentSummary,
+    ExportButtons,
+    NgTemplateOutlet,
+    IncidentMap,
+    FilterPanel,
+  ],
   template: `
     <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [board]="true" [live]="true" [figures]="bannerFigures()"
       desc="Every incident report, newest first.">
@@ -60,19 +73,14 @@ const TYPE_ICON: Record<string, string> = {
       </div>
     }
 
-    <!-- Board 3 (owner, 30 Nov 2026), tidied by the designer (9 Dec 2026): two even rows of pill filters, one height.
-         Row 1 says what you are looking for (search, phase, type, disaster); row 2 narrows it (source, dates) and holds
-         the view switch at its right end. Each pill keeps its visible name inside it ("Phase", "From").
-         On a phone (designer, 9 Dec 2026): search with a Filters button at its end (a badge says how many are on); the
-         button opens the pickers as two grouped lists and the sources as chips; the view switch is the last row. -->
-    <section class="bcard toolbar" role="group" aria-label="Filter reports" [class.open]="filtersOpen()">
+    <!-- Board 3 (owner, 30 Nov 2026), tidied by the designer (9 Dec 2026). Picker B (owner, 11 Dec 2026): square fields,
+         no pills. Row 1 says what you are looking for (search, phase) and holds the Filters panel (type, disaster and the
+         dates, the less-used filters); row 2 holds the source switch and, at its right end, the view switch. Each field
+         keeps its visible name inside it ("Phase", "From"). -->
+    <section class="bcard toolbar" role="group" aria-label="Filter reports">
       <div class="frow">
         <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search reports</span>
           <input type="search" placeholder="Reference, title or barangay" [value]="filters().q ?? ''" (input)="searchSoon($any($event.target).value)" (keyup.enter)="searchNow($any($event.target).value)" /></label>
-        <button type="button" class="ftoggle" [attr.aria-expanded]="filtersOpen()" aria-controls="ir-picks ir-dates ir-src" (click)="filtersOpen.set(!filtersOpen())">
-          <app-icon name="sliders" [size]="18" /><span class="sr-only">Filters</span>@if (activeFilters()) { <span class="cnt">{{ activeFilters() }}<span class="sr-only"> on</span></span> }
-        </button>
-        <div class="picks" id="ir-picks">
         <label class="fp"><span class="pl">Phase</span>
           <select [value]="statusValue()" (change)="setStatus($any($event.target).value)">
             <option value="">Any phase</option>
@@ -84,32 +92,33 @@ const TYPE_ICON: Record<string, string> = {
             </optgroup>
           </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
         </label>
-        <label class="fp"><span class="pl">Type</span>
-          <select [value]="filters().type ?? ''" (change)="set({ type: $any($event.target).value })">
-            <option value="" [selected]="!filters().type">All types</option>
-            @for (t of types; track t[0]) { <option [value]="t[0]" [selected]="filters().type === t[0]">{{ t[1] }}</option> }
-          </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
-        </label>
-        <label class="fp wide"><span class="pl">Disaster</span>
-          <select [value]="filters().event_id ?? ''" (change)="setDisaster($any($event.target).value)">
-            <option value="" [selected]="!filters().event_id">All reports</option>
-            <option value="none" [selected]="filters().event_id === 'none'">Not linked to a disaster</option>
-            @if (eventUnknown()) { <option [value]="filters().event_id" selected>The chosen disaster</option> }
-            @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="filters().event_id === d.id">{{ d.name }}</option> }
-          </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
-        </label>
-        </div>
+        <app-filter-panel [active]="panelOn()" [results]="matched()" [noun]="['report', 'reports']" align="right" (clear)="clearExtras()">
+          <label class="fp"><span class="pl">Type</span>
+            <select [value]="filters().type ?? ''" (change)="set({ type: $any($event.target).value })">
+              <option value="" [selected]="!filters().type">All types</option>
+              @for (t of types; track t[0]) { <option [value]="t[0]" [selected]="filters().type === t[0]">{{ t[1] }}</option> }
+            </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
+          </label>
+          <label class="fp"><span class="pl">Disaster</span>
+            <select [value]="filters().event_id ?? ''" (change)="setDisaster($any($event.target).value)">
+              <option value="" [selected]="!filters().event_id">All reports</option>
+              <option value="none" [selected]="filters().event_id === 'none'">Not linked to a disaster</option>
+              @if (eventUnknown()) { <option [value]="filters().event_id" selected>The chosen disaster</option> }
+              @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="filters().event_id === d.id">{{ d.name }}</option> }
+            </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
+          </label>
+          <h3>Received between</h3>
+          <div class="dates" role="group" aria-label="Received between">
+            <label class="fp"><span class="pl">From</span><input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>
+            <label class="fp"><span class="pl">To</span><input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
+          </div>
+        </app-filter-panel>
       </div>
       <div class="frow">
-        <div class="seg src" id="ir-src" role="group" aria-label="Filter by source">
+        <div class="seg src" role="group" aria-label="Filter by source">
           @for (s of sources; track s[0]) {
             <button type="button" [class.on]="filters().source === s[0]" [attr.aria-pressed]="filters().source === s[0]" (click)="set({ source: s[0] })">{{ s[1] }}</button>
           }
-        </div>
-        <div class="dates" id="ir-dates" role="group" aria-label="Received between">
-          <label class="fp"><app-icon name="calendar" [size]="15" /><span class="pl">From</span><input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>
-          <span class="dash" aria-hidden="true">–</span>
-          <label class="fp"><span class="pl">To</span><input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
         </div>
         @if (filtered()) { <button type="button" class="btn small clear" (click)="clearFilters()">Clear filters</button> }
         @if (view() === 'list') {
@@ -247,55 +256,32 @@ const TYPE_ICON: Record<string, string> = {
     BOARD_STYLES +
     SAKUNA_BOARD_STYLES +
     `
-    /* Designer (9 Dec 2026): every filter is one height (the source switch's), in two even rows. */
+    /* Designer (9 Dec 2026): every filter is one height (the source switch's), in two even rows. Picker B (owner,
+       11 Dec 2026): the fields are square. */
     .toolbar { --fh: calc(var(--ctl-sm) + var(--s-2)); gap: var(--s-3); }
     .frow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
-    .toolbar .bsearch { flex: 1 1 18rem; min-width: 14rem; } .toolbar .bsearch input { min-height: var(--fh); font-size: var(--fs-sm); }
-    .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--fh); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
+    .toolbar .bsearch { flex: 1 1 18rem; min-width: 14rem; } .toolbar .bsearch input { min-height: var(--fh); border-radius: var(--r-md); font-size: var(--fs-sm); }
+    .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--fh); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
     .fp:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
     .fp select { appearance: none; -webkit-appearance: none; field-sizing: content; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 0 calc(var(--s-5) + var(--s-1)) 0 0; min-height: calc(var(--fh) - 2px); max-width: 12rem; cursor: pointer; }
-    .fp input { border: 0; background: transparent; color: var(--ink); font: inherit; min-height: calc(var(--fh) - 2px); padding: 0; }
+    .fp input { min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; min-height: calc(var(--fh) - 2px); padding: 0; }
     .fp select:focus-visible, .fp input:focus-visible { outline: none; }
-    .fp .pl { color: var(--muted); white-space: nowrap; } .fp > app-icon { color: var(--slate); flex: none; }
+    .fp .pl { color: var(--muted); white-space: nowrap; }
     .fp .chev { position: absolute; right: var(--s-3); display: inline-flex; pointer-events: none; color: var(--muted); }
-    .fp.wide select { max-width: 16rem; }
-    .dates { display: inline-flex; align-items: center; gap: var(--s-1); } .dates .dash { color: var(--muted); }
+    /* In the Filters panel each field fills the row: its name on the left, its value on the right. */
+    app-filter-panel .fp { display: flex; width: 100%; }
+    app-filter-panel .fp select { flex: 1 1 auto; min-width: 0; max-width: 16rem; field-sizing: fixed; text-align: right; text-align-last: right; }
+    app-filter-panel .fp input { flex: 1 1 auto; text-align: right; }
+    .dates { display: flex; flex-direction: column; gap: var(--s-2); }
     .layout { margin-left: auto; }
-    .fp input { min-width: 0; }
-    .picks { display: contents; } .ftoggle { display: none; }
-    /* Phone (designer, 9 Dec 2026): search; Filters and the view switch; then, when open, two grouped lists and source chips. */
     @media (max-width: 760px) {
-      .toolbar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-      .frow { display: contents; }
-      .toolbar .bsearch { order: 1; flex: 1 1 0; min-width: 0; }
-      .ftoggle { order: 2; position: relative; display: inline-grid; place-items: center; flex: none; width: var(--fh); height: var(--fh); padding: 0; border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); cursor: pointer; }
-      .ftoggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-      .ftoggle .cnt { position: absolute; top: calc(-1 * var(--s-1)); right: calc(-1 * var(--s-1)); display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 var(--s-1); border-radius: var(--r-pill); border: 2px solid var(--white); background: var(--brand); color: var(--white); font-size: var(--fs-xs); font-weight: 600; }
-            .toolbar.open .ftoggle { border-color: var(--brand); background: var(--brand-50); }
-            .toolbar .layout { order: 8; flex: 1 1 100%; margin-left: 0; } .toolbar .layout button { flex: 1 1 0; justify-content: center; }
-      .picks, .dates { flex: 1 1 100%; display: flex; flex-direction: column; align-items: stretch; gap: 0; border: 1px solid var(--muted); border-radius: var(--r-lg); background: var(--white); overflow: hidden; }
-      .picks { order: 3; } .dates { order: 4; }
-      .picks .fp, .dates .fp { border: 0; border-radius: 0; padding: 0 var(--s-4); gap: var(--s-3); }
-      .picks .fp + .fp, .dates .fp + .fp { border-top: 1px solid var(--line); }
-      .picks .fp:focus-within, .dates .fp:focus-within { outline-offset: -2px; }
-      .picks .pl, .dates .pl { flex: none; width: 4.5rem; }
-      .picks select { flex: 1 1 auto; min-width: 0; max-width: none; field-sizing: fixed; text-align: right; text-align-last: right; }
-      .picks .chev { right: var(--s-4); }
-      .dates .fp > app-icon, .dates .dash { display: none; }
-      .dates input { flex: 1 1 auto; width: 100%; text-align: right; }
-      .src { order: 5; flex: 1 1 100%; background: transparent; padding: 0; gap: var(--s-2); }
-      .src button { border: 1px solid var(--line); background: var(--white); }
-      .src button.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); box-shadow: none; }
-      .toolbar .clear { order: 6; }
-      .toolbar:not(.open) :is(.picks, .dates, .src, .clear) { display: none; }
+      .toolbar .bsearch { flex: 1 1 100%; min-width: 0; }
+      .toolbar .layout { flex: 1 1 100%; margin-left: 0; } .toolbar .layout button { flex: 1 1 0; justify-content: center; }
     }
     .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
     @media (max-width: 1100px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } }
     .blist.compact td { padding: var(--s-2); } .blist.compact .t { font-size: var(--fs-sm); white-space: nowrap; } .t2 { display: block; color: var(--ink); }
     .blist.compact td.r a { color: var(--muted); font-size: var(--fs-xs); }
-    .toolbar .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .pick { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
-    .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-pill); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
     .bsearch { flex: 1 1 220px; }
     .exp { flex-direction: row; flex-wrap: wrap; align-items: center; }
     .bcard h2 .bnote { font-weight: 400; margin-left: var(--s-1); }
@@ -328,13 +314,15 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   protected readonly phaseShort = PHASE_SHORT;
   protected readonly waited = waited;
   protected readonly exportOpen = signal(false);
-  /** Phone only (designer, 9 Dec 2026): the Filters button opens the pickers, dates and sources. */
-  protected readonly filtersOpen = signal(false);
-  /** How many filters are on besides the search (source, phase, type, disaster, each date), for the Filters button. */
-  protected readonly activeFilters = computed(() => {
+  /** How many of the Filters panel's filters are on (type, disaster, each date). */
+  protected readonly panelOn = computed(() => {
     const f = this.filters();
-    return [f.source, f.phase || f.legacy_status, f.type, f.event_id, f.from, f.to].filter(Boolean).length;
+    return [f.type, f.event_id, f.from, f.to].filter(Boolean).length;
   });
+  /** "Clear all" in the Filters panel: just the panel's filters. */
+  protected clearExtras() {
+    this.set({ type: undefined, event_id: undefined, from: undefined, to: undefined });
+  }
 
   protected readonly chips = computed(() =>
     groupChips('incident-reports', this.who.current(), { '/sakuna/incident-reports': this.matched() }),

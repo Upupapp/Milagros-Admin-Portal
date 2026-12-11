@@ -12,6 +12,7 @@ import { pageFor } from '../../core/pages';
 import { Icon } from '../../core/ui';
 import { CursorPager, ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
+import { FilterPanel } from '../filter-panel';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
 import { fmtDate } from '../../core/dates';
 import { toneOf } from '../../core/status';
@@ -76,7 +77,7 @@ export function publishedDays(words: unknown): number | null {
  */
 @Component({
   selector: 'app-dokyu-queue-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager, FilterPanel],
   template: `
     <app-page-frame [tab]="tab" [active]="sub" [title]="title" [board]="true" [live]="true" [figures]="figures()" [desc]="desc">
       @if (canImport()) { <a inBanner class="btn light" routerLink="/tulong/imports">Import past records</a> }
@@ -89,9 +90,11 @@ export function publishedDays(words: unknown): number | null {
         <div class="bhead">
           <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ noun }}s</span>
             <input type="search" [value]="typed()" (input)="type($any($event.target).value)" [placeholder]="'Search reference, resident or ' + (kind === 'tulong' ? 'program' : 'service')" /></label>
-          <button type="button" class="filter" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">Claimed by me</button>
-          @if (kind === 'tulong') { <button type="button" class="filter" [class.on]="imported()" [attr.aria-pressed]="imported()" (click)="toggleImported()">Imported</button> }
-          @if (item()) { <button type="button" class="filter on" aria-pressed="true" (click)="item.set('')">Service: {{ item() }} <span aria-hidden="true">×</span><span class="sr-only">, remove this filter</span></button> }
+          <app-filter-panel [active]="extrasOn()" [results]="list.total()" [noun]="[noun, noun + 's']" align="right" (clear)="clearExtras()">
+            <button type="button" class="filter" [class.on]="mine()" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">Claimed by me</button>
+            @if (kind === 'tulong') { <button type="button" class="filter" [class.on]="imported()" [attr.aria-pressed]="imported()" (click)="toggleImported()">Imported</button> }
+            @if (item()) { <button type="button" class="filter on" aria-pressed="true" (click)="item.set('')">Service: {{ item() }}<span class="sr-only">, remove this filter</span></button> }
+          </app-filter-panel>
           <span class="bnote">{{ shown() }}</span>
         </div>
         @if (fileable().length) {
@@ -160,8 +163,6 @@ export function publishedDays(words: unknown): number | null {
     `
     .walkin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .walkin select { min-height: var(--ctl-sm); min-width: 0; flex: 0 1 18rem; }
-    .filter { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-xs); cursor: pointer; }
-    .filter.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
     .t.sm { font-size: var(--fs-sm); font-weight: 400; }
     .blist td.late { color: var(--rose); font-weight: 500; }
     td .tag + .tag { margin-left: var(--s-1); }
@@ -208,6 +209,13 @@ export class DokyuQueueBoard {
     if (on && this.status() === 'open') this.status.set('all');
   }
   protected readonly mine = signal(false);
+  /** Picker B: the toggles behind Filters (Claimed by me, Imported, a service from an overview link). */
+  protected readonly extrasOn = computed(() => Number(this.mine()) + Number(this.imported()) + Number(!!this.item()));
+  protected clearExtras() {
+    this.mine.set(false);
+    this.imported.set(false);
+    this.item.set('');
+  }
   /** One service, by its catalogue item (the overview links by service key). */
   protected readonly item = signal('');
   protected readonly typed = signal('');
