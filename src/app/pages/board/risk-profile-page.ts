@@ -45,7 +45,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
       }
     </app-page-frame>
     @if (!canView()) {
-      <p class="bempty">This page needs Barangay preparedness access. Ask an administrator for it.</p>
+      <p class="bempty">Needs Barangay preparedness access.</p>
     } @else if (busy()) {
       <p class="bempty" aria-busy="true">Loading the risk profile…</p>
     } @else if (error()) {
@@ -54,9 +54,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
       <div class="rgrid">
         <!-- 3 · Preparedness readiness -->
         <section class="bcard rise d1" aria-labelledby="rd-h">
-          <div class="bhead"><h2 id="rd-h">Preparedness readiness</h2><span [class]="'tag dot ' + groupTone[r.group]">{{ r.group === 'validated' ? 'Validated · current' : groupWord(r.group) }}</span></div>
+          <div class="bhead"><h2 id="rd-h">Preparedness readiness</h2><span [class]="'tag dot ' + groupTone[r.group]">{{ groupWord(r.group) }}</span></div>
           @if (r.group === 'unassessed') {
-            <p class="bempty">No assessment yet, so readiness is not counted.</p>
+            <p class="bempty">Not assessed yet.</p>
           } @else {
             <div class="ring">
               <span class="dial">
@@ -66,10 +66,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
               <div class="rtext">
                 @if (r.readiness.counted) {
                   <h3>{{ word(r) }}</h3>
-                  <p>{{ r.readiness.complete }} planning checks complete, {{ r.readiness.open }} open, {{ r.readiness.unknown }} not reviewed. Counted only from this validated assessment.</p>
+                  <p>{{ r.readiness.complete }} complete, {{ r.readiness.open }} open, {{ r.readiness.unknown }} not reviewed.</p>
                 } @else {
                   <h3 class="muted">{{ r.group === 'stale' ? 'Review expired' : 'Not official yet' }}</h3>
-                  <p>{{ r.group === 'stale' ? 'Last review ended ' + (r.expires_on ? day(r.expires_on) : 'on a date not recorded') + '; not counted until renewed.' : 'Counts once the assessment is validated.' }}</p>
+                  <p>{{ r.group === 'stale' ? 'Ended ' + (r.expires_on ? day(r.expires_on) : '–') + '. Renew to count it.' : 'Counts once validated.' }}</p>
                 }
               </div>
             </div>
@@ -84,7 +84,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
         <!-- 4 · Vulnerable sectors -->
         <section class="bcard rise d2 span2" aria-labelledby="vs-h">
-          <div class="bhead"><h2 id="vs-h">Vulnerable sectors</h2>@if (r.people; as p) { <span class="bnote">Of {{ p.people.toLocaleString('en-PH') }} registered residents · a person can be in more than one</span> }</div>
+          <div class="bhead"><h2 id="vs-h">Vulnerable sectors</h2>@if (r.people; as p) { <span class="bnote">Of {{ p.people.toLocaleString('en-PH') }} residents · groups overlap</span> }</div>
           @if (r.people; as p) {
             <ul class="sec">
               @for (s of sectors(); track s.label) {
@@ -92,7 +92,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
                   <span class="sb" aria-hidden="true"><span [style.width.%]="s.pct" [style.background]="s.color"></span></span></li>
               }
               <li class="na"><span class="sl">Pregnant and lactating</span><span class="bnote">Not in the registry</span>
-                <span class="bnote full">Recorded only on evacuee lists during a disaster, so the registry cannot count them.</span></li>
+                <span class="bnote full">Only on evacuee lists.</span></li>
             </ul>
             <div class="tiles">
               <div><b>{{ few(p.households_with.senior) }}</b><span>Households with a senior</span></div>
@@ -100,15 +100,15 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
               <div><b>{{ few(p.households_with.four_ps) }}</b><span>4Ps households</span></div>
               <div><b>{{ few(p.households_with.solo_parent) }}</b><span>Solo-parent households</span></div>
             </div>
-            @if (canVulnerability()) { <a class="lnk" routerLink="/residents/household-vulnerability">Open Residents › Household vulnerability</a> }
+            @if (canVulnerability()) { <a class="lnk" routerLink="/residents/household-vulnerability">Open Household vulnerability</a> }
           } @else {
-            <p class="bempty grow">Not in your access. Registry counts need Residents › Resident registry for this barangay.</p>
+            <p class="bempty grow">Not in your access.</p>
           }
         </section>
 
         <!-- 5 · Risk profile -->
         <section class="bcard rise d3" aria-labelledby="rk-h">
-          <div class="bhead"><h2 id="rk-h">Risk profile</h2><span [class]="'tag ' + riskTone(r.risk)">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) + ' · recorded' }}</span></div>
+          <div class="bhead"><h2 id="rk-h">Risk profile</h2><span [class]="'tag ' + riskTone(r.risk)">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) }}</span></div>
           <dl class="rows">
             <div><dt>Hazards</dt><dd class="wrap tags">@for (h of hazards(); track h) { <span class="tag tone-slate">{{ h }}</span> } @empty { Not recorded }</dd></div>
             <div><dt>Assessed</dt><dd>{{ r.assessed_on ? day(r.assessed_on) : 'Not recorded' }}@if (r.expires_on) { · review by {{ day(r.expires_on) }} }</dd></div>
@@ -123,16 +123,16 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
               @for (p of pins(); track $index) { <span [class]="'pinm ' + (p.flood ? 'fl' : 'ot')" [style.left.%]="p.x" [style.top.%]="p.y"></span> }
             </div>
             <p class="legend"><span class="k fl"></span>Flooding <span class="k ot"></span>Other</p>
-            <p class="bnote">{{ inc.located }} of {{ inc.total }} incidents have a map location</p>
+            <p class="bnote">{{ inc.located }} of {{ inc.total }} incidents mapped</p>
           } @else {
-            <p class="bempty grow">Incident locations are not in your access.</p>
+            <p class="bempty grow">Not in your access.</p>
           }
           @if (canIncidents()) { <a class="lnk" routerLink="/sakuna/incident-reports">Open Incident reports</a> }
         </section>
 
         <!-- 6 · Resources -->
         <section class="bcard rise d3" aria-labelledby="rs-h">
-          <div class="bhead"><h2 id="rs-h">Resources</h2><span class="bnote">From center profiles and Command</span></div>
+          <h2 id="rs-h">Resources</h2>
           <div class="tiles two">
             <div><b>{{ r.capacity ?? '–' }}</b><span>Reported capacity</span></div>
             <div><b>{{ r.exposed_households ?? '–' }}</b><span>Exposed households</span></div>
@@ -142,43 +142,43 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
               @for (c of cs; track c.id) {
                 <li><span class="ri"><app-icon name="building" [size]="16" /></span>
                   <span class="rt">@if (canCentres()) { <a [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a> } @else { {{ c.name }} }
-                    <small>Reported capacity {{ c.capacity ?? 'not recorded' }}{{ c.services.length ? ' · ' + c.services.join(', ') : '' }}</small></span>
+                    <small>Capacity {{ c.capacity ?? '–' }}{{ c.services.length ? ' · ' + c.services.join(', ') : '' }}</small></span>
                   <span [class]="'tag ' + centreTone(c.status)">{{ w(c.status) }}</span></li>
               } @empty {
-                <li><span class="ri"><app-icon name="building" [size]="16" /></span><span class="rt">Evacuation center<small>None recorded in this barangay</small></span><span class="tag tone-slate">Unknown</span></li>
+                <li><span class="ri"><app-icon name="building" [size]="16" /></span><span class="rt">Evacuation center<small>None recorded</small></span><span class="tag tone-slate">Unknown</span></li>
               }
             } @else {
               <li><span class="ri"><app-icon name="building" [size]="16" /></span><span class="rt">Evacuation centers<small>Not in your access</small></span></li>
             }
             @if (detail()?.teams; as ts) {
               @for (t of ts; track t.name) {
-                <li><span class="ri"><app-icon name="users" [size]="16" /></span><span class="rt">{{ t.name }}<small>{{ t.office }} team · covers {{ t.coverage.join(', ') }}</small></span>
+                <li><span class="ri"><app-icon name="users" [size]="16" /></span><span class="rt">{{ t.name }}<small>{{ t.office }} · {{ t.coverage.join(', ') }}</small></span>
                   <span [class]="'tag ' + teamTone(t.status)">{{ w(t.status) }}</span></li>
               } @empty {
-                <li><span class="ri"><app-icon name="users" [size]="16" /></span><span class="rt">Response team<small>None recorded for this barangay</small></span><span class="tag tone-slate">Unknown</span></li>
+                <li><span class="ri"><app-icon name="users" [size]="16" /></span><span class="rt">Response team<small>None recorded</small></span><span class="tag tone-slate">Unknown</span></li>
               }
             }
-            <li><span class="ri"><app-icon name="box" [size]="16" /></span><span class="rt">Relief stock<small>Not recorded for this barangay</small></span><span class="tag tone-slate">Unknown</span></li>
+            <li><span class="ri"><app-icon name="box" [size]="16" /></span><span class="rt">Relief stock<small>Not recorded</small></span><span class="tag tone-slate">Unknown</span></li>
             @if (detail()?.contacts !== null && detail()?.contacts !== undefined) {
               <li><span class="ri"><app-icon name="phone" [size]="16" /></span><span class="rt">Coordination contacts<small>{{ detail()!.contacts }} in the directory</small></span></li>
             }
           </ul>
-          <p class="bnote foot">Capacity is what a center reports{{ r.capacity_source ? ' (' + r.capacity_source + ')' : '' }}, not checked space.</p>
+          <p class="bnote foot">Capacity is reported, not checked.</p>
         </section>
 
         <!-- 7 · Past disasters -->
         <section class="bcard rise d3" aria-labelledby="hs-h">
-          <div class="bhead"><h2 id="hs-h">Past disasters</h2><span class="bnote">Recorded in Disasters</span></div>
+          <h2 id="hs-h">Past disasters</h2>
           @if (detail()?.disasters; as ds) {
             <table class="dt">
               <thead><tr><th>Disaster</th><th class="n">Families affected</th><th class="n">Evacuated</th></tr></thead>
               <tbody>@for (d of ds.slice(0, 3); track d.id) {
-                <tr><td>@if (canDisasters()) { <a [routerLink]="['/sakuna/disasters', d.id, 'affected']">{{ d.name }}</a> } @else { {{ d.name }} }<small>{{ d.started_on ? month(d.started_on) : 'Date not recorded' }}</small></td>
+                <tr><td>@if (canDisasters()) { <a [routerLink]="['/sakuna/disasters', d.id, 'affected']">{{ d.name }}</a> } @else { {{ d.name }} }<small>{{ d.started_on ? month(d.started_on) : '–' }}</small></td>
                   <td class="n">{{ d.families_affected === null ? '–' : few(d.families_affected) }}</td><td class="n">{{ d.evacuated === null ? '–' : few(d.evacuated) }}</td></tr>
-              } @empty { <tr><td colspan="3" class="bnote">No disaster recorded for this barangay.</td></tr> }</tbody>
+              } @empty { <tr><td colspan="3" class="bnote">None recorded.</td></tr> }</tbody>
             </table>
           } @else {
-            <p class="bempty">Disasters are not in your access.</p>
+            <p class="bempty">Not in your access.</p>
           }
           <h3 class="bsub">Incidents by month, last 12</h3>
           @if (trend(); as t) {
@@ -187,7 +187,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
             </div>
             <div class="axis"><span>{{ t[0]?.m }}</span><span>{{ t[5]?.m }}</span><span>{{ t[t.length - 1]?.m }}</span></div>
           } @else {
-            <p class="bempty grow">Incidents are not in your access.</p>
+            <p class="bempty grow">Not in your access.</p>
           }
           @if (canDisasters()) { <a class="lnk" routerLink="/sakuna/disasters">Open Disasters</a> }
         </section>
@@ -322,9 +322,7 @@ export class RiskProfilePage {
   protected readonly subtitle = computed(() => {
     const r = this.row();
     if (!r) return 'Risk profile';
-    return ['Risk profile', r.hazard || 'hazard not recorded', r.assessed_on ? 'assessed ' + fmtDate(r.assessed_on) : 'not assessed'].join(
-      ' · ',
-    );
+    return [r.hazard || 'Hazard not recorded', r.assessed_on ? 'assessed ' + fmtDate(r.assessed_on) : 'not assessed'].join(' · ');
   });
   protected readonly figures = computed<BannerFigure[]>(() => {
     const r = this.row();
@@ -346,7 +344,7 @@ export class RiskProfilePage {
     if (!r) return [];
     const by = orderedChecks(r);
     // The office is the first word of the owner ("MSWDO Staff 2" → MSWDO); staff stay named by role.
-    return CHECKS.map((c, i) => ({ ...c, status: by[i].status, office: by[i].owner ? by[i].owner.split(/\s+/)[0] : 'No owner yet' }));
+    return CHECKS.map((c, i) => ({ ...c, status: by[i].status, office: by[i].owner ? by[i].owner.split(/\s+/)[0] : 'No owner' }));
   });
   protected readonly hazards = computed(() =>
     (this.row()?.hazard ?? '')
@@ -440,7 +438,7 @@ export class RiskProfilePage {
     return s === 'available' ? 'tone-green' : s === 'unknown' ? 'tone-slate' : 'tone-gold';
   }
   protected groupLine(r: RiskRow) {
-    if (r.group === 'validated') return 'Validated · current to ' + (r.expires_on ? fmtDate(r.expires_on) : 'a date not recorded');
+    if (r.group === 'validated') return 'Validated to ' + (r.expires_on ? fmtDate(r.expires_on) : '–');
     return GROUP_WORDS[r.group];
   }
   protected print() {

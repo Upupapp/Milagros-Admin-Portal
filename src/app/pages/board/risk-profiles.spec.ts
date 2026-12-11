@@ -120,7 +120,7 @@ describe('Barangay risk profiles (A1)', () => {
     });
     const f = TestBed.createComponent(RiskProfilesBoard);
     f.detectChanges();
-    expect((f.nativeElement as HTMLElement).textContent).toContain('needs Barangay preparedness access');
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Needs Barangay preparedness access');
   });
 
   it('words readiness and hides small counts', () => {
@@ -182,7 +182,7 @@ describe('Barangay risk profile page (A2)', () => {
         },
       },
     );
-    expect(el.textContent).toContain('2 of 3 incidents have a map location');
+    expect(el.textContent).toContain('2 of 3 incidents mapped');
     expect(el.querySelectorAll('.pinm').length).toBe(2);
     expect(el.textContent).toContain('Typhoon sample A');
     expect(el.querySelector('.dt tbody td.n')?.textContent?.trim()).toBe('<5');
@@ -206,10 +206,8 @@ describe('Barangay risk profile page (A2)', () => {
     );
     expect(el.textContent).toContain('Not official yet');
     expect(el.textContent).not.toContain('of 5 complete');
-    expect(el.textContent).toContain('Registry counts need Residents');
-    expect(el.textContent).toContain('Incidents are not in your access');
-    expect(el.textContent).toContain('Incident locations are not in your access');
-    expect(el.textContent).toContain('Disasters are not in your access');
+    expect(el.textContent).toContain('Not in your access.');
+    expect(el.querySelectorAll('.bempty').length).toBeGreaterThanOrEqual(4);
     expect(hrefs(el)).not.toContain('/sakuna/disasters');
     expect(hrefs(el)).not.toContain('/residents/household-vulnerability');
     expect(hrefs(el)).not.toContain('/sakuna/incident-reports');
