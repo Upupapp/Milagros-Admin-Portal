@@ -6,6 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { DamageApi, DamageAssessment, emptyDamageContent } from '../../core/damage-api';
 import { PreparednessApi, PreparednessBundle } from '../../core/preparedness-api';
 import { DamageBoard } from './damage-board';
+import { PlanningBoard } from './planning-board';
 import { PreparednessBoard } from './preparedness-board';
 
 const person = (items: Record<string, string[]>, subs: string[]): Person => ({
@@ -187,5 +188,49 @@ describe('FE-01 Barangay preparedness board', () => {
     box.dispatchEvent(new Event('input'));
     f.detectChanges();
     expect(el.textContent).toContain('No barangays match these filters.');
+  });
+
+  // Owner (12 Dec 2026): Planning is the same kind of page, with the same views bar and names, and the search in its card.
+  it('lists the unresolved planning checks, searches them in the card, and a row opens the checks step', async () => {
+    const high = row('Synthetic High', 'high', 'draft');
+    high.assessment.actions.push({ id: 'h:response', domain: 'response', owner: '', evidence: '', status: 'open', confirmed: null });
+    const plan = {
+      list: async () => ({ items: [row('Synthetic Low', 'low', 'validated'), high], total: 2, groups: {}, next_cursor: null }),
+    };
+    const p = person({ 'Barangay preparedness': ['View', 'Edit'] }, ['barangay-preparedness']);
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AccessService, useValue: access(p) }, { provide: PreparednessApi, useValue: plan }],
+    });
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const f = TestBed.createComponent(PlanningBoard);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    await until(
+      () => el.querySelectorAll('tbody tr').length === 1,
+      () => f.detectChanges(),
+    );
+    expect(Array.from(el.querySelectorAll('app-board-tabs a')).map((a) => a.textContent?.trim())).toEqual([
+      'Risk profiles',
+      'Registry',
+      'Planning',
+    ]);
+    expect(el.querySelector('app-board-tabs a[aria-current=page]')?.textContent?.trim()).toBe('Planning');
+    expect(el.querySelector('tbody tr')?.textContent).toContain('Synthetic High');
+    expect(el.querySelector('tbody tr')?.textContent).toContain('Unassigned');
+    expect(el.querySelector('.season')?.textContent).toContain('2 of 3 complete');
+    // The search box sits in the list's card.
+    const box = el.querySelector<HTMLInputElement>('.bcard input[type=search]')!;
+    expect(box).toBeTruthy();
+    el.querySelector<HTMLSelectElement>('select[aria-label="Filter by status"]')!.value = 'all';
+    el.querySelector<HTMLSelectElement>('select[aria-label="Filter by status"]')!.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(el.querySelectorAll('tbody tr').length).toBe(3);
+    box.value = 'low';
+    box.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(Array.from(el.querySelectorAll('tbody .t')).map((x) => x.textContent)).toEqual(['Synthetic Low']);
+    expect(el.querySelector('tbody a.rowpick')?.getAttribute('href')).toBe('/sakuna/barangay-preparedness/edit/id-Synthetic%20Low?step=3');
+    el.querySelector<HTMLElement>('tbody tr td:nth-child(2)')!.click();
+    expect(go).toHaveBeenCalledWith(['/sakuna/barangay-preparedness', 'edit', 'id-Synthetic Low'], { queryParams: { step: 3 } });
   });
 });

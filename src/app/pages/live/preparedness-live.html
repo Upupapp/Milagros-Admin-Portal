@@ -2,7 +2,7 @@
 <header class="phead">
   <div class="ttl">
     @if (id()) {
-    <a class="back" [routerLink]="link('registry')">‹ Barangay profiles</a>
+    <a class="back" [routerLink]="link('registry')">‹ Registry</a>
     }
     <h1>{{ title() }}</h1>
     @if (id() && bundle()) {
@@ -17,8 +17,8 @@
   @if (!id()) {
   <nav class="seg" aria-label="Preparedness views">
     <a routerLink="/sakuna/barangay-preparedness/risk">Risk profiles</a>
-    <a [routerLink]="link('registry')" [attr.aria-current]="view === 'registry' ? 'page' : null">Barangay profiles</a>
-    <a [routerLink]="link('planning')" [attr.aria-current]="view === 'planning' ? 'page' : null">Preparedness actions</a>
+    <a [routerLink]="link('registry')" [attr.aria-current]="view === 'registry' ? 'page' : null">Registry</a>
+    <a [routerLink]="link('planning')" [attr.aria-current]="view === 'planning' ? 'page' : null">Planning</a>
   </nav>
   } @else if (bundle(); as b) {
   <div class="chips">

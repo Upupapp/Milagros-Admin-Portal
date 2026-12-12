@@ -719,8 +719,17 @@ export const routes: Routes = [
         title: 'Barangay risk profile · Milagros Admin',
         loadComponent: () => import('./pages/board/risk-profile-page').then((m) => m.RiskProfilePage),
       },
+      // Owner (12 Dec 2026): Planning is a board like Risk profiles and the Registry, with the same views bar.
+      {
+        path: 'sakuna/barangay-preparedness/planning',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'barangay-preparedness', view: 'planning' },
+        title: 'Planning · Milagros Admin',
+        loadComponent: () => import('./pages/board/planning-board').then((m) => m.PlanningBoard),
+      },
       ...[
-        ['/planning', 'planning'],
         ['/profile/:id', 'profile'],
         ['/edit/:id', 'edit'],
       ].map(([path, view]): Routes[number] => ({

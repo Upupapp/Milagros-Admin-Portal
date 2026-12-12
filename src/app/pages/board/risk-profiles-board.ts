@@ -66,8 +66,6 @@ export const SQUARES_STYLES = `
       <app-board-tabs label="Preparedness views" [tabs]="views" selected="risk" />
       @if (canView()) {
         <div class="vfields">
-          <label class="vfield vsearch"><app-icon name="search" [size]="14" /><span class="sr-only">Search barangays</span>
-            <input type="search" placeholder="Search barangay" [value]="find()" (input)="find.set($any($event.target).value)" /></label>
           <label class="vfield"><span>Recorded risk</span>
             <select aria-label="Filter by recorded risk" (change)="risk.set($any($event.target).value)">
               <option value="all" [selected]="risk() === 'all'">All ({{ rows().length }})</option>
@@ -107,7 +105,10 @@ export const SQUARES_STYLES = `
       </section>
       <div class="rgrid">
         <section class="bcard rise d2 span2" aria-labelledby="rp-h" [attr.aria-busy]="busy()">
-          <div class="bhead"><h2 id="rp-h">Barangays to look at first</h2><span class="bnote">As of {{ asOf() }}</span></div>
+          <div class="bhead"><h2 id="rp-h">Barangays to look at first</h2>
+            <span class="hright"><span class="bnote">As of {{ asOf() }}</span>
+              <label class="vfield vsearch"><app-icon name="search" [size]="14" /><span class="sr-only">Search barangays</span>
+                <input type="search" placeholder="Search barangay" [value]="find()" (input)="find.set($any($event.target).value)" /></label></span></div>
           <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangays in your access.'" (retry)="load()" />
           @if (shown().length) {
             <div class="scroll-x"><table class="blist" style="min-width: 680px"><caption class="sr-only">Barangays to look at first</caption>

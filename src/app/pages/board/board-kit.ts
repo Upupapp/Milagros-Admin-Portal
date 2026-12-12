@@ -123,6 +123,8 @@ export const BOARD_STYLES = `
   .vsearch { padding-right: var(--s-3); }
   .vsearch input { width: calc(var(--ctl-xl) * 2.6); min-height: calc(var(--ctl-sm) - var(--s-1)); padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); box-shadow: none; }
   .vfield input:focus { outline: none; }
+  /* A card head's right side: a search box and a note (owner, 12 Dec 2026: the search sits in the list's card). */
+  .hright { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
   tr.go { cursor: pointer; }
   a.rowpick { color: inherit; text-decoration: none; } a.rowpick:hover .t { color: var(--brand-700); text-decoration: underline; }
   .bsearch input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }

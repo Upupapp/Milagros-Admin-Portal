@@ -43,8 +43,6 @@ const BASE = '/sakuna/barangay-preparedness';
       <app-board-tabs label="Preparedness views" [tabs]="views" selected="registry" />
       @if (canView()) {
         <div class="vfields">
-          <label class="vfield vsearch"><app-icon name="search" [size]="14" /><span class="sr-only">Search barangays</span>
-            <input type="search" placeholder="Search barangay" [value]="find()" (input)="find.set($any($event.target).value)" /></label>
           <app-board-tabs field="Status" label="Filter by assessment" [tabs]="stateChips()" [(selected)]="state" />
           <label class="vfield"><span>Recorded risk</span>
             <select aria-label="Filter by recorded risk" (change)="risk.set($any($event.target).value)">
@@ -64,7 +62,10 @@ const BASE = '/sakuna/barangay-preparedness';
     @if (canView()) {
       <div class="bsplit">
         <section class="bcard rise d2" aria-labelledby="pb-h" [attr.aria-busy]="busy()">
-          <h2 id="pb-h" class="sr-only">Barangays</h2>
+          <div class="bhead"><h2 id="pb-h">Barangays</h2>
+            <span class="hright"><span class="bnote">{{ shown().length }} of {{ rows().length }}</span>
+              <label class="vfield vsearch"><app-icon name="search" [size]="14" /><span class="sr-only">Search barangays</span>
+                <input type="search" placeholder="Search barangay" [value]="find()" (input)="find.set($any($event.target).value)" /></label></span></div>
           <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangay assessments yet.'" (retry)="load()" />
           @if (shown().length) {
             <div class="scroll-x"><table class="blist" style="min-width: 640px"><caption class="sr-only">Barangays</caption>
@@ -99,7 +100,7 @@ const BASE = '/sakuna/barangay-preparedness';
             <p class="ptext">{{ r.assessment.assets || 'Not recorded' }}</p>
             <h3 class="bsub">Gaps</h3>
             <p class="ptext">{{ r.assessment.gaps || 'None recorded' }}</p>
-            <h3 class="bsub">Preparedness actions</h3>
+            <h3 class="bsub">Planning checks</h3>
             <ul class="checks">@for (c of r.assessment.actions; track c.id) {
               <li><span class="ck" [class.ok]="c.status === 'complete'" aria-hidden="true"><app-icon [name]="c.status === 'complete' ? 'tick' : 'clock'" [size]="14" /></span>
                 <span class="ct"><span class="t" [class.done]="c.status === 'complete'">{{ w(c.domain) }}</span><span class="s">{{ c.owner || 'No owner yet' }}</span></span>
