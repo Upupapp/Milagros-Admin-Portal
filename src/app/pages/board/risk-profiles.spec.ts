@@ -108,6 +108,12 @@ describe('Barangay risk profiles (A1)', () => {
     expect(el.querySelector('.bars')?.textContent).toContain('2 of 3 complete');
     // No Edit: the review list offers Open, never Renew.
     expect(el.textContent).not.toContain('Renew');
+    // Owner (12 Dec 2026): the search box keeps the barangays whose name holds the words.
+    const box = el.querySelector<HTMLInputElement>('input[type=search]')!;
+    box.value = 'WEAK';
+    box.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(Array.from(el.querySelectorAll('tbody a.t')).map((a) => a.textContent?.trim())).toEqual(['Synthetic Weak']);
   });
 
   it('shows nothing but the access note without Barangay preparedness View', () => {

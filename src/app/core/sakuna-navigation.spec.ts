@@ -224,7 +224,9 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
       ['/sakuna/hotlines'],
       ['/sakuna/evacuation-centres'],
       ['/sakuna/advisories-and-alerts'],
-      ['/sakuna/barangay-preparedness'],
+      // Owner (12 Dec 2026): it opens on Risk profiles; the Registry has its own address.
+      ['/sakuna/barangay-preparedness', '/sakuna/barangay-preparedness/risk'],
+      ['/sakuna/barangay-preparedness/registry'],
       ['/sakuna/command-and-response'],
       ['/sakuna/command-and-response/queue'],
       ['/sakuna/command-and-response/intake'],

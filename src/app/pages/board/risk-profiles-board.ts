@@ -28,7 +28,7 @@ const DAY_MS = 86_400_000;
 /** The board's section bar: Risk profiles first (owner, 11 Dec 2026, Approach A), then the registry and planning lists. */
 export const PREPAREDNESS_VIEWS: BoardTab[] = [
   { label: 'Risk profiles', link: RISK_BASE + '/risk', value: 'risk' },
-  { label: 'Registry', link: RISK_BASE, value: 'registry' },
+  { label: 'Registry', link: RISK_BASE + '/registry', value: 'registry' },
   { label: 'Planning', link: RISK_BASE + '/planning', value: 'planning' },
 ];
 
@@ -66,6 +66,8 @@ export const SQUARES_STYLES = `
       <app-board-tabs label="Preparedness views" [tabs]="views" selected="risk" />
       @if (canView()) {
         <div class="vfields">
+          <label class="vfield vsearch"><app-icon name="search" [size]="14" /><span class="sr-only">Search barangays</span>
+            <input type="search" placeholder="Search barangay" [value]="find()" (input)="find.set($any($event.target).value)" /></label>
           <label class="vfield"><span>Recorded risk</span>
             <select aria-label="Filter by recorded risk" (change)="risk.set($any($event.target).value)">
               <option value="all" [selected]="risk() === 'all'">All ({{ rows().length }})</option>
@@ -235,10 +237,15 @@ export class RiskProfilesBoard {
     const f = this.access.scopeFilter();
     return f === 'ALL' ? this.all() : this.all().filter((r) => r.barangay === f);
   });
+  /** The search box: part of a barangay's name (owner, 12 Dec 2026). */
+  protected readonly find = signal('');
   protected readonly shown = computed(() => {
     const k = this.risk(),
-      g = this.group();
-    const list = this.rows().filter((r) => (k === 'all' || r.risk === k) && (g === 'all' || r.group === g));
+      g = this.group(),
+      q = this.find().trim().toLowerCase();
+    const list = this.rows().filter(
+      (r) => (k === 'all' || r.risk === k) && (g === 'all' || r.group === g) && (!q || r.barangay.toLowerCase().includes(q)),
+    );
     return [...list].sort(this.sort() === 'name' ? (a, b) => a.barangay.localeCompare(b.barangay) : attention);
   });
   protected readonly pageRows = computed(() => this.shown().slice(this.page() * 10, this.page() * 10 + 10));
@@ -327,6 +334,7 @@ export class RiskProfilesBoard {
       this.risk();
       this.group();
       this.sort();
+      this.find();
       this.access.scopeFilter();
       untracked(() => this.page.set(0));
     });

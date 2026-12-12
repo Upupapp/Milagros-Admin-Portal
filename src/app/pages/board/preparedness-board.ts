@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
@@ -43,6 +43,8 @@ const BASE = '/sakuna/barangay-preparedness';
       <app-board-tabs label="Preparedness views" [tabs]="views" selected="registry" />
       @if (canView()) {
         <div class="vfields">
+          <label class="vfield vsearch"><app-icon name="search" [size]="14" /><span class="sr-only">Search barangays</span>
+            <input type="search" placeholder="Search barangay" [value]="find()" (input)="find.set($any($event.target).value)" /></label>
           <app-board-tabs field="Status" label="Filter by assessment" [tabs]="stateChips()" [(selected)]="state" />
           <label class="vfield"><span>Recorded risk</span>
             <select aria-label="Filter by recorded risk" (change)="risk.set($any($event.target).value)">
@@ -68,9 +70,10 @@ const BASE = '/sakuna/barangay-preparedness';
             <div class="scroll-x"><table class="blist" style="min-width: 640px"><caption class="sr-only">Barangays</caption>
               <thead><tr><th>Barangay</th><th>Risk</th><th>Exposed</th><th>Actions done</th><th>Assessment</th></tr></thead>
               <tbody>@for (r of pageRows(); track r.assessment.id) {
-                <tr [class.on]="r.assessment.id === picked()?.assessment?.id" (click)="picked.set(r)">
-                  <td><button type="button" class="rowpick" [attr.aria-pressed]="r.assessment.id === picked()?.assessment?.id" (click)="picked.set(r); $event.stopPropagation()"><span class="t">{{ r.assessment.barangay }}</span>
-                    <span class="s">{{ r.assessment.hazard || 'Hazard not recorded' }}</span></button></td>
+                <!-- Owner (12 Dec 2026): a row opens the barangay's profile; pointing at a row (or tabbing to it) shows it in the panel. -->
+                <tr class="go" [class.on]="r.assessment.id === picked()?.assessment?.id" (click)="openProfile(r)" (mouseenter)="picked.set(r)" (focusin)="picked.set(r)">
+                  <td><a class="rowpick" [routerLink]="[base, 'profile', r.assessment.barangay_id]" (click)="$event.stopPropagation()"><span class="t">{{ r.assessment.barangay }}</span>
+                    <span class="s">{{ r.assessment.hazard || 'Hazard not recorded' }}</span></a></td>
                   <td><span [class]="'tag ' + riskTone(r.assessment.risk)">{{ w(r.assessment.risk) }}</span></td>
                   <td>@if (r.assessment.exposed_households !== null) { <b class="num">{{ r.assessment.exposed_households }}</b> households } @else { <span class="bnote">Not recorded</span> }</td>
                   <td><div class="track mini"><span [style.width.%]="done(r) / r.assessment.actions.length * 100"></span></div><span class="s">{{ done(r) }} of {{ r.assessment.actions.length }}</span></td>
@@ -144,6 +147,11 @@ export class PreparednessBoard {
   private readonly api = inject(PreparednessApi);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
+  private readonly router = inject(Router);
+  /** A row opens the barangay's preparedness profile, as its name link does. */
+  protected openProfile(r: PreparednessBundle) {
+    void this.router.navigate([BASE, 'profile', r.assessment.barangay_id]);
+  }
   protected readonly w = plainKey;
   /** QA (10 Dec 2026): "10 Dec 2026", as dates read everywhere else, not the stored 2026-12-10. */
   protected readonly day = fmtDate;
@@ -177,11 +185,17 @@ export class PreparednessBoard {
     { label: 'All', value: 'all', count: this.rows().length },
     ...RISK_ORDER.map((r) => ({ label: plainKey(r), value: r, count: this.rows().filter((x) => x.assessment.risk === r).length })),
   ]);
+  /** The search box: part of a barangay's name (owner, 12 Dec 2026). */
+  protected readonly find = signal('');
   protected readonly shown = computed(() => {
     const s = this.state(),
-      k = this.risk();
+      k = this.risk(),
+      q = this.find().trim().toLowerCase();
     const list = this.rows().filter(
-      (r) => (s === 'all' || r.assessment.validation.state === s) && (k === 'all' || r.assessment.risk === k),
+      (r) =>
+        (s === 'all' || r.assessment.validation.state === s) &&
+        (k === 'all' || r.assessment.risk === k) &&
+        (!q || r.assessment.barangay.toLowerCase().includes(q)),
     );
     return this.sort() === 'name'
       ? [...list].sort((a, b) => a.assessment.barangay.localeCompare(b.assessment.barangay))
@@ -205,6 +219,7 @@ export class PreparednessBoard {
       this.state();
       this.risk();
       this.sort();
+      this.find();
       this.access.scopeFilter();
       untracked(() => this.page.set(0));
     });

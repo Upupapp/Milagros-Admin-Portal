@@ -681,12 +681,22 @@ export const routes: Routes = [
         title: 'Command & response · Milagros Admin',
         loadComponent: () => import('./pages/command').then((m) => m.CommandPage),
       })),
+      // Owner (12 Dec 2026): Barangay preparedness opens on Risk profiles; the Registry has its own address.
       {
         path: 'sakuna/barangay-preparedness',
         pathMatch: 'full',
         canMatch: [apiMode],
-        canActivate: [subGuard],
+        // A redirect cannot carry canMatch, so a guard sends the person on (the sample build keeps its own page below).
+        canActivate: [subGuard, () => inject(Router).createUrlTree(['/sakuna/barangay-preparedness/risk'])],
         data: { tab: 'sakuna', sub: 'barangay-preparedness' },
+        children: [],
+      },
+      {
+        path: 'sakuna/barangay-preparedness/registry',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'barangay-preparedness', view: 'registry' },
         title: 'Barangay preparedness · Milagros Admin',
         loadComponent: () => import('./pages/board/preparedness-board').then((m) => m.PreparednessBoard),
       },
@@ -710,7 +720,6 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/board/risk-profile-page').then((m) => m.RiskProfilePage),
       },
       ...[
-        ['/registry', 'registry'],
         ['/planning', 'planning'],
         ['/profile/:id', 'profile'],
         ['/edit/:id', 'edit'],

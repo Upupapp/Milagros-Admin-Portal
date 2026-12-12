@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
 import { DamageApi, DamageAssessment, emptyDamageContent } from '../../core/damage-api';
@@ -159,5 +159,33 @@ describe('FE-01 Barangay preparedness board', () => {
     ).toBe('/sakuna/barangay-preparedness/edit/id-Synthetic%20High');
     expect(el.querySelector('.bpanel')?.textContent).toContain('Continue the draft');
     expect(el.querySelector('.season')?.textContent).toContain('1 of 2 validated');
+  });
+
+  // Owner (12 Dec 2026): a search box for the barangay's name, and a row opens the barangay's profile.
+  it('finds a barangay by name and opens its profile from the row', async () => {
+    const p = person({ 'Barangay preparedness': ['View', 'Edit'] }, ['barangay-preparedness']);
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AccessService, useValue: access(p) }, { provide: PreparednessApi, useValue: api }],
+    });
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const f = TestBed.createComponent(PreparednessBoard);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    await until(
+      () => el.querySelectorAll('tbody tr').length === 2,
+      () => f.detectChanges(),
+    );
+    const box = el.querySelector<HTMLInputElement>('input[type=search]')!;
+    box.value = 'low';
+    box.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(Array.from(el.querySelectorAll('tbody .t')).map((x) => x.textContent)).toEqual(['Synthetic Low']);
+    expect(el.querySelector('tbody a.rowpick')?.getAttribute('href')).toBe('/sakuna/barangay-preparedness/profile/id-Synthetic%20Low');
+    el.querySelector<HTMLElement>('tbody tr td:nth-child(3)')!.click();
+    expect(go).toHaveBeenCalledWith(['/sakuna/barangay-preparedness', 'profile', 'id-Synthetic Low']);
+    box.value = 'nowhere';
+    box.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(el.textContent).toContain('No barangays match these filters.');
   });
 });

@@ -119,6 +119,12 @@ export const BOARD_STYLES = `
   .bempty { padding: var(--s-4); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
   .bsearch { position: relative; display: flex; align-items: center; flex: 1 1 280px; color: var(--muted); }
   .bsearch app-icon { position: absolute; left: var(--s-3); }
+  /* A search box on the view row, the same height and look as the dropdowns beside it (owner, 12 Dec 2026). */
+  .vsearch { padding-right: var(--s-3); }
+  .vsearch input { width: calc(var(--ctl-xl) * 2.6); min-height: calc(var(--ctl-sm) - var(--s-1)); padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--fs-sm); box-shadow: none; }
+  .vfield input:focus { outline: none; }
+  tr.go { cursor: pointer; }
+  a.rowpick { color: inherit; text-decoration: none; } a.rowpick:hover .t { color: var(--brand-700); text-decoration: underline; }
   .bsearch input { width: 100%; min-height: var(--ctl-lg); padding: 0 var(--s-3) 0 var(--s-8); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
   .tag { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
   .tag.dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
