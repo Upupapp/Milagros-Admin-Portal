@@ -158,7 +158,9 @@ describe('FE-01 Barangay preparedness board', () => {
         .find((a) => a.textContent?.includes('Open the top priority'))
         ?.getAttribute('href'),
     ).toBe('/sakuna/barangay-preparedness/edit/id-Synthetic%20High');
-    expect(el.querySelector('.bpanel')?.textContent).toContain('Continue the draft');
+    // Owner (12 Dec 2026): the panel has no buttons; a row opens the profile, which has Edit assessment.
+    expect(el.querySelector('.bpanel')?.textContent).toContain('Planning checks');
+    expect(el.querySelector('.bpanel .bfoot')).toBeNull();
     expect(el.querySelector('.season')?.textContent).toContain('1 of 2 validated');
   });
 

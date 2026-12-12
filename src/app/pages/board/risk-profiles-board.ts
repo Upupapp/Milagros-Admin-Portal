@@ -135,7 +135,7 @@ export const SQUARES_STYLES = `
             </table></div>
           }
         </section>
-        <section class="bcard rise d3 fill" aria-labelledby="rc-h">
+        <section class="bcard rise d3" aria-labelledby="rc-h">
           <h2 id="rc-h">Readiness by check</h2>
           <p class="bnote">Counted from the {{ count('validated') }} validated, current assessments.</p>
           <ul class="bars">@for (c of byCheck(); track c.domain) {
@@ -152,7 +152,6 @@ export const SQUARES_STYLES = `
                 <a class="tag tone-gold" [routerLink]="[base, canEdit() ? 'edit' : 'profile', r.barangay_id]">{{ canEdit() ? 'Renew' : 'Open' }}</a></li>
             }</ul>
           } @else { <p class="bnote">None in the next 30 days.</p> }
-          <div class="bfoot end"><a class="btn" [routerLink]="[base, 'planning']">Open Planning<app-icon name="arrow" [size]="16" /></a></div>
         </section>
       </div>
     } @else {
@@ -170,7 +169,7 @@ export const SQUARES_STYLES = `
     .meter .v { background: var(--white); } .meter .p { background: var(--gold); } .meter .d { background: var(--gold-300); }
     .slegend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--brand-100); }
     .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
-    .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: stretch; }
+    .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: start; }
     .span2 { grid-column: auto; }
     @media (max-width: 1100px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; } }
     .num { font-weight: 500; color: var(--ink); }
@@ -182,8 +181,6 @@ export const SQUARES_STYLES = `
     .kseg { display: flex; gap: var(--s-0); height: 6px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); margin-bottom: var(--s-0); }
     .kb .r { background: var(--rose); } .kb .g { background: var(--gold); } .kb .gr { background: var(--green); } .kb .s { background: var(--muted); } .kb .b { background: var(--brand); }
     .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
-    .fill { height: 100%; }
-    .bfoot.end { margin-top: auto; }
     .kvs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .kvs.four dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nowrap, .blist .s { white-space: nowrap; }

@@ -84,7 +84,7 @@ const STATUS_ORDER = ['unknown', 'open', 'complete'];
             </table></div>
           }
         </section>
-        <section class="bcard rise d3 fill" aria-labelledby="pa-h">
+        <section class="bcard rise d3" aria-labelledby="pa-h">
           <h2 id="pa-h">Checks by area</h2>
           <p class="bnote">Every barangay in your access, {{ rows().length }} in all.</p>
           <ul class="bars">@for (a of byArea(); track a.domain) {
@@ -99,7 +99,6 @@ const STATUS_ORDER = ['unknown', 'open', 'complete'];
             <div><dt>Not reviewed</dt><dd>{{ tally().unknown }}</dd></div>
             <div><dt>Without an owner</dt><dd>{{ unassigned() }}</dd></div>
           </dl>
-          <div class="bfoot end"><a class="btn" [routerLink]="[base, 'registry']">Open the Registry<app-icon name="arrow" [size]="16" /></a></div>
         </section>
       </div>
     } @else {
@@ -115,10 +114,8 @@ const STATUS_ORDER = ['unknown', 'open', 'complete'];
     .meter { display: flex; height: 8px; border-radius: var(--r-pill); background: var(--on-brand-line); overflow: hidden; }
     .meter .v { background: var(--white); } .meter .p { background: var(--gold); }
     .slegend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--brand-100); }
-    .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: stretch; }
+    .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: start; }
     @media (max-width: 1100px) { .rgrid { grid-template-columns: minmax(0, 1fr); } }
-    .fill { height: 100%; }
-    .bfoot.end { margin-top: auto; }
     .ev { max-width: 22rem; overflow-wrap: anywhere; }
     .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
     .bl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); margin-bottom: var(--s-1); }

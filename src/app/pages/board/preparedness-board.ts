@@ -106,10 +106,6 @@ const BASE = '/sakuna/barangay-preparedness';
                 <span class="ct"><span class="t" [class.done]="c.status === 'complete'">{{ w(c.domain) }}</span><span class="s">{{ c.owner || 'No owner yet' }}</span></span>
                 <span [class]="'tag ' + checkTone(c.status)">{{ w(c.status) }}</span></li>
             }</ul>
-            <div class="bfoot">
-              @if (canEdit()) { <a class="btn primary" [routerLink]="[base, 'edit', r.assessment.barangay_id]">{{ r.assessment.validation.state === 'draft' ? 'Continue the draft' : 'Edit the assessment' }}<app-icon name="arrow" [size]="16" /></a> }
-              <a class="btn" [routerLink]="[base, 'profile', r.assessment.barangay_id]">Open the profile</a>
-            </div>
           } @else {
             <p class="bempty">Select a barangay to see its assets, gaps and actions.</p>
           }
