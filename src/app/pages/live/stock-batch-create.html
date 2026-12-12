@@ -119,7 +119,7 @@
             </div>
             <div>
               <dt>Unit</dt>
-              <dd>{{ cur.unit_code }} · {{ cur.precision }} decimal places (captured by the server)</dd>
+              <dd>{{ cur.unit_code }} · {{ cur.precision ? cur.precision + ' decimal places' : 'whole numbers' }}</dd>
             </div>
             <div>
               <dt>Expiry</dt>
@@ -209,7 +209,7 @@
             <div>
               <dt>Unit</dt>
               @if (item(); as i) {
-                <dd>{{ i.unit_code }} · {{ i.precision }} decimal places</dd>
+                <dd>{{ i.unit_code }} · {{ i.precision ? i.precision + ' decimal places' : 'whole numbers' }}</dd>
               } @else {
                 <dd class="later">Set by the item</dd>
               }

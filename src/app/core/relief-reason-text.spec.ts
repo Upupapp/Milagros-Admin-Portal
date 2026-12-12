@@ -1,0 +1,58 @@
+import { REASON_FALLBACK, reasonDetailTexts, reasonText, reasonTexts } from './relief-reason-text';
+
+describe('relief reason text', () => {
+  it('turns a known code into a plain sentence that says who can fix it', () => {
+    expect(reasonText('RULE_ACTION_REQUIRED')).toBe(
+      'You need the relief Approve permission and a review assignment for this program. Ask the Super Admin.',
+    );
+    expect(reasonText('RULE_PUBLISH_UNAVAILABLE')).toBe('Save the rule and check it before publishing.');
+    expect(reasonText('COVERAGE_ALREADY_ALLOCATED')).toContain('already received relief in this cycle');
+  });
+
+  it('never shows the server message or the code for an unknown code', () => {
+    expect(reasonText('SOMETHING_NEW')).toBe(REASON_FALLBACK);
+    expect(reasonText('constructor')).toBe(REASON_FALLBACK);
+    expect(REASON_FALLBACK).not.toMatch(/[A-Z]{2,}_/);
+  });
+
+  it('names the missing permission when the page knows it', () => {
+    expect(reasonText('MISSING_ACTION', 'Release relief')).toBe(
+      'You need the Release relief permission for this step. Ask the Super Admin.',
+    );
+    expect(reasonText('MISSING_ACTION')).toContain('Ask the Super Admin.');
+  });
+
+  it('shows each sentence once, in order', () => {
+    expect(
+      reasonTexts([
+        { code: 'IDENTITY_VERIFICATION_REQUIRED' },
+        { code: 'RULE_ACTION_REQUIRED' },
+        { code: 'IDENTITY_VERIFICATION_REQUIRED' },
+      ]),
+    ).toEqual([reasonText('IDENTITY_VERIFICATION_REQUIRED'), reasonText('RULE_ACTION_REQUIRED')]);
+  });
+
+  it('uses none of the internal words staff found hard to read', () => {
+    const words = /\b(?:canonical|lineage|projection|generation|authoritative|material|binding|scoped|B1|S0\d)\b/i;
+    const codes = [
+      'RULE_ACTION_REQUIRED',
+      'COVERAGE_REVIEW_REQUIRED',
+      'PHYSICAL_RECEIVE_UNAVAILABLE',
+      'LEGACY_RELIEF_ALLOCATION_UNAVAILABLE',
+    ];
+    for (const code of codes) expect(reasonText(code)).not.toMatch(words);
+  });
+  it('reads a stock reason by the codes in its detail, so the real cause shows', () => {
+    expect(reasonDetailTexts({ code: 'PHYSICAL_STOCK_UNAVAILABLE', detail: 'WAREHOUSE_REFERENCE_CHANGED' })).toEqual([
+      reasonText('WAREHOUSE_REFERENCE_CHANGED'),
+    ]);
+    expect(reasonDetailTexts({ code: 'PHYSICAL_STOCK_UNAVAILABLE', detail: 'LOT_EXPIRED, STOCK_INSUFFICIENT' })).toEqual([
+      reasonText('LOT_EXPIRED'),
+      reasonText('STOCK_INSUFFICIENT'),
+    ]);
+    expect(reasonDetailTexts({ code: 'PHYSICAL_STOCK_UNAVAILABLE', detail: 'Current reserve capability required' })).toEqual([
+      reasonText('PHYSICAL_STOCK_UNAVAILABLE'),
+    ]);
+    expect(reasonText('WAREHOUSE_REFERENCE_CHANGED')).toContain('out of date');
+  });
+});

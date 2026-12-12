@@ -55,7 +55,7 @@ describe('ReliefDecisionPage', () => {
   it('initializes the decision for the actual staff member and the routed need', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
-    expect(x.render()).toContain('Coverage register');
+    expect(x.render()).toContain('Past relief');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {
@@ -103,7 +103,7 @@ describe('ReliefDecisionPage', () => {
     x.page.model.pending.set({ intake_id: 'intake-7', uuid: '00000000-0000-4000-8000-000000000002' } as never);
     await x.page.dispatch({ kind: 'approve', fields: {} } as unknown as DecisionEditorIntent);
     expect(decide).not.toHaveBeenCalled();
-    expect(x.render()).toContain('Another decision action is unconfirmed');
+    expect(x.render()).toContain('Another decision is not confirmed yet');
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-7/decision"]'),
     ).not.toBeNull();
@@ -114,8 +114,8 @@ describe('ReliefDecisionPage', () => {
     x.page.model.blockingCoverage.set({ intake_id: 'intake-1' } as never);
     x.page.model.blockingMapping.set({ intake_id: 'intake-1' } as never);
     const text = x.render();
-    expect(text).toContain('Another workflow action is unconfirmed');
-    expect(text).toContain('An earlier mapping is unconfirmed');
+    expect(text).toContain('Another step on this request is not confirmed yet');
+    expect(text).toContain('An earlier program choice is not confirmed yet');
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/mapping-recovery"]'),
     ).not.toBeNull();

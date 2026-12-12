@@ -136,7 +136,7 @@ export function stockLedgerLabel(kind: LedgerMovementKind): string {
   return (
     (
       {
-        stock_opening: 'Opening declaration',
+        stock_opening: 'Starting count',
         stock_receive: 'Stock received',
         stock_reserve: 'Stock held',
         stock_unreserve: 'Hold released',

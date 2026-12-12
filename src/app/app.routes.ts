@@ -1334,6 +1334,15 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
       },
       {
+        path: 'access/audit-log',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'access', sub: 'audit-log' },
+        title: 'Audit log · Milagros Admin',
+        loadComponent: () => import('./pages/live/audit-log').then((m) => m.LiveAuditLog),
+      },
+      {
         path: 'access/admin-users/create',
         pathMatch: 'full',
         canMatch: [apiMode],

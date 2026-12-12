@@ -23,8 +23,6 @@ const SAMPLE_ONLY = [
   '/payments/reconciliation',
   '/access/scopes',
   '/app-content/app-text-and-labels',
-  // A sub function whose own page is a sample, while its grant opens live pages (API_HIDDEN_PAGES).
-  '/access/audit-log',
   // Their own sample pages (`sampleOnly`).
   '/dokyu/add-service',
   '/tulong/add-program',
@@ -80,7 +78,11 @@ describe('the sample-data notice', () => {
       expect(router.url, url).toBe('/not-found');
       expect(notice(), url).toBeNull();
     }
-    // The Audit log grant still opens the live contact history of the Coordination directory.
+    // Access control › Audit log is live (the server's audit log), and its grant still opens the live contact history
+    // of the Coordination directory.
+    await go('/access/audit-log');
+    expect(router.url).toBe('/access/audit-log');
+    expect(notice()).toBeNull();
     await go('/access/audit-log/operational');
     expect(router.url).toBe('/access/audit-log/operational');
     expect(notice()).toBeNull();

@@ -7,7 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefOperationModel } from '../../core/relief-operation-model';
 import type { AssessmentEditorIntent } from '../relief-assessment-editor';
-import { ReliefOperationPage } from './relief-operation';
+import { ReliefOperationPage, capabilityReasons } from './relief-operation';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -61,14 +61,14 @@ describe('ReliefOperationPage', () => {
   it('initializes the assessment for the actual staff member and the routed need', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
-    expect(x.render()).toContain('Recover an earlier mapping');
+    expect(x.render()).toContain('Find an earlier program choice');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup(opts);
       expect(x.init).not.toHaveBeenCalled();
-      expect(x.render()).toContain('Assessing this need requires current relief access on the live system.');
+      expect(x.render()).toContain('Assessing this request needs your own relief staff account on the live system.');
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }
@@ -109,7 +109,7 @@ describe('ReliefOperationPage', () => {
     x.page.model.pending.set({ intake_id: 'intake-8', uuid: '00000000-0000-4000-8000-000000000005' } as never);
     await x.page.dispatch(mapIntent([{ item_id: 'item-1', unit, quantity: '1' }]));
     expect(map).not.toHaveBeenCalled();
-    expect(x.render()).toContain('Another mapping action is unconfirmed');
+    expect(x.render()).toContain('Another program choice is not confirmed yet');
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-8/assessment"]'),
     ).not.toBeNull();
@@ -119,7 +119,13 @@ describe('ReliefOperationPage', () => {
     const x = await setup();
     x.page.model.pending.set({ intake_id: 'intake-1', uuid: '00000000-0000-4000-8000-000000000006' } as never);
     const text = x.render();
-    expect(text).toContain('Mapping outcome unconfirmed');
+    expect(text).toContain('We could not confirm your last save');
     expect(text).toContain('00000000-0000-4000-8000-000000000006');
+  });
+
+  it('does not say a permission is missing just because no program is saved yet', () => {
+    const caps = { map: { reasons: [] }, evaluate: { reasons: [{ code: 'RULE_ACTION_REQUIRED' }] } };
+    expect(capabilityReasons(caps, false)).toEqual([]);
+    expect(capabilityReasons(caps, true)).toEqual([expect.stringContaining('Ask the Super Admin')]);
   });
 });

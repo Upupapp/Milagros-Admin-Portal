@@ -9,20 +9,30 @@ import { ReliefOperationModel } from '../../core/relief-operation-model';
 import { projectAssessment } from '../../core/relief-operation-projections';
 import { ReliefAssessmentEditor } from '../relief-assessment-editor';
 import type { AssessmentEditorIntent } from '../relief-assessment-editor';
+import { reasonTexts } from '../../core/relief-reason-text';
+type Reasons = { reasons: readonly { code: string }[] };
+/**
+ * Why mapping or the eligibility check is unavailable, in plain words. Before a program is saved the server marks the
+ * check unavailable with a generic permission code; that only means "not yet" (the page's next step says to save the
+ * program first), so the check's reasons show once a program is saved.
+ */
+export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, mapped: boolean) =>
+  reasonTexts([...caps.map.reasons, ...(mapped ? caps.evaluate.reasons : [])]);
+
 @Component({
   selector: 'app-live-relief-operation',
   imports: [ManilaPipe, RouterLink, ReliefAssessmentEditor],
   template: `
- <nav aria-label="Relief assessment navigation"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Submitted need</a> · <a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Recover an earlier mapping</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'coverage']">Coverage register</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'decision']">Decision</a> · <a [routerLink]="['/sakuna/relief-and-logistics/program-rules']">Program rules</a></nav>
- @if(!canView()||!enabled){<p role="status">Assessing this need requires current relief access on the live system.</p>}
+ <nav aria-label="Relief assessment navigation"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Family request</a> · <a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Find an earlier program choice</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'coverage']">Past relief</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'decision']">Decision</a> · <a [routerLink]="['/sakuna/relief-and-logistics/program-rules']">Program rules</a></nav>
+ @if(!canView()||!enabled){<p role="status">Assessing this request needs your own relief staff account on the live system.</p>}
  @else{
-  @if(model.busy()&&!view()){<p role="status">Checking current assessment sources…</p>}
-  @if(model.error()&&!view()){<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Refresh current access</button>}
+  @if(model.busy()&&!view()){<p role="status">Loading the request…</p>}
+  @if(model.error()&&!view()){<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}
   @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
-  @if(pendingElsewhere()){<section class="card stack"><h2>Another mapping action is unconfirmed</h2><p>Resolve its original result before another mapping.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',model.pending()!.intake_id,'assessment']">Open pending assessment</a></section>}
-  @if(!view()&&model.pending()&&!pendingElsewhere()){<section class="card stack"><h2>Mapping outcome unconfirmed</h2><p>Private assessment details are unavailable. This original reference remains pending and blocks another write.</p><code>{{model.pending()!.uuid}}</code><button type="button" class="btn" [disabled]="model.busy()" (click)="recoverMapping()">Check original mapping result</button></section>}
+  @if(pendingElsewhere()){<section class="card stack"><h2>Another program choice is not confirmed yet</h2><p>Check it before you choose a program here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',model.pending()!.intake_id,'assessment']">Open that request</a></section>}
+  @if(!view()&&model.pending()&&!pendingElsewhere()){<section class="card stack"><h2>We could not confirm your last save</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{model.pending()!.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="recoverMapping()">Check if it was saved</button></section>}
   @if(view();as context){<app-relief-assessment-editor [context]="context" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" (action)="dispatch($event)"/>}
-  @if(model.original();as original){<section class="card stack"><h2>Original recorded mapping</h2><p>Mapping version {{original.mapping_version}} recorded {{original.recorded_at|manila:'exact'}} · operation version {{original.operation_version}}.</p><p>This original records assessment mapping only. Current evaluation is a separate read; no manual approval or stock movement occurred.</p><details><summary>Recorded action reference</summary><code>{{original.client_uuid}}</code></details></section>}
+  @if(model.original();as original){<section class="card stack"><h2>Your program choice was saved</h2><p>Saved {{original.recorded_at|manila:'exact'}}.</p><p>Next: check whether the family already received relief.</p><details><summary>Reference for support</summary><code>{{original.client_uuid}}</code><p>Program choice version {{original.mapping_version}} · operation version {{original.operation_version}}</p></details></section>}
  }
  `,
   styleUrl: '../relief-rule-editor.css',
@@ -53,9 +63,18 @@ export class ReliefOperationPage {
     },
     this.config.baseUrl ?? 'unconfigured',
   );
+  /** The editor shows each server reason as a plain sentence chosen by its code, never the server's message. */
   readonly view = computed(() => {
     const c = this.model.context();
-    return c ? { ...projectAssessment(c, this.access.current().name), separate_coverage_review: true } : null;
+    if (!c) return null;
+    const v = projectAssessment(c, this.access.current().name);
+    return {
+      ...v,
+      separate_coverage_review: true,
+      capabilities: { ...v.capabilities, reasons: capabilityReasons(c.capabilities, !!v.mapped) },
+      identity: { ...v.identity, reasons: reasonTexts(c.identity.reasons) },
+      coverage: { ...v.coverage, reasons: reasonTexts(c.coverage.reasons) },
+    };
   });
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.intake_id !== this.id());
   @ViewChild(ReliefAssessmentEditor) private editor?: ReliefAssessmentEditor;

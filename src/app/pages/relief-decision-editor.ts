@@ -6,6 +6,7 @@ import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import type { Decide } from '../core/relief-coverage-types';
 import { decisionBasis, decisionBasisChanges } from '../core/relief-decision-model';
+import { reasonText } from '../core/relief-reason-text';
 type Keys = 'contract' | 'client_uuid' | 'attempt_id';
 export type DecisionEditorIntent =
   | { kind: 'approve'; fields: Omit<Extract<Decide, { decision: 'approve' }>, Keys> }
@@ -186,6 +187,8 @@ export class ReliefDecisionEditor {
       });
   }
   readonly stageLabel = distributionPhaseLabel;
+  /** A server reason or gap in plain words, chosen by its code. */
+  readonly text = reasonText;
   checked(event: Event) {
     return (event.target as HTMLInputElement).checked;
   }

@@ -1,0 +1,106 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { describe, expect, it, vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiClient, ApiError } from '../../core/api-client';
+import { AuditEntry, actionLabel, actorLabel, isView } from '../../core/audit-labels';
+import { until } from '../../../testing/until';
+import { LiveAuditLog } from './audit-log';
+
+const me: Person = {
+  id: 'synthetic-auditor',
+  name: 'Synthetic auditor',
+  role: 'Descriptive title',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { access: { subs: ['audit-log'], items: { 'Audit log': ['View'] } } },
+};
+const entry = (id: string, action: string, entity: string, extra: Partial<AuditEntry> = {}): AuditEntry => ({
+  id,
+  at: '2026-12-12T01:00:00Z',
+  actor_user_id: 'u-' + id,
+  actor_person_id: 'p-' + id,
+  actor_name: 'Synthetic Staff ' + id,
+  viewing_as_person_id: null,
+  viewing_as_name: null,
+  actor_label: null,
+  action,
+  entity,
+  entity_id: 'record-' + id,
+  request_id: 'req-' + id,
+  ...extra,
+});
+
+function setup(get: ReturnType<typeof vi.fn>) {
+  TestBed.configureTestingModule({
+    imports: [LiveAuditLog],
+    providers: [
+      provideRouter([]),
+      { provide: ApiClient, useValue: { get } },
+      { provide: AccessService, useValue: { current: signal(me), signedIn: signal(me), scopeFilter: signal('ALL') } },
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.synthetic/api/v1' } },
+    ],
+  });
+  const fixture = TestBed.createComponent(LiveAuditLog);
+  const el = fixture.nativeElement as HTMLElement;
+  const settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+  const rows = () => Array.from(el.querySelectorAll('tbody tr')).map((r) => r.textContent!.replace(/\s+/g, ' ').trim());
+  return { fixture, el, settle, rows };
+}
+
+describe('Audit log labels', () => {
+  it('names actions in plain words, with a fallback for keys made at run time', () => {
+    expect(actionLabel('staff_user.grants.update', 'staff_user')).toBe('Changed what a staff member can open and do');
+    expect(actionLabel('alert.publish', 'alert_advisory')).toBe('Published an alert');
+    expect(actionLabel('resident.read', 'resident')).toBe('Opened a resident');
+    expect(actionLabel('request_chat.list', 'request_chat')).toBe('Viewed the request chat list');
+    expect(actionLabel('mystery.thing_done', 'mystery_box')).toBe('Mystery thing done');
+    expect(isView('evacuation.identity_lookup')).toBe(true);
+    expect(isView('relief_rules.publish')).toBe(false);
+  });
+  it('says whose access was used while viewing as someone else', () => {
+    expect(actorLabel(entry('1', 'grants.update', 'staff_user', { actor_name: 'Super Admin', viewing_as_name: 'MSWDO Staff' }))).toBe(
+      'Super Admin, viewing as MSWDO Staff',
+    );
+  });
+});
+
+describe('Audit log page', () => {
+  it('shows changes only by default, reading on until a page is found, and Next continues from there', async () => {
+    const views = Array.from({ length: 90 }, (_, i) => entry('v' + i, 'request_chat.list', 'request_chat'));
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [entry('a', 'relief_rules.publish', 'relief_rule'), ...views], next_cursor: 'c1' })
+      .mockResolvedValueOnce({ items: [entry('b', 'view_as.start', 'staff_user')], next_cursor: null });
+    const s = setup(get);
+    await s.settle(() => s.rows().length === 2);
+    expect(s.rows()[0]).toContain('Published a relief rule');
+    expect(s.rows()[0]).toContain('Relief rule');
+    expect(s.rows()[1]).toContain('Started viewing the portal as another staff member');
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(get.mock.calls[1][1].query.cursor).toBe('c1');
+    expect(s.el.textContent).not.toContain('Viewed the request chat list');
+  });
+
+  it('shows views too when asked, and narrows by record type on the server', async () => {
+    const get = vi.fn().mockResolvedValue({ items: [entry('v', 'resident.read', 'resident')], next_cursor: null });
+    const s = setup(get);
+    await s.settle(() => !!s.el.querySelector('app-list-state') && get.mock.calls.length === 1);
+    s.el.querySelectorAll<HTMLButtonElement>('.filter')[1].click();
+    await s.settle(() => s.rows().length === 1);
+    expect(s.rows()[0]).toContain('Opened a resident');
+    const select = s.el.querySelector('select')!;
+    select.value = 'staff_user';
+    select.dispatchEvent(new Event('change'));
+    await s.settle(() => get.mock.calls.at(-1)![1].query.entity === 'staff_user');
+  });
+
+  it('says plainly when the person lacks the Audit log', async () => {
+    const get = vi.fn().mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'no', undefined));
+    const s = setup(get);
+    await s.settle(() => (s.el.textContent ?? '').includes('Your access does not include the Audit log'));
+    expect(s.rows()).toEqual([]);
+  });
+});

@@ -1775,6 +1775,7 @@ export class LiveCommandPage {
   }
   /** Why a command form is locked, in plain words, or '' when it is open (Final-QA L-6). Mirrors the fieldset's lock. */
   formLock(action: string) {
+    if (this.writing()) return 'Saving… wait for it to finish.';
     if (this.pendingHere()) return 'An earlier command is still unconfirmed; resolve it at the top of this page first.';
     if (this.pendingStorageError()) return 'This browser cannot keep a safe command reference; restore browser storage first.';
     if (!this.permission(action)) return `Your access does not include ${action} for Command & response.`;
@@ -1787,6 +1788,7 @@ export class LiveCommandPage {
   /** Round 5 board 38 B: the staff intake's lock in a few words, for its header chip and beside the disabled Submit (null when
    *  open). It mirrors the intake fieldset's lock in formLock's order; formLock keeps the full sentence. */
   intakeLock(): { chip: string; why: string } | null {
+    if (this.writing()) return { chip: 'saving', why: 'Saving…' };
     if (this.pendingHere()) return { chip: 'last action unconfirmed', why: 'Check your last action first' };
     if (this.pendingStorageError()) return { chip: 'browser storage unavailable', why: 'Restore browser storage first' };
     if (!this.permission('Edit')) return { chip: 'no Edit access', why: 'Needs Edit for Command & response' };

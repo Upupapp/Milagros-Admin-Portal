@@ -12,7 +12,7 @@
    <div class="seg segbar fill" role="group" aria-label="Record lists">@for(k of kinds;track k){<button type="button" [attr.aria-pressed]="list()===k" (click)="list.set(k)">{{listLabel[k]}} · {{count(k)}}</button>}</div>
    @switch(list()){
     @case('warehouse'){<ul class="records" aria-label="Warehouses you can use for stock">@for(w of warehouses();track w.id){<li><span><b>{{w.name}}</b><small>{{officeShort(w.office_id)}} · {{barangayName(w.barangay_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('warehouse',w.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">No warehouse is assigned to you yet.</li>}</ul>}
-    @case('item'){<ul class="records" aria-label="Items">@for(i of items();track i.id){<li><span><b>{{i.name}}</b><small>{{i.unit_code}} · {{i.precision}} decimal places · {{officeShort(i.office_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">No items in the offices of your warehouses yet.</li>}</ul>}
+    @case('item'){<ul class="records" aria-label="Items">@for(i of items();track i.id){<li><span><b>{{i.name}}</b><small>{{i.unit_code}} · {{i.precision ? i.precision + ' decimal places' : 'whole numbers'}} · {{officeShort(i.office_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">No items in the offices of your warehouses yet.</li>}</ul>}
     @case('cycle'){
      <label class="rfield">Office<select name="ref-cycle-office" [ngModel]="cycleOffice()" (ngModelChange)="cyclesFor($event)" [disabled]="busy()"><option value="">All your relief offices</option>@for(o of offices();track o.id){<option [value]="o.id">{{officeName(o)}}</option>}</select></label>
      <ul class="records" aria-label="Relief cycles">@for(c of cycles();track c.id){<li><span><b>{{c.name}}</b><small>{{c.code}} · {{shownTime(c.opens_at)}} to {{shownTime(c.closes_at)}} · {{c.active?'Active':'Inactive'}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('cycle',c.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">{{cyclesRead()?'No relief cycles in this scope yet.':'Relief cycles are not loaded.'}}</li>}</ul>
@@ -86,7 +86,7 @@
  <p><b>{{r.record.name}}</b> · {{r.record.active?'Active':'Inactive'}} · {{officeLabel(r.record.office_id)}}</p>
  @switch(r.kind){
   @case('warehouse'){<p>Barangay {{barangayName(asWarehouse(r.record).barangay_id)}}</p>}
-  @case('item'){<p>Unit {{asItem(r.record).unit_code}} · {{asItem(r.record).precision}} decimal places · low-stock level {{asItem(r.record).low_buffer}}</p>}
+  @case('item'){<p>Unit {{asItem(r.record).unit_code}} · {{asItem(r.record).precision ? asItem(r.record).precision + ' decimal places' : 'whole numbers'}} · low-stock level {{asItem(r.record).low_buffer}}</p>}
   @case('cycle'){<p>Code {{asCycle(r.record).code}} · opens {{shownTime(asCycle(r.record).opens_at)}} · closes {{shownTime(asCycle(r.record).closes_at)}}@if(asCycle(r.record).event_id){ · linked to a damage event}</p>}
  }
  <p>Source: {{r.record.provenance.source}} · checked {{shownTime(r.record.provenance.checked_at)}} · check again by {{shownTime(r.record.provenance.expires_at)}}</p>

@@ -10,6 +10,7 @@ import { ReliefIntakeAssessmentModel } from '../../core/relief-intake-assessment
 import type { AssessmentFilter } from '../../core/relief-intake-assessment';
 import { distributionPhaseLabel } from '../../core/relief-distribution-view';
 import type { StaffDetail } from '../../core/relief-intake-types';
+import { reasonText } from '../../core/relief-reason-text';
 
 @Component({
   selector: 'app-relief-intakes',
@@ -106,8 +107,18 @@ export class ReliefIntakesPage {
   readonly stageLabel = distributionPhaseLabel;
   historyLabel(kind: string) {
     return (
-      ({ draft: 'Draft saved', requested: 'Request submitted', under_review: 'Assessment started' } as Record<string, string>)[kind] ??
+      ({ draft: 'Draft saved', requested: 'Request submitted', under_review: 'Review started' } as Record<string, string>)[kind] ??
       'Recorded stage: ' + kind
     );
+  }
+  /** A server reason in plain words, chosen by its code. */
+  readonly text = reasonText;
+  /** Why the request's later steps are not shown yet, by status (the server's own wording is not shown). */
+  dependencyText(status: StaffDetail['intake']['dependency']['status']) {
+    return {
+      available: '',
+      needs_configuration: "This program's rules are not set up yet.",
+      needs_verification: 'The hand-out records for this request are still being checked.',
+    }[status];
   }
 }

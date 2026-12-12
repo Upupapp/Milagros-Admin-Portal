@@ -88,7 +88,7 @@
           <div class="who">
             <b>{{ l.item.name }}</b>
             <span class="rmono">{{ l.lot_code }}</span>
-            <span class="rhint">{{ l.warehouse.name }} · {{ l.unit.unit_code }} · {{ l.unit.precision }} decimal places</span>
+            <span class="rhint">{{ l.warehouse.name }} · {{ l.unit.unit_code }} · {{ l.unit.precision ? l.unit.precision + ' decimal places' : 'whole numbers' }}</span>
           </div>
           <dl class="rkv">
             <div>
@@ -339,7 +339,7 @@
             On hand {{ quantity(o.current.balance.on_hand) }} · available {{ quantity(o.current.balance.available) }} {{ o.current.unit.unit_code }} · checked
             {{ when(o.server_time) }}
           </p>
-          <p class="rhint">The original stays unchanged when current stock advances. Read current stock and recount before another correction.</p>
+          <p class="rhint">This saved correction does not change when the stock moves later. Refresh the stock and count again before another correction.</p>
         </section>
       }
     </div>

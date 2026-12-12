@@ -35,7 +35,7 @@ import { Icon } from '../core/ui';
         /></label>
       </div>
       <p class="hint lockl"><app-icon name="lock" [size]="14" />Images are read on this device, not uploaded.</p>
-      <p class="hint">Scanning only reads a reference. Check its current record before any physical step; nothing is recorded by a scan.</p>
+      <p class="hint">Scanning only reads the code. Nothing is saved until you record a step below.</p>
       @if (message()) {
         <p class="msg" role="status" aria-live="polite">{{ message() }}</p>
       }
@@ -146,7 +146,7 @@ export class ReliefQrCapture {
       this.message.set('This QR is not a supported relief reference. Enter the readable reference.');
       return;
     }
-    this.message.set('Code read. Check the reference using the lookup form.');
+    this.message.set('Code read. Choose the program and relief cycle, then press Look up.');
     this.decoded.emit(text);
   }
   async readImage(event: Event) {

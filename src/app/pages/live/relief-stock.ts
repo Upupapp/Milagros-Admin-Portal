@@ -579,7 +579,7 @@ export class ReliefStockPage {
     this.input.set(blank());
     this.keepConfirmed = false;
     this.conflict.set(false);
-    this.notice.set('Stock entry recorded. The original receipt below cannot change; current balances may include later movements.');
+    this.notice.set('Stock entry recorded. The batch count below now includes it.');
     this.toasts.success('Stock entry recorded.');
     try {
       await this.readInventory(false);
@@ -630,7 +630,7 @@ export class ReliefStockPage {
           this.refuse(describeError(e, STOCK_LABELS) + ' Your entries are kept.');
         } else {
           this.handle(e);
-          this.notice.set('Outcome unresolved. Keep the original entry reference and recover it before entering another stock movement.');
+          this.notice.set('The server did not reply. Press “Check if it was saved” before you enter anything else.');
           revealAlert(this.host, this.injector);
         }
       }

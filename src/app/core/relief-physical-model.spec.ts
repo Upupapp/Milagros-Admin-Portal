@@ -173,7 +173,7 @@ describe('normal physical transport and recovery boundaries', () => {
     expect((f.api.command.mock.calls[0][2] as PhysicalFields<'release'>).distribution_reference).toEqual(b.distribution_reference);
     expect(f.m.pending()).not.toBeNull();
     expect([...f.rows.values()].join('')).not.toContain(reference);
-    expect(f.m.error()).toContain('revoked');
+    expect(f.m.error()).toContain('This code was replaced');
     expect(f.m.error()).not.toContain('RELIEF_QR_');
     await f.m.command('release', b);
     expect(f.api.command).toHaveBeenCalledTimes(1);

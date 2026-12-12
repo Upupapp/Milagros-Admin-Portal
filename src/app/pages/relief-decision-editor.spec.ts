@@ -231,6 +231,6 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
     };
     await show(fixture, done);
     expect(page.changed()).toBe(false);
-    expect(fixture.nativeElement.textContent).not.toContain('changed since you reviewed it');
+    expect(fixture.nativeElement.textContent).not.toContain('changed since you checked them');
   });
 });

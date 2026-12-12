@@ -33,7 +33,7 @@
   <p class="rnote" role="status">{{ notice() }}</p>
 }
 @if (busy() || writing()) {
-  <p class="rhint" role="status" aria-live="polite">{{ writing() ? 'Recording the original stock entry…' : 'Loading current stock records…' }}</p>
+  <p class="rhint" role="status" aria-live="polite">{{ writing() ? 'Saving…' : 'Loading stock records…' }}</p>
 }
 @if (context()?.dependencies && access.viewingAs()) {
   <p class="rnote warn">You’re viewing as someone else. Stock can only be recorded from your own account.</p>
@@ -44,23 +44,23 @@
     <p>You need the Relief View permission and access to this warehouse.</p>
   </section>
 }
-@if (pending(); as p) {
+@if (!writing() && pending(); as p) {
   <section class="rcard" aria-labelledby="pending-heading">
-    <h2 id="pending-heading">Resolve the earlier stock entry</h2>
-    <p>It may have been recorded even if the connection dropped. Another movement is blocked until this original result is resolved.</p>
+    <h2 id="pending-heading">Check your last stock entry</h2>
+    <p>The connection dropped before the server replied, so this entry may already be saved. Check it before you record anything else.</p>
     <p>
-      Original {{ p.kind === 'opening' ? 'opening declaration' : 'stock receipt' }} · quantity {{ p.body.fields.quantity }} · occurred
+      {{ p.kind === 'opening' ? 'Opening count' : 'Stock received' }} · quantity {{ p.body.fields.quantity }} · occurred
       {{ when(p.body.fields.occurred_at) }}
     </p>
     <p>Source: {{ p.body.fields.source }} · reason: {{ p.body.fields.reason }}</p>
     @if (selected()?.lot_id === p.lot) {
-      <p>Original batch {{ selected()?.lot_code }}</p>
+      <p>Batch {{ selected()?.lot_code }}</p>
     }
     <div class="racts">
-      <button class="btn primary" [disabled]="busy() || writing()" (click)="recover()">Find original result</button>
-      <button class="btn" [disabled]="busy() || writing() || !canWrite() || storageError()" (click)="sendOriginal()">Retry the original entry exactly</button>
+      <button class="btn primary" [disabled]="busy() || writing()" (click)="recover()">Check if it was saved</button>
+      <button class="btn" [disabled]="busy() || writing() || !canWrite() || storageError()" (click)="sendOriginal()">Send it again</button>
     </div>
-    <p class="rhint">No reply doesn’t mean nothing was saved. Retrying sends the same entry again, so it isn’t counted twice.</p>
+    <p class="rhint">Sending it again is safe: the server counts the same entry only once.</p>
   </section>
 }
 @if (canView() && !context() && !busy()) {
@@ -218,7 +218,7 @@
   @if (view !== 'inventory') {
     <section class="rcard">
       <h2>{{ l.item.name }} · {{ l.lot_code }}</h2>
-      <p>{{ l.warehouse.name }} · unit {{ l.unit.unit_code }} / {{ l.unit.precision }} decimal places</p>
+      <p>{{ l.warehouse.name }} · unit {{ l.unit.unit_code }} · {{ l.unit.precision ? l.unit.precision + ' decimal places' : 'whole numbers' }}</p>
       <p>Expiry: {{ expiry(l) }} · checked {{ when(l.server_time) }}</p>
       <dl class="rkv four">
         <div>
@@ -250,7 +250,7 @@
         </aside>
       } @else {
         <aside class="rnote">
-          <h3>Staff-declared opening count</h3>
+          <h3>Starting count entered by staff</h3>
           <p>
             {{ l.opening.declaration.quantity }} {{ l.opening.declaration.unit.unit_code }} · counted {{ when(l.opening.declaration.occurred_at) }} ·
             recorded {{ when(l.opening.declaration.recorded_at) }}
@@ -316,7 +316,13 @@
               required
           /></label>
         </div>
-        <p id="stock-unit-help" class="rhint">Use up to {{ l.unit.precision }} decimal places. Numbers are kept exactly as typed: no rounding or converting units.</p>
+        <p id="stock-unit-help" class="rhint">
+          @if (l.unit.precision) {
+            Use up to {{ l.unit.precision }} decimal places. The number is saved exactly as typed.
+          } @else {
+            Enter a whole number, such as 20.
+          }
+        </p>
         <label class="rfield"
           >Count / delivery source and evidence<textarea
             name="source"
@@ -365,13 +371,13 @@
         On hand {{ quantity(o.original.before.on_hand) }} → {{ o.original.after.on_hand }} · reserved {{ o.original.after.reserved }} · quarantined
         {{ o.original.after.quarantined }}
       </p>
-      <p>This original receipt stays unchanged when current stock advances.</p>
+      <p>This saved entry does not change when the stock moves later.</p>
       @if (view === 'stock-receive') {
         <div class="racts">
           <button class="btn" [disabled]="busy() || writing() || !!pending()" (click)="choose(l.lot_id)">Prepare another stock receipt</button>
         </div>
       }
-      <h3>Current stock returned with this result</h3>
+      <h3>Stock right after this entry</h3>
       <p>
         Batch on hand {{ quantity(o.current.balance.on_hand) }} · available {{ quantity(o.current.balance.available) }} {{ o.current.unit.unit_code }} · checked
         {{ when(o.server_time) }}

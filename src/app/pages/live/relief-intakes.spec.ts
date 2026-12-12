@@ -64,7 +64,7 @@ describe('ReliefIntakesPage', () => {
     TestBed.resetTestingModule();
     const one = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' });
     expect(one.init).toHaveBeenCalledWith('staff-person', 'intake-3');
-    expect(one.render()).toContain('Review a submitted relief need');
+    expect(one.render()).toContain('Family relief request');
   });
 
   it('says why nothing loads without an API connection or without the actual authorized account', async () => {

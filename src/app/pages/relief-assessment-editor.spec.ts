@@ -139,7 +139,7 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     fixture.componentRef.setInput('context', c);
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Open current decision evaluation');
+    expect(fixture.nativeElement.textContent).toContain('Open the decision page');
     expect(fixture.nativeElement.textContent).not.toContain('SYNTHETIC coverage unavailable');
     expect(page.context().evaluation).toBeNull();
     const emit = vi.spyOn(page.action, 'emit');

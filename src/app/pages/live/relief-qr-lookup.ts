@@ -32,16 +32,16 @@ const LIST_PAGES = 5;
       <app-relief-tabs active="handoff" />
     }
     @if (!allowed() || !enabled) {
-      <p class="rnote" role="status">Use your own authorized relief staff account on the live system. No reference lookup is available here.</p>
+      <p class="rnote" role="status">Sign in with your own relief staff account on the live system to look up QR codes. No lookup is available here.</p>
     } @else {
       <div class="qrgrid">
         <app-relief-qr-capture [disabled]="model.busy()" (decoded)="model.update('reference', $event)" />
         <form class="rcard" (ngSubmit)="lookup()" aria-labelledby="qr-check-title">
           <div class="rtitle">
             <app-icon name="search" [size]="18" class="ttl" />
-            <h2 id="qr-check-title">Check current request</h2>
+            <h2 id="qr-check-title">Look up a relief QR code</h2>
             <span class="sp"></span>
-            <span class="pill plain tone-slate">Prefilled when opened from a request</span>
+            <span class="pill plain tone-slate">Filled in when opened from a request</span>
           </div>
           <div class="rgrid2">
             @if (programs(); as list) {
@@ -93,18 +93,18 @@ const LIST_PAGES = 5;
           </div>
           @if (listsRead() && (!programs() || !cycles())) {
             <p class="rhint">
-              {{ !programs() && !cycles() ? 'The program and cycle lists' : !programs() ? 'The program list' : 'The cycle list' }} could not be read with your
-              access. Copy the values from the program and coverage records, or open this lookup from a physical request record.
+              {{ !programs() && !cycles() ? 'The program and relief cycle lists' : !programs() ? 'The program list' : 'The relief cycle list' }} could not be read
+              with your access. Open this lookup from the request's stock and hand-out page instead.
             </p>
           }
           <label class="rfield"
-            >Readable relief reference<input
+            >Relief QR code<input
               type="text"
               maxlength="2048"
               autocomplete="off"
               spellcheck="false"
               autocapitalize="off"
-              placeholder="MLG-RD1.… from the resident’s relief request"
+              placeholder="MLG-RD1.… from the resident’s QR code"
               [ngModel]="model.reference()"
               name="reference"
               (ngModelChange)="model.update('reference', $event)"
@@ -112,14 +112,14 @@ const LIST_PAGES = 5;
               required
               aria-describedby="reference-help"
           /></label>
-          <p id="reference-help" class="rhint">The whole MLG-RD1 code. Resident ID QR codes don’t work here.</p>
+          <p id="reference-help" class="rhint">Scan the code, or type the whole MLG-RD1 code. Resident ID QR codes don’t work here.</p>
           <div class="racts">
-            <button class="btn primary" type="submit" [disabled]="model.busy()">Check current request</button>
+            <button class="btn primary" type="submit" [disabled]="model.busy()">Look up</button>
             <button class="btn" type="button" (click)="clear()">Clear</button>
           </div>
           <div class="result">
             @if (model.busy()) {
-              <p class="rhint" role="status">Checking current access, request and recipient…</p>
+              <p class="rhint" role="status">Looking up the request…</p>
             }
             @if (model.error()) {
               <p class="rnote bad" role="alert">{{ model.error() }}</p>
@@ -127,7 +127,7 @@ const LIST_PAGES = 5;
             @if (model.result(); as result) {
               <app-relief-qr-result [result]="result" (open)="model.open()" />
             } @else if (!model.busy() && !model.error()) {
-              <p class="empty"><app-icon name="info" [size]="16" />The request, the recipient and the physical steps show here after a check.</p>
+              <p class="empty"><app-icon name="info" [size]="16" />The request, the family member and the hand-out steps show here after a lookup.</p>
             }
           </div>
         </form>
@@ -135,10 +135,9 @@ const LIST_PAGES = 5;
       @if (model.result(); as result) {
         @if (model.physicalOpen() && model.binding(); as binding) {
           <section class="rcard">
-            <h2>Current authorized physical workflow</h2>
+            <h2>Hand out the relief</h2>
             <p>
-              Recipient verification and physical confirmation are separate staff steps. Current rules, coverage, stock and permissions are checked again before
-              anything is recorded.
+              Check the person's identity face to face, then record each step below. Everything is checked again when you save.
             </p>
             <app-live-relief-physical [lookupIntakeId]="result.intake.id" [distributionReference]="binding" [lookupRecipient]="result.recipient" />
           </section>

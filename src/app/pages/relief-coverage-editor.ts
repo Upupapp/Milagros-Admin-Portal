@@ -7,6 +7,7 @@ import type * as T from '../core/relief-coverage-types';
 import type { AddCoverageEntryR2, CorrectCoverageEntryR2 } from '../core/relief-coverage-extension';
 import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
+import { reasonText } from '../core/relief-reason-text';
 type CommandKeys = 'contract' | 'client_uuid' | 'attempt_id';
 export type CoverageEditorIntent =
   | { kind: 'add_entry'; fields: Omit<AddCoverageEntryR2, CommandKeys> }
@@ -340,14 +341,19 @@ export class ReliefCoverageEditor {
   }
   sourceKind(kind: T.CoverageSource['kind']) {
     return {
-      authoritative_system: 'Authoritative system',
-      reviewed_family_register: 'Reviewed family register',
-      reviewed_centre_register: 'Reviewed center register',
+      authoritative_system: 'Portal records',
+      reviewed_family_register: 'Family relief list',
+      reviewed_centre_register: 'Evacuation center relief list',
     }[kind];
   }
   sourceStatus(status: T.CoverageSource['status']) {
-    return { available: 'Available', unavailable: 'Unavailable', unreviewed: 'Review required' }[status];
+    return { available: 'Ready', unavailable: 'Cannot be read', unreviewed: 'Not checked yet' }[status];
   }
+  entryState(state: T.CoverageEntry['state']) {
+    return { current: 'Current', superseded: 'Replaced by a correction', void: 'Removed as a mistake' }[state];
+  }
+  /** A server reason or gap in plain words, chosen by its code. */
+  readonly text = reasonText;
   readonly stageLabel = distributionPhaseLabel;
   checked(event: Event) {
     return (event.target as HTMLInputElement).checked;

@@ -46,7 +46,7 @@ export const RELIEF_PAGES: { group: 'requests' | 'inventory' | 'handoff'; headin
     pages: [
       { key: 'stock', label: 'Stock', path: 'inventory' },
       { key: 'receive', label: 'Receive stock', path: 'stock-receive' },
-      { key: 'correction', label: 'Physical correction', path: 'stock-adjust' },
+      { key: 'correction', label: 'Count correction', path: 'stock-adjust' },
       { key: 'batch', label: 'New empty batch', path: 'batch-create' },
       { key: 'setup', label: 'Warehouses, items & cycles', path: 'inventory', fragment: 'relief-references' },
     ],

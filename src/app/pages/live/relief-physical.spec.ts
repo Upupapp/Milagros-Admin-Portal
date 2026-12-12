@@ -55,7 +55,7 @@ describe('ReliefPhysicalPage', () => {
   it('initializes the physical records for the actual staff member and the routed need', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
-    expect(x.render()).toContain('Stock ledger');
+    expect(x.render()).toContain('Stock records');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {
@@ -106,7 +106,7 @@ describe('ReliefPhysicalPage', () => {
     x.page.model.pending.set({ intake_id: 'intake-6', uuid: '00000000-0000-4000-8000-000000000007' } as never);
     await x.page.dispatch({ kind: 'release', fields: {} } as unknown as PhysicalEditorIntent);
     expect(command).not.toHaveBeenCalled();
-    expect(x.render()).toContain('Another physical action is unconfirmed');
+    expect(x.render()).toContain('Another hand-out step is not confirmed yet');
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-6/physical"]'),
     ).not.toBeNull();
@@ -115,6 +115,6 @@ describe('ReliefPhysicalPage', () => {
   it('names an unconfirmed earlier workflow command before any physical action', async () => {
     const x = await setup();
     x.page.model.blockingEarlier.set(true as never);
-    expect(x.render()).toContain('An earlier workflow action is unconfirmed');
+    expect(x.render()).toContain('An earlier step is not confirmed yet');
   });
 });

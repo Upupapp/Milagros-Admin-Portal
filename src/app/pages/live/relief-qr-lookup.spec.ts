@@ -78,7 +78,7 @@ describe('ReliefQrLookupPage', () => {
     const x = await setup({ query: '?program=sample-program&cycle=' + cycle });
     expect(x.page.model.program()).toBe('sample-program');
     expect(x.page.model.cycle()).toBe(cycle);
-    expect(x.render()).toContain('Check current request');
+    expect(x.render()).toContain('Look up a relief QR code');
   });
 
   it('offers Program and Cycle as pickers from the program and relief-cycle lists, keeping a linked value', async () => {
@@ -120,7 +120,7 @@ describe('ReliefQrLookupPage', () => {
   it('offers no lookup without relief View, while viewing as someone else, or without an API connection', async () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup({ ...opts, query: '?program=sample-program' });
-      expect(x.render()).toContain('No reference lookup is available here.');
+      expect(x.render()).toContain('No lookup is available here.');
       expect(x.el().querySelector('form')).toBeNull();
       x.page.model.update('reference', 'MLG-RD1.' + cycle);
       x.page.lookup();

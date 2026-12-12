@@ -138,7 +138,7 @@ describe('explicit physical stock selection presentation', () => {
     await fixture.whenStable();
     expect(page.changed()).toBe(true);
     expect(fixture.nativeElement.textContent).toContain(
-      'keeps your reference, and keeps the warehouse and batch (SYNTHETIC warehouse / SYNTHETIC lot) while they are still offered',
+      'keeps your note, and keeps the warehouse and batch (SYNTHETIC warehouse / SYNTHETIC lot) while they are still offered',
     );
     page.adopt();
     fixture.detectChanges();
@@ -150,6 +150,25 @@ describe('explicit physical stock selection presentation', () => {
     expect(fixture.nativeElement.textContent).toContain('is no longer offered; choose a batch again.');
     page.chooseLot(id(9));
     expect(page.dropped()).toBe('');
+  });
+  it('says why the server refuses a batch instead of blaming its count', async () => {
+    const { fixture, page } = await setup(),
+      c = context();
+    c.options[0].physical_operation = {
+      allowed: false,
+      reasons: [{ code: 'PHYSICAL_STOCK_UNAVAILABLE', detail: 'WAREHOUSE_REFERENCE_CHANGED' }],
+    };
+    fixture.componentRef.setInput('context', c);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.chooseWarehouse(id(6));
+    page.chooseLot(id(5));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain("This warehouse's record is out of date or closed.");
+    expect(text).not.toContain('starting count, available stock or expiry is not recorded');
+    expect(page.valid()).toBe(false);
   });
   it('can load additional scoped choices without replacing the unchanged selected lot', async () => {
     const { fixture, page } = await setup();

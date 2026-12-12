@@ -57,7 +57,7 @@ describe('ReliefCoveragePage', () => {
   it('initializes the coverage register for the actual staff member and the routed need', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
-    expect(x.render()).toContain('Submitted need');
+    expect(x.render()).toContain('Family request');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {
@@ -115,7 +115,7 @@ describe('ReliefCoveragePage', () => {
     expect(x.page.pendingElsewhere()).toBe(true);
     await x.page.dispatch({ kind: 'add_entry', fields: {} } as unknown as CoverageEditorIntent);
     expect(add).not.toHaveBeenCalled();
-    expect(x.render()).toContain('Another coverage action is unconfirmed');
+    expect(x.render()).toContain('Another past relief check is not confirmed yet');
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-9/coverage"]'),
     ).not.toBeNull();
@@ -127,8 +127,8 @@ describe('ReliefCoveragePage', () => {
     x.page.model.blockingDecision.set({ intake_id: 'intake-2' } as never);
     const text = x.render();
     expect(text).toContain('Synthetic read failure');
-    expect(text).toContain('Refresh current access');
-    expect(text).toContain('Another workflow action is unconfirmed');
+    expect(text).toContain('Try again');
+    expect(text).toContain('Another step on this request is not confirmed yet');
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-2/decision"]'),
     ).not.toBeNull();

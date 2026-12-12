@@ -214,11 +214,10 @@ export const apiHidden = (tabKey: string, slug: string) => API_HIDDEN_SUBS[tabKe
 const WITHHELD = Object.entries(API_HIDDEN_SUBS).flatMap(([tab, subs]) => subs.map((s) => tab + '/' + s));
 /**
  * Sub functions whose own page an API build does not show, while the grant still opens live pages under it (owner,
- * 23 Nov 2026). Access control › Audit log: its list is the portal's sample admin activity, but the same grant opens
- * the live contact history of the Coordination directory (`/access/audit-log/operational`), reached from that
- * directory. Not in the sidebar or search; `/access/audit-log` itself goes to Not found.
+ * 23 Nov 2026). None today: Access control › Audit log was one while its list was the portal's sample admin activity;
+ * since 12 Dec 2026 it reads the server's audit log (`pages/live/audit-log.ts`).
  */
-const API_HIDDEN_PAGES: Readonly<Record<string, readonly string[]>> = { access: ['audit-log'] };
+const API_HIDDEN_PAGES: Readonly<Record<string, readonly string[]>> = {};
 export const apiHiddenPage = (tabKey: string, slug: string) =>
   apiHidden(tabKey, slug) || (API_HIDDEN_PAGES[tabKey]?.includes(slug) ?? false);
 

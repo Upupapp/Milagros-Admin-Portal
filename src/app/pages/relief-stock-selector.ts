@@ -1,6 +1,7 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
+import { reasonDetailTexts, reasonText } from '../core/relief-reason-text';
 import { stockChoiceReservable } from '../core/relief-stock-selection';
 import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
 export type StockSelectionIntent =
@@ -29,6 +30,9 @@ export type StockSelectionIntent =
   styleUrl: './relief-rule-editor.css',
 })
 export class ReliefStockSelector {
+  /** Server reasons in plain words, chosen by code (never the server's message). */
+  readonly text = reasonText;
+  readonly details = reasonDetailTexts;
   readonly context = input.required<PhysicalStockSelectionView>();
   readonly busy = input(false);
   readonly uncertain = input('');

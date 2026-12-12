@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import type { Unit } from '../core/relief-stock-api';
 import type { EligibilityResult, MapIntakeForAssessment } from '../core/relief-program-proposal';
+import { reasonText } from '../core/relief-reason-text';
 
 /** UI-owned labelled options. Exact normal transport is coordinated separately with backend. */
 export interface ReliefAssessmentContext {
@@ -161,9 +162,19 @@ export class ReliefAssessmentEditor {
   evaluationLabel(status: EligibilityResult['status']) {
     return {
       eligible: 'Eligible',
-      ineligible: 'Ineligible',
-      needs_configuration: 'Configuration required',
-      needs_verification: 'Verification required',
+      ineligible: 'Not eligible',
+      needs_configuration: 'Program rules not set up yet',
+      needs_verification: 'Needs checking first',
     }[status];
   }
+  coverageLabel(status: ReliefAssessmentContext['coverage']['status']) {
+    return {
+      current: 'Checked',
+      unknown: 'Not checked yet',
+      overlap: 'Already received relief in this cycle',
+      changed: 'Changed since the last check',
+    }[status];
+  }
+  /** A server reason in plain words, chosen by its code. */
+  readonly text = reasonText;
 }

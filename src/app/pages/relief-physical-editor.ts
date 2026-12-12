@@ -12,26 +12,37 @@ import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { PhysicalFields } from '../core/relief-physical-api';
 import type * as T from '../core/relief-physical-extension';
 import { physicalBasis, physicalBasisChanges, physicalStockBasis } from '../core/relief-physical-model';
+import { reasonText } from '../core/relief-reason-text';
 
 type CommandIntent = { [K in T.B2Kind]: { kind: K; fields: PhysicalFields<K> } }[T.B2Kind];
 export type PhysicalEditorIntent = CommandIntent | { kind: 'refresh' | 'stock' | 'stock_more' | 'history' | 'recover' | 'compare' };
 type FormKind = Exclude<T.B2Kind, 'reserve'>;
 const physicalActionLabels: Record<FormKind, string> = {
-  cancel: 'Cancel approved assistance',
-  expire: 'Release expired stock hold',
-  release: 'Record physical release',
-  deliver: 'Record actual delivery',
-  receive: 'Record verified receipt',
-  resolve_variance: 'Record variance resolution',
+  cancel: 'Cancel approved relief',
+  expire: 'Return stock from an expired reservation',
+  release: 'Record release from the warehouse',
+  deliver: 'Record delivery',
+  receive: 'Record receipt by the family',
+  resolve_variance: 'Resolve damaged or missing items',
 };
 export const physicalRecordLabels: Record<T.B2Kind, string> = {
   reserve: 'Stock reserved',
-  cancel: 'Approved assistance cancelled',
-  expire: 'Expired stock hold released',
-  release: 'Physical release recorded',
-  deliver: 'Delivery recorded',
-  receive: 'Verified receipt recorded',
-  resolve_variance: 'Variance resolution recorded',
+  cancel: 'Approved relief cancelled',
+  expire: 'Stock returned from an expired reservation',
+  release: 'Released from the warehouse',
+  deliver: 'Delivered',
+  receive: 'Received by the family',
+  resolve_variance: 'Damaged or missing items resolved',
+};
+/** The portal permission each step needs, so a missing-permission reason can name it. */
+const physicalPermissions: Record<T.B2Kind, string> = {
+  reserve: 'Approve relief',
+  cancel: 'Approve relief',
+  expire: 'Approve relief',
+  release: 'Release relief',
+  deliver: 'Distribute relief',
+  receive: 'Receive relief',
+  resolve_variance: 'Approve relief',
 };
 const textValid = (value: string, required = true) => value.length <= 2000 && (!required || !!value.trim());
 const ref = (value: { id: string; version: number }) => ({ id: value.id, version: value.version });
@@ -74,9 +85,16 @@ export class ReliefPhysicalEditor {
     return this.changed() && before ? physicalBasisChanges(before, this.context()) : [];
   });
   readonly stageLabel = distributionPhaseLabel;
-  readonly reservationLabels = { active: 'Active hold', cancelled: 'Cancelled', expired: 'Expired', released: 'Released' };
-  readonly closureLabels = { cancel: 'Entitlement cancelled', expire: 'Expired stock hold released', release: 'Physical release recorded' };
-  readonly sourceLabels = { current: 'Current', changed: 'Changed', unavailable: 'Unavailable' };
+  readonly reservationLabels = { active: 'On hold', cancelled: 'Cancelled', expired: 'Hold ended', released: 'Released' };
+  readonly closureLabels = {
+    cancel: 'Relief cancelled',
+    expire: 'Stock returned from an expired reservation',
+    release: 'Released from the warehouse',
+  };
+  readonly sourceLabels = { current: 'Unchanged', changed: 'Changed', unavailable: 'Cannot be read' };
+  readonly permissions = physicalPermissions;
+  /** A server reason in plain words, chosen by its code. */
+  readonly text = reasonText;
   private baseline = '';
   private identity = '';
   readonly locked = computed(() => this.busy() || this.blocked() || this.conflict() || !!this.uncertain() || this.changed());
@@ -100,7 +118,7 @@ export class ReliefPhysicalEditor {
           options: p.items,
           has_next_page: p.next_cursor !== null,
           checked_at: p.server_time,
-          source_label: 'Current scoped stock register',
+          source_label: 'Stock you can use',
           reserve: c.capabilities.reserve,
           reference_required: true,
           binding: physicalStockBasis(p),

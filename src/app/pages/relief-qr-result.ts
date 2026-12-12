@@ -3,11 +3,28 @@ import { ManilaPipe } from '../core/dates';
 import type { ReliefQrResolution } from '../core/relief-qr';
 import { reliefQrReason } from '../core/relief-qr-copy';
 const qrResultLabels: Record<ReliefQrResolution['result'], string> = {
-  matched: 'Request matched — verify the recipient',
-  recipient_unresolved: 'Recipient identity needs review',
-  already_released: 'Already released — check receipt status',
-  already_received: 'Receipt already recorded',
-  blocked: 'Current request cannot proceed',
+  matched: 'Request found: check who is collecting',
+  recipient_unresolved: 'Request found, but the family member is not confirmed',
+  already_released: 'Already released: check if the family received it',
+  already_received: 'The family already received this relief',
+  blocked: 'This relief cannot be handed out',
+};
+const stageText: Record<string, string> = {
+  draft: 'Not sent yet',
+  requested: 'Sent, waiting for review',
+  under_review: 'Under review',
+  approved: 'Approved',
+  declined: 'Not approved',
+  reserved: 'Stock set aside',
+  released: 'Released from the warehouse',
+  delivery_recorded: 'Delivered',
+  received: 'Received by the family',
+  cancelled: 'Cancelled',
+};
+const approvalText: Record<ReliefQrResolution['approval_source'], string> = {
+  current: 'Approved, and the approval still holds',
+  changed: 'The approval changed after this code was made',
+  unavailable: 'The approval could not be checked',
 };
 @Component({
   selector: 'app-relief-qr-result',
@@ -15,13 +32,13 @@ const qrResultLabels: Record<ReliefQrResolution['result'], string> = {
   template: `
  <section class="card stack" aria-labelledby="qr-result-title">
   <h2 id="qr-result-title">{{labels[result().result]}}</h2>
-  <p>Lookup checked {{result().server_time|manila}}.</p>
-  <dl class="facts"><div><dt>Program</dt><dd>{{result().program.label}}</dd></div><div><dt>Cycle</dt><dd>{{result().cycle.label}}</dd></div><div><dt>Current request stage</dt><dd>{{result().intake.stage}}</dd></div><div><dt>Approval source</dt><dd>{{result().approval_source}}</dd></div><div><dt>Original allocation stage</dt><dd>{{result().claim.state}}</dd></div></dl>
-  @if(result().recipient;as recipient){<h3>Recipient linked to this own-account reference</h3><p>{{recipient.label}}</p><p>The account owner is linked to this request. Verify the actual recipient before recording a handover.</p>}
-  @else{<p>No recipient match is established. Use the current authorized assessment and identity-review workflow.</p>}
+  <p>Checked {{result().server_time|manila}}.</p>
+  <dl class="facts"><div><dt>Program</dt><dd>{{result().program.label}}</dd></div><div><dt>Relief cycle</dt><dd>{{result().cycle.label}}</dd></div><div><dt>Request status</dt><dd>{{stage(result().intake.stage)}}</dd></div><div><dt>Approval</dt><dd>{{approval(result().approval_source)}}</dd></div><div><dt>Relief status</dt><dd>{{stage(result().claim.state)}}</dd></div></dl>
+  @if(result().recipient;as recipient){<h3>Account owner on this request</h3><p>{{recipient.label}}</p><p>Before you hand anything over, check the ID of the person in front of you.</p>}
+  @else{<p>We could not match this code to a family member. Check the resident's ID and record before you go on.</p>}
   @for(reason of result().reasons;track $index){<p class="notice">{{reasonText(reason)}}</p>}
-  <p>No approval, reservation, release or receipt was recorded by this lookup.</p>
-  @if(result().capabilities.open_physical&&result().recipient){<button type="button" class="btn primary" (click)="open.emit()">Review current physical records</button>}
+  <p>Looking up a code does not change anything. Nothing is approved, set aside or handed out yet.</p>
+  @if(result().capabilities.open_physical&&result().recipient){<button type="button" class="btn primary" (click)="open.emit()">Go to hand-out steps</button>}
  </section>
  `,
   styleUrl: './relief-rule-editor.css',
@@ -32,4 +49,10 @@ export class ReliefQrResult {
   readonly open = output<void>();
   readonly labels = qrResultLabels;
   readonly reasonText = reliefQrReason;
+  stage(code: string) {
+    return stageText[code] ?? code.replace(/_/g, ' ');
+  }
+  approval(code: ReliefQrResolution['approval_source']) {
+    return approvalText[code] ?? code;
+  }
 }

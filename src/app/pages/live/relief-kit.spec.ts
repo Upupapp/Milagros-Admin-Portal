@@ -37,7 +37,7 @@ describe('the shared relief tab row', () => {
     const x = render({ active: 'inventory', sub: 'correction', row: true });
     const sub = x.links('.rsub a');
     expect(sub.map((a) => a.textContent!.trim())).toEqual(RELIEF_PAGES.find((g) => g.group === 'inventory')!.pages.map((p) => p.label));
-    expect(sub.find((a) => a.classList.contains('on'))!.textContent!.trim()).toBe('Physical correction');
+    expect(sub.find((a) => a.classList.contains('on'))!.textContent!.trim()).toBe('Count correction');
     expect(sub.at(-1)!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory#relief-references');
   });
 
