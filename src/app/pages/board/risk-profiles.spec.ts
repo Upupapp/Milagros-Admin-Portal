@@ -88,16 +88,16 @@ describe('Barangay risk profiles (A1)', () => {
       () => el.querySelectorAll('tbody tr').length === 4,
       () => f.detectChanges(),
     );
-    const names = Array.from(el.querySelectorAll('tbody a.t')).map((a) => a.textContent?.trim());
+    const names = Array.from(el.querySelectorAll('tbody .t')).map((a) => a.textContent?.trim());
     expect(names).toEqual(['Synthetic Pending', 'Synthetic Weak', 'Synthetic Ready', 'Synthetic Low']);
     const cells = (name: string) => Array.from(el.querySelectorAll('tbody tr')).find((tr) => tr.textContent?.includes(name))!.textContent!;
-    expect(cells('Synthetic Ready')).toContain('5 of 5');
+    expect(cells('Synthetic Ready')).toContain('5/5');
     expect(cells('Synthetic Pending')).toContain('Not official');
-    expect(cells('Synthetic Pending')).not.toContain('of 5');
+    expect(cells('Synthetic Pending')).not.toContain('/5');
     expect(cells('Synthetic Low')).toContain('Not in your access');
     expect(cells('Synthetic Low')).toContain('Not recorded');
     expect(cells('Synthetic Weak')).toContain('90 · <5');
-    expect(el.querySelector('tbody a.t')?.getAttribute('href')).toBe('/sakuna/barangay-preparedness/risk/id-Synthetic%20Pending');
+    expect(el.querySelector('tbody a.rowpick')?.getAttribute('href')).toBe('/sakuna/barangay-preparedness/risk/id-Synthetic%20Pending');
     const kpis = el.querySelector('.cards')!.textContent!;
     expect(kpis).toContain('High risk · validated');
     expect(kpis).toContain('In 3 of 4 assessments');
@@ -113,7 +113,12 @@ describe('Barangay risk profiles (A1)', () => {
     box.value = 'WEAK';
     box.dispatchEvent(new Event('input'));
     f.detectChanges();
-    expect(Array.from(el.querySelectorAll('tbody a.t')).map((a) => a.textContent?.trim())).toEqual(['Synthetic Weak']);
+    expect(Array.from(el.querySelectorAll('tbody .t')).map((a) => a.textContent?.trim())).toEqual(['Synthetic Weak']);
+    // Owner (12 Dec 2026, option B): the search sits first in the card's toolbar, then Filters and Sort.
+    const tools = el.querySelector('.tcard .ttools')!;
+    expect(tools.firstElementChild?.tagName).toBe('APP-TABLE-SEARCH');
+    expect(tools.querySelector('app-filter-panel')).not.toBeNull();
+    expect(tools.querySelector('.tsort select')).not.toBeNull();
   });
 
   it('shows nothing but the access note without Barangay preparedness View', () => {

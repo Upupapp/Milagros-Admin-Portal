@@ -11,8 +11,9 @@ import { Icon } from '../../core/ui';
 import { KpiCard } from '../kpi-card';
 import { ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
-import { Pager } from '../pager';
+import { FilterPanel } from '../filter-panel';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
+import { TABLE_STYLES, TableFoot, TableSearch } from './table-tools';
 
 export const RISK_BASE = '/sakuna/barangay-preparedness';
 const RISK_ORDER = ['high', 'moderate', 'low', 'unassessed'];
@@ -32,17 +33,6 @@ export const PREPAREDNESS_VIEWS: BoardTab[] = [
   { label: 'Planning', link: RISK_BASE + '/planning', value: 'planning' },
 ];
 
-/** Shared styles for the readiness squares (overview table and barangay page). */
-export const SQUARES_STYLES = `
-  .sq { display: inline-flex; gap: var(--s-0); vertical-align: middle; }
-  .sq i { width: 12px; height: 12px; border-radius: 0; background: var(--slate-50); border: 1px dashed var(--muted); }
-  .sq i.complete { background: var(--green); border: 1px solid var(--green); }
-  .sq i.open { background: var(--gold); border: 1px solid var(--gold); }
-  .sq.faded { opacity: .45; }
-  .sqn { margin-left: var(--s-2); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
-  .sqn b { font-weight: 500; color: var(--ink); }
-`;
-
 /**
  * Sakuna › Barangay preparedness › Risk profiles (owner's pick A1, 11 Dec 2026). One row per barangay from
  * `GET /staff/barangay-risk-profiles`: the recorded category and assessment state, readiness (Complete planning checks of
@@ -51,7 +41,7 @@ export const SQUARES_STYLES = `
  */
 @Component({
   selector: 'app-risk-profiles-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, Pager, KpiCard],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, FilterPanel, TableSearch, TableFoot],
   template: `
     <app-page-frame [tab]="tab" active="barangay-preparedness" title="Barangay preparedness" [board]="true" [live]="true" icon="check" [desc]="desc">
       <div bannerAside class="season" aria-label="Season progress">
@@ -62,31 +52,9 @@ export const SQUARES_STYLES = `
         <div class="slegend"><span>{{ count('pending') }} not official yet</span><span>{{ count('stale') }} review expired</span><span>{{ count('unassessed') }} not assessed</span></div>
       </div>
     </app-page-frame>
+    <!-- The sections are the bar; the list's search, filters, sort and pages sit in its card (owner, 12 Dec 2026, option B). -->
     <div class="viewrow">
       <app-board-tabs label="Preparedness views" [tabs]="views" selected="risk" />
-      @if (canView()) {
-        <div class="vfields">
-          <label class="vfield"><span>Recorded risk</span>
-            <select aria-label="Filter by recorded risk" (change)="risk.set($any($event.target).value)">
-              <option value="all" [selected]="risk() === 'all'">All ({{ rows().length }})</option>
-              @for (r of riskOrder; track r) { <option [value]="r" [selected]="risk() === r">{{ w(r) }} ({{ byRisk(r) }})</option> }
-            </select>
-          </label>
-          <label class="vfield"><span>Assessment</span>
-            <select aria-label="Filter by assessment" (change)="group.set($any($event.target).value)">
-              <option value="all" [selected]="group() === 'all'">All</option>
-              @for (g of groups; track g) { <option [value]="g" [selected]="group() === g">{{ groupWords[g] }} ({{ count(g) }})</option> }
-            </select>
-          </label>
-          <label class="vfield"><span>Sort</span>
-            <select aria-label="Sort" (change)="sort.set($any($event.target).value)">
-              <option value="attention" [selected]="sort() === 'attention'">Needs attention</option>
-              <option value="name" [selected]="sort() === 'name'">A to Z</option>
-            </select>
-          </label>
-          <app-pager [total]="shown().length" [size]="10" label="Pages of barangays" [(page)]="page" />
-        </div>
-      }
     </div>
     @if (canView()) {
       <section class="cards" aria-label="Key figures" [attr.aria-busy]="busy()">
@@ -104,35 +72,54 @@ export const SQUARES_STYLES = `
         </app-kpi-card>
       </section>
       <div class="rgrid">
-        <section class="bcard rise d2 span2" aria-labelledby="rp-h" [attr.aria-busy]="busy()">
-          <div class="bhead"><h2 id="rp-h">Barangays to look at first</h2>
-            <span class="hright"><span class="bnote">As of {{ asOf() }}</span>
-              <label class="vfield vsearch"><app-icon name="search" [size]="14" /><span class="sr-only">Search barangays</span>
-                <input type="search" placeholder="Search barangay" [value]="find()" (input)="find.set($any($event.target).value)" /></label></span></div>
+        <section class="bcard tcard rise d2 span2" aria-labelledby="rp-h" [attr.aria-busy]="busy()">
+          <div class="bhead"><h2 id="rp-h">Barangays to look at first</h2><span class="tcount">{{ rows().length }}</span><span class="bnote">As of {{ asOf() }}</span></div>
+          <div class="ttools">
+            <app-table-search label="Search barangays" placeholder="Search barangay or hazard" [(value)]="find" />
+            <app-filter-panel align="right" [active]="filtersOn()" [results]="shown().length" [noun]="['barangay', 'barangays']" (clear)="clearFilters()">
+              <label class="fl"><span>Recorded risk</span>
+                <select aria-label="Filter by recorded risk" (change)="risk.set($any($event.target).value)">
+                  <option value="all" [selected]="risk() === 'all'">All ({{ rows().length }})</option>
+                  @for (r of riskOrder; track r) { <option [value]="r" [selected]="risk() === r">{{ w(r) }} ({{ byRisk(r) }})</option> }
+                </select></label>
+              <label class="fl"><span>Assessment</span>
+                <select aria-label="Filter by assessment" (change)="group.set($any($event.target).value)">
+                  <option value="all" [selected]="group() === 'all'">All</option>
+                  @for (g of groups; track g) { <option [value]="g" [selected]="group() === g">{{ groupWords[g] }} ({{ count(g) }})</option> }
+                </select></label>
+            </app-filter-panel>
+            <label class="vfield tsort"><span>Sort</span>
+              <select aria-label="Sort" (change)="sort.set($any($event.target).value)">
+                <option value="attention" [selected]="sort() === 'attention'">Needs attention</option>
+                <option value="name" [selected]="sort() === 'name'">A to Z</option>
+              </select></label>
+          </div>
           <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangays in your access.'" (retry)="load()" />
           @if (shown().length) {
-            <div class="scroll-x"><table class="blist" style="min-width: 680px"><caption class="sr-only">Barangays to look at first</caption>
-              <thead><tr><th>Barangay</th><th>Recorded risk</th><th>Assessment</th><th>Readiness</th><th>Exposed households</th><th>Seniors · PWD</th><th>Incidents (12 mo)</th></tr></thead>
+            <div class="scroll-x"><table class="blist tlist" style="min-width: 760px"><caption class="sr-only">Barangays to look at first</caption>
+              <thead><tr><th>Barangay</th><th>Recorded risk</th><th>Assessment</th><th>Readiness</th><th>Exposed households</th><th>Seniors · PWD</th><th>Incidents (12 mo)</th><th class="tgo"><span class="sr-only">Open</span></th></tr></thead>
               <tbody>@for (r of pageRows(); track r.barangay_id) {
-                <tr (click)="open(r)">
-                  <td><a class="rowpick t" [routerLink]="[base, 'risk', r.barangay_id]" (click)="$event.stopPropagation()">{{ r.barangay }}</a>
-                    <span class="s">{{ r.hazard || 'Hazard not recorded' }}</span></td>
-                  <td><span [class]="'tag ' + riskTone(r.risk)">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) }}</span></td>
-                  <td><span [class]="'tag ' + groupTone[r.group]">{{ groupWords[r.group] }}</span></td>
+                <tr class="go" (click)="open(r)">
+                  <td><a class="rowpick tname" [routerLink]="[base, 'risk', r.barangay_id]" (click)="$event.stopPropagation()"><span class="tav" aria-hidden="true">{{ r.barangay.charAt(0) }}</span>
+                    <span><span class="t">{{ r.barangay }}</span><span class="s">{{ r.hazard || 'Hazard not recorded' }}</span></span></a></td>
+                  <td><span [class]="'tdot ' + r.risk">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) }}</span></td>
+                  <td class="nowrap"><span [class]="'tag dot ' + groupTone[r.group]">{{ groupWords[r.group] }}</span></td>
                   <td class="nowrap">
                     @if (r.group === 'unassessed') { <span class="bnote">No assessment</span> }
                     @else {
-                      <span class="sq" [class.faded]="!r.readiness.counted" [attr.aria-label]="squaresLabel(r)" role="img">@for (c of ordered(r); track c.domain) { <i [class]="c.status"></i> }</span>
-                      @if (r.readiness.counted) { <span class="sqn"><b>{{ r.readiness.complete }}</b> of 5</span> }
-                      @else { <span class="sqn">{{ r.group === 'stale' ? 'Not counted' : 'Not official' }}</span> }
+                      <span class="tpips" [class.faded]="!r.readiness.counted" [attr.aria-label]="squaresLabel(r)" role="img">@for (c of ordered(r); track c.domain) { <i [class]="c.status"></i> }</span>
+                      @if (r.readiness.counted) { <span class="tfrac">{{ r.readiness.complete }}<small>/5</small></span> }
+                      @else { <span class="bnote">{{ r.group === 'stale' ? 'Not counted' : 'Not official' }}</span> }
                     }
                   </td>
                   <td>@if (r.exposed_households !== null) { <b class="num">{{ r.exposed_households.toLocaleString('en-PH') }}</b> } @else { <span class="bnote">Not recorded</span> }</td>
                   <td class="nowrap">@if (r.people; as p) { {{ few(p.seniors) }} · {{ few(p.pwd) }} } @else { <span class="bnote">Not in your access</span> }</td>
                   <td>@if (r.incidents_12mo !== null) { {{ r.incidents_12mo }} } @else { <span class="bnote">Not in your access</span> }</td>
+                  <td class="tgo"><span aria-hidden="true"><app-icon name="chevron" [size]="14" /></span></td>
                 </tr>
               }</tbody>
             </table></div>
+            <app-table-foot [total]="shown().length" [size]="10" label="Pages of barangays" [(page)]="page" />
           }
         </section>
         <section class="bcard rise d3" aria-labelledby="rc-h">
@@ -160,7 +147,7 @@ export const SQUARES_STYLES = `
   `,
   styles:
     BOARD_STYLES +
-    SQUARES_STYLES +
+    TABLE_STYLES +
     `
     .season { flex: 0 1 300px; min-width: 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--on-brand-soft); border: 1px solid var(--on-brand-line); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
     .shead { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); font-size: var(--fs-sm); color: var(--brand-100); }
@@ -184,8 +171,6 @@ export const SQUARES_STYLES = `
     .kvs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .kvs.four dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nowrap, .blist .s { white-space: nowrap; }
-    a.rowpick.t { text-decoration: none; }
-    a.rowpick.t:hover { text-decoration: underline; }
     .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
     .bl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); margin-bottom: var(--s-1); }
     .seg { display: flex; height: 8px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }
@@ -235,18 +220,27 @@ export class RiskProfilesBoard {
     const f = this.access.scopeFilter();
     return f === 'ALL' ? this.all() : this.all().filter((r) => r.barangay === f);
   });
-  /** The search box: part of a barangay's name (owner, 12 Dec 2026). */
+  /** The search box: part of a barangay's name or its hazard (owner, 12 Dec 2026). */
   protected readonly find = signal('');
   protected readonly shown = computed(() => {
     const k = this.risk(),
       g = this.group(),
       q = this.find().trim().toLowerCase();
     const list = this.rows().filter(
-      (r) => (k === 'all' || r.risk === k) && (g === 'all' || r.group === g) && (!q || r.barangay.toLowerCase().includes(q)),
+      (r) =>
+        (k === 'all' || r.risk === k) &&
+        (g === 'all' || r.group === g) &&
+        (!q || [r.barangay, r.hazard].some((v) => v.toLowerCase().includes(q))),
     );
     return [...list].sort(this.sort() === 'name' ? (a, b) => a.barangay.localeCompare(b.barangay) : attention);
   });
   protected readonly pageRows = computed(() => this.shown().slice(this.page() * 10, this.page() * 10 + 10));
+  /** Filters that are not at their default, for the Filters button's badge. */
+  protected readonly filtersOn = computed(() => (this.risk() !== 'all' ? 1 : 0) + (this.group() !== 'all' ? 1 : 0));
+  protected clearFilters() {
+    this.risk.set('all');
+    this.group.set('all');
+  }
   protected readonly highValidated = computed(() => this.rows().filter((r) => r.risk === 'high' && r.group === 'validated').length);
   protected readonly openChecks = computed(() => this.rows().reduce((s, r) => s + (r.group === 'unassessed' ? 0 : r.readiness.open), 0));
   protected readonly exposed = computed(() => {
