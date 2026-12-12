@@ -93,11 +93,14 @@ export const TABLE_STYLES = `
   .tcard > .bhead .bnote { margin-left: auto; }
   .tcount { padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; line-height: 1.6; }
   .ttools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-5); border-bottom: 1px solid var(--line); }
-  .tcard app-list-state { display: block; padding: var(--s-4) var(--s-5); }
+  /* The list's loading, empty or error note; when there is none it takes no room. */
+  .tcard app-list-state:not(:empty) { display: block; padding: var(--s-4) var(--s-5); }
   .tsort:hover { border-color: var(--brand-200); background: var(--brand-wash); }
   .tlist th { padding: var(--s-2); background: var(--paper); border-bottom: 1px solid var(--line); font-size: var(--fs-2xs); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; line-height: 1.3; vertical-align: bottom; }
   .tlist td { padding: var(--s-3) var(--s-2); border-bottom: 1px solid var(--line); }
-  .tlist th:first-child, .tlist td:first-child { padding-left: var(--s-5); }
+  /* Owner (12 Dec 2026): each column's values sit in its centre; the barangay column stays at the left. */
+  .tlist th, .tlist td { text-align: center; }
+  .tlist th:first-child, .tlist td:first-child { padding-left: var(--s-5); text-align: left; }
   .tlist .tgo { padding-left: 0; }
   .tlist th:last-child, .tlist td:last-child { padding-right: var(--s-5); }
   .tlist tbody tr { border-left: 0; transition: background .12s; }

@@ -73,7 +73,7 @@ export const PREPAREDNESS_VIEWS: BoardTab[] = [
       </section>
       <div class="rgrid">
         <section class="bcard tcard rise d2 span2" aria-labelledby="rp-h" [attr.aria-busy]="busy()">
-          <div class="bhead"><h2 id="rp-h">Barangays to look at first</h2><span class="tcount">{{ rows().length }}</span><span class="bnote">As of {{ asOf() }}</span></div>
+          <div class="bhead"><h2 id="rp-h">Barangays</h2><span class="tcount">{{ rows().length }}</span><span class="bnote">As of {{ asOf() }}</span></div>
           <div class="ttools">
             <app-table-search label="Search barangays" placeholder="Search barangay or hazard" [(value)]="find" />
             <app-filter-panel align="right" [active]="filtersOn()" [results]="shown().length" [noun]="['barangay', 'barangays']" (clear)="clearFilters()">
@@ -96,7 +96,7 @@ export const PREPAREDNESS_VIEWS: BoardTab[] = [
           </div>
           <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangays in your access.'" (retry)="load()" />
           @if (shown().length) {
-            <div class="scroll-x"><table class="blist tlist" style="min-width: 760px"><caption class="sr-only">Barangays to look at first</caption>
+            <div class="scroll-x"><table class="blist tlist" style="min-width: 760px"><caption class="sr-only">Barangays</caption>
               <thead><tr><th>Barangay</th><th>Recorded risk</th><th>Assessment</th><th>Readiness</th><th>Exposed households</th><th>Seniors · PWD</th><th>Incidents (12 mo)</th><th class="tgo"><span class="sr-only">Open</span></th></tr></thead>
               <tbody>@for (r of pageRows(); track r.barangay_id) {
                 <tr class="go" (click)="open(r)">
