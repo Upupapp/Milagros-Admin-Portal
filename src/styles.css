@@ -510,7 +510,9 @@ th.r,
   padding: var(--s-0);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  background: var(--slate-50);
+  /* Owner (12 Dec 2026, option A): a white bar that lifts off the page, the chosen option solid brand green. */
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
 }
 .segbar > button,
 .segbar > a,
@@ -540,23 +542,23 @@ th.r,
 .segbar > a:hover,
 .segbar > .segmore > summary:hover {
   color: var(--ink);
-  background: var(--white);
+  background: var(--paper);
 }
 .segbar > .on,
 .segbar > [aria-pressed='true'],
 .segbar > [aria-current='page'],
 .segbar > [aria-selected='true'],
 .segbar > .segmore.on > summary {
-  background: var(--white);
-  color: var(--brand-700);
-  box-shadow: var(--shadow-sm);
+  background: var(--brand);
+  color: var(--white);
+  box-shadow: var(--shadow-brand);
 }
 .segbar > button:focus-visible,
 .segbar > a:focus-visible,
 .segmore summary:focus-visible,
 .segmenu > *:focus-visible {
   outline: 2px solid var(--brand);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 .segbar > button[disabled] {
   opacity: 0.5;
@@ -571,7 +573,7 @@ th.r,
 .segbar > .on .n,
 .segbar > [aria-pressed='true'] .n,
 .segbar > [aria-current='page'] .n {
-  color: var(--brand-700);
+  color: var(--brand-100);
 }
 /* A bar that fills its row, its options sharing the width evenly. */
 .segbar.fill {

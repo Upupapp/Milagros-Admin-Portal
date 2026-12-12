@@ -67,7 +67,9 @@ h3 {
   padding: var(--s-0);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  background: var(--slate-50);
+  /* Owner (12 Dec 2026, option A): a white bar, the chosen option solid brand green. */
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
 }
 .seg a {
   display: inline-flex;
@@ -87,13 +89,13 @@ h3 {
   cursor: pointer;
 }
 .seg a:hover {
-  background: var(--white);
+  background: var(--paper);
   color: var(--ink);
 }
 .seg [aria-current='page'] {
-  background: var(--white);
-  color: var(--brand-700);
-  box-shadow: var(--shadow-sm);
+  background: var(--brand);
+  color: var(--white);
+  box-shadow: var(--shadow-brand);
 }
 .seg a:focus-visible {
   outline: 2px solid var(--brand);

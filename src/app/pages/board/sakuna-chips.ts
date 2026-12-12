@@ -20,12 +20,14 @@ export function groupChips(
 
 /** Shared bits of the Sakuna boards' own CSS (the shared kit is not changed). */
 export const SAKUNA_BOARD_STYLES = `
-  /* Picker B (owner, 11 Dec 2026): a switch is a segmented bar with square corners (the same look as styles.css .segbar). */
-  .seg { display: inline-flex; flex-wrap: wrap; gap: var(--s-0); max-width: 100%; padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--slate-50); }
+  /* Picker B (owner, 11 Dec 2026): a switch is a segmented bar with square corners, the same look as styles.css .segbar
+     (owner, 12 Dec 2026, option A: a white bar, the chosen option solid brand green). */
+  .seg { display: inline-flex; flex-wrap: wrap; gap: var(--s-0); max-width: 100%; padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); box-shadow: var(--shadow-sm); }
   .seg button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
-  .seg button:hover { background: var(--white); color: var(--ink); }
-  .seg button.on { background: var(--white); color: var(--brand-700); box-shadow: var(--shadow-sm); }
+  .seg button:hover { background: var(--paper); color: var(--ink); }
+  .seg button.on { background: var(--brand); color: var(--white); box-shadow: var(--shadow-brand); }
   .seg .n { color: var(--muted); font-size: var(--fs-xs); }
+  .seg button.on .n { color: var(--brand-100); }
   @media (max-width: 720px) { .seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .seg button { flex: none; } }
   .notice { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
   .notice.ok { background: var(--green-50); color: var(--green); } .notice.bad { background: var(--rose-50); color: var(--rose); } .notice.warn { background: var(--gold-50); color: var(--gold-800); }
