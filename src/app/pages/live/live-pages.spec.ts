@@ -668,7 +668,7 @@ describe('residents from the server (API mode, A2)', () => {
     expect(Array.from(father.querySelectorAll('.flags .pill')).map((c) => c.textContent!.trim())).toEqual(['Senior', 'PWD']);
     // No vulnerability record for this family: no need marks on the cards and no Need help tile.
     expect(father.querySelector('.needs')).toBeNull();
-    expect(Array.from(body.querySelectorAll('.hhead .counts li')).map((t) => t.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+    expect(Array.from(body.querySelectorAll('.hcard .counts li .kv')).map((t) => t.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
       '3 Members',
       '4 Applications',
       '1 4Ps',
@@ -786,7 +786,7 @@ describe('residents from the server (API mode, A2)', () => {
     expect(card('Sample Member 19-1').querySelector('app-member-avatar img')).toBeNull();
     expect(card('Sample Member 19-1').querySelector('app-member-avatar')!.textContent!.trim()).toBe('SM');
     // The head card counts who needs help; the rail opens the family's vulnerability profile first.
-    expect(body.querySelector('.hhead .counts li.alert')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 Need help');
+    expect(body.querySelector('.hcard .counts li.alert .kv')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 Need help');
     expect(body.querySelector('app-action-rail .nba h2')!.textContent!.trim()).toBe('Review support needs');
     expect(body.querySelector('app-action-rail .nba .why')!.textContent!.trim()).toBe('Vulnerability profile awaits validation');
     expect(body.querySelector('app-action-rail .nba a.btn')!.getAttribute('href')).toBe(
