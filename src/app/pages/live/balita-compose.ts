@@ -146,10 +146,10 @@ interface Form {
             </label>
             @if (catState() === 'error') { <p class="note warn" role="status">Categories could not be loaded; you can still save without one.</p> }
           }
-          <label class="field" for="bl-title"><span class="lrow"><span>Title <span class="sr-only">(required)</span></span><span class="cnt" id="bl-title-c">{{ f().title.length }} / {{ titleMax }}</span></span></label>
+          <label class="field" for="bl-title"><span class="lrow"><span>Title@if (!readOnly()) {<span class="req-mark" aria-hidden="true">*</span>} <span class="sr-only">(required)</span></span><span class="cnt" id="bl-title-c">{{ f().title.length }} / {{ titleMax }}</span></span></label>
           <input id="bl-title" #titleEl type="text" [maxLength]="titleMax" [readOnly]="readOnly()" [value]="f().title" placeholder="What residents will read first" aria-required="true" [attr.aria-invalid]="showErr() && !titleOk() ? 'true' : null" [attr.aria-describedby]="'bl-title-c' + (showErr() && !titleOk() ? ' bl-title-e' : '')" [class.bad]="showErr() && !titleOk()" (input)="set({ title: $any($event.target).value })" />
           @if (showErr() && !titleOk()) { <p class="err" id="bl-title-e">At least 3 characters.</p> }
-          <label class="field" for="bl-text"><span class="lrow"><span>Text <span class="sr-only">(required)</span></span><span class="cnt" id="bl-text-c">{{ num(f().body.length) }} / 10,000</span></span></label>
+          <label class="field" for="bl-text"><span class="lrow"><span>Text@if (!readOnly()) {<span class="req-mark" aria-hidden="true">*</span>} <span class="sr-only">(required)</span></span><span class="cnt" id="bl-text-c">{{ num(f().body.length) }} / 10,000</span></span></label>
           <textarea id="bl-text" #textEl rows="7" [maxLength]="textMax" [readOnly]="readOnly()" [value]="f().body" placeholder="Write the notice, program or barangay update in full" aria-required="true" [attr.aria-invalid]="showErr() && !textOk() ? 'true' : null" [attr.aria-describedby]="'bl-text-c' + (showErr() && !textOk() ? ' bl-text-e' : '')" [class.bad]="showErr() && !textOk()" (input)="set({ body: $any($event.target).value })"></textarea>
           @if (showErr() && !textOk()) { <p class="err" id="bl-text-e">Write the text residents will read.</p> }
           <p class="sr-only" aria-live="polite">{{ nearLimit() }}</p>
@@ -175,8 +175,8 @@ interface Form {
           } @else {
             @if (sched()) {
               <div class="two">
-                <label class="field">Date<input #dateEl type="date" [min]="today()" [value]="sDate()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sDate.set($any($event.target).value)" /></label>
-                <label class="field">Time<input type="time" [value]="sTime()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sTime.set($any($event.target).value)" /></label>
+                <label class="field">Date<span class="req-mark" aria-hidden="true">*</span><input #dateEl type="date" [min]="today()" [value]="sDate()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sDate.set($any($event.target).value)" /></label>
+                <label class="field">Time<span class="req-mark" aria-hidden="true">*</span><input type="time" [value]="sTime()" aria-required="true" [attr.aria-invalid]="showSchedErr() ? 'true' : null" [attr.aria-describedby]="showSchedErr() ? 'bl-sc-e' : null" [class.bad]="showSchedErr()" (input)="sTime.set($any($event.target).value)" /></label>
               </div>
               @if (showSchedErr()) { <p class="note warn" id="bl-sc-e" role="alert">{{ schedErr() }}</p> }
             }

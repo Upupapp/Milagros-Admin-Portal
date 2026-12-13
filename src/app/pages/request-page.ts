@@ -108,7 +108,7 @@ type Decision = null | { kind: DecisionKind; preselect: string };
           @if (ask(); as a) {
             @switch (a.kind) {
               @case ('appeal') {
-                <label class="field">Why the resident says the rejection was wrong<textarea class="remarks" rows="4" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
+                <label class="field">Why the resident says the rejection was wrong<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
                 <span class="muted">Use the resident's own words. The request waits as Under Review until someone else decides.</span>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="reason().trim().length < 10" (click)="fileAppeal()">Record the appeal</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
@@ -119,17 +119,17 @@ type Decision = null | { kind: DecisionKind; preselect: string };
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" (click)="pay()">Record {{ r.payment.fee }}</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('fee') {
-                <label class="field">Fee for this request, in pesos<input type="number" min="1" step="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
+                <label class="field">Fee for this request, in pesos<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="1" step="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
                 <span class="muted">The resident sees the amount in the app and pays it before release.</span>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="!feeOk()" (click)="setFee()">Set the fee</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('reverse') {
-                <label class="field">Why is the payment being reversed?<textarea class="remarks" rows="4" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
+                <label class="field">Why is the payment being reversed?<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
                 <span class="muted">The transaction stays in Payments, marked Refunded. The request waits for payment again.</span>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="reverse()">Reverse the payment</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }
               @case ('release') {
-                <label class="field">Released to<input type="text" [value]="claimant()" (input)="claimant.set($any($event.target).value)" /></label>
+                <label class="field">Released to<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="claimant()" (input)="claimant.set($any($event.target).value)" /></label>
                 <span class="muted">Check their Resident ID before handing it over.</span>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="!claimant().trim()" (click)="release()">Mark as released</button><button type="button" class="btn" (click)="ask.set(null)">Cancel</button></div>
               }

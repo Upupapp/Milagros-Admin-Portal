@@ -257,13 +257,13 @@ const DEFAULT_SEAL = 'img/seal.png';
           @if (canEdit()) { <button type="button" class="btn small" style="align-self: flex-start" (click)="open()">Edit branding</button> }
           @else { <p class="muted">Changing branding needs the Edit action on Branding.</p> }
         } @else {
-          <label class="field">App name<input type="text" maxlength="40" [value]="name()" (input)="name.set($any($event.target).value)" /></label>
+          <label class="field">App name<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="40" [value]="name()" (input)="name.set($any($event.target).value)" /></label>
           <label class="field">Line under the name<input type="text" maxlength="120" [value]="line()" (input)="line.set($any($event.target).value)" /></label>
           <div class="field">
-            <label for="brand-colour">Main color</label>
+            <label for="brand-colour">Main color<span class="req-mark" aria-hidden="true">*</span></label>
             <div class="colour">
               <input type="color" [value]="validColor()" (input)="color.set($any($event.target).value.toUpperCase())" aria-label="Pick the main color" />
-              <input id="brand-colour" type="text" maxlength="7" [value]="color()" (input)="color.set($any($event.target).value)" placeholder="#1D4ED8" />
+              <input id="brand-colour" type="text" aria-required="true" maxlength="7" [value]="color()" (input)="color.set($any($event.target).value)" placeholder="#1D4ED8" />
             </div>
           </div>
           <dl class="kv"><div><dt>Seal</dt><dd>Official seal (locked)<span class="muted note1">Only the LGU's official seal file is used; it cannot be changed here.</span></dd></div></dl>

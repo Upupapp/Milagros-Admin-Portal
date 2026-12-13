@@ -33,7 +33,7 @@
         <h3>2. The admission you recorded</h3>
         <p>Use the admission reference shown on the arrival or transfer you recorded. Only the person who recorded it can confirm this link.</p>
         <div class="wrap"><a class="btn" routerLink="/sakuna/evacuee-monitoring">Open evacuation family records</a><a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Open receiving workflow</a></div>
-        <label class="field">Completed admission reference<input class="reference" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste the reference from your completed receipt" /></label>
+        <label class="field">Completed admission reference<span class="req-mark" aria-hidden="true">*</span><input class="reference" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste the reference from your completed receipt" /></label>
         <button class="btn" type="button" (click)="load(true)">Preview my recorded admission</button>
         @if(preview();as p){
           <article class="member stack"><h3>Verified source preview · not yet linked</h3><p>{{p.family_reference}} · {{p.source.kind==='arrive'?'Physical arrival':'Destination receipt'}} · {{p.source.centre_label}} / {{p.source.room_label}}</p><p>Recorded {{time(p.source.recorded_at)}} by {{p.source.recorder_label}}. This record is kept as it was; the current status is checked separately.</p>
@@ -45,8 +45,8 @@
             <dl class="facts"><div><dt>Transport occurred</dt><dd>{{anchor()?time(anchor()!.occurred_at):'Select an occurrence'}}</dd></div><div><dt>Transport recorded</dt><dd>{{anchor()?time(anchor()!.recorded_at):'Select an occurrence'}}</dd></div><div><dt>Admission recorded in person</dt><dd>{{time(p.source.recorded_at)}}</dd></div><div><dt>Confirmation recorded</dt><dd>Set by the server when accepted</dd></div></dl>
             <h4>4. Incident and disaster link</h4>
             @if(c.incident_event;as event){<p>Current incident event: {{event.label}}.</p>}@else{<p>This incident isn’t linked to a disaster. Confirm that it has no disaster.</p>}
-            <label class="field">Source for this incident/event association<textarea maxlength="1000" [ngModel]="association()" (ngModelChange)="setAssociation($event)"></textarea></label>
-            @if(c.link_revision){<label class="field">Reason for correcting the previous confirmation<textarea maxlength="1000" [ngModel]="correction()" (ngModelChange)="setCorrection($event)"></textarea></label><p>A correction is saved as a new version. It doesn’t change the original record or move passengers from another trip.</p>}
+            <label class="field">Source for this incident/event association<span class="req-mark" aria-hidden="true">*</span><textarea maxlength="1000" aria-required="true" [ngModel]="association()" (ngModelChange)="setAssociation($event)"></textarea></label>
+            @if(c.link_revision){<label class="field">Reason for correcting the previous confirmation<span class="req-mark" aria-hidden="true">*</span><textarea maxlength="1000" aria-required="true" [ngModel]="correction()" (ngModelChange)="setCorrection($event)"></textarea></label><p>A correction is saved as a new version. It doesn’t change the original record or move passengers from another trip.</p>}
             <label class="check"><input type="checkbox" [ngModel]="attested()" (ngModelChange)="attested.set($event)" />I recorded this admission and checked the people, the transport and the incident shown above.</label>
             <button class="btn primary" type="button" [disabled]="!canConfirm()" (click)="confirm()">Confirm this passenger list matches my admission</button>
             <p>This is checked again when you save. Nobody is checked in again.</p>

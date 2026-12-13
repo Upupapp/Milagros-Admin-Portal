@@ -104,20 +104,20 @@ type Start = '' | 'document' | 'copy' | 'blank';
               }
             }
             @if (start() === 'copy') {
-              <label class="field" style="max-width: 420px">Copy from
-                <select (change)="copy($any($event.target).value)"><option value="">Choose one</option>@for (c of copies(); track c.key) { <option [value]="c.key" [selected]="c.key === copiedFrom()">{{ c.name }} ({{ c.status }})</option> }</select>
+              <label class="field" style="max-width: 420px">Copy from<span class="req-mark" aria-hidden="true">*</span>
+                <select aria-required="true" (change)="copy($any($event.target).value)"><option value="">Choose one</option>@for (c of copies(); track c.key) { <option [value]="c.key" [selected]="c.key === copiedFrom()">{{ c.name }} ({{ c.status }})</option> }</select>
               </label>
             }
           }
           @case (1) {
             <h2>What is it?</h2>
             <div class="grid">
-              <label class="field wide">Name residents will see
-                <input type="text" [value]="def().name" (input)="set('name', $any($event.target).value)" [placeholder]="kind === 'dokyu' ? 'Certificate of Good Moral Character' : 'Municipal Scholarship Program'" />
+              <label class="field wide">Name residents will see<span class="req-mark" aria-hidden="true">*</span>
+                <input type="text" aria-required="true" [value]="def().name" (input)="set('name', $any($event.target).value)" [placeholder]="kind === 'dokyu' ? 'Certificate of Good Moral Character' : 'Municipal Scholarship Program'" />
                 @if (nameTaken()) { <span class="err">That name is already used in {{ tab.label }}.</span> }
               </label>
-              <label class="field">{{ kind === 'dokyu' ? 'Section' : 'Group' }}
-                <input type="text" list="groups" [value]="def().group" (input)="set('group', $any($event.target).value)" />
+              <label class="field">{{ kind === 'dokyu' ? 'Section' : 'Group' }}<span class="req-mark" aria-hidden="true">*</span>
+                <input type="text" aria-required="true" list="groups" [value]="def().group" (input)="set('group', $any($event.target).value)" />
                 <datalist id="groups">@for (g of groups; track g) { <option [value]="g"></option> }</datalist>
               </label>
               <label class="field">Office that handles it
@@ -173,8 +173,8 @@ type Start = '' | 'document' | 'copy' | 'blank';
           }
           @case (3) {
             <h2>Documents the resident must attach</h2>
-            <label class="field">One per line
-              <textarea rows="6" [value]="def().requirements.join('\\n')" (input)="setLines('requirements', $any($event.target).value)" placeholder="One (1) valid government-issued ID"></textarea>
+            <label class="field">One per line@if (fieldCount() === 0) {<span class="req-mark" aria-hidden="true">*</span>}
+              <textarea rows="6" [attr.aria-required]="fieldCount() === 0 ? 'true' : null" [value]="def().requirements.join('\\n')" (input)="setLines('requirements', $any($event.target).value)" placeholder="One (1) valid government-issued ID"></textarea>
             </label>
             <p class="muted">In the app, a document the resident already uploaded before can be reused. Staff can flag one that is unclear, and the request waits under review until the resident fixes it.</p>
           }
@@ -187,7 +187,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
                 <label class="field">Where they pick it up
                   <select (change)="setOutput('pickup', $any($event.target).value)">@for (p of pickups; track p) { <option [selected]="p === def().output.pickup">{{ p }}</option> }</select>
                 </label>
-                <label class="field">Processing time<input type="text" [value]="def().days" (input)="set('days', $any($event.target).value)" placeholder="Same day" /></label>
+                <label class="field">Processing time<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="def().days" (input)="set('days', $any($event.target).value)" placeholder="Same day" /></label>
               </div>
               <fieldset class="choice">
                 <legend>Does the resident pay?</legend>
@@ -197,8 +197,8 @@ type Start = '' | 'document' | 'copy' | 'blank';
               </fieldset>
               @if (def().payment.required) {
                 <div class="grid">
-                  @if (feeKind() === 'fixed') { <label class="field">Amount in pesos<input type="number" min="1" [value]="def().payment.amount ?? ''" (input)="setAmount($any($event.target).value)" /></label> }
-                  <fieldset class="choice"><legend>How can they pay?</legend>
+                  @if (feeKind() === 'fixed') { <label class="field">Amount in pesos<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="1" [value]="def().payment.amount ?? ''" (input)="setAmount($any($event.target).value)" /></label> }
+                  <fieldset class="choice"><legend>How can they pay?<span class="req-mark" aria-hidden="true">*</span></legend>
                     @for (m of methods; track m) { <label><input type="checkbox" [checked]="def().payment.methods.includes(m)" (change)="toggleMethod(m)" /> {{ m }}</label> }
                   </fieldset>
                 </div>
@@ -212,7 +212,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
               </fieldset>
               <div class="grid">
                 <label class="field">{{ def().assistance.form === 'Cash' ? 'Amount, or how it is decided' : 'What is given' }}<input type="text" [value]="def().assistance.amount" (input)="setAssist('amount', $any($event.target).value)" [placeholder]="def().assistance.form === 'Cash' ? 'Up to ₱5,000, based on assessment' : 'One food pack per family'" /></label>
-                <label class="field">Processing time<input type="text" [value]="def().days" (input)="set('days', $any($event.target).value)" placeholder="3-5 working days" /></label>
+                <label class="field">Processing time<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="def().days" (input)="set('days', $any($event.target).value)" placeholder="3-5 working days" /></label>
               </div>
               <p class="note">Residents never pay for Tulong, so there is no Payment step.</p>
             }
@@ -244,8 +244,8 @@ type Start = '' | 'document' | 'copy' | 'blank';
             </fieldset>
             <div class="grid">
               @if (def().window.mode === 'dates') {
-                <label class="field">Opens<input type="date" [value]="def().window.from" (input)="setWindow('from', $any($event.target).value)" /></label>
-                <label class="field">Closes<input type="date" [value]="def().window.to" (input)="setWindow('to', $any($event.target).value)" /></label>
+                <label class="field">Opens<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="def().window.from" (input)="setWindow('from', $any($event.target).value)" /></label>
+                <label class="field">Closes<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="def().window.to" (input)="setWindow('to', $any($event.target).value)" /></label>
               }
               <label class="field">Limit on how many can apply<input type="number" min="1" [value]="def().window.slots ?? ''" (input)="setWindow('slots', $any($event.target).value)" placeholder="No limit" /></label>
             </div>
@@ -253,8 +253,8 @@ type Start = '' | 'document' | 'copy' | 'blank';
           }
           @case (6) {
             <h2>Who decides, and how</h2>
-            <label class="field">Steps the resident sees on their request, one per line
-              <textarea rows="4" [value]="def().process.join('\\n')" (input)="setLines('process', $any($event.target).value)"></textarea>
+            <label class="field">Steps the resident sees on their request, one per line<span class="req-mark" aria-hidden="true">*</span>
+              <textarea rows="4" aria-required="true" [value]="def().process.join('\\n')" (input)="setLines('process', $any($event.target).value)"></textarea>
             </label>
             @if (!canGrant()) {
               <p class="note">Choosing who works on it is done by someone with Grant under Access control. {{ editing ? 'The staff it has now are kept.' : 'Until then only you and the Super Admin can work on it.' }}</p>
@@ -273,8 +273,8 @@ type Start = '' | 'document' | 'copy' | 'blank';
             </div>
             <p class="muted">Process starts verification and marks for release; Approve approves or rejects; Release hands it over. On publish, access to it is set to exactly what is ticked here: unticking someone takes it away. Leave everyone unticked and only the Super Admin can work on it.</p>
             }
-            <label class="field">Reasons staff can pick when rejecting, one per line. The resident reads the reason.
-              <textarea rows="4" [value]="def().rejectionReasons.join('\\n')" (input)="setLines('rejectionReasons', $any($event.target).value)"></textarea>
+            <label class="field">Reasons staff can pick when rejecting, one per line. The resident reads the reason.<span class="req-mark" aria-hidden="true">*</span>
+              <textarea rows="4" aria-required="true" [value]="def().rejectionReasons.join('\\n')" (input)="setLines('rejectionReasons', $any($event.target).value)"></textarea>
             </label>
           }
           @case (7) {

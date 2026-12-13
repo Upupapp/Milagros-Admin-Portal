@@ -101,8 +101,8 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
                   @if (kinds().includes('disasters')) { <button type="button" class="btn small" (click)="pastDisastersFirst()">Import past disasters</button> }
                 </p>
               }
-              <label class="field">Which disaster is this list for?
-                <select id="iw-disaster" (change)="disaster.set($any($event.target).value)">
+              <label class="field">Which disaster is this list for?<span class="req-mark" aria-hidden="true">*</span>
+                <select id="iw-disaster" aria-required="true" (change)="disaster.set($any($event.target).value)">
                   <option value="" [selected]="!disaster()">Choose the disaster</option>
                   @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="disaster() === d.id">{{ d.name }} · started {{ date(d.started_on) }}</option> }
                 </select>
@@ -110,8 +110,8 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
               @if (disasterError()) { <p class="note bad" role="alert">{{ disasterError() }}</p> }
             }
             @for (n of [fileKey()]; track n) {
-              <label class="field">Excel or CSV file (5 MB and 5,000 rows at most)
-                <input id="iw-file" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" (change)="pickFile($any($event.target).files?.[0] ?? null)" />
+              <label class="field">Excel or CSV file (5 MB and 5,000 rows at most)<span class="req-mark" aria-hidden="true">*</span>
+                <input id="iw-file" type="file" aria-required="true" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" (change)="pickFile($any($event.target).files?.[0] ?? null)" />
               </label>
             }
           }
@@ -131,8 +131,8 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
             <div class="map">
               @for (f of p.fields; track f.key) {
                 <div class="mrow">
-                  <label class="field" [for]="'iw-f-' + f.key"><span><b>{{ f.label }}</b>@if (f.required) { <span class="req"> · Required</span> }</span><span class="muted hint">{{ f.hint }}</span></label>
-                  <select [id]="'iw-f-' + f.key" (change)="setColumn(f.key, $any($event.target).value)">
+                  <label class="field" [for]="'iw-f-' + f.key"><span><b>{{ f.label }}@if (f.required) {<span class="req-mark" aria-hidden="true">*</span>}</b></span><span class="muted hint">{{ f.hint }}</span></label>
+                  <select [id]="'iw-f-' + f.key" [attr.aria-required]="f.required ? 'true' : null" (change)="setColumn(f.key, $any($event.target).value)">
                     <option value="" [selected]="mapping()[f.key] === null || mapping()[f.key] === undefined">Not in the file</option>
                     @for (c of p.columns; track $index) { <option [value]="$index" [selected]="mapping()[f.key] === $index">{{ c }}</option> }
                   </select>
@@ -260,7 +260,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     .map { display: flex; flex-direction: column; gap: var(--s-2); }
     .mrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 16rem); gap: var(--s-2); align-items: center; padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); }
     .mrow select, .vrow select { min-height: var(--ctl); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; padding: 0 var(--s-2); max-width: 100%; }
-    .req { color: var(--rose); font-weight: 500; } .hint { font-size: var(--fs-xs); }
+    .hint { font-size: var(--fs-xs); }
     .values { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); font-size: var(--fs-sm); }
     .vrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .preview th, .preview td { font-size: var(--fs-xs); white-space: nowrap; }

@@ -47,14 +47,14 @@ type Edit = { key: string; kind: 'window' | 'close' };
                 <label class="opt"><input type="radio" name="mode" [checked]="mode() === 'dates'" (change)="mode.set('dates')" /> Between two dates</label>
                 @if (mode() === 'dates') {
                   <div class="wrap" style="gap: var(--s-2)">
-                    <label class="field">Opens<input type="date" [value]="from()" (input)="from.set($any($event.target).value)" /></label>
-                    <label class="field">Closes<input type="date" [value]="to()" (input)="to.set($any($event.target).value)" /></label>
+                    <label class="field">Opens<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="from()" (input)="from.set($any($event.target).value)" /></label>
+                    <label class="field">Closes<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="to()" (input)="to.set($any($event.target).value)" /></label>
                   </div>
                 }
                 <label class="field">Slots (leave empty for no limit)<input type="number" min="0" step="1" [value]="slots()" (input)="slots.set($any($event.target).value)" /></label>
               </fieldset>
             } @else {
-              <label class="field">Why are applications closed? Residents read this.<textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Funds for this quarter are used up."></textarea></label>
+              <label class="field">Why are applications closed? Residents read this.<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Funds for this quarter are used up."></textarea></label>
             }
             <div class="wrap" style="gap: var(--s-2)">
               <button type="button" class="btn" [class.primary]="editing()!.kind === 'window'" [class.danger]="editing()!.kind === 'close'" [disabled]="busy() || !ready()" (click)="save(p)">{{ busy() ? 'Saving…' : editing()!.kind === 'window' ? 'Save the window' : 'Close applications' }}</button>

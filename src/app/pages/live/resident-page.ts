@@ -251,7 +251,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
             <form class="card stack" style="gap: var(--s-3)" (submit)="askMobile($event)" aria-labelledby="m-h">
               <h2 id="m-h">{{ p.mobile ? 'Change mobile number' : 'Add mobile number' }}</h2>
               <p class="muted">For a resident who gives their number at the hall. A number you enter shows as Entered by staff, not verified. Advisory SMS goes to it. Residents verify their own number in the app.</p>
-              <label class="field">Mobile number<input type="tel" name="mobile" inputmode="tel" autocomplete="off" placeholder="09XX XXX XXXX" [value]="mobile()" (input)="mobile.set($any($event.target).value)" /></label>
+              <label class="field">Mobile number<span class="req-mark" aria-hidden="true">*</span><input type="tel" name="mobile" aria-required="true" inputmode="tel" autocomplete="off" placeholder="09XX XXX XXXX" [value]="mobile()" (input)="mobile.set($any($event.target).value)" /></label>
               @if (mobile().trim() && !newMobile()) { <p class="muted" role="status">Use a PH mobile number: 09XX XXX XXXX or +63 9XX XXX XXXX.</p> }
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
               <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !newMobile() || newMobile() === p.mobile">Save number</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
@@ -266,7 +266,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
             <form class="card stack" style="gap: var(--s-3)" (submit)="askRemove($event)" aria-labelledby="u-h">
               <h2 id="u-h">Remove mobile number</h2>
               <p class="muted">{{ p.name }} verified {{ p.mobile }} in the app, so it cannot be changed here. Remove it only for a reason such as a lost or given-away SIM, or because the resident asked. They then verify a new number in the app; until then advisory SMS does not reach them.</p>
-              <label class="field">Reason for removing the number<input name="reason" autocomplete="off" placeholder="For example: SIM lost, resident asked at the hall" [value]="why()" (input)="why.set($any($event.target).value)" /></label>
+              <label class="field">Reason for removing the number<span class="req-mark" aria-hidden="true">*</span><input name="reason" aria-required="true" autocomplete="off" placeholder="For example: SIM lost, resident asked at the hall" [value]="why()" (input)="why.set($any($event.target).value)" /></label>
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
               <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn danger" [disabled]="busy() || why().trim().length < 3">Remove number</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
             </form>
@@ -279,8 +279,8 @@ function verificationChanges(attempts: Submission[]): Change[] {
           @case ('transfer') {
             <form class="card stack" style="gap: var(--s-3)" (submit)="saveTransfer($event)" aria-labelledby="t-h">
               <h2 id="t-h">Move to another barangay</h2>
-              <label class="field">New barangay<select (change)="to.set($any($event.target).value)"><option value="">Choose a barangay</option>@for (b of barangays; track b) { @if (b !== p.barangay) { <option [value]="b">{{ b }}</option> } }</select></label>
-              <label class="field">Reason (kept in the record)<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
+              <label class="field">New barangay<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" (change)="to.set($any($event.target).value)"><option value="">Choose a barangay</option>@for (b of barangays; track b) { @if (b !== p.barangay) { <option [value]="b">{{ b }}</option> } }</select></label>
+              <label class="field">Reason (kept in the record)<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
               <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !to() || why().trim().length < 3">{{ busy() ? 'Moving…' : 'Move the resident' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
             </form>
@@ -289,7 +289,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
             <form class="card stack" style="gap: var(--s-3)" (submit)="saveRevoke($event)" aria-labelledby="v-h">
               <h2 id="v-h">Revoke verification</h2>
               <p class="note warn">{{ p.name }} becomes unverified, with your reason on record, and can submit again. Requests already filed are not changed.</p>
-              <label class="field">Reason the resident reads (at least 10 characters)<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
+              <label class="field">Reason the resident reads (at least 10 characters)<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }
               <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || why().trim().length < 10">{{ busy() ? 'Revoking…' : 'Revoke verification' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>
             </form>

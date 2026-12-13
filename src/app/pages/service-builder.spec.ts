@@ -220,13 +220,15 @@ describe('adding a Tulong program from its form document', () => {
     t.pick(resident, resident.options[1].value);
     t.click(t.button('Next'));
     // Course is hidden until the school is private.
-    expect(t.q('.grid .field').map((f) => text(f).split(' *')[0])).toEqual(['Type of school', 'Name of School', 'Year Level']);
+    expect(t.q('.grid .field').map((f) => text(f).split('*')[0].trim())).toEqual(['Type of school', 'Name of School', 'Year Level']);
+    // All three are required, so each label carries the red asterisk.
+    expect(t.q('.grid .field .req-mark').length).toBe(3);
     t.click(t.button('Next'));
     expect(text(t.q('[role=alert]')[0])).toContain('Please answer: Type of school, Name of School, Year Level.');
     t.type(t.q('.grid .field input')[0], 'Sample College');
     t.type(t.q('.grid .field input')[1], '2'); // a number question
     t.pick(t.q('.grid .field select')[0], 'Private');
-    expect(t.q('.grid .field').map((f) => text(f).split(' *')[0])).toContain('Course');
+    expect(t.q('.grid .field').map((f) => text(f).split('*')[0].trim())).toContain('Course');
     t.type(t.q('.grid .field input')[1], 'BS Education');
     t.click(t.button('Next'));
     t.click(t.q('.tick input')[0]); // only one of the two documents was handed over

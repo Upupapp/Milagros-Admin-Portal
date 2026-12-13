@@ -97,7 +97,7 @@ import { phaseTone } from '../../core/status';
       @if (closing()) {
         <app-confirm-dialog title="Close this report?" confirmLabel="Close" [busy]="busy()" [disabled]="remarks().trim().length < 5" (confirm)="close()" (cancel)="closing.set(false)">
           <p>Say what was done, so the resident and the next shift can see it.</p>
-          <label class="field">What was done<textarea rows="3" maxlength="1000" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></label>
+          <label class="field">What was done<span class="req-mark" aria-hidden="true">*</span><textarea aria-required="true" rows="3" maxlength="1000" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></label>
         </app-confirm-dialog>
       }
     }

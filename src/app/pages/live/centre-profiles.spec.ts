@@ -88,7 +88,13 @@ describe('S05-A1 connected center screens', () => {
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     const pickers = Array.from(el.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]'));
-    expect(pickers.map((i) => i.closest('label')!.textContent!.trim())).toEqual(['Source checked at', 'Sharing expires at']);
+    const labelText = (i: HTMLElement) => {
+      const label = i.closest('label')!.cloneNode(true) as HTMLElement;
+      label.querySelectorAll('.req-mark').forEach((mark) => mark.remove());
+      return label.textContent!.trim();
+    };
+    expect(pickers.map(labelText)).toEqual(['Source checked at', 'Sharing expires at']);
+    expect(pickers.every((i) => i.closest('label')!.querySelector('.req-mark') && i.getAttribute('aria-required') === 'true')).toBe(true);
     expect(el.textContent).not.toContain('ISO date');
     expect(Math.abs(Date.parse(page.checked()) - Date.now())).toBeLessThan(120000);
     expect(pickers[0].value).toBe(page.local(page.checked()));

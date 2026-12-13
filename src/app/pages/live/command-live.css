@@ -57,17 +57,6 @@ pre {
   min-width: var(--ctl);
   justify-content: center;
 }
-.req {
-  display: inline-block;
-  margin-left: var(--s-1);
-  padding: 0 var(--s-1);
-  border-radius: var(--r-sm);
-  background: var(--gold-50);
-  color: var(--gold-800);
-  font-size: var(--fs-2xs);
-  font-weight: 500;
-  vertical-align: middle;
-}
 .hint {
   margin-left: var(--s-1);
   color: var(--muted);
@@ -1218,10 +1207,6 @@ textarea.short {
 }
 .savebar .btn {
   min-height: var(--ctl-sm);
-}
-/* Required fields carry a star after their short label; the field itself is marked required for screen readers. */
-.star {
-  font-weight: 500;
 }
 /* Inc-A: Decision and Severity as two labelled rows of segments. */
 .tv fieldset.plain,

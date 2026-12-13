@@ -429,7 +429,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
       <form class="stack" [class.card]="!panel()" [class.mform]="panel()" style="gap: var(--s-3)" aria-labelledby="he-h" (submit)="saveHome($event)">
         <h2 id="he-h">Edit the household</h2>
         <div class="grid">
-          <label class="field">Family name<input [value]="home()['family_name']" (input)="setHome('family_name', $any($event.target).value)" /></label>
+          <label class="field">Family name<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" [value]="home()['family_name']" (input)="setHome('family_name', $any($event.target).value)" /></label>
           <label class="field">Purok or sitio<input [value]="home()['sitio_purok']" (input)="setHome('sitio_purok', $any($event.target).value)" /></label>
           <label class="field wide">Address<input [value]="home()['complete_address']" (input)="setHome('complete_address', $any($event.target).value)" /></label>
           @for (o of optionFields; track o[0]) {
@@ -449,16 +449,16 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
         <div class="grid">
           @if (editing() === 'add') {
             <label class="field">Resident number to link (optional)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
-            <label class="field">Full name {{ mf().link ? '(from the linked resident)' : '' }}<input [value]="mf().full_name" (input)="setM('full_name', $any($event.target).value)" [disabled]="!!mf().link" /></label>
+            <label class="field">Full name {{ mf().link ? '(from the linked resident)' : '' }}@if (!mf().link.trim()) {<span class="req-mark" aria-hidden="true">*</span>}<input [attr.aria-required]="!mf().link.trim() ? 'true' : null" [value]="mf().full_name" (input)="setM('full_name', $any($event.target).value)" [disabled]="!!mf().link" /></label>
             @if (!mf().link.trim()) {
-              <fieldset class="choice" aria-describedby="channel-hint"><legend>How did this resident register?</legend>
+              <fieldset class="choice" aria-describedby="channel-hint"><legend>How did this resident register?<span class="req-mark" aria-hidden="true">*</span></legend>
                 <label class="tick"><input type="radio" name="reg-channel" value="walk_in" [checked]="mf().channel === 'walk_in'" (change)="setM('channel', 'walk_in')" /> Walk-in</label>
                 <label class="tick"><input type="radio" name="reg-channel" value="outreach" [checked]="mf().channel === 'outreach'" (change)="setM('channel', 'outreach')" /> Outreach</label>
                 <span id="channel-hint" class="muted">Outreach: registered by staff away from the office, for example a barangay visit.</span>
               </fieldset>
             }
           }
-          <label class="field">Relationship to the head<select (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ optionLabel(x) }}</option> }</select></label>
+          <label class="field">Relationship to the head<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" (change)="setM('relationship_to_head', $any($event.target).value)"><option value="">Choose one</option>@for (x of relationships; track x) { <option [value]="x" [selected]="mf().relationship_to_head === x">{{ optionLabel(x) }}</option> }</select></label>
           <label class="field">Sex<select (change)="setM('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (x of sexes; track x) { <option [value]="x" [selected]="mf().sex === x">{{ x }}</option> }</select></label>
           <label class="field">Date of birth<input type="date" [value]="mf().birthdate" (input)="setM('birthdate', $any($event.target).value)" /></label>
           <label class="field">Civil status<select (change)="setM('civil_status', $any($event.target).value)"><option value="">Not recorded</option>@for (x of civil; track x) { <option [value]="x" [selected]="mf().civil_status === x">{{ optionLabel(x) }}</option> }</select></label>

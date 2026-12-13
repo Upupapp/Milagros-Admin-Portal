@@ -36,8 +36,8 @@ const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed 
         <h2>{{ names[step()] }}</h2>
         @switch (step()) {
           @case (0) {
-            <label class="field" style="max-width: 460px">Verified resident
-              <select (change)="choose($any($event.target).value)">
+            <label class="field" style="max-width: 460px">Verified resident<span class="req-mark" aria-hidden="true">*</span>
+              <select aria-required="true" (change)="choose($any($event.target).value)">
                 <option value="">Choose a resident</option>
                 @for (r of residents(); track r.id) { <option [value]="r.id" [selected]="r.id === chosen()">{{ r.name }} · Brgy. {{ r.barangay }} · {{ r.card.status }}</option> }
               </select>
@@ -60,7 +60,7 @@ const WHY_ACTIVE = ['A detail on the card was corrected', 'The resident changed 
             }
           }
           @case (2) {
-            <fieldset class="choice"><legend>Why is it being issued again?</legend>
+            <fieldset class="choice"><legend>Why is it being issued again?<span class="req-mark" aria-hidden="true">*</span></legend>
               @for (w of why(); track w) { <label class="tick"><input type="radio" name="why" [checked]="reason() === w" (change)="reason.set(w)" /> {{ w }}</label> }
             </fieldset>
             <label class="field" style="max-width: 260px">Valid for

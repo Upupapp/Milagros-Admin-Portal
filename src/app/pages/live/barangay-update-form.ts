@@ -40,13 +40,13 @@ const uuid = () => crypto.randomUUID();
             @for (k of kinds; track k.key) { <option [value]="k.key" [selected]="kind() === k.key">{{ k.label }}</option> }
           </select>
         </label>
-        <label class="field">Barangay
-          <select name="barangay" (change)="setBarangay($any($event.target).value)">
+        <label class="field">Barangay<span class="req-mark" aria-hidden="true">*</span>
+          <select name="barangay" aria-required="true" (change)="setBarangay($any($event.target).value)">
             <option value="" [selected]="!barangay()">Choose a barangay</option>
             @for (b of barangays(); track b) { <option [value]="b" [selected]="barangay() === b">{{ b }}</option> }
           </select>
         </label>
-        <label class="field">{{ dateLabel() }}<input type="date" name="event_on" [max]="max" [value]="eventOn()" (input)="eventOn.set($any($event.target).value)" /></label>
+        <label class="field">{{ dateLabel() }}<span class="req-mark" aria-hidden="true">*</span><input type="date" name="event_on" aria-required="true" [max]="max" [value]="eventOn()" (input)="eventOn.set($any($event.target).value)" /></label>
       </div>
 
       @switch (kind()) {
@@ -62,16 +62,16 @@ const uuid = () => crypto.randomUUID();
             }
           </fieldset>
           <div class="grid">
-            <label class="field">Child's full name<input name="child-name" [value]="childName()" (input)="childName.set($any($event.target).value)" /></label>
-            <label class="field">Sex<select name="child-sex" (change)="childSex.set($any($event.target).value)"><option value="" [selected]="!childSex()">Choose</option><option value="Male">Male</option><option value="Female">Female</option></select></label>
+            <label class="field">Child's full name<span class="req-mark" aria-hidden="true">*</span><input name="child-name" aria-required="true" [value]="childName()" (input)="childName.set($any($event.target).value)" /></label>
+            <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select name="child-sex" aria-required="true" (change)="childSex.set($any($event.target).value)"><option value="" [selected]="!childSex()">Choose</option><option value="Male">Male</option><option value="Female">Female</option></select></label>
             <label class="field">Place in the family (optional)<select name="child-relationship" (change)="relationship.set($any($event.target).value)"><option value="">Son or daughter of the head</option>@for (r of relationships; track r) { <option [value]="r">{{ r }}</option> }</select></label>
           </div>
         }
         @case ('moved_in') {
           <div class="grid">
-            <label class="field">Head of the family<input name="arrival-head" [value]="head()" (input)="head.set($any($event.target).value)" /></label>
-            <label class="field">Number of people<input type="number" name="arrival-people" min="1" max="50" [value]="people()" (input)="people.set($any($event.target).value)" /></label>
-            <label class="field">Came from<input name="arrival-from" placeholder="Town or barangay" [value]="cameFrom()" (input)="cameFrom.set($any($event.target).value)" /></label>
+            <label class="field">Head of the family<span class="req-mark" aria-hidden="true">*</span><input name="arrival-head" aria-required="true" [value]="head()" (input)="head.set($any($event.target).value)" /></label>
+            <label class="field">Number of people<span class="req-mark" aria-hidden="true">*</span><input type="number" name="arrival-people" aria-required="true" min="1" max="50" [value]="people()" (input)="people.set($any($event.target).value)" /></label>
+            <label class="field">Came from<span class="req-mark" aria-hidden="true">*</span><input name="arrival-from" aria-required="true" placeholder="Town or barangay" [value]="cameFrom()" (input)="cameFrom.set($any($event.target).value)" /></label>
             <label class="field">Purok (optional)<input name="arrival-purok" [value]="purok()" (input)="purok.set($any($event.target).value)" /></label>
           </div>
           <p class="muted">The arrival is recorded. The family then registers through the usual resident registration.</p>
@@ -90,7 +90,7 @@ const uuid = () => crypto.randomUUID();
             }
           </fieldset>
           @if (kind() === 'moved_out') {
-            <label class="field">Moved to<input name="moved-to" placeholder="Town, province or barangay" [value]="movedTo()" (input)="movedTo.set($any($event.target).value)" /></label>
+            <label class="field">Moved to<span class="req-mark" aria-hidden="true">*</span><input name="moved-to" aria-required="true" placeholder="Town, province or barangay" [value]="movedTo()" (input)="movedTo.set($any($event.target).value)" /></label>
           }
         }
       }
@@ -102,7 +102,7 @@ const uuid = () => crypto.randomUUID();
           <label class="tick"><input type="radio" name="death-proof" [checked]="proofKind() === 'death_certificate'" (change)="proofKind.set('death_certificate')" /> Death certificate</label>
           <label class="tick"><input type="radio" name="death-proof" [checked]="proofKind() === 'barangay_certification'" (change)="proofKind.set('barangay_certification')" /> Barangay certification of death</label>
           @if (proofKind() === 'barangay_certification') {
-            <label class="field">Supporting document<select name="supporting" (change)="supporting.set($any($event.target).value || null)"><option value="" [selected]="!supporting()">Choose</option><option value="medical_certificate">Medical certificate of death</option><option value="burial_permit">Burial permit</option></select></label>
+            <label class="field">Supporting document<span class="req-mark" aria-hidden="true">*</span><select name="supporting" aria-required="true" (change)="supporting.set($any($event.target).value || null)"><option value="" [selected]="!supporting()">Choose</option><option value="medical_certificate">Medical certificate of death</option><option value="burial_permit">Burial permit</option></select></label>
           }
         } @else {
           <label class="field">Kind of proof (optional)<select name="proof-kind" (change)="proofKind.set($any($event.target).value || null)">
@@ -111,7 +111,7 @@ const uuid = () => crypto.randomUUID();
             <option value="other">Other document</option>
           </select></label>
         }
-        <label class="field">Files (pictures or PDF, up to {{ maxFiles }})<input type="file" name="proof-files" multiple accept="image/*,application/pdf" [disabled]="uploading() || files().length >= maxFiles" (change)="add($event)" /></label>
+        <label class="field">Files (pictures or PDF, up to {{ maxFiles }})@if (proofKind()) {<span class="req-mark" aria-hidden="true">*</span>}<input type="file" name="proof-files" [attr.aria-required]="proofKind() ? 'true' : null" multiple accept="image/*,application/pdf" [disabled]="uploading() || files().length >= maxFiles" (change)="add($event)" /></label>
         @if (uploading()) { <p class="muted" role="status">Uploading…</p> }
         @for (f of files(); track f.id) {
           <p class="pick">{{ f.original_name || 'Proof file' }} · {{ size(f.size) }} <button type="button" class="btn small" (click)="remove(f.id)">Remove</button></p>

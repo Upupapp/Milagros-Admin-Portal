@@ -208,14 +208,14 @@ const PAGE = 50;
               @if (f.type === 'check') {
                 <input type="checkbox" [checked]="!!vals()[f.key]" (change)="set(f.key, $any($event.target).checked)" /><span>{{ f.label }}</span>
               } @else {
-                <span class="lbl">{{ f.label }}@if (f.required) { <span class="req" aria-hidden="true"> *</span> }@if (ed.id && isUpdated(ed, [f.key])) { <span class="pill tone-gold upd">Updated</span> }</span>
+                <span class="lbl">{{ f.label }}@if (f.required) {<span class="req-mark" aria-hidden="true">*</span>}@if (ed.id && isUpdated(ed, [f.key])) { <span class="pill tone-gold upd">Updated</span> }</span>
                 @switch (f.type) {
-                  @case ('textarea') { <textarea rows="4" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [required]="!!f.required"></textarea> }
+                  @case ('textarea') { <textarea rows="4" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required"></textarea> }
                   @case ('lines') { <textarea rows="3" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
-                  @case ('select') { <select [value]="str(f.key)" (change)="set(f.key, $any($event.target).value)" [required]="!!f.required">@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="str(f.key) === o.value">{{ o.label }}</option> }</select> }
-                  @case ('number') { <input type="number" inputmode="numeric" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.min]="f.min ?? null" [attr.max]="f.max ?? null" [required]="!!f.required" /> }
-                  @case ('date') { <input type="date" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [required]="!!f.required" /> }
-                  @default { <input type="text" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [required]="!!f.required" /> }
+                  @case ('select') { <select [value]="str(f.key)" (change)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required">@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="str(f.key) === o.value">{{ o.label }}</option> }</select> }
+                  @case ('number') { <input type="number" inputmode="numeric" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.min]="f.min ?? null" [attr.max]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
+                  @case ('date') { <input type="date" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
+                  @default { <input type="text" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
                 }
                 @if (f.hint) { <span class="muted hint">{{ f.hint }}</span> }
               }
@@ -234,10 +234,10 @@ const PAGE = 50;
       <app-confirm-dialog [title]="ac.a.label + ': ' + (area.name(ac.x) || area.noun)" [confirmLabel]="ac.a.label" [danger]="!!ac.a.danger" [busy]="busy()" [disabled]="askMissing().length > 0" (confirm)="run(ac.x, ac.a)" (cancel)="acting.set(null)">
         <p>{{ confirmText(ac.x, ac.a) }}</p>
         @for (f of ac.a.ask ?? []; track f.key) {
-          <label class="field full">{{ f.label }}
-            @if (f.type === 'select') { <select [value]="askStr(f)" (change)="setAsk(f.key, $any($event.target).value)">@for (o of f.options; track o) { <option [value]="o" [selected]="askStr(f) === o">{{ o }}</option> }</select> }
-            @else if (f.type === 'textarea') { <textarea rows="3" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null"></textarea> }
-            @else { <input type="text" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" /> }
+          <label class="field full">{{ f.label }}@if (f.required) {<span class="req-mark" aria-hidden="true">*</span>}
+            @if (f.type === 'select') { <select [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (change)="setAsk(f.key, $any($event.target).value)">@for (o of f.options; track o) { <option [value]="o" [selected]="askStr(f) === o">{{ o }}</option> }</select> }
+            @else if (f.type === 'textarea') { <textarea rows="3" [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null"></textarea> }
+            @else { <input type="text" [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" /> }
           </label>
         }
       </app-confirm-dialog>
@@ -269,7 +269,7 @@ const PAGE = 50;
     .field.check input[type=radio], .field.check input[type=checkbox] { flex-shrink: 0; margin: 0; accent-color: var(--brand); }
     .field input:not([type=checkbox]):not([type=radio]), .field select, .field textarea { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; }
     .field textarea { resize: vertical; }
-    .lbl { white-space: normal; } .req { color: var(--rose); } .hint { font-size: var(--fs-xs); }
+    .lbl { white-space: normal; } .hint { font-size: var(--fs-xs); }
     .field.full { width: 100%; }
     .btn.step, .side .btn { justify-content: center; } .btn.off { background: var(--paper); color: var(--muted); }
     /* List and detail (owner's board 27 B, 8 Dec 2026). */

@@ -90,11 +90,11 @@ const STEPS = ['Personal details', 'Valid ID', 'Face check', 'Residency', 'Decis
               </fieldset>
               @if (!allTicked()) { <p class="muted">Approve opens once every check in the earlier steps is ticked.</p> }
               @if (decision() === 'reject') {
-                <label class="field">Reason the resident will read
+                <label class="field">Reason the resident will read<span class="req-mark" aria-hidden="true">*</span>
                   <select (change)="choose($any($event.target).value)"><option value="">Choose a reason</option>@for (x of reasons; track x.reason; let i = $index) { <option [value]="i">{{ x.reason }}</option> }</select>
-                  <textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
+                  <textarea rows="2" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
                 </label>
-                <label class="field">What to fix<textarea rows="2" [value]="fixes()" (input)="fixes.set($any($event.target).value)"></textarea></label>
+                <label class="field">What to fix<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="fixes()" (input)="fixes.set($any($event.target).value)"></textarea></label>
               }
             }
           }

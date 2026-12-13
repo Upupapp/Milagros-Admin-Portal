@@ -225,7 +225,10 @@ describe('Import wizard (historical imports)', () => {
     expect(text(el)).toContain('the column names are in row 1, and 3 rows are under it');
     expect(el.querySelector<HTMLSelectElement>('#iw-f-barangay')!.value).toBe('1');
     expect(el.querySelector<HTMLSelectElement>('#iw-f-remarks')!.value).toBe('');
-    expect(text(el.querySelector('label[for="iw-f-barangay"]')!)).toContain('Barangay · Required');
+    expect(text(el.querySelector('label[for="iw-f-barangay"]')!)).toContain('Barangay*');
+    expect(el.querySelector('label[for="iw-f-barangay"] .req-mark')).not.toBeNull();
+    expect(el.querySelector('#iw-f-barangay')!.getAttribute('aria-required')).toBe('true');
+    expect(el.querySelector('label[for="iw-f-remarks"] .req-mark')).toBeNull();
     // Values that are not one of the choices get their own select.
     const brgyValues = el.querySelector('[aria-label="Values for Barangay"]')!;
     expect(text(brgyValues)).toContain('“Poblacion Tawad”');

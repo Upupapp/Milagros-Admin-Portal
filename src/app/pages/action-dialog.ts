@@ -104,8 +104,8 @@ export function decisionErrors(e: unknown, kind: DecisionKind, other: (e: unknow
 
       @if (kind() === 'flag') {
         <div class="field">
-          <label [for]="id + '-req'">{{ requirementLabel }}</label>
-          <select [id]="id + '-req'" #reqBox [disabled]="busy()" (change)="pick($any($event.target).value)" [attr.aria-invalid]="!!shown('requirement')" [attr.aria-describedby]="shown('requirement') ? id + '-req-e' : null">
+          <label [for]="id + '-req'">{{ requirementLabel }}<span class="req-mark" aria-hidden="true">*</span></label>
+          <select [id]="id + '-req'" #reqBox aria-required="true" [disabled]="busy()" (change)="pick($any($event.target).value)" [attr.aria-invalid]="!!shown('requirement')" [attr.aria-describedby]="shown('requirement') ? id + '-req-e' : null">
             @for (q of requirements(); track q.label) { <option [value]="q.label" [selected]="q.label === requirement()" [disabled]="q.flagged">{{ q.label }}{{ q.flagged ? ' (already flagged)' : '' }}</option> }
           </select>
           @if (shown('requirement'); as m) { <span class="ferr" [id]="id + '-req-e'">{{ m }}</span> }
@@ -113,7 +113,7 @@ export function decisionErrors(e: unknown, kind: DecisionKind, other: (e: unknow
       }
 
       <div class="field">
-        <label [for]="id + '-text'">{{ copy().text.label }}</label>
+        <label [for]="id + '-text'">{{ copy().text.label }}@if (copy().text.min > 0) {<span class="req-mark" aria-hidden="true">*</span>}</label>
         <div class="sugs" role="group" [attr.aria-label]="'Suggested text for ' + copy().text.label">
           <span class="muted">Suggestions</span>
           @for (s of textSuggestions(); track s.name; let i = $index) { <button type="button" class="sug" [class.on]="text() === s.text" [attr.aria-pressed]="text() === s.text" [disabled]="busy()" [attr.title]="s.text" (click)="use('text', s.text)">{{ s.name }}</button> }

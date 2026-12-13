@@ -124,7 +124,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
         @switch (a.kind) {
           @case ('role') {
             <p>The role's access replaces what {{ picked()?.name }} has now.</p>
-            <label class="field full">Role<select [value]="roleKey()" (change)="roleKey.set($any($event.target).value)"><option value="">Choose a role</option>@for (r of roles(); track r.key) { <option [value]="r.key" [selected]="r.key === roleKey()">{{ r.title }}</option> }</select></label>
+            <label class="field full">Role<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [value]="roleKey()" (change)="roleKey.set($any($event.target).value)"><option value="">Choose a role</option>@for (r of roles(); track r.key) { <option [value]="r.key" [selected]="r.key === roleKey()">{{ r.title }}</option> }</select></label>
           }
           @case ('scope') {
             <label class="opt"><input type="radio" name="sc" [checked]="lgu()" (change)="lgu.set(true)" /> Whole LGU</label>

@@ -165,7 +165,7 @@ export function requestError(e: unknown): string {
               @if (d.payment.needs_fee) {
                 @if (canSetFee()) {
                   <div class="wrap" style="gap: var(--s-2); align-items: flex-end">
-                    <label class="field" style="flex: 0 1 220px">Fee for this request, in pesos<input type="number" min="1" step="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
+                    <label class="field" style="flex: 0 1 220px">Fee for this request, in pesos<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="1" step="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
                     <button type="button" class="btn primary" [disabled]="busy() || uncertain() || !(+amount() >= 1)" (click)="setFee()">Set the fee</button>
                   </div>
                 }
@@ -229,19 +229,19 @@ export function requestError(e: unknown): string {
           @if (step(); as s) {
             @switch (form()) {
               @case ('appeal') {
-                <label class="field">Why the resident says the rejection was wrong<textarea class="remarks" rows="4" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
+                <label class="field">Why the resident says the rejection was wrong<span class="req-mark" aria-hidden="true">*</span><textarea class="remarks" rows="4" aria-required="true" [value]="text()" (input)="text.set($any($event.target).value)" placeholder="The enrollment certificate was for the current term; a clearer copy is attached."></textarea></label>
                 <span class="muted">Use the resident's own words (at least 10 characters). The request waits as Under Review until someone else decides.</span>
               }
               @case ('release') {
-                <label class="field">Released to<input type="text" [value]="releasedTo()" (input)="releasedTo.set($any($event.target).value)" placeholder="Full name of the person picking it up" /></label>
+                <label class="field">Released to<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="releasedTo()" (input)="releasedTo.set($any($event.target).value)" placeholder="Full name of the person picking it up" /></label>
                 <fieldset class="how"><legend>How did you check them?</legend>
                   <label class="opt"><input type="radio" name="how" [checked]="!idChecked()" (change)="idChecked.set(false)" />The resident showed the claim code from the app</label>
-                  @if (!idChecked()) { <label class="field">Claim code<input type="text" [value]="code()" (input)="code.set($any($event.target).value); releaseProblem.set('')" placeholder="XXXX-XXXX" autocomplete="off" [attr.aria-invalid]="releaseProblem() ? 'true' : null" [attr.aria-describedby]="releaseProblem() ? 'rel-problem' : null" /></label> }
+                  @if (!idChecked()) { <label class="field">Claim code<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="code()" (input)="code.set($any($event.target).value); releaseProblem.set('')" placeholder="XXXX-XXXX" autocomplete="off" [attr.aria-invalid]="releaseProblem() ? 'true' : null" [attr.aria-describedby]="releaseProblem() ? 'rel-problem' : null" /></label> }
                   <label class="opt"><input type="radio" name="how" [checked]="idChecked()" (change)="idChecked.set(true)" />I checked a valid ID instead</label>
                   @if (idChecked()) {
                     <div class="wrap" style="gap: var(--s-2)">
-                      <label class="field" style="flex: 1 1 180px">ID shown<select (change)="idType.set($any($event.target).value)"><option value="">Choose one</option>@for (t of idTypes; track t.key) { <option [value]="t.key" [selected]="idType() === t.key">{{ t.label }}</option> }</select></label>
-                      <label class="field" style="flex: 0 1 140px">Last 4 digits<input type="text" inputmode="numeric" pattern="[0-9]{4}" [value]="last4()" (input)="onLast4($any($event.target))" placeholder="9012" autocomplete="off" /></label>
+                      <label class="field" style="flex: 1 1 180px">ID shown<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" (change)="idType.set($any($event.target).value)"><option value="">Choose one</option>@for (t of idTypes; track t.key) { <option [value]="t.key" [selected]="idType() === t.key">{{ t.label }}</option> }</select></label>
+                      <label class="field" style="flex: 0 1 140px">Last 4 digits<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" inputmode="numeric" pattern="[0-9]{4}" [value]="last4()" (input)="onLast4($any($event.target))" placeholder="9012" autocomplete="off" /></label>
                       @if (last4Trimmed()) { <p class="muted" role="status">Only the last 4 digits were kept. The full ID number is never saved.</p> }
                     </div>
                   }

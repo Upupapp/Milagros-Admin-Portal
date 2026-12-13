@@ -122,10 +122,10 @@ const manilaToday = () => manilaDay(Date.now());
         <form id="dz-form" class="bcard form rise" (submit)="$event.preventDefault(); create()" aria-labelledby="dz-form-h">
           <div class="bhead"><h2 id="dz-form-h">Start a disaster record</h2></div>
           <div class="fgrid">
-            <label class="field wide">Name<input id="dz-name" type="text" maxlength="200" required [value]="draft().name" (input)="set('name', $any($event.target).value)" placeholder="For example, Bagyong Opong" /></label>
+            <label class="field wide">Name<span class="req-mark" aria-hidden="true">*</span><input id="dz-name" type="text" maxlength="200" required aria-required="true" [value]="draft().name" (input)="set('name', $any($event.target).value)" placeholder="For example, Bagyong Opong" /></label>
             <label class="field">Kind<select id="dz-hazard" (change)="set('hazard', $any($event.target).value)">@for (h of hazards; track h) { <option [value]="h" [selected]="h === draft().hazard">{{ hazardLabel[h] }}</option> }</select></label>
             <label class="field">Signal level<select id="dz-level" (change)="set('level', $any($event.target).value)">@for (l of levels; track l) { <option [value]="l" [selected]="l === draft().level">{{ levelLabel[l] }}</option> }</select></label>
-            <label class="field">Started on<input id="dz-start" type="date" required [max]="today" [value]="draft().started_on" (input)="set('started_on', $any($event.target).value)" /></label>
+            <label class="field">Started on<span class="req-mark" aria-hidden="true">*</span><input id="dz-start" type="date" required aria-required="true" [max]="today" [value]="draft().started_on" (input)="set('started_on', $any($event.target).value)" /></label>
             <div class="field states" role="radiogroup" aria-labelledby="dz-state-l"><span id="dz-state-l">State</span>
               <span class="opts">
                 <label class="check"><input type="radio" name="dz-state" value="active" [checked]="draft().state === 'active'" (change)="set('state', 'active')" />Active</label>
@@ -201,8 +201,8 @@ const manilaToday = () => manilaDay(Date.now());
           <div class="bhead"><div><h2 id="dz-sched-h">SitRep schedule</h2><p class="bnote">How often a situation report is due while a disaster is open</p></div></div>
           <form class="sched" (submit)="$event.preventDefault(); saveSchedule()">
             @for (t of tiers; track t) {
-              <label class="field">{{ tierLabel[t] }}
-                <span class="hrs"><input [id]="'dz-h-' + t" type="number" min="1" max="48" step="1" [disabled]="!canSetSchedule()" [value]="hoursDraft()[t]" (input)="setHours(t, $any($event.target).value)" /><span>{{ hoursDraft()[t] === 1 ? 'hour' : 'hours' }}</span></span>
+              <label class="field">{{ tierLabel[t] }}@if (canSetSchedule()) {<span class="req-mark" aria-hidden="true">*</span>}
+                <span class="hrs"><input [id]="'dz-h-' + t" type="number" min="1" max="48" step="1" [disabled]="!canSetSchedule()" [attr.aria-required]="canSetSchedule()" [value]="hoursDraft()[t]" (input)="setHours(t, $any($event.target).value)" /><span>{{ hoursDraft()[t] === 1 ? 'hour' : 'hours' }}</span></span>
               </label>
             }
             @if (canSetSchedule()) { <button type="submit" class="btn primary" [disabled]="saving() || !scheduleChanged() || !scheduleValid()">Save schedule</button> }

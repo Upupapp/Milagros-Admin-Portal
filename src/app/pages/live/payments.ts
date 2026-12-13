@@ -82,7 +82,7 @@ const PAGE = 50;
       <app-confirm-dialog [title]="'Refund ' + p.amount + '?'" confirmLabel="Refund" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="refund(p)" (cancel)="refunding.set(null)">
         @if (p.refund_due) { <p>{{ p.ref }} for {{ p.request_reference }}. The request is {{ (p.request_status || 'closed').toLowerCase() }}, so the resident gets this money back.</p> }
         @else { <p>{{ p.ref }} for {{ p.request_reference }}. A full refund before release cancels the receipt, so the resident has to pay again before the document can be released.</p> }
-        <label class="field full">Why is it refunded?<textarea rows="3" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
+        <label class="field full">Why is it refunded?<span class="req-mark" aria-hidden="true">*</span><textarea rows="3" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
       </app-confirm-dialog>
     }
   `,

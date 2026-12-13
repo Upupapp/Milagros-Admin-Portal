@@ -290,12 +290,12 @@ describe('services from the server (API mode, A3)', () => {
     );
     expect(text()).toContain('The resident paid ₱50.00 at the counter now (cash)');
     expect(text()).not.toContain('Notes for this request');
-    expect(field('Purpose *')!.tagName).toBe('SELECT');
+    expect(field('Purpose*')!.tagName).toBe('SELECT');
     click('File the request');
     await settle(() => text().includes('Some answers need attention.'));
     expect(text()).toContain('Required');
     type(field('Date of Birth'), '1990-06-08');
-    type(field('Purpose *'), 'Local Employment');
+    type(field('Purpose*'), 'Local Employment');
     Array.from(body.querySelectorAll<HTMLInputElement>('label.tick input'))
       .find((b) => b.parentElement!.textContent!.includes('Proof of residency'))!
       .click();

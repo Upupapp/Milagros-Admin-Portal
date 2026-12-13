@@ -87,6 +87,12 @@ Buttons, pills and avatars are fully round, as in the mobile app.
   digits still line up). Only the row's own buttons (Open, View, Mark paid) sit at the right end of the row
   (designer, 9 Dec 2026). The style check fails on a right-aligned table cell that is not a row action.
 
+- **Required fields** (owner, 13 Dec 2026) carry a red asterisk right after their label, on every form:
+  `Title<span class="req-mark" aria-hidden="true">*</span>` (inside `.named` when the label has an "i"), and
+  `aria-required="true"` on the control. Mark a field only when the page's own check or the backend refuses to save
+  without it; a field required only in some cases is marked only while that case holds. Filters and search boxes are
+  never marked. `aria-required` (not `required`) keeps saving and validation exactly as they were.
+
 ## Page rules (owner, 2026-10-03)
 
 1. **Nothing is a dead end.** Every figure, tile, row and button leads to its landing page or the next step.

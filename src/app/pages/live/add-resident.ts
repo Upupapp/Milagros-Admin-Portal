@@ -111,21 +111,21 @@ type Form = {
           @switch (step()) {
             @case (0) {
               <div class="g g4">
-                <label class="field">First name<input required maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('firstName')" [value]="f().firstName" (input)="set('firstName', $any($event.target).value)" /></label>
+                <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('firstName')" [value]="f().firstName" (input)="set('firstName', $any($event.target).value)" /></label>
                 <label class="field">Middle name (optional)<input maxlength="80" autocomplete="off" [value]="f().middleName" (input)="set('middleName', $any($event.target).value)" /></label>
-                <label class="field">Last name<input required maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('lastName')" [value]="f().lastName" (input)="set('lastName', $any($event.target).value)" /></label>
+                <label class="field">Last name<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('lastName')" [value]="f().lastName" (input)="set('lastName', $any($event.target).value)" /></label>
                 <label class="field">Suffix (optional)<input maxlength="10" list="ar-suffixes" autocomplete="off" [value]="f().suffix" (input)="set('suffix', $any($event.target).value)" placeholder="Jr., Sr., III" /></label>
                 <datalist id="ar-suffixes">@for (s of suffixes; track s) { <option [value]="s"></option> }</datalist>
               </div>
               <div class="g g3">
-                <label class="field">Date of birth<input required type="date" [max]="today" [attr.aria-invalid]="bad('birthdate')" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
+                <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" type="date" [max]="today" [attr.aria-invalid]="bad('birthdate')" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
                 <label class="field">Sex<select (change)="set('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (s of sexes; track s) { <option [value]="s" [selected]="f().sex === s">{{ s }}</option> }</select></label>
                 <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value)"><option value="">Not recorded</option>@for (s of civil; track s) { <option [value]="s" [selected]="f().civilStatus === s">{{ s }}</option> }</select></label>
               </div>
             }
             @case (1) {
               <div class="g g2">
-                <label class="field">Barangay<select required [attr.aria-invalid]="bad('barangay')" (change)="set('barangay', $any($event.target).value)">
+                <label class="field">Barangay<span class="req-mark" aria-hidden="true">*</span><select required aria-required="true" [attr.aria-invalid]="bad('barangay')" (change)="set('barangay', $any($event.target).value)">
                   @if (barangays.length !== 1) { <option value="">Choose…</option> }
                   @for (b of barangays; track b) { <option [value]="b" [selected]="f().barangay === b">{{ short(b) }}</option> }
                 </select></label>

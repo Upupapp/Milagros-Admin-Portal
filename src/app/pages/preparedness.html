@@ -262,20 +262,20 @@
   </p>
   <div class="filters">
     <label class="field"
-      >Dominant hazard<input name="hazard" maxlength="300" [ngModel]="d.hazard" (ngModelChange)="change(d,'hazard',$event)" /></label
+      >Dominant hazard@if (d.validation === 'Validated') {<span class="req-mark" aria-hidden="true">*</span>}<input name="hazard" [attr.aria-required]="d.validation === 'Validated'" maxlength="300" [ngModel]="d.hazard" (ngModelChange)="change(d,'hazard',$event)" /></label
     ><label class="field"
-      >Assessed risk<select name="risk" [ngModel]="d.risk" (ngModelChange)="change(d,'risk',$event)">
+      >Assessed risk@if (d.validation === 'Validated') {<span class="req-mark" aria-hidden="true">*</span>}<select name="risk" [attr.aria-required]="d.validation === 'Validated'" [ngModel]="d.risk" (ngModelChange)="change(d,'risk',$event)">
         <option>Unassessed</option>
         <option>Low</option>
         <option>Moderate</option>
         <option>High</option>
       </select></label
     ><label class="field"
-      >Evidence source<input name="source" maxlength="500" [ngModel]="d.source" (ngModelChange)="change(d,'source',$event)" /></label
+      >Evidence source@if (d.validation === 'Validated') {<span class="req-mark" aria-hidden="true">*</span>}<input name="source" [attr.aria-required]="d.validation === 'Validated'" maxlength="500" [ngModel]="d.source" (ngModelChange)="change(d,'source',$event)" /></label
     ><label class="field"
-      >Assessment date<input type="date" name="date" [ngModel]="d.date" (ngModelChange)="change(d,'date',$event)" /></label
+      >Assessment date@if (d.validation === 'Validated') {<span class="req-mark" aria-hidden="true">*</span>}<input type="date" name="date" [attr.aria-required]="d.validation === 'Validated'" [ngModel]="d.date" (ngModelChange)="change(d,'date',$event)" /></label
     ><label class="field"
-      >Assessment method<input name="method" maxlength="500" [ngModel]="d.method" (ngModelChange)="change(d,'method',$event)" /></label
+      >Assessment method@if (d.validation === 'Validated') {<span class="req-mark" aria-hidden="true">*</span>}<input name="method" [attr.aria-required]="d.validation === 'Validated'" maxlength="500" [ngModel]="d.method" (ngModelChange)="change(d,'method',$event)" /></label
     ><label class="field"
       >Exposed households (blank = unknown)<input
         type="number"
@@ -293,8 +293,9 @@
         [ngModel]="d.capacity"
         (ngModelChange)="change(d,'capacity',$event)" /></label
     ><label class="field"
-      >Capacity source<input
+      >Capacity source@if (d.capacity !== null) {<span class="req-mark" aria-hidden="true">*</span>}<input
         name="capacity-source"
+        [attr.aria-required]="d.capacity !== null"
         maxlength="500"
         [ngModel]="d.capacitySource"
         (ngModelChange)="change(d,'capacitySource',$event)"
@@ -329,10 +330,11 @@
     <legend>{{a.domain}} · {{a.title}}</legend>
     <p>{{dependency(a.domain)}}</p>
     <label class="field"
-      >Action owner<input [name]="a.id+'owner'" maxlength="200" [ngModel]="a.owner" (ngModelChange)="change(a,'owner',$event)" /></label
+      >Action owner@if (a.status === 'Complete') {<span class="req-mark" aria-hidden="true">*</span>}<input [name]="a.id+'owner'" [attr.aria-required]="a.status === 'Complete'" maxlength="200" [ngModel]="a.owner" (ngModelChange)="change(a,'owner',$event)" /></label
     ><label class="field"
-      >Completion evidence<textarea
+      >Completion evidence@if (a.status === 'Complete') {<span class="req-mark" aria-hidden="true">*</span>}<textarea
         [name]="a.id+'evidence'"
+        [attr.aria-required]="a.status === 'Complete'"
         maxlength="1000"
         [ngModel]="a.evidence"
         (ngModelChange)="change(a,'evidence',$event)"

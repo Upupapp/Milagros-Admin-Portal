@@ -100,8 +100,8 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
                 <li>
                   @if (editing() === q.id) {
                     <div class="stack" style="gap: var(--s-2)">
-                      <label class="field">Title<input type="text" [value]="eTitle()" (input)="eTitle.set($any($event.target).value)" [attr.maxlength]="TITLE_MAX" /></label>
-                      <label class="field">Reply text<textarea rows="3" [value]="eBody()" (input)="eBody.set($any($event.target).value)" [attr.maxlength]="BODY_MAX"></textarea></label>
+                      <label class="field">Title<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="eTitle()" (input)="eTitle.set($any($event.target).value)" [attr.maxlength]="TITLE_MAX" /></label>
+                      <label class="field">Reply text<span class="req-mark" aria-hidden="true">*</span><textarea rows="3" aria-required="true" [value]="eBody()" (input)="eBody.set($any($event.target).value)" [attr.maxlength]="BODY_MAX"></textarea></label>
                       <div class="wrap" style="gap: var(--s-2)">
                         <button type="button" class="btn primary" [disabled]="busy() || !eTitle().trim() || !eBody().trim()" (click)="saveEdit(q)">{{ busy() ? 'Saving…' : 'Save' }}</button>
                         <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(null)">Cancel</button>
@@ -123,8 +123,8 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
               <div class="add stack" style="gap: var(--s-2)">
                 <h2>Add a quick reply</h2>
                 <div class="wrap" style="gap: var(--s-2); align-items: flex-start">
-                  <label class="field" style="flex: 1 1 200px">Title<input type="text" [value]="nTitle()" (input)="nTitle.set($any($event.target).value)" [attr.maxlength]="TITLE_MAX" placeholder="Received" /></label>
-                  <label class="field" style="flex: 3 1 360px">Reply text<textarea rows="2" [value]="nBody()" (input)="nBody.set($any($event.target).value)" [attr.maxlength]="BODY_MAX" placeholder="Thank you. We received your message and will check your request today."></textarea></label>
+                  <label class="field" style="flex: 1 1 200px">Title<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="nTitle()" (input)="nTitle.set($any($event.target).value)" [attr.maxlength]="TITLE_MAX" placeholder="Received" /></label>
+                  <label class="field" style="flex: 3 1 360px">Reply text<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="nBody()" (input)="nBody.set($any($event.target).value)" [attr.maxlength]="BODY_MAX" placeholder="Thank you. We received your message and will check your request today."></textarea></label>
                 </div>
                 <button type="button" class="btn primary" style="align-self: flex-start" [disabled]="busy() || !nTitle().trim() || !nBody().trim()" (click)="add()">{{ busy() ? 'Saving…' : 'Add the quick reply' }}</button>
               </div>
@@ -140,7 +140,7 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
               <div class="note warn" role="note"><b>Sample hours.</b> These are the default hours, not this office's confirmed hours. Put in the hours the LGU has confirmed for the office and save them; until someone saves, they stay a sample.</div>
             }
             <label class="tick"><input type="checkbox" [checked]="enabled()" (change)="enabled.set($any($event.target).checked)" />Send an automatic reply when a resident writes outside office hours</label>
-            <label class="field">Automatic reply<textarea rows="3" [value]="message()" (input)="message.set($any($event.target).value)" maxlength="500"></textarea></label>
+            <label class="field">Automatic reply<span class="req-mark" aria-hidden="true">*</span><textarea rows="3" aria-required="true" [value]="message()" (input)="message.set($any($event.target).value)" maxlength="500"></textarea></label>
             <p class="muted">Sent at most once a day in each chat, signed "Automatic reply". Say when staff will answer; do not promise a date.</p>
             <fieldset class="hours">
               <legend>Office hours, Manila time</legend>
@@ -148,8 +148,8 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
                 <div class="day">
                   <label class="tick"><input type="checkbox" [checked]="d.on" (change)="setDay(i, { on: $any($event.target).checked })" />{{ dayName(d.day) }}</label>
                   @if (d.on) {
-                    <label class="field inline">Opens<input type="time" [value]="d.open" (input)="setDay(i, { open: $any($event.target).value })" /></label>
-                    <label class="field inline">Closes<input type="time" [value]="d.close" (input)="setDay(i, { close: $any($event.target).value })" /></label>
+                    <label class="field inline">Opens<span class="req-mark" aria-hidden="true">*</span><input type="time" aria-required="true" [value]="d.open" (input)="setDay(i, { open: $any($event.target).value })" /></label>
+                    <label class="field inline">Closes<span class="req-mark" aria-hidden="true">*</span><input type="time" aria-required="true" [value]="d.close" (input)="setDay(i, { close: $any($event.target).value })" /></label>
                   } @else { <span class="muted">Closed</span> }
                 </div>
               }

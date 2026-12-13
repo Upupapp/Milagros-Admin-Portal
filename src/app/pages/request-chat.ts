@@ -199,8 +199,8 @@ class ChatPhotoView {
                   }
                 </div>
               }
-              <label class="field">Reply to the resident
-                <textarea #box rows="3" [value]="draft()" (input)="draft.set($any($event.target).value)" (keydown)="key($event)" [attr.maxlength]="BODY_MAX" placeholder="Write a message. Ctrl+Enter sends it."></textarea>
+              <label class="field">Reply to the resident<span class="req-mark" aria-hidden="true">*</span>
+                <textarea #box rows="3" aria-required="true" [value]="draft()" (input)="draft.set($any($event.target).value)" (keydown)="key($event)" [attr.maxlength]="BODY_MAX" placeholder="Write a message. Ctrl+Enter sends it."></textarea>
               </label>
               <div class="wrap bar">
                 <button type="button" class="btn small" [attr.aria-expanded]="picker()" (click)="togglePicker()"><app-icon name="copy" [size]="16" />Quick replies</button>

@@ -41,8 +41,8 @@ import { SampleNotice } from './sample-notice';
           @if (!canApply()) {
             <p class="muted">Giving a role replaces a person's access, so it needs both Grant and Revoke under Permissions.</p>
           } @else {
-            <label class="field">Person
-              <select (change)="person.set($any($event.target).value); sure.set(false)">
+            <label class="field">Person<span class="req-mark" aria-hidden="true">*</span>
+              <select aria-required="true" (change)="person.set($any($event.target).value); sure.set(false)">
                 <option value="">Choose a person</option>
                 @for (p of people(); track p.id) { <option [value]="p.id" [selected]="p.id === person()">{{ p.name }} · {{ p.role }}</option> }
               </select>

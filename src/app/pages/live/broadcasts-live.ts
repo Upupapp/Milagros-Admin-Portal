@@ -180,8 +180,8 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
         <h2 id="new-h">New broadcast</h2>
         @if (!canSend()) { <p class="muted">Sending needs the Send action on Broadcasts.</p> }
         @else {
-          <label class="field">Title<input type="text" maxlength="120" [value]="title()" (input)="title.set($any($event.target).value)" /></label>
-          <label class="field">Message<textarea rows="4" maxlength="1000" [value]="body()" (input)="body.set($any($event.target).value)"></textarea></label>
+          <label class="field">Title<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="120" [value]="title()" (input)="title.set($any($event.target).value)" /></label>
+          <label class="field">Message<span class="req-mark" aria-hidden="true">*</span><textarea rows="4" aria-required="true" maxlength="1000" [value]="body()" (input)="body.set($any($event.target).value)"></textarea></label>
           <label class="field">Shown under<select [value]="cat()" (change)="cat.set($any($event.target).value)">@for (c of cats; track c[0]) { <option [value]="c[0]" [selected]="c[0] === cat()">{{ c[1] }}</option> }</select></label>
           <p class="muted" role="note">{{ optIn() ? 'Only residents who turned on ' + setting() + ' notices in the app get this. Everyone else is skipped.' : 'Every resident with an app account gets this in their app inbox.' }}</p>
           <label class="field">Kind<select [value]="level()" (change)="level.set($any($event.target).value)"><option value="info" [selected]="level() === 'info'">Information</option><option value="warning" [selected]="level() === 'warning'">Warning</option></select></label>
@@ -193,7 +193,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
           <fieldset class="edit"><legend>When</legend>
             <label class="opt"><input type="radio" name="when" [checked]="now()" (change)="now.set(true)" /> Send now</label>
             <label class="opt"><input type="radio" name="when" [checked]="!now()" (change)="now.set(false)" /> At a set time (Manila)</label>
-            @if (!now()) { <label class="field">Date and time<input type="datetime-local" [value]="at()" (input)="at.set($any($event.target).value)" /></label> }
+            @if (!now()) { <label class="field">Date and time<span class="req-mark" aria-hidden="true">*</span><input type="datetime-local" aria-required="true" [value]="at()" (input)="at.set($any($event.target).value)" /></label> }
           </fieldset>
           @if (formProblem()) { <p class="muted" role="status">{{ formProblem() }}</p> }
           <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="confirming.set(true)">{{ now() ? 'Send broadcast' : 'Schedule broadcast' }}</button>

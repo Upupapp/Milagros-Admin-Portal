@@ -97,8 +97,8 @@ const RECORD = '/residents/verification/';
             }
             @if (asking()) {
               <div class="note stack" style="gap: var(--s-2)" role="group" aria-label="Ask the resident for more information">
-                <label class="field">What is missing (short reason)<input [value]="infoReason()" (input)="infoReason.set($any($event.target).value)" placeholder="ID photo is blurry" /></label>
-                <label class="field">Message to the resident<textarea rows="2" [value]="infoMessage()" (input)="infoMessage.set($any($event.target).value)" placeholder="Please upload a clearer photo of your ID."></textarea></label>
+                <label class="field">What is missing (short reason)<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" [value]="infoReason()" (input)="infoReason.set($any($event.target).value)" placeholder="ID photo is blurry" /></label>
+                <label class="field">Message to the resident<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="infoMessage()" (input)="infoMessage.set($any($event.target).value)" placeholder="Please upload a clearer photo of your ID."></textarea></label>
                 <p class="muted">The resident gets a notice in the app and can answer or upload again. The verification shows as Info requested until then.</p>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="busy() || infoReason().trim().length < 3 || infoMessage().trim().length < 3" (click)="requestInfo()">{{ busy() ? 'Saving…' : 'Ask the resident' }}</button><button type="button" class="btn" (click)="asking.set(false)">Cancel</button></div>
               </div>
@@ -111,11 +111,11 @@ const RECORD = '/residents/verification/';
               @if (!imagesMissing() && !allTicked()) { <p class="muted">Approve needs all {{ d.checks.length }} checks ticked.</p> }
             } @else {
               <div class="note warn stack" style="gap: var(--s-2)" role="group" aria-label="Reject this verification">
-                <label class="field">Reason the resident reads
-                  <select (change)="pickReason($any($event.target).value)"><option value="">Choose a reason</option>@for (x of d.rejections; track x.reason) { <option [value]="x.reason" [selected]="reason() === x.reason">{{ x.reason }}</option> }<option value="__other">Another reason…</option></select>
+                <label class="field">Reason the resident reads<span class="req-mark" aria-hidden="true">*</span>
+                  <select aria-required="true" (change)="pickReason($any($event.target).value)"><option value="">Choose a reason</option>@for (x of d.rejections; track x.reason) { <option [value]="x.reason" [selected]="reason() === x.reason">{{ x.reason }}</option> }<option value="__other">Another reason…</option></select>
                 </label>
-                @if (other()) { <label class="field">Reason<input [value]="reason()" (input)="reason.set($any($event.target).value)" /></label> }
-                <label class="field">What to fix (the resident sees this)<textarea rows="2" [value]="fixes()" (input)="fixes.set($any($event.target).value)"></textarea></label>
+                @if (other()) { <label class="field">Reason<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" /></label> }
+                <label class="field">What to fix (the resident sees this)<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="fixes()" (input)="fixes.set($any($event.target).value)"></textarea></label>
                 <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger solid" [disabled]="busy() || reason().trim().length < 3 || fixes().trim().length < 3" (click)="reject()">{{ busy() ? 'Saving…' : 'Reject and tell the resident' }}</button><button type="button" class="btn" (click)="rejecting.set(false)">Cancel</button></div>
               </div>
             }

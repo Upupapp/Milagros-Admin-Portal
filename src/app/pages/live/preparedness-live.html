@@ -332,9 +332,9 @@
     <p class="note warn">The planning checks have unsaved changes. Save them in Step 2 before you edit evidence.</p>
     } @switch (part()) { @case (0) {
     <div class="fgrid">
-      <label class="field">Recorded hazard<input name="hazard" maxlength="200" [(ngModel)]="d.hazard" /></label>
+      <label class="field">Recorded hazard<span class="req-mark" aria-hidden="true">*</span><input name="hazard" aria-required="true" maxlength="200" [(ngModel)]="d.hazard" /></label>
       <label class="field"
-        >Recorded risk category<select name="risk" [(ngModel)]="d.risk">
+        >Recorded risk category<span class="req-mark" aria-hidden="true">*</span><select name="risk" aria-required="true" [(ngModel)]="d.risk">
           <option value="unassessed">Unassessed</option>
           <option value="high">High</option>
           <option value="moderate">Moderate</option>
@@ -342,40 +342,40 @@
         </select></label
       >
       <label class="field"
-        >Assessed on<input type="date" name="assessed" [ngModel]="d.assessed_on || ''" (ngModelChange)="d.assessed_on = $event || null"
+        >Assessed on<span class="req-mark" aria-hidden="true">*</span><input type="date" name="assessed" aria-required="true" [ngModel]="d.assessed_on || ''" (ngModelChange)="d.assessed_on = $event || null"
       /></label>
       <label class="field"
-        >Review expiry<input type="date" name="expiry" [ngModel]="d.expires_on || ''" (ngModelChange)="d.expires_on = $event || null"
+        >Review expiry<span class="req-mark" aria-hidden="true">*</span><input type="date" name="expiry" aria-required="true" [ngModel]="d.expires_on || ''" (ngModelChange)="d.expires_on = $event || null"
       /></label>
-      <label class="field">Recorded method<textarea name="method" rows="2" maxlength="1000" [(ngModel)]="d.method"></textarea></label>
-      <label class="field">Evidence source<textarea name="source" rows="2" maxlength="1000" [(ngModel)]="d.source"></textarea></label>
+      <label class="field">Recorded method<span class="req-mark" aria-hidden="true">*</span><textarea name="method" aria-required="true" rows="2" maxlength="1000" [(ngModel)]="d.method"></textarea></label>
+      <label class="field">Evidence source<span class="req-mark" aria-hidden="true">*</span><textarea name="source" aria-required="true" rows="2" maxlength="1000" [(ngModel)]="d.source"></textarea></label>
     </div>
     } @case (1) {
     <div class="fgrid">
       <label class="field"
-        >Exposed households<input type="number" min="0" step="1" name="exposed" [(ngModel)]="d.exposed_households" /><small
+        >Exposed households<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" name="exposed" [(ngModel)]="d.exposed_households" /><small
           >Enter 0 if none</small
         ></label
       >
       <label class="field"
-        >Proposed center capacity<input type="number" min="0" step="1" name="capacity" [(ngModel)]="d.capacity" /><small
+        >Proposed center capacity<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" name="capacity" [(ngModel)]="d.capacity" /><small
           >Enter 0 if none</small
         ></label
       >
       <label class="field"
-        >Vulnerable-group planning notes<textarea name="vulnerable" rows="3" maxlength="1000" [(ngModel)]="d.vulnerable_groups"></textarea>
+        >Vulnerable-group planning notes<span class="req-mark" aria-hidden="true">*</span><textarea name="vulnerable" aria-required="true" rows="3" maxlength="1000" [(ngModel)]="d.vulnerable_groups"></textarea>
       </label>
       <label class="field"
-        >Capacity evidence source<textarea name="capacity-source" rows="3" maxlength="1000" [(ngModel)]="d.capacity_source"></textarea>
+        >Capacity evidence source<span class="req-mark" aria-hidden="true">*</span><textarea name="capacity-source" aria-required="true" rows="3" maxlength="1000" [(ngModel)]="d.capacity_source"></textarea>
       </label>
     </div>
     } @case (2) {
     <div class="fgrid">
-      <label class="field">Proposed assets<textarea name="assets" rows="3" maxlength="1000" [(ngModel)]="d.assets"></textarea></label>
+      <label class="field">Proposed assets<span class="req-mark" aria-hidden="true">*</span><textarea name="assets" aria-required="true" rows="3" maxlength="1000" [(ngModel)]="d.assets"></textarea></label>
       <label class="field"
-        >Asset evidence source<textarea name="assets-source" rows="3" maxlength="1000" [(ngModel)]="d.assets_source"></textarea>
+        >Asset evidence source<span class="req-mark" aria-hidden="true">*</span><textarea name="assets-source" aria-required="true" rows="3" maxlength="1000" [(ngModel)]="d.assets_source"></textarea>
       </label>
-      <label class="field">Gaps<textarea name="gaps" rows="3" maxlength="1000" [(ngModel)]="d.gaps"></textarea></label>
+      <label class="field">Gaps<span class="req-mark" aria-hidden="true">*</span><textarea name="gaps" aria-required="true" rows="3" maxlength="1000" [(ngModel)]="d.gaps"></textarea></label>
     </div>
     <p class="muted">
       Household references are kept: {{ d.household_refs.length ? d.household_refs.length + ' recorded' : 'none recorded' }}.
@@ -675,7 +675,7 @@
         @if (validateBlock(); as why) {
         <p class="note" id="validate-reason">{{ why }}</p>
         }
-        <label class="field">Validation source<input name="validation-source" maxlength="1000" [(ngModel)]="source" /></label>
+        <label class="field">Validation source<span class="req-mark" aria-hidden="true">*</span><input name="validation-source" aria-required="true" maxlength="1000" [(ngModel)]="source" /></label>
         @if (validationDirty()) {
         <p class="note warn" role="status">Unsaved draft. Publishing uses the saved validation, so save this first.</p>
         }

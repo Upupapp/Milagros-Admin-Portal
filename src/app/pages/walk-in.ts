@@ -42,8 +42,8 @@ import { Toasts } from '../core/toast';
         <section class="card stack" style="gap: var(--s-3)" [attr.aria-label]="names()[step()]">
           <h2>{{ names()[step()] }}</h2>
           @if (step() === 0) {
-            <label class="field">Resident
-              <select (change)="resident.set($any($event.target).value)">
+            <label class="field">Resident<span class="req-mark" aria-hidden="true">*</span>
+              <select aria-required="true" (change)="resident.set($any($event.target).value)">
                 <option value="">Choose a verified resident</option>
                 @for (r of residents(); track r.name) { <option [value]="r.name" [selected]="r.name === resident()">{{ r.name }} · Brgy. {{ r.barangay }}</option> }
               </select>
@@ -54,18 +54,18 @@ import { Toasts } from '../core/toast';
             @if (fs.description) { <p class="muted">{{ fs.description }}</p> }
             <div class="grid">
               @for (f of visible(fs.fields); track f.key) {
-                <label class="field" [class.wide]="f.type === 'textarea'">{{ f.label }}@if (f.required) { <span class="must" aria-hidden="true"> *</span> }
+                <label class="field" [class.wide]="f.type === 'textarea'">{{ f.label }}@if (f.required && f.type !== 'derivedAge') {<span class="req-mark" aria-hidden="true">*</span>}
                   @switch (f.type) {
-                    @case ('textarea') { <textarea rows="3" [value]="answers()[f.key] ?? ''" (input)="set(f.key, $any($event.target).value)"></textarea> }
+                    @case ('textarea') { <textarea rows="3" [attr.aria-required]="f.required ? 'true' : null" [value]="answers()[f.key] ?? ''" (input)="set(f.key, $any($event.target).value)"></textarea> }
                     @case ('select') {
-                      <select (change)="set(f.key, $any($event.target).value)"><option value="">Choose one</option>@for (o of f.options ?? []; track o) { <option [value]="o" [selected]="answers()[f.key] === o">{{ o }}</option> }</select>
+                      <select [attr.aria-required]="f.required ? 'true' : null" (change)="set(f.key, $any($event.target).value)"><option value="">Choose one</option>@for (o of f.options ?? []; track o) { <option [value]="o" [selected]="answers()[f.key] === o">{{ o }}</option> }</select>
                     }
                     @case ('multiselect') {
                       <span class="checks">@for (o of f.options ?? []; track o) { <label><input type="checkbox" [checked]="has(f.key, o)" (change)="toggle(f.key, o)" /> {{ o }}</label> }</span>
                     }
                     @case ('checkbox') { <span class="checks"><label><input type="checkbox" [checked]="answers()[f.key] === 'Yes'" (change)="set(f.key, $any($event.target).checked ? 'Yes' : '')" /> Yes</label></span> }
                     @case ('derivedAge') { <input type="text" [value]="age(f)" readonly /> }
-                    @default { <input [type]="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'" [value]="answers()[f.key] ?? ''" (input)="set(f.key, $any($event.target).value)" /> }
+                    @default { <input [type]="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'" [attr.aria-required]="f.required ? 'true' : null" [value]="answers()[f.key] ?? ''" (input)="set(f.key, $any($event.target).value)" /> }
                   }
                 </label>
               }
@@ -105,7 +105,7 @@ import { Toasts } from '../core/toast';
   `,
   styles: [
     `
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .must { color: var(--rose); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; }
     .checks { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); border: 0; margin: 0; padding: 0; } .checks.col { flex-direction: column; } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); font-size: var(--fs-md); color: var(--ink); cursor: pointer; } .facts dd { margin: 0; font-size: var(--fs-md); }
     .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
   `,

@@ -104,8 +104,8 @@ const CONTACT = '/sakuna/hotlines/verify/';
               @if (c.state.data.phone) { <p class="num">{{ phone(c.state.data.phone) }}</p> } @else if (c.state.data.website) { <p class="web">{{ c.state.data.website }}</p> }
               @if (askingWhy() === c.id) {
                 <form class="why" (submit)="$event.preventDefault(); hide(c)" [attr.aria-label]="'Hide ' + c.state.data.name + ' from the app'">
-                  <label class="field"><span>Why is it hidden from the app?</span>
-                    <input type="text" maxlength="2000" [value]="reason()" (input)="reason.set($any($event.target).value)" required /></label>
+                  <label class="field"><span>Why is it hidden from the app?<span class="req-mark" aria-hidden="true">*</span></span>
+                    <input type="text" maxlength="2000" [value]="reason()" (input)="reason.set($any($event.target).value)" required aria-required="true" /></label>
                   <div class="wrap" style="gap: var(--s-2)">
                     <button type="submit" class="btn small danger solid" [disabled]="busy() || !reason().trim()">Hide from the app</button>
                     <button type="button" class="btn small" [disabled]="busy()" (click)="askingWhy.set('')">Cancel</button>

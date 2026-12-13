@@ -71,17 +71,17 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
         <aside class="card side stack" aria-labelledby="side-h">
           @if (panel() === 'form') {
             <h2 id="side-h">{{ editing() ? 'Edit audience' : 'New audience' }}</h2>
-            <label class="field">Name<input type="text" maxlength="200" [value]="name()" (input)="name.set($any($event.target).value)" placeholder="e.g. Tawad creekside households" /></label>
+            <label class="field">Name<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="200" [value]="name()" (input)="name.set($any($event.target).value)" placeholder="e.g. Tawad creekside households" /></label>
             @if (!editing()) {
               @if ((ctx()?.offices?.length ?? 0) > 1) {
                 <label class="field">Office<select (change)="office.set($any($event.target).value)">@for (o of ctx()!.offices; track o.id) { <option [value]="o.id" [selected]="o.id === office()">{{ o.name }}</option> }</select></label>
               }
-              <label class="field">Barangay<select (change)="barangay.set($any($event.target).value)"><option value="" [selected]="!barangay()">Choose a barangay</option>@for (b of ctx()?.barangays ?? []; track b.id) { <option [value]="b.id" [selected]="b.id === barangay()">{{ b.name }}</option> }</select></label>
+              <label class="field">Barangay<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" (change)="barangay.set($any($event.target).value)"><option value="" [selected]="!barangay()">Choose a barangay</option>@for (b of ctx()?.barangays ?? []; track b.id) { <option [value]="b.id" [selected]="b.id === barangay()">{{ b.name }}</option> }</select></label>
             } @else {
               <p class="muted small">Barangay {{ barangayName(editing()!.barangay_id) }}. The barangay cannot change; make a new audience for another one.</p>
             }
-            <label class="field">Checked against<input type="text" maxlength="1000" [value]="checked()" (input)="checked.set($any($event.target).value)" placeholder="e.g. Barangay household list, 18 Nov 2026" /></label>
-            <label class="field">Valid until<input type="date" [min]="today()" [max]="lastDay()" [value]="until()" (input)="until.set($any($event.target).value)" /></label>
+            <label class="field">Checked against<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="1000" [value]="checked()" (input)="checked.set($any($event.target).value)" placeholder="e.g. Barangay household list, 18 Nov 2026" /></label>
+            <label class="field">Valid until<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [min]="today()" [max]="lastDay()" [value]="until()" (input)="until.set($any($event.target).value)" /></label>
             <p class="muted small">After this date the audience no longer counts for an advisory until someone checks it again.@if (editing() && expired(editing()!)) { Its last check ran out on {{ day(editing()!.provenance.expires_at) }}, so a date 90 days from today is filled in; change it if you need to. }</p>
             @if (editing() && (editing()!.member_count ?? 0) > 0) { <p class="muted small">Advisories approved for this audience but not yet published need approving again after a change. Published advisories stay as they were sent.</p> }
             @if (formProblem()) { <p class="muted small" role="status">{{ formProblem() }}</p> }

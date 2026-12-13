@@ -144,7 +144,7 @@ export function countsText(i: Import): string {
       @if (undoOpen()) {
         <app-confirm-dialog title="Undo this import?" confirmLabel="Undo this import" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="undo()" (cancel)="undoOpen.set(false)">
           <p>This removes the records this import added, unless someone changed them since: those are kept and listed. Rows that were already in the system are not touched.</p>
-          <label class="field">Reason (at least 5 characters)<textarea id="is-reason" rows="3" maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label>
+          <label class="field">Reason (at least 5 characters)<span class="req-mark" aria-hidden="true">*</span><textarea id="is-reason" aria-required="true" rows="3" maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea></label>
         </app-confirm-dialog>
       }
     }

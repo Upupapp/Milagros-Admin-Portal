@@ -62,13 +62,13 @@ import { Toasts } from '../../core/toast';
             @if (st.label) { <h3 style="font-size: var(--fs-md); font-weight: 600">{{ st.label }}</h3> }
             <div class="grid">
               @for (f of shownFields(st.fields); track f.key) {
-                <label class="field" [class.wide]="f.type === 'textarea'"><span>{{ f.label }}@if (f.required) { <span class="must" aria-hidden="true"> *</span> }</span>
+                <label class="field" [class.wide]="f.type === 'textarea'"><span>{{ f.label }}@if (f.required) {<span class="req-mark" aria-hidden="true">*</span>}</span>
                   @switch (f.type) {
-                    @case ('textarea') { <textarea rows="3" [value]="text(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
-                    @case ('select') { <select (change)="set(f.key, $any($event.target).value)"><option value="">Choose one</option>@for (o of f.options ?? []; track o) { <option [value]="o" [selected]="answers()[f.key] === o">{{ o }}</option> }</select> }
+                    @case ('textarea') { <textarea rows="3" [attr.aria-required]="f.required ? 'true' : null" [value]="text(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea> }
+                    @case ('select') { <select [attr.aria-required]="f.required ? 'true' : null" (change)="set(f.key, $any($event.target).value)"><option value="">Choose one</option>@for (o of f.options ?? []; track o) { <option [value]="o" [selected]="answers()[f.key] === o">{{ o }}</option> }</select> }
                     @case ('multiselect') { <span class="checks">@for (o of f.options ?? []; track o) { <label><input type="checkbox" [checked]="has(f.key, o)" (change)="toggle(f.key, o)" /> {{ o }}</label> }</span> }
                     @case ('checkbox') { <span class="checks"><label><input type="checkbox" [checked]="answers()[f.key] === true" (change)="set(f.key, $any($event.target).checked)" /> Yes</label></span> }
-                    @default { <input [type]="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'" [value]="text(f.key)" (input)="set(f.key, $any($event.target).value)" /> }
+                    @default { <input [type]="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'" [attr.aria-required]="f.required ? 'true' : null" [value]="text(f.key)" (input)="set(f.key, $any($event.target).value)" /> }
                   }
                   @if (fieldErrors()[f.key]) { <span class="err">{{ fieldErrors()[f.key] }}</span> }
                 </label>
@@ -96,7 +96,7 @@ import { Toasts } from '../../core/toast';
   `,
   styles: [
     `
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .must, .err { color: var(--rose); } .err { font-size: var(--fs-xs); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .err { color: var(--rose); } .err { font-size: var(--fs-xs); }
     .checks { display: flex; flex-wrap: wrap; gap: var(--s-2); } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
     .pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }

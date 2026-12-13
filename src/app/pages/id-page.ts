@@ -94,9 +94,9 @@ const SUSPEND_REASONS = [
         <section class="card stack" style="flex: 1 1 300px; gap: var(--s-2)" aria-labelledby="ia-h" aria-live="polite">
           <h2 id="ia-h">Actions</h2>
           @if (asking()) {
-            <label class="field">Reason for suspending
+            <label class="field">Reason for suspending<span class="req-mark" aria-hidden="true">*</span>
               <select (change)="reason.set($any($event.target).value)"><option value="">Choose a reason, or write one below</option>@for (x of reasons; track x) { <option>{{ x }}</option> }</select>
-              <textarea rows="2" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
+              <textarea rows="2" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
             </label>
             <span class="muted">The resident keeps their account. The ID shows as suspended and a QR check fails.</span>
             <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="reason().trim().length < 10" (click)="suspend()">Suspend the ID</button><button type="button" class="btn" (click)="asking.set(false)">Cancel</button></div>

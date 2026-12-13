@@ -49,17 +49,17 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
             @if (editing()) {
               <p class="note">The name is locked, as in the app. A change of name needs the resident to register again with their ID.</p>
               <div class="grid">
-                <label class="field">Date of birth<input type="text" [value]="draft().birthdate" (input)="set('birthdate', $any($event.target).value)" placeholder="8 Jun 1990" /></label>
+                <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="draft().birthdate" (input)="set('birthdate', $any($event.target).value)" placeholder="8 Jun 1990" /></label>
                 <label class="field">Sex<select (change)="set('sex', $any($event.target).value)">@for (o of options.sex; track o) { <option [selected]="o === draft().sex">{{ o }}</option> }</select></label>
                 <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value)">@for (o of options.civilStatus; track o) { <option [selected]="o === draft().civilStatus">{{ o }}</option> }</select></label>
-                <label class="field">Mobile number<input type="text" [value]="draft().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XX XXX XXXX" /></label>
+                <label class="field">Mobile number<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="draft().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XX XXX XXXX" /></label>
                 <label class="field">Email address<input type="text" [value]="draft().email" (input)="set('email', $any($event.target).value)" /></label>
                 <label class="field">Barangay
                   <select [disabled]="!canMove()" (change)="set('barangay', $any($event.target).value)">@for (b of barangays; track b) { <option [selected]="b === draft().barangay">{{ b }}</option> }</select>
                   @if (!canMove()) { <span class="muted">Only someone who sees the whole LGU can move a resident to another barangay.</span> }
                 </label>
-                <label class="field">Sitio / Purok<input type="text" [value]="draft().purok" (input)="set('purok', $any($event.target).value)" /></label>
-                <label class="field">Occupation<input type="text" [value]="draft().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
+                <label class="field">Sitio / Purok<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="draft().purok" (input)="set('purok', $any($event.target).value)" /></label>
+                <label class="field">Occupation<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [value]="draft().occupation" (input)="set('occupation', $any($event.target).value)" /></label>
                 <label class="field">Educational attainment<select (change)="set('education', $any($event.target).value)">@for (o of options.education; track o) { <option [value]="o" [selected]="o === draft().education">{{ opt(o) }}</option> }</select></label>
               </div>
               <fieldset style="border: 0; margin: 0; padding: 0" class="wrap" [style.gap]="'var(--s-1) var(--s-4)'">
@@ -120,7 +120,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
                 @case ('Verified') {
                   <p class="muted" style="line-height: 1.5">Dokyu, Tulong and the Resident ID are unlocked for this resident.</p>
                   @if (revoking()) {
-                    <label class="field">Why is the verification being taken back?<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)" placeholder="Moved out of Milagros."></textarea></label>
+                    <label class="field">Why is the verification being taken back?<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="why()" (input)="why.set($any($event.target).value)" placeholder="Moved out of Milagros."></textarea></label>
                     <span class="muted" style="line-height: 1.5">They become unverified, lose the Resident ID, and read this reason in the app. They may submit again. Requests already filed are not changed.</span>
                     <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn danger" [disabled]="why().trim().length < 10" (click)="revoke()">Revoke the verification</button><button type="button" class="btn" (click)="revoking.set(false)">Cancel</button></div>
                   } @else {

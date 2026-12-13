@@ -23,19 +23,19 @@ export interface Editor {
       <section class="card stack editor rise" aria-labelledby="e-h">
         <h2 id="e-h">{{ e.title }}</h2>
         <div class="fields">
-          @for (f of e.fields; track f.key) {
-            <label class="field" [class.wide]="f.type === 'textarea'">{{ f.label }}
+          @for (f of e.fields; track f.key; let first = $first) {
+            <label class="field" [class.wide]="f.type === 'textarea'">{{ f.label }}@if (first) {<span class="req-mark" aria-hidden="true">*</span>}
               @if (f.options) {
-                <select [value]="f.value" (change)="setField(f.key, $any($event.target).value)">
+                <select [attr.aria-required]="first ? 'true' : null" [value]="f.value" (change)="setField(f.key, $any($event.target).value)">
                   @for (o of f.options; track o) { <option [value]="o" [selected]="o === f.value">{{ photoLabel(o) }}</option> }
                 </select>
                 @if (f.key === 'img') {
                   <span class="upload">or upload a photo: <input type="file" accept="image/*" (change)="upload($event)" aria-label="Upload a photo" /></span>
                 }
               } @else if (f.type === 'textarea') {
-                <textarea rows="4" [value]="f.value" (input)="setField(f.key, $any($event.target).value)"></textarea>
+                <textarea rows="4" [attr.aria-required]="first ? 'true' : null" [value]="f.value" (input)="setField(f.key, $any($event.target).value)"></textarea>
               } @else {
-                <input [type]="f.type ?? 'text'" [value]="f.value" (input)="setField(f.key, $any($event.target).value)" />
+                <input [type]="f.type ?? 'text'" [attr.aria-required]="first ? 'true' : null" [value]="f.value" (input)="setField(f.key, $any($event.target).value)" />
               }
             </label>
           }

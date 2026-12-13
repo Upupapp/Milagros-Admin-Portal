@@ -218,8 +218,8 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     @if (hiding(); as c) {
       <app-confirm-dialog title="Hide comment" confirmLabel="Hide" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="hide(c)" (cancel)="hiding.set(null)">
         <p>"{{ c.body }}" by {{ c.author }} leaves the app. You can restore it later.</p>
-        <label class="field">Why is it hidden? (at least 5 characters)
-          <textarea rows="3" maxlength="300" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
+        <label class="field">Why is it hidden? (at least 5 characters)<span class="req-mark" aria-hidden="true">*</span>
+          <textarea rows="3" aria-required="true" maxlength="300" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
         </label>
       </app-confirm-dialog>
     }

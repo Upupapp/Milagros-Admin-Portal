@@ -296,6 +296,30 @@ th.r,
   white-space: nowrap;
   border: 0;
 }
+/* Owner (13 Dec 2026): a red asterisk right after a required field's label, on every form. Written
+   `Label<span class="req-mark" aria-hidden="true">*</span>`, with `aria-required="true"` on the control so a screen
+   reader says "required" instead of "star". docs/STYLE.md, Accessibility. */
+.req-mark {
+  margin-inline-start: var(--s-0);
+  color: var(--rose);
+  font-weight: 500;
+}
+/* A field label stacks its text over its control, and the mark would take a line of its own. While it has one, the
+   label is a two-column grid: the text and the mark share the first row, everything else spans both columns below.
+   Pages style .field in their own sheets (flex column, grid), hence !important; row labels (.inline, .check) keep
+   their own layout, where the mark already sits beside the text. */
+label.field:has(> .req-mark):not(.inline):not(.check) {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) !important;
+  column-gap: 0 !important;
+  align-content: start;
+}
+label.field:has(> .req-mark):not(.inline):not(.check) > :not(.req-mark) {
+  grid-column: 1 / -1;
+}
+label.field > .req-mark {
+  justify-self: start;
+}
 /* A heading and the "i" (pages/info-tip.ts) right after it, outside the heading so its name stays the heading's words. */
 .named {
   display: flex;

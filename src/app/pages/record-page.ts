@@ -60,9 +60,9 @@ import { barangayName } from '../core/barangays';
         <section class="card stack" style="flex: 1 1 300px; gap: var(--s-2)" aria-labelledby="rp-h" aria-live="polite">
           <h2 id="rp-h">Next step</h2>
           @if (asking(); as step) {
-            <label class="field">{{ step.ask!.label }}
-              @if (step.ask!.number) { <input type="number" min="0" max="100" [value]="answer()" (input)="answer.set($any($event.target).value)" /> }
-              @else { <textarea rows="3" [value]="answer()" (input)="answer.set($any($event.target).value)" [placeholder]="step.ask!.placeholder ?? ''"></textarea> }
+            <label class="field">{{ step.ask!.label }}@if (step.ask!.number || step.ask!.min > 0) {<span class="req-mark" aria-hidden="true">*</span>}
+              @if (step.ask!.number) { <input type="number" min="0" max="100" [attr.aria-required]="step.ask!.number || step.ask!.min > 0 ? 'true' : null" [value]="answer()" (input)="answer.set($any($event.target).value)" /> }
+              @else { <textarea rows="3" [attr.aria-required]="step.ask!.number || step.ask!.min > 0 ? 'true' : null" [value]="answer()" (input)="answer.set($any($event.target).value)" [placeholder]="step.ask!.placeholder ?? ''"></textarea> }
             </label>
             <div class="wrap" style="gap: var(--s-2)">
               <button type="button" class="btn" [class.primary]="!step.danger" [class.danger]="step.danger" [disabled]="!answerOk()" (click)="run(step)">{{ step.label }}</button>

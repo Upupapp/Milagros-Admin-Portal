@@ -46,9 +46,9 @@ const LABELS = {
           <ul class="plain">@for (b of list; track b.id) { <li>{{ range(b) }} · <b>{{ money(b.amount_centavos) }}</b> · set by {{ b.set_by }} on {{ date(b.updated_at) }}@if (b.note) { · Note: {{ b.note }} } <button type="button" class="btn small danger" [disabled]="busy()" (click)="toRemove.set(b)">Remove<span class="sr-only"> the budget for {{ range(b) }}</span></button></li> }</ul>
         }
         <div class="wrap row">
-          <label class="field">Amount (₱)<input type="number" min="1" step="0.01" inputmode="decimal" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
-          <label class="field">From<input type="date" [value]="from()" (input)="from.set($any($event.target).value)" /></label>
-          <label class="field">To<input type="date" [value]="to()" (input)="to.set($any($event.target).value)" /></label>
+          <label class="field">Amount (₱)<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="1" step="0.01" inputmode="decimal" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
+          <label class="field">From<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="from()" (input)="from.set($any($event.target).value)" /></label>
+          <label class="field">To<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="to()" (input)="to.set($any($event.target).value)" /></label>
           <label class="field">Note (optional)<input type="text" [maxLength]="200" [value]="note()" (input)="note.set($any($event.target).value)" aria-describedby="bd-note-count" /><span id="bd-note-count" class="muted">{{ note().length }} of 200</span></label>
           <button type="button" class="btn" [disabled]="busy()" (click)="saveBudget()">Save budget</button>
         </div>

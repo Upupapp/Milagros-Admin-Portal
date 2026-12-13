@@ -43,7 +43,7 @@ import { toneOf } from '../core/status';
         @if (asking()?.ref === p.ref) {
           <div class="note warn stack" style="gap: var(--s-2)" role="group" [attr.aria-label]="'Confirm ' + p.ref">
             @if (asking()!.kind === 'reopen') {
-              <label class="field">Why is this pair being reopened?<textarea rows="2" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
+              <label class="field">Why is this pair being reopened?<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="why()" (input)="why.set($any($event.target).value)"></textarea></label>
               <div class="wrap" style="gap: var(--s-2)"><button type="button" class="btn primary" [disabled]="why().trim().length < 10" (click)="confirm(p.ref)">Reopen the pair</button><button type="button" class="btn" (click)="asking.set(null)">Cancel</button></div>
             } @else {
               <span>{{ asking()!.kind === 'same' ? 'The second sign-up will be rejected as a duplicate and can never be verified. The verified account is untouched. Neither account is deleted.' : 'The second sign-up will be treated as a different resident and sent on to the verification queue.' }}</span>

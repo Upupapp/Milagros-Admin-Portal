@@ -17,11 +17,11 @@ import { PageFrame } from './page-frame';
     <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
       <section class="card stack rise d2" style="flex: 999 1 440px; min-width: 0; gap: var(--s-3)" aria-labelledby="n-h">
         <h2 id="n-h">New broadcast</h2>
-        <label class="field">Title
-          <input type="text" maxlength="60" [value]="title()" (input)="title.set($any($event.target).value)" placeholder="Abiso: 4-day work week" />
+        <label class="field">Title<span class="req-mark" aria-hidden="true">*</span>
+          <input type="text" aria-required="true" maxlength="60" [value]="title()" (input)="title.set($any($event.target).value)" placeholder="Abiso: 4-day work week" />
         </label>
-        <label class="field">Message
-          <textarea rows="3" maxlength="240" [value]="message()" (input)="message.set($any($event.target).value)" placeholder="The Municipal Hall is open Monday to Thursday, 7:00 AM to 6:00 PM."></textarea>
+        <label class="field">Message<span class="req-mark" aria-hidden="true">*</span>
+          <textarea rows="3" aria-required="true" maxlength="240" [value]="message()" (input)="message.set($any($event.target).value)" placeholder="The Municipal Hall is open Monday to Thursday, 7:00 AM to 6:00 PM."></textarea>
           <span class="muted">{{ message().length }} of 240</span>
         </label>
         <div class="stack" style="gap: var(--s-2)">
