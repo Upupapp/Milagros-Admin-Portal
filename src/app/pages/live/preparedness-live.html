@@ -21,24 +21,23 @@
     <a [routerLink]="link('planning')" [attr.aria-current]="view === 'planning' ? 'page' : null">Planning</a>
   </nav>
   } @else if (bundle(); as b) {
-  <!-- Owner (13 Dec 2026): the status reads on a white card, in colour, not grey on the page background. -->
+  <!-- Owner (13 Dec 2026): the status reads on a white card in the site's green, not grey on the page background: light green is to do, solid green is done. -->
   <section class="card hstat" aria-label="Assessment status">
     <div class="chips">
-      <span class="pill plain" [class]="b.assessment.risk === 'unassessed' ? 'tone-purple' : riskTone(b.assessment.risk)"
+      <span class="pill plain" [class]="b.assessment.risk === 'unassessed' ? 'tone-brand-soft' : riskTone(b.assessment.risk)"
         >{{ b.assessment.risk === 'unassessed' ? 'Unassessed' : w(b.assessment.risk) + ' risk' }}</span
       >
-      <span class="pill plain" [class]="b.assessment.validation.state === 'draft' ? 'tone-blue' : stateTone(b.assessment.validation.state)"
+      <span class="pill plain" [class]="b.assessment.validation.state === 'validated' ? 'tone-brand' : 'tone-brand-soft'"
         >{{ w(b.assessment.validation.state) }}</span
       >
       @if (b.freshness !== 'unknown') {
-      <span class="pill plain" [class]="b.freshness === 'current' ? 'tone-green' : 'tone-rose'">{{ w(b.freshness) }}</span>
+      <span class="pill plain" [class]="b.freshness === 'current' ? 'tone-brand' : 'tone-rose'">{{ w(b.freshness) }}</span>
       }
-      <span class="pill plain" [class]="b.assessment.publication ? 'tone-green' : 'tone-gold'"
+      <span class="pill plain" [class]="b.assessment.publication ? 'tone-brand' : 'tone-brand-soft'"
         >{{ b.assessment.publication ? 'Published' : 'Not published' }}</span
       >
-      @if (view === 'edit') {
-      <a class="btn small hact" [routerLink]="link('profile', id()!)">View profile</a>
-      } @else if (canEdit()) {
+      <!-- Owner (13 Dec 2026): no View profile button in editing; "‹ Barangay" above leads back. -->
+      @if (view !== 'edit' && canEdit()) {
       <a class="btn small primary hact" [routerLink]="link('edit', id()!)">Edit assessment</a>
       }
     </div>

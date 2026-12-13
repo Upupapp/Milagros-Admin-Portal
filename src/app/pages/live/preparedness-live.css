@@ -111,8 +111,8 @@ h3 {
   margin-left: auto;
 }
 /*
- * Owner (13 Dec 2026): the record's status sits on a white card in colour (no grey tags or bars on the page
- * background): to do is gold, done is green, late is rose.
+ * Owner (13 Dec 2026): the record's status sits on a white card in the site's green (no grey tags or bars on the page
+ * background): to do is light green, done is solid green, late is rose. A risk level keeps its own tone.
  */
 .hstat {
   width: 100%;
@@ -124,10 +124,11 @@ h3 {
 .hstat .pill {
   box-shadow: inset 0 0 0 1px currentColor;
 }
-.hstat .hact:not(.primary) {
-  border-color: var(--brand);
-  color: var(--brand-700);
-  font-weight: 500;
+.hstat .pill.tone-brand-soft {
+  box-shadow: inset 0 0 0 1px var(--brand-200);
+}
+.hstat .pill.tone-brand {
+  box-shadow: none;
 }
 
 .note {
@@ -520,7 +521,7 @@ td.act {
 .track .bar {
   height: var(--s-2);
   border-radius: var(--r-pill);
-  background: var(--gold-300);
+  background: var(--brand-200);
 }
 .track .on .bar {
   background: var(--brand);
@@ -536,9 +537,6 @@ td.act {
 .track small {
   font-size: var(--fs-xs);
   font-weight: 500;
-  color: var(--gold-800);
-}
-.track .on small {
   color: var(--brand-700);
 }
 .track .late small {
