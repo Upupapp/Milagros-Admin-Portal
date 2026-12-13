@@ -1,6 +1,6 @@
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { plainKey } from '../../core/plain-words';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
@@ -34,6 +34,7 @@ import { HISTORY_FIELD_LABELS, HistoryReason, readHistoryReason } from '../../co
 import { PREPAREDNESS_CHECK_TONE, PREPAREDNESS_STATE_TONE } from '../../core/status';
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import { Pager, pageOf } from '../pager';
+import { ConfirmDialog } from './live-bits';
 import { revealAlert } from '../reveal-alert';
 import { EVIDENCE_KEYS, EVIDENCE_PARTS, PREPAREDNESS_STEPS, stepValues } from '../../core/preparedness-steps';
 type SaveKind = 'evidence' | 'checks' | 'validation' | 'publish' | 'withdraw';
@@ -50,7 +51,7 @@ const RISK_TONE: Record<string, string> = { high: 'rose', moderate: 'gold', low:
 
 @Component({
   selector: 'app-live-preparedness',
-  imports: [FormsModule, RouterLink, Icon, Pager],
+  imports: [FormsModule, RouterLink, Icon, Pager, ConfirmDialog],
   templateUrl: './preparedness-live.html',
   styleUrl: './preparedness-live.css',
   styles: [ROW_FILTER_CSS],
@@ -66,6 +67,7 @@ export class LivePreparednessPage {
   private readonly injector = inject(Injector);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
   readonly view = this.route.snapshot.data['view'] as string;
   readonly canView = computed(
@@ -156,6 +158,8 @@ export class LivePreparednessPage {
   readonly step = signal(this.firstStep());
   /** The part of Record evidence shown. */
   readonly part = signal(0);
+  /** Cancel on Record evidence asks before it leaves (owner, 13 Dec 2026). */
+  readonly leaving = signal(false);
   /** The planning area open for editing in Step 2. */
   readonly openCheck = signal<string | null>(null);
   readonly historyTab = signal<'all' | 'evidence' | 'publication'>('all');
@@ -325,6 +329,32 @@ export class LivePreparednessPage {
   }
   partFields(i: number) {
     return EVIDENCE_PARTS[i].keys.length;
+  }
+  /**
+   * Owner (13 Dec 2026): a part of Record evidence leads on only once each of its fields is filled. Called from the
+   * template, not a computed, because ngModel edits the draft in place. Returns the labels still empty.
+   */
+  partMissing(a: LiveAssessment, i: number) {
+    return EVIDENCE_PARTS[i].keys.filter((k) => !this.filled(a, k)).map((k) => HISTORY_FIELD_LABELS[k] ?? k);
+  }
+  evidenceMissing(a: LiveAssessment) {
+    return EVIDENCE_PARTS.flatMap((_, i) => this.partMissing(a, i));
+  }
+  private filled(a: LiveAssessment, k: keyof AssessmentFields) {
+    const v = a[k];
+    return typeof v === 'string' ? v.trim() !== '' && this.has(a, k) : this.has(a, k);
+  }
+  /** In editing, Evidence leads to Planning checks only once all its fields are saved. */
+  nextBlocked() {
+    if (this.view !== 'edit' || !this.canEdit() || this.step() !== 0) return '';
+    const left = this.evidenceCount - this.supplied();
+    return left ? `Save all ${this.evidenceCount} evidence fields to continue (${left} left).` : '';
+  }
+  /** Confirmed Cancel: back to the barangay's own page, where the profile was opened from. */
+  leave() {
+    this.leaving.set(false);
+    const id = this.id();
+    void this.router.navigate(id ? this.link('risk', id) : ['/sakuna/barangay-preparedness']);
   }
   eventIcon(r: HistoryReason) {
     return r.kind === 'publish' ? 'check' : r.kind === 'withdraw' ? 'x' : r.kind === 'evidence' ? 'edit' : 'doc';

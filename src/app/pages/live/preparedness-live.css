@@ -110,11 +110,24 @@ h3 {
 .chips .hact {
   margin-left: auto;
 }
-.phead .track {
+/*
+ * Owner (13 Dec 2026): the record's status sits on a white card in colour (no grey tags or bars on the page
+ * background): to do is gold, done is green, late is rose.
+ */
+.hstat {
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
 }
-:host(.one) .phead .chips {
-  width: 100%;
+.hstat .pill {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.hstat .hact:not(.primary) {
+  border-color: var(--brand);
+  color: var(--brand-700);
+  font-weight: 500;
 }
 
 .note {
@@ -410,7 +423,7 @@ td.act {
   border-radius: var(--r-md);
   background: var(--white);
 }
-.steps a {
+.steps .stp {
   display: flex;
   align-items: center;
   gap: var(--s-2);
@@ -423,14 +436,11 @@ td.act {
   text-decoration: none;
   min-width: 0;
 }
-.steps a:hover {
-  background: var(--brand-wash);
-}
-.steps a.on {
+.steps .stp.on {
   background: var(--brand-50);
   color: var(--brand-700);
 }
-.steps a.done {
+.steps .stp.done {
   color: var(--ink);
 }
 .steps .n {
@@ -474,6 +484,22 @@ td.act {
   justify-content: flex-end;
   gap: var(--s-2);
 }
+/* What still needs filling before Continue, Save evidence or Next can run (owner, 13 Dec 2026). */
+.missing {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--gold-50);
+  color: var(--gold-800);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.pnext {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
 
 /* The record's status bar, in the profile's header (it was Step 1's card until 13 Dec 2026). */
 .track {
@@ -496,9 +522,9 @@ td.act {
   min-width: 0;
 }
 .track .bar {
-  height: 6px;
+  height: var(--s-2);
   border-radius: var(--r-pill);
-  background: var(--line);
+  background: var(--gold-300);
 }
 .track .on .bar {
   background: var(--brand);
@@ -509,10 +535,18 @@ td.act {
 .track b {
   font-size: var(--fs-sm);
   font-weight: 500;
+  color: var(--ink);
 }
 .track small {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  font-weight: 500;
+  color: var(--gold-800);
+}
+.track .on small {
+  color: var(--brand-700);
+}
+.track .late small {
+  color: var(--rose);
 }
 
 /* Step 1, profile: five figures, the evidence tiles and what publication needs. */
@@ -671,7 +705,7 @@ button.stat:hover {
   flex-direction: column;
   gap: var(--s-1);
 }
-.pnav button {
+.pnav .prt {
   width: 100%;
   display: flex;
   align-items: center;
@@ -682,12 +716,8 @@ button.stat:hover {
   background: transparent;
   color: var(--ink);
   text-align: left;
-  cursor: pointer;
 }
-.pnav button:hover {
-  background: var(--brand-wash);
-}
-.pnav button.on {
+.pnav .prt.on {
   background: var(--brand-50);
 }
 .pnav .n {
@@ -702,7 +732,8 @@ button.stat:hover {
   font-size: var(--fs-xs);
   font-weight: 500;
 }
-.pnav .on .n {
+.pnav .on .n,
+.pnav .done .n {
   background: var(--brand);
   color: var(--white);
 }
@@ -935,7 +966,7 @@ tr.open th {
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .steps a {
+  .steps .stp {
     flex: none;
   }
   .fgrid,
@@ -966,7 +997,7 @@ tr.open th {
   flex-direction: column;
   align-items: flex-start;
 }
-.steps a {
+.steps .stp {
   flex-direction: column;
   justify-content: center;
   gap: var(--s-1);

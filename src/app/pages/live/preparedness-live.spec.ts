@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
@@ -568,7 +568,7 @@ describe('E2E 10 Dec 2026 bug 6: the evidence form is checked before it is saved
 });
 describe('Final run (11 Dec 2026): the steps and the reload say what is true', () => {
   const stepMarks = (el: HTMLElement) =>
-    Array.from(el.querySelectorAll('nav.steps a')).map(
+    Array.from(el.querySelectorAll('nav.steps .stp')).map(
       (a) => (a.classList.contains('done') ? '✓' : '') + a.querySelector('.n')!.textContent,
     );
   it('shows Planning checks done only when every check is complete, and Validate only once published', async () => {
@@ -597,5 +597,66 @@ describe('Final run (11 Dec 2026): the steps and the reload say what is true', (
     h.detectChanges();
     expect(page.dirty()).toBe(true);
     expect(text()).toContain('Reload assessment (discard draft)');
+  });
+});
+describe('Owner, 13 Dec 2026: Record evidence asks before leaving and leads on only when filled', () => {
+  const buttons = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLButtonElement>('button'));
+  const button = (el: HTMLElement, label: string) => buttons(el).find((b) => b.textContent!.trim().startsWith(label))!;
+  it('keeps Continue off until every field of the part is filled, and says which are missing', async () => {
+    const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null) };
+    const { h, page, text } = await setup(api);
+    const el = h.routeNativeElement as HTMLElement;
+    expect(button(el, 'Continue').disabled).toBe(true);
+    expect(text()).toContain('Fill in Hazard, Risk category, Assessed on, Review expiry, Method, Evidence source to continue.');
+    // ngModel edits the draft in place; here the signal is set so the test's change detection sees it.
+    page.draft.set({
+      ...page.draft()!,
+      hazard: 'Synthetic flood',
+      risk: 'moderate',
+      assessed_on: '2026-12-01',
+      expires_on: '2099-12-01',
+      method: '   ',
+      source: 'Synthetic survey',
+    });
+    h.detectChanges();
+    // A field of spaces is not filled.
+    expect(button(el, 'Continue').disabled).toBe(true);
+    expect(text()).toContain('Fill in Method to continue.');
+    page.draft.set({ ...page.draft()!, method: 'Sample walk-through' });
+    h.detectChanges();
+    expect(button(el, 'Continue').disabled).toBe(false);
+    button(el, 'Continue').click();
+    h.detectChanges();
+    expect(page.part()).toBe(1);
+    // Evidence leads to Planning checks only once all 13 fields are saved.
+    expect(button(el, 'Next: Planning checks').disabled).toBe(true);
+    expect(text()).toContain('Save all 13 evidence fields to continue (13 left).');
+  });
+  it('shows the steps and the parts as display only, with no links or buttons', async () => {
+    const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null) };
+    const { h } = await setup(api);
+    const el = h.routeNativeElement as HTMLElement;
+    expect(el.querySelectorAll('nav.steps .stp').length).toBe(4);
+    expect(el.querySelectorAll('nav.steps a, nav.steps button').length).toBe(0);
+    expect(el.querySelectorAll('.pnav .prt').length).toBe(3);
+    expect(el.querySelectorAll('.pnav a, .pnav button').length).toBe(0);
+  });
+  it('asks before Cancel leaves, and on Leave goes back to the barangay page', async () => {
+    const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null) };
+    const { h, text } = await setup(api);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const el = h.routeNativeElement as HTMLElement;
+    button(el, 'Cancel').click();
+    h.detectChanges();
+    expect(text()).toContain('Leave without saving?');
+    button(el, 'Keep editing').click();
+    h.detectChanges();
+    expect(text()).not.toContain('Leave without saving?');
+    expect(navigate).not.toHaveBeenCalled();
+    button(el, 'Cancel').click();
+    h.detectChanges();
+    button(el, 'Leave').click();
+    h.detectChanges();
+    expect(navigate).toHaveBeenCalledWith(['/sakuna/barangay-preparedness', 'risk', 'barangay']);
   });
 });

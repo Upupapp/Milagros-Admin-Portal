@@ -21,28 +21,33 @@
     <a [routerLink]="link('planning')" [attr.aria-current]="view === 'planning' ? 'page' : null">Planning</a>
   </nav>
   } @else if (bundle(); as b) {
-  <div class="chips">
-    <span class="pill plain" [class]="riskTone(b.assessment.risk)"
-      >{{ b.assessment.risk === 'unassessed' ? 'Unassessed' : w(b.assessment.risk) + ' risk' }}</span
-    >
-    <span class="pill plain" [class]="stateTone(b.assessment.validation.state)">{{ w(b.assessment.validation.state) }}</span>
-    @if (b.freshness !== 'unknown') {
-    <span class="pill plain" [class]="b.freshness === 'current' ? 'tone-green' : 'tone-rose'">{{ w(b.freshness) }}</span>
-    }
-    <span class="pill plain" [class]="b.assessment.publication ? 'tone-green' : 'tone-slate'"
-      >{{ b.assessment.publication ? 'Published' : 'Not published' }}</span
-    >
-    @if (view === 'edit') {
-    <a class="btn small hact" [routerLink]="link('profile', id()!)">View profile</a>
-    } @else if (canEdit()) {
-    <a class="btn small primary hact" [routerLink]="link('edit', id()!)">Edit assessment</a>
-    }
-  </div>
-  <ol class="track" aria-label="Status">
-    @for (t of track(); track t.label) {
-    <li [class.on]="t.on" [class.late]="t.late"><span class="bar"></span><b>{{ t.label }}</b><small>{{ t.note }}</small></li>
-    }
-  </ol>
+  <!-- Owner (13 Dec 2026): the status reads on a white card, in colour, not grey on the page background. -->
+  <section class="card hstat" aria-label="Assessment status">
+    <div class="chips">
+      <span class="pill plain" [class]="b.assessment.risk === 'unassessed' ? 'tone-purple' : riskTone(b.assessment.risk)"
+        >{{ b.assessment.risk === 'unassessed' ? 'Unassessed' : w(b.assessment.risk) + ' risk' }}</span
+      >
+      <span class="pill plain" [class]="b.assessment.validation.state === 'draft' ? 'tone-blue' : stateTone(b.assessment.validation.state)"
+        >{{ w(b.assessment.validation.state) }}</span
+      >
+      @if (b.freshness !== 'unknown') {
+      <span class="pill plain" [class]="b.freshness === 'current' ? 'tone-green' : 'tone-rose'">{{ w(b.freshness) }}</span>
+      }
+      <span class="pill plain" [class]="b.assessment.publication ? 'tone-green' : 'tone-gold'"
+        >{{ b.assessment.publication ? 'Published' : 'Not published' }}</span
+      >
+      @if (view === 'edit') {
+      <a class="btn small hact" [routerLink]="link('profile', id()!)">View profile</a>
+      } @else if (canEdit()) {
+      <a class="btn small primary hact" [routerLink]="link('edit', id()!)">Edit assessment</a>
+      }
+    </div>
+    <ol class="track" aria-label="Status">
+      @for (t of track(); track t.label) {
+      <li [class.on]="t.on" [class.late]="t.late"><span class="bar"></span><b>{{ t.label }}</b><small>{{ t.note }}</small></li>
+      }
+    </ol>
+  </section>
   }
 </header>
 <p class="note warn"><b>Test system · sample records only.</b> Do not enter real resident or hazard evidence.</p>
@@ -293,14 +298,9 @@
 } } @if (bundle(); as b) { @if (draft(); as d) {
 <nav class="steps" aria-label="Assessment steps">
   @for (s of steps; track s; let i = $index) {
-  <a
-    href="#"
-    role="button"
-    [class.on]="i === step()"
-    [class.done]="stepDone(i)"
-    [attr.aria-current]="i === step() ? 'step' : null"
-    (click)="$event.preventDefault(); go(i)"
-    ><span class="n">{{ stepDone(i) ? '✓' : i + 1 }}</span><span class="t">{{ s }}</span><small class="v">{{ stepVals()[i] }}</small></a
+  <!-- Owner (13 Dec 2026): the step bar only shows where the record stands; Back and Next move between steps. -->
+  <span class="stp" [class.on]="i === step()" [class.done]="stepDone(i)" [attr.aria-current]="i === step() ? 'step' : null"
+    ><span class="n">{{ stepDone(i) ? '✓' : i + 1 }}</span><span class="t">{{ s }}</span><small class="v">{{ stepVals()[i] }}</small></span
   >
   }
 </nav>
@@ -313,13 +313,13 @@
     <ol aria-label="Evidence parts">
       @for (p of parts; track p.title; let i = $index) {
       <li>
-        <button type="button" [class.on]="i === part()" [attr.aria-current]="i === part() ? 'step' : null" (click)="part.set(i)">
-          <span class="n">{{ i + 1 }}</span
+        <span class="prt" [class.on]="i === part()" [class.done]="i < part()" [attr.aria-current]="i === part() ? 'step' : null">
+          <span class="n">{{ i < part() ? '✓' : i + 1 }}</span
           ><span
             ><span class="t">{{ p.title }}</span
             ><small>{{ partFields(i) }} fields{{ i === parts.length - 1 ? ' · Save evidence' : '' }}</small></span
           >
-        </button>
+        </span>
       </li>
       }
     </ol>
@@ -356,12 +356,12 @@
     <div class="fgrid">
       <label class="field"
         >Exposed households<input type="number" min="0" step="1" name="exposed" [(ngModel)]="d.exposed_households" /><small
-          >Leave blank if unknown</small
+          >Enter 0 if none</small
         ></label
       >
       <label class="field"
         >Proposed center capacity<input type="number" min="0" step="1" name="capacity" [(ngModel)]="d.capacity" /><small
-          >Leave blank if unknown</small
+          >Enter 0 if none</small
         ></label
       >
       <label class="field"
@@ -390,20 +390,34 @@
     <p class="note" [class.bad]="n.bad" [class.warn]="!n.bad" [attr.role]="n.bad ? 'alert' : 'status'" data-reveal tabindex="-1">
       {{ n.text }}
     </p>
+    } @let missing = partMissing(d, part()); @if (missing.length) {
+    <p class="missing" role="status">Fill in {{ missing.join(', ') }} to {{ part() < parts.length - 1 ? 'continue' : 'save' }}.</p>
     }
     <div class="pact">
-      <a class="btn" [routerLink]="link('profile', d.barangay_id)">Cancel</a>
+      <button type="button" class="btn" (click)="leaving.set(true)">Cancel</button>
       @if (part() > 0) {
       <button type="button" class="btn" (click)="part.set(part() - 1)">‹ Back: {{ parts[part() - 1].title }}</button>
       } @if (part() < parts.length - 1) {
-      <button type="button" class="btn primary" (click)="part.set(part() + 1)">Continue: {{ parts[part() + 1].title }} ›</button>
+      <button type="button" class="btn primary" [disabled]="missing.length > 0" (click)="part.set(part() + 1)">
+        Continue: {{ parts[part() + 1].title }} ›
+      </button>
       } @else {
-      <button class="btn primary" type="submit">Save evidence</button>
+      <button class="btn primary" type="submit" [disabled]="missing.length > 0 || evidenceMissing(d).length > 0">Save evidence</button>
       }
     </div>
   </fieldset>
 </form>
-} @else {
+@if (leaving()) {
+<app-confirm-dialog
+  title="Leave without saving?"
+  confirmLabel="Leave"
+  cancelLabel="Keep editing"
+  (confirm)="leave()"
+  (cancel)="leaving.set(false)"
+>
+  <p>Evidence you have not saved will be lost. You will go back to {{ barangayLabel() }}.</p>
+</app-confirm-dialog>
+} } @else {
 <div class="stats">
   @if (canEdit()) {
   <a class="stat" [routerLink]="link('edit', d.barangay_id)"><small>Category</small><b>{{ w(b.assessment.risk) }}</b></a>
@@ -735,7 +749,16 @@
   } @else {
   <span></span>
   } @if (step() < steps.length - 1) {
-  <button type="button" class="btn primary" (click)="go(step() + 1)">Next: {{ steps[step() + 1] }} ›</button>
+  <span class="pnext"
+    >@if (nextBlocked(); as why) {<small class="missing">{{ why }}</small>}<button
+      type="button"
+      class="btn primary"
+      [disabled]="!!nextBlocked()"
+      (click)="go(step() + 1)"
+    >
+      Next: {{ steps[step() + 1] }} ›
+    </button></span
+  >
   } @else {
   <a class="btn primary" [routerLink]="link('risk', id()!)">Next: Back to {{ barangayLabel() }} ›</a>
   }
