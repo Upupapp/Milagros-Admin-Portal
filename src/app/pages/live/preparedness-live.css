@@ -156,10 +156,6 @@ h3 {
 .note .btn {
   margin-left: var(--s-2);
 }
-:host > .note.warn:first-of-type {
-  align-self: flex-start;
-  font-size: var(--fs-xs);
-}
 
 /* Fields */
 .field {
