@@ -448,7 +448,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
         <h3 id="mf-h">{{ editing() === 'add' ? 'Add a member' : 'Edit ' + member()?.full_name }}</h3>
         <div class="grid">
           @if (editing() === 'add') {
-            <label class="field">Resident number to link (optional)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
+            <label class="field">Resident number to link (Optional)<input [value]="mf().link" (input)="setM('link', $any($event.target).value)" placeholder="MM-RES-2024-9102" /></label>
             <label class="field">Full name {{ mf().link ? '(from the linked resident)' : '' }}@if (!mf().link.trim()) {<span class="req-mark" aria-hidden="true">*</span>}<input [attr.aria-required]="!mf().link.trim() ? 'true' : null" [value]="mf().full_name" (input)="setM('full_name', $any($event.target).value)" [disabled]="!!mf().link" /></label>
             @if (!mf().link.trim()) {
               <fieldset class="choice" aria-describedby="channel-hint"><legend>How did this resident register?<span class="req-mark" aria-hidden="true">*</span></legend>
@@ -480,7 +480,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
           <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="mf().classes.includes(c)" (change)="toggleClass(c)" /> {{ optionLabel(c) }}</label> }</div>
           <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
           @if (shownNumbers().length) {
-            <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (optional)<input [name]="'m-' + n.key" maxlength="40" autocomplete="off" [value]="mf()[n.key]" (input)="setM(n.key, $any($event.target).value)" /></label> }</div>
+            <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (Optional)<input [name]="'m-' + n.key" maxlength="40" autocomplete="off" [value]="mf()[n.key]" (input)="setM(n.key, $any($event.target).value)" /></label> }</div>
           }
         </fieldset>
         <div class="wrap" style="gap: var(--s-2)"><button type="submit" class="btn primary" [disabled]="busy() || !memberReady()">{{ busy() ? 'Saving…' : editing() === 'add' ? 'Add the member' : 'Save the member' }}</button><button type="button" class="btn" (click)="cancel()">Cancel</button></div>

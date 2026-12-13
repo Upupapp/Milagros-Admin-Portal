@@ -64,7 +64,7 @@ const uuid = () => crypto.randomUUID();
           <div class="grid">
             <label class="field">Child's full name<span class="req-mark" aria-hidden="true">*</span><input name="child-name" aria-required="true" [value]="childName()" (input)="childName.set($any($event.target).value)" /></label>
             <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select name="child-sex" aria-required="true" (change)="childSex.set($any($event.target).value)"><option value="" [selected]="!childSex()">Choose</option><option value="Male">Male</option><option value="Female">Female</option></select></label>
-            <label class="field">Place in the family (optional)<select name="child-relationship" (change)="relationship.set($any($event.target).value)"><option value="">Son or daughter of the head</option>@for (r of relationships; track r) { <option [value]="r">{{ r }}</option> }</select></label>
+            <label class="field">Place in the family (Optional)<select name="child-relationship" (change)="relationship.set($any($event.target).value)"><option value="">Son or daughter of the head</option>@for (r of relationships; track r) { <option [value]="r">{{ r }}</option> }</select></label>
           </div>
         }
         @case ('moved_in') {
@@ -72,7 +72,7 @@ const uuid = () => crypto.randomUUID();
             <label class="field">Head of the family<span class="req-mark" aria-hidden="true">*</span><input name="arrival-head" aria-required="true" [value]="head()" (input)="head.set($any($event.target).value)" /></label>
             <label class="field">Number of people<span class="req-mark" aria-hidden="true">*</span><input type="number" name="arrival-people" aria-required="true" min="1" max="50" [value]="people()" (input)="people.set($any($event.target).value)" /></label>
             <label class="field">Came from<span class="req-mark" aria-hidden="true">*</span><input name="arrival-from" aria-required="true" placeholder="Town or barangay" [value]="cameFrom()" (input)="cameFrom.set($any($event.target).value)" /></label>
-            <label class="field">Purok (optional)<input name="arrival-purok" [value]="purok()" (input)="purok.set($any($event.target).value)" /></label>
+            <label class="field">Purok (Optional)<input name="arrival-purok" [value]="purok()" (input)="purok.set($any($event.target).value)" /></label>
           </div>
           <p class="muted">The arrival is recorded. The family then registers through the usual resident registration.</p>
         }
@@ -105,7 +105,7 @@ const uuid = () => crypto.randomUUID();
             <label class="field">Supporting document<span class="req-mark" aria-hidden="true">*</span><select name="supporting" aria-required="true" (change)="supporting.set($any($event.target).value || null)"><option value="" [selected]="!supporting()">Choose</option><option value="medical_certificate">Medical certificate of death</option><option value="burial_permit">Burial permit</option></select></label>
           }
         } @else {
-          <label class="field">Kind of proof (optional)<select name="proof-kind" (change)="proofKind.set($any($event.target).value || null)">
+          <label class="field">Kind of proof (Optional)<select name="proof-kind" (change)="proofKind.set($any($event.target).value || null)">
             <option value="" [selected]="!proofKind()">None</option>
             @if (kind() === 'born') { <option value="birth_certificate">Birth certificate</option> } @else { <option value="barangay_certification">Barangay certification</option> }
             <option value="other">Other document</option>
@@ -118,7 +118,7 @@ const uuid = () => crypto.randomUUID();
         }
       </fieldset>
 
-      <label class="field">Note (optional)<textarea name="note" rows="2" maxlength="1000" [value]="note()" (input)="note.set($any($event.target).value)"></textarea></label>
+      <label class="field">Note (Optional)<textarea name="note" rows="2" maxlength="1000" [value]="note()" (input)="note.set($any($event.target).value)"></textarea></label>
       @if (missing()) { <p class="muted" role="status">{{ missing() }}</p> }
       @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
       <div class="wrap" style="gap: var(--s-2)">

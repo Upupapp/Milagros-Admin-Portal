@@ -112,9 +112,9 @@ type Form = {
             @case (0) {
               <div class="g g4">
                 <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('firstName')" [value]="f().firstName" (input)="set('firstName', $any($event.target).value)" /></label>
-                <label class="field">Middle name (optional)<input maxlength="80" autocomplete="off" [value]="f().middleName" (input)="set('middleName', $any($event.target).value)" /></label>
+                <label class="field">Middle name (Optional)<input maxlength="80" autocomplete="off" [value]="f().middleName" (input)="set('middleName', $any($event.target).value)" /></label>
                 <label class="field">Last name<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" maxlength="80" autocomplete="off" [attr.aria-invalid]="bad('lastName')" [value]="f().lastName" (input)="set('lastName', $any($event.target).value)" /></label>
-                <label class="field">Suffix (optional)<input maxlength="10" list="ar-suffixes" autocomplete="off" [value]="f().suffix" (input)="set('suffix', $any($event.target).value)" placeholder="Jr., Sr., III" /></label>
+                <label class="field">Suffix (Optional)<input maxlength="10" list="ar-suffixes" autocomplete="off" [value]="f().suffix" (input)="set('suffix', $any($event.target).value)" placeholder="Jr., Sr., III" /></label>
                 <datalist id="ar-suffixes">@for (s of suffixes; track s) { <option [value]="s"></option> }</datalist>
               </div>
               <div class="g g3">
@@ -133,7 +133,7 @@ type Form = {
               </div>
               <div class="g g21">
                 <label class="field">Address<input maxlength="200" autocomplete="off" [value]="f().address" (input)="set('address', $any($event.target).value)" placeholder="House no. / street" /></label>
-                <label class="field">Mobile number (optional)<input inputmode="tel" maxlength="20" autocomplete="off" [attr.aria-invalid]="bad('mobile')" [value]="f().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XX XXX XXXX" /></label>
+                <label class="field">Mobile number (Optional)<input inputmode="tel" maxlength="20" autocomplete="off" [attr.aria-invalid]="bad('mobile')" [value]="f().mobile" (input)="set('mobile', $any($event.target).value)" placeholder="09XX XXX XXXX" /></label>
               </div>
               <p class="note row"><app-icon name="info" [size]="18" /><span>This resident gets a new household at this address. To put them in an existing household instead, @if (canOpenHouseholds()) { <a routerLink="/residents/households">open that household</a> } @else { open that household } and use Add a member.</span></p>
             }

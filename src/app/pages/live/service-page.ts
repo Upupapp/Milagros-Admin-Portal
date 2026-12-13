@@ -104,7 +104,7 @@ const AVAILABLE: Record<string, Move[]> = {
             </dl>
             <h3 style="font-size: var(--fs-md); font-weight: 600">Requirements</h3>
             @if (def.requirements.length) {
-              <ul class="plain">@for (q of def.requirements; track q) { <li>{{ q }}{{ d.optional_requirements.includes(q) ? ' (optional)' : '' }}</li> }</ul>
+              <ul class="plain">@for (q of def.requirements; track q) { <li>{{ q }}{{ d.optional_requirements.includes(q) ? ' (Optional)' : '' }}</li> }</ul>
             } @else { <p class="muted">No attachments needed.</p> }
             @if (def.process?.length) {
               <h3 style="font-size: var(--fs-md); font-weight: 600">Steps</h3>

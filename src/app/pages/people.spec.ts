@@ -121,7 +121,7 @@ describe('a resident', () => {
     expect(field('RSBSA number')).toBeNull();
     t.click(ticks.find((l) => text(l) === 'Farmer')!.querySelector('input')!);
     expect(field('FishR number')).toBeNull();
-    t.type(field('RSBSA number (optional)')!, ' 05-41-12-001 ');
+    t.type(field('RSBSA number (Optional)')!, ' 05-41-12-001 ');
     t.click(t.button('Save the correction'));
     const facts = text(t.q('.facts')[0]);
     expect(facts).toContain('Farmer');

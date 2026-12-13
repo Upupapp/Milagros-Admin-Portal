@@ -20,10 +20,10 @@ const LABELS: FieldLabels = { '/title': 'Title', '/detail': 'Details', '/link': 
         <p class="muted">Every staff person sees it under System updates in their notifications.</p>
         <form (submit)="send($event)">
           <label class="f">Title<input type="text" name="title" maxlength="120" required [value]="title()" (input)="title.set($any($event.target).value)" /></label>
-          <label class="f"><span>Link <span class="muted">(optional, a portal page)</span></span><input type="text" name="link" maxlength="200" placeholder="Such as /sakuna/hotlines" [value]="link()" (input)="link.set($any($event.target).value)" /></label>
+          <label class="f"><span>Link <span class="muted">(Optional, a portal page)</span></span><input type="text" name="link" maxlength="200" placeholder="Such as /sakuna/hotlines" [value]="link()" (input)="link.set($any($event.target).value)" /></label>
           <!-- Owner (11 Dec 2026): Title and Link on one row; Post notice at the right of Details, not on a row of its own. -->
           <div class="wide drow">
-            <label class="f"><span>Details <span class="muted">(optional)</span></span><textarea name="detail" rows="2" maxlength="500" [value]="detail()" (input)="detail.set($any($event.target).value)"></textarea></label>
+            <label class="f"><span>Details <span class="muted">(Optional)</span></span><textarea name="detail" rows="2" maxlength="500" [value]="detail()" (input)="detail.set($any($event.target).value)"></textarea></label>
             <button type="submit" class="btn primary" [disabled]="busy() || !title().trim()">{{ busy() ? 'Posting…' : 'Post notice' }}</button>
           </div>
           @if (problem()) { <p class="note bad wide" role="alert">{{ problem() }}</p> }

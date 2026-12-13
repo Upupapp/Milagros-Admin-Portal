@@ -26,7 +26,7 @@ import { Toasts } from '../../core/toast';
           <label class="opt"><input type="radio" name="ov-format" [value]="f.key" [checked]="format() === f.key" (change)="pick(f.key)" /> <b>{{ f.label }}</b>{{ ' ' }}<span class="muted">— {{ f.hint }}</span></label>
         }
       </fieldset>
-      <label class="prep" for="ov-prepared">Prepared for (optional)</label>
+      <label class="prep" for="ov-prepared">Prepared for (Optional)</label>
       <div class="wrap row">
         <input id="ov-prepared" type="text" [maxLength]="max" [value]="prepared()" (input)="prepared.set($any($event.target).value)" aria-describedby="ov-prepared-hint ov-prepared-count" autocomplete="off" />
         <span id="ov-prepared-count" class="muted">{{ prepared().length }} of {{ max }}</span>

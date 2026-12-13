@@ -49,7 +49,7 @@ const LABELS = {
           <label class="field">Amount (₱)<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="1" step="0.01" inputmode="decimal" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
           <label class="field">From<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="from()" (input)="from.set($any($event.target).value)" /></label>
           <label class="field">To<span class="req-mark" aria-hidden="true">*</span><input type="date" aria-required="true" [value]="to()" (input)="to.set($any($event.target).value)" /></label>
-          <label class="field">Note (optional)<input type="text" [maxLength]="200" [value]="note()" (input)="note.set($any($event.target).value)" aria-describedby="bd-note-count" /><span id="bd-note-count" class="muted">{{ note().length }} of 200</span></label>
+          <label class="field">Note (Optional)<input type="text" [maxLength]="200" [value]="note()" (input)="note.set($any($event.target).value)" aria-describedby="bd-note-count" /><span id="bd-note-count" class="muted">{{ note().length }} of 200</span></label>
           <button type="button" class="btn" [disabled]="busy()" (click)="saveBudget()">Save budget</button>
         </div>
         @if (bdError()) { <p class="note bad" role="alert">{{ bdError() }}</p> }

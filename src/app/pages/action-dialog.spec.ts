@@ -72,7 +72,7 @@ describe('FE-13 decision remarks (core/action-remarks)', () => {
       'approve',
       requestError,
     );
-    expect(remarks.message).toContain('Remarks the resident will read (optional): use 1000 characters or fewer.');
+    expect(remarks.message).toContain('Remarks the resident will read (Optional): use 1000 characters or fewer.');
     expect(remarks.fields).toEqual({ text: 'Use 1000 characters or fewer.' });
     expect(decisionErrors(new ApiError(409, 'ALREADY_FLAGGED', ''), 'flag', requestError).fields).toEqual({
       requirement: 'This requirement is already flagged. Choose another one.',

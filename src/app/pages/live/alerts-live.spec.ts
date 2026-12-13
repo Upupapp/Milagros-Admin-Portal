@@ -419,7 +419,7 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
       'Severity',
       'Message text',
       'What to do',
-      'Available assistance (optional)',
+      'Available assistance (Optional)',
       'Issued by',
       'Audience',
       'Issue time',

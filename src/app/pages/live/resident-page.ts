@@ -240,7 +240,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
                 <div class="wrap" style="gap: var(--s-1) var(--s-3)">@for (c of classes; track c) { <label class="tick"><input type="checkbox" [checked]="(f().classes ?? []).includes(c)" (change)="toggleClass(c)" /> {{ opt(c) }}</label> }</div>
                 <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
                 @if (shownNumbers().length) {
-                  <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (optional)<input [name]="n.key" maxlength="40" autocomplete="off" [value]="f()[n.key] ?? ''" (input)="set(n.key, $any($event.target).value)" /></label> }</div>
+                  <div class="grid">@for (n of shownNumbers(); track n.key) { <label class="field">{{ n.label }} (Optional)<input [name]="n.key" maxlength="40" autocomplete="off" [value]="f()[n.key] ?? ''" (input)="set(n.key, $any($event.target).value)" /></label> }</div>
                 }
               </fieldset>
               @if (failed()) { <p class="note bad" role="alert">{{ failed() }}</p> }

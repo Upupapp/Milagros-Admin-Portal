@@ -2180,7 +2180,7 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
       'Staff intake office',
       'Reported barangay',
       'Intake source',
-      'Disaster (optional)',
+      'Disaster (Optional)',
       'Reporter attribution',
       'Where it came from',
       'Latitude',
@@ -2199,7 +2199,7 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     ]);
     // Proof and Submit share one foot row; the form is open, so nothing says it is locked.
     const foot = card.querySelector('.ifoot')!;
-    expect(foot.textContent).toContain('Proof (optional)');
+    expect(foot.textContent).toContain('Proof (Optional)');
     expect(foot.querySelector('input[type=file]')!.getAttribute('accept')).toBe(
       'image/jpeg,image/png,image/webp,video/mp4,application/pdf',
     );
@@ -2247,8 +2247,8 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     const sent = el.querySelector('#inbox.sentrow')!;
     const row = sent.querySelector('.srow')!;
     expect(row.querySelector('h2')!.textContent).toBe('Sent to you');
-    expect(row.querySelector('input')!.getAttribute('placeholder')).toBe('Note for your confirmation (optional)');
-    expect(row.querySelector('label')!.textContent).toContain('Note for your confirmation (optional)');
+    expect(row.querySelector('input')!.getAttribute('placeholder')).toBe('Note for your confirmation (Optional)');
+    expect(row.querySelector('label')!.textContent).toContain('Note for your confirmation (Optional)');
     expect(row.querySelector('button')!.textContent!.trim()).toBe('Show handovers');
   });
 });

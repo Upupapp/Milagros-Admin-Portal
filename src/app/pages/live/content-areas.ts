@@ -442,7 +442,7 @@ export const AREAS: Record<string, Area> = {
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 200 },
       { key: 'starts_on', label: 'Starts on', type: 'date', required: true },
-      { key: 'ends_on', label: 'Ends on (optional)', type: 'date' },
+      { key: 'ends_on', label: 'Ends on (Optional)', type: 'date' },
       { key: 'time_label', label: 'Time', type: 'text', max: 60, hint: 'For example 8:00 AM.' },
       { key: 'venue', label: 'Venue', type: 'text', required: true, min: 2, max: 200 },
       { key: 'category', label: 'Category', type: 'select', optionsFrom: 'categories', blank: 'No category' },
@@ -524,7 +524,7 @@ export const AREAS: Record<string, Area> = {
     fields: [
       { key: 'alt', label: 'Description (read aloud)', type: 'text', required: true, min: 3, max: 200 },
       { key: 'caption', label: 'Caption', type: 'text', max: 200 },
-      { key: 'link', label: 'Link (optional)', type: 'text', max: 300 },
+      { key: 'link', label: 'Link (Optional)', type: 'text', max: 300 },
       { key: 'sort', label: 'Order', type: 'number', min: 1, max: 101 },
     ],
     createNeed: 'Edit',
@@ -880,7 +880,7 @@ export const AREAS: Record<string, Area> = {
     fields: [
       { key: 'title', label: 'Title', type: 'text', required: true, min: 3, max: 140 },
       { key: 'level', label: 'Level', type: 'select', options: ['info', 'warning', 'danger'], optionLabel: (v) => LEVEL_LABELS[v] ?? v },
-      { key: 'expires_at', label: 'Shown until (optional)', type: 'date' },
+      { key: 'expires_at', label: 'Shown until (Optional)', type: 'date' },
       { key: 'audience_barangays', label: 'Barangays (one per line; blank for the whole LGU)', type: 'lines' },
       { key: 'body', label: 'Text', type: 'textarea', required: true, min: 10, max: 4000 },
     ],

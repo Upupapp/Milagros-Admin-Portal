@@ -84,7 +84,7 @@ async function setup(noteAllowed = false) {
 describe('manual decision private-note fine permission', () => {
   it('hides and rejects optional private note input without its actual fine permission', async () => {
     const { fixture, page } = await setup();
-    expect(fixture.nativeElement.textContent).not.toContain('Staff note (private, optional)');
+    expect(fixture.nativeElement.textContent).not.toContain('Staff note, private (Optional)');
     page.update('note', 'SYNTHETIC blocked note');
     expect(page.form().note).toBe('');
     page.update('decision', 'decline');

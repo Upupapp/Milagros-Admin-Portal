@@ -279,7 +279,7 @@ describe('FE-15 request page, API build', () => {
     expect(t.norm(rows[0].querySelector('.file'))).toBe('Synthetic sample ID.jpg · JPEG image · 40 KB');
     expect(t.norm(rows[2].querySelector('.file'))).toBe('Synthetic bill page 2.png · PNG image · 30 KB · 1 more file');
     expect(t.norm(rows[2].querySelector('.why'))).toBe('Flagged: The bill is cut off at the bottom.');
-    expect(t.norm(rows[3].querySelector('.name'))).toBe('Certificate of Indigency (optional)');
+    expect(t.norm(rows[3].querySelector('.name'))).toBe('Certificate of Indigency (Optional)');
     expect(t.norm(rows[3].querySelector('.file'))).toBe('No file uploaded for this requirement.');
     // A checkbox on every row that can be ticked now; the flagged one shows its state without a control.
     expect(

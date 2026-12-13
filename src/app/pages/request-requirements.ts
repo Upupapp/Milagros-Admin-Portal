@@ -93,7 +93,7 @@ interface FileState {
               @else { <app-icon [name]="noFile(q, ids) ? (kind(q) === 'details' ? 'info' : 'users') : ids.length && kindOf(first) === 'image' ? 'image' : 'doc'" [size]="18" /> }
             </span>
             <span class="what">
-              <span class="name" [attr.title]="q.label">{{ q.label }}{{ q.optional ? ' (optional)' : '' }}</span>
+              <span class="name" [attr.title]="q.label">{{ q.label }}{{ q.optional ? ' (Optional)' : '' }}</span>
               @if (noFile(q, ids)) {
                 @if (kind(q) === 'details') { <span class="file">Check the record details in Purpose: @if (purpose().trim()) { <q class="said">{{ purpose().trim() }}</q> } @else { none were written. }</span> }
                 @else { <span class="file">Done by the office. There is no file to open.</span> }

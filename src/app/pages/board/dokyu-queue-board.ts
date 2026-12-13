@@ -144,7 +144,7 @@ export function publishedDays(words: unknown): number | null {
               <h3 class="bsub">Requirements</h3>
               <ul class="reqs">@for (q of d.requirements; track q.label) {
                 <li><span class="ck" [class.ok]="q.received && !q.flag" [class.flag]="!!q.flag" aria-hidden="true"><app-icon [name]="q.flag ? 'alert' : 'tick'" [size]="14" /></span>
-                  <span><span class="t">{{ q.label }}</span><span class="s">{{ q.flag ? 'Flagged: ' + q.flag.reason : q.received ? 'Received' : 'Not received yet' }}{{ q.mandatory ? '' : ' · optional' }}</span></span></li>
+                  <span><span class="t">{{ q.label }}</span><span class="s">{{ q.flag ? 'Flagged: ' + q.flag.reason : q.received ? 'Received' : 'Not received yet' }}{{ q.mandatory ? '' : ' · Optional' }}</span></span></li>
               }</ul>
             }
           }

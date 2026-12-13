@@ -52,8 +52,8 @@ export class CentreIntakePage {
     contact: 'Contact details',
     capacity: 'People capacity (blank unknown)',
     status: 'Operating status',
-    latitude: 'Supplied latitude (optional)',
-    longitude: 'Supplied longitude (optional)',
+    latitude: 'Supplied latitude (Optional)',
+    longitude: 'Supplied longitude (Optional)',
     location_source: 'Coordinate source',
   };
   constructor() {

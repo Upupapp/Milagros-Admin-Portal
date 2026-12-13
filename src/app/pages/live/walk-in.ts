@@ -57,7 +57,7 @@ import { Toasts } from '../../core/toast';
         </section>
         <section class="card stack" style="gap: var(--s-3)" aria-labelledby="wf-h">
           <h2 id="wf-h">Request details</h2>
-          @if (!formAsksPurpose()) { <label class="field">Notes for this request (optional)<input type="text" [value]="purpose()" (input)="purpose.set($any($event.target).value)" /></label> }
+          @if (!formAsksPurpose()) { <label class="field">Notes for this request (Optional)<input type="text" [value]="purpose()" (input)="purpose.set($any($event.target).value)" /></label> }
           @for (st of def.formSpec?.steps ?? []; track $index) {
             @if (st.label) { <h3 style="font-size: var(--fs-md); font-weight: 600">{{ st.label }}</h3> }
             <div class="grid">
@@ -84,7 +84,7 @@ import { Toasts } from '../../core/toast';
             <h2 style="margin-top: var(--s-2)">Payment</h2>
             <label class="tick"><input type="checkbox" [checked]="payNow()" (change)="payNow.set(!payNow())" /> The resident paid {{ def.fee }} at the counter now (cash)</label>
           }
-          <label class="field">Remarks (optional)<textarea rows="2" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></label>
+          <label class="field">Remarks (Optional)<textarea rows="2" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></label>
           @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
           <div class="wrap" style="gap: var(--s-2)">
             <button type="button" class="btn primary" [disabled]="busy() || !resident()" (click)="file()">{{ busy() ? 'Filing…' : 'File the request' }}</button>

@@ -69,8 +69,8 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
               <!-- Sakuna step 5 (Kim, 19 Nov 2026): a Farmer's RSBSA number and a Fisherfolk's FishR number, while that sector is ticked. -->
               @if (draft().classes.includes('Farmer') || draft().classes.includes('Fisherfolk')) {
                 <div class="grid">
-                  @if (draft().classes.includes('Farmer')) { <label class="field">RSBSA number (optional)<input type="text" name="rsbsaNo" maxlength="40" autocomplete="off" [value]="draft().rsbsaNo" (input)="set('rsbsaNo', $any($event.target).value)" /></label> }
-                  @if (draft().classes.includes('Fisherfolk')) { <label class="field">FishR number (optional)<input type="text" name="fishrNo" maxlength="40" autocomplete="off" [value]="draft().fishrNo" (input)="set('fishrNo', $any($event.target).value)" /></label> }
+                  @if (draft().classes.includes('Farmer')) { <label class="field">RSBSA number (Optional)<input type="text" name="rsbsaNo" maxlength="40" autocomplete="off" [value]="draft().rsbsaNo" (input)="set('rsbsaNo', $any($event.target).value)" /></label> }
+                  @if (draft().classes.includes('Fisherfolk')) { <label class="field">FishR number (Optional)<input type="text" name="fishrNo" maxlength="40" autocomplete="off" [value]="draft().fishrNo" (input)="set('fishrNo', $any($event.target).value)" /></label> }
                 </div>
               }
               @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }

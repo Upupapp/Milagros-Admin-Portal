@@ -50,7 +50,7 @@ export const DECISION_COPY: Record<DecisionKind, DecisionCopy> = {
     danger: false,
     happens: 'The {noun} moves to Approved. The resident gets a notice and reads these remarks in the app.',
     text: {
-      label: 'Remarks the resident will read (optional)',
+      label: 'Remarks the resident will read (Optional)',
       min: 0,
       max: REMARK_MAX,
       hint: 'You can change or clear this. Left empty, the resident sees only the new status.',

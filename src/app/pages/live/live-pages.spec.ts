@@ -875,7 +875,7 @@ describe('residents from the server (API mode, A2)', () => {
     expect(field(body, 'FishR number')).toBeNull();
     tick(body, 'Farmer');
     harness.detectChanges();
-    expect(text()).toContain('RSBSA number (optional)');
+    expect(text()).toContain('RSBSA number (Optional)');
     expect(field(body, 'FishR number')).toBeNull();
     type(field(body, 'RSBSA number')!, '  05-41-12-001  ');
     harness.detectChanges();
@@ -897,7 +897,7 @@ describe('residents from the server (API mode, A2)', () => {
     expect(field(body, 'RSBSA number')!.value).toBe('05-41-12-001');
     tick(body, 'Fisherfolk');
     harness.detectChanges();
-    expect(text()).toContain('FishR number (optional)');
+    expect(text()).toContain('FishR number (Optional)');
     tick(body, 'Farmer');
     harness.detectChanges();
     expect(field(body, 'RSBSA number')).toBeNull();
@@ -960,7 +960,7 @@ describe('residents from the server (API mode, A2)', () => {
     harness.detectChanges();
     tick(form(), 'Farmer');
     harness.detectChanges();
-    expect(text()).toContain('RSBSA number (optional)');
+    expect(text()).toContain('RSBSA number (Optional)');
     click('Add the member');
     await settle(() => text().includes('Member added.'));
     const post = api.calls.find((c) => c.method === 'POST' && c.path.endsWith('/members'))!;
