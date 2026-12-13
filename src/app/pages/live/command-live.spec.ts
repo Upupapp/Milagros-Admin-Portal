@@ -1088,6 +1088,14 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(heads(el)).toContain('Hand over to another office');
     expect(heads(el)).toContain('Sent to you');
     expect(el.querySelector('#cl-people')).toBeNull();
+    // Owner (13 Dec 2026): the coordination reference is required (the backend refuses a blank one); the receiver's note is optional.
+    const fieldOf = (text: string) =>
+      Array.from(el.querySelectorAll('label.field')).find((l) => l.textContent!.includes(text)) as HTMLElement;
+    expect(fieldOf('Coordination reference').querySelector('.req-mark')).not.toBeNull();
+    expect(fieldOf('Coordination reference').querySelector('input')!.getAttribute('aria-required')).toBe('true');
+    expect(fieldOf('Coordination reference').textContent).not.toContain('Optional');
+    expect(fieldOf('Note for your confirmation').querySelector('.req-mark')).toBeNull();
+    expect(fieldOf('Note for your confirmation').textContent).toContain('(Optional)');
     click(panels as HTMLElement, 'Receiving inbox');
     fixture.detectChanges();
     expect(heads(el)).toEqual(expect.arrayContaining(['Sent to you']));
