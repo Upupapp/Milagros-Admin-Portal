@@ -2,7 +2,7 @@
 <header class="phead">
   <div class="ttl">
     @if (id()) {
-    <a class="back" [routerLink]="link('registry')">‹ Registry</a>
+    <a class="back" [routerLink]="link('risk', id()!)">‹ {{ barangayLabel() }}</a>
     }
     <h1>{{ title() }}</h1>
     @if (id() && bundle()) {
@@ -290,10 +290,12 @@
     [class.done]="stepDone(i)"
     [attr.aria-current]="i === step() ? 'step' : null"
     (click)="$event.preventDefault(); go(i)"
-    ><span class="n">{{ stepDone(i) ? '✓' : i + 1 }}</span><span class="t">{{ s }}</span></a
+    ><span class="n">{{ stepDone(i) ? '✓' : i + 1 }}</span><span class="t">{{ s }}</span><small class="v">{{ stepVals()[i] }}</small></a
   >
   }
 </nav>
+<!-- Owner (13 Dec 2026): which step this is, at the top left of its content. -->
+<p class="kicker">Step {{ step() + 1 }} of {{ steps.length }} · {{ steps[step()] }}</p>
 @switch (step()) { @case (0) { @if (summary(); as st) {
 <section class="card saved" aria-labelledby="s1-h">
   <h2 id="s1-h" class="sr-only">Saved assessment</h2>
@@ -540,10 +542,10 @@
               <td colspan="4">
                 <div class="cedit">
                   <label class="field"
-                    >{{ w(check.domain) }} owner<input [name]="check.id + '-owner'" maxlength="200" [(ngModel)]="check.owner"
+                    >{{ w(check.domain) }} Owner<input [name]="check.id + '-owner'" maxlength="200" [(ngModel)]="check.owner"
                   /></label>
                   <label class="field"
-                    >{{ w(check.domain) }} evidence<textarea
+                    >{{ w(check.domain) }} Evidence<textarea
                       [name]="check.id + '-evidence'"
                       rows="2"
                       maxlength="1000"
@@ -753,11 +755,10 @@
   } @else {
   <span></span>
   }
-  <span class="muted">Step {{ step() + 1 }} of {{ steps.length }}</span>
   @if (step() < steps.length - 1) {
   <button type="button" class="btn primary" (click)="go(step() + 1)">Next: {{ steps[step() + 1] }} ›</button>
   } @else {
-  <a class="btn primary" [routerLink]="link('registry')">Next: Back to profiles ›</a>
+  <a class="btn primary" [routerLink]="link('risk', id()!)">Next: Back to {{ barangayLabel() }} ›</a>
   }
 </div>
 } } }

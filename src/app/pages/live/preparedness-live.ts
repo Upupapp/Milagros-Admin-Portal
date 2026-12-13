@@ -35,17 +35,10 @@ import { PREPAREDNESS_CHECK_TONE, PREPAREDNESS_STATE_TONE } from '../../core/sta
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import { Pager, pageOf } from '../pager';
 import { revealAlert } from '../reveal-alert';
+import { EVIDENCE_KEYS, EVIDENCE_PARTS, PREPAREDNESS_STEPS, stepValues } from '../../core/preparedness-steps';
 type SaveKind = 'evidence' | 'checks' | 'validation' | 'publish' | 'withdraw';
 
-/** The record's five steps (Saved assessment A, owner, 10 Dec 2026). */
-const STEPS = ['Saved assessment', 'Evidence', 'Planning checks', 'Validate and publish', 'Audit history'];
-/** The thirteen evidence fields in the three short parts of Record evidence (Form A). Household references are kept as they are. */
-const EVIDENCE_PARTS: { title: string; group: string; keys: (keyof AssessmentFields)[] }[] = [
-  { title: 'Hazard and dates', group: 'Hazard', keys: ['hazard', 'risk', 'assessed_on', 'expires_on', 'method', 'source'] },
-  { title: 'People and capacity', group: 'People', keys: ['exposed_households', 'vulnerable_groups', 'capacity', 'capacity_source'] },
-  { title: 'Assets, sources and gaps', group: 'Assets', keys: ['assets', 'assets_source', 'gaps'] },
-];
-const EVIDENCE_KEYS = EVIDENCE_PARTS.flatMap((p) => p.keys);
+const STEPS = PREPAREDNESS_STEPS;
 /** The four evidence groups as figures (Risk priorities A). */
 const GROUP_COPY: Record<string, { label: string; hint: string; dot: string }> = {
   validated: { label: 'Validated', hint: 'Current and checked', dot: 'brand' },
@@ -61,6 +54,8 @@ const RISK_TONE: Record<string, string> = { high: 'rose', moderate: 'gold', low:
   templateUrl: './preparedness-live.html',
   styleUrl: './preparedness-live.css',
   styles: [ROW_FILTER_CSS],
+  // Owner (13 Dec 2026): a barangay's profile is one centred column, the steps on top.
+  host: { '[class.one]': '!!id()' },
 })
 export class LivePreparednessPage {
   /** QA9-02: server keys in plain words. */
@@ -175,6 +170,16 @@ export class LivePreparednessPage {
   readonly supplied = computed(() => {
     const b = this.bundle();
     return b ? EVIDENCE_KEYS.filter((k) => this.has(b.assessment, k)).length : 0;
+  });
+  /** One line under each step in the bar (owner, 13 Dec 2026), as the barangay page's Preparedness profile card shows them. */
+  readonly stepVals = computed(() => {
+    const b = this.bundle();
+    return b ? stepValues(b, this.history().length ? this.history().length + (this.historyCursor() ? '+' : '') : '0') : [];
+  });
+  /** The barangay's own page, the one way back from its profile (owner, 13 Dec 2026). */
+  readonly barangayLabel = computed(() => {
+    const b = this.bundle();
+    return b ? barangayName(b.assessment.barangay) : 'Barangay';
   });
   readonly checksDone = computed(() => this.bundle()?.assessment.actions.filter((a) => a.status === 'complete').length ?? 0);
   /** "Relief is not complete yet." from the saved checks. */

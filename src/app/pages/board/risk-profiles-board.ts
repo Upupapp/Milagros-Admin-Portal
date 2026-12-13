@@ -12,7 +12,7 @@ import { KpiCard } from '../kpi-card';
 import { ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
 import { FilterPanel } from '../filter-panel';
-import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
+import { BOARD_STYLES } from './board-kit';
 import { TABLE_STYLES, TableFoot, TableSearch } from './table-tools';
 
 export const RISK_BASE = '/sakuna/barangay-preparedness';
@@ -26,13 +26,6 @@ export const GROUP_TONE: Record<RiskGroup, string> = {
 };
 const DAY_MS = 86_400_000;
 
-/** The board's section bar: Risk profiles first (owner, 11 Dec 2026, Approach A), then the registry and planning lists. */
-export const PREPAREDNESS_VIEWS: BoardTab[] = [
-  { label: 'Risk profiles', link: RISK_BASE + '/risk', value: 'risk' },
-  { label: 'Registry', link: RISK_BASE + '/registry', value: 'registry' },
-  { label: 'Planning', link: RISK_BASE + '/planning', value: 'planning' },
-];
-
 /**
  * Sakuna › Barangay preparedness › Risk profiles (owner's pick A1, 11 Dec 2026). One row per barangay from
  * `GET /staff/barangay-risk-profiles`: the recorded category and assessment state, readiness (Complete planning checks of
@@ -41,7 +34,7 @@ export const PREPAREDNESS_VIEWS: BoardTab[] = [
  */
 @Component({
   selector: 'app-risk-profiles-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, FilterPanel, TableSearch, TableFoot],
+  imports: [PageFrame, RouterLink, Icon, ListState, KpiCard, FilterPanel, TableSearch, TableFoot],
   template: `
     <app-page-frame [tab]="tab" active="barangay-preparedness" title="Barangay preparedness" [board]="true" [live]="true" icon="check" [desc]="desc">
       <div bannerAside class="season" aria-label="Season progress">
@@ -52,16 +45,12 @@ export const PREPAREDNESS_VIEWS: BoardTab[] = [
         <div class="slegend"><span>{{ count('pending') }} not official yet</span><span>{{ count('stale') }} review expired</span><span>{{ count('unassessed') }} not assessed</span></div>
       </div>
     </app-page-frame>
-    <!-- The sections are the bar; the list's search, filters, sort and pages sit in its card (owner, 12 Dec 2026, option B). -->
-    <div class="viewrow">
-      <app-board-tabs label="Preparedness views" [tabs]="views" selected="risk" />
-    </div>
     @if (canView()) {
       <section class="cards" aria-label="Key figures" [attr.aria-busy]="busy()">
         <app-kpi-card class="rise d1" label="High risk · validated" icon="alert" tone="tone-rose" [value]="'' + highValidated()" note="Validated and still current" [chart]="false" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(riskMix())"><span class="kseg">@for (m of riskMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of riskMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" note="Across all barangays" [chart]="false" [link]="base + '/planning'" [side]="true">
+        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" note="Across all barangays" [chart]="false" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(checkMix())"><span class="kseg">@for (m of checkMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of checkMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
         <app-kpi-card class="rise d1" label="Exposed households" icon="home" tone="tone-brand-soft" [value]="exposed().total.toLocaleString('en-PH')" [note]="'In ' + exposed().n + ' of ' + rows().length + ' assessments'" [chart]="false" [side]="true">
@@ -87,6 +76,12 @@ export const PREPAREDNESS_VIEWS: BoardTab[] = [
                   <option value="all" [selected]="group() === 'all'">All</option>
                   @for (g of groups; track g) { <option [value]="g" [selected]="group() === g">{{ groupWords[g] }} ({{ count(g) }})</option> }
                 </select></label>
+              <label class="fl"><span>Planning checks</span>
+                <select aria-label="Filter by planning checks" (change)="checks.set($any($event.target).value)">
+                  <option value="all" [selected]="checks() === 'all'">All</option>
+                  <option value="open" [selected]="checks() === 'open'">Not all complete</option>
+                  <option value="complete" [selected]="checks() === 'complete'">All five complete</option>
+                </select></label>
             </app-filter-panel>
             <label class="vfield tsort"><span>Sort</span>
               <select aria-label="Sort" (change)="sort.set($any($event.target).value)">
@@ -97,7 +92,7 @@ export const PREPAREDNESS_VIEWS: BoardTab[] = [
           <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangays in your access.'" (retry)="load()" />
           @if (shown().length) {
             <div class="scroll-x"><table class="blist tlist" style="min-width: 760px"><caption class="sr-only">Barangays</caption>
-              <thead><tr><th>Barangay</th><th>Recorded risk</th><th>Assessment</th><th>Readiness</th><th>Exposed households</th><th>Seniors · PWD</th><th>Incidents (12 mo)</th><th class="tgo"><span class="sr-only">Open</span></th></tr></thead>
+              <thead><tr><th>Barangay</th><th>Recorded risk</th><th>Assessment</th><th>Planning checks</th><th>Exposed households</th><th>Seniors · PWD</th><th>Incidents (12 mo)</th><th class="tgo"><span class="sr-only">Open</span></th></tr></thead>
               <tbody>@for (r of pageRows(); track r.barangay_id) {
                 <tr class="go" (click)="open(r)">
                   <td><a class="rowpick tname" [routerLink]="[base, 'risk', r.barangay_id]" (click)="$event.stopPropagation()"><span class="tav" aria-hidden="true">{{ r.barangay.charAt(0) }}</span>
@@ -123,13 +118,14 @@ export const PREPAREDNESS_VIEWS: BoardTab[] = [
           }
         </section>
         <section class="bcard rise d3" aria-labelledby="rc-h">
-          <h2 id="rc-h">Readiness by check</h2>
+          <h2 id="rc-h">Planning checks by area</h2>
           <p class="bnote">Counted from the {{ count('validated') }} validated, current assessments.</p>
           <ul class="bars">@for (c of byCheck(); track c.domain) {
             <li><div class="bl"><span>{{ c.label }}</span><span class="bnote">{{ c.complete }} of {{ c.n }} complete</span></div>
               <div class="seg" aria-hidden="true"><span class="c" [style.flex-grow]="c.complete"></span><span class="o" [style.flex-grow]="c.open"></span><span class="u" [style.flex-grow]="c.unknown"></span></div></li>
           }</ul>
           <div class="legend"><span><i class="c"></i>Complete</span><span><i class="o"></i>Open</span><span><i class="u"></i>Not reviewed</span></div>
+          <button type="button" class="btn small self" (click)="showOpen()">Show barangays with open checks</button>
           <h3 class="bsub">Barangays by readiness</h3>
           <dl class="kvs four">@for (m of words(); track m.label) { <div><dt>{{ m.label }}</dt><dd>{{ m.n }}</dd></div> }</dl>
           <h3 class="bsub">Reviews ending in 30 days</h3>
@@ -180,6 +176,7 @@ export const PREPAREDNESS_VIEWS: BoardTab[] = [
     .ending { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); }
     .ending li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
     .ending a.tag { text-decoration: none; }
+    .self { align-self: flex-start; }
   `,
 })
 export class RiskProfilesBoard {
@@ -188,7 +185,6 @@ export class RiskProfilesBoard {
   private readonly router = inject(Router);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = RISK_BASE;
-  protected readonly views = PREPAREDNESS_VIEWS;
   protected readonly w = plainKey;
   protected readonly day = fmtDate;
   protected readonly few = small;
@@ -196,7 +192,7 @@ export class RiskProfilesBoard {
   protected readonly groups: RiskGroup[] = ['validated', 'pending', 'stale', 'unassessed'];
   protected readonly groupWords = GROUP_WORDS;
   protected readonly groupTone = GROUP_TONE;
-  protected readonly desc = 'Recorded risk and readiness per barangay.';
+  protected readonly desc = 'Recorded risk, assessment and planning checks per barangay.';
   protected readonly canView = computed(
     () =>
       canOpenSub(this.access.current(), 'sakuna', 'barangay-preparedness') &&
@@ -210,6 +206,8 @@ export class RiskProfilesBoard {
   protected readonly error = signal('');
   protected readonly risk = signal('all');
   protected readonly group = signal('all');
+  /** Planning checks (owner, 13 Dec 2026: the Planning list became this filter): all, not all complete, or all five complete. */
+  protected readonly checks = signal('all');
   protected readonly sort = signal<'attention' | 'name'>('attention');
   protected readonly page = signal(0);
   private epoch = 0;
@@ -225,21 +223,31 @@ export class RiskProfilesBoard {
   protected readonly shown = computed(() => {
     const k = this.risk(),
       g = this.group(),
+      c = this.checks(),
       q = this.find().trim().toLowerCase();
     const list = this.rows().filter(
       (r) =>
         (k === 'all' || r.risk === k) &&
         (g === 'all' || r.group === g) &&
+        (c === 'all' || (r.group !== 'unassessed' && (c === 'complete') === (r.readiness.complete === 5))) &&
         (!q || [r.barangay, r.hazard].some((v) => v.toLowerCase().includes(q))),
     );
     return [...list].sort(this.sort() === 'name' ? (a, b) => a.barangay.localeCompare(b.barangay) : attention);
   });
   protected readonly pageRows = computed(() => this.shown().slice(this.page() * 10, this.page() * 10 + 10));
   /** Filters that are not at their default, for the Filters button's badge. */
-  protected readonly filtersOn = computed(() => (this.risk() !== 'all' ? 1 : 0) + (this.group() !== 'all' ? 1 : 0));
+  protected readonly filtersOn = computed(
+    () => (this.risk() !== 'all' ? 1 : 0) + (this.group() !== 'all' ? 1 : 0) + (this.checks() !== 'all' ? 1 : 0),
+  );
   protected clearFilters() {
     this.risk.set('all');
     this.group.set('all');
+    this.checks.set('all');
+  }
+  /** The side card's button: the barangays with an assessment whose five checks are not all complete. */
+  protected showOpen() {
+    this.clearFilters();
+    this.checks.set('open');
   }
   protected readonly highValidated = computed(() => this.rows().filter((r) => r.risk === 'high' && r.group === 'validated').length);
   protected readonly openChecks = computed(() => this.rows().reduce((s, r) => s + (r.group === 'unassessed' ? 0 : r.readiness.open), 0));
@@ -325,6 +333,7 @@ export class RiskProfilesBoard {
     effect(() => {
       this.risk();
       this.group();
+      this.checks();
       this.sort();
       this.find();
       this.access.scopeFilter();

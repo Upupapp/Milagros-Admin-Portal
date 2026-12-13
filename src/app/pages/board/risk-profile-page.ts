@@ -7,7 +7,8 @@ import { ApiError } from '../../core/api-client';
 import { fmtDate, monthYear } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
-import { preparednessError } from '../../core/preparedness-api';
+import { PreparednessApi, PreparednessBundle, preparednessError } from '../../core/preparedness-api';
+import { PREPAREDNESS_STEPS, checksComplete, evidenceCount, stepValues } from '../../core/preparedness-steps';
 import { CHECKS, GROUP_WORDS, RiskGroup, RiskProfiles, RiskProfileApi, RiskRow, readinessWord, small } from '../../core/risk-profile-api';
 import { Icon } from '../../core/ui';
 import { BannerFigure, PageFrame } from '../page-frame';
@@ -27,7 +28,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
   imports: [PageFrame, RouterLink, Icon],
   template: `
     <div class="topbar">
-      <a class="bk" [routerLink]="[base, 'risk']"><app-icon name="back" [size]="14" />Risk profiles</a>
+      <a class="bk" [routerLink]="[base, 'risk']"><app-icon name="back" [size]="14" />Barangay preparedness</a>
       @if (row(); as r) {
         <span class="acts">
           <a class="btn small" [routerLink]="[base, 'profile', r.barangay_id]"><app-icon name="doc" [size]="16" />Open assessment</a>
@@ -51,6 +52,20 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     } @else if (error()) {
       <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p>
     } @else if (row(); as r) {
+      <!-- Owner (13 Dec 2026): Risk profiles, Registry and Planning are one flow; the barangay's page leads to its profile. -->
+      <section class="bcard pp rise d1" aria-labelledby="pp-h">
+        <div class="pphead">
+          <span class="ppt"><h2 id="pp-h">Preparedness profile</h2><span class="bnote">{{ ppLine() }}</span></span>
+          <a class="btn primary" [routerLink]="[base, cta().view, r.barangay_id]" [queryParams]="cta().q">{{ cta().label }}<app-icon name="chevron" [size]="14" /></a>
+        </div>
+        <ol class="ptiles" aria-label="Profile steps">
+          @for (t of tiles(); track t.label; let i = $index) {
+            <li><a [routerLink]="[base, 'profile', r.barangay_id]" [queryParams]="{ step: i + 1 }" [class.done]="t.done">
+              <span class="pn" aria-hidden="true">@if (t.done) { <app-icon name="tick" [size]="12" /> } @else { {{ i + 1 }} }</span>
+              <span class="pt">{{ t.label }}</span><small>{{ t.value }}</small></a></li>
+          }
+        </ol>
+      </section>
       <div class="rgrid">
         <!-- 3 · Preparedness readiness -->
         <section class="bcard rise d1" aria-labelledby="rd-h">
@@ -79,7 +94,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
               <span class="cn">{{ c.label }}</span><span class="of">{{ c.office }}</span>
               <span [class]="'tag ' + checkTone(c.status)">{{ c.status === 'unknown' ? 'Not reviewed' : w(c.status) }}</span></li>
           }</ul>
-          <a class="lnk" [routerLink]="[base, 'planning']">Open Planning checks</a>
+          <a class="lnk" [routerLink]="[base, 'profile', r.barangay_id]" [queryParams]="{ step: 3 }">Open Planning checks</a>
         </section>
 
         <!-- 4 · Vulnerable sectors -->
@@ -209,6 +224,19 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .acts .btn { background: var(--white); }
     .rgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); align-items: stretch; }
+    /* Preparedness profile card: the five steps as tiles and one button (owner, 13 Dec 2026). */
+    .pp { border: 2px solid var(--brand); }
+    .pphead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+    .ppt { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+    .pphead .btn { display: inline-flex; align-items: center; gap: var(--s-1); }
+    .ptiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-2); }
+    .ptiles a { height: 100%; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--paper); color: var(--ink); text-decoration: none; }
+    .ptiles a:hover { border-color: var(--brand-200); }
+    .pn { width: var(--s-5); height: var(--s-5); border-radius: var(--r-pill); display: inline-flex; align-items: center; justify-content: center; background: var(--slate-50); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+    .ptiles a.done .pn { background: var(--brand); color: var(--white); }
+    .pt { font-size: var(--fs-sm); font-weight: 500; }
+    .ptiles small { font-size: var(--fs-xs); color: var(--muted); }
+    @media (max-width: 900px) { .ptiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .span2 { grid-column: span 2; }
     @media (max-width: 1100px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; } }
     .lnk { margin-top: auto; align-self: flex-start; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); text-decoration: underline; text-underline-offset: 3px; }
@@ -305,6 +333,40 @@ export class RiskProfilePage {
   protected readonly canDisasters = computed(() => canOpenSub(this.me(), 'sakuna', 'damage-and-needs'));
 
   private readonly data = signal<RiskProfiles | null>(null);
+  private readonly prep = inject(PreparednessApi);
+  /** The barangay's assessment and its audit history count, for the Preparedness profile card. */
+  protected readonly bundle = signal<PreparednessBundle | null>(null);
+  private readonly events = signal('');
+  protected readonly canEdit = computed(() => this.canView() && can(this.me(), 'sakuna', 'Barangay preparedness', 'Edit'));
+  protected readonly tiles = computed(() => {
+    const b = this.bundle();
+    const vals = b ? stepValues(b, this.events()) : PREPAREDNESS_STEPS.map(() => 'Open to see');
+    const a = b?.assessment;
+    const done = [
+      !!a && evidenceCount(a) > 0,
+      !!a && evidenceCount(a) === 13,
+      !!a && checksComplete(a) === a.actions.length && a.actions.length > 0,
+      !!a?.publication,
+      this.events() !== '' && this.events() !== '0',
+    ];
+    return PREPAREDNESS_STEPS.map((label, i) => ({ label, value: vals[i], done: done[i] }));
+  });
+  /** One button: start or continue the assessment where editing is allowed, otherwise open the profile. */
+  protected readonly cta = computed(() => {
+    const a = this.bundle()?.assessment;
+    const fresh = !!a && !evidenceCount(a);
+    const draft = !!a && !fresh && a.validation.state === 'draft' && !a.publication;
+    if (this.canEdit() && (fresh || draft))
+      return { label: fresh ? 'Start the assessment' : 'Continue the draft', view: 'edit', q: { step: 2 } };
+    return { label: 'Open preparedness profile', view: 'profile', q: {} };
+  });
+  protected readonly ppLine = computed(() => {
+    const b = this.bundle();
+    if (!b) return 'The assessment in five steps: evidence, planning checks, validation and publication, and its history.';
+    const a = b.assessment;
+    if (!evidenceCount(a)) return 'No assessment yet. Start with the evidence, then the five planning checks.';
+    return `Assessment ${this.w(a.validation.state).toLowerCase()} · ${evidenceCount(a)} of 13 evidence fields · ${checksComplete(a)} of ${a.actions.length} planning checks`;
+  });
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   private epoch = 0;
@@ -401,12 +463,15 @@ export class RiskProfilePage {
   async load() {
     const epoch = ++this.epoch;
     this.data.set(null);
+    this.bundle.set(null);
+    this.events.set('');
     this.error.set('');
     if (!this.canView() || !this.id()) return;
     this.busy.set(true);
     try {
       const r = await this.api.one(this.id());
       if (epoch === this.epoch) this.data.set(r);
+      if (epoch === this.epoch && r.items.length) void this.loadProfile(epoch);
     } catch (e) {
       if (epoch !== this.epoch) return;
       if (e instanceof ApiError && (e.status === 403 || e.status === 404))
@@ -414,6 +479,18 @@ export class RiskProfilePage {
       else this.error.set(e instanceof ApiError || e instanceof Error ? preparednessError(e) : 'Could not load the risk profile.');
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+
+  /** The card's figures; if they cannot be read, the card still opens the profile, which says why. */
+  private async loadProfile(epoch: number) {
+    try {
+      const [b, h] = await Promise.all([this.prep.get(this.id()), this.prep.history(this.id())]);
+      if (epoch !== this.epoch) return;
+      this.bundle.set(b);
+      this.events.set(h.items.length + (h.next_cursor ? '+' : ''));
+    } catch {
+      /* The profile itself shows the reason. */
     }
   }
 

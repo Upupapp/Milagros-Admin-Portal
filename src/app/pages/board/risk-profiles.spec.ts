@@ -4,6 +4,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
+import { PreparednessApi, PreparednessBundle } from '../../core/preparedness-api';
 import { RiskProfileApi, RiskProfiles, RiskRow, readinessWord, small } from '../../core/risk-profile-api';
 import { RiskProfilesBoard } from './risk-profiles-board';
 import { RiskProfilePage } from './risk-profile-page';
@@ -140,6 +141,38 @@ describe('Barangay risk profiles (A1)', () => {
   });
 });
 
+/** The barangay's assessment behind the Preparedness profile card: a draft with two fields and one complete check. */
+const bundle = (r: RiskRow): PreparednessBundle => ({
+  freshness: 'current',
+  group: 'pending',
+  planning_only: true,
+  assessment: {
+    id: 'as-' + r.barangay_id,
+    barangay_id: r.barangay_id,
+    barangay: r.barangay,
+    version: 2,
+    created_at: '',
+    updated_at: '',
+    hazard: 'Synthetic flood',
+    risk: 'high',
+    source: '',
+    method: '',
+    assessed_on: null,
+    expires_on: null,
+    exposed_households: null,
+    vulnerable_groups: '',
+    household_refs: [],
+    assets: '',
+    assets_source: '',
+    capacity: null,
+    capacity_source: '',
+    gaps: '',
+    validation: { state: 'draft', source: '', actor_user_id: null, at: null },
+    publication: null,
+    actions: D.map((d, i) => ({ id: d, domain: d, owner: '', evidence: '', status: i ? 'unknown' : 'complete', confirmed: null })),
+  },
+});
+
 describe('Barangay risk profile page (A2)', () => {
   async function open(p: Person, r: RiskRow, over: Partial<RiskProfiles> = {}) {
     TestBed.configureTestingModule({
@@ -148,13 +181,14 @@ describe('Barangay risk profile page (A2)', () => {
         { provide: AccessService, useValue: access(p) },
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: r.barangay_id })) } },
         { provide: RiskProfileApi, useValue: { one: async () => page([r], over) } },
+        { provide: PreparednessApi, useValue: { get: async () => bundle(r), history: async () => ({ items: [], next_cursor: null }) } },
       ],
     });
     const f = TestBed.createComponent(RiskProfilePage);
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     await until(
-      () => !!el.querySelector('.rgrid'),
+      () => !!el.querySelector('.rgrid') && !!el.querySelector('.ptiles')?.textContent?.includes('recorded'),
       () => f.detectChanges(),
     );
     return el;
@@ -198,6 +232,13 @@ describe('Barangay risk profile page (A2)', () => {
     expect(el.textContent).toContain('Typhoon sample A');
     expect(el.querySelector('.dt tbody td.n')?.textContent?.trim()).toBe('<5');
     expect(el.textContent).toContain('2 listed');
+    // Owner (13 Dec 2026): the page leads to the barangay's preparedness profile; each step is a tile that opens it there.
+    expect(el.querySelector('.ptiles')?.textContent).toContain('2 of 13 recorded');
+    expect(el.querySelector('.ptiles')?.textContent).toContain('1 of 5 complete');
+    expect(hrefs(el)).toContain('/sakuna/barangay-preparedness/profile/id-Synthetic%20A?step=3');
+    // View only: the one button opens the profile, never the edit view.
+    expect(el.querySelector('.pphead .btn')?.textContent).toContain('Open preparedness profile');
+    expect(hrefs(el).some((h) => h?.includes('/edit/'))).toBe(false);
     expect(el.querySelector('.res')?.textContent).toContain('No access');
     expect(el.querySelector('.dial')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('3 of 5 complete');
     expect(el.textContent).toContain('Partly ready');
@@ -210,13 +251,20 @@ describe('Barangay risk profile page (A2)', () => {
     expect(hrefs(el)).not.toContain('/sakuna/advisories-and-alerts/compose');
   });
 
+  it('offers to continue a draft to a person who may edit it', async () => {
+    const el = await open(person({ sakuna: { ...prep, items: { 'Barangay preparedness': ['View', 'Edit'] } } }), row('Synthetic E'));
+    const go = el.querySelector('.pphead .btn')!;
+    expect(go.textContent).toContain('Continue the draft');
+    expect(go.getAttribute('href')).toBe('/sakuna/barangay-preparedness/edit/id-Synthetic%20E?step=2');
+  });
+
   it('keeps each panel without access, says so, and does not count a pending review', async () => {
     const el = await open(
       person({ sakuna: prep }),
       row('Synthetic P', { group: 'pending', validation: 'pending', people: null, incidents_12mo: null }),
     );
     expect(el.textContent).toContain('Not official yet');
-    expect(el.textContent).not.toContain('of 5 complete');
+    expect(el.querySelector('[aria-labelledby=rd-h]')!.textContent).not.toContain('of 5 complete');
     expect(el.textContent).toContain('You don’t have access to this.');
     expect(el.querySelectorAll('.bempty').length).toBeGreaterThanOrEqual(4);
     expect(hrefs(el)).not.toContain('/sakuna/disasters');

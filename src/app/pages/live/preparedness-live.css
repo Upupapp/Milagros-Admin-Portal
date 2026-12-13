@@ -1000,3 +1000,72 @@ tr.open th {
     white-space: normal;
   }
 }
+
+/*
+ * Owner (13 Dec 2026): a barangay's profile is one centred, vertical column. The steps sit on top with each step's state
+ * under its name, the step's name sits at the top left of its content, and the side panels stack under the main card.
+ */
+:host(.one) {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+}
+:host(.one) .phead {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.steps a {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-1);
+  text-align: center;
+}
+.steps .t {
+  white-space: normal;
+  line-height: 1.25;
+}
+.steps .v {
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+  line-height: 1.25;
+}
+.kicker {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--brand-700);
+}
+:host(.one) .split,
+:host(.one) .record,
+:host(.one) .pub {
+  grid-template-columns: minmax(0, 1fr);
+}
+:host(.one) .pnav ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* A planning area's editor: owner and status side by side, the evidence under them at full width. */
+:host(.one) .cedit {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+:host(.one) .cedit > :nth-child(2) {
+  grid-column: 1 / -1;
+  order: 3;
+}
+/* The segmented control is as tall as the fields beside it. */
+.segctl {
+  min-height: var(--ctl);
+  align-items: stretch;
+}
+.segctl span {
+  min-height: 0;
+}
+@media (max-width: 760px) {
+  :host(.one) .cedit,
+  :host(.one) .pnav ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

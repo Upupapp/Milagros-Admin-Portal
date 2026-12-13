@@ -681,33 +681,25 @@ export const routes: Routes = [
         title: 'Command & response · Milagros Admin',
         loadComponent: () => import('./pages/command').then((m) => m.CommandPage),
       })),
-      // Owner (12 Dec 2026): Barangay preparedness opens on Risk profiles; the Registry has its own address.
-      {
-        path: 'sakuna/barangay-preparedness',
+      // Owner (13 Dec 2026): Risk profiles, Registry and Planning are one flow. Barangay preparedness opens on the list of
+      // barangays; the old Registry and Planning addresses lead there too. A redirect cannot carry canMatch, so a guard sends
+      // the person on (the sample build keeps its own pages below).
+      ...['', '/registry', '/planning'].map((path): Routes[number] => ({
+        path: 'sakuna/barangay-preparedness' + path,
         pathMatch: 'full',
         canMatch: [apiMode],
-        // A redirect cannot carry canMatch, so a guard sends the person on (the sample build keeps its own page below).
         canActivate: [subGuard, () => inject(Router).createUrlTree(['/sakuna/barangay-preparedness/risk'])],
         data: { tab: 'sakuna', sub: 'barangay-preparedness' },
         children: [],
-      },
-      {
-        path: 'sakuna/barangay-preparedness/registry',
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'barangay-preparedness', view: 'registry' },
-        title: 'Barangay preparedness · Milagros Admin',
-        loadComponent: () => import('./pages/board/preparedness-board').then((m) => m.PreparednessBoard),
-      },
-      // Owner's picks A1 and A2 (11 Dec 2026): risk profiles of every barangay, and one barangay's page.
+      })),
+      // Owner's picks A1 and A2 (11 Dec 2026): every barangay, and one barangay's page.
       {
         path: 'sakuna/barangay-preparedness/risk',
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'barangay-preparedness', view: 'risk' },
-        title: 'Risk profiles · Milagros Admin',
+        title: 'Barangay preparedness · Milagros Admin',
         loadComponent: () => import('./pages/board/risk-profiles-board').then((m) => m.RiskProfilesBoard),
       },
       {
@@ -718,16 +710,6 @@ export const routes: Routes = [
         data: { tab: 'sakuna', sub: 'barangay-preparedness', view: 'risk' },
         title: 'Barangay risk profile · Milagros Admin',
         loadComponent: () => import('./pages/board/risk-profile-page').then((m) => m.RiskProfilePage),
-      },
-      // Owner (12 Dec 2026): Planning is a board like Risk profiles and the Registry, with the same views bar.
-      {
-        path: 'sakuna/barangay-preparedness/planning',
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'barangay-preparedness', view: 'planning' },
-        title: 'Planning · Milagros Admin',
-        loadComponent: () => import('./pages/board/planning-board').then((m) => m.PlanningBoard),
       },
       ...[
         ['/profile/:id', 'profile'],
