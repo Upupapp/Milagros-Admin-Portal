@@ -397,11 +397,11 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(why.querySelector('app-info .i')!.getAttribute('aria-label')).toBe('About Saving a draft');
     expect(why.querySelector('app-info .tip p')!.textContent).toContain('invalidate review and approval');
   });
-  it('keeps every field in four short sections, Sources folded to one line', async () => {
+  it('owner, 13 Dec 2026: three sections, without the staff-only sources residents never see', async () => {
     const { el, page, fixture } = await render();
     const secs = Array.from(el.querySelectorAll<HTMLDetailsElement>('.cform details.csec'));
-    expect(secs.map((s) => s.querySelector('h3')!.textContent)).toEqual(['Message', 'Sources', 'Audience and time', 'Channels']);
-    expect(secs.map((s) => s.open)).toEqual([true, false, true, true]);
+    expect(secs.map((s) => s.querySelector('h3')!.textContent)).toEqual(['Message', 'Audience and time', 'Channels']);
+    expect(secs.map((s) => s.open)).toEqual([true, true, true]);
     const fields = Array.from(el.querySelectorAll('.cform label.field')).map(fieldName);
     expect(fields).not.toContain('Authoritative body');
     // Final run (11 Dec 2026): the app now shows the level as a coloured label on the advisory's row and page, so the
@@ -418,28 +418,36 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
       'Advisory office',
       'Severity',
       'Message text',
-      'Protective action',
-      'Assistance path',
+      'What to do',
+      'Available assistance (optional)',
       'Issued by',
-      'Optional HTTPS source reference',
-      'How you confirmed who issued it',
-      'Assistance verification source',
       'Audience',
       'Issue time',
       'Expiry time',
-      'Equivalent push text',
-      'Equivalent SMS text',
+      'Push text',
+      'SMS text',
     ])
       expect(fields).toContain(f);
-    page.setField('authority', 'Sample authority');
-    page.setField('authority_source', 'Sample memo');
+    for (const gone of ['Optional HTTPS source reference', 'How you confirmed who issued it', 'Assistance verification source'])
+      expect(fields).not.toContain(gone);
+    expect(page.draft()).not.toHaveProperty('authority_source');
+    expect(page.draft()).not.toHaveProperty('assistance_source');
+    // The push and SMS text follow the title and message until staff change them; then they stay as typed.
+    page.setField('title', 'Sample flood watch');
+    page.setField('body', 'Sample river level rising.');
+    expect([page.draft().push_text, page.draft().sms_text]).toEqual([
+      'Sample river level rising.',
+      'Sample flood watch: Sample river level rising.',
+    ]);
+    page.setField('sms_text', 'Sample short SMS');
+    page.setField('body', 'Sample river level still rising.');
+    expect([page.draft().push_text, page.draft().sms_text]).toEqual(['Sample river level still rising.', 'Sample short SMS']);
     fixture.detectChanges();
-    expect(secs[1].querySelector('.csum')!.textContent).toBe('Issued by Sample authority · issuer source given · no HTTPS link');
   });
-  it('E2E round 9 (11 Dec 2026): the office field has room for an office’s full name, the title on a line of its own', async () => {
+  it('owner, 13 Dec 2026: two even rows, title beside severity and office beside who issued it', async () => {
     const { el } = await render();
     const row = el.querySelector('.gmsg')!;
-    expect(Array.from(row.children).map(fieldName)).toEqual(['Title', 'Advisory office', 'Severity']);
+    expect(Array.from(row.children).map(fieldName)).toEqual(['Title', 'Severity', 'Advisory office', 'Issued by']);
     // A select cannot wrap its text: the row wraps instead, so the office is never squeezed to a third of the pane.
     expect(getComputedStyle(row).display).toBe('flex');
     expect(getComputedStyle(row).flexWrap).toBe('wrap');
@@ -658,7 +666,7 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     expect(text(el.querySelector('.asum .bhead .pill'))).toBe('Draft · not published');
     expect(Array.from(el.querySelectorAll('.asum .fact small')).map((s) => text(s))).toEqual(['Checked', 'Issued', 'Expires', 'From']);
     expect(text(el.querySelector('.asum .facts'))).toContain('Sample office');
-    expect(Array.from(el.querySelectorAll('.asum .acard h3')).map((h) => text(h))).toEqual(['Protective action', 'Assistance']);
+    expect(Array.from(el.querySelectorAll('.asum .acard h3')).map((h) => text(h))).toEqual(['What to do', 'Available assistance']);
     expect(text(el.querySelector('.rail'))).toContain('ApprovalNot approved yet');
     expect(text(el.querySelector('.rail'))).toContain('Text messagesText messages not connected yet');
     expect(text(el.querySelector('.rail'))).toContain('Draft: residents don’t see this until it is published.');

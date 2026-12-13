@@ -69,15 +69,19 @@ export interface AlertContent {
   office_id: string;
   title: string;
   authority: string;
-  authority_source: string;
+  /** Owner (13 Dec 2026): staff-only and never shown in the app, so no longer asked; older drafts may still carry it. */
+  authority_source?: string | null;
   level: 'info' | 'warning' | 'danger';
   audience: 'communities' | 'municipality_public';
   community_ids: string[];
   body: string;
+  /** The app's "What to do" panel. */
   protective_action: string;
-  assistance: string;
-  assistance_source: string;
-  source_url: string | null;
+  /** The app's "Available assistance" panel; optional (owner, 13 Dec 2026), null when an advisory offers none. */
+  assistance: string | null;
+  /** Owner (13 Dec 2026): staff-only and never shown in the app, so no longer asked; older drafts may still carry them. */
+  assistance_source?: string | null;
+  source_url?: string | null;
   issued_at: string;
   expires_at: string;
   push_text: string;
@@ -237,15 +241,12 @@ export const emptyAlertContent = (): AlertContent => ({
   office_id: '',
   title: '',
   authority: '',
-  authority_source: '',
   level: 'info',
   audience: 'communities',
   community_ids: [],
   body: '',
   protective_action: '',
   assistance: '',
-  assistance_source: '',
-  source_url: null,
   issued_at: '',
   expires_at: '',
   push_text: '',

@@ -90,7 +90,11 @@ describe('S04 canonical advisory transport', () => {
     expect(new URL(url).searchParams.get('cursor')).toBe('page2');
     expect(new URL(url).searchParams.get('state')).toBe('Approved');
     await api.create({ client_uuid: 'key', content: { ...emptyAlertContent(), audience: 'municipality_public' } });
-    expect(body).toMatchObject({ content: { audience: 'municipality_public', community_ids: [], source_url: null } });
+    expect(body).toMatchObject({ content: { audience: 'municipality_public', community_ids: [] } });
+    // Owner (13 Dec 2026): the staff-only sources are no longer sent from a new draft.
+    expect(Object.keys((body as { content: object }).content)).not.toEqual(
+      expect.arrayContaining(['source_url', 'authority_source', 'assistance_source']),
+    );
   });
   it('explains Semaphore, daily-cap and skip reasons in plain words (BE-17)', () => {
     expect(deliveryReason(null)).toBe('No failure recorded');

@@ -83,8 +83,9 @@ export function blankAlert(): AlertDraft {
 }
 function alertErrors(a: AlertDraft, p: Person, review = false, all: AffectedCommunity[] = EXERCISE_COMMUNITIES) {
   const errors: string[] = [];
-  if (!a.title.trim() || !a.authority.trim() || !a.body.trim() || !a.action.trim() || !a.help.trim())
-    errors.push('Record title, issuing authority, message, protective action and assistance/contact path.');
+  // Owner (13 Dec 2026): Available assistance is optional, as in the API build.
+  if (!a.title.trim() || !a.authority.trim() || !a.body.trim() || !a.action.trim())
+    errors.push('Record the title, who issued it, the message and what to do.');
   if (
     !a.communities.length ||
     new Set(a.communities).size !== a.communities.length ||

@@ -64,6 +64,16 @@ const FOLLOWUP_LABELS: FieldLabels = {
   '/due_on': 'Due date',
 };
 
+/**
+ * Owner (13 Dec 2026): the push and SMS text a draft starts with. The push carries the title on its own line, so its
+ * text is the message; a text message has no title line, so it leads with the title. Both stop at the 1,000-character limit.
+ */
+export function autoChannelText(d: Pick<AlertContent, 'title' | 'body'>) {
+  const title = d.title.trim(),
+    body = d.body.trim();
+  return { push_text: body.slice(0, 1000), sms_text: (title && body ? title + ': ' + body : title || body).slice(0, 1000) };
+}
+
 /** Final run (11 Dec 2026): an advisory's level as the app shows it, a tinted label on its row and page (Info grey, Warning gold, Danger red). */
 const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
   info: { text: 'Info', tone: 'tone-slate' },
@@ -444,14 +454,24 @@ export class LiveAlertsPage {
   /** Round 5 board 40 B: the preview tab (display only) and whether the community checklist is open. */
   readonly previewTab = signal<'app' | 'push' | 'sms'>('app');
   readonly addingCommunity = signal(false);
-  /** The folded Sources section in one line, from the form's own values. */
-  sourcesSummary(d: AlertContent) {
-    const given = [d.authority_source.trim() && 'issuer', d.assistance_source.trim() && 'assistance'].filter(Boolean);
+  /**
+   * Owner (13 Dec 2026): what a draft still needs before it saves, beside the preview, now that some fields are
+   * optional. Display only, from the form's own values; the server's rules decide.
+   */
+  countDone(items: { done: boolean }[]) {
+    return items.filter((i) => i.done).length;
+  }
+  needed(d: AlertContent) {
     return [
-      d.authority.trim() ? 'Issued by ' + d.authority.trim() : 'Issuer not given yet',
-      given.length === 2 ? 'issuer and assistance sources given' : given.length ? given[0] + ' source given' : 'no sources yet',
-      d.source_url ? 'HTTPS link given' : 'no HTTPS link',
-    ].join(' · ');
+      { label: 'Title', done: !!d.title.trim() },
+      { label: 'Advisory office', done: !!d.office_id },
+      { label: 'Issued by', done: !!d.authority.trim() },
+      { label: 'Message text', done: !!d.body.trim() },
+      { label: 'What to do', done: !!d.protective_action.trim() },
+      { label: 'Audience', done: d.audience === 'municipality_public' || d.community_ids.length > 0 },
+      { label: 'Issue and expiry time', done: !!d.issued_at && !!d.expires_at },
+      { label: 'Push and SMS text', done: !!d.push_text.trim() && !!d.sms_text.trim() },
+    ];
   }
   /** The chosen communities as chips: their name and resident count from the list the page already read. */
   chosenCommunities(d: AlertContent) {
@@ -763,7 +783,17 @@ export class LiveAlertsPage {
     }
   }
   setField<K extends keyof AlertContent>(key: K, value: AlertContent[K]) {
-    this.draft.update((d) => ({ ...d, [key]: value }));
+    this.draft.update((d) => {
+      const next = { ...d, [key]: value };
+      // Owner (13 Dec 2026): the push and SMS text follow the title and message until staff change them.
+      if (key === 'title' || key === 'body') {
+        const was = autoChannelText(d),
+          now = autoChannelText(next);
+        if (d.push_text === was.push_text) next.push_text = now.push_text;
+        if (d.sms_text === was.sms_text) next.sms_text = now.sms_text;
+      }
+      return next;
+    });
     this.resetChecks();
   }
   setTime(key: 'issued_at' | 'expires_at', value: string) {
