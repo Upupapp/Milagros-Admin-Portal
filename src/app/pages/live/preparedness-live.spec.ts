@@ -660,3 +660,33 @@ describe('Owner, 13 Dec 2026: Record evidence asks before leaving and leads on o
     expect(navigate).toHaveBeenCalledWith(['/sakuna/barangay-preparedness', 'risk', 'barangay']);
   });
 });
+describe('Owner, 13 Dec 2026: a planning area opens with Edit and closes with Cancel or Done', () => {
+  const button = (el: HTMLElement, label: string) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === label)!;
+  it('starts closed; Cancel puts the values back and Done keeps them, and both close the area', async () => {
+    const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null) };
+    const { h, page } = await setup(api);
+    page.go(1);
+    h.detectChanges();
+    const el = h.routeNativeElement as HTMLElement;
+    expect(el.querySelectorAll('.cedit').length).toBe(0);
+    const first = page.draft()!.actions[0];
+    page.editCheck(first);
+    h.detectChanges();
+    expect(el.querySelectorAll('.cedit').length).toBe(1);
+    Object.assign(first, { owner: 'MSWDO Staff 2', status: 'open' });
+    button(el, 'Cancel').click();
+    h.detectChanges();
+    expect(el.querySelectorAll('.cedit').length).toBe(0);
+    expect(page.draft()!.actions[0]).toEqual(expect.objectContaining({ owner: '', status: 'unknown' }));
+    expect(page.dirtyChecks()).toBe(false);
+    page.editCheck(page.draft()!.actions[0]);
+    h.detectChanges();
+    page.draft()!.actions[0].owner = 'MSWDO Staff 2';
+    button(el, 'Done').click();
+    h.detectChanges();
+    expect(el.querySelectorAll('.cedit').length).toBe(0);
+    expect(page.draft()!.actions[0].owner).toBe('MSWDO Staff 2');
+    expect(page.dirtyChecks()).toBe(true);
+  });
+});

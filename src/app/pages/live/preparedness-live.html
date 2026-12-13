@@ -557,6 +557,10 @@
                       }
                     </span>
                   </div>
+                  <div class="cact">
+                    <button type="button" class="btn small" (click)="cancelCheck(check)">Cancel</button>
+                    <button type="button" class="btn small primary" (click)="closeCheck()">Done</button>
+                  </div>
                 </div>
               </td>
             </tr>
@@ -571,9 +575,7 @@
               </td>
               @if (editing) {
               <td class="act">
-                <button type="button" class="linkbtn" (click)="openCheck.set(check.id)" [attr.aria-label]="'Edit ' + w(check.domain)">
-                  Edit
-                </button>
+                <button type="button" class="linkbtn" (click)="editCheck(check)" [attr.aria-label]="'Edit ' + w(check.domain)">Edit</button>
               </td>
               }
             </tr>

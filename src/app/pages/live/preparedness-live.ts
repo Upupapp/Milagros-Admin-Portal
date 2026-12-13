@@ -12,6 +12,7 @@ import {
   FIELD_LABELS,
   FIELD_PATHS,
   LiveAssessment,
+  PlanningCheck,
   PlanningRow,
   PreparednessApi,
   PreparednessBundle,
@@ -162,6 +163,8 @@ export class LivePreparednessPage {
   readonly leaving = signal(false);
   /** The planning area open for editing in Step 2. */
   readonly openCheck = signal<string | null>(null);
+  /** The open area's values when Edit was clicked, so Cancel can put them back (owner, 13 Dec 2026). */
+  private checkSnap: { id: string; owner: string; evidence: string; status: PlanningCheck['status'] } | null = null;
   readonly historyTab = signal<'all' | 'evidence' | 'publication'>('all');
   /** The page of the barangay list shown (10 rows a page). */
   readonly page = signal(0);
@@ -420,6 +423,23 @@ export class LivePreparednessPage {
       d = this.draft();
     return !!b && !!d && JSON.stringify(assessmentFields(b.assessment)) !== JSON.stringify(assessmentFields(d));
   }
+  /** Owner (13 Dec 2026): Edit opens one area; Cancel puts its values back and Done keeps them, and both close it. */
+  editCheck(check: PlanningCheck) {
+    this.checkSnap = { id: check.id, owner: check.owner, evidence: check.evidence, status: check.status };
+    this.openCheck.set(check.id);
+  }
+  cancelCheck(check: PlanningCheck) {
+    const s = this.checkSnap;
+    if (s?.id === check.id) {
+      Object.assign(check, { owner: s.owner, evidence: s.evidence, status: s.status });
+      this.draft.update((d) => (d ? { ...d } : d));
+    }
+    this.closeCheck();
+  }
+  closeCheck() {
+    this.checkSnap = null;
+    this.openCheck.set(null);
+  }
   dirtyChecks() {
     const b = this.bundle(),
       d = this.draft();
@@ -465,7 +485,8 @@ export class LivePreparednessPage {
     this.validation = b.assessment.validation.state;
     // The saved validation source stays in its field, so what was saved is seen; a source being typed is kept.
     if (!this.source.trim()) this.source = b.assessment.validation.source;
-    this.openCheck.set(b.assessment.actions.find((a) => a.status !== 'complete')?.id ?? b.assessment.actions[0]?.id ?? null);
+    // Owner (13 Dec 2026): every area starts closed; Edit opens one.
+    this.closeCheck();
   }
   async load(more = false) {
     if (!this.canView() || this.busy()) return;

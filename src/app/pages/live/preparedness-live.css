@@ -380,6 +380,13 @@ fieldset:disabled .segctl {
   background: var(--paper);
   font-weight: 500;
 }
+/* Owner (13 Dec 2026): the planning areas' column heads read in green on the white card, not grey on the page's tint. */
+.ctable thead th {
+  background: var(--white);
+  color: var(--brand-700);
+  font-size: var(--fs-sm);
+  border-bottom: 2px solid var(--brand-200);
+}
 .list tbody th {
   color: var(--ink);
   font-weight: 500;
@@ -1027,6 +1034,14 @@ tr.open th {
 :host(.one) .cedit {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
+}
+/* Cancel and Done close the open area (owner, 13 Dec 2026). */
+.cedit .cact {
+  grid-column: 1 / -1;
+  order: 4;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
 }
 :host(.one) .cedit > :nth-child(2) {
   grid-column: 1 / -1;
