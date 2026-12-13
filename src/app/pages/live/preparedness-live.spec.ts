@@ -197,7 +197,7 @@ describe('S02 versioned workflow boundaries', () => {
       publish: vi.fn(),
     };
     const { page, h } = await setup(api);
-    page.go(3);
+    page.go(2);
     h.detectChanges();
     // The form's controls register with their form a microtask after they are drawn.
     await h.fixture.whenStable();
@@ -238,7 +238,7 @@ describe('S02 versioned workflow boundaries', () => {
       }),
     };
     const { page, h } = await setup(api);
-    page.go(4);
+    page.go(3);
     h.detectChanges();
     const text = h.routeNativeElement!.textContent!;
     expect(text).toContain('Published');
@@ -300,7 +300,7 @@ describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the ste
     };
     const { h, page, text } = await setup(api, true);
     expect(page.validateBlock()).toContain('your own account');
-    page.go(3);
+    page.go(2);
     h.detectChanges();
     const option = (h.routeNativeElement as HTMLElement).querySelector<HTMLInputElement>('input[name=validation][value=validated]');
     expect(option?.disabled).toBe(true);
@@ -329,7 +329,7 @@ describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the ste
       () => h.detectChanges(),
     );
     expect(page.validateBlock()).toContain('You recorded the current evidence');
-    page.go(3);
+    page.go(2);
     h.detectChanges();
     expect(text()).toContain('another staff member must validate it');
     page.validation = 'validated';
@@ -374,7 +374,7 @@ describe('E2E 10 Dec 2026 bug 4: a successful save is the new baseline', () => {
     };
     const { h, page, text } = await setup(api);
     Object.assign(page.draft()!, { hazard: 'Synthetic flood', risk: 'moderate', source: 'Synthetic barangay survey' });
-    page.go(3);
+    page.go(2);
     h.detectChanges();
     expect(page.dirty()).toBe(true);
     expect(text()).toContain('have unsaved changes');
@@ -494,7 +494,7 @@ describe('E2E 10 Dec 2026 bug 5: the audit history in plain words, with who did 
       identity: signedInAs('validator-user'),
     };
     const { h, page, text } = await setup(api);
-    page.go(4);
+    page.go(3);
     await until(
       () => text().includes('By you'),
       () => h.detectChanges(),
@@ -574,22 +574,22 @@ describe('Final run (11 Dec 2026): the steps and the reload say what is true', (
   it('shows Planning checks done only when every check is complete, and Validate only once published', async () => {
     const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null) };
     const { h, page } = await setup(api);
-    page.go(4);
+    page.go(3);
     h.detectChanges();
     const el = h.routeNativeElement as HTMLElement;
-    // 0 of 5 checks complete and not published: steps 3 and 4 keep their numbers though they were passed.
-    expect(stepMarks(el)).toEqual(['✓✓', '✓✓', '3', '4', '5']);
+    // 0 of 5 checks complete and not published: steps 2 and 3 keep their numbers though they were passed.
+    expect(stepMarks(el)).toEqual(['✓✓', '2', '3', '4']);
     const done = bundle();
     done.assessment.actions = done.assessment.actions.map((a) => ({ ...a, status: 'complete' as const }));
     page.bundle.set(done);
     page.go(0);
     h.detectChanges();
-    expect(stepMarks(el)).toEqual(['1', '2', '✓✓', '4', '5']);
+    expect(stepMarks(el)).toEqual(['1', '✓✓', '3', '4']);
   });
   it('offers Reload assessment (discard draft) only when there is an unsaved draft', async () => {
     const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null) };
     const { h, page, text } = await setup(api);
-    page.go(4);
+    page.go(3);
     h.detectChanges();
     expect(page.dirty()).toBe(false);
     expect(text()).not.toContain('Reload assessment (discard draft)');

@@ -235,7 +235,7 @@ describe('Barangay risk profile page (A2)', () => {
     // Owner (13 Dec 2026): the page leads to the barangay's preparedness profile; each step is a tile that opens it there.
     expect(el.querySelector('.ptiles')?.textContent).toContain('2 of 13 recorded');
     expect(el.querySelector('.ptiles')?.textContent).toContain('1 of 5 complete');
-    expect(hrefs(el)).toContain('/sakuna/barangay-preparedness/profile/id-Synthetic%20A?step=3');
+    expect(hrefs(el)).toContain('/sakuna/barangay-preparedness/profile/id-Synthetic%20A?step=2');
     // View only: the one button opens the profile, never the edit view.
     expect(el.querySelector('.pphead .btn')?.textContent).toContain('Open preparedness profile');
     expect(hrefs(el).some((h) => h?.includes('/edit/'))).toBe(false);
@@ -255,7 +255,7 @@ describe('Barangay risk profile page (A2)', () => {
     const el = await open(person({ sakuna: { ...prep, items: { 'Barangay preparedness': ['View', 'Edit'] } } }), row('Synthetic E'));
     const go = el.querySelector('.pphead .btn')!;
     expect(go.textContent).toContain('Continue the draft');
-    expect(go.getAttribute('href')).toBe('/sakuna/barangay-preparedness/edit/id-Synthetic%20E?step=2');
+    expect(go.getAttribute('href')).toBe('/sakuna/barangay-preparedness/edit/id-Synthetic%20E');
   });
 
   it('keeps each panel without access, says so, and does not count a pending review', async () => {

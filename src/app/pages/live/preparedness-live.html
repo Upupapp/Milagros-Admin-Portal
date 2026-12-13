@@ -1,4 +1,4 @@
-<!-- Owner's picks (10 Dec 2026): Risk priorities A for the lists; a record in five steps: Saved assessment A with the "Jump to" list of B, Evidence profile B, Record evidence A, Planning checks B, Validate and publish A, Audit history A. -->
+<!-- Owner's picks (10 Dec 2026): Risk priorities A for the lists; Evidence profile B, Record evidence A, Planning checks B, Validate and publish A, Audit history A. Owner (13 Dec 2026): four steps; the Saved assessment step and its "Jump to" list were dropped, and its status bar moved into the header. -->
 <header class="phead">
   <div class="ttl">
     @if (id()) {
@@ -32,7 +32,17 @@
     <span class="pill plain" [class]="b.assessment.publication ? 'tone-green' : 'tone-slate'"
       >{{ b.assessment.publication ? 'Published' : 'Not published' }}</span
     >
+    @if (view === 'edit') {
+    <a class="btn small hact" [routerLink]="link('profile', id()!)">View profile</a>
+    } @else if (canEdit()) {
+    <a class="btn small primary hact" [routerLink]="link('edit', id()!)">Edit assessment</a>
+    }
   </div>
+  <ol class="track" aria-label="Status">
+    @for (t of track(); track t.label) {
+    <li [class.on]="t.on" [class.late]="t.late"><span class="bar"></span><b>{{ t.label }}</b><small>{{ t.note }}</small></li>
+    }
+  </ol>
   }
 </header>
 <p class="note warn"><b>Test system · sample records only.</b> Do not enter real resident or hazard evidence.</p>
@@ -258,7 +268,7 @@
           <td [class.none]="!check.owner">{{ check.owner || 'Unassigned' }}</td>
           <td [class.none]="!check.evidence">{{ check.evidence || 'Not recorded' }}</td>
           <td class="act">
-            <a class="go" [routerLink]="link(canEdit() ? 'edit' : 'profile', check.barangay_id)" [queryParams]="{ step: 3 }"
+            <a class="go" [routerLink]="link(canEdit() ? 'edit' : 'profile', check.barangay_id)" [queryParams]="{ step: 2 }"
               >Review {{ short(check.barangay) }} ›</a
             >
           </td>
@@ -296,37 +306,7 @@
 </nav>
 <!-- Owner (13 Dec 2026): which step this is, at the top left of its content. -->
 <p class="kicker">Step {{ step() + 1 }} of {{ steps.length }} · {{ steps[step()] }}</p>
-@switch (step()) { @case (0) { @if (summary(); as st) {
-<section class="card saved" aria-labelledby="s1-h">
-  <h2 id="s1-h" class="sr-only">Saved assessment</h2>
-  <div class="shead">
-    <span class="sico" [class]="'tone-' + st.tone"><app-icon [name]="st.icon" [size]="18" /></span>
-    <span class="stext"><b>{{ st.title }}</b><span class="muted">{{ st.sub }}</span></span>
-    <span class="acts">
-      @if (view === 'edit') {
-      <a class="btn" [routerLink]="link('profile', d.barangay_id)">View profile</a>
-      } @else if (canEdit()) {
-      <a class="btn primary" [routerLink]="link('edit', d.barangay_id)">Edit assessment</a>
-      }
-    </span>
-  </div>
-  <ol class="track" aria-label="Status">
-    @for (t of track(); track t.label) {
-    <li [class.on]="t.on" [class.late]="t.late"><span class="bar"></span><b>{{ t.label }}</b><small>{{ t.note }}</small></li>
-    }
-  </ol>
-</section>
-}
-<nav class="card jump" aria-labelledby="s1-j">
-  <h2 id="s1-j">Jump to</h2>
-  @for (j of jumps(); track j.step) {
-  <button type="button" (click)="go(j.step)">
-    <span><span class="t">{{ j.t }}</span><small>{{ j.v }}</small></span
-    ><span class="chev" aria-hidden="true">›</span>
-  </button>
-  }
-</nav>
-} @case (1) { @if (view === 'edit' && canEdit()) {
+@switch (step()) { @case (0) { @if (view === 'edit' && canEdit()) {
 <form class="record" (ngSubmit)="save('evidence')">
   <aside class="card pnav">
     <h2>Record evidence</h2>
@@ -351,7 +331,7 @@
       <span class="muted">Part {{ part() + 1 }} of {{ parts.length }}</span>
     </div>
     @if (dirtyChecks()) {
-    <p class="note warn">The planning checks have unsaved changes. Save them in Step 3 before you edit evidence.</p>
+    <p class="note warn">The planning checks have unsaved changes. Save them in Step 2 before you edit evidence.</p>
     } @switch (part()) { @case (0) {
     <div class="fgrid">
       <label class="field">Recorded hazard<input name="hazard" maxlength="200" [(ngModel)]="d.hazard" /></label>
@@ -430,16 +410,16 @@
   } @else {
   <div class="stat"><small>Category</small><b>{{ w(b.assessment.risk) }}</b></div>
   }
-  <button type="button" class="stat" (click)="go(3)"><small>Validation</small><b>{{ w(b.assessment.validation.state) }}</b></button>
+  <button type="button" class="stat" (click)="go(2)"><small>Validation</small><b>{{ w(b.assessment.validation.state) }}</b></button>
   @if (canEdit()) {
   <a class="stat" [routerLink]="link('edit', d.barangay_id)"><small>Evidence fields</small><b>{{ supplied() }} / {{ evidenceCount }}</b></a>
   } @else {
   <div class="stat"><small>Evidence fields</small><b>{{ supplied() }} / {{ evidenceCount }}</b></div>
   }
-  <button type="button" class="stat" (click)="go(2)">
+  <button type="button" class="stat" (click)="go(1)">
     <small>Planning checks</small><b>{{ checksDone() }} / {{ b.assessment.actions.length }}</b>
   </button>
-  <button type="button" class="stat" (click)="go(3)"><small>Published</small><b>{{ b.assessment.publication ? 'Yes' : 'No' }}</b></button>
+  <button type="button" class="stat" (click)="go(2)"><small>Published</small><b>{{ b.assessment.publication ? 'Yes' : 'No' }}</b></button>
 </div>
 <div class="split">
   <section class="card" aria-labelledby="s2-h">
@@ -465,7 +445,7 @@
           @if (g.sources) {
           <app-icon name="tick" [size]="12" />
           }</span
-        ><span><span class="t">Save evidence with sources</span><small>Step 2 · {{ g.sourcesNote }}</small></span>
+        ><span><span class="t">Save evidence with sources</span><small>Step 1 · {{ g.sourcesNote }}</small></span>
       </li>
       <li [class.ok]="g.current">
         <span class="tick">
@@ -479,7 +459,7 @@
           @if (g.validated) {
           <app-icon name="tick" [size]="12" />
           }</span
-        ><span><span class="t">Validate the saved version</span><small>Step 4 · {{ w(b.assessment.validation.state) }}</small></span>
+        ><span><span class="t">Validate the saved version</span><small>Step 3 · {{ w(b.assessment.validation.state) }}</small></span>
       </li>
     </ol>
     } @if (canEdit()) {
@@ -488,7 +468,7 @@
     <small>Recorded categories only. No calculated or official hazard score.</small>
   </aside>
 </div>
-} } @case (2) { @let editing = view === 'edit' && canEdit();
+} } @case (1) { @let editing = view === 'edit' && canEdit();
 <form (ngSubmit)="save('checks')">
   <fieldset class="checks" [disabled]="!editing || busy() || conflict() || dirtyFields()">
     <legend class="sr-only">Staff planning reviews</legend>
@@ -508,11 +488,11 @@
       @if (editing) {
       <button class="btn primary" type="submit">Save planning checks</button>
       } @else if (canEdit()) {
-      <a class="btn primary" [routerLink]="link('edit', d.barangay_id)" [queryParams]="{ step: 3 }">Review the checks</a>
+      <a class="btn primary" [routerLink]="link('edit', d.barangay_id)" [queryParams]="{ step: 2 }">Review the checks</a>
       }
     </section>
     @if (editing && dirtyFields()) {
-    <p class="note warn">The evidence has unsaved changes. Save it in Step 2 before you review the planning checks.</p>
+    <p class="note warn">The evidence has unsaved changes. Save it in Step 1 before you review the planning checks.</p>
     } @if (noteFor('checks'); as n) {
     <p class="note" [class.bad]="n.bad" [class.warn]="!n.bad" [attr.role]="n.bad ? 'alert' : 'status'" data-reveal tabindex="-1">
       {{ n.text }}
@@ -592,7 +572,7 @@
     </section>
   </fieldset>
 </form>
-} @case (3) {
+} @case (2) {
 <div class="pub">
   @if (gate(); as g) {
   <section class="card gate" aria-labelledby="s4-g">
@@ -698,7 +678,7 @@
     } } }
   </section>
 </div>
-} @case (4) {
+} @case (3) {
 <section class="card audit" aria-labelledby="s5-h">
   <div class="ahead">
     <span
@@ -754,8 +734,7 @@
   <button type="button" class="btn" (click)="go(step() - 1)">‹ Back: {{ steps[step() - 1] }}</button>
   } @else {
   <span></span>
-  }
-  @if (step() < steps.length - 1) {
+  } @if (step() < steps.length - 1) {
   <button type="button" class="btn primary" (click)="go(step() + 1)">Next: {{ steps[step() + 1] }} ›</button>
   } @else {
   <a class="btn primary" [routerLink]="link('risk', id()!)">Next: Back to {{ barangayLabel() }} ›</a>

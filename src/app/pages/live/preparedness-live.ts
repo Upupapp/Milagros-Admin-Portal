@@ -152,11 +152,11 @@ export class LivePreparednessPage {
   readonly groupCopy = GROUP_COPY;
   readonly date = fmtDate;
   readonly short = barangayShort;
-  /** The step shown: `?step=` (1 to 5) when a link names one, else Evidence when editing and the saved assessment otherwise. */
+  /** The step shown: `?step=` (1 to 4) when a link names one, else Evidence. */
   readonly step = signal(this.firstStep());
   /** The part of Record evidence shown. */
   readonly part = signal(0);
-  /** The planning area open for editing in Step 3. */
+  /** The planning area open for editing in Step 2. */
   readonly openCheck = signal<string | null>(null);
   readonly historyTab = signal<'all' | 'evidence' | 'publication'>('all');
   /** The page of the barangay list shown (10 rows a page). */
@@ -195,43 +195,17 @@ export class LivePreparednessPage {
   readonly datesLine = computed(() => {
     const a = this.bundle()?.assessment;
     if (!a) return '';
+    // Owner (13 Dec 2026): "Assessed Not recorded · review by Not recorded." read badly; with no dates it says so once.
+    if (!a.assessed_on && !a.expires_on) return 'No assessment dates recorded yet.';
     return (
       'Assessed ' +
-      (a.assessed_on ? fmtDate(a.assessed_on) : 'Not recorded') +
+      (a.assessed_on ? fmtDate(a.assessed_on) : 'date not recorded') +
       ' · review by ' +
-      (a.expires_on ? fmtDate(a.expires_on) : 'Not recorded') +
+      (a.expires_on ? fmtDate(a.expires_on) : 'date not set') +
       '.'
     );
   });
-  /** The saved record's state, for Step 1's status card. */
-  readonly summary = computed(() => {
-    const b = this.bundle();
-    if (!b) return null;
-    const a = b.assessment,
-      pub = a.publication;
-    const dates =
-      'Validation ' +
-      this.w(a.validation.state).toLowerCase() +
-      ' · ' +
-      (b.freshness === 'current' ? 'current' : b.freshness === 'stale' ? 'past its review date' : 'assessment dates not complete');
-    if (pub && b.freshness === 'current')
-      return {
-        icon: 'check',
-        tone: 'green',
-        title: 'Published and current',
-        sub: 'Published ' + dateTime(pub.at) + (a.expires_on ? ' · next review by ' + fmtDate(a.expires_on) : ''),
-      };
-    if (pub)
-      return {
-        icon: 'alert',
-        tone: 'rose',
-        title: 'Published, past its review date',
-        sub: 'Published ' + dateTime(pub.at) + ' · ' + dates,
-      };
-    if (a.validation.state === 'validated') return { icon: 'clock', tone: 'gold', title: 'Validated, not published', sub: dates };
-    if (!this.supplied()) return { icon: 'doc', tone: 'slate', title: 'No evidence recorded yet', sub: dates };
-    return { icon: 'clock', tone: 'gold', title: this.w(a.validation.state) + ', not published', sub: dates };
-  });
+  /** The record's status bar in the profile's header (owner, 13 Dec 2026: it was Step 1's status card). */
   readonly track = computed(() => {
     const b = this.bundle();
     if (!b) return [];
@@ -246,21 +220,6 @@ export class LivePreparednessPage {
       },
       { label: 'Published', note: a.publication ? dateTime(a.publication.at) : 'Not published', on: !!a.publication, late: false },
       { label: 'Review due', note: a.expires_on ? fmtDate(a.expires_on) : 'Not set', on: false, late: b.freshness === 'stale' },
-    ];
-  });
-  /** Step 1's "Jump to" rows (the list style of Saved assessment B). */
-  readonly jumps = computed(() => {
-    const a = this.bundle()?.assessment;
-    const events = this.history().length + (this.historyCursor() ? '+' : '');
-    return [
-      { step: 1, t: 'Evidence', v: 'Step 2 · ' + this.supplied() + ' of ' + EVIDENCE_KEYS.length + ' recorded' },
-      { step: 2, t: 'Planning checks', v: 'Step 3 · ' + this.checksDone() + ' of ' + (a?.actions.length ?? 0) + ' complete' },
-      {
-        step: 3,
-        t: 'Validate and publish',
-        v: 'Step 4 · ' + (a?.publication ? 'Published' : this.w(a?.validation.state) + ', not published'),
-      },
-      { step: 4, t: 'Audit history', v: 'Step 5 · ' + events + (events === '1' ? ' event' : ' events') },
     ];
   });
   /** What publication needs, from the saved version (the server's own rule: hazard, category, source, method, current dates, validated). */
@@ -320,7 +279,7 @@ export class LivePreparednessPage {
   }
   private firstStep() {
     const n = Number(this.route.snapshot.queryParamMap.get('step'));
-    return n >= 1 && n <= STEPS.length ? n - 1 : this.view === 'edit' ? 1 : 0;
+    return n >= 1 && n <= STEPS.length ? n - 1 : 0;
   }
   go(i: number) {
     this.step.set(Math.min(Math.max(0, i), STEPS.length - 1));
@@ -331,8 +290,8 @@ export class LivePreparednessPage {
    */
   stepDone(i: number) {
     const a = this.bundle()?.assessment;
-    if (i === 2) return !!a && a.actions.length > 0 && this.checksDone() === a.actions.length;
-    if (i === 3) return !!a?.publication;
+    if (i === 1) return !!a && a.actions.length > 0 && this.checksDone() === a.actions.length;
+    if (i === 2) return !!a?.publication;
     return i < this.step();
   }
   title() {
@@ -601,7 +560,7 @@ export class LivePreparednessPage {
   /** A save the page or the server refused: said in the step whose button was pressed, and moved to (STYLE: revealAlert). */
   private refuse(kind: SaveKind, text: string) {
     this.stepNote.set({ kind, text, bad: true });
-    this.go(kind === 'evidence' ? 1 : kind === 'checks' ? 2 : 3);
+    this.go(kind === 'evidence' ? 0 : kind === 'checks' ? 1 : 2);
     revealAlert(this.host, this.injector);
   }
   /** The form's field names for the server's field errors, the planning checks by their area. */

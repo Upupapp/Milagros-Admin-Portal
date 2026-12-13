@@ -1,4 +1,4 @@
-/* Barangay preparedness (owner's picks, 10 Dec 2026): Risk priorities A for the lists; the record in five steps. */
+/* Barangay preparedness (owner's picks, 10 Dec 2026): Risk priorities A for the lists; the record in four steps (13 Dec 2026). */
 :host {
   display: flex;
   flex-direction: column;
@@ -104,7 +104,17 @@ h3 {
 .chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--s-1);
+}
+.chips .hact {
+  margin-left: auto;
+}
+.phead .track {
+  width: 100%;
+}
+:host(.one) .phead .chips {
+  width: 100%;
 }
 
 .note {
@@ -390,10 +400,10 @@ td.act {
   border-top: 1px solid var(--line);
 }
 
-/* The record's five steps as one bar (Saved assessment A). */
+/* The record's four steps as one bar (owner, 13 Dec 2026). */
 .steps {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s-1);
   padding: var(--s-1);
   border: 1px solid var(--line);
@@ -465,41 +475,13 @@ td.act {
   gap: var(--s-2);
 }
 
-/* Step 1: the status card and its track, then "Jump to". */
-.saved {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-}
-.saved .shead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-}
-.sico {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--ctl-lg);
-  height: var(--ctl-lg);
-  border-radius: var(--r-md);
-}
-.stext {
-  flex: 1 1 16rem;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-0);
-}
-.stext b {
-  font-size: var(--fs-lg);
-  font-weight: 600;
-}
-.acts {
-  display: flex;
-  gap: var(--s-2);
-}
+/* The record's status bar, in the profile's header (it was Step 1's card until 13 Dec 2026). */
 .track {
+  /* The shared .track (styles.css) is a 6px bar that clips; this one is four labelled bars. */
+  height: auto;
+  overflow: visible;
+  background: none;
+  border-radius: 0;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -528,42 +510,12 @@ td.act {
   font-size: var(--fs-sm);
   font-weight: 500;
 }
-.jump {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  padding: var(--s-3);
-}
-.jump h2 {
-  font-size: var(--fs-md);
-  padding: var(--s-1) var(--s-1) var(--s-2);
-}
-.jump button {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--white);
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-.jump button:hover {
-  background: var(--brand-wash);
-}
-.jump .t {
-  font-size: var(--fs-md);
-  font-weight: 500;
-}
-.chev {
-  color: var(--brand-700);
-  font-size: var(--fs-lg);
+.track small {
+  font-size: var(--fs-xs);
+  color: var(--muted);
 }
 
-/* Step 2, profile: five figures, the evidence tiles and what publication needs. */
+/* Step 1, profile: five figures, the evidence tiles and what publication needs. */
 .stats {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -694,7 +646,7 @@ button.stat:hover {
   stroke-width: 3;
 }
 
-/* Step 2, edit: the three parts on the left, one part's fields on the right (Record evidence A). */
+/* Step 1, edit: the three parts on the left, one part's fields on the right (Record evidence A). */
 .record {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
@@ -774,7 +726,7 @@ button.stat:hover {
   gap: var(--s-3);
 }
 
-/* Step 3: the count with its five marks, then one table with one area open (Planning checks B). */
+/* Step 2: the count with its five marks, then one table with one area open (Planning checks B). */
 .checks {
   display: flex;
   flex-direction: column;
@@ -841,7 +793,7 @@ tr.open th {
   padding: var(--s-1) 0;
 }
 
-/* Step 4: the gate on the left, the validation on the right (Validate and publish A). */
+/* Step 3: the gate on the left, the validation on the right (Validate and publish A). */
 .pub {
   display: grid;
   grid-template-columns: 340px minmax(0, 1fr);
@@ -874,7 +826,7 @@ tr.open th {
   flex-basis: 100%;
 }
 
-/* Step 5: a readable timeline (Audit history A). */
+/* Step 4: a readable timeline (Audit history A). */
 .audit {
   display: flex;
   flex-direction: column;

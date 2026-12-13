@@ -94,7 +94,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
               <span class="cn">{{ c.label }}</span><span class="of">{{ c.office }}</span>
               <span [class]="'tag ' + checkTone(c.status)">{{ c.status === 'unknown' ? 'Not reviewed' : w(c.status) }}</span></li>
           }</ul>
-          <a class="lnk" [routerLink]="[base, 'profile', r.barangay_id]" [queryParams]="{ step: 3 }">Open Planning checks</a>
+          <a class="lnk" [routerLink]="[base, 'profile', r.barangay_id]" [queryParams]="{ step: 2 }">Open Planning checks</a>
         </section>
 
         <!-- 4 · Vulnerable sectors -->
@@ -224,12 +224,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .acts .btn { background: var(--white); }
     .rgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); align-items: stretch; }
-    /* Preparedness profile card: the five steps as tiles and one button (owner, 13 Dec 2026). */
+    /* Preparedness profile card: the four steps as tiles and one button (owner, 13 Dec 2026). */
     .pp { border: 2px solid var(--brand); }
     .pphead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
     .ppt { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
     .pphead .btn { display: inline-flex; align-items: center; gap: var(--s-1); }
-    .ptiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-2); }
+    .ptiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
     .ptiles a { height: 100%; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--paper); color: var(--ink); text-decoration: none; }
     .ptiles a:hover { border-color: var(--brand-200); }
     .pn { width: var(--s-5); height: var(--s-5); border-radius: var(--r-pill); display: inline-flex; align-items: center; justify-content: center; background: var(--slate-50); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
@@ -343,7 +343,6 @@ export class RiskProfilePage {
     const vals = b ? stepValues(b, this.events()) : PREPAREDNESS_STEPS.map(() => 'Open to see');
     const a = b?.assessment;
     const done = [
-      !!a && evidenceCount(a) > 0,
       !!a && evidenceCount(a) === 13,
       !!a && checksComplete(a) === a.actions.length && a.actions.length > 0,
       !!a?.publication,
@@ -356,13 +355,12 @@ export class RiskProfilePage {
     const a = this.bundle()?.assessment;
     const fresh = !!a && !evidenceCount(a);
     const draft = !!a && !fresh && a.validation.state === 'draft' && !a.publication;
-    if (this.canEdit() && (fresh || draft))
-      return { label: fresh ? 'Start the assessment' : 'Continue the draft', view: 'edit', q: { step: 2 } };
+    if (this.canEdit() && (fresh || draft)) return { label: fresh ? 'Start the assessment' : 'Continue the draft', view: 'edit', q: {} };
     return { label: 'Open preparedness profile', view: 'profile', q: {} };
   });
   protected readonly ppLine = computed(() => {
     const b = this.bundle();
-    if (!b) return 'The assessment in five steps: evidence, planning checks, validation and publication, and its history.';
+    if (!b) return 'The assessment in four steps: evidence, planning checks, validation and publication, and its history.';
     const a = b.assessment;
     if (!evidenceCount(a)) return 'No assessment yet. Start with the evidence, then the five planning checks.';
     return `Assessment ${this.w(a.validation.state).toLowerCase()} · ${evidenceCount(a)} of 13 evidence fields · ${checksComplete(a)} of ${a.actions.length} planning checks`;
