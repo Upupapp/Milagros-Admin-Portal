@@ -351,12 +351,18 @@ function verificationChanges(attempts: Submission[]): Change[] {
             </div>
             @if (tab() === 'overview') {
               <div class="ov" role="tabpanel" id="p-ov" aria-labelledby="t-ov">
-                <section class="card prof" aria-labelledby="pc-h">
-                  <span class="ring"><app-ring-gauge [share]="p.completeness / 100" [size]="92" [showText]="false" [label]="'Profile ' + p.completeness + ' percent complete'" /><b aria-hidden="true">{{ p.completeness }}%</b></span>
-                  <div class="stack" style="gap: var(--s-1)">
-                    <h2 id="pc-h">{{ p.completeness >= 100 ? 'Profile complete' : 'Profile not complete' }}</h2>
-                    <small class="muted">{{ completeNote() }}</small>
+                <!-- Owner, 11 Dec 2026 (no dead space): the three cards share one height; each link sits at its card's bottom. -->
+                <section class="card stack prof" style="gap: var(--s-2)" aria-labelledby="pc-h">
+                  <div class="prof-top">
+                    <span class="ring"><app-ring-gauge [share]="p.completeness / 100" [size]="92" [showText]="false" [label]="'Profile ' + p.completeness + ' percent complete'" /><b aria-hidden="true">{{ p.completeness }}%</b></span>
+                    <div class="stack" style="gap: var(--s-1)">
+                      <h2 id="pc-h">{{ p.completeness >= 100 ? 'Profile complete' : 'Profile not complete' }}</h2>
+                      <small class="muted">{{ completeNote() }}</small>
+                    </div>
                   </div>
+                  @if (mode() === 'view' && canEdit() && p.completeness < 100) {
+                    <button type="button" class="go" (click)="start('correct')">Fill in the missing details</button>
+                  }
                 </section>
                 <section class="card stack" style="gap: var(--s-2)" aria-labelledby="ct-h">
                   <h2 id="ct-h">Contact</h2>
@@ -452,10 +458,11 @@ function verificationChanges(attempts: Submission[]): Change[] {
     .none { color: var(--muted); }
 
     /* Resident record B: overview cards. */
-    .ov { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: start; }
+    .ov { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
     .ov .span2 { grid-column: span 2; }
+    .ov .card > .go { margin-top: auto; }
     @media (max-width: 960px) { .ov { grid-template-columns: minmax(0, 1fr); } .ov .span2 { grid-column: auto; } }
-    .prof { display: flex; align-items: center; gap: var(--s-4); }
+    .prof-top { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--s-4); }
     .ring { position: relative; display: inline-flex; flex: none; }
     .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
     .prof small { font-size: var(--fs-sm); }
