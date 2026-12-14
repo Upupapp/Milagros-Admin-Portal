@@ -24,7 +24,7 @@ import { revealAlert } from '../reveal-alert';
  @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
  @if(model.blockingEarlier()){<section class="card stack"><h2>An earlier step is not confirmed yet</h2><p>Check the assessment, past relief or decision step first. Nothing is sent from here until then.</p></section>}
  @if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another hand-out step is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'physical']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last step</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
- @if(model.context();as context){@if(!lookupIntakeId()){<a class="btn" routerLink="/sakuna/relief-and-logistics/distribution-lookup" [queryParams]="{program:context.current_claim.program_key,cycle:context.current_claim.cycle_id}">Look up the family's QR code</a>}<app-relief-physical-editor [context]="context" [options]="model.options()" [busy]="model.busy()" [blocked]="model.storageError()||model.blockingEarlier()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" (action)="dispatch($event)"/>}
+ @if(model.context();as context){@if(!lookupIntakeId()){<a class="btn" routerLink="/sakuna/relief-and-logistics/distribution-lookup" [queryParams]="{program:context.current_claim.program_key,cycle:context.current_claim.cycle_id}">Look up the family's QR code</a>}<app-relief-physical-editor [context]="context" [options]="model.options()" [busy]="model.busy()||model.handingOver()" [blocked]="model.storageError()||model.blockingEarlier()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" (action)="dispatch($event)"/>}
  @if(model.original();as original){<section class="card stack"><h2>Your last step was saved</h2><p>{{recordLabels[original.kind]}} · {{original.recorded_at|manila:'exact'}}</p><details><summary>Reference for support</summary><code>{{original.client_uuid}}</code></details>@if(original.stock_effect;as movement){<h3>Stock change from this step</h3><div class="table-wrap"><table><caption>Batch counts at the time of this step ({{movement.unit.unit_code}})</caption><thead><tr><th>Count</th><th>Before</th><th>After</th></tr></thead><tbody><tr><th>On hand</th><td>{{movement.before.on_hand}}</td><td>{{movement.after.on_hand}}</td></tr><tr><th>Reserved</th><td>{{movement.before.reserved}}</td><td>{{movement.after.reserved}}</td></tr><tr><th>Quarantined</th><td>{{movement.before.quarantined}}</td><td>{{movement.after.quarantined}}</td></tr><tr><th>Available</th><td>{{movement.before.available}}</td><td>{{movement.after.available}}</td></tr></tbody></table></div><details><summary>Reference for support</summary><code>{{movement.movement_id}}</code><p>Batch version {{movement.lot_before_version}} → {{movement.lot_after_version}}</p></details>}@else{<p>This step did not change stock.</p>}</section>}
  @if(model.history();as history){<section class="card stack"><h2>History</h2><p>Showing {{history.items.length}} steps. {{history.next_cursor?'There are more.':'That is all of them.'}}</p>@for(row of history.items;track row.id){<article class="entry"><h3>{{recordLabels[row.kind]}}</h3><p>{{row.recorded_at|manila:'exact'}}</p>@if(row.original.cancellation;as cancelled){<p>Staff reason: {{cancelled.reason}}</p><p>Reason shown to resident: {{cancelled.citizen_reason}}</p>}<details><summary>Reference for support</summary><p>Staff {{row.actor.person_id}}</p><code>{{row.original.client_uuid}}</code></details></article>}@empty{<p>No steps saved yet.</p>}@if(history.next_cursor){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="model.loadHistory()">Show more</button>}</section>}
 }`,
@@ -83,6 +83,35 @@ export class ReliefPhysicalPage {
   }
   async dispatch(intent: PhysicalEditorIntent) {
     if (!this.canView() || !this.enabled || this.pendingElsewhere()) return;
+    if (intent.kind === 'handover') {
+      // Improvements (14 Dec 2026): reserve, release and receipt in one confirmation. From a scanned QR, the person
+      // receiving must be the QR's recipient, and the release and receipt carry its reference, as the separate steps do.
+      this.lookupError.set('');
+      let at = intent.at;
+      if (this.lookupIntakeId()) {
+        const reference = this.distributionReference(),
+          recipient = this.lookupRecipient();
+        if (
+          !reference ||
+          !reliefReferenceValid(reference.reference) ||
+          !Number.isSafeInteger(reference.reference_version) ||
+          reference.reference_version < 1 ||
+          !recipient ||
+          intent.at.recipient.member_id !== recipient.member_id ||
+          intent.at.recipient.identity_fingerprint !== recipient.identity_fingerprint
+        ) {
+          this.lookupError.set(
+            "The QR code's recipient does not match the person you chose. Scan the code again and check the person's identity. Nothing was sent.",
+          );
+          return;
+        }
+        at = { ...at, reference: { ...reference } };
+      }
+      const r = await this.model.handOver(intent.reserve, at);
+      if (r.saved.length) this.editor?.acknowledgeRecorded();
+      if (r.stopped) revealAlert(this.host, this.injector);
+      return;
+    }
     if ('fields' in intent) {
       this.lookupError.set('');
       if (this.lookupIntakeId() && (intent.kind === 'release' || intent.kind === 'receive')) {

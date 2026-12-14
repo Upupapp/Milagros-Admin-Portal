@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { RegisterItem } from '../../core/incident-register-api';
+import { RegisterItem, residentStatus } from '../../core/incident-register-api';
 import { Icon } from '../../core/ui';
 import { ExportButtons } from '../live/export-buttons';
 import { IncidentSummary } from '../live/incident-summary';
@@ -15,7 +15,7 @@ import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 import { IncidentMap, MapPin } from '../live/incident-map';
 import { load, save } from '../../core/persist';
 import { mapPoint } from '../../core/centre-map';
-import { phaseTone } from '../../core/status';
+import { RESIDENT_PHASE, phaseTone } from '../../core/status';
 
 /** A command case's phases in order (the words Command & response shows). */
 const PHASES = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'];
@@ -165,7 +165,7 @@ const TYPE_ICON: Record<string, string> = {
                   <tr [class.on]="isPicked(x)" (click)="pick(x)">
                     <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.ref }}</span></button></td>
                     <td><span class="t2">{{ typeLabel(x.type) }}</span><span class="s">{{ x.barangay ? 'Brgy. ' + x.barangay : 'Barangay not recorded' }}@if (!hasPlace(x)) { · no location }</span></td>
-                    <td><span [class]="'pill plain ' + phasePill(x)">{{ statusLabel(x) }}</span></td>
+                    <td><span [class]="'pill plain ' + phasePill(x)">{{ statusLabel(x) }}</span>@if (residentStatus(x); as app) { <span class="s">App: {{ app }}</span> }</td>
                     <td class="r"><a [routerLink]="route(x)" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + x.ref">{{ waited(x.updated_at) }} ago</a></td>
                   </tr>
                 }</tbody>
@@ -194,7 +194,7 @@ const TYPE_ICON: Record<string, string> = {
                     <span class="s"><a class="ref" [routerLink]="route(x)" (click)="$event.stopPropagation()">{{ x.ref }}</a> · {{ x.barangay || 'Barangay not recorded' }} · {{ typeLabel(x.type) }}</span></td>
                   <td><span [class]="'tag tone-' + sourceTone(x)">{{ sourceLabel(x) }}</span></td>
                   <td class="disaster">{{ disasterLabel(x) }}</td>
-                  <td><span class="bar" aria-hidden="true">@for (p of steps(x); track $index) { <i [class]="p"></i> }</span><span class="s">{{ statusLabel(x) }}</span></td>
+                  <td><span class="bar" aria-hidden="true">@for (p of steps(x); track $index) { <i [class]="p"></i> }</span><span class="s">{{ statusLabel(x) }}@if (residentStatus(x); as app) { · app: {{ app }} }</span></td>
                   <td class="r">@if (x.phase !== 'closed' && x.phase !== 'legacy_closed' && x.legacy_status !== 'Closed') { <span class="w">{{ waited(x.received_at) }}</span> }@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> }</td>
                 </tr>
               }</tbody>
@@ -208,6 +208,7 @@ const TYPE_ICON: Record<string, string> = {
               <span [class]="'tag dot tone-' + statusTone(x)">{{ statusLabel(x) }}</span></div>
             <h2>{{ x.title || 'Untitled' }}</h2>
             <p class="bnote">{{ x.barangay || 'Barangay not recorded' }} · reported {{ date(x.received_at) }} via {{ sourceLabel(x) }} · {{ waited(x.received_at) }} ago</p>
+            @if (residentView(x); as rs) { <p class="rsees">In the resident’s app: <b>{{ rs.status }}</b> · {{ rs.step }}</p> }
             @if (x.kind === 'command') {
               <ol class="stages" aria-label="Phase">@for (p of phaseList; track p; let i = $index) {
                 <li [class.done]="i < phaseAt(x)" [class.now]="i === phaseAt(x)"><span class="dotc" aria-hidden="true"></span>{{ phaseShort[p] }}</li>
@@ -306,6 +307,8 @@ const TYPE_ICON: Record<string, string> = {
     .loc > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
     .loc p { flex: 1 1 100%; margin: 0; font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
     .bfoot .btn.primary { flex: 1 1 auto; justify-content: center; }
+    .rsees { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); font-size: var(--fs-sm); line-height: 1.5; color: var(--text); }
+    .rsees b { font-weight: 500; color: var(--ink); }
   `,
 })
 export class SakunaIncidentsBoard extends LiveIncidentRegister {
@@ -314,6 +317,13 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   protected readonly phaseShort = PHASE_SHORT;
   protected readonly waited = waited;
   protected readonly exportOpen = signal(false);
+  /**
+   * Improvements (14 Dec 2026): for a report sent from the app, the status and line the resident's app shows, so staff
+   * on a call hear "mine says Processing" and see it here. The incident page itself also reads a staff review's outcome.
+   */
+  protected residentView(x: RegisterItem) {
+    return residentStatus(x) && x.phase ? (RESIDENT_PHASE[x.phase] ?? null) : null;
+  }
   /** How many of the Filters panel's filters are on (type, disaster, each date). */
   protected readonly panelOn = computed(() => {
     const f = this.filters();

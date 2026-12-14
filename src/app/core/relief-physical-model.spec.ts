@@ -1,4 +1,4 @@
-import { ReliefPhysicalModel, physicalBasisChanges } from './relief-physical-model';
+import { ReliefPhysicalModel, handOverBlockers, physicalBasisChanges } from './relief-physical-model';
 import type { ReliefPhysicalApi, PhysicalFields } from './relief-physical-api';
 import { PHYSICAL_CONTRACT } from './relief-physical-api';
 import { assessmentBodyHash } from './relief-intake-assessment';
@@ -542,5 +542,106 @@ describe('Final-QA F-3b: human-paced physical records', () => {
     const other = renewed(c, 4);
     other.physical.version++;
     expect(physicalBasisChanges(c, other)).toEqual(['the physical records']);
+  });
+});
+
+describe('Improvements (14 Dec 2026): Hand over now at the counter', () => {
+  const counter = (mode: Parameters<typeof physicalFixture>[0] = 'approved') => {
+    const c = physicalFixture(mode);
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    return c;
+  };
+  const at = (c: T.B2Context) => ({
+    source: 'SYNTHETIC counter logbook page 4',
+    recipient: { member_id: c.recipients[0].member_id, identity_fingerprint: c.recipients[0].identity_fingerprint },
+  });
+
+  it('is offered only for a family at the counter, before any step, where the program allows it', () => {
+    expect(handOverBlockers(counter())).toEqual([]);
+    expect(handOverBlockers(physicalFixture())).toEqual(['This program needs a different staff member to record the receipt.']);
+    expect(handOverBlockers(counter('reserved'))).toContain('A hand-out step is already saved.');
+    const delivery = counter();
+    delivery.approved.policy.delivery.distinct_record_required = true;
+    expect(handOverBlockers(delivery)).toEqual(['This program needs a separate delivery record.']);
+    const closed = counter();
+    closed.capabilities.reserve.allowed = false;
+    expect(handOverBlockers(closed)).toEqual(['Reserving stock is not open to you for this request.']);
+  });
+
+  it('saves reserve, release and the full receipt in order, each from the record the step before it saved', async () => {
+    const c = counter(),
+      { m } = fixture(c),
+      next = { reserve: counter('reserved'), release: counter('released'), receive: counter('received') };
+    await m.initialize(actor.person_id, c.intake.id);
+    const sent: [string, Record<string, unknown>][] = [];
+    const lockedDuring: boolean[] = [];
+    vi.spyOn(m, 'command').mockImplementation(async (kind, f) => {
+      sent.push([kind, f as unknown as Record<string, unknown>]);
+      lockedDuring.push(m.handingOver());
+      m.context.set(clone(next[kind as keyof typeof next]));
+      return true;
+    });
+    const reference = { reference: 'MLG-RLF-SYNTH', reference_version: 1 };
+    const result = await m.handOver(fields(c), { ...at(c), reference });
+    expect(result).toEqual({ saved: ['reserve', 'release', 'receive'], stopped: null });
+    expect(sent.map(([k]) => k)).toEqual(['reserve', 'release', 'receive']);
+    // Each step lets go of the hand-over lock while it is sent (command keeps busy itself).
+    expect(lockedDuring).toEqual([false, false, false]);
+    const reserved = next.reserve.reservation!,
+      released = next.release.release!;
+    const release = sent[1][1],
+      receive = sent[2][1];
+    expect(release['expected_reservation']).toEqual({ id: reserved.id, version: reserved.version });
+    expect(release['expected_physical_version']).toBe(next.reserve.physical.version);
+    expect(release['quantity']).toBe(reserved.quantity);
+    expect(release['physical_confirmed']).toBe(true);
+    // Local demo (14 Dec 2026): the server refuses a release timed before its reservation, in the future, or with
+    // milliseconds. Each step takes the server's time from the step before it, to the whole second.
+    const second = (t: string) => new Date(Math.floor(Date.parse(t) / 1000) * 1000).toISOString();
+    expect(release['occurred_at']).toBe(second(next.reserve.server_time));
+    expect(receive['occurred_at']).toBe(second(next.release.server_time));
+    expect(release['distribution_reference']).toEqual(reference);
+    expect(receive['expected_release']).toEqual({ id: released.id, version: released.version });
+    expect(receive['recipient']).toEqual(at(c).recipient);
+    expect([
+      receive['issued_quantity'],
+      receive['usable_received_quantity'],
+      receive['damaged_received_quantity'],
+      receive['missing_quantity'],
+    ]).toEqual([released.quantity, released.quantity, '0', '0']);
+    expect(receive['distribution_reference']).toEqual(reference);
+    expect(m.handingOver()).toBe(false);
+  });
+
+  it('stops at the first step that is not saved and says what was saved', async () => {
+    const c = counter(),
+      { m } = fixture(c);
+    await m.initialize(actor.person_id, c.intake.id);
+    const kinds: string[] = [];
+    vi.spyOn(m, 'command').mockImplementation(async (kind) => {
+      kinds.push(kind);
+      if (kind === 'release') {
+        m.error.set('The program may need a different staff member to release it.');
+        return false;
+      }
+      m.context.set(clone(counter('reserved')));
+      return true;
+    });
+    const result = await m.handOver(fields(c), at(c));
+    expect(result).toEqual({ saved: ['reserve'], stopped: 'release' });
+    expect(kinds).toEqual(['reserve', 'release']);
+    expect(m.error()).toBe(
+      'Hand over stopped. Saved: stock reserved. Not saved: released from the warehouse. The program may need a different staff member to release it. Carry on with the steps below; what is saved stays saved.',
+    );
+    expect(m.handingOver()).toBe(false);
+  });
+
+  it('sends nothing where the program needs the separate steps', async () => {
+    const c = physicalFixture(),
+      { m } = fixture(c);
+    await m.initialize(actor.person_id, c.intake.id);
+    const command = vi.spyOn(m, 'command');
+    expect(await m.handOver(fields(c), at(c))).toEqual({ saved: [], stopped: 'reserve' });
+    expect(command).not.toHaveBeenCalled();
   });
 });

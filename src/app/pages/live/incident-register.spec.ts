@@ -6,7 +6,15 @@ import { SakunaIncidentsBoard } from '../board/sakuna-incidents-board';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { recordRoute, sourceLabel, statusLabel, RegisterItem, RegisterPage } from '../../core/incident-register-api';
+import {
+  PHASE_CHOICES,
+  recordRoute,
+  residentStatus,
+  sourceLabel,
+  statusLabel,
+  RegisterItem,
+  RegisterPage,
+} from '../../core/incident-register-api';
 import { workDestination } from './work-queue';
 import { Call, envelope, fakeBackend } from '../../../testing/fake-api';
 import { until } from '../../../testing/until';
@@ -704,6 +712,21 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(statusLabel({ kind: 'legacy', phase: null, legacy_status: 'Acknowledged' })).toBe('Acknowledged');
     expect(sourceLabel({ source: { channel: 'legacy_adopted', staff_channel: null } })).toBe('Older app report, adopted');
     expect(sourceLabel({ source: { channel: 'staff_intake', staff_channel: 'walk_in' } })).toBe('Staff · walk-in');
+  });
+
+  it('Improvements (14 Dec 2026): a report from the app shows the word the resident sees; staff and older-app rows do not', () => {
+    const row = (channel: RegisterItem['source']['channel'], phase: string | null, kind: RegisterItem['kind'] = 'command') => ({
+      kind,
+      phase,
+      source: { channel, staff_channel: null },
+    });
+    expect(residentStatus(row('resident_app', 'responding'))).toBe('Processing');
+    expect(residentStatus(row('resident_app', 'closure_review'))).toBe('Under Verification');
+    expect(residentStatus(row('resident_app', 'closed'))).toBe('Completed');
+    expect(residentStatus(row('staff_intake', 'responding'))).toBeNull();
+    expect(residentStatus(row('legacy_resident', null, 'legacy'))).toBeNull();
+    expect(PHASE_CHOICES.find(([k]) => k === 'responding')![1]).toBe('Responding (app: Processing)');
+    expect(PHASE_CHOICES.find(([k]) => k === 'closed')![1]).toBe('Closed (app: Completed)');
   });
 });
 

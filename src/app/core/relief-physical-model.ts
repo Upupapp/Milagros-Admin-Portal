@@ -56,6 +56,47 @@ export function physicalStockBasis(p: T.B2StockOptions) {
 /** How many stock pages a reservation re-reads to find its chosen batch again. */
 const STOCK_PAGES = 10;
 
+/**
+ * Improvements (14 Dec 2026): why "Hand over now" (reserve, release and the family's full receipt in one confirmation) is
+ * not offered for this record, in plain words; empty when it is. It is for a family at the counter only: nothing may be
+ * saved yet, and the program must need no separate delivery record and let the issuer record the receipt. Anything else
+ * keeps the separate steps.
+ */
+export function handOverBlockers(c: T.B2Context): string[] {
+  const out: string[] = [];
+  if (c.reservation || c.release || c.delivery || c.receipt || c.cancellation) out.push('A hand-out step is already saved.');
+  if (!c.capabilities.reserve.allowed) out.push('Reserving stock is not open to you for this request.');
+  if (c.approved.policy.delivery.distinct_record_required) out.push('This program needs a separate delivery record.');
+  if (c.approved.policy.actors.separate_issuer_receiver) out.push('This program needs a different staff member to record the receipt.');
+  if (!c.recipients.length) out.push('No verified family member is listed to receive it.');
+  return out;
+}
+/**
+ * What "Hand over now" records besides the stock choice: one proof, the person who received it, and the QR's reference.
+ * The release and the receipt each take the server's time from the step before them, to the whole second, so each is
+ * never before the step it follows and never in the future, whatever this computer's clock says.
+ */
+export type HandOverAt = {
+  source: string;
+  recipient: { member_id: string; identity_fingerprint: string };
+  reference?: { reference: string; reference_version: number };
+};
+const expectedOf = (c: T.B2Context) => ({
+  expected_intake_version: c.intake.version,
+  expected_operation_version: c.operation.version,
+  expected_claim_id: c.current_claim.id,
+  expected_claim_version: c.current_claim.version,
+  expected_physical_version: c.physical.version,
+  expected_decision_id: c.approved.decision.id,
+  expected_decision_version: c.approved.decision.version,
+  expected_binding: c.binding,
+});
+const handOverWords: Record<'reserve' | 'release' | 'receive', string> = {
+  reserve: 'stock reserved',
+  release: 'released from the warehouse',
+  receive: 'received by the family',
+};
+
 /** Current sources and exact actor-owned receipts only; never posts a recovery or mutates stock locally. */
 export class ReliefPhysicalModel {
   readonly context = signal<T.B2Context | null>(null);
@@ -68,7 +109,11 @@ export class ReliefPhysicalModel {
   readonly storageError = signal(false);
   readonly blockingEarlier = signal(false);
   readonly error = signal('');
-  readonly locked = computed(() => this.busy() || this.conflict() || this.storageError() || this.blockingEarlier() || !!this.pending());
+  /** True while "Hand over now" is between its three steps, so nothing else starts in the gaps. */
+  readonly handingOver = signal(false);
+  readonly locked = computed(
+    () => this.busy() || this.handingOver() || this.conflict() || this.storageError() || this.blockingEarlier() || !!this.pending(),
+  );
   private actor: T.B2Context['actor'] | null = null;
   private personId = '';
   private id = '';
@@ -443,6 +488,89 @@ export class ReliefPhysicalModel {
       return false;
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+  /**
+   * Improvements (14 Dec 2026): "Hand over now" for a family at the counter. Sends the reservation, then the release, then
+   * the family's full usable receipt, each built from the record the step before it saved and each checked and sent exactly
+   * as the separate steps are (`command`). It stops at the first step that is not saved and says which steps were; those stay
+   * saved, and the separate steps below carry on from there.
+   */
+  async handOver(
+    reserve: PhysicalFields<'reserve'>,
+    at: HandOverAt,
+  ): Promise<{ saved: ('reserve' | 'release' | 'receive')[]; stopped: 'reserve' | 'release' | 'receive' | null }> {
+    const saved: ('reserve' | 'release' | 'receive')[] = [],
+      first = this.context();
+    if (this.locked() || !first || handOverBlockers(first).length) return { saved, stopped: 'reserve' };
+    const stop = (kind: 'reserve' | 'release' | 'receive') => {
+      if (saved.length) {
+        const done = saved.map((k) => handOverWords[k]).join(' and ');
+        const why = this.error() ? ' ' + this.error() : '';
+        this.error.set(
+          `Hand over stopped. Saved: ${done}. Not saved: ${handOverWords[kind]}.${why} Carry on with the steps below; what is saved stays saved.`,
+        );
+      }
+      return { saved, stopped: kind };
+    };
+    const reference = at.reference ? { distribution_reference: { ...at.reference } } : {},
+      attest = (c: T.B2Context) => ({
+        physical_confirmed: true as const,
+        occurred_at: new Date(Math.floor(Date.parse(c.server_time) / 1000) * 1000).toISOString(),
+        source: at.source,
+      });
+    // `command` refuses while the page is locked, and "Hand over now" holds the lock between steps; it lets go only for
+    // the step being sent, which holds `busy` itself.
+    const send = async <K extends 'reserve' | 'release' | 'receive'>(kind: K, fields: PhysicalFields<K>) => {
+      this.handingOver.set(false);
+      try {
+        return await this.command(kind, fields);
+      } finally {
+        this.handingOver.set(true);
+      }
+    };
+    this.handingOver.set(true);
+    try {
+      if (!(await send('reserve', reserve))) return stop('reserve');
+      saved.push('reserve');
+      let c = this.context();
+      if (
+        !c?.reservation ||
+        !(await send('release', {
+          ...expectedOf(c),
+          ...attest(c),
+          expected_reservation: { id: c.reservation.id, version: c.reservation.version },
+          expected_lot_version: c.reservation.lot.lot_version,
+          unit: structuredClone(c.reservation.lot.unit),
+          quantity: c.reservation.quantity,
+          ...reference,
+        }))
+      )
+        return stop('release');
+      saved.push('release');
+      c = this.context();
+      if (
+        !c?.release ||
+        !(await send('receive', {
+          ...expectedOf(c),
+          ...attest(c),
+          expected_release: { id: c.release.id, version: c.release.version },
+          expected_delivery: c.delivery ? { id: c.delivery.id, version: c.delivery.version } : null,
+          recipient: { ...at.recipient },
+          unit: structuredClone(c.release.unit),
+          issued_quantity: c.release.quantity,
+          usable_received_quantity: c.release.quantity,
+          damaged_received_quantity: '0',
+          missing_quantity: '0',
+          citizen_reason: null,
+          ...reference,
+        }))
+      )
+        return stop('receive');
+      saved.push('receive');
+      return { saved, stopped: null };
+    } finally {
+      this.handingOver.set(false);
     }
   }
   /** Reads the stock pages again until the chosen batch is found, for a reservation's current selection binding. */
