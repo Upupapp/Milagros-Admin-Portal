@@ -16,7 +16,6 @@ const SAMPLE_ONLY = [
   // Sub functions with no server page yet (API_HIDDEN_SUBS; their page was the generic list, `:tab/:sub`).
   '/dashboard/reports-and-exports',
   '/digital-id/government-id-wallet',
-  '/digital-id/qr-scan-log',
   '/digital-id/id-card-templates',
   '/tulong/payouts',
   '/payments/payment-methods',
@@ -85,6 +84,11 @@ describe('the sample-data notice', () => {
     expect(notice()).toBeNull();
     await go('/access/audit-log/operational');
     expect(router.url).toBe('/access/audit-log/operational');
+    expect(notice()).toBeNull();
+    // Digital ID › QR scan log is live (14 Dec 2026): it checks a Resident ID's QR and reads the server's log. Each
+    // check's own sample page (`/digital-id/scan/<n>`) stays sample only.
+    await go('/digital-id/qr-scan-log');
+    expect(router.url).toBe('/digital-id/qr-scan-log');
     expect(notice()).toBeNull();
   });
 

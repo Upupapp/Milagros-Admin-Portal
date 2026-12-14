@@ -1237,6 +1237,16 @@ export const routes: Routes = [
         title: 'Resident IDs · Milagros Admin',
         loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
       },
+      // Check a Resident ID's QR and the server's scan log (API mode; the sample-data build keeps its sample list).
+      {
+        path: 'digital-id/qr-scan-log',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'digital-id', sub: 'qr-scan-log' },
+        title: 'QR scan log · Milagros Admin',
+        loadComponent: () => import('./pages/live/id-scans').then((m) => m.LiveIdScans),
+      },
       // A5 lists on the same board (API mode).
       {
         path: 'directory/offices-and-heads',

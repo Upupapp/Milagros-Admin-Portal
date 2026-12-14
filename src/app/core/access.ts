@@ -197,14 +197,15 @@ export function itemsOf(tab: Tab): string[] {
  * lead decision of 17 Nov 2026, reversible). App content › App text & labels: the app never reads the texts, so an
  * edit there would change nothing residents see. Owner, 23 Nov 2026: an API build never passes sample data off as
  * live, so the sub functions with no server page yet are not shown either (their page was the generic sample list):
- * Dashboard › Reports & exports, Digital ID › Government ID wallet, QR scan log and ID card templates, Tulong ›
- * Payouts, Payments › Payment methods and Reconciliation, and Access control › Scopes. Hidden from the sidebar,
- * search, links and typed addresses (which go to Not found) until each works end to end. The sub functions stay in
- * `nav.ts` and the roles, and the sample-data build keeps its sample pages.
+ * Dashboard › Reports & exports, Digital ID › Government ID wallet and ID card templates, Tulong › Payouts, Payments ›
+ * Payment methods and Reconciliation, and Access control › Scopes. Hidden from the sidebar, search, links and typed
+ * addresses (which go to Not found) until each works end to end. The sub functions stay in `nav.ts` and the roles, and
+ * the sample-data build keeps its sample pages. Digital ID › QR scan log left the list on 14 Dec 2026: it reads the
+ * server's log and checks a Resident ID's QR (`pages/live/id-scans.ts`).
  */
 const API_HIDDEN_SUBS: Readonly<Record<string, readonly string[]>> = {
   dashboard: ['reports-and-exports'],
-  'digital-id': ['government-id-wallet', 'qr-scan-log', 'id-card-templates'],
+  'digital-id': ['government-id-wallet', 'id-card-templates'],
   tulong: ['payouts'],
   payments: ['payment-methods', 'reconciliation'],
   'app-content': ['app-text-and-labels'],

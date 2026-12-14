@@ -190,10 +190,15 @@ export class LiveCoordinationPage {
   readonly failText = signal('');
   /** Board 30 A: a contact that could not be read shows the not-here card instead of the page. */
   readonly notHere = computed(() => this.view === 'verify' && this.id !== 'new' && !this.contact() && this.readDone() && !this.receipt());
+  /**
+   * The person's own directory scope from the last context read, for the not-here card's "You can see contacts for" line. A 403 on
+   * the contact clears `context` (its actions drive the buttons) but not this: it describes the reader, not the contact.
+   */
+  private readonly ownScope = signal<CoordinationContext | null>(null);
   readonly notHereWhy = computed(() => {
     const code = this.failCode();
     // Live Flow 4 (14 Dec 2026): say what the person can see, so the card is not a dead end.
-    const can = directoryScopeLine(this.context(), this.names());
+    const can = directoryScopeLine(this.ownScope(), this.names());
     const see = can ? ` ${can}` : '';
     if (code === 'OUT_OF_SCOPE') return `It belongs to a barangay outside your access. Nothing was changed.${see}`;
     if (OUTSIDE.includes(code)) return `It is outside your directory access. Nothing was changed.${see}`;
@@ -264,6 +269,7 @@ export class LiveCoordinationPage {
     this.historyNext.set(null);
     this.busy.set(false);
     this.context.set(null);
+    this.ownScope.set(null);
     this.rows.set([]);
     this.contact.set(null);
     this.latest.set(null);
@@ -304,6 +310,7 @@ export class LiveCoordinationPage {
         this.failCode.set(e instanceof ApiError ? e.code : '');
         this.failText.set(describeError(e));
         if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
+        if (e instanceof ApiError && e.status === 401) this.ownScope.set(null);
         if (e instanceof ApiError && [401, 403].includes(e.status)) {
           this.contact.set(null);
           this.rows.set([]);
@@ -334,6 +341,7 @@ export class LiveCoordinationPage {
       const context = await this.api.context(this.controller?.signal);
       if (g !== this.generation) return;
       this.context.set(context);
+      this.ownScope.set(context);
       if (this.view === 'directory') {
         const page = await this.api.list({ search: this.search() }, this.controller?.signal);
         if (g === this.generation) {

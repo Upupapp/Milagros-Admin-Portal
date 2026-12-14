@@ -50,6 +50,7 @@ All values are samples; mobile numbers are masked and cannot be dialled.
 | `/digital-id/issue` | "Issue an ID" on Resident IDs, "Reissue" on an ID | Three-step stepper: resident, check the details, validity |
 | `/digital-id/wallet/<type>` | Government ID wallet list, a wallet row on an ID | What the app asks for that ID type, and the residents who added one |
 | `/digital-id/scan/<n>` | QR scan log, an ID's QR checks | Result and why, where and when, what the scanner read |
+| `/digital-id/qr-scan-log` (API builds) | The sidebar, Digital ID › QR scan log | "Check a Resident ID": the place, then the camera or a photo or screenshot of the QR, read on the device; the code goes only to `POST /staff/id-scans/verify` and is never shown. The result (Valid, Expired, Suspended, Replaced, Invalid), the holder and the reason, then "Check another". Under it the server's log (`GET /staff/id-scans`), newest first, with a result filter and a resident-number search; read again after each check (`pages/live/id-scans.ts`) |
 
 ## Verification
 

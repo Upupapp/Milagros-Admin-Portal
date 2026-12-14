@@ -153,6 +153,23 @@ describe('S10 connected screen boundaries', () => {
     expect(page.availabilityEvidence()).toBe('');
     expect(page.receipt()?.version).toBe(2);
   });
+  it('a contact outside the scope still says what the person can see (live Flow 4, 15 Dec 2026)', async () => {
+    const { page, api, current, fixture } = await setup();
+    api.context.mockResolvedValue({
+      actions: ['View'],
+      person_id: 'other',
+      super_admin: false,
+      scope: { lgu: false, office_ids: ['o1'], barangay_ids: ['b1'], event_ids: [], centre_ids: [] },
+    });
+    api.get.mockRejectedValue(new ApiError(403, 'OUT_OF_SCOPE', 'denied'));
+    current.set({ id: 'other', superAdmin: false });
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(page.notHere()).toBe(true));
+    expect(page.context()).toBeNull();
+    expect(page.notHereWhy()).toBe(
+      'It belongs to a barangay outside your access. Nothing was changed. You can see contacts for: Barangay b1 and 1 office.',
+    );
+  });
 });
 
 it('clears lifecycle evidence across contact route and actor changes without a write', async () => {

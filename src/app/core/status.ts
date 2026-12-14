@@ -74,6 +74,8 @@ const STATUS_TONE: Record<string, Tone> = {
   Full: 'rose',
   Active: 'green',
   Suspended: 'rose',
+  // A Resident ID check (Digital ID › QR scan log): a code that is not a Resident ID. Replaced stays slate.
+  Invalid: 'rose',
   Published: 'green',
   Live: 'green',
   Shown: 'green',

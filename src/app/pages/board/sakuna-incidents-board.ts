@@ -262,7 +262,8 @@ const TYPE_ICON: Record<string, string> = {
     .toolbar .bsearch { flex: 1 1 18rem; min-width: 14rem; } .toolbar .bsearch input { min-height: var(--fh); border-radius: var(--r-md); font-size: var(--fs-sm); }
     .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--fh); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
     .fp:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .fp select { appearance: none; -webkit-appearance: none; field-sizing: content; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 0 calc(var(--s-5) + var(--s-1)) 0 0; min-height: calc(var(--fh) - 2px); max-width: 12rem; cursor: pointer; }
+    /* 16rem fits the longest phase, "Responding (app: Processing)" (15 Dec 2026: 12rem cut it). */
+    .fp select { appearance: none; -webkit-appearance: none; field-sizing: content; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 0 calc(var(--s-5) + var(--s-1)) 0 0; min-height: calc(var(--fh) - 2px); max-width: 16rem; cursor: pointer; }
     .fp input { min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; min-height: calc(var(--fh) - 2px); padding: 0; }
     .fp select:focus-visible, .fp input:focus-visible { outline: none; }
     .fp .pl { color: var(--muted); white-space: nowrap; }
@@ -277,6 +278,7 @@ const TYPE_ICON: Record<string, string> = {
     .bhead h2 { flex: 1 1 auto; }
     @media (max-width: 760px) {
       .toolbar .bsearch { flex: 1 1 100%; min-width: 0; }
+      .toolbar .fp select { min-width: 0; }
       .toolbar .layout { flex: 1 1 100%; margin-left: 0; } .toolbar .layout button { flex: 1 1 0; justify-content: center; }
     }
     .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
