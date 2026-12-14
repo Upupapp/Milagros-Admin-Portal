@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../core/access';
 import { barangayShort } from '../core/barangays';
@@ -15,6 +15,7 @@ import { ActionRail, RailAction } from './action-rail';
 import { CountTile, FamilyHead } from './family-head';
 import { MemberCard } from './member-card';
 import { NotHere } from './not-here';
+import { BackLink } from './back-link';
 
 type View = 'members' | 'residence' | 'families';
 
@@ -34,7 +35,7 @@ const CHIP: Record<string, string> = {
 @Component({
   selector: 'app-household-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, FamilyHead, MemberCard, ActionRail],
+  imports: [BackLink, Icon, NotHere, FamilyHead, MemberCard, ActionRail],
   styles: `
     .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: var(--s-3); align-items: start; }
     .main { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
@@ -44,7 +45,7 @@ const CHIP: Record<string, string> = {
   `,
   template: `
     @if (rec(); as r) {
-      @if (canList()) { <a class="back" routerLink="/residents/households"><app-icon name="back" [size]="16" />Households</a> }
+      @if (canList()) { <a class="back" appBackLink="/residents/households" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Households') }}</a> }
       <div class="top">
         <div class="main">
           <app-family-head [level]="1" headingId="hh-h" [title]="r.household.familyName.replace(' Family', '') + ' household'" [pill]="{ label: r.household.record, tone: tone(r.household.record) }" [sub]="subline()" [tiles]="counts()" />

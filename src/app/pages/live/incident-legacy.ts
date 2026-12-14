@@ -11,6 +11,7 @@ import { ConfirmDialog } from './live-bits';
 import { exactDateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { phaseTone } from '../../core/status';
+import { BackLink } from '../back-link';
 
 /**
  * One older-app (legacy) incident report, at `/sakuna/incident-reports/<id or ref>` (Sakuna v2 §2). Reads
@@ -21,9 +22,9 @@ import { phaseTone } from '../../core/status';
 @Component({
   selector: 'app-live-incident-legacy',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, ConfirmDialog],
+  imports: [BackLink, RouterLink, Icon, NotHere, ConfirmDialog],
   template: `
-    <a class="back" routerLink="/sakuna/incident-reports"><app-icon name="chevron" [size]="14" style="transform: rotate(180deg)" />Incident reports</a>
+    <a class="back" appBackLink="/sakuna/incident-reports" #bk="back"><app-icon name="chevron" [size]="14" style="transform: rotate(180deg)" />{{ bk.label('Incident reports') }}</a>
     @if (missing()) {
       <app-not-here what="report" [why]="missing()" to="/sakuna/incident-reports" label="Back to Incident reports" />
     } @else if (loading() && !x()) {

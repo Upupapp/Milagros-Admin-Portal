@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { AlertCandidate, AlertCommunity, AlertContext, AlertMember } from '../../core/alerts-api';
 import { ApiError, describeError } from '../../core/api-client';
@@ -11,6 +11,7 @@ import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { fmtDate, manilaDay } from '../../core/dates';
+import { BackLink } from '../back-link';
 
 const BASE = '/sakuna/advisories-and-alerts';
 const DAY = 86400000;
@@ -30,9 +31,9 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
  */
 @Component({
   selector: 'app-advisory-audiences',
-  imports: [PageFrame, ListState, ConfirmDialog, Pager, RouterLink, Icon],
+  imports: [BackLink, PageFrame, ListState, ConfirmDialog, Pager, Icon],
   template: `
-    <a class="back" [routerLink]="backLink()"><app-icon name="back" [size]="16" />{{ backLabel() }}</a>
+    <a class="back" [appBackLink]="backLink()" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label(backLabel()) }}</a>
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()" />
     @if (!canManage()) {
       <section class="card stack"><h2>Audiences are not in your access</h2><p class="muted">Setting up audiences needs {{ live ? 'Manage advisory targeting' : 'Publish' }} on Advisories & alerts.</p></section>

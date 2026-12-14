@@ -11,6 +11,7 @@ import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { requestError } from './request-page';
 import { Toasts } from '../../core/toast';
+import { BackLink } from '../back-link';
 
 /**
  * Files a request for a verified resident at the counter (API mode), with the service's own form from the server.
@@ -19,7 +20,7 @@ import { Toasts } from '../../core/toast';
 @Component({
   selector: 'app-live-walk-in',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere],
+  imports: [BackLink, RouterLink, Icon, NotHere],
   template: `
     @if (missing()) {
       <app-not-here what="service" [why]="missing()" to="/dokyu/services-catalogue" label="Back to the catalog" />
@@ -29,7 +30,7 @@ import { Toasts } from '../../core/toast';
     } @else {
       @let d = s()!;
       @let def = d.live!;
-      <a class="back" [routerLink]="backUrl()"><app-icon name="back" [size]="16" />{{ hasCatalogue() ? def.name : d.kind === 'tulong' ? 'Applications' : 'Request queue' }}</a>
+      <a class="back" [appBackLink]="backUrl()" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label(hasCatalogue() ? def.name : d.kind === 'tulong' ? 'Applications' : 'Request queue') }}</a>
       <section class="banner rise">
         <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">

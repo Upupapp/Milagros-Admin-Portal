@@ -7,6 +7,7 @@ import { Icon } from '../../core/ui';
 import { ConfirmDialog } from './live-bits';
 import type { StaffComment } from './post-comments';
 import { age } from './balita-data';
+import { BackLink } from '../back-link';
 
 const PAGE = 20;
 
@@ -17,9 +18,9 @@ const PAGE = 20;
  */
 @Component({
   selector: 'app-balita-comments',
-  imports: [RouterLink, Icon, ConfirmDialog],
+  imports: [BackLink, RouterLink, Icon, ConfirmDialog],
   template: `
-    <a class="back" routerLink="/balita/balita-posts"><app-icon name="back" [size]="16" />Balita posts</a>
+    <a class="back" appBackLink="/balita/balita-posts" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Balita posts') }}</a>
     <section class="card wrapc" aria-labelledby="ac-h">
       <h1 id="ac-h">All comments</h1>
       <p class="muted">Residents' comments on Balita posts, newest first. Hidden ones leave the app; residents see “Hidden by the LGU”.</p>

@@ -21,6 +21,7 @@ import { fmtDate } from '../../core/dates';
 import { sectorsOfClasses } from '../../core/sectors';
 import { SectorChips } from '../sector-chips';
 import { toneOf } from '../../core/status';
+import { BackLink } from '../back-link';
 
 const QUEUE = '/residents/verification-queue';
 const APPEALS = '/residents/rejected-and-appeals';
@@ -33,7 +34,7 @@ const RECORD = '/residents/verification/';
  */
 @Component({
   selector: 'app-live-verify-review',
-  imports: [RouterLink, NotHere, Icon, SectorChips],
+  imports: [BackLink, RouterLink, NotHere, Icon, SectorChips],
   template: `
     @if (missing()) {
       <app-not-here what="verification" [why]="missing()" to="/residents/verification-queue" label="Back to the queue" />
@@ -45,7 +46,7 @@ const RECORD = '/residents/verification/';
     } @else {
       @let d = v()!;
       <div class="detail rise">
-        <a class="back" [routerLink]="place().path" [queryParams]="place().query"><app-icon name="back" [size]="16" />{{ place().label }}</a>
+        <a class="back" [appBackLink]="place().path" [backQuery]="place().query" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label(place().label) }}</a>
         <section class="card stack" style="gap: var(--s-3)">
           <div class="wrap" style="align-items: center; gap: var(--s-3)">
             <span class="avatar tone-blue" style="width: var(--ctl-xl); height: var(--ctl-xl); font-size: var(--fs-lg)">{{ initialsOf(d.resident.name) }}</span>

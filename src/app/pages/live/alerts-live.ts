@@ -51,6 +51,8 @@ import { InfoTip } from '../info-tip';
 import { ConfirmDialog } from './live-bits';
 import { barangaysText } from '../../core/barangays';
 import { num } from '../../core/money';
+import { BackLink } from '../back-link';
+import { AdvisoryPhone, AdvisoryPhoneView } from './advisory-phone';
 
 /** "1 resident", "1,204 residents". */
 const people = (k: number) => num(k) + (k === 1 ? ' resident' : ' residents');
@@ -96,6 +98,8 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
 @Component({
   selector: 'app-live-alerts',
   imports: [
+    BackLink,
+    AdvisoryPhone,
     PlainRecord,
     ManilaPipe,
     PageParts,
@@ -470,7 +474,6 @@ export class LiveAlertsPage {
     return channel === 'sms' ? 'Not connected' : 'At publication';
   }
   /** Round 5 board 40 B: the preview tab (display only). */
-  readonly previewTab = signal<'app' | 'push' | 'sms'>('app');
   /**
    * Owner (14 Dec 2026): Audience is one field that opens a card (the whole municipality, or a checklist of
    * communities), and the issue and expiry times are one field that opens a card to pick the range.
@@ -643,6 +646,8 @@ export class LiveAlertsPage {
     if (this.busy() || this.writing()) return 'Wait for the current request to finish.';
     return '';
   }
+  /** Owner (14 Dec 2026): the Advisories & alerts list, which took over Advisory operations; back links fall back to it. */
+  readonly board = '/sakuna/advisories-and-alerts';
   link(view: string, id?: string) {
     return ['/sakuna/advisories-and-alerts', view, ...(id ? [id] : [])];
   }
@@ -936,6 +941,62 @@ export class LiveAlertsPage {
   previewState(d: AlertContent) {
     const later = !!d.issued_at && this.parseTime(d.issued_at) > this.now();
     return later ? { current: false, word: 'Not yet in effect' } : { current: true, word: 'Current' };
+  }
+  /**
+   * Owner (14 Dec 2026, moved from the board): the reach figure, named for what it counts. A published advisory went to
+   * the residents it reached at publication (later audience changes don't change it); before that, the residents with
+   * the app who are in its audience now.
+   */
+  reachOf(b: AlertBundle) {
+    const pub = b.advisory.publication;
+    return pub
+      ? { label: 'Sent at publication', n: pub.recipient_count }
+      : { label: 'In the audience, with the app', n: b.audience?.known_registered_eligible ?? 0 };
+  }
+  /** The barangays it reaches, as the server last counted them (none when it sent no count). */
+  reachCommunities(b: AlertBundle) {
+    return b.audience?.communities ?? [];
+  }
+  /** Notifications the provider confirmed delivered, out of the residents it reaches; null when nothing proves it. */
+  deliveredOf(b: AlertBundle) {
+    if (b.provider.state === 'unavailable') return null;
+    const parts = this.reachCommunities(b).map((c) => c.provider_delivered);
+    if (!parts.length || parts.some((p) => p === null)) return null;
+    const count = parts.reduce<number>((t, p) => t + (p ?? 0), 0),
+      of = this.reachOf(b).n;
+    return { count, pct: of ? Math.round((count / of) * 100) : 0 };
+  }
+  fmt(n: number) {
+    return num(n);
+  }
+  /** Owner (14 Dec 2026): the phone beside the form, from the form's own values. */
+  phoneDraft(d: AlertContent): AdvisoryPhoneView {
+    return this.phoneView(d, this.previewState(d).current ? 'current' : 'later');
+  }
+  /** Owner (14 Dec 2026): the phone beside the advisory's page: current while it is in effect, ended once withdrawn,
+   *  replaced or past its expiry, otherwise not yet in effect. */
+  phoneOf(b: AlertBundle): AdvisoryPhoneView {
+    const a = b.advisory;
+    if (this.isEnded(a.state)) return this.phoneView(a.content, 'ended', a.state === 'Withdrawn' ? 'Withdrawn' : 'Replaced');
+    if (a.published_at && this.now() >= Date.parse(a.content.expires_at)) return this.phoneView(a.content, 'ended', 'Ended');
+    return this.phoneView(a.content, a.published_at && this.validNow() ? 'current' : 'later');
+  }
+  private phoneView(d: AlertContent, phase: AdvisoryPhoneView['phase'], endedWord?: string): AdvisoryPhoneView {
+    return {
+      title: d.title,
+      body: d.body,
+      level: d.level,
+      action: d.protective_action,
+      help: d.assistance,
+      authority: d.authority,
+      area: this.affectedArea(d),
+      issued: d.issued_at ? this.when(d.issued_at) : '',
+      expires: d.expires_at ? this.when(d.expires_at) : '',
+      push: d.push_text,
+      sms: d.sms_text,
+      phase,
+      endedWord,
+    };
   }
   setAudience(value: AlertContent['audience']) {
     this.setField('audience', value);

@@ -2,7 +2,7 @@
 <header class="phead">
   <div class="ttl">
     @if (id()) {
-    <a class="back" [routerLink]="link('risk', id()!)">‹ {{ barangayLabel() }}</a>
+    <a class="back" [appBackLink]="link('risk', id()!)" #bk="back">‹ {{ bk.label(barangayLabel()) }}</a>
     }
     <h1>{{ title() }}</h1>
     @if (id() && bundle()) {

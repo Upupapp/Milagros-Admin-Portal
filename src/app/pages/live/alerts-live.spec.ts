@@ -606,7 +606,8 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(level().textContent).toBe('Danger');
     expect(level().classList).toContain('tone-rose');
     expect(el.querySelector('.cprev .phone a')).toBeNull();
-    click(el, 'Push');
+    // Owner (14 Dec 2026): the shared phone's tabs are In the app, Lock screen and SMS.
+    click(el, 'Lock screen');
     fixture.detectChanges();
     expect(phone()).toContain('Sample push.');
     click(el, 'SMS');
@@ -782,11 +783,22 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     // The delivery log and the history fold to one line each.
     const folds = Array.from(el.querySelectorAll<HTMLDetailsElement>('.rvfold'));
     expect(folds.map((d) => text(d.querySelector('summary b')))).toEqual(['Delivery log', 'Advisory history', 'Withdraw or replace']);
-    expect(folds.map((d) => d.open)).toEqual([false, false, false]);
+    // Owner (14 Dec 2026): the history is open, so the page beside the phone has no empty space; the others stay folded.
+    expect(folds.map((d) => d.open)).toEqual([false, true, false]);
     expect(text(folds[0].querySelector('summary span'))).toBe('No sends yet');
     expect(text(folds[1].querySelector('summary span'))).toBe('1 entry');
     // No evidence source or publication reason to type.
     expect(el.querySelectorAll('.rvside textarea, .rvside input:not([type=checkbox])').length).toBe(0);
+    // Owner (14 Dec 2026): what residents get on a phone beside the page (a draft is not yet in effect), and whether it got
+    // through, moved here from the board.
+    expect(text(el.querySelector('#rvp-h'))).toBe('What residents get');
+    expect(text(el.querySelector('.rvphone .pstate'))).toBe('Not yet in effect');
+    expect(Array.from(el.querySelectorAll('.rvphone .pvtabs button')).map((b) => text(b))).toEqual(['In the app', 'Lock screen', 'SMS']);
+    expect(el.querySelector('.rvphone a')).toBeNull();
+    expect(text(el.querySelector('#rvr-h'))).toBe('Did it get through?');
+    // Its back link falls back to the Advisories & alerts list (Advisory operations is folded into it).
+    expect(text(el.querySelector('a.rvback'))).toBe('‹ Advisories & alerts');
+    expect(el.querySelector('a.rvback')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts');
   });
 
   it('one confirmation for review and approval: Approve waits for the tick, then reviews and approves', async () => {

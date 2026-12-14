@@ -1,20 +1,18 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { AlertBundle, AlertsApi, CanonicalAlert } from '../../core/alerts-api';
+import { AlertsApi, CanonicalAlert } from '../../core/alerts-api';
 import { tabByKey } from '../../core/nav';
-import { dateTime, fmtDate, timeOfDay, weekday } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
 import { OfficeAssignmentHint } from '../live/office-access';
 import { BannerFigure, PageFrame } from '../page-frame';
-import { PhoneFrame } from './phone-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { SAKUNA_BOARD_STYLES } from './sakuna-chips';
 import { num } from '../../core/money';
-import { InfoTip } from '../info-tip';
 
 const LEVEL: Record<string, string> = { danger: 'Danger', warning: 'Warning', info: 'Information' };
 const LEVEL_TONE: Record<string, string> = { danger: 'rose', warning: 'gold', info: 'blue' };
@@ -28,7 +26,7 @@ const BASE = '/sakuna/advisories-and-alerts';
  */
 @Component({
   selector: 'app-sakuna-advisories-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, PhoneFrame, OfficeAssignmentHint, InfoTip],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, OfficeAssignmentHint],
   template: `
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc">
       @if (canCompose()) { <a inBanner class="btn light" [routerLink]="base + '/compose'"><app-icon name="plus" [size]="16" />New advisory</a> }
@@ -58,97 +56,31 @@ const BASE = '/sakuna/advisories-and-alerts';
       } @else {
         <app-list-state [loading]="loading()" [error]="error()" [count]="list().length" what="advisories" [empty]="emptyText()" (retry)="load()" />
       }
+      <!-- Owner (14 Dec 2026, canvas "Advisory section prototype"): one list for every advisory, in the tab it belongs to, in
+           place of the small cards, the big card and the phone preview (the phone is on the advisory's own page now), and
+           in place of the separate Advisory operations page. A row opens the advisory. -->
       @if (list().length) {
-        <div class="cards" role="list" aria-label="Advisories">
-          @for (a of list(); track a.id) {
-            <!-- E2E (11 Dec 2026): a withdrawn or replaced advisory shows no level, as the app shows none for it. -->
-            <button type="button" role="listitem" [class]="'acard' + (ended(a) ? '' : ' lv-' + a.content.level)" [class.on]="a.id === pickedId()" [attr.aria-pressed]="a.id === pickedId()" (click)="pickedId.set(a.id)">
-              @if (!ended(a)) { <span [class]="'lv tone-' + tone(a)">{{ level(a) }}</span> }
-              <span class="at">{{ a.content.title }}</span>
-              <span class="ends"><app-icon name="clock" [size]="14" />{{ ends(a) }}</span>
-            </button>
-          }
-        </div>
-      }
-      @if (picked(); as a) {
-        <div class="agrid">
-          <section class="bcard" aria-labelledby="ad-h" [attr.aria-busy]="detailLoading()">
-            <div class="wrap" style="gap: var(--s-1)">@if (!ended(a)) { <span [class]="'tag tone-' + tone(a)">{{ level(a) }}</span> }<span [class]="'tag ' + (live(a) ? 'tone-green' : 'tone-slate')">{{ live(a) ? 'In effect' : stage(a) }}</span></div>
-            <h2 id="ad-h" class="big">{{ a.content.title }}</h2>
-            <p class="bnote">{{ scope() }}</p>
-            <div class="time">
-              <span class="tbar" aria-hidden="true"><i [style.width.%]="elapsed(a)"></i></span>
-              <div class="tl"><span>{{ when(a.content.issued_at) }}</span><b>{{ ends(a) }}</b><span>{{ when(a.content.expires_at) }}</span></div>
-            </div>
-            <p class="msg">{{ a.content.body }}</p>
-            <dl class="kvs">
-              <div><dt>{{ reach()?.label ?? 'Residents it reaches' }}</dt><dd>{{ reach() ? people(reach()!.n) : '–' }}</dd></div>
-              <div><dt>Getting help</dt><dd>{{ a.content.assistance || 'Not recorded' }}</dd></div>
-            </dl>
-            @if (detailError()) { <p class="notice bad" role="alert">{{ detailError() }}</p> }
-            <div class="bfoot">
-              <a class="btn primary" [routerLink]="[base, 'review', a.id]">Open advisory</a>
-              @if (canCompose() && live(a)) { <a class="btn" [routerLink]="base + '/compose'"><app-icon name="send" [size]="14" />Post an update</a> }
-              @if (canFollowup() && followable(a)) { <a class="btn" [routerLink]="[base, 'coverage', a.id]" [queryParams]="{ step: 'Follow-up' }">Follow-up</a> }
-              @if (canPublish() && (a.state === 'Published' || a.state === 'Approved')) { <a class="btn danger" [routerLink]="[base, 'review', a.id]" [queryParams]="{ step: 'Withdraw' }">Withdraw</a> }
-            </div>
-          </section>
-
-          <section class="bcard" aria-labelledby="dg-h">
-            <div class="bhead"><h2 id="dg-h">Did it get through?</h2>@if (detail()) { <span class="bnote">As of {{ when(detail()!.server_time) }}</span> }</div>
-            @if (detail(); as d) {
-              @if (reach(); as r) { <div class="meter"><div class="mrow"><span>{{ r.label }}</span><b>{{ fmt(r.n) }}</b></div><span class="mbar" aria-hidden="true"><i style="width: 100%"></i></span></div> }
-              @if (delivered(); as n) {
-                <div class="meter"><div class="mrow"><span>Notification delivered</span><b>{{ fmt(n.count) }} · {{ n.pct }}%</b></div><span class="mbar" aria-hidden="true"><i class="dk" [style.width.%]="n.pct"></i></span></div>
-              } @else {
-                <p class="bempty">Delivery is not confirmed. {{ d.provider.state === 'unavailable' ? 'The message provider is not connected.' : 'The provider has not reported any delivery for this advisory yet.' }}</p>
-              }
-              @if (d.audience.communities.length) {
-                <h3 class="bsub">By barangay</h3>
-                <ul class="comm">@for (c of d.audience.communities; track c.community_id) {
-                  <li><span>{{ communityName(c.community_id) }}</span><span class="bnote">{{ fmt(c.known_registered_eligible) }} in this audience now · {{ c.provider_delivered === null ? 'delivery not confirmed' : fmt(c.provider_delivered) + ' delivered' }}</span></li>
-                }</ul>
-              }
-              @if (canCoverage()) { <a class="btn small" [routerLink]="[base, 'coverage', a.id]">See coverage</a> }
-            } @else if (!detailLoading()) {
-              <p class="bempty">No delivery details for this advisory.</p>
-            }
-          </section>
-
-          <aside class="pv" aria-label="What residents get">
-            <div class="named"><p class="bsub">What residents get</p
-              ><app-info about="What residents get"
-                ><p>The lock screen shows the push as the phone draws it, cutting a long message. A push goes out only while advisory push is switched on.</p>
-                @if (a.content.level === 'danger') { <p>A danger advisory uses the Emergency channel and rings even in quiet hours.</p> }</app-info
-              ></div>
-            <div class="seg" role="tablist" aria-label="Preview">
-              <button type="button" role="tab" [attr.aria-selected]="pv() === 'lock'" [class.on]="pv() === 'lock'" (click)="pv.set('lock')">Lock screen</button>
-              <button type="button" role="tab" [attr.aria-selected]="pv() === 'app'" [class.on]="pv() === 'app'" (click)="pv.set('app')">In the app</button>
-            </div>
-            <!-- FE-02: copies of what the app shows (Milagros-Mobile): the Notifications screen's Advisories row
-                 (notifications_screen.dart _tile, a server item from notification_feed.dart) and the system
-                 notification (push_notifications.dart shows the push title and body). Since BE-04 the server sends the
-                 advisory's own title and body (Milagros-Backend alerts/push.ts advisoryNotice; the body is capped at
-                 1,500 bytes), and danger advisories push on the Emergency channel. -->
-            @if (pv() === 'lock') {
-              <app-phone-frame [lock]="true">
-                <div class="clock"><b>{{ clock() }}</b><span>{{ today() }}</span></div>
-                <div class="note"><span class="who"><span class="m" aria-hidden="true">M</span>Milagros</span><b>{{ a.content.title }}</b><span class="clip">{{ a.content.body }}</span></div>
-              </app-phone-frame>
-            } @else {
-              <app-phone-frame title="Notifications" [center]="true">
-                <div class="ichips"><span>All</span><span>Requests</span><span>Balita</span><span>Events</span><span class="on">Advisories</span></div>
-                <span class="grp">TODAY</span>
-                <div class="irow">
-                  <span class="idisc" aria-hidden="true"><app-icon name="alert" [size]="16" /></span>
-                  <span class="itext"><span class="ikind">Advisory</span><b>{{ a.content.title }}</b><span class="ibody">{{ a.content.body }}</span></span>
-                  <span class="dot" aria-hidden="true"></span>
-                </div>
-              </app-phone-frame>
-              <p class="cap">The app's Notifications, Advisories: the row a resident sees. Opening it shows the advisory itself.</p>
-            }
-          </aside>
-        </div>
+        <section class="bcard alist" aria-label="Advisories">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th scope="col">Advisory</th><th scope="col">Level</th><th scope="col">Status</th><th scope="col">Area</th><th scope="col">{{ whenHead() }}</th><th scope="col">Did it get through?</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+              <tbody>
+                @for (a of list(); track a.id) {
+                  <tr (click)="open(a)">
+                    <td><b class="at">{{ a.content.title }}</b>@if (a.content.authority) { <small>from {{ a.content.authority }}</small> }</td>
+                    <!-- E2E (11 Dec 2026): a withdrawn or replaced advisory shows no level, as the app shows none for it. -->
+                    <td>@if (!ended(a)) { <span [class]="'tag tone-' + tone(a)">{{ level(a) }}</span> } @else { <span class="none">–</span> }</td>
+                    <td><span [class]="'tag ' + stateTone(a)">{{ stateWord(a) }}</span></td>
+                    <td class="muted">{{ area(a) }}</td>
+                    <td class="muted">{{ whenWord(a) }}</td>
+                    <td class="muted">{{ reachWord(a) }}</td>
+                    <td class="go"><a class="btn small" [routerLink]="[base, 'review', a.id]" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + a.content.title">Open</a></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
       }
     }
   `,
@@ -171,44 +103,21 @@ const BASE = '/sakuna/advisories-and-alerts';
     .qact small { font-size: var(--fs-xs); color: var(--muted); }
     .qi { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-tile); display: grid; place-items: center; background: var(--brand-50); color: var(--brand); }
     @media (max-width: 560px) { .qhero { flex-direction: column; align-items: flex-start; } }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: var(--s-3); }
-    .acard { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); text-align: left; border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); border-top: 4px solid var(--slate); box-shadow: var(--shadow-sm); cursor: pointer; font: inherit; color: inherit; min-width: 0; }
-    .acard.lv-danger { border-top-color: var(--rose); } .acard.lv-warning { border-top-color: var(--gold); } .acard.lv-info { border-top-color: var(--processing); }
-    .acard.on { border-color: var(--brand); box-shadow: var(--shadow-brand); }
-    .lv { font-size: var(--fs-xs); font-weight: 500; background: transparent; }
-    .lv.tone-rose { color: var(--rose); } .lv.tone-gold { color: var(--gold-800); } .lv.tone-blue { color: var(--processing-700); }
-    .at { color: var(--ink); font-weight: 500; font-size: var(--fs-md); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-    .ends { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
-    .agrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(260px, 300px); gap: var(--s-4); align-items: start; }
-    @media (max-width: 1200px) { .agrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .pv { grid-column: 1 / -1; } }
-    @media (max-width: 800px) { .agrid { grid-template-columns: minmax(0, 1fr); } }
-    h2.big { font-size: var(--fs-xl); letter-spacing: -.3px; }
-    .time { display: flex; flex-direction: column; gap: var(--s-1); }
-    .tbar { display: block; height: var(--s-1); border-radius: var(--r-pill); background: var(--brand-100); overflow: hidden; } .tbar i { display: block; height: 100%; background: var(--brand); }
-    .tl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-xs); color: var(--muted); } .tl b { color: var(--ink); font-weight: 500; }
-    .msg { font-size: var(--fs-sm); color: var(--text); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
-    .meter { display: flex; flex-direction: column; gap: var(--s-1); }
-    .mrow { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); } .mrow b { font-weight: 500; font-variant-numeric: tabular-nums; }
-    .mbar { display: block; height: var(--s-3); border-radius: var(--r-sm); background: var(--slate-50); overflow: hidden; } .mbar i { display: block; height: 100%; background: var(--brand-300); } .mbar i.dk { background: var(--brand); }
-    .comm { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .comm li { display: flex; flex-direction: column; padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--ink); }
-    .pv { display: flex; flex-direction: column; gap: var(--s-2); }
-    .clock { padding-top: var(--s-4); display: flex; flex-direction: column; align-items: center; } .clock b { font-size: var(--fs-4xl); font-weight: 600; } .clock span { font-size: var(--fs-xs); }
-    .note { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--text); }
-    .note b { color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
-    .who { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-2xs); color: var(--muted); }
-    .m { width: var(--s-4); height: var(--s-4); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-size: var(--fs-3xs); font-weight: 600; }
-    .ichips { display: flex; gap: var(--s-1); overflow: hidden; } .ichips span { flex: none; padding: var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--white); border: 1px solid var(--line); color: var(--slate); font-size: var(--fs-2xs); }
-    .ichips .on { background: var(--brand); border-color: var(--brand); color: var(--white); font-weight: 500; }
-    .grp { padding: var(--s-2) var(--s-0) 0; font-size: var(--fs-2xs); font-weight: 500; letter-spacing: .4px; color: var(--muted); }
-    .irow { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
-    .idisc { flex: none; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; display: grid; place-items: center; background: var(--rose-50); color: var(--rose); }
-    .itext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
-    .ikind { font-size: var(--fs-2xs); font-weight: 500; color: var(--rose); }
-    .itext b { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
-    .ibody { color: var(--muted); line-height: 1.38; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-    .dot { flex: none; width: var(--s-2); height: var(--s-2); margin-top: var(--s-1); border-radius: 50%; background: var(--rose); }
-    .clip { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+    /* The list sits in a white card on the page's own background: nothing grey touches the background. */
+    .bempty { background: var(--white); border: 1px solid var(--line); }
+    .alist { padding: 0; overflow: hidden; }
+    .tscroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+    th { text-align: left; padding: var(--s-2) var(--s-3); font-size: var(--fs-xs); font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
+    td { padding: var(--s-3); border-bottom: 1px solid var(--line); color: var(--ink); vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover td { background: var(--brand-wash); }
+    td small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+    .at { font-weight: 500; }
+    td.muted { color: var(--text); }
+    .none { color: var(--muted); }
+    td.go { text-align: right; white-space: nowrap; }
   `,
 })
 export class SakunaAdvisoriesBoard {
@@ -228,11 +137,7 @@ export class SakunaAdvisoriesBoard {
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly view = signal('live');
-  protected readonly pickedId = signal('');
-  protected readonly detail = signal<AlertBundle | null>(null);
-  protected readonly detailLoading = signal(false);
-  protected readonly detailError = signal('');
-  protected readonly pv = signal<'lock' | 'app'>('lock');
+  private readonly router = inject(Router);
   private readonly names = signal(new Map<string, string>());
   protected readonly now = signal(Date.now());
   /**
@@ -242,7 +147,6 @@ export class SakunaAdvisoriesBoard {
   private readonly endedAt = signal(new Map<string, string>());
   private readonly endedAsked = new Set<string>();
   private epoch = 0;
-  private detailSeq = 0;
   private abort: AbortController | null = null;
 
   private may(action: string) {
@@ -288,7 +192,6 @@ export class SakunaAdvisoriesBoard {
         (rank[a.content.level] ?? 3) - (rank[b.content.level] ?? 3) || Date.parse(a.content.expires_at) - Date.parse(b.content.expires_at),
     );
   });
-  protected readonly picked = computed(() => this.list().find((a) => a.id === this.pickedId()) ?? null);
 
   protected readonly chips = computed<BoardTab[]>(() => {
     const l = this.lists(),
@@ -327,42 +230,6 @@ export class SakunaAdvisoriesBoard {
     () => this.view() === 'live' && !this.loading() && !this.error() && !this.noOffice() && !this.list().length,
   );
 
-  /**
-   * E2E (10 Dec 2026): the reach figure, named for what it counts. A published advisory went to the residents it reached
-   * at publication (`publication.recipient_count`; later audience changes don't change it); before that, the residents
-   * with the app who are in its audience now (`known_registered_eligible`). It was labelled "On the app in these
-   * barangays", which read as everyone with the app there.
-   */
-  protected readonly reach = computed<{ label: string; n: number } | null>(() => {
-    const a = this.picked(),
-      d = this.detail(),
-      pub = (d && d.advisory.id === a?.id ? d.advisory.publication : null) ?? a?.publication;
-    if (pub) return { label: 'Sent at publication', n: pub.recipient_count };
-    if (d && d.advisory.id === a?.id) return { label: 'In the audience, with the app', n: d.audience.known_registered_eligible };
-    return null;
-  });
-  protected people(n: number) {
-    return this.fmt(n) + (n === 1 ? ' resident' : ' residents');
-  }
-  /** Notifications the provider confirmed delivered, out of the residents it reaches; null when nothing proves it. */
-  protected readonly delivered = computed(() => {
-    const d = this.detail();
-    if (!d || d.provider.state === 'unavailable') return null;
-    const parts = d.audience.communities.map((c) => c.provider_delivered);
-    if (!parts.length || parts.some((p) => p === null)) return null;
-    const count = parts.reduce<number>((s, p) => s + (p ?? 0), 0),
-      of = this.reach()?.n ?? d.audience.known_registered_eligible;
-    return { count, pct: of ? Math.round((count / of) * 100) : 0 };
-  });
-  protected readonly scope = computed(() => {
-    const d = this.detail(),
-      a = this.picked();
-    if (!a) return '';
-    if (a.content.audience === 'municipality_public') return 'Whole municipality';
-    const ids = d ? d.audience.communities.map((c) => c.community_id) : a.content.community_ids;
-    return ids.length ? ids.map((id) => this.communityName(id)).join(', ') : 'No barangay chosen';
-  });
-
   constructor() {
     effect(() => {
       this.access.current();
@@ -370,34 +237,15 @@ export class SakunaAdvisoriesBoard {
       this.access.viewingAs();
       untracked(() => void this.load());
     });
-    // Keep the first card of the chosen view selected; read the chosen advisory whole.
-    effect(() => {
-      const l = this.list();
-      untracked(() => {
-        if (!l.some((a) => a.id === this.pickedId())) this.pickedId.set(l[0]?.id ?? '');
-      });
-    });
-    effect(() => {
-      const id = this.pickedId();
-      untracked(() => void this.loadDetail(id));
-    });
-    // History: when each withdrawn or replaced advisory ended, for its card and its time line, in the order the cards
-    // show. E2E (11 Dec 2026): the chosen one is read at once, on its own, so its time line never waits behind the others.
+    // History: when each withdrawn or replaced advisory ended, for its row, in the order the rows show.
     effect(() => {
       const ended = this.view() === 'history' ? this.list().filter((a) => this.ended(a)) : [];
       untracked(() => void this.loadEndedTimes(ended));
-    });
-    effect(() => {
-      const a = this.picked();
-      untracked(() => {
-        if (a && this.ended(a)) void this.loadEndedTimes([a]);
-      });
     });
     const tick = setInterval(() => this.now.set(Date.now()), 30_000);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(tick);
       this.epoch++;
-      this.detailSeq++;
       this.abort?.abort();
     });
   }
@@ -460,25 +308,6 @@ export class SakunaAdvisoriesBoard {
       if (epoch === this.epoch) this.names.set(map);
     } catch {
       /* names stay unknown; the advisory's page lists them */
-    }
-  }
-
-  private async loadDetail(id: string) {
-    const seq = ++this.detailSeq;
-    this.detail.set(null);
-    this.detailError.set('');
-    if (!id) {
-      this.detailLoading.set(false);
-      return;
-    }
-    this.detailLoading.set(true);
-    try {
-      const d = await this.api.get(id, this.abort?.signal);
-      if (seq === this.detailSeq) this.detail.set(d);
-    } catch (e) {
-      if (seq === this.detailSeq) this.detailError.set(describeError(e));
-    } finally {
-      if (seq === this.detailSeq) this.detailLoading.set(false);
     }
   }
 
@@ -566,17 +395,38 @@ export class SakunaAdvisoriesBoard {
       h = Math.floor(m / 60);
     return 'ends in ' + (h ? h + ' h ' + (m % 60) + ' m' : m + ' m');
   }
-  protected elapsed(a: CanonicalAlert) {
-    if (this.ended(a)) return 100;
-    const s = Date.parse(a.content.issued_at),
-      e = Date.parse(a.content.expires_at);
-    return Number.isFinite(s) && Number.isFinite(e) && e > s ? Math.max(0, Math.min(100, ((this.now() - s) / (e - s)) * 100)) : 0;
+  /** Owner (14 Dec 2026): a row opens the advisory's own page. */
+  protected open(a: CanonicalAlert) {
+    void this.router.navigate([BASE, 'review', a.id]);
   }
-  protected clock() {
-    return timeOfDay(this.now());
+  protected area(a: CanonicalAlert) {
+    if (a.content.audience === 'municipality_public') return 'Whole municipality';
+    return a.content.community_ids.map((id) => this.communityName(id)).join(', ') || 'No barangay chosen';
   }
-  protected today() {
-    return weekday(this.now(), true) + ', ' + fmtDate(this.now());
+  /** The status in words, with its tone: in effect, waiting, or over. */
+  protected stateWord(a: CanonicalAlert) {
+    if (this.live(a)) return 'In effect';
+    if (a.state === 'Published') return Date.parse(a.content.issued_at) > this.now() ? 'Published, starts later' : 'Ended';
+    if (a.state === 'Approved') return 'Approved, not published';
+    return this.stage(a);
+  }
+  protected stateTone(a: CanonicalAlert) {
+    if (this.live(a)) return 'tone-green';
+    if (a.state === 'In_review' || a.state === 'Approved' || (a.state === 'Published' && Date.parse(a.content.issued_at) > this.now()))
+      return 'tone-gold';
+    return 'tone-slate';
+  }
+  protected readonly whenHead = computed(() => (this.view() === 'history' ? 'Ended' : this.view() === 'approvals' ? 'Starts' : 'Ends'));
+  protected whenWord(a: CanonicalAlert) {
+    if (this.view() === 'approvals') return dateTime(a.content.issued_at);
+    const e = this.ends(a);
+    return e.charAt(0).toUpperCase() + e.slice(1);
+  }
+  /** Only what the server proves: how many residents it was sent to at publication, or that it was not sent yet. */
+  protected reachWord(a: CanonicalAlert) {
+    const pub = a.publication;
+    if (!pub) return 'Not sent yet';
+    return 'Sent to ' + this.fmt(pub.recipient_count) + (pub.recipient_count === 1 ? ' resident' : ' residents');
   }
   protected fmt(n: number) {
     return num(n);

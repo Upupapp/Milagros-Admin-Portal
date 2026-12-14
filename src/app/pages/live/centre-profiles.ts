@@ -33,6 +33,7 @@ import { toneOf } from '../../core/status';
 import { barangayShort } from '../../core/barangays';
 import { roleByKey } from '../../core/roles';
 import { Icon } from '../../core/ui';
+import { BackLink } from '../back-link';
 
 /**
  * Who shares a center with residents: Share centre profiles is a deciding action, held by the MDRRMO head and not its
@@ -80,7 +81,7 @@ export function centreCommandCopy(
 }
 @Component({
   selector: 'app-live-centre-profiles',
-  imports: [PlainRecord, PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary, Pager, Icon],
+  imports: [BackLink, PlainRecord, PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary, Pager, Icon],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

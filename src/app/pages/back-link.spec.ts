@@ -1,59 +1,66 @@
 import { Component } from '@angular/core';
-import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { BackLink } from './back-link';
+import { NavHistory } from '../core/nav-history';
 import { until } from '../../testing/until';
 
 @Component({ template: '<p>Reports</p>' })
 class Reports {}
 @Component({ template: '<p>Somewhere else</p>' })
 class Elsewhere {}
-@Component({ imports: [BackLink], template: '<a class="back" appBackLink="/reports">Back</a>' })
+@Component({
+  imports: [BackLink],
+  template: '<a class="back" appBackLink="/reports" #bk="back">‹ {{ bk.label(\'Incident reports\') }}</a>',
+})
 class Overview {}
 
-/** Owner (10 Dec 2026): Back on the Command overview returns to the previous page, or to Incident reports. */
+/**
+ * Owner (10 Dec 2026, and 14 Dec 2026: "if I ever click on a button like this, it will go back to the previous page where
+ * I was able to access the current page"): a back link returns to the portal page the person came from and is named after
+ * it; opened straight from an address it opens its fallback page, named as that page.
+ */
 describe('Back link (appBackLink)', () => {
   async function harness() {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
-          { path: 'reports', component: Reports },
-          { path: 'elsewhere', component: Elsewhere },
-          { path: 'overview', component: Overview },
+          { path: 'reports', component: Reports, title: 'Incident reports · Milagros Admin' },
+          { path: 'elsewhere', component: Elsewhere, title: 'Advisories & alerts · Milagros Admin' },
+          { path: 'overview', component: Overview, title: 'Command overview · Milagros Admin' },
         ]),
       ],
     });
+    // Started with the app (app.config.ts), so the first page is on the trail.
+    TestBed.inject(NavHistory);
     const h = await RouterTestingHarness.create();
-    return { h, router: TestBed.inject(Router), location: TestBed.inject(Location) };
+    return { h, router: TestBed.inject(Router) };
   }
   const link = (h: RouterTestingHarness) => h.routeNativeElement!.querySelector<HTMLAnchorElement>('a.back')!;
 
-  it('goes back to the portal page it was opened from', async () => {
-    const { h, location } = await harness();
+  it('goes back to the portal page it was opened from, and is named after that page', async () => {
+    const { h, router } = await harness();
     await h.navigateByUrl('/elsewhere');
     await h.navigateByUrl('/overview');
     expect(link(h).getAttribute('href')).toBe('/reports');
-    const back = vi.spyOn(location, 'back').mockImplementation(() => {});
+    expect(link(h).textContent!.trim()).toBe('‹ Advisories & alerts');
     link(h).click();
-    expect(back).toHaveBeenCalledTimes(1);
+    await until(() => router.url === '/elsewhere');
   });
 
-  it('opened straight from an address, it opens its fallback page instead of leaving the portal', async () => {
-    const { h, router, location } = await harness();
+  it('opened straight from an address, it opens its fallback page and is named after it', async () => {
+    const { h, router } = await harness();
     await h.navigateByUrl('/overview');
-    const back = vi.spyOn(location, 'back').mockImplementation(() => {});
+    expect(link(h).textContent!.trim()).toBe('‹ Incident reports');
     link(h).click();
     await until(() => router.url === '/reports');
-    expect(back).not.toHaveBeenCalled();
   });
 
   it('leaves a click with a modifier key to the browser (a new tab on the fallback page)', async () => {
-    const { h, router, location } = await harness();
+    const { h, router } = await harness();
     await h.navigateByUrl('/elsewhere');
     await h.navigateByUrl('/overview');
-    const back = vi.spyOn(location, 'back').mockImplementation(() => {});
     // What the link left for the browser, read after it ran; the test then stops the browser opening a tab.
     let leftToBrowser = false;
     link(h).parentElement!.addEventListener('click', (e) => {
@@ -61,7 +68,6 @@ describe('Back link (appBackLink)', () => {
       e.preventDefault();
     });
     link(h).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
-    expect(back).not.toHaveBeenCalled();
     expect(leftToBrowser).toBe(true);
     expect(router.url).toBe('/overview');
   });

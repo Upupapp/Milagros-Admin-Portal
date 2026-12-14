@@ -15,6 +15,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES } from './board-kit';
 import { GROUP_TONE, RISK_BASE, RISK_TONE, orderedChecks } from './risk-profiles-board';
 import { PREPAREDNESS_CHECK_TONE, TONE_FILL } from '../../core/status';
+import { BackLink } from '../back-link';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -25,10 +26,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
  */
 @Component({
   selector: 'app-risk-profile-page',
-  imports: [PageFrame, RouterLink, Icon],
+  imports: [BackLink, PageFrame, RouterLink, Icon],
   template: `
     <div class="topbar">
-      <a class="bk" [routerLink]="[base, 'risk']"><app-icon name="back" [size]="14" />Barangay preparedness</a>
+      <a class="bk" [appBackLink]="[base, 'risk']" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Barangay preparedness') }}</a>
       @if (row(); as r) {
         <span class="acts">
           <a class="btn small" [routerLink]="[base, 'profile', r.barangay_id]"><app-icon name="doc" [size]="16" />Open assessment</a>

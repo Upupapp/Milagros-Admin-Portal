@@ -11,13 +11,14 @@ import { NormalArrivalModel } from '../../core/normal-arrival-model';
 import { dateTime, timeLeft, timeOfDay } from '../../core/dates';
 import { plural } from '../../core/overview';
 import { revealPart } from '../reveal-alert';
+import { BackLink } from '../back-link';
 
 /** The support needs an arrival needs known, in the order staff read them. */
 const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const;
 
 @Component({
   selector: 'app-normal-arrival',
-  imports: [FormsModule, RouterLink],
+  imports: [BackLink, FormsModule, RouterLink],
   templateUrl: './normal-arrival.html',
   styleUrl: './normal-arrival.css',
 })

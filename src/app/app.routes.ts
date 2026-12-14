@@ -210,13 +210,22 @@ export const routes: Routes = [
         title: 'Advisories & alerts · Milagros Admin',
         loadComponent: () => import('./pages/board/sakuna-advisories-board').then((m) => m.SakunaAdvisoriesBoard),
       },
+      // Owner (14 Dec 2026): Advisory operations is folded into the Advisories & alerts list, so its address opens the list
+      // (old links and bookmarks keep working). Each page has its own title, which the back link names.
+      {
+        path: 'sakuna/advisories-and-alerts/operations',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        // A redirect can't sit behind canMatch (local builds still have their own operations page), so a guard sends it on.
+        canActivate: [() => inject(Router).createUrlTree(['/sakuna/advisories-and-alerts'])],
+        children: [],
+      },
       ...[
-        ['/operations', 'registry'],
-        ['/compose', 'compose'],
-        ['/compose/:id', 'compose'],
-        ['/review/:id', 'review'],
-        ['/coverage/:id', 'coverage'],
-      ].map(([path, view]): Routes[number] => ({
+        ['/compose', 'compose', 'New advisory'],
+        ['/compose/:id', 'compose', 'Edit draft'],
+        ['/review/:id', 'review', 'Advisory'],
+        ['/coverage/:id', 'coverage', 'Coverage & outreach'],
+      ].map(([path, view, title]): Routes[number] => ({
         path: 'sakuna/advisories-and-alerts' + path,
         pathMatch: 'full',
         canMatch: [apiMode],
@@ -227,7 +236,7 @@ export const routes: Routes = [
           view,
           ...(view === 'compose' ? { item: 'Advisories & alerts', action: 'Edit advisory' } : {}),
         },
-        title: 'Advisories · Milagros Admin',
+        title: title + ' · Milagros Admin',
         loadComponent: () => import('./pages/live/alerts-live').then((m) => m.LiveAlertsPage),
       })),
       ...[

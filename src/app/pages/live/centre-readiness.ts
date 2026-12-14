@@ -23,6 +23,7 @@ import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
 import { plural } from '../../core/overview';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
+import { BackLink } from '../back-link';
 
 type Step = 'declaration' | 'opening' | 'review' | 'decision' | 'history';
 type Fact = 'unknown' | 'yes' | 'no';
@@ -118,7 +119,7 @@ export function readinessDoneCopy(kind: RReceipt['kind'], state: RDeclaration['s
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({
   selector: 'app-live-centre-readiness',
-  imports: [FormsModule, RouterLink, Icon],
+  imports: [BackLink, FormsModule, RouterLink, Icon],
   templateUrl: './centre-readiness.html',
   styleUrls: ['../readiness-opening.css', './centre-readiness.css'],
 })

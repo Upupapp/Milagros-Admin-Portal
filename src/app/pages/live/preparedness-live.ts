@@ -38,6 +38,7 @@ import { Pager, pageOf } from '../pager';
 import { ConfirmDialog } from './live-bits';
 import { revealAlert } from '../reveal-alert';
 import { EVIDENCE_KEYS, EVIDENCE_PARTS, PREPAREDNESS_STEPS, stepValues } from '../../core/preparedness-steps';
+import { BackLink } from '../back-link';
 type SaveKind = 'evidence' | 'checks' | 'validation' | 'publish' | 'withdraw';
 
 const STEPS = PREPAREDNESS_STEPS;
@@ -52,7 +53,7 @@ const RISK_TONE: Record<string, string> = { high: 'rose', moderate: 'gold', low:
 
 @Component({
   selector: 'app-live-preparedness',
-  imports: [FormsModule, RouterLink, Icon, Pager, ConfirmDialog],
+  imports: [BackLink, FormsModule, RouterLink, Icon, Pager, ConfirmDialog],
   templateUrl: './preparedness-live.html',
   styleUrl: './preparedness-live.css',
   styles: [ROW_FILTER_CSS],

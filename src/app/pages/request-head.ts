@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { Icon } from '../core/ui';
 import { REQUEST_STAGES, stageOf } from '../core/workflow';
+import { BackLink } from './back-link';
 
 /** What the resident is told after a step, said after the new status (the request page's confirmation line). */
 function afterStep(to: string): string {
@@ -21,10 +21,10 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
  */
 @Component({
   selector: 'app-request-head',
-  imports: [RouterLink, Icon],
+  imports: [BackLink, Icon],
   host: { class: 'request-head' },
   template: `
-    <a class="back" [routerLink]="back()"><app-icon name="back" [size]="16" />{{ backLabel() }}</a>
+    <a class="back" [appBackLink]="back()" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label(backLabel()) }}</a>
     <section class="banner band rise">
       <span class="chip"><app-icon [name]="icon()" [size]="22" /></span>
       <div class="who">

@@ -30,6 +30,7 @@ import { PostComments } from './post-comments';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
 import { InfoTip } from '../info-tip';
+import { BackLink } from '../back-link';
 
 const KIND_HINT: Record<string, string> = { Abiso: 'Notice or advisory', Programa: 'Program or event', Barangay: 'Barangay update' };
 const TITLE_MAX = 200,
@@ -82,9 +83,9 @@ interface Form {
  */
 @Component({
   selector: 'app-balita-compose',
-  imports: [RouterLink, Icon, BalitaPhone, ContentThumb, ConfirmDialog, PostComments, InfoTip],
+  imports: [BackLink, RouterLink, Icon, BalitaPhone, ContentThumb, ConfirmDialog, PostComments, InfoTip],
   template: `
-    <a class="back" routerLink="/balita/balita-posts"><app-icon name="back" [size]="14" />Balita posts</a>
+    <a class="back" appBackLink="/balita/balita-posts" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Balita posts') }}</a>
     <div class="head"><h1>{{ heading() }}</h1>@if (!missing()) { <span [class]="'st ' + chipTone()">{{ chip() }}</span> }</div>
 
     @if (loading()) { <p class="muted" role="status">Loading the post…</p> }

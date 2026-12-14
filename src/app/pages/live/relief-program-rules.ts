@@ -13,9 +13,10 @@ import type { RuleEditorIntent } from '../relief-rule-editor';
 import type { Assignment } from '../../core/relief-intake-types';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { BackLink } from '../back-link';
 @Component({
   selector: 'app-live-relief-program-rules',
-  imports: [ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs],
+  imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs],
   template: `
     @if (!key()) {
       <header class="rhead">
@@ -28,7 +29,7 @@ import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
       </header>
     } @else {
       <header class="rhead">
-        <a class="rlink" [routerLink]="['/sakuna/relief-and-logistics/program-rules']"><app-icon name="back" [size]="14" />All programs</a>
+        <a class="rlink" appBackLink="/sakuna/relief-and-logistics/program-rules" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('All programs') }}</a>
       </header>
     }
     @if (canOpen()) {

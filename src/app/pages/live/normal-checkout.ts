@@ -11,9 +11,10 @@ import { plainKey } from '../../core/plain-words';
 import { dateTime, timeLeft, timeOfDay } from '../../core/dates';
 import { plural } from '../../core/overview';
 import { Icon } from '../../core/ui';
+import { BackLink } from '../back-link';
 @Component({
   selector: 'app-normal-checkout',
-  imports: [FormsModule, RouterLink, Icon],
+  imports: [BackLink, FormsModule, RouterLink, Icon],
   templateUrl: './normal-checkout.html',
   styleUrl: './normal-checkout.css',
 })

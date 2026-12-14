@@ -23,6 +23,7 @@ import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { barangayName } from '../../core/barangays';
 import { toneOf } from '../../core/status';
+import { BackLink } from '../back-link';
 
 /**
  * One barangay update: what was sent, the record it names, its proof, and Approve or Reject for those who decide it.
@@ -31,7 +32,7 @@ import { toneOf } from '../../core/status';
  */
 @Component({
   selector: 'app-live-barangay-update',
-  imports: [RouterLink, Icon, NotHere, ConfirmDialog, NgTemplateOutlet],
+  imports: [BackLink, RouterLink, Icon, NotHere, ConfirmDialog, NgTemplateOutlet],
   template: `
     @if (missing()) {
       @if (panel()) {
@@ -47,7 +48,7 @@ import { toneOf } from '../../core/status';
     } @else {
       @let x = u()!;
       <div class="detail" [class.rise]="!panel()" [class.in-panel]="panel()">
-        @if (!panel()) { <a class="back" routerLink="/residents/barangay-updates"><app-icon name="back" [size]="16" />Barangay updates</a> }
+        @if (!panel()) { <a class="back" appBackLink="/residents/barangay-updates" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Barangay updates') }}</a> }
         <section class="stack top" [class.card]="!panel()" style="gap: var(--s-3)" aria-labelledby="bu-title">
           <div class="wrap" style="align-items: center; gap: var(--s-2)">
             @if (panel()) {

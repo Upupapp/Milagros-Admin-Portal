@@ -1,7 +1,7 @@
 <header class="rhead">
   <h1>Create inventory batch</h1>
   <span class="sp"></span>
-  <a class="rlink" routerLink="/sakuna/relief-and-logistics/inventory"><app-icon name="back" [size]="14" />Stock inventory</a>
+  <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Stock inventory') }}</a>
 </header>
 @if (canView()) {
   <app-relief-tabs active="inventory" sub="batch" [row]="true" />

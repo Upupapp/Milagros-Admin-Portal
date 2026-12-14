@@ -65,7 +65,16 @@ pre {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
   gap: var(--s-3);
-  align-items: start;
+  /* Owner (14 Dec 2026): the form and the phone card share one height; the form's buttons sit at its bottom. */
+  align-items: stretch;
+}
+.cform > .csecs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.cform .cfoot {
+  margin-top: auto;
 }
 /* Owner (13 Dec 2026): the preview card is as tall as the form beside it (no empty strip under it); the space under
    the phone holds what the draft still needs. */
@@ -73,7 +82,7 @@ pre {
   align-self: stretch;
 }
 .pneed {
-  flex: 1 1 auto;
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
@@ -518,253 +527,6 @@ input.auto {
 }
 .cfoot .btn app-icon {
   margin-right: var(--s-1);
-}
-
-/* The phone preview: display only, from the form's values. */
-.phone {
-  align-self: center;
-  width: min(100%, 15rem);
-  /* Owner (14 Dec 2026): a phone's height, its screen scrolling like the app's, so the pane stays level with the form. */
-  height: 28rem;
-  border: var(--s-1) solid var(--ink);
-  border-radius: var(--r-xl);
-  background: var(--paper);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.pbar {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3);
-  background: var(--white);
-  border-bottom: 1px solid var(--line);
-  font-size: var(--fs-sm);
-  color: var(--ink);
-}
-.pbar b,
-.pst {
-  font-weight: 600;
-}
-.pscreen {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3) var(--s-3);
-  font-size: var(--fs-xs);
-  color: var(--text);
-  overflow-wrap: anywhere;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-.pscreen > * {
-  flex: none;
-}
-/* Owner (14 Dec 2026): laid out like the app's advisory page (advisory_parts.dart), in the app's own colours: a tinted head
-   (gold while current, green before it is in effect), the level, message, the two tinted panels and the time tiles, then the
-   folded source, the feed note and the red call button. */
-.pref {
-  margin-left: auto;
-  color: var(--brand-700);
-}
-.pcard {
-  border-radius: var(--r-md);
-  background: var(--white);
-  border: 1px solid var(--line);
-  overflow: hidden;
-}
-.phead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-1);
-  padding: var(--s-2);
-  background: var(--gold-50);
-  color: var(--gold-800);
-}
-.phead.later {
-  background: var(--brand-50);
-  color: var(--brand-700);
-}
-.pstate {
-  padding: var(--s-0) var(--s-2);
-  border-radius: var(--r-pill);
-  background: var(--white);
-  font-size: var(--fs-2xs);
-  font-weight: 500;
-}
-.pst {
-  font-size: var(--fs-md);
-  color: var(--ink);
-}
-.parea {
-  font-size: var(--fs-2xs);
-}
-.pbody {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding: var(--s-2);
-}
-.pmsg {
-  margin: 0;
-  color: var(--ink);
-  white-space: pre-line;
-}
-.ppanel {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-2);
-  padding: var(--s-2);
-  border-radius: var(--r-sm);
-  background: var(--brand-50);
-  color: var(--brand-700);
-}
-.ppanel.help {
-  background: var(--processing-50);
-  color: var(--processing-700);
-}
-.ppanel > span:last-child {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-0);
-  color: var(--ink);
-  white-space: pre-line;
-}
-.ppanel b {
-  font-weight: 600;
-  color: inherit;
-}
-.ppanel.act b {
-  color: var(--brand-700);
-}
-.ppanel.help b {
-  color: var(--processing-700);
-}
-.pico {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--s-6);
-  height: var(--s-6);
-  border-radius: var(--r-sm);
-  background: var(--white);
-}
-.ptimes {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--s-2);
-}
-.ptimes > span {
-  display: flex;
-  flex-direction: column;
-  padding: var(--s-1) var(--s-2);
-  border-radius: var(--r-tile);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: var(--fs-2xs);
-}
-.ptimes small {
-  color: var(--muted);
-}
-.pfold {
-  border-radius: var(--r-md);
-  background: var(--white);
-  border: 1px solid var(--line);
-}
-.pfold summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--s-2);
-  list-style: none;
-  cursor: pointer;
-  font-weight: 500;
-  color: var(--brand-700);
-}
-.pfold summary::-webkit-details-marker {
-  display: none;
-}
-.pfold[open] summary app-icon {
-  transform: rotate(180deg);
-}
-.prow {
-  display: grid;
-  grid-template-columns: 2fr 5fr;
-  gap: var(--s-2);
-  padding: 0 var(--s-2) var(--s-2);
-  color: var(--ink);
-}
-.prow span:first-child {
-  color: var(--muted);
-}
-.pinfo {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-2);
-  margin: 0;
-  padding: var(--s-2);
-  border-radius: var(--r-tile);
-  background: var(--paper);
-  color: var(--text);
-  font-size: var(--fs-2xs);
-}
-.pinfo app-icon {
-  flex: none;
-  color: var(--muted);
-}
-/* Final run (11 Dec 2026): the level as the app shows it on the advisory's page, a tinted label. */
-.plv {
-  align-self: flex-start;
-}
-.p911 {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s-1);
-  min-height: var(--ctl);
-  border-radius: var(--r-pill);
-  background: var(--rose);
-  color: var(--white);
-  font-weight: 500;
-}
-.plock {
-  flex: 1;
-  justify-content: flex-start;
-  padding-top: var(--s-6);
-  background: var(--slate-50);
-}
-.pnote {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-0);
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--r-md);
-  background: var(--white);
-  box-shadow: var(--shadow-sm);
-}
-.pnote b {
-  color: var(--ink);
-  font-weight: 600;
-}
-.papp {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
-  font-size: var(--fs-2xs);
-  color: var(--muted);
-}
-.psms {
-  align-self: flex-start;
-  max-width: 85%;
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--r-lg);
-  background: var(--white);
-  border: 1px solid var(--line);
-  white-space: pre-line;
 }
 
 /* QA (10 Dec 2026): messages read as messages, the way the rest of the portal shows them; a refusal is red. */
@@ -1456,7 +1218,6 @@ input.switch:disabled {
   gap: var(--s-3);
 }
 .rvmsg {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
@@ -1473,6 +1234,85 @@ input.switch:disabled {
 .rvfolds {
   padding: 0;
   gap: 0;
+}
+.rvreach {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.rvrhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.rvrhead h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.rvrhead small,
+.rvcomm small {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.rvreach .meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.rvreach .mrow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.rvreach .mrow b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.rvreach .mbar {
+  display: block;
+  height: var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--slate-50);
+  overflow: hidden;
+}
+.rvreach .mbar i {
+  display: block;
+  height: 100%;
+  background: var(--brand-300);
+}
+.rvreach .mbar i.dk {
+  background: var(--brand);
+}
+.rvnone {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--slate-50);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.rvcomm {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rvcomm li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-sm);
+  color: var(--ink);
 }
 .rvfold + .rvfold {
   border-top: 1px solid var(--line);
@@ -1513,8 +1353,28 @@ input.switch:disabled {
 .rvfbody .note {
   margin: 0;
 }
-.rvside {
+/* Owner (14 Dec 2026): the right column holds the next step and, under it, the phone with what residents get. */
+.rvright {
   flex: 1 1 20rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.rvphone {
+  flex: 1 1 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.rvphone h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.rvside {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);

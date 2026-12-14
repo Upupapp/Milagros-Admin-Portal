@@ -12,6 +12,7 @@ import { ImportSummary, countsText, importPill } from './import-summary';
 import { Icon } from '../../core/ui';
 import { ImportWizard } from './import-wizard';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
+import { BackLink } from '../back-link';
 
 /**
  * Historical imports (Kim, 20 Nov 2026), one page per area (`data.area`: residents, tulong, sakuna; API builds):
@@ -21,10 +22,10 @@ import { CursorPager, LIST_STYLES, ListState } from './live-bits';
  */
 @Component({
   selector: 'app-imports-page',
-  imports: [PageFrame, RouterLink, ListState, CursorPager, ImportWizard, ImportSummary, Icon],
+  imports: [BackLink, PageFrame, RouterLink, ListState, CursorPager, ImportWizard, ImportSummary, Icon],
   template: `
     <!-- UI review FE-15 (3 Dec 2026): the back link sits above the banner, as on a request page, and New import is a banner action. -->
-    @if (view() !== 'list') { <a class="back" [routerLink]="area.base"><app-icon name="back" [size]="16" />All imports</a> } @else if (backOpens()) { <a class="back" [routerLink]="area.back.link"><app-icon name="back" [size]="16" />{{ area.back.label }}</a> }
+    @if (view() !== 'list') { <a class="back" [appBackLink]="area.base" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('All imports') }}</a> } @else if (backOpens()) { <a class="back" [appBackLink]="area.back.link" #bk2="back"><app-icon name="back" [size]="16" />{{ bk2.label(area.back.label) }}</a> }
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="title()" [desc]="area.desc" [live]="true">
       @if (view() === 'list') { <a inBanner class="btn light" [routerLink]="[area.base, 'new']" [queryParams]="area.kinds.length > 1 ? { kind: kind() } : null">New import</a> }
     </app-page-frame>

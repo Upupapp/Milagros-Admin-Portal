@@ -48,6 +48,7 @@ import { RingGauge } from '../overview/charts';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { toneOf } from '../../core/status';
+import { BackLink } from '../back-link';
 
 type Mode = 'view' | 'correct' | 'mobile' | 'unmobile' | 'transfer' | 'revoke';
 /** FE-30: the mobile number form names its one field when the server refuses it. */
@@ -148,7 +149,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
  */
 @Component({
   selector: 'app-live-resident-page',
-  imports: [NgTemplateOutlet, RouterLink, NotHere, Icon, ConfirmDialog, ResidentRequestsCard, InfoTip, RingGauge, Pager],
+  imports: [BackLink, NgTemplateOutlet, RouterLink, NotHere, Icon, ConfirmDialog, ResidentRequestsCard, InfoTip, RingGauge, Pager],
   template: `
     @if (missing()) {
       <app-not-here what="resident" [why]="missing()" to="/residents/resident-registry" label="Back to the registry" />
@@ -166,13 +167,13 @@ function verificationChanges(attempts: Submission[]): Change[] {
           <div class="whead">
             <span class="avatar tone-blue wav" aria-hidden="true">{{ initialsOf(p.name) }}</span>
             <div class="who">
-              <a class="back" routerLink="/residents/resident-registry"><app-icon name="back" [size]="16" />Resident registry</a>
+              <a class="back" appBackLink="/residents/resident-registry" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Resident registry') }}</a>
               <ng-container *ngTemplateOutlet="nameRow" />
             </div>
             <ng-container *ngTemplateOutlet="acts" />
           </div>
         } @else {
-          <a class="back" routerLink="/residents/resident-registry"><app-icon name="back" [size]="16" />Resident registry</a>
+          <a class="back" appBackLink="/residents/resident-registry" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Resident registry') }}</a>
           <section class="card rhead">
             <span class="avatar tone-blue rav" aria-hidden="true">{{ initialsOf(p.name) }}</span>
             <div class="who"><ng-container *ngTemplateOutlet="nameRow" /></div>

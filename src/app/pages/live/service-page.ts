@@ -14,6 +14,7 @@ import { Router } from '@angular/router';
 import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 import { Toasts } from '../../core/toast';
 import { serviceStatus } from '../../core/status';
+import { BackLink } from '../back-link';
 
 type Move = 'publish' | 'pause' | 'resume' | 'archive' | 'restore';
 const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done: string }> = {
@@ -54,7 +55,7 @@ const AVAILABLE: Record<string, Move[]> = {
 @Component({
   selector: 'app-live-service-page',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, NotHere, ConfirmDialog, ServiceTargets],
+  imports: [BackLink, RouterLink, Icon, NotHere, ConfirmDialog, ServiceTargets],
   template: `
     @if (missing()) {
       <app-not-here what="service" [why]="missing()" [to]="listUrl()" label="Back to the catalog" />
@@ -64,7 +65,7 @@ const AVAILABLE: Record<string, Move[]> = {
     } @else {
       @let d = s()!;
       @let def = shown()!;
-      <a class="back" [routerLink]="listUrl()"><app-icon name="back" [size]="16" />{{ d.kind === 'tulong' ? 'Programs' : 'Services' }}</a>
+      <a class="back" [appBackLink]="listUrl()" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label(d.kind === 'tulong' ? 'Programs' : 'Services') }}</a>
       <section class="banner rise">
         <span class="chip"><app-icon [name]="d.kind === 'tulong' ? 'heart' : 'doc'" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">

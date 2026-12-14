@@ -49,6 +49,7 @@ import { FamilyHead, type CountTile } from '../family-head';
 import { MemberAvatar, MemberRow, NeedLegend, type NeedMark } from '../member-card';
 import { ActionRail, type RailAction } from '../action-rail';
 import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerability-api';
+import { BackLink } from '../back-link';
 
 /**
  * One household from the server (API mode): its page, or (with `panel`) the side panel of the households list, which
@@ -64,6 +65,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
 @Component({
   selector: 'app-live-household-page',
   imports: [
+    BackLink,
     RouterLink,
     NgTemplateOutlet,
     NotHere,
@@ -251,7 +253,7 @@ import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerabi
     } @else {
       @let d = h()!;
       <div class="detail rise hh">
-        <a class="back" routerLink="/residents/households"><app-icon name="back" [size]="16" />Households</a>
+        <a class="back" appBackLink="/residents/households" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Households') }}</a>
         <!-- Proposal A (owner, 10 Dec 2026): the head card with every member's photo beside it, one size and spacing for any
              count, the Add slot last; past five slots the strip scrolls sideways. -->
         <div class="card hcard">

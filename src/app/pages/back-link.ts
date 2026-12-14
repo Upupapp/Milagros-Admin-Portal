@@ -1,37 +1,54 @@
 import { Directive, computed, inject, input } from '@angular/core';
 import { Location } from '@angular/common';
-import { Router } from '@angular/router';
+import { Params, Router } from '@angular/router';
+import { NavHistory } from '../core/nav-history';
 
 /**
- * "Back" on a page reached from several places (owner, 10 Dec 2026: the Command overview had no way back to Incident
- * reports but the browser's). A click returns to the page the person came from in the portal; opened straight from an
- * address, a bookmark or after a reload there is no such page, so it opens `appBackLink` instead. The `href` is always
- * that page, so a new tab, a copied link and the link walk lead somewhere the person can open.
+ * A page's back link (owner, 10 Dec 2026, and 14 Dec 2026: "if I ever click on a button like this, it will go back
+ * to the previous page where I was able to access the current page"). A click returns to the portal page the person
+ * came from; opened straight from an address, a bookmark or after a reload there is no such page, so it opens
+ * `appBackLink` (with `backQuery`) instead. The `href` is always that fallback, so a new tab, a copied link and the
+ * link walk lead somewhere the person can open. `label()` names the page a click returns to, so the link never says
+ * one page and opens another:
  *
- * `<a class="back" appBackLink="/sakuna/incident-reports"><app-icon name="back" [size]="14" />Back</a>`
+ * `<a class="back" appBackLink="/sakuna/incident-reports" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Incident reports') }}</a>`
  */
 @Directive({
   selector: 'a[appBackLink]',
+  exportAs: 'back',
   host: { '[attr.href]': 'href()', '(click)': 'go($event)' },
 })
 export class BackLink {
-  /** Where the link leads when there is no earlier portal page to return to. */
-  readonly appBackLink = input.required<string>();
+  /** Where the link leads when there is no earlier portal page to return to: an address or router commands. */
+  readonly appBackLink = input.required<string | readonly unknown[]>();
+  /** The fallback's query, if it has one. */
+  readonly backQuery = input<Params | null | undefined>(null);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
-  readonly href = computed(() => this.location.prepareExternalUrl(this.appBackLink()));
+  private readonly history = inject(NavHistory);
+  private readonly fallback = computed(() => {
+    const to = this.appBackLink();
+    const query = this.backQuery() ?? undefined;
+    return typeof to === 'string' && !query
+      ? to
+      : this.router.serializeUrl(this.router.createUrlTree(typeof to === 'string' ? [to] : [...to], { queryParams: query }));
+  });
+  readonly href = computed(() => this.location.prepareExternalUrl(this.fallback()));
 
-  /** True when this page was reached from another portal page that left an entry in the browser's history. */
+  /** True when this page was reached from another portal page. */
   canGoBack(): boolean {
-    const nav = this.router.lastSuccessfulNavigation();
-    return !!nav?.previousNavigation && !nav.extras.replaceUrl && !nav.extras.skipLocationChange;
+    return !!this.history.previous();
+  }
+
+  /** The name of the page a click opens: the page the person came from, else `fallback` (the fallback page's name). */
+  label(fallback: string): string {
+    return this.history.previous()?.title || fallback;
   }
 
   go(e: MouseEvent): void {
     // A middle click or one with a modifier key opens the href in a new tab or window, as any link does.
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    if (this.canGoBack()) this.location.back();
-    else void this.router.navigateByUrl(this.appBackLink());
+    if (!this.history.back()) void this.router.navigateByUrl(this.fallback());
   }
 }

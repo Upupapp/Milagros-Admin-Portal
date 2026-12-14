@@ -21,6 +21,7 @@ import { RequestChats } from '../core/chat-api';
 import { Icon } from '../core/ui';
 import { ConfirmDialog } from './live/live-bits';
 import { Toasts } from '../core/toast';
+import { BackLink } from './back-link';
 
 type Panel = 'replies' | 'auto';
 interface DayRow {
@@ -46,9 +47,9 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
 @Component({
   selector: 'app-chat-settings',
   host: { class: 'detail' },
-  imports: [RouterLink, Icon, ConfirmDialog],
+  imports: [BackLink, RouterLink, Icon, ConfirmDialog],
   template: `
-    <a class="back" routerLink="/chats"><app-icon name="back" [size]="16" />Request chats</a>
+    <a class="back" appBackLink="/chats" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Request chats') }}</a>
     <section class="banner rise">
       <span class="chip"><app-icon name="gear" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">

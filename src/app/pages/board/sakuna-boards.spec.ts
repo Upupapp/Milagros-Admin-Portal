@@ -40,7 +40,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     return { harness, body, settle, text, hrefs };
   }
 
-  it('Advisories: live cards, the chosen one with its reach, no proven delivery, and links to its own page', async () => {
+  it('Advisories: one list, each row with its level, status and proven reach only, opening its own page', async () => {
     const now = Date.now();
     const content = {
       office_id: 'o1',
@@ -113,14 +113,22 @@ describe('FE-01 Sakuna boards (API mode)', () => {
         };
       return undefined;
     });
-    await t.settle(() => t.text().includes('1,590 residents'));
+    await t.settle(() => t.text().includes('TEST synthetic flood advisory'));
     expect(t.body.querySelector('.banner p')!.textContent!.trim()).toBe('Advisories and alerts that reach residents.');
-    expect(t.text()).toContain('Delivery is not confirmed');
-    expect(t.text()).not.toMatch(/SMS|focal/i);
+    // Owner (14 Dec 2026): one list in place of the cards, the preview and Advisory operations; a row opens the advisory.
+    const rows = Array.from(t.body.querySelectorAll('.alist tbody tr'));
+    expect(rows.length).toBe(1);
+    const cells = Array.from(rows[0].querySelectorAll('td')).map((c) => c.textContent!.replace(/\s+/g, ' ').trim());
+    expect(rows[0].querySelector('.at')!.textContent!.trim()).toBe('TEST synthetic flood advisory');
+    expect(rows[0].querySelector('small')!.textContent!.trim()).toBe('from MDRRMO');
+    expect(cells.slice(1, 4)).toEqual(['Danger', 'In effect', 'Whole municipality']);
+    // Only what the server proves: no publication record, so not "sent", and never "delivered".
+    expect(cells[5]).toBe('Not sent yet');
+    expect(t.text()).not.toMatch(/SMS|focal|delivered/i);
+    expect(t.body.querySelector('.agrid, .acard, app-phone-frame')).toBeNull();
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/review/a1');
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/compose');
-    // Final run (11 Dec 2026): Follow-up opens the advisory's Coverage & outreach at its Follow-up step.
-    expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/coverage/a1?step=Follow-up');
+    expect(t.hrefs()).not.toContain('/sakuna/advisories-and-alerts/operations');
     expect(Array.from(t.body.querySelectorAll('.bfigs .bfig')).map((x) => x.textContent!.trim())).toEqual([
       'Danger1',
       'Warning0',
@@ -204,20 +212,23 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button'))
       .find((b) => b.textContent!.includes('History'))!
       .click();
-    await t.settle(() => t.body.querySelectorAll('.acard').length === 3 && t.text().includes('Withdrawn ' + dateTime(drillWithdrawnAt)));
-    const card = (title: string) =>
-      Array.from(t.body.querySelectorAll('.acard'))
-        .find((c) => c.textContent!.includes(title))!
-        .querySelector('.ends')!
+    await t.settle(
+      () =>
+        t.body.querySelectorAll('.alist tbody tr').length === 3 &&
+        t.text().includes('Withdrawn ' + dateTime(drillWithdrawnAt)) &&
+        t.text().includes('Withdrawn ' + dateTime(withdrawnAt)),
+    );
+    expect(Array.from(t.body.querySelectorAll('.alist th')).map((h) => h.textContent!.trim())[4]).toBe('Ended');
+    // The list's Ended column: when each was withdrawn, or when it ended.
+    const ended = (title: string) =>
+      Array.from(t.body.querySelectorAll('.alist tbody tr'))
+        .find((r) => r.textContent!.includes(title))!
+        .querySelectorAll('td')[4]
         .textContent!.trim();
-    expect(card('TEST synthetic withdrawn advisory')).toBe('Withdrawn ' + dateTime(withdrawnAt));
-    expect(card('TEST synthetic advisory drill')).toBe('Withdrawn ' + dateTime(drillWithdrawnAt));
-    expect(card('TEST synthetic expired advisory')).toBe('ended ' + dateTime(old.content.expires_at));
+    expect(ended('TEST synthetic withdrawn advisory')).toBe('Withdrawn ' + dateTime(withdrawnAt));
+    expect(ended('TEST synthetic advisory drill')).toBe('Withdrawn ' + dateTime(drillWithdrawnAt));
+    expect(ended('TEST synthetic expired advisory')).toBe('Ended ' + dateTime(old.content.expires_at));
     expect(t.text()).not.toContain('ends in');
-    // The chosen withdrawn advisory's time line says the same, its bar full.
-    const picked = t.body.querySelector('.agrid .time')!;
-    expect(picked.querySelector('.tl b')!.textContent!.trim()).toMatch(/^Withdrawn /);
-    expect(picked.querySelector<HTMLElement>('.tbar i')!.style.width).toBe('100%');
   });
 
   it('E2E round 9 (11 Dec 2026): History shows no level on a withdrawn advisory, and its time line names when it was withdrawn', async () => {
@@ -289,21 +300,25 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button'))
       .find((b) => b.textContent!.includes('History'))!
       .click();
-    await t.settle(() => t.body.querySelectorAll('.acard').length === 3 && t.text().includes('Withdrawn ' + dateTime(withdrawnAt)));
-    // The chosen advisory's time is asked for first, before the cards after it.
+    await t.settle(
+      () => t.body.querySelectorAll('.alist tbody tr').length === 3 && t.text().includes('Withdrawn ' + dateTime(withdrawnAt)),
+    );
+    // Each withdrawn advisory's time is asked for, the one that ended first first.
     const asked = api.calls.filter((c) => c.path.endsWith('/history')).map((c) => c.path);
     expect(asked[0]).toBe('/staff/alert-advisories/w2/history');
-    const card = (title: string) => Array.from(t.body.querySelectorAll('.acard')).find((c) => c.textContent!.includes(title))!;
+    expect(asked).toContain('/staff/alert-advisories/w1/history');
+    const line = (title: string) => Array.from(t.body.querySelectorAll('.alist tbody tr')).find((r) => r.textContent!.includes(title))!;
+    const cells = (title: string) => Array.from(line(title).querySelectorAll('td')).map((c) => c.textContent!.trim());
     for (const title of ['TEST synthetic first withdrawn advisory', 'TEST synthetic later withdrawn advisory']) {
-      expect(card(title).querySelector('.lv')).toBeNull();
-      expect(card(title).className).not.toContain('lv-');
+      expect(cells(title)[1]).toBe('–');
+      expect(line(title).querySelector('.tone-warning, .tone-danger, .tone-info')).toBeNull();
+      expect(cells(title)[2]).toBe('Withdrawn');
     }
     // One that simply expired keeps its level.
-    expect(card('TEST synthetic expired advisory').querySelector('.lv')!.textContent!.trim()).toBe('Warning');
-    const pane = t.body.querySelector('.agrid .bcard')!;
-    expect(pane.textContent).toContain('TEST synthetic first withdrawn advisory');
-    expect(Array.from(pane.querySelectorAll('.tag')).map((x) => x.textContent!.trim())).toEqual(['Withdrawn']);
-    expect(pane.querySelector('.tl b')!.textContent!.trim()).toBe('Withdrawn ' + dateTime(withdrawnAt));
+    expect(cells('TEST synthetic expired advisory')[1]).toBe('Warning');
+    expect(cells('TEST synthetic first withdrawn advisory')[4]).toBe('Withdrawn ' + dateTime(withdrawnAt));
+    // The first row is the one that ended first.
+    expect(t.body.querySelector('.alist tbody tr')!.textContent).toContain('TEST synthetic first withdrawn advisory');
   });
 
   it('QA-04 H2: Advisories without an advisory office says so, never that nothing is reaching residents', async () => {
