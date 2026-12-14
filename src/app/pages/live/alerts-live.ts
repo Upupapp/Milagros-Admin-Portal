@@ -532,7 +532,7 @@ export class LiveAlertsPage {
       return { id, name: c?.name ?? this.communityName(id), residents: c ? (c.member_count ?? 0) : null, stale: this.needsCheck(id) ?? 0 };
     });
   }
-  /** The preview's "Affected area": the app's whole-municipality label, or the chosen communities' names in order, as the server
+  /** The preview's area line (the app shows it without a label): the app's whole-municipality label, or the chosen communities' names in order, as the server
    *  words it for a resident (who sees only the communities they are in). */
   affectedArea(d: AlertContent) {
     if (d.audience === 'municipality_public') return 'Municipality-wide public advisory';
@@ -930,6 +930,12 @@ export class LiveAlertsPage {
   /** The level as the app's advisory row and page show it (a tinted label), for the preview. */
   levelLook(level: string) {
     return LEVEL_LOOK[level] ?? null;
+  }
+  /** The state word the app shows once it is published (remote_citizen_advisories_screen.dart): "Not yet in effect" before
+   *  the issue time, when the app swaps What to do and Available assistance for a note, else "Current". */
+  previewState(d: AlertContent) {
+    const later = !!d.issued_at && this.parseTime(d.issued_at) > this.now();
+    return later ? { current: false, word: 'Not yet in effect' } : { current: true, word: 'Current' };
   }
   setAudience(value: AlertContent['audience']) {
     this.setField('audience', value);

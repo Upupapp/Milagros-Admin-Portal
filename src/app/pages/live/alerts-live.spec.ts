@@ -584,11 +584,19 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     const phone = () => el.querySelector('.cprev .phone')!.textContent!;
     expect(phone()).toContain('Advisory');
     expect(phone()).toContain('Sample exercise — example only');
-    expect(phone()).toContain('Affected area: Sample Bacolod community, Sample Tawad community');
-    expect(phone()).toContain('Source: Sample authority');
-    expect(phone()).toContain('What to doSample action.');
-    expect(phone()).toContain('Available assistanceSample assistance.');
-    expect(phone()).toContain('Emergency · Call 911');
+    // Owner (14 Dec 2026): the preview matches the app's advisory page: the area without a prefix, the source in a closed
+    // "Source and authority" fold under the card, the two tinted panels, Issued and Expires tiles, the feed note, the 911 button.
+    expect(phone()).toContain('Sample Bacolod community, Sample Tawad community');
+    expect(phone()).not.toContain('Affected area');
+    expect(el.querySelector('.cprev .phone .phead .pstate')!.textContent).toBe('Current');
+    const fold = el.querySelector<HTMLDetailsElement>('.cprev .phone details.pfold')!;
+    expect(fold.open).toBe(false);
+    expect(fold.textContent).toContain('Source and authority');
+    expect(fold.textContent).toContain('FromSample authority');
+    expect(el.querySelector('.cprev .phone .ppanel.act')!.textContent).toContain('What to doSample action.');
+    expect(el.querySelector('.cprev .phone .ppanel.help')!.textContent).toContain('Available assistanceSample assistance.');
+    expect(phone()).toContain('An unavailable or empty feed does not mean there is no danger.');
+    expect(el.querySelector('.cprev .phone .p911')!.textContent).toContain('Emergency · Call 911');
     // Final run (11 Dec 2026): the level as the app's tinted label (Info grey, Warning gold, Danger red).
     const level = () => el.querySelector('.cprev .phone .plv')!;
     expect(level().textContent).toBe('Info');
@@ -607,7 +615,14 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     click(el, 'In the app');
     page.setAudience('municipality_public');
     fixture.detectChanges();
-    expect(phone()).toContain('Affected area: Municipality-wide public advisory');
+    expect(phone()).toContain('Municipality-wide public advisory');
+    // Before the issue time the app reads "Not yet in effect" and swaps the two panels for a note.
+    page.setField('issued_at', new Date(Date.now() + 86_400_000).toISOString());
+    fixture.detectChanges();
+    expect(el.querySelector('.cprev .phone .phead')!.classList).toContain('later');
+    expect(el.querySelector('.cprev .phone .pstate')!.textContent).toBe('Not yet in effect');
+    expect(el.querySelector('.cprev .phone .ppanel')).toBeNull();
+    expect(phone()).toContain('Protective actions from this message are not presented as current.');
     expect(calls()).toBe(before);
   });
   it('final run (11 Dec 2026): says how many of a chosen audience need a new check, never "checked" then', async () => {

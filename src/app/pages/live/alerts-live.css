@@ -524,7 +524,8 @@ input.auto {
 .phone {
   align-self: center;
   width: min(100%, 15rem);
-  min-height: 28rem;
+  /* Owner (14 Dec 2026): a phone's height, its screen scrolling like the app's, so the pane stays level with the form. */
+  height: 28rem;
   border: var(--s-1) solid var(--ink);
   border-radius: var(--r-xl);
   background: var(--paper);
@@ -549,45 +550,186 @@ input.auto {
 .pscreen {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--s-2);
   padding: var(--s-2) var(--s-3) var(--s-3);
   font-size: var(--fs-xs);
   color: var(--text);
   overflow-wrap: anywhere;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
-.pst {
-  font-size: var(--fs-sm);
-  color: var(--ink);
+.pscreen > * {
+  flex: none;
 }
-.pscreen small {
-  font-size: var(--fs-2xs);
-  color: var(--muted);
+/* Owner (14 Dec 2026): laid out like the app's advisory page (advisory_parts.dart), in the app's own colours: a tinted head
+   (gold while current, green before it is in effect), the level, message, the two tinted panels and the time tiles, then the
+   folded source, the feed note and the red call button. */
+.pref {
+  margin-left: auto;
+  color: var(--brand-700);
 }
 .pcard {
+  border-radius: var(--r-md);
+  background: var(--white);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.phead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  padding: var(--s-2);
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.phead.later {
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.pstate {
+  padding: var(--s-0) var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+.pst {
+  font-size: var(--fs-md);
+  color: var(--ink);
+}
+.parea {
+  font-size: var(--fs-2xs);
+}
+.pbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2);
+}
+.pmsg {
+  margin: 0;
+  color: var(--ink);
+  white-space: pre-line;
+}
+.ppanel {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  border-radius: var(--r-sm);
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.ppanel.help {
+  background: var(--processing-50);
+  color: var(--processing-700);
+}
+.ppanel > span:last-child {
   display: flex;
   flex-direction: column;
   gap: var(--s-0);
-  padding: var(--s-2);
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--white);
+  color: var(--ink);
   white-space: pre-line;
 }
-.pcard b {
-  color: var(--ink);
+.ppanel b {
   font-weight: 600;
+  color: inherit;
 }
-/* Final run (11 Dec 2026): the level as the app shows it on the advisory's page, a tinted label under its area. */
+.ppanel.act b {
+  color: var(--brand-700);
+}
+.ppanel.help b {
+  color: var(--processing-700);
+}
+.pico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--s-6);
+  height: var(--s-6);
+  border-radius: var(--r-sm);
+  background: var(--white);
+}
+.ptimes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2);
+}
+.ptimes > span {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-tile);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--fs-2xs);
+}
+.ptimes small {
+  color: var(--muted);
+}
+.pfold {
+  border-radius: var(--r-md);
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+.pfold summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-2);
+  list-style: none;
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--brand-700);
+}
+.pfold summary::-webkit-details-marker {
+  display: none;
+}
+.pfold[open] summary app-icon {
+  transform: rotate(180deg);
+}
+.prow {
+  display: grid;
+  grid-template-columns: 2fr 5fr;
+  gap: var(--s-2);
+  padding: 0 var(--s-2) var(--s-2);
+  color: var(--ink);
+}
+.prow span:first-child {
+  color: var(--muted);
+}
+.pinfo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-2);
+  border-radius: var(--r-tile);
+  background: var(--paper);
+  color: var(--text);
+  font-size: var(--fs-2xs);
+}
+.pinfo app-icon {
+  flex: none;
+  color: var(--muted);
+}
+/* Final run (11 Dec 2026): the level as the app shows it on the advisory's page, a tinted label. */
 .plv {
   align-self: flex-start;
 }
 .p911 {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--s-1);
-  padding-top: var(--s-1);
+  min-height: var(--ctl);
+  border-radius: var(--r-pill);
+  background: var(--rose);
+  color: var(--white);
   font-weight: 500;
-  color: var(--brand-700);
 }
 .plock {
   flex: 1;
