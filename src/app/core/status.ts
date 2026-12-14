@@ -190,7 +190,10 @@ export const RESIDENT_PHASE: Record<string, { status: string; step: string }> = 
   validated: { status: 'Under Review', step: 'The MDRRMO has checked your report and is reviewing it.' },
   dispatched: { status: 'Assigned', step: 'A response team has been assigned to your report.' },
   responding: { status: 'Processing', step: 'Responders are working on your report.' },
-  closure_review: { status: 'Under Verification', step: 'The response is finished and is being verified before your report is closed.' },
+  closure_review: {
+    status: 'Under Verification',
+    step: 'The response is finished. A second MDRRMO officer checks the proof before your report is closed.',
+  },
   closed: { status: 'Completed', step: 'Your report is closed. Thank you for reporting.' },
   legacy_closed: { status: 'Archived', step: 'Closed in an older record and not reviewed.' },
 };

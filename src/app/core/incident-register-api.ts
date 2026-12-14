@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
-import { PHASE_LABELS, phaseTone } from './status';
+import { PHASE_LABELS, RESIDENT_PHASE, phaseTone } from './status';
 
 /**
  * Sakuna v2 §2: the Incident reports register (`GET /staff/incident-register`, API-CONTRACT §1). One read-only list
@@ -142,6 +142,20 @@ export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_sta
   if (x.kind === 'command') return x.phase ? (PHASE_LABELS[x.phase] ?? x.phase) : 'Not recorded';
   return x.legacy_status ?? 'Not recorded';
 }
+/**
+ * Improvements (14 Dec 2026): the status word the resident's app shows for a report sent from the app, so staff answering
+ * "mine says Processing" find it under Responding. Null for staff-entered, imported and older-app rows, which no
+ * resident follows in the app.
+ */
+export function residentStatus(x: Pick<RegisterItem, 'kind' | 'phase' | 'source'>): string | null {
+  if (x.kind !== 'command' || x.source.channel !== 'resident_app' || !x.phase) return null;
+  return RESIDENT_PHASE[x.phase]?.status ?? null;
+}
+/** The phase filter's choices: each staff word with the word the resident's app shows, e.g. "Responding (app: Processing)". */
+export const PHASE_CHOICES: [string, string][] = Object.entries(PHASE_LABELS).map(([k, v]) => [
+  k,
+  RESIDENT_PHASE[k] ? `${v} (app: ${RESIDENT_PHASE[k].status})` : v,
+]);
 /** A row's tone: its phase, or its older-app status, in that phase's colour (`phaseTone`, core/status.ts). */
 export function statusTone(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
   return phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);

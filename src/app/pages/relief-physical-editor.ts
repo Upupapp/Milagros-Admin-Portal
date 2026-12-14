@@ -11,11 +11,15 @@ import { sameOperationValue } from '../core/relief-operation-checks';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { PhysicalFields } from '../core/relief-physical-api';
 import type * as T from '../core/relief-physical-extension';
-import { physicalBasis, physicalBasisChanges, physicalStockBasis } from '../core/relief-physical-model';
+import { handOverBlockers, physicalBasis, physicalBasisChanges, physicalStockBasis } from '../core/relief-physical-model';
+import type { HandOverAt } from '../core/relief-physical-model';
 import { reasonText } from '../core/relief-reason-text';
 
 type CommandIntent = { [K in T.B2Kind]: { kind: K; fields: PhysicalFields<K> } }[T.B2Kind];
-export type PhysicalEditorIntent = CommandIntent | { kind: 'refresh' | 'stock' | 'stock_more' | 'history' | 'recover' | 'compare' };
+export type PhysicalEditorIntent =
+  | CommandIntent
+  | { kind: 'handover'; reserve: PhysicalFields<'reserve'>; at: HandOverAt }
+  | { kind: 'refresh' | 'stock' | 'stock_more' | 'history' | 'recover' | 'compare' };
 type FormKind = Exclude<T.B2Kind, 'reserve'>;
 const physicalActionLabels: Record<FormKind, string> = {
   cancel: 'Cancel approved relief',
@@ -227,7 +231,70 @@ export class ReliefPhysicalEditor {
     this.physical.set(false);
     if (k && !this.context().capabilities[k].allowed) this.kind.set('');
   }
+  // Improvements (14 Dec 2026): "Hand over now" for a family at the counter: one confirmation saves the reservation, the
+  // release and the family's full usable receipt (`ReliefPhysicalModel.handOver`). Offered only where `handOverBlockers`
+  // finds nothing; deliveries, damaged or missing items keep the separate steps.
+  readonly handLot = signal('');
+  readonly handRecipient = signal('');
+  readonly handSource = signal('');
+  readonly handSeen = signal(false);
+  readonly handBlockers = computed(() => handOverBlockers(this.context()));
+  readonly handRows = computed(() => {
+    const s = this.stock();
+    return s ? s.options.filter((r) => stockChoiceReservable(r, s.claim)) : [];
+  });
+  private readonly handRow = computed(() => {
+    const key = (r: { lot_id: string; warehouse: { id: string } }) => r.lot_id + '|' + r.warehouse.id;
+    return this.handRows().some((r) => key(r) === this.handLot())
+      ? (this.options()?.items.find((r) => key(r) === this.handLot()) ?? null)
+      : null;
+  });
+  readonly canHandOver = computed(
+    () =>
+      !this.locked() &&
+      !this.handBlockers().length &&
+      !!this.handRow()?.selection_binding &&
+      this.context().recipients.some((r) => r.member_id === this.handRecipient()) &&
+      textValid(this.handSource()) &&
+      this.handSeen(),
+  );
+  setHand(field: 'lot' | 'recipient' | 'source', value: string) {
+    if (this.locked()) return;
+    (field === 'lot' ? this.handLot : field === 'recipient' ? this.handRecipient : this.handSource).set(value);
+    this.handSeen.set(false);
+  }
+  handOverNow() {
+    if (!this.canHandOver()) return;
+    const c = this.context(),
+      row = this.handRow()!,
+      person = c.recipients.find((r) => r.member_id === this.handRecipient())!,
+      source = this.handSource().trim();
+    this.action.emit({
+      kind: 'handover',
+      reserve: {
+        ...this.expected(),
+        lot_id: row.lot_id,
+        expected_lot_version: row.lot_version,
+        warehouse_id: row.warehouse.id,
+        expected_warehouse_version: row.warehouse.version,
+        expected_item_version: c.approved.unit.item_version,
+        unit: structuredClone(c.approved.unit),
+        quantity: c.approved.quantity,
+        selection_binding: row.selection_binding!,
+        source,
+      },
+      at: {
+        occurred_at: new Date().toISOString(),
+        source,
+        recipient: { member_id: person.member_id, identity_fingerprint: person.identity_fingerprint },
+      },
+    });
+  }
   acknowledgeRecorded() {
+    this.handLot.set('');
+    this.handRecipient.set('');
+    this.handSource.set('');
+    this.handSeen.set(false);
     this.clear();
     this.baseline = this.stamp();
     this.reviewedContext.set(this.context());

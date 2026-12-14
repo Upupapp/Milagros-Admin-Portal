@@ -8,12 +8,14 @@ import {
   BarangayIds,
   INCIDENT_TYPE_LABELS,
   IncidentRegisterApi,
+  PHASE_CHOICES,
   RegisterFilters,
   RegisterItem,
   RegisterPage,
   RegisterSource,
   StoreMatch,
   recordRoute,
+  residentStatus,
   sourceLabel,
   sourceReason,
   sourceTone,
@@ -137,7 +139,7 @@ export interface DisasterName {
               <td>{{ x.barangay || 'Not recorded' }}</td>
               <td><span [class]="'pill plain tone-' + sourceTone(x)">{{ sourceLabel(x) }}</span></td>
               <td class="disaster">{{ disasterLabel(x) }}</td>
-              <td><span [class]="'pill tone-' + statusTone(x)">{{ statusLabel(x) }}</span></td>
+              <td><span [class]="'pill tone-' + statusTone(x)">{{ statusLabel(x) }}</span>@if (residentStatus(x); as app) { <span class="appword">App: {{ app }}</span> }</td>
               <td class="nowrap">{{ date(x.received_at) }}</td>
               <td>{{ x.evidence_count ? x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') : 'None' }}</td>
             </tr>
@@ -154,6 +156,7 @@ export interface DisasterName {
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .title { display: block; color: var(--ink); } td .muted { display: block; }
     .nowrap { white-space: nowrap; }
+    .appword { display: block; margin-top: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .views { display: flex; gap: var(--s-1); }
     .views button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; }
     .views button.on { border-color: var(--brand); background: var(--brand); color: var(--white); font-weight: 500; }`,
@@ -238,7 +241,7 @@ export class LiveIncidentRegister {
     ['legacy', 'Older app'],
     ['imported', 'Imported'],
   ];
-  readonly phases = Object.entries(PHASE_LABELS);
+  readonly phases = PHASE_CHOICES;
   readonly legacyStatuses = LEGACY_STATUSES;
   readonly types = Object.entries(INCIDENT_TYPE_LABELS);
   readonly typeLabel = typeLabel;
@@ -246,6 +249,7 @@ export class LiveIncidentRegister {
   readonly sourceTone = sourceTone;
   readonly statusLabel = statusLabel;
   readonly statusTone = statusTone;
+  readonly residentStatus = residentStatus;
   readonly route = recordRoute;
   readonly date = fmtDate;
 

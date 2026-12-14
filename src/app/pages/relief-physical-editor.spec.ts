@@ -304,3 +304,47 @@ describe('normal physical action presentation boundaries', () => {
     expect(page.context().variance?.state).toBe('follow_up_pending');
   });
 });
+
+describe('Improvements (14 Dec 2026): Hand over now card', () => {
+  it('appears for a family at the counter and emits one hand-over with the batch, the person and the proof', async () => {
+    const c = physicalFixture();
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    const p = physicalStockFixture(c);
+    const { fixture, page } = await setup(c);
+    const card = () => fixture.nativeElement.querySelector('section.handover') as HTMLElement | null;
+    expect(card()?.querySelector('h2')?.textContent).toBe('Family at the counter? Hand over now');
+    fixture.componentRef.setInput('options', p);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const emitted: unknown[] = [];
+    page.action.subscribe((x) => emitted.push(x));
+    const button = () =>
+      Array.from(card()!.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(
+        (b) => b.textContent?.trim() === 'Hand over now',
+      )!;
+    expect(button().disabled).toBe(true);
+    page.setHand('lot', p.items[0].lot_id + '|' + p.items[0].warehouse.id);
+    page.setHand('recipient', c.recipients[0].member_id);
+    page.setHand('source', 'SYNTHETIC counter logbook page 4');
+    page.handSeen.set(true);
+    fixture.detectChanges();
+    expect(button().disabled).toBe(false);
+    button().click();
+    expect(emitted).toHaveLength(1);
+    const intent = emitted[0] as { kind: string; reserve: Record<string, unknown>; at: Record<string, unknown> };
+    expect(intent.kind).toBe('handover');
+    expect(intent.reserve['lot_id']).toBe(p.items[0].lot_id);
+    expect(intent.reserve['quantity']).toBe(c.approved.quantity);
+    expect(intent.reserve['selection_binding']).toBe(p.items[0].selection_binding);
+    expect(intent.at['source']).toBe('SYNTHETIC counter logbook page 4');
+    expect(intent.at['recipient']).toEqual({
+      member_id: c.recipients[0].member_id,
+      identity_fingerprint: c.recipients[0].identity_fingerprint,
+    });
+  });
+
+  it('is not offered where the program needs a different staff member to record the receipt', async () => {
+    const { fixture } = await setup(physicalFixture());
+    expect(fixture.nativeElement.querySelector('section.handover')).toBeNull();
+  });
+});
