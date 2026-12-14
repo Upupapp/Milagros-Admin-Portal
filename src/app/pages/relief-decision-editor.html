@@ -1,5 +1,5 @@
 @let c=context();
-<h1 class="sr-only">Approve or decline this request</h1>
+<h1>Approve or decline this request</h1>
 @if(error()){<p class="notice bad" role="alert" data-reveal tabindex="-1">{{error()}}</p>}
 @if(busy()){<p role="status">Loading the request…</p>}
 @if(uncertain();as uuid){<section class="card stack"><h2>We could not confirm your last decision</h2><p>Check whether it was saved. Do not approve or decline again until you know.</p><details><summary>Reference for support</summary><code>{{uuid}}</code></details><button type="button" class="btn" [disabled]="busy()" (click)="action.emit({kind:'recover'})">Check if it was saved</button></section>}

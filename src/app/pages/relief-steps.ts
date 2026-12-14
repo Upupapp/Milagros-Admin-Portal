@@ -52,7 +52,8 @@ export function reliefStageTone(stage: string | null | undefined): string {
 /**
  * Flow 3 (14 Dec 2026): one stepper across the pages of a relief request (Request, Program, Past relief, Decision,
  * Hand-out) in place of the row of links above the page title. The page's own buttons (Reload, and on the hand-out the
- * QR lookup and Stock records) sit at the right of the same row, in place of a page title (owner, 14 Dec 2026). A step that is done shows a tick; a step the request
+ * QR lookup and Stock records) sit at the right of the same row; the page's title follows, with no line under it
+ * (owner, 14–15 Dec 2026). A step that is done shows a tick; a step the request
  * has not reached is plain text, so it never leads to a page that cannot be used yet.
  */
 @Component({

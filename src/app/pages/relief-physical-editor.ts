@@ -70,8 +70,8 @@ export class ReliefPhysicalEditor {
   readonly uncertain = input('');
   readonly error = input('');
   /**
-   * Owner (14 Dec 2026): under the request's stepper the page has no visible title; its buttons sit in the stepper's
-   * row. Inside the QR lookup, where there is no stepper, the title and its buttons stay.
+   * Owner (14–15 Dec 2026): under the request's stepper the page shows its title alone; its buttons sit in the
+   * stepper's row. Inside the QR lookup, where there is no stepper, the title keeps its buttons beside it.
    */
   readonly headless = input(false);
   readonly action = output<PhysicalEditorIntent>();
