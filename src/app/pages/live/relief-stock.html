@@ -116,7 +116,7 @@
                   <th scope="col">Item · batch</th>
                   <th scope="col" class="num">On hand</th>
                   <th scope="col" class="num">Reserved</th>
-                  <th scope="col" class="num">Quarantined</th>
+                  <th scope="col" class="num">Set aside</th>
                   <th scope="col" class="num">Available</th>
                   <th scope="col">Expiry</th>
                   <th scope="col">Level</th>
@@ -230,7 +230,7 @@
           <dd>{{ quantity(l.balance.reserved) }} <small>{{ l.unit.unit_code }}</small></dd>
         </div>
         <div>
-          <dt>Quarantined</dt>
+          <dt>Set aside</dt>
           <dd>{{ quantity(l.balance.quarantined) }} <small>{{ l.unit.unit_code }}</small></dd>
         </div>
         <div>
@@ -250,16 +250,15 @@
         </aside>
       } @else {
         <aside class="rnote">
-          <h3>Starting count entered by staff</h3>
+          <h3>Starting count: {{ l.opening.declaration.quantity }} {{ l.opening.declaration.unit.unit_code }}</h3>
           <p>
-            {{ l.opening.declaration.quantity }} {{ l.opening.declaration.unit.unit_code }} · counted {{ when(l.opening.declaration.occurred_at) }} ·
-            recorded {{ when(l.opening.declaration.recorded_at) }}
+            Counted {{ when(l.opening.declaration.occurred_at) }} · saved {{ when(l.opening.declaration.recorded_at) }} · proof:
+            {{ l.opening.declaration.source }}
           </p>
-          <p>Source: {{ l.opening.declaration.source }}</p>
-          <p>This is the starting count. It isn’t an LGU approval, and it can’t be used again to reset the count.</p>
+          <p class="rhint">Entered once, by staff. Later changes are corrections, listed in the stock history below.</p>
         </aside>
       }
-      @if (l.receive.reasons.length) {
+      @if (view === 'stock-receive' && l.receive.reasons.length) {
         <ul>
           @for (r of l.receive.reasons; track r) {
             <li>{{ reason(r) }}</li>
@@ -368,7 +367,7 @@
       <p>Recorded {{ when(o.original.recorded_at) }} · occurred {{ when(o.original.occurred_at) }}</p>
       <p>{{ o.original.quantity }} {{ o.original.unit.unit_code }}</p>
       <p>
-        On hand {{ quantity(o.original.before.on_hand) }} → {{ o.original.after.on_hand }} · reserved {{ o.original.after.reserved }} · quarantined
+        On hand {{ was(o.original.before.on_hand) }} → {{ o.original.after.on_hand }} · reserved {{ o.original.after.reserved }} · set aside
         {{ o.original.after.quarantined }}
       </p>
       <p>This saved entry does not change when the stock moves later.</p>
@@ -387,37 +386,69 @@
   @if (view === 'stock-ledger' || outcome()) {
     <section class="rcard">
       <div class="rtitle">
-        <h2>Stock record (can’t be edited) · {{ l.lot_code }}</h2>
+        <h2>Stock history · {{ l.item.name }}</h2>
         <span class="sp"></span>
         <button class="btn rbtn" [disabled]="busy() || writing()" (click)="ledger()"><app-icon name="rotate" [size]="16" />Refresh</button>
       </div>
-      <p class="rhint">
-        Starting counts and stock received add to what’s on hand; items handed out take away. A count correction shows the difference (+ or −). Holds and
-        released holds change reserved stock. The balances below retain each recorded movement.
-      </p>
+      <p class="rhint">Every count and movement of this batch, newest first. Entries can’t be changed: a correction adds a new entry.</p>
       @if (ledgerError()) {
         <p class="rnote bad" role="alert">{{ ledgerError() }}</p>
       }
-      @for (e of entries(); track e.movement_id) {
-        <article class="move">
-          <h3>{{ movementLabel(e.kind) }} · {{ e.quantity }} {{ e.unit.unit_code }}</h3>
-          <p>On hand {{ quantity(e.before.on_hand) }} → {{ e.after.on_hand }}</p>
-          <p>
-            Held {{ quantity(e.before.reserved) }} &rarr; {{ e.after.reserved }} &middot; quarantined {{ quantity(e.before.quarantined) }} &rarr;
-            {{ e.after.quarantined }}
-          </p>
-          <p class="rhint">Occurred {{ when(e.occurred_at) }} · recorded {{ when(e.recorded_at) }}</p>
-          <p>
-            Source: {{ e.source }}
-            @if (e.provider) {
-              · provider {{ e.provider }}
-            }
-          </p>
-          @if (e.reason) {
-            <p>{{ e.reason }}</p>
-          }
-        </article>
-      } @empty {
+      @if (entries().length) {
+        <div class="hist">
+          <table>
+            <caption class="sr-only">
+              Stock history of this batch
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">When it happened</th>
+                <th scope="col">What happened</th>
+                <th scope="col">On hand</th>
+                <th scope="col">Reserved</th>
+                <th scope="col">Set aside</th>
+                <th scope="col">Proof</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (e of entries(); track e.movement_id) {
+                <tr>
+                  <td>{{ when(e.occurred_at) }}<small>Saved {{ when(e.recorded_at) }}</small></td>
+                  <th scope="row">{{ movementLabel(e.kind) }}<small>{{ e.quantity }} {{ e.unit.unit_code }}</small></th>
+                  <td>
+                    <b>{{ e.after.on_hand }}</b>
+                    @if (e.before.on_hand !== e.after.on_hand) {
+                      <small>was {{ was(e.before.on_hand) }}</small>
+                    }
+                  </td>
+                  <td>
+                    {{ e.after.reserved }}
+                    @if (e.before.reserved !== e.after.reserved) {
+                      <small>was {{ was(e.before.reserved) }}</small>
+                    }
+                  </td>
+                  <td>
+                    {{ e.after.quarantined }}
+                    @if (e.before.quarantined !== e.after.quarantined) {
+                      <small>was {{ was(e.before.quarantined) }}</small>
+                    }
+                  </td>
+                  <td>
+                    {{ e.source }}
+                    @if (e.provider) {
+                      <small>From {{ e.provider }}</small>
+                    }
+                    @if (e.reason) {
+                      <small>{{ e.reason }}</small>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="rhint">{{ l.unit.unit_code }} throughout. Set aside: damaged or held back for checking, not usable.</p>
+      } @else {
         <p>No movements returned for this batch.</p>
       }
       @if (ledgerCursor()) {

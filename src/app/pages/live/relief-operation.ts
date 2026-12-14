@@ -10,6 +10,7 @@ import { projectAssessment } from '../../core/relief-operation-projections';
 import { ReliefAssessmentEditor } from '../relief-assessment-editor';
 import type { AssessmentEditorIntent } from '../relief-assessment-editor';
 import { reasonTexts } from '../../core/relief-reason-text';
+import { ReliefSteps } from '../relief-steps';
 type Reasons = { reasons: readonly { code: string }[] };
 /**
  * Why mapping or the eligibility check is unavailable, in plain words. Before a program is saved the server marks the
@@ -21,9 +22,9 @@ export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, map
 
 @Component({
   selector: 'app-live-relief-operation',
-  imports: [ManilaPipe, RouterLink, ReliefAssessmentEditor],
+  imports: [ManilaPipe, RouterLink, ReliefAssessmentEditor, ReliefSteps],
   template: `
- <nav aria-label="Relief assessment navigation"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Family request</a> · <a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Find an earlier program choice</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'coverage']">Past relief</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'decision']">Decision</a> · <a [routerLink]="['/sakuna/relief-and-logistics/program-rules']">Program rules</a></nav>
+ <app-relief-steps [id]="id()" current="program" [stage]="view()?.request?.stage"/>
  @if(!canView()||!enabled){<p role="status">Assessing this request needs your own relief staff account on the live system.</p>}
  @else{
   @if(model.busy()&&!view()){<p role="status">Loading the request…</p>}
@@ -126,6 +127,9 @@ export class ReliefOperationPage {
       }
       case 'evaluate':
         void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'decision']);
+        break;
+      case 'coverage':
+        void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'coverage']);
         break;
       case 'recover':
         this.recoverMapping();

@@ -152,3 +152,181 @@ summary {
     flex-basis: 100%;
   }
 }
+/*
+ * Flow 3 (14 Dec 2026): the relief pages read as one clear flow.
+ * - A button keeps its own width. Stretched across a card in these grid columns, a white button read as a text box,
+ *   and a disabled one as an empty field ("Show stock you can use", "Record release from the warehouse").
+ * - Lines in a card sit close together; the card's gap spaces them, not a margin on every line.
+ * - Facts are a grid of grey labels over values, checks are a list with a mark for done or to do, and lists of
+ *   records are tables.
+ */
+:host > .btn,
+.stack > .btn,
+.card > .btn,
+form > .btn {
+  justify-self: start;
+}
+.stack > p,
+.stack > h2,
+.stack > h3,
+.entry > h3 {
+  margin-block: 0;
+}
+.entry > p {
+  margin-block: var(--s-1);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--s-3);
+}
+.facts > div {
+  min-width: 0;
+}
+.facts dt {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.head h2 {
+  margin: 0;
+}
+.head .end {
+  margin-inline-start: auto;
+}
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+.checklist > li {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.checklist .mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--s-6);
+  height: var(--s-6);
+  border-radius: 50%;
+  background: var(--slate-50);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.checklist > li.ok .mark {
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.checklist > li.todo .mark {
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.checklist .what {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-1);
+}
+.checklist .what > * {
+  margin: 0;
+}
+.checklist .what b {
+  font-weight: 500;
+}
+.checklist > li > .btn,
+.checklist > li > a {
+  flex: none;
+  align-self: center;
+}
+.rows {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.rows table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.rows th,
+.rows td {
+  text-align: left;
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.rows thead th {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+.rows tbody th {
+  font-weight: 500;
+}
+.unavailable > summary {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.unavailable ul {
+  margin: var(--s-2) 0 0;
+  padding-inline-start: var(--s-5);
+  display: grid;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+}
+.back {
+  justify-self: start;
+  font-size: var(--fs-sm);
+  color: var(--brand-700);
+}
+.entry.req {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.entry.req > p {
+  margin: 0;
+}
+.entry.req > .btn {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.next b {
+  font-weight: 500;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--s-3);
+}
+.timefield {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+.timefield input {
+  flex: 1;
+}

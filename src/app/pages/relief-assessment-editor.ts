@@ -1,4 +1,5 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { Icon } from '../core/ui';
 import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { exactDecimalValid } from '../core/relief-stock-api';
@@ -43,10 +44,10 @@ export interface ReliefAssessmentContext {
 }
 export type AssessmentEditorIntent =
   | { kind: 'map'; fields: Omit<MapIntakeForAssessment, 'contract' | 'client_uuid' | 'attempt_id'> }
-  | { kind: 'evaluate' | 'refresh' | 'compare' | 'recover' };
+  | { kind: 'evaluate' | 'coverage' | 'refresh' | 'compare' | 'recover' };
 @Component({
   selector: 'app-relief-assessment-editor',
-  imports: [ManilaPipe, FormsModule],
+  imports: [ManilaPipe, FormsModule, Icon],
   templateUrl: './relief-assessment-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
@@ -151,6 +152,11 @@ export class ReliefAssessmentEditor {
         lines: [{ item_id: item.id, unit: structuredClone(item.unit), quantity: this.quantity() }],
       },
     });
+  }
+  /** Flow 3 (14 Dec 2026): the next step after the program is saved is the past relief check. */
+  coverage() {
+    if (this.locked() || this.dirty() || !this.context().mapped) return;
+    this.action.emit({ kind: 'coverage' });
   }
   evaluate() {
     if (this.locked() || this.dirty() || !this.context().capabilities.evaluate || !this.context().mapped) return;

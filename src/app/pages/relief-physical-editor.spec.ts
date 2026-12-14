@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { ReliefPhysicalEditor } from './relief-physical-editor';
 import { physicalClone, physicalFixture, physicalFixtureTime, physicalId, physicalStockFixture } from '../core/relief-physical-fixtures';
 import { reliefLocalTime } from '../core/relief-time';
@@ -6,7 +7,7 @@ import { By } from '@angular/platform-browser';
 import { ReliefStockSelector } from './relief-stock-selector';
 
 async function setup(c = physicalFixture()) {
-  TestBed.configureTestingModule({ imports: [ReliefPhysicalEditor] });
+  TestBed.configureTestingModule({ imports: [ReliefPhysicalEditor], providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(ReliefPhysicalEditor);
   fixture.componentRef.setInput('context', c);
   fixture.detectChanges();
@@ -346,5 +347,42 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
   it('is not offered where the program needs a different staff member to record the receipt', async () => {
     const { fixture } = await setup(physicalFixture());
     expect(fixture.nativeElement.querySelector('section.handover')).toBeNull();
+  });
+});
+
+describe('Flow 3 (14 Dec 2026): the hand-out page reads as steps', () => {
+  it('shows only the steps open now as buttons, and lists the others once with why', async () => {
+    const c = physicalFixture();
+    c.capabilities.release = { allowed: false, reasons: [{ code: 'RELIEF_RESERVATION_REQUIRED' } as never] };
+    const { fixture, page } = await setup(c);
+    expect(page.openKinds()).toEqual(['cancel']);
+    expect(page.closedKinds()).toEqual(['expire', 'release', 'deliver', 'receive', 'resolve_variance']);
+    const el = fixture.nativeElement as HTMLElement;
+    const buttons = Array.from(el.querySelectorAll('button')).map((b) => b.textContent?.trim());
+    expect(buttons).toContain('Cancel approved relief');
+    expect(buttons).not.toContain('Record release from the warehouse');
+    const why = el.querySelector('details.unavailable') as HTMLElement;
+    expect(why.querySelector('summary')?.textContent).toContain('(5)');
+    expect(why.textContent).toContain('Record release from the warehouse:');
+  });
+
+  it('fills "When it happened" with the time now, in Philippine time, to the second', async () => {
+    const { page } = await setup();
+    const before = Date.now();
+    page.useNow();
+    const at = Date.parse(page.occurredAt() + '+08:00');
+    expect(page.occurredAt()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+    expect(at).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
+    expect(at).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('names the reserved batch by its warehouse and tells the two proofs apart', async () => {
+    const { fixture } = await setup(physicalFixture('released'));
+    const el = fixture.nativeElement as HTMLElement,
+      c = physicalFixture('released');
+    expect(el.querySelector('article.entry h3')?.textContent).toBe('Batch from ' + c.reservation!.lot.warehouse.label);
+    expect(el.textContent).toContain('Proof of the reservation');
+    expect(Array.from(el.querySelectorAll('h2')).map((h) => h.textContent)).not.toContain('Approval');
+    expect(el.querySelectorAll('ol.checklist li.ok').length).toBe(2);
   });
 });

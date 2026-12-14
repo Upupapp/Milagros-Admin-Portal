@@ -138,9 +138,10 @@ export function stockLedgerLabel(kind: LedgerMovementKind): string {
       {
         stock_opening: 'Starting count',
         stock_receive: 'Stock received',
-        stock_reserve: 'Stock held',
-        stock_unreserve: 'Hold released',
-        stock_release: 'Stock issued',
+        // Flow 3 (14 Dec 2026): the same words as the hand-out page, not "held" and "issued".
+        stock_reserve: 'Reserved for a request',
+        stock_unreserve: 'Reservation freed',
+        stock_release: 'Released from the warehouse',
         stock_adjustment: 'Physical count correction',
       } as Record<string, string>
     )[kind] ?? 'Unrecognized stock movement'

@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ViewChild, computed, effect, inject, untracked } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -7,11 +7,12 @@ import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefCoverageModel } from '../../core/relief-coverage-model';
 import { ReliefCoverageEditor } from '../relief-coverage-editor';
 import type { CoverageEditorIntent } from '../relief-coverage-editor';
+import { ReliefSteps } from '../relief-steps';
 @Component({
   selector: 'app-live-relief-coverage',
-  imports: [RouterLink, ReliefCoverageEditor],
+  imports: [RouterLink, ReliefCoverageEditor, ReliefSteps],
   template: `
-<nav aria-label="Relief workflow"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Family request</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'assessment']">Assessment</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'decision']">Decision</a></nav>
+<app-relief-steps [id]="id()" current="coverage" [stage]="model.context()?.intake_stage"/>
 @if(!canView()||!enabled){<p role="status">This page needs current relief access on the live system.</p>}@else{
 @if(model.busy()&&!model.context()){<p role="status">Loading the relief lists…</p>}
 @if(model.error()&&!model.context()){<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}
@@ -28,6 +29,7 @@ export class ReliefCoveragePage {
   readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly params = toSignal(this.route.paramMap);
   readonly id = computed(() => this.params()?.get('id') ?? '');
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
@@ -93,6 +95,9 @@ export class ReliefCoveragePage {
       case 'compare':
       case 'refresh':
         this.refresh();
+        return;
+      case 'decision':
+        void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'decision']);
         return;
     }
     const context = this.model.context();

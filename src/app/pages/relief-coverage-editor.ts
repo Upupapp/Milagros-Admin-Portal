@@ -8,12 +8,14 @@ import type { AddCoverageEntryR2, CorrectCoverageEntryR2 } from '../core/relief-
 import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import { reasonText } from '../core/relief-reason-text';
+import { Icon } from '../core/ui';
+import { reliefStageTone } from './relief-steps';
 type CommandKeys = 'contract' | 'client_uuid' | 'attempt_id';
 export type CoverageEditorIntent =
   | { kind: 'add_entry'; fields: Omit<AddCoverageEntryR2, CommandKeys> }
   | { kind: 'correct_entry'; entry_id: string; fields: Omit<CorrectCoverageEntryR2, CommandKeys> }
   | { kind: 'review'; fields: Omit<T.ReviewCoverage, CommandKeys> }
-  | { kind: 'refresh' | 'compare' | 'recover' | 'sources' | 'entries' };
+  | { kind: 'refresh' | 'compare' | 'recover' | 'sources' | 'entries' | 'decision' };
 type FactForm = {
   source: string;
   externalKey: string;
@@ -54,7 +56,7 @@ function coverageLocalTime(value: string): string | null {
 }
 @Component({
   selector: 'app-relief-coverage-editor',
-  imports: [ManilaPipe, FormsModule],
+  imports: [ManilaPipe, FormsModule, Icon],
   templateUrl: './relief-coverage-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
@@ -72,6 +74,8 @@ export class ReliefCoverageEditor {
   readonly action = output<CoverageEditorIntent>();
   readonly form = signal<FactForm>(blankFact());
   readonly mode = signal<'add' | 'correct'>('add');
+  /** Flow 3 (14 Dec 2026): the add-a-record form opens on request; most families have no record to add. */
+  readonly formOpen = signal(false);
   readonly targetId = signal('');
   readonly correctionKind = signal<'' | 'replace' | 'void'>('');
   readonly correctionReason = signal('');
@@ -232,6 +236,7 @@ export class ReliefCoverageEditor {
     this.baseline = this.stamp(c);
     this.clearForm();
     this.mode.set('add');
+    this.formOpen.set(false);
   }
   update(key: keyof FactForm, value: string) {
     if (this.locked()) return;
@@ -257,11 +262,26 @@ export class ReliefCoverageEditor {
     if (this.locked()) return;
     this.clearForm();
     this.mode.set('add');
+    this.formOpen.set(true);
+  }
+  /** Closes the add or correct form without saving: what was typed in it is cleared, the check result below is kept. */
+  closeForm() {
+    this.form.set(blankFact());
+    this.targetId.set('');
+    this.correctionKind.set('');
+    this.correctionReason.set('');
+    this.voidSource.set('');
+    this.voidReference.set('');
+    this.voidEffectiveAt.set('');
+    this.reviewedFact.set(false);
+    this.mode.set('add');
+    this.formOpen.set(false);
   }
   startCorrection(entry: T.CoverageEntry) {
     if (this.locked() || !this.canCorrect(entry)) return;
     this.clearForm();
     this.mode.set('correct');
+    this.formOpen.set(true);
     this.targetId.set(entry.id);
   }
   chooseCorrection(value: string) {
@@ -355,6 +375,7 @@ export class ReliefCoverageEditor {
   /** A server reason or gap in plain words, chosen by its code. */
   readonly text = reasonText;
   readonly stageLabel = distributionPhaseLabel;
+  readonly tone = reliefStageTone;
   checked(event: Event) {
     return (event.target as HTMLInputElement).checked;
   }

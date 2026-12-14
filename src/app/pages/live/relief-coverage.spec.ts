@@ -57,7 +57,8 @@ describe('ReliefCoveragePage', () => {
   it('initializes the coverage register for the actual staff member and the routed need', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
-    expect(x.render()).toContain('Family request');
+    // Flow 3 (14 Dec 2026): the stepper names every step of the request.
+    expect(x.render()).toContain('Decision');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {

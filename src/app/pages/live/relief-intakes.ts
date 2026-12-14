@@ -11,10 +11,13 @@ import type { AssessmentFilter } from '../../core/relief-intake-assessment';
 import { distributionPhaseLabel } from '../../core/relief-distribution-view';
 import type { StaffDetail } from '../../core/relief-intake-types';
 import { reasonText } from '../../core/relief-reason-text';
+import { Icon } from '../../core/ui';
+import { ReliefSteps, reliefStageTone } from '../relief-steps';
+import { dateTime } from '../../core/dates';
 
 @Component({
   selector: 'app-relief-intakes',
-  imports: [ManilaPipe, FormsModule, RouterLink],
+  imports: [ManilaPipe, FormsModule, RouterLink, Icon, ReliefSteps],
   templateUrl: './relief-intakes.html',
   styleUrl: './relief-intakes.css',
 })
@@ -105,6 +108,38 @@ export class ReliefIntakesPage {
       : 'Assigned staff account';
   }
   readonly stageLabel = distributionPhaseLabel;
+  readonly tone = reliefStageTone;
+  /** The family's members in one line, the head marked. */
+  members(detail: StaffDetail) {
+    return detail.family.members.map((m) => m.name + (m.is_head ? ' (head)' : '')).join(', ');
+  }
+  /** When the family sent the request: its Requested entry in the history. */
+  sentAt(intake: StaffDetail['intake']) {
+    const sent = intake.history.find((e) => e.kind === 'requested');
+    return sent ? dateTime(sent.recorded_at) : 'Not recorded';
+  }
+  /** Flow 3 (14 Dec 2026): what staff do next with a request, in a few words, by its status. */
+  nextStep(stage: string, hasProgram: boolean) {
+    switch (stage) {
+      case 'requested':
+        return 'start the review';
+      case 'under_review':
+        return hasProgram ? 'check past relief, then decide' : 'choose a program';
+      case 'approved':
+        return 'reserve stock and hand it out';
+      case 'reserved':
+      case 'released':
+      case 'delivery_recorded':
+      case 'in_transit':
+        return 'finish the hand-out';
+      case 'declined':
+        return 'nothing: the request was declined';
+      case 'cancelled':
+        return 'nothing: the approved relief was cancelled';
+      default:
+        return 'nothing: the relief was handed out';
+    }
+  }
   historyLabel(kind: string) {
     return (
       ({ draft: 'Draft saved', requested: 'Request submitted', under_review: 'Review started' } as Record<string, string>)[kind] ??

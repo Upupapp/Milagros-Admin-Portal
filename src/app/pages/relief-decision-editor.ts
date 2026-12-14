@@ -7,6 +7,8 @@ import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import type { Decide } from '../core/relief-coverage-types';
 import { decisionBasis, decisionBasisChanges } from '../core/relief-decision-model';
 import { reasonText } from '../core/relief-reason-text';
+import { Icon } from '../core/ui';
+import { reliefStageTone } from './relief-steps';
 type Keys = 'contract' | 'client_uuid' | 'attempt_id';
 export type DecisionEditorIntent =
   | { kind: 'approve'; fields: Omit<Extract<Decide, { decision: 'approve' }>, Keys> }
@@ -16,7 +18,7 @@ type Form = { decision: '' | 'approve' | 'decline'; quantity: string; citizenRea
 const blank = (): Form => ({ decision: '', quantity: '', citizenReason: '', note: '', reference: '' });
 @Component({
   selector: 'app-relief-decision-editor',
-  imports: [ManilaPipe, FormsModule],
+  imports: [ManilaPipe, FormsModule, Icon],
   templateUrl: './relief-decision-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
@@ -187,6 +189,7 @@ export class ReliefDecisionEditor {
       });
   }
   readonly stageLabel = distributionPhaseLabel;
+  readonly tone = reliefStageTone;
   /** A server reason or gap in plain words, chosen by its code. */
   readonly text = reasonText;
   checked(event: Event) {

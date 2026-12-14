@@ -8,11 +8,12 @@ import { ReliefDecisionModel } from '../../core/relief-decision-model';
 import { ReliefDecisionEditor } from '../relief-decision-editor';
 import type { DecisionEditorIntent } from '../relief-decision-editor';
 import { revealAlert } from '../reveal-alert';
+import { ReliefSteps } from '../relief-steps';
 @Component({
   selector: 'app-live-relief-decision',
-  imports: [RouterLink, ReliefDecisionEditor],
+  imports: [RouterLink, ReliefDecisionEditor, ReliefSteps],
   template: `
-<nav aria-label="Relief workflow"><a [routerLink]="['/sakuna/relief-and-logistics/needs',id()]">Family request</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'assessment']">Assessment</a> · <a [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'coverage']">Past relief</a></nav>
+<app-relief-steps [id]="id()" current="decision" [stage]="model.context()?.intake?.stage"/>
 @if(!canView()||!enabled){<p role="status">This page needs current relief access on the live system.</p>}@else{
 @if(model.busy()&&!model.context()){<p role="status">Loading the request…</p>}
 @if(model.error()&&!model.context()){<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}

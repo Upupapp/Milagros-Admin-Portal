@@ -6,7 +6,7 @@ import type { StockSelectionIntent } from './relief-stock-selector';
 import { stockChoiceReservable } from '../core/relief-stock-selection';
 import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
 import { exactDecimalValid } from '../core/relief-stock-api';
-import { reliefTimeFromPHT } from '../core/relief-time';
+import { reliefLocalTime, reliefTimeFromPHT } from '../core/relief-time';
 import { sameOperationValue } from '../core/relief-operation-checks';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { PhysicalFields } from '../core/relief-physical-api';
@@ -14,6 +14,9 @@ import type * as T from '../core/relief-physical-extension';
 import { handOverBlockers, physicalBasis, physicalBasisChanges, physicalStockBasis } from '../core/relief-physical-model';
 import type { HandOverAt } from '../core/relief-physical-model';
 import { reasonText } from '../core/relief-reason-text';
+import { RouterLink } from '@angular/router';
+import { Icon } from '../core/ui';
+import { reliefStageTone } from './relief-steps';
 
 type CommandIntent = { [K in T.B2Kind]: { kind: K; fields: PhysicalFields<K> } }[T.B2Kind];
 export type PhysicalEditorIntent =
@@ -54,7 +57,7 @@ const ref = (value: { id: string; version: number }) => ({ id: value.id, version
 /** Coded normal B2 presentation. Emitted intents require the separately guarded transport/model. */
 @Component({
   selector: 'app-relief-physical-editor',
-  imports: [ManilaPipe, FormsModule, ReliefStockSelector],
+  imports: [ManilaPipe, FormsModule, ReliefStockSelector, RouterLink, Icon],
   templateUrl: './relief-physical-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
@@ -66,6 +69,8 @@ export class ReliefPhysicalEditor {
   readonly conflict = input(false);
   readonly uncertain = input('');
   readonly error = input('');
+  /** Flow 3 (14 Dec 2026): where "Look up the family's QR code" opens the lookup (program and cycle), or null to hide it. */
+  readonly qrLookup = input<Record<string, string> | null>(null);
   readonly action = output<PhysicalEditorIntent>();
   readonly kind = signal<FormKind | ''>('');
   readonly source = signal('');
@@ -97,6 +102,14 @@ export class ReliefPhysicalEditor {
   };
   readonly sourceLabels = { current: 'Unchanged', changed: 'Changed', unavailable: 'Cannot be read' };
   readonly permissions = physicalPermissions;
+  readonly tone = reliefStageTone;
+  /** Flow 3 (14 Dec 2026): the steps open now are buttons; the rest are listed once, with why, under the buttons. */
+  readonly openKinds = computed(() => this.formKinds.filter((k) => this.context().capabilities[k].allowed));
+  readonly closedKinds = computed(() => this.formKinds.filter((k) => !this.context().capabilities[k].allowed));
+  /** Fills "When it happened" with the time now, in Philippine time, to the second. */
+  useNow() {
+    this.update('occurredAt', reliefLocalTime(new Date().toISOString()));
+  }
   /** A server reason in plain words, chosen by its code. */
   readonly text = reasonText;
   private baseline = '';

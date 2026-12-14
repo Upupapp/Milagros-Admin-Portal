@@ -55,7 +55,7 @@ describe('ReliefPhysicalPage', () => {
   it('initializes the physical records for the actual staff member and the routed need', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
-    expect(x.render()).toContain('Stock records');
+    expect(x.render()).toContain('Hand-out');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {

@@ -1,0 +1,101 @@
+import { TestBed } from '@angular/core/testing';
+import { ReliefCoverageEditor } from './relief-coverage-editor';
+import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
+import type { CoverageSource } from '../core/relief-coverage-types';
+
+const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'),
+  time = '2026-10-18T10:00:00Z';
+const source = (): CoverageSource => ({
+  source_id: id(7),
+  source_version: 1,
+  label: 'SYNTHETIC register',
+  kind: 'reviewed_family_register',
+  centre: null,
+  interval: { starts_at: '2026-01-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z' },
+  reference: 'SYNTHETIC register reference',
+  status: 'unreviewed',
+  provenance_label: 'SYNTHETIC provenance',
+  updated_at: time,
+});
+function context(): CoverageContextR3 {
+  return {
+    contract: 'S07-RELIEF-COVERAGE-1',
+    actor: { user_id: id(1), person_id: 'reviewer' },
+    intake_id: id(2),
+    intake_stage: 'under_review',
+    intake_version: 4,
+    operation_version: 1,
+    applicable_assignment: { id: id(3), version: 1, scope: { kind: 'tulong_overall' } },
+    scope: {
+      id: id(4),
+      version: 1,
+      target: { kind: 'canonical_family', id: id(5), label: 'SYNTHETIC family', identity_fingerprint: 'SYNTHETIC identity' },
+      program: { key: 'synthetic', label: 'SYNTHETIC program', label_source: 'current_lookup' },
+      cycle: { id: id(6), version: 1, label: 'SYNTHETIC cycle', starts_at: '2026-01-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z' },
+      item: { id: id(8), version: 1, label: 'SYNTHETIC rice', unit: { unit_code: 'kg', precision: 3, item_version: 1 } },
+    },
+    generation: 'SYNTHETIC-gen-1',
+    source_inventory_hash: 'opaque inventory',
+    source_count: 1,
+    entry_count: 0,
+    status: 'needs_verification',
+    gaps: [],
+    gaps_complete: true,
+    sources: { items: [source()], next_cursor: null, complete_page: true, server_time: time },
+    entries: { items: [], next_cursor: null, complete_page: true, server_time: time },
+    review: null,
+    capabilities: {
+      add_entry: { allowed: true, reasons: [] },
+      correct_entry: { allowed: true, reasons: [] },
+      review: { allowed: true, reasons: [] },
+    },
+    server_time: time,
+  };
+}
+
+describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
+  async function setup() {
+    TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
+    const fixture = TestBed.createComponent(ReliefCoverageEditor);
+    fixture.componentRef.setInput('context', context());
+    fixture.componentRef.setInput('sources', [source()]);
+    fixture.componentRef.setInput('sourcesComplete', true);
+    fixture.componentRef.setInput('entriesComplete', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { fixture, page: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('lists the relief lists in a table, one row each', async () => {
+    const { el } = await setup();
+    const rows = el.querySelectorAll('.rows tbody tr');
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain('Not checked yet');
+  });
+
+  it('keeps the add-a-record form closed until staff ask for it, and Cancel closes it without touching the check', async () => {
+    const { fixture, page, el } = await setup();
+    const text = () => el.textContent ?? '';
+    expect(text()).not.toContain('Save relief record');
+    expect(text()).toContain('Add a record from a list');
+    page.startAdd();
+    fixture.detectChanges();
+    expect(text()).toContain('Save relief record');
+    expect(text()).toContain('Record number in that list');
+    page.updateText('reviewReference', 'SYNTHETIC register page 2');
+    page.update('externalKey', 'SYNTHETIC 12');
+    page.closeForm();
+    fixture.detectChanges();
+    expect(text()).not.toContain('Save relief record');
+    expect(page.form().externalKey).toBe('');
+    expect(page.reviewReference()).toBe('SYNTHETIC register page 2');
+  });
+
+  it('asks for dates to the minute, not the second', async () => {
+    const { fixture, page, el } = await setup();
+    page.startAdd();
+    fixture.detectChanges();
+    const steps = Array.from(el.querySelectorAll('input[type="datetime-local"]')).map((i) => i.getAttribute('step'));
+    expect(steps).toEqual(['60', '60']);
+  });
+});

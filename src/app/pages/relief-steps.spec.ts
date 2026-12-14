@@ -1,0 +1,50 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { ReliefSteps, reliefProgress, reliefStageTone } from './relief-steps';
+
+describe('Flow 3: the relief request stepper', () => {
+  async function render(current: string, stage: string | null) {
+    TestBed.configureTestingModule({ imports: [ReliefSteps], providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(ReliefSteps);
+    fixture.componentRef.setInput('id', 'intake-1');
+    fixture.componentRef.setInput('current', current);
+    fixture.componentRef.setInput('stage', stage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('marks the finished steps and opens only the steps the request has reached', () => {
+    expect(reliefProgress('requested')).toEqual({ done: 0, reach: 0 });
+    expect(reliefProgress('under_review')).toEqual({ done: 1, reach: 3 });
+    expect(reliefProgress('approved')).toEqual({ done: 4, reach: 4 });
+    expect(reliefProgress('received')).toEqual({ done: 5, reach: 4 });
+    expect(reliefProgress('declined')).toEqual({ done: 4, reach: 3 });
+    expect(reliefProgress(null)).toEqual({ done: 0, reach: 4 });
+  });
+
+  it('links the reached steps, names the current one, and leaves the hand-out as text before approval', async () => {
+    const el = await render('coverage', 'under_review');
+    const links = Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+    expect(links).toEqual([
+      '/sakuna/relief-and-logistics/needs/intake-1',
+      '/sakuna/relief-and-logistics/needs/intake-1/assessment',
+      '/sakuna/relief-and-logistics/needs/intake-1/decision',
+    ]);
+    expect(el.querySelector('[aria-current="step"]')?.textContent).toContain('Past relief');
+    expect(el.querySelector('.later')?.textContent).toContain('Hand-out');
+  });
+
+  it('opens the hand-out once the request is approved', async () => {
+    const el = await render('decision', 'approved');
+    expect(Array.from(el.querySelectorAll('a')).some((a) => a.getAttribute('href')?.endsWith('/physical'))).toBe(true);
+    expect(el.querySelectorAll('li.done').length).toBe(4);
+  });
+
+  it('colours a status by where the request stands', () => {
+    expect(reliefStageTone('requested')).toBe('tone-gold');
+    expect(reliefStageTone('under_review')).toBe('tone-blue');
+    expect(reliefStageTone('approved')).toBe('tone-green');
+    expect(reliefStageTone('declined')).toBe('tone-rose');
+  });
+});
