@@ -69,7 +69,7 @@ import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
 import { dateTime, dayLabel, dayTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { PHASE_LABELS, incidentState, noTeamOutcome, residentView } from '../../core/status';
+import { PHASE_LABELS, RESIDENT_PHASE, incidentState, noTeamOutcome, residentView } from '../../core/status';
 import { InfoTip } from '../info-tip';
 import { DispatchDrafts } from '../../core/dispatch-draft';
 import { CommandSavedNotes } from '../../core/command-saved-note';
@@ -384,6 +384,8 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
 export class LiveCommandPage {
   /** QA9-02: server keys in plain words. */
   readonly w = plainKey;
+  /** The word the resident's app shows for a phase, beside the staff word in the phase filter, as in the incident register. */
+  readonly appWord = (phase: string): string | null => RESIDENT_PHASE[phase]?.status ?? null;
   readonly u = urgencyWord;
   readonly when = dateTime;
   /** Says "differs" only when the reported urgency and staff triage really differ, in plain words (audit 12 Nov). */

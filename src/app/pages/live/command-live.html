@@ -22,7 +22,7 @@
   <!-- One bar per page (owner, 11 Dec 2026): the sections above are the bar; Phase is a dropdown beside Event. -->
   <div class="row">
     <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search the queue</span><input type="search" placeholder="Search the queue" [ngModel]="search()" (ngModelChange)="search.set($event)" /></label>
-    <label class="pick"><span>Phase</span><select aria-label="Phase" (change)="setPhase($any($event.target).value)"><option value="" [selected]="!phase()">All permitted phases@if(phaseCount('')!==null){ ({{phaseCount('')}})}</option>@for(p of phases;track p){<option [value]="p" [selected]="phase()===p">{{w(p)}}@if(phaseCount(p)!==null){ ({{phaseCount(p)}})}</option>}</select></label>
+    <label class="pick"><span>Phase</span><select aria-label="Phase" (change)="setPhase($any($event.target).value)"><option value="" [selected]="!phase()">All permitted phases@if(phaseCount('')!==null){ ({{phaseCount('')}})}</option>@for(p of phases;track p){<option [value]="p" [selected]="phase()===p">{{w(p)}}@if(appWord(p);as a){ (app: {{a}})}@if(phaseCount(p)!==null){ ({{phaseCount(p)}})}</option>}</select></label>
     <label class="pick"><span>Event</span><select [ngModel]="eventId()" (ngModelChange)="eventId.set($event);caseCursor.set(null);loadCases()"><option [ngValue]="null">All permitted events / unassociated</option>@for(e of events();track e.id){<option [value]="e.id">{{e.name}}</option>}</select></label>
   </div>
 </section>

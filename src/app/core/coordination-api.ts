@@ -111,6 +111,25 @@ export const noDirectoryScope = (c: CoordinationContext | null) =>
       !c.scope.barangay_ids.length &&
       !c.scope.event_ids.length &&
       !c.scope.centre_ids.length));
+/**
+ * Live Flow 4 (14 Dec 2026): a contact outside the person's directory access was a dead end. The not-here card now says what they
+ * can see, from their own scope only, so it names nothing outside it. Barangays by name; offices are counted, as no list of office
+ * names is open to this page. Empty when there is no scope to describe (Super Admin, or none assigned: NO_DIRECTORY_SCOPE says that).
+ */
+export function directoryScopeLine(c: CoordinationContext | null, barangays: ReadonlyMap<string, string>): string {
+  const s = c?.scope;
+  if (!c || c.super_admin || !s) return '';
+  const parts = [
+    ...(s.lgu ? ['the whole LGU'] : []),
+    ...s.barangay_ids.map((id) => `Barangay ${barangays.get(id) ?? id}`),
+    ...(s.office_ids.length ? [`${s.office_ids.length} office${s.office_ids.length === 1 ? '' : 's'}`] : []),
+    ...(s.event_ids.length ? [`${s.event_ids.length} event${s.event_ids.length === 1 ? '' : 's'}`] : []),
+    ...(s.centre_ids.length ? [`${s.centre_ids.length} centre${s.centre_ids.length === 1 ? '' : 's'}`] : []),
+  ];
+  if (!parts.length) return '';
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+  return `You can see contacts for: ${list}.`;
+}
 export const NO_DIRECTORY_SCOPE =
   'You have no directory scope yet, so no contact is listed here and you cannot add one. A Super Admin assigns it under Access control › Permissions.';
 export interface CoordinationQuery {

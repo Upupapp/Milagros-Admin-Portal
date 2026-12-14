@@ -25,6 +25,7 @@ import {
   emptyCoordinationScope,
   emptyCoordinationData,
   noDirectoryScope,
+  directoryScopeLine,
   NO_DIRECTORY_SCOPE,
 } from '../../core/coordination-api';
 
@@ -191,10 +192,13 @@ export class LiveCoordinationPage {
   readonly notHere = computed(() => this.view === 'verify' && this.id !== 'new' && !this.contact() && this.readDone() && !this.receipt());
   readonly notHereWhy = computed(() => {
     const code = this.failCode();
-    if (code === 'OUT_OF_SCOPE') return 'It belongs to a barangay outside your access. Nothing was changed.';
-    if (OUTSIDE.includes(code)) return 'It is outside your directory access. Nothing was changed.';
+    // Live Flow 4 (14 Dec 2026): say what the person can see, so the card is not a dead end.
+    const can = directoryScopeLine(this.context(), this.names());
+    const see = can ? ` ${can}` : '';
+    if (code === 'OUT_OF_SCOPE') return `It belongs to a barangay outside your access. Nothing was changed.${see}`;
+    if (OUTSIDE.includes(code)) return `It is outside your directory access. Nothing was changed.${see}`;
     if (code === 'NOT_FOUND') return 'It may have been removed, or the link may be wrong. Nothing was changed.';
-    if (code === 'NO_ACCESS' || code === 'MISSING_ACTION') return 'Your access does not include it. Nothing was changed.';
+    if (code === 'NO_ACCESS' || code === 'MISSING_ACTION') return `Your access does not include it. Nothing was changed.${see}`;
     return (this.failText() || 'It could not be read just now.') + ' Nothing was changed.';
   });
   /** The views a person can switch between here; the row shows only when there is more than one. */

@@ -1,7 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG } from './api-config';
 import { ApiClient } from './api-client';
-import { CoordinationApi, coordinationLeaseRemaining, emptyCoordinationData, emptyCoordinationScope } from './coordination-api';
+import {
+  CoordinationApi,
+  coordinationLeaseRemaining,
+  directoryScopeLine,
+  emptyCoordinationData,
+  emptyCoordinationScope,
+} from './coordination-api';
 function setup() {
   TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }] });
   return { api: TestBed.inject(CoordinationApi), client: TestBed.inject(ApiClient) };
@@ -94,5 +100,31 @@ describe('S10 server-relative public lease', () => {
     expect(coordinationLeaseRemaining({ ...dto, verification_expires_at: dto.server_time }, 0, 1)).toBe(0);
     expect(coordinationLeaseRemaining(dto, 10, 9)).toBe(0);
     expect(coordinationLeaseRemaining({ ...dto, server_time: '' }, 0, 1)).toBe(0);
+  });
+});
+
+describe('directoryScopeLine (live Flow 4, 14 Dec 2026)', () => {
+  const context = (scope: ReturnType<typeof emptyCoordinationScope> | null, super_admin = false) => ({
+    person_id: 'p',
+    super_admin,
+    scope,
+    actions: [],
+    centre_authority: 'unavailable' as const,
+    server_time: '2026-12-14T00:00:00Z',
+  });
+  const names = new Map([['b-tawad', 'Tawad']]);
+  it('names the barangays and counts the offices of the person’s own scope', () => {
+    const scope = { ...emptyCoordinationScope(), office_ids: ['o-1'], barangay_ids: ['b-tawad'] };
+    expect(directoryScopeLine(context(scope), names)).toBe('You can see contacts for: Barangay Tawad and 1 office.');
+  });
+  it('keeps an id it has no name for, and lists the whole LGU first', () => {
+    const scope = { ...emptyCoordinationScope(), lgu: true, office_ids: ['o-1', 'o-2'], barangay_ids: ['b-x'], event_ids: ['e'] };
+    expect(directoryScopeLine(context(scope), names)).toBe('You can see contacts for: the whole LGU, Barangay b-x, 2 offices and 1 event.');
+  });
+  it('says nothing without a scope to describe', () => {
+    expect(directoryScopeLine(null, names)).toBe('');
+    expect(directoryScopeLine(context(null), names)).toBe('');
+    expect(directoryScopeLine(context(emptyCoordinationScope()), names)).toBe('');
+    expect(directoryScopeLine(context({ ...emptyCoordinationScope(), lgu: true }, true), names)).toBe('');
   });
 });
