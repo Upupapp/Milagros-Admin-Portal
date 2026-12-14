@@ -118,6 +118,33 @@ export class ReliefIntakesPage {
     const sent = intake.history.find((e) => e.kind === 'requested');
     return sent ? dateTime(sent.recorded_at) : 'Not recorded';
   }
+  /**
+   * Flow 3, round 2 (14 Dec 2026): a request card's button is the next thing to do, named as such, and opens the page
+   * where it is done ("Choose a program" opens Program). Null when nothing is left to do, so the card offers only
+   * View request. `request` marks an action done on the request page itself, so the card needs no second button.
+   */
+  nextAction(id: string, stage: string, hasProgram: boolean): { label: string; link: string[]; request: boolean } | null {
+    const at = (label: string, step?: string) => ({
+      label,
+      link: ['/sakuna/relief-and-logistics/needs', id, ...(step ? [step] : [])],
+      request: !step,
+    });
+    switch (stage) {
+      case 'requested':
+        return at('Start the review');
+      case 'under_review':
+        return hasProgram ? at('Check past relief', 'coverage') : at('Choose a program', 'assessment');
+      case 'approved':
+        return at('Hand out relief', 'physical');
+      case 'reserved':
+      case 'released':
+      case 'delivery_recorded':
+      case 'in_transit':
+        return at('Finish the hand-out', 'physical');
+      default:
+        return null;
+    }
+  }
   /** Flow 3 (14 Dec 2026): what staff do next with a request, in a few words, by its status. */
   nextStep(stage: string, hasProgram: boolean) {
     switch (stage) {

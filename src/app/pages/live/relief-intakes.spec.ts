@@ -136,4 +136,20 @@ describe('ReliefIntakesPage', () => {
     );
     expect(x.page.assessmentActor({ assessment: { acting_person_id: 'someone' } } as StaffDetail)).toBe('Assigned staff account');
   });
+
+  it('Flow 3: a request card’s button is the next thing to do, and opens the page where it is done', async () => {
+    const { page } = await setup();
+    const n = '/sakuna/relief-and-logistics/needs/';
+    expect(page.nextAction('i1', 'requested', false)).toEqual({ label: 'Start the review', link: [n.slice(0, -1), 'i1'], request: true });
+    expect(page.nextAction('i1', 'under_review', false)).toEqual({
+      label: 'Choose a program',
+      link: [n.slice(0, -1), 'i1', 'assessment'],
+      request: false,
+    });
+    expect(page.nextAction('i1', 'under_review', true)?.link.at(-1)).toBe('coverage');
+    expect(page.nextAction('i1', 'approved', true)?.label).toBe('Hand out relief');
+    expect(page.nextAction('i1', 'released', true)?.link.at(-1)).toBe('physical');
+    expect(page.nextAction('i1', 'declined', true)).toBeNull();
+    expect(page.nextAction('i1', 'received', true)).toBeNull();
+  });
 });

@@ -310,12 +310,26 @@ form > .btn {
 .entry.req > p {
   margin: 0;
 }
-.entry.req > .btn {
-  margin-top: auto;
-  align-self: flex-start;
-}
 .next b {
   font-weight: 500;
+}
+.lbl {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.asked {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+.asked .need {
+  margin: 0;
+}
+.entry.req > .foot {
+  margin-top: auto;
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--line);
 }
 .pair {
   display: grid;
@@ -329,4 +343,22 @@ form > .btn {
 }
 .timefield input {
   flex: 1;
+}
+/* Flow 3, round 2 (14 Dec 2026): a next step is one row, what to do on the left and its button on the right. */
+.nextcard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-4);
+}
+.nextcard > div:first-child {
+  flex: 1 1 20rem;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-1);
+}
+.nextcard h2,
+.nextcard p {
+  margin: 0;
 }
