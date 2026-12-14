@@ -258,11 +258,9 @@ h2 {
 .signin .go:not(:disabled) {
   border-color: var(--brand-700);
   background: var(--banner);
-  box-shadow: var(--shadow-brand);
 }
 .signin .go:not(:disabled):hover {
   transform: translateY(-1px);
-  box-shadow: var(--shadow-lift);
 }
 .go svg {
   width: 18px;

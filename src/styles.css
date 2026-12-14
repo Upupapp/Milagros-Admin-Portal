@@ -575,7 +575,6 @@ label.field > .req-mark {
 .segbar > .segmore.on > summary {
   background: var(--brand);
   color: var(--white);
-  box-shadow: var(--shadow-brand);
 }
 .segbar > button:focus-visible,
 .segbar > a:focus-visible,
@@ -876,7 +875,7 @@ label.field > .req-mark {
   .btn.primary:hover {
     border-color: var(--brand-600);
     background: var(--brand-600);
-    box-shadow: var(--shadow-brand);
+    box-shadow: none;
   }
 }
 .btn.gold {
@@ -904,7 +903,7 @@ label.field > .req-mark {
   .banner .btn.gold:hover {
     border-color: var(--brand-50);
     background: var(--brand-50);
-    box-shadow: var(--shadow-feature);
+    box-shadow: none;
   }
 }
 /* FE-01 board banners: the second action is an outline on the green ("Export", "Receive stock"). */
@@ -1366,7 +1365,6 @@ svg.icon {
   background: var(--brand);
   color: var(--white);
   font-weight: 500;
-  box-shadow: var(--shadow-brand);
 }
 .detail .stepper .now span {
   background: var(--white);

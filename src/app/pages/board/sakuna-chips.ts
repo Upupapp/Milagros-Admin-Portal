@@ -25,7 +25,7 @@ export const SAKUNA_BOARD_STYLES = `
   .seg { display: inline-flex; flex-wrap: wrap; gap: var(--s-0); max-width: 100%; padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); box-shadow: var(--shadow-sm); }
   .seg button { min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--slate); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
   .seg button:hover { background: var(--paper); color: var(--ink); }
-  .seg button.on { background: var(--brand); color: var(--white); box-shadow: var(--shadow-brand); }
+  .seg button.on { background: var(--brand); color: var(--white); }
   .seg .n { color: var(--muted); font-size: var(--fs-xs); }
   .seg button.on .n { color: var(--brand-100); }
   @media (max-width: 720px) { .seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .seg button { flex: none; } }

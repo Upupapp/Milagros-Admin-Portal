@@ -112,6 +112,7 @@ describe('S03 protected command state', () => {
     page.proposeClosure();
     expect(execute.mock.calls[0][1]).toBe('Respond');
     page.reviewDecision.set('return');
+    page.reviewReason.set('Sample: the photo does not show the house.');
     page.review();
     expect(execute.mock.calls[1][1]).toBe('Close');
   });
@@ -248,6 +249,7 @@ describe('S03 protected command state', () => {
       evidence_digest: 'digest',
     } as unknown as CommandBundle);
     page.reviewDecision.set('approve');
+    page.reviewReason.set('Sample: photo and summary match.');
     page.reviewAttested.set(true);
     page.admissionAttested.set(true);
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
@@ -2608,6 +2610,31 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     page.review();
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toContain('Decision: choose Approve or Return.');
+  });
+
+  it('refuses to send a closure decision without a reason (live Flow 2, 14 Dec 2026)', () => {
+    const { page } = setup('closure-review');
+    page.bundle.set({
+      incident: { id: 'case', version: 5, phase: 'closure_review', closure: { exception: 'x', evidence_ids: [] } },
+      evidence: [],
+      evidence_digest: 'digest',
+    } as unknown as CommandBundle);
+    page.reviewDecision.set('approve');
+    page.reviewAttested.set(true);
+    page.reviewReason.set('   ');
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.review();
+    expect(execute).not.toHaveBeenCalled();
+    expect(page.error()).toContain('Nothing was sent');
+    expect(page.error()).toContain('Reason: fill this in.');
+    page.reviewReason.set('Sample: photo and summary match. Family is safe.');
+    page.review();
+    expect(execute).toHaveBeenCalledWith(
+      'review',
+      'Close',
+      expect.objectContaining({ decision: 'approve', reason: 'Sample: photo and summary match. Family is safe.' }),
+      expect.any(Function),
+    );
   });
 
   it('words readiness truthfully after a team comes back, and resource history in plain words', () => {

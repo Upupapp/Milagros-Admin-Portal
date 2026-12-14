@@ -317,7 +317,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
     .steps button { min-height: var(--ctl-sm); padding: 0 var(--s-3) 0 var(--s-1); border-radius: 999px; border: 1px solid #e2e8f0; background: var(--white); color: var(--slate); font-size: var(--fs-sm); cursor: pointer; display: flex; align-items: center; gap: var(--s-2); }
     .steps button:disabled { cursor: default; opacity: .6; }
     .steps span { width: 22px; height: 22px; border-radius: 50%; background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
-    .steps .now button { border-color: var(--brand); background: var(--brand); color: var(--white); font-weight: 500; box-shadow: var(--shadow-brand); }
+    .steps .now button { border-color: var(--brand); background: var(--brand); color: var(--white); font-weight: 500; }
     .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); }
     .way { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4); border-radius: var(--r-lg); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); text-align: left; cursor: pointer; } .way b { font-size: var(--fs-lg); font-weight: 600; } .way span { font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; } .way app-icon { color: var(--brand); }
     .way.on { border: 2px solid var(--brand); background: var(--brand-50); } .way:disabled { opacity: .55; cursor: not-allowed; }

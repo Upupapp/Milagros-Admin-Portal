@@ -229,7 +229,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     .bl-banner { align-items: center; }
     .bl-banner .txt { flex: 1 1 26rem; gap: var(--s-1); min-width: 0; } .bl-banner .txt p { max-width: 46rem; }
     .pills { gap: var(--s-2); align-items: center; }
-    .btn.write { border-color: var(--white); background: var(--white); color: var(--brand-700); font-weight: 600; box-shadow: var(--shadow-lift); }
+    .btn.write { border-color: var(--white); background: var(--white); color: var(--brand-700); font-weight: 600; }
     .btn.write:hover { background: var(--brand-wash); }
     .btop { position: relative; display: flex; flex-direction: column; gap: var(--s-3); }
     .btn.exp { border: 1px solid var(--on-brand-edge); background: var(--on-brand-chip); color: var(--white); font-weight: 500; }

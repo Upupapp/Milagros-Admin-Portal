@@ -354,7 +354,7 @@ export function urgentView(
     .now .sep { color: var(--muted); } .now .kind-tag { font-weight: 500; color: var(--muted); }
     .urgent .head { color: var(--white); font-size: var(--fs-4xl); font-weight: 600; letter-spacing: -1.2px; line-height: 1.04; overflow-wrap: anywhere; }
     .urgent .detail { font-size: var(--fs-md); color: var(--brand-100); max-width: 31rem; }
-    .btn.cta { min-height: var(--ctl-lg); padding: 0 var(--s-5); border-color: var(--white); background: var(--white); color: var(--brand-700); font-weight: 600; box-shadow: var(--shadow-lift); }
+    .btn.cta { min-height: var(--ctl-lg); padding: 0 var(--s-5); border-color: var(--white); background: var(--white); color: var(--brand-700); font-weight: 600; }
     .btn.cta:hover { background: var(--brand-wash); }
     .poster-spot { justify-self: stretch; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-2); }
     .poster { position: relative; display: block; width: 100%; max-width: 30rem; aspect-ratio: 2 / 1; padding: var(--s-2); border-radius: var(--r-lg); background: var(--white); box-shadow: var(--shadow-card-on-brand); transform: rotate(-2deg); transition: transform .2s ease; }

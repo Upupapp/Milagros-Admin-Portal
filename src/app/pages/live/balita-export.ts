@@ -110,7 +110,7 @@ export function periodRange(days: number, today = manilaToday()): { from: string
     .periods { margin: 0; min-width: 0; }
     .pchip { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-sm); color: var(--slate); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
     .pchip:hover { background: var(--paper); color: var(--ink); }
-    .pchip.on { background: var(--brand); color: var(--white); box-shadow: var(--shadow-brand); } .pchip:focus-within { outline: 2px solid var(--brand); outline-offset: 1px; }
+    .pchip.on { background: var(--brand); color: var(--white); } .pchip:focus-within { outline: 2px solid var(--brand); outline-offset: 1px; }
     .x { flex: none; width: var(--ctl); height: var(--ctl); border-radius: 50%; border: 1px solid var(--line); background: var(--white); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
     .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-5); }
     fieldset { margin: 0; padding: 0; border: 0; min-width: 0; } legend, .lab { padding: 0 0 var(--s-2); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
