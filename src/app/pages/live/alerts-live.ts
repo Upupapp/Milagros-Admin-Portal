@@ -1,6 +1,18 @@
 import { PlainRecord } from '../plain-record';
 import { AdvisorySummary } from './advisory-summary';
-import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChildren,
+} from '@angular/core';
 import { revealAlert } from '../reveal-alert';
 import { FormsModule, NgModel } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -33,7 +45,7 @@ import { OfficeAssignmentHint } from './office-access';
 import { ComposeStash } from '../../core/audiences';
 import { PageParts } from '../page-parts';
 import { Icon } from '../../core/ui';
-import { dateTime, manilaDay, ManilaPipe } from '../../core/dates';
+import { dateTime, dayTime, manilaDay, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { InfoTip } from '../info-tip';
 import { ConfirmDialog } from './live-bits';
@@ -451,9 +463,44 @@ export class LiveAlertsPage {
       { text: 'Push goes out at publication, if advisory push is on', tone: 'tone-green' },
     ];
   }
-  /** Round 5 board 40 B: the preview tab (display only) and whether the community checklist is open. */
+  /** Round 5 board 40 B: the preview tab (display only). */
   readonly previewTab = signal<'app' | 'push' | 'sms'>('app');
-  readonly addingCommunity = signal(false);
+  /**
+   * Owner (14 Dec 2026): Audience is one field that opens a card (the whole municipality, or a checklist of
+   * communities), and the issue and expiry times are one field that opens a card to pick the range.
+   */
+  readonly audOpen = signal(false);
+  readonly whenOpen = signal(false);
+  /** The month the range card shows ("YYYY-MM", Manila time) and whether the next day picked is the expiry day. */
+  readonly calMonth = signal('');
+  readonly pickingEnd = signal(false);
+  readonly weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+  readonly presets = [
+    { label: '6 hours', hours: 6 },
+    { label: '12 hours', hours: 12 },
+    { label: '1 day', hours: 24 },
+    { label: '3 days', hours: 72 },
+    { label: '1 week', hours: 168 },
+  ];
+  /** The weeks of the range card's month, each day as "YYYY-MM-DD" (blank before the 1st). */
+  readonly calWeeks = computed(() => {
+    const m = this.calMonth();
+    if (!/^\d{4}-\d{2}$/.test(m)) return [] as string[][];
+    const [y, mo] = m.split('-').map(Number),
+      first = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay(),
+      days = new Date(Date.UTC(y, mo, 0)).getUTCDate(),
+      cells = [...Array(first).fill(''), ...Array.from({ length: days }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`)],
+      weeks: string[][] = [];
+    while (cells.length % 7) cells.push('');
+    for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+    return weeks;
+  });
+  readonly monthLabel = computed(() => {
+    const m = this.calMonth();
+    if (!m) return '';
+    const [y, mo] = m.split('-').map(Number);
+    return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  });
   /**
    * Owner (13 Dec 2026): what a draft still needs before it saves, beside the preview, now that some fields are
    * optional. Display only, from the form's own values; the server's rules decide.
@@ -878,6 +925,125 @@ export class LiveAlertsPage {
   setAudience(value: AlertContent['audience']) {
     this.setField('audience', value);
     this.setField('community_ids', []);
+  }
+  toggleAudience() {
+    this.whenOpen.set(false);
+    this.audOpen.set(!this.audOpen());
+    if (this.audOpen()) this.focusCard('#cf-aud input:checked');
+  }
+  /** A card that opens takes the focus, so the keyboard and a screen reader land in it. */
+  private focusCard(selector: string) {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  }
+  pickAudience(value: AlertContent['audience']) {
+    if (this.draft().audience !== value) this.setAudience(value);
+  }
+  /** Every community the page has read is ticked. */
+  allChosen(d: AlertContent) {
+    const list = this.communities();
+    return list.length > 0 && list.every((c) => d.community_ids.includes(c.id));
+  }
+  chooseAll(value: boolean) {
+    if (!value) return this.setField('community_ids', []);
+    const ids = this.communities().map((c) => c.id);
+    this.setField('community_ids', [...new Set([...this.draft().community_ids, ...ids])]);
+    for (const id of ids) void this.loadStale(id);
+  }
+  /** What the Audience field shows: the whole municipality, or the ticked communities and their residents. */
+  audienceSummary(d: AlertContent) {
+    if (d.audience === 'municipality_public') return 'Whole municipality, including guests';
+    const chosen = this.chosenCommunities(d);
+    if (!chosen.length) return 'Choose communities';
+    if (chosen.length === 1) return chosen[0].name + this.residentsWords(chosen);
+    const count = (this.allChosen(d) ? 'All ' : '') + `${chosen.length} communities`;
+    return `${count}${this.residentsWords(chosen)}: ${chosen.map((c) => c.name).join(', ')}`;
+  }
+  private residentsWords(chosen: { residents: number | null }[]) {
+    if (chosen.some((c) => c.residents === null)) return '';
+    const n = chosen.reduce((s, c) => s + (c.residents ?? 0), 0);
+    if (!n) return '';
+    return ` · up to ${num(n)} ${n === 1 ? 'resident' : 'residents'}`;
+  }
+  /** The range as Manila wall-clock parts: start and end day ("YYYY-MM-DD") and time ("HH:mm"). */
+  range(d: AlertContent) {
+    const a = this.localTime(d.issued_at),
+      b = this.localTime(d.expires_at);
+    return { sd: a.slice(0, 10), st: a.slice(11, 16), ed: b.slice(0, 10), et: b.slice(11, 16) };
+  }
+  rangeBad(d: AlertContent) {
+    return !!d.issued_at && !!d.expires_at && Date.parse(d.expires_at) <= Date.parse(d.issued_at);
+  }
+  /** "14 Dec, 1:09 PM to 15 Dec, 1:09 PM · 1 day" (the year only when it is not this one), what the field shows. */
+  whenSummary(d: AlertContent) {
+    if (!d.issued_at || !d.expires_at) return 'Choose the issue and expiry';
+    const now = this.now();
+    return `${dayTime(d.issued_at, now)} to ${dayTime(d.expires_at, now)}${this.rangeBad(d) ? '' : ' · ' + this.span(d)}`;
+  }
+  /** How long it runs: "6 hours", "1 day 2 hours", "3 days". */
+  span(d: AlertContent) {
+    const h = Math.round((Date.parse(d.expires_at) - Date.parse(d.issued_at)) / 3_600_000);
+    if (!(h > 0)) return '';
+    const days = Math.floor(h / 24),
+      hours = h % 24,
+      words = [days ? `${days} ${days === 1 ? 'day' : 'days'}` : '', hours ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : ''];
+    return words.filter(Boolean).join(' ') || 'under an hour';
+  }
+  toggleWhen() {
+    this.audOpen.set(false);
+    if (this.whenOpen()) return this.whenOpen.set(false);
+    const start = this.range(this.draft()).sd || this.localTime(new Date(this.now()).toISOString()).slice(0, 10);
+    this.calMonth.set(start.slice(0, 7));
+    this.pickingEnd.set(false);
+    this.whenOpen.set(true);
+    this.focusCard('#cf-when .cday.start');
+  }
+  shiftMonth(by: number) {
+    const [y, m] = this.calMonth().split('-').map(Number),
+      next = new Date(Date.UTC(y, m - 1 + by, 1));
+    this.calMonth.set(next.toISOString().slice(0, 7));
+  }
+  /** A day's place in the range, for its look: the start, the end, between them, or none. */
+  dayRole(d: AlertContent, day: string) {
+    const r = this.range(d);
+    if (day === r.sd) return 'start';
+    if (day === r.ed) return 'end';
+    return r.sd && r.ed && day > r.sd && day < r.ed ? 'in' : '';
+  }
+  /**
+   * The first day picked is the issue day, and the range keeps its length from it; the next is the expiry day (a day
+   * before the issue day starts again).
+   */
+  pickDay(day: string) {
+    const d = this.draft(),
+      r = this.range(d),
+      st = r.st || '08:00';
+    if (!this.pickingEnd() || day < r.sd) {
+      const length = Date.parse(d.expires_at) - Date.parse(d.issued_at),
+        start = reliefTimeFromPHT(day + 'T' + st);
+      this.setField('issued_at', start);
+      this.setField('expires_at', new Date(Date.parse(start) + (length > 0 ? length : 24 * 3_600_000)).toISOString());
+      this.pickingEnd.set(true);
+    } else {
+      this.setTime('expires_at', day + 'T' + (r.et || st));
+      this.pickingEnd.set(false);
+    }
+  }
+  setRangeTime(which: 'start' | 'end', time: string) {
+    if (!/^\d{2}:\d{2}$/.test(time)) return;
+    const r = this.range(this.draft());
+    if (which === 'start') this.setTime('issued_at', r.sd + 'T' + time);
+    else this.setTime('expires_at', r.ed + 'T' + time);
+  }
+  /** A quick length from the issue time. */
+  preset(hours: number) {
+    const d = this.draft();
+    if (!d.issued_at) return;
+    this.setField('expires_at', new Date(Date.parse(d.issued_at) + hours * 3_600_000).toISOString());
+    this.calMonth.set(this.range(this.draft()).ed.slice(0, 7));
+    this.pickingEnd.set(false);
+  }
+  isPreset(d: AlertContent, hours: number) {
+    return !!d.issued_at && Date.parse(d.expires_at) - Date.parse(d.issued_at) === hours * 3_600_000;
   }
   async save() {
     if (!this.allowed('Edit advisory')) return;
@@ -1383,7 +1549,7 @@ export class LiveAlertsPage {
   chooseDelivery(id: string, value: boolean) {
     this.selectedDeliveries.update((rows) => (value ? [...new Set([...rows, id])] : rows.filter((c) => c !== id)));
   }
-  /** FE-24: "Manage audiences" keeps this draft for the way back; the audiences are read again on return. */
+  /** FE-24: the header's "Audiences" (owner, 14 Dec 2026; was "Manage audiences") keeps this draft for the way back; the audiences are read again on return. */
   keepDraft() {
     this.stash.keep('api:' + (this.id() ?? ''), this.draft(), this.reason());
   }

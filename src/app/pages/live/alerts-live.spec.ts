@@ -422,8 +422,7 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
       'Available assistance (Optional)',
       'Issued by',
       'Audience',
-      'Issue time',
-      'Expiry time',
+      'Issue and expiry',
       'Push text',
       'SMS text',
     ])
@@ -452,24 +451,89 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(getComputedStyle(row).display).toBe('flex');
     expect(getComputedStyle(row).flexWrap).toBe('wrap');
   });
-  it('shows chosen communities as chips; Add community opens the checklist and Manage audiences stays', async () => {
+  it('owner, 14 Dec 2026: Audience opens a card with the whole municipality or a checklist, and Audiences moves to the header', async () => {
     const { el, page, fixture } = await render();
-    expect(el.querySelector('#cf-communities')).toBeNull();
-    click(el, 'Add community');
+    const pick = () => el.querySelector<HTMLButtonElement>('.pick.aud')!;
+    expect(pick().textContent!.trim()).toBe('Choose communities');
+    expect(pick().getAttribute('aria-required')).toBe('true');
+    // No "Add community" or "Manage audiences" in the section; the Audiences page stays one click away in the header.
+    const sec = el.querySelectorAll('.cform details.csec')[1];
+    expect(sec.textContent).not.toContain('Add community');
+    expect(sec.textContent).not.toContain('Manage audiences');
+    expect(sec.querySelector('select, input[type=datetime-local]')).toBeNull();
+    expect(Array.from(el.querySelectorAll('.chead nav a')).map((a) => a.textContent!.trim())).toContain('Audiences');
+    expect(el.querySelector('#cf-aud')).toBeNull();
+    pick().click();
     fixture.detectChanges();
-    const boxes = el.querySelectorAll<HTMLInputElement>('#cf-communities input[type=checkbox]');
-    expect(boxes.length).toBe(2);
-    page.chooseCommunity('c2', true);
-    page.chooseCommunity('c1', true);
-    fixture.detectChanges();
-    expect(Array.from(el.querySelectorAll('.comrow .cchip')).map((c) => c.textContent!.trim())).toEqual([
-      'Sample Bacolod community · 3 residents',
-      'Sample Tawad community · 1 resident',
+    expect(pick().getAttribute('aria-expanded')).toBe('true');
+    const card = el.querySelector('#cf-aud')!;
+    expect(card.getAttribute('role')).toBe('dialog');
+    expect(Array.from(card.querySelectorAll('.popopt b')).map((b) => b.textContent)).toEqual([
+      'Whole municipality',
+      'Selected communities',
     ]);
-    expect(Array.from(el.querySelectorAll('.comrow a')).map((a) => a.textContent!.trim())).toEqual(['Manage audiences']);
-    el.querySelector<HTMLButtonElement>('.cchip button[aria-label="Remove Sample Bacolod community"]')!.click();
+    const boxes = () => Array.from(el.querySelectorAll<HTMLInputElement>('#cf-communities input[type=checkbox]'));
+    expect(boxes().length).toBe(3); // "All communities" and the two communities
+    page.chooseCommunity('c2', true);
     fixture.detectChanges();
-    expect(page.draft().community_ids).toEqual(['c1']);
+    expect(pick().textContent!.trim()).toBe('Sample Bacolod community · up to 3 residents');
+    // "All communities" ticks every community the page read; unticking it clears them.
+    page.chooseAll(true);
+    fixture.detectChanges();
+    expect(page.draft().community_ids).toEqual(['c2', 'c1']);
+    expect(boxes()[0].checked).toBe(true);
+    expect(pick().textContent!.trim()).toBe('All 2 communities · up to 4 residents: Sample Bacolod community, Sample Tawad community');
+    page.chooseCommunity('c1', false);
+    fixture.detectChanges();
+    expect(boxes()[0].checked).toBe(false);
+    page.chooseAll(false);
+    expect(page.draft().community_ids).toEqual([]);
+    // The whole municipality hides the checklist and clears the ticks.
+    page.chooseCommunity('c1', true);
+    page.pickAudience('municipality_public');
+    fixture.detectChanges();
+    expect(page.draft()).toMatchObject({ audience: 'municipality_public', community_ids: [] });
+    expect(el.querySelector('#cf-communities')).toBeNull();
+    expect(pick().textContent!.trim()).toBe('Whole municipality, including guests');
+    click(el, 'Done');
+    fixture.detectChanges();
+    expect(el.querySelector('#cf-aud')).toBeNull();
+  });
+  it('owner, 14 Dec 2026: the issue and expiry are one field whose card picks the range, its times and a quick length', async () => {
+    const { el, page, fixture } = await render();
+    page.setField('issued_at', '2026-12-18T02:00:00.000Z'); // 10:00 AM in Manila
+    page.setField('expires_at', '2026-12-19T02:00:00.000Z');
+    fixture.detectChanges();
+    const pick = () => el.querySelector<HTMLButtonElement>('.pick.when')!;
+    expect(pick().textContent!.trim()).toMatch(/^18 Dec( 2026)?, 10:00 AM to 19 Dec( 2026)?, 10:00 AM · 1 day$/);
+    pick().click();
+    fixture.detectChanges();
+    expect(el.querySelector('#cf-when .calhead b')!.textContent).toBe('December 2026');
+    const day = (n: number) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('#cf-when .cday')).find((b) => b.textContent!.trim() === String(n))!;
+    expect(day(18).classList).toContain('start');
+    expect(day(19).classList).toContain('end');
+    // The first day picked moves the start and keeps the length; the next is the expiry day.
+    day(20).click();
+    fixture.detectChanges();
+    expect([page.draft().issued_at, page.draft().expires_at]).toEqual(['2026-12-20T02:00:00.000Z', '2026-12-21T02:00:00.000Z']);
+    day(23).click();
+    fixture.detectChanges();
+    expect(page.draft().expires_at).toBe('2026-12-23T02:00:00.000Z');
+    expect(day(21).classList).toContain('in');
+    page.setRangeTime('end', '18:30');
+    expect(page.draft().expires_at).toBe('2026-12-23T10:30:00.000Z');
+    click(el, '6 hours');
+    fixture.detectChanges();
+    expect(page.draft().expires_at).toBe('2026-12-20T08:00:00.000Z');
+    expect(el.querySelector('#cf-when .cpbtn.on')!.textContent).toBe('6 hours');
+    page.setRangeTime('end', '09:00');
+    fixture.detectChanges();
+    expect(el.querySelector('#cf-when .note.warn')!.textContent).toBe('The expiry has to be after the issue time.');
+    expect(pick().classList).toContain('bad');
+    page.shiftMonth(1);
+    fixture.detectChanges();
+    expect(el.querySelector('#cf-when .calhead b')!.textContent).toBe('January 2027');
   });
   it('asks for a correction reason only when editing a saved advisory, the only time save() sends one', async () => {
     const fresh = await render();
@@ -530,7 +594,6 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     await until(() => page.staleMembers()['c1'] === 1);
     fixture.detectChanges();
     expect(members).toHaveBeenCalledWith('c1', undefined, expect.anything());
-    expect(el.querySelector('.comrow .cchip')!.textContent!.trim()).toBe('Sample Tawad community · 1 resident · 1 needs a new check');
     expect(el.querySelector('#cf-stale')!.textContent).toBe(
       "1 resident in Sample Tawad community needs a new check under Audiences; the advisory doesn't reach that resident until then.",
     );

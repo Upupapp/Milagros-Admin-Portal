@@ -247,7 +247,7 @@ pre {
   flex: 1 1 14rem;
 }
 .gaud {
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 @media (max-width: 700px) {
   .g2,
@@ -258,26 +258,230 @@ pre {
 .cbody textarea {
   min-height: var(--ctl-xl);
 }
-.comrow {
+/* Owner (14 Dec 2026): the Audience and the issue-to-expiry fields look like the form's boxed dropdowns and each
+   opens a card under it. */
+.pickwrap {
+  position: relative;
+  min-width: 0;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: var(--ctl-lg);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--slate);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.pick > app-icon:first-child {
+  color: var(--brand-700);
+}
+.pick:focus-visible,
+.pick[aria-expanded='true'] {
+  border-color: var(--brand);
+}
+.pick.bad {
+  border-color: var(--rose);
+}
+.pick .pv {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick .pv.ph {
+  color: var(--muted);
+}
+.pick .pchev {
+  color: var(--slate);
+}
+.pick:disabled {
+  border-color: var(--line);
+  background: var(--slate-50);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.popshade {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--brand-veil);
+}
+.pop {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 61;
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: var(--s-3);
+  width: min(28rem, calc(100vw - var(--s-6)));
+  max-height: calc(100vh - var(--s-8));
+  overflow: auto;
+  padding: var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--white);
+  box-shadow: var(--shadow-lift);
+}
+.pophead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.pophead h4 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.popopts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-2);
+}
+.popopt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.popopt.on {
+  border-color: var(--brand);
+  background: var(--brand-50);
+}
+.popopt input {
+  margin: var(--s-1) 0 0;
+}
+.popopt b,
+.poplist b {
+  display: block;
+  font-weight: 500;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.popopt small,
+.poplist small {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+.poplist {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.poplist .check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+}
+.poplist .check:hover {
+  background: var(--slate-50);
+}
+.poplist .check input {
+  margin: var(--s-1) 0 0;
+}
+.poplist .pall {
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.popfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.calhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-sm);
+}
+.calhead b {
+  font-weight: 500;
+}
+.cal {
+  display: grid;
+  gap: var(--s-1);
+}
+.cweek {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.cwd {
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+.cday {
+  height: var(--ctl-sm);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.cday:hover {
+  background: var(--brand-50);
+}
+.cday.in {
+  background: var(--brand-50);
+  border-radius: 0;
+}
+.cday.start,
+.cday.end {
+  background: var(--brand);
+  color: var(--white);
+  font-weight: 500;
+}
+.ctimes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-3);
+}
+.ctimes input {
+  min-height: var(--ctl-sm);
+}
+.cpre {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
+  gap: var(--s-2);
 }
-.comrow .grow {
-  flex: 1 1 0;
-}
-.cchip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
+.cpbtn {
   min-height: var(--ctl-sm);
-  padding: 0 var(--s-1) 0 var(--s-3);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--muted);
   border-radius: var(--r-pill);
-  border: 1px solid var(--brand-200);
+  background: var(--white);
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.cpbtn.on {
+  border-color: var(--brand);
   background: var(--brand-50);
   color: var(--brand-700);
-  font-size: var(--fs-sm);
+  font-weight: 500;
 }
 .cx {
   display: inline-grid;
@@ -290,12 +494,8 @@ pre {
   color: var(--brand-700);
   cursor: pointer;
 }
-.cx:disabled {
-  cursor: default;
-}
-.cnone {
-  font-size: var(--fs-sm);
-  color: var(--muted);
+.cx:hover {
+  background: var(--brand-50);
 }
 .linkbtn {
   display: inline-flex;
