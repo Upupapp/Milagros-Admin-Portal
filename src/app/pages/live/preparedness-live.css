@@ -95,7 +95,6 @@ h3 {
 .seg [aria-current='page'] {
   background: var(--brand);
   color: var(--white);
-  box-shadow: var(--shadow-brand);
 }
 .seg a:focus-visible {
   outline: 2px solid var(--brand);

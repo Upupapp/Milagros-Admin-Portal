@@ -174,7 +174,7 @@ import { ToastHost } from './toasts';
     /* The current tab's icon sits in the app's raised green disc (its bottom bar's aperture). */
     .tab app-icon { flex: none; width: var(--s-7); height: var(--s-7); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: background .2s cubic-bezier(.2, .7, .2, 1), color .2s ease, box-shadow .2s ease; }
     .tab:hover { background: var(--brand-wash); color: var(--ink); } .tab:hover app-icon { color: var(--brand); }
-    .tab.active { background: var(--brand-50); color: var(--brand-700); font-weight: 500; } .tab.active app-icon { background: var(--brand); color: var(--white); box-shadow: var(--shadow-brand); }
+    .tab.active { background: var(--brand-50); color: var(--brand-700); font-weight: 500; } .tab.active app-icon { background: var(--brand); color: var(--white); }
     ul { list-style: none; margin: var(--s-1) 0 var(--s-2) var(--s-5); padding: 0 0 0 var(--s-3); border-left: 1px solid var(--brand-100); display: flex; flex-direction: column; gap: 1px; }
     li a { display: flex; align-items: center; min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); text-decoration: none; font-size: var(--fs-sm); color: var(--muted); transition: background .15s ease, color .15s ease; }
     li.pin a { gap: var(--s-2); padding-left: var(--s-5); font-size: var(--fs-xs); }
