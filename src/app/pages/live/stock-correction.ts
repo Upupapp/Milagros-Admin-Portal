@@ -595,7 +595,7 @@ export class StockCorrectionPage {
       const r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal);
       if (epoch === this.epoch) {
         this.entries.set(r.items);
-        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; older ones are in Stock record.' : '');
+        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; older ones are in the Stock history.' : '');
       }
     } catch (e) {
       if (epoch === this.epoch) {

@@ -390,7 +390,7 @@
         <span class="sp"></span>
         <button class="btn rbtn" [disabled]="busy() || writing()" (click)="ledger()"><app-icon name="rotate" [size]="16" />Refresh</button>
       </div>
-      <p class="rhint">Every count and movement of this batch, newest first. Entries can’t be changed: a correction adds a new entry.</p>
+      <p class="rhint">Every count and movement of this batch. Entries can’t be changed: a correction adds a new entry.</p>
       @if (ledgerError()) {
         <p class="rnote bad" role="alert">{{ ledgerError() }}</p>
       }
