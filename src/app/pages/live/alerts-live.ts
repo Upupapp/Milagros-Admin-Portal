@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { revealAlert } from '../reveal-alert';
 import { FormsModule, NgModel } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -131,6 +131,7 @@ export class LiveAlertsPage {
   private stash = inject(ComposeStash);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   readonly view = this.route.snapshot.data['view'] as string;
   /** E2E (10 Dec 2026): a link may name the step to open (`?step=Follow-up`), by the start of its heading. */
   readonly step = this.route.snapshot.queryParamMap?.get('step') ?? '';
@@ -1202,6 +1203,11 @@ export class LiveAlertsPage {
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
+    }
+    // Owner (14 Dec 2026): once published, back to Advisories & alerts, where it now shows as live; the toast says so.
+    if (saved && kind === 'publish' && epoch === this.epoch) {
+      void this.router.navigateByUrl(this.board);
+      return;
     }
     // QA (1 Dec 2026): read the advisory again on its own after a saved action, so the next step is ready without a
     // manual reload. The saved copy stays on screen if that read fails, with the Reload button.

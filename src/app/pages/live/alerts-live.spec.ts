@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { AlertBundle, AlertTask, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
@@ -101,6 +101,18 @@ describe('S04 connected authority', () => {
       expect(calls).toBe(0);
     },
   );
+  it('owner, 14 Dec 2026: once published, the page goes to Advisories & alerts; other saved actions stay', async () => {
+    const { page, current } = setup();
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    vi.spyOn(page, 'reload').mockResolvedValue();
+    current.set(actor(['View', 'Publish', 'Review advisory']));
+    page.bundle.set(bundle());
+    await page.run('review', 'Review advisory', {}, async () => bundle());
+    expect(nav).not.toHaveBeenCalled();
+    page.requiresReload.set(false);
+    await page.run('publish', 'Publish', {}, async () => bundle());
+    expect(nav).toHaveBeenCalledWith('/sakuna/advisories-and-alerts');
+  });
   it('suppresses approval when the valid-until boundary is reached while open', () => {
     const { page } = setup();
     const b = bundle();

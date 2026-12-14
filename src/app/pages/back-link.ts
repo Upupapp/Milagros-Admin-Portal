@@ -23,6 +23,11 @@ export class BackLink {
   readonly appBackLink = input.required<string | readonly unknown[]>();
   /** The fallback's query, if it has one. */
   readonly backQuery = input<Params | null | undefined>(null);
+  /**
+   * A page not to return to (its address starts with this), e.g. an advisory's Edit draft once it is published and
+   * can no longer be edited (owner, 14 Dec 2026): the link then opens the fallback, and says so.
+   */
+  readonly backSkip = input('');
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly history = inject(NavHistory);
@@ -35,20 +40,27 @@ export class BackLink {
   });
   readonly href = computed(() => this.location.prepareExternalUrl(this.fallback()));
 
+  /** The page a click returns to: the previous portal page, unless it is the one to skip. */
+  private previous() {
+    const prev = this.history.previous(),
+      skip = this.backSkip();
+    return prev && skip && prev.url.startsWith(skip) ? null : prev;
+  }
+
   /** True when this page was reached from another portal page. */
   canGoBack(): boolean {
-    return !!this.history.previous();
+    return !!this.previous();
   }
 
   /** The name of the page a click opens: the page the person came from, else `fallback` (the fallback page's name). */
   label(fallback: string): string {
-    return this.history.previous()?.title || fallback;
+    return this.previous()?.title || fallback;
   }
 
   go(e: MouseEvent): void {
     // A middle click or one with a modifier key opens the href in a new tab or window, as any link does.
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    if (!this.history.back()) void this.router.navigateByUrl(this.fallback());
+    if (!this.previous() || !this.history.back()) void this.router.navigateByUrl(this.fallback());
   }
 }
