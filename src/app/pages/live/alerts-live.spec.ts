@@ -555,7 +555,7 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
   it('owner, 14 Dec 2026: asks for a correction reason only once a review or approval is recorded, the only time save() sends one', async () => {
     const fresh = await render();
     expect(fresh.el.querySelector('.cfoot textarea')).toBeNull();
-    expect(fresh.el.querySelector('.cfoot')!.textContent!.trim()).toBe('CancelSave draft');
+    expect(fresh.el.querySelector('.cfoot .cfbtns')!.textContent!.trim()).toBe('CancelSave draft');
     TestBed.resetTestingModule();
     const editing = await render(undefined, 'a');
     expect(editing.el.querySelector('.cfoot textarea')).toBeNull();

@@ -28,7 +28,8 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
 
 /**
  * Owner (14 Dec 2026, canvas "Advisory section prototype"): the one phone that shows what residents get, beside the
- * advisory's page and beside the form. It looks like a phone (frame, camera island, a screen that scrolls like the app)
+ * advisory's page and beside the form. It looks like a phone (a phone's proportions, frame, camera island, home bar, a
+ * screen that scrolls like the app)
  * and has three tabs:
  * - In the app: laid out like the app's advisory page (Upupapp/Milagros-Mobile advisory_parts.dart and
  *   remote_citizen_advisories_screen.dart): the state, title and area in a tinted head, the level, the message, What to do
@@ -101,6 +102,7 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
             @if (v.sms) { <small class="pcount">{{ v.sms.length }} characters · {{ v.sms.length <= 160 ? '1 text' : texts(v.sms.length) + ' texts' }}</small> }
           </div>
         }
+        <span class="home" aria-hidden="true"></span>
       </div>
     </div>
   `,
@@ -108,11 +110,9 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
     :host { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); min-width: 0; }
     .pvtabs { align-self: stretch; flex-wrap: nowrap; }
     .pvtabs > button { flex: 1 1 0; min-width: 0; padding-inline: var(--s-2); white-space: nowrap; font-size: var(--fs-sm); }
-    /* A phone: the dark frame, the camera island and a screen of the app's own height that scrolls like the app. */
-    .phone { width: min(100%, 17rem); height: 31rem; padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); flex: none; }
-    /* class="fill": the phone takes the height its card has, so it sits level with the page beside it (never shorter than a phone). */
-    :host(.fill) { flex: 1 1 0; }
-    :host(.fill) .phone { flex: 1 1 0; height: auto; min-height: 24rem; max-height: 40rem; }
+    /* Owner (14 Dec 2026): a phone with a phone's proportions, the whole screen from the status bar to the home bar,
+       as a 390 × 844 screen. The app page scrolls inside it as it does on the phone. */
+    .phone { width: min(100%, 22rem); aspect-ratio: 9 / 19.5; padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); flex: none; }
     .screen { position: relative; height: 100%; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
     .screen.lock { background: linear-gradient(var(--brand-800), var(--brand-900)); color: var(--white); }
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 76px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); }
@@ -121,7 +121,10 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
     .pbar b { font-size: var(--fs-sm); font-weight: 600; }
     .pbar.sms { flex-direction: column; justify-content: center; gap: var(--s-1); background: var(--white); border-bottom: 1px solid var(--line); }
     .rb { width: var(--s-6); height: var(--s-6); border-radius: 50%; display: grid; place-items: center; background: var(--white); box-shadow: var(--shadow-sm); }
-    .pscreen { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-1) var(--s-3) var(--s-3); }
+    .pscreen { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-1) var(--s-3) var(--s-6); }
+    /* The home bar at the foot of the screen, over the page as on the phone. */
+    .home { position: absolute; bottom: var(--s-2); left: 50%; transform: translateX(-50%); width: 36%; height: var(--s-1); border-radius: var(--r-pill); background: var(--ink); }
+    .screen.lock .home { background: var(--white); }
     .pscreen > * { flex: none; }
     .pcard { border-radius: var(--r-md); background: var(--white); border: 1px solid var(--line); overflow: hidden; }
     .phead { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-2); background: var(--gold-50); color: var(--gold-800); }
