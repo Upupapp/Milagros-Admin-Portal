@@ -97,7 +97,8 @@ export interface AlertApproval {
   content_revision: number;
   audience_fingerprint: string;
   checks: AlertChecks;
-  source: string;
+  /** Owner (14 Dec 2026): null when the reviewer gave no evidence source. */
+  source: string | null;
   actor_user_id: string;
   acting_person_id: string;
   recorded_at: string;
@@ -269,16 +270,16 @@ export class AlertsApi {
   create(body: { client_uuid: string; content: AlertContent }, dispatchGuard?: () => boolean) {
     return this.client.post<AlertBundle>(this.root, body, { retryUnauthorized: false, dispatchGuard });
   }
-  edit(id: string, body: AlertKey & { content: AlertContent; reason: string }, dispatchGuard?: () => boolean) {
+  edit(id: string, body: AlertKey & { content: AlertContent; reason?: string }, dispatchGuard?: () => boolean) {
     return this.client.patch<AlertBundle>(this.root + '/' + id, body, { retryUnauthorized: false, dispatchGuard });
   }
-  review(id: string, body: AlertKey & { checks: AlertChecks; source: string }, dispatchGuard?: () => boolean) {
+  review(id: string, body: AlertKey & { checks: AlertChecks; source?: string }, dispatchGuard?: () => boolean) {
     return this.client.post<AlertBundle>(this.root + '/' + id + '/review', body, { retryUnauthorized: false, dispatchGuard });
   }
-  approve(id: string, body: AlertKey & { checks: AlertChecks; source: string }, dispatchGuard?: () => boolean) {
+  approve(id: string, body: AlertKey & { checks: AlertChecks; source?: string }, dispatchGuard?: () => boolean) {
     return this.client.post<AlertBundle>(this.root + '/' + id + '/approve', body, { retryUnauthorized: false, dispatchGuard });
   }
-  decision(id: string, action: 'publish' | 'withdraw', body: AlertKey & { reason: string }, dispatchGuard?: () => boolean) {
+  decision(id: string, action: 'publish' | 'withdraw', body: AlertKey & { reason?: string }, dispatchGuard?: () => boolean) {
     return this.client.post<AlertBundle>(this.root + '/' + id + '/' + action, body, { retryUnauthorized: false, dispatchGuard });
   }
   supersede(id: string, body: AlertKey & { reason: string; replacement_id: string }, dispatchGuard?: () => boolean) {

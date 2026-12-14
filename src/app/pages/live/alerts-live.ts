@@ -373,11 +373,11 @@ export class LiveAlertsPage {
     const how = this.endedHow();
     if (step === 'review')
       return a.review
-        ? `Recorded ${dateTime(a.review.recorded_at)} · evidence: ${a.review.source}`
+        ? `Recorded ${dateTime(a.review.recorded_at)}${a.review.source ? ' · evidence: ' + a.review.source : ''}`
         : `Not recorded before it was ${how}; it can't be reviewed now.`;
     if (step === 'approve')
       return a.approval
-        ? `Approved ${dateTime(a.approval.recorded_at)} · evidence: ${a.approval.source}`
+        ? `Approved ${dateTime(a.approval.recorded_at)}${a.approval.source ? ' · evidence: ' + a.approval.source : ''}`
         : `Not approved before it was ${how}; it can't be approved now.`;
     return a.published_at
       ? `Published ${dateTime(a.published_at)}, before it was ${how}.`
@@ -462,6 +462,12 @@ export class LiveAlertsPage {
       { text: 'Text messages not connected yet', tone: 'tone-slate' },
       { text: 'Push goes out at publication, if advisory push is on', tone: 'tone-green' },
     ];
+  }
+  /** Owner's pick (14 Dec 2026): the one-screen status list says each channel in a word or two; the full sentence is its title. */
+  channelWord(provider: string, channel: 'push' | 'sms') {
+    if (provider === 'sandbox') return 'Test only';
+    if (provider === 'semaphore' || provider === 'firebase-twilio') return 'Ready';
+    return channel === 'sms' ? 'Not connected' : 'At publication';
   }
   /** Round 5 board 40 B: the preview tab (display only). */
   readonly previewTab = signal<'app' | 'push' | 'sms'>('app');
@@ -694,6 +700,7 @@ export class LiveAlertsPage {
   }
   private resetChecks() {
     this.checks.set({ audience: false, action: false, equivalence: false });
+    this.confirmed.set(false);
     for (const m of this.models()) if (String(m.name).startsWith('review-check-')) m.control.setValue(false);
   }
   private clock(iso: string) {
@@ -831,6 +838,9 @@ export class LiveAlertsPage {
   setField<K extends keyof AlertContent>(key: K, value: AlertContent[K]) {
     this.draft.update((d) => {
       const next = { ...d, [key]: value };
+      // Owner (14 Dec 2026): Issued by follows the office until staff change it.
+      if (key === 'office_id' && (!d.authority.trim() || d.authority === this.officeName(d.office_id)))
+        next.authority = this.officeName(value as string);
       // Owner (13 Dec 2026): the push and SMS text follow the title and message until staff change them.
       if (key === 'title' || key === 'body') {
         const was = autoChannelText(d),
@@ -1047,14 +1057,22 @@ export class LiveAlertsPage {
   async save() {
     if (!this.allowed('Edit advisory')) return;
     const b = this.bundle(),
-      payload = { content: structuredClone(this.draft()), ...(b ? { expected_version: b.advisory.version, reason: this.reason() } : {}) };
+      reason = this.reason().trim(),
+      payload = {
+        content: structuredClone(this.draft()),
+        ...(b ? { expected_version: b.advisory.version, ...(reason && this.needsCorrectionReason() ? { reason } : {}) } : {}),
+      };
     await this.run(
       'save',
       'Edit advisory',
       payload,
       (key, guard) =>
         b
-          ? this.api.edit(b.advisory.id, { ...key, content: payload.content, reason: payload.reason! }, guard)
+          ? this.api.edit(
+              b.advisory.id,
+              { ...key, content: payload.content, ...('reason' in payload ? { reason: payload.reason } : {}) },
+              guard,
+            )
           : this.api.create({ client_uuid: key.client_uuid, content: payload.content }, guard),
       true,
     );
@@ -1164,6 +1182,65 @@ export class LiveAlertsPage {
       c = a?.content;
     return !!a && !this.isEnded(a.state) && !!c?.expires_at && this.now() >= Date.parse(c.expires_at);
   });
+  /**
+   * Owner's pick (14 Dec 2026, one-screen review): one confirmation stands for the three checks the server asks for
+   * (audience; What to do and assistance; app and text the same, issuer, end time).
+   */
+  readonly confirmed = signal(false);
+  confirm(value: boolean) {
+    this.confirmed.set(value);
+    this.checks.set({ audience: value, action: value, equivalence: value });
+  }
+  /** Approving is a separate permission, and needs the signed-in person (not View as). */
+  canApprove() {
+    return this.permission('Approve advisory') && !this.access.viewingAs();
+  }
+  /** Reviewed, and this person can't approve: someone else does the next step. */
+  waitingForApprover() {
+    return this.reviewed() && !this.bundle()?.approval_current && !this.canApprove();
+  }
+  /** Why the one Approve (or Mark reviewed) button can't run, or '' when it can. */
+  signOffReason() {
+    if (this.endedReason()) return this.endedReason();
+    if (this.access.viewingAs()) return 'Reviewing and approving use your own signed-in access; View as cannot do them.';
+    if (this.waitingForApprover()) return 'Reviewed. Someone with the Approve advisory permission approves it next.';
+    if (!this.reviewed() && !this.permission('Review advisory'))
+      return 'Someone with the Review advisory permission reviews it first; then you can approve it.';
+    return '';
+  }
+  /** The track's two steps: done, now (this step is next) or waiting. */
+  stepLook(step: 'approve' | 'publish') {
+    const b = this.bundle();
+    if (!b) return '';
+    const a = b.advisory;
+    if (step === 'approve')
+      return b.approval_current || a.published_at || (this.isEnded(a.state) && a.approval) ? 'done' : this.isEnded(a.state) ? '' : 'now';
+    return a.published_at ? 'done' : !this.isEnded(a.state) && this.approvedNow() ? 'now' : '';
+  }
+  stepWords(step: 'approve' | 'publish') {
+    const look = this.stepLook(step);
+    return look === 'done' ? ', done' : look === 'now' ? ', next' : ', not yet';
+  }
+  /** Review, then approve when this person may; Mark reviewed when they can only review. */
+  async signOff() {
+    if (!this.confirmed() || this.signOffReason()) return;
+    if (!this.reviewed()) {
+      await this.review();
+      if (!this.reviewed() || !this.canApprove()) return;
+      this.confirm(true);
+    }
+    await this.review(true);
+  }
+  /** The header's audience chip. */
+  audienceChip(c: AlertContent) {
+    if (c.audience === 'municipality_public') return 'Whole municipality';
+    return c.community_ids.length === 1 ? this.communityName(c.community_ids[0]) : `${c.community_ids.length} communities`;
+  }
+  /** Owner (14 Dec 2026): a draft nobody has reviewed yet saves without a correction reason. */
+  needsCorrectionReason() {
+    const a = this.bundle()?.advisory;
+    return !!a && !!(a.review || a.approval);
+  }
   review(approve = false) {
     const b = this.bundle();
     if (!b) return;
@@ -1175,8 +1252,9 @@ export class LiveAlertsPage {
       this.error.set('Explicitly confirm current audience, protective action and channel equivalence.');
       return;
     }
-    const payload = { checks: structuredClone(this.checks()) as AlertChecks, source: this.reviewSource() };
-    void this.run(approve ? 'approve' : 'review', approve ? 'Approve advisory' : 'Review advisory', payload, (key, guard) =>
+    const source = this.reviewSource().trim(),
+      payload = { checks: structuredClone(this.checks()) as AlertChecks, ...(source ? { source } : {}) };
+    return this.run(approve ? 'approve' : 'review', approve ? 'Approve advisory' : 'Review advisory', payload, (key, guard) =>
       approve
         ? this.api.approve(b.advisory.id, { ...key, ...payload }, guard)
         : this.api.review(b.advisory.id, { ...key, ...payload }, guard),
@@ -1191,8 +1269,8 @@ export class LiveAlertsPage {
     this.error.set('');
     const missing = this.endedReason()
       ? this.endedReason()
-      : !this.reason().trim()
-        ? 'Write the publication, withdrawal or replacement reason first.'
+      : kind !== 'publish' && !this.reason().trim()
+        ? 'Write the reason for withdrawing or replacing first.'
         : kind === 'supersede' && !this.replacement()
           ? 'Choose the advisory that replaces this one first.'
           : kind === 'publish' && !this.approvedNow()
@@ -1219,7 +1297,8 @@ export class LiveAlertsPage {
       this.error.set('Fresh applicable approval, audience and validity are required.');
       return;
     }
-    const payload = { reason: this.reason() };
+    // Owner (14 Dec 2026): publishing takes no reason; withdrawing does.
+    const payload = action === 'publish' ? {} : { reason: this.reason() };
     void this.run(action, 'Publish', payload, (key, guard) => this.api.decision(b.advisory.id, action, { ...key, ...payload }, guard));
   }
   supersede() {

@@ -167,43 +167,17 @@ pre {
   border: 0;
 }
 .csec {
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--white);
-  padding: var(--s-2) var(--s-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
   min-width: 0;
 }
-.csec > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-height: var(--ctl-sm);
-  cursor: pointer;
-  list-style: none;
-  color: var(--brand-700);
-}
-.csec > summary::-webkit-details-marker {
-  display: none;
-}
-.csec > summary::after {
-  content: '';
-  margin-left: auto;
-  flex: none;
-  width: var(--s-2);
-  height: var(--s-2);
-  border-right: 2px solid var(--muted);
-  border-bottom: 2px solid var(--muted);
-  transform: rotate(-45deg);
-}
-.csec[open] > summary::after {
-  transform: rotate(45deg);
-}
-.csec h3 {
+/* Owner's pick (14 Dec 2026): the form's parts are plain headings, always open. */
+.csh {
   margin: 0;
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--ink);
-  white-space: nowrap;
 }
 .csum {
   min-width: 0;
@@ -229,22 +203,27 @@ pre {
 .g2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-/* Owner (13 Dec 2026): two even rows, the title beside the severity and the office beside who issued it. The wide
-   fields share one width and the narrow ones another, so the columns line up; the office stays wide enough for its
-   full name ("Municipal Disaster Risk Reduction and Management Office", a select cannot wrap), and on a narrow pane
-   each narrow field drops under its wide one the same way. */
+/* Owner's pick (14 Dec 2026): the title wide beside the severity, then the office and who issued it as two equal halves. */
 .gmsg {
-  display: flex;
-  flex-wrap: wrap;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
-.gmsg > * {
-  min-width: 0;
+.gmsg > :nth-child(1) {
+  grid-column: span 4;
 }
-.gmsg > :nth-child(odd) {
-  flex: 999 1 28rem;
+.gmsg > :nth-child(2) {
+  grid-column: span 2;
 }
-.gmsg > :nth-child(even) {
-  flex: 1 1 14rem;
+.gmsg > :nth-child(n + 3) {
+  grid-column: span 3;
+}
+@media (max-width: 700px) {
+  .gmsg > * {
+    grid-column: 1 / -1 !important;
+  }
+}
+/* Issued by while it still follows the office. */
+input.auto {
+  background: var(--paper);
 }
 .gaud {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -531,6 +510,11 @@ pre {
 }
 .creason {
   flex: 1 1 20rem;
+}
+.cfbtns {
+  display: flex;
+  gap: var(--s-2);
+  margin-left: auto;
 }
 .cfoot .btn app-icon {
   margin-right: var(--s-1);
@@ -1303,4 +1287,198 @@ input.switch:disabled {
   padding: var(--s-3) 0;
   font-size: var(--fs-sm);
   color: var(--muted);
+}
+
+/* Owner's pick (14 Dec 2026, canvas "Advisory flow redesign"): the advisory on one screen. */
+.rvback {
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+.rvtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.rvgrid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--s-3);
+}
+.rvmain {
+  flex: 999 1 34rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.rvmsg {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.rvmsg .abody {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--ink);
+}
+.rvsent {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.rvfolds {
+  padding: 0;
+  gap: 0;
+}
+.rvfold + .rvfold {
+  border-top: 1px solid var(--line);
+}
+.rvfold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--ctl-lg);
+  padding: 0 var(--s-4);
+  cursor: pointer;
+  list-style: none;
+}
+.rvfold > summary::-webkit-details-marker {
+  display: none;
+}
+.rvfold > summary b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.rvfold > summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rvfold[open] > summary app-icon {
+  transform: rotate(180deg);
+}
+.rvfbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: 0 var(--s-4) var(--s-3);
+}
+.rvfbody .note {
+  margin: 0;
+}
+.rvside {
+  flex: 1 1 20rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.rvtrack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.rvstep {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-md);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rvstep.now,
+.rvstep.done {
+  font-weight: 500;
+  color: var(--ink);
+}
+.rvnum {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--s-5);
+  height: var(--s-5);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--muted);
+  font-size: var(--fs-xs);
+}
+.rvstep.now .rvnum,
+.rvstep.done .rvnum {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--white);
+}
+.rvline {
+  flex: 1;
+  height: 2px;
+  min-width: var(--s-3);
+  background: var(--line);
+}
+.rvstat {
+  list-style: none;
+  margin: 0;
+  padding: var(--s-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+.rvstat li {
+  display: flex;
+  white-space: nowrap;
+  justify-content: space-between;
+  gap: var(--s-3);
+  font-size: var(--fs-sm);
+}
+.rvstat b {
+  font-weight: 500;
+  color: var(--slate);
+  text-align: right;
+}
+.rvstat b.ok {
+  color: var(--brand-600);
+}
+.rvact {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.rvact .note {
+  margin: 0;
+}
+.rvtick {
+  align-items: flex-start;
+}
+.rvbtn {
+  width: 100%;
+  min-height: var(--ctl-lg);
+}
+.rvdone {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-weight: 500;
+  color: var(--brand-600);
+}
+/* The facts wrap under a long title rather than push the three buttons onto a line of their own. */
+.rvhead > .ctitle {
+  flex: 1 1 24rem;
+}
+.rvhead > nav {
+  flex: none;
 }

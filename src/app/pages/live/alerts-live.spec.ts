@@ -399,9 +399,12 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
   });
   it('owner, 13 Dec 2026: three sections, without the staff-only sources residents never see', async () => {
     const { el, page, fixture } = await render();
-    const secs = Array.from(el.querySelectorAll<HTMLDetailsElement>('.cform details.csec'));
-    expect(secs.map((s) => s.querySelector('h3')!.textContent)).toEqual(['Message', 'Audience and time', 'Channels']);
-    expect(secs.map((s) => s.open)).toEqual([true, true, true]);
+    // Owner's pick (14 Dec 2026): the parts are always open, under plain headings; Audience and time needs none, as its
+    // two fields name themselves.
+    const secs = Array.from(el.querySelectorAll('.cform .csec'));
+    expect(secs.map((s) => s.querySelector('h3')?.textContent ?? '')).toEqual(['Message', '', 'Push and SMS text']);
+    expect(el.querySelectorAll('.cform details.csec').length).toBe(0);
+    expect(el.querySelector('.cform')!.textContent).not.toContain('Filled from the title and message');
     const fields = Array.from(el.querySelectorAll('.cform label.field')).map(fieldName);
     expect(fields).not.toContain('Authoritative body');
     // Final run (11 Dec 2026): the app now shows the level as a coloured label on the advisory's row and page, so the
@@ -451,13 +454,19 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(page.needed(page.draft()).map((n) => n.label)).not.toContain('What to do');
     expect(el.querySelector('.pneed .chint')!.textContent).toBe('What to do and Available assistance are optional.');
   });
-  it('owner, 13 Dec 2026: two even rows, title beside severity and office beside who issued it', async () => {
-    const { el } = await render();
+  it('owner, 14 Dec 2026: the title beside the severity, then the office and Issued by as equal halves; Issued by follows the office', async () => {
+    const { el, page, fixture } = await render();
     const row = el.querySelector('.gmsg')!;
     expect(Array.from(row.children).map(fieldName)).toEqual(['Title', 'Severity', 'Advisory office', 'Issued by']);
-    // A select cannot wrap its text: the row wraps instead, so the office is never squeezed to a third of the pane.
-    expect(getComputedStyle(row).display).toBe('flex');
-    expect(getComputedStyle(row).flexWrap).toBe('wrap');
+    expect(getComputedStyle(row).display).toBe('grid');
+    // Issued by is filled from the office until staff change it.
+    page.setField('office_id', 'o1');
+    fixture.detectChanges();
+    expect(page.draft().authority).toBe('Sample office');
+    expect(row.querySelector('input.auto')).not.toBeNull();
+    page.setField('authority', 'Sample issuer');
+    page.setField('office_id', '');
+    expect(page.draft().authority).toBe('Sample issuer');
   });
   it('owner, 14 Dec 2026: Audience opens a card with the whole municipality or a checklist, and Audiences moves to the header', async () => {
     const { el, page, fixture } = await render();
@@ -465,7 +474,7 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(pick().textContent!.trim()).toBe('Choose communities');
     expect(pick().getAttribute('aria-required')).toBe('true');
     // No "Add community" or "Manage audiences" in the section; the Audiences page stays one click away in the header.
-    const sec = el.querySelectorAll('.cform details.csec')[1];
+    const sec = el.querySelectorAll('.cform .csec')[1];
     expect(sec.textContent).not.toContain('Add community');
     expect(sec.textContent).not.toContain('Manage audiences');
     expect(sec.querySelector('select, input[type=datetime-local]')).toBeNull();
@@ -543,13 +552,20 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     fixture.detectChanges();
     expect(el.querySelector('#cf-when .calhead b')!.textContent).toBe('January 2027');
   });
-  it('asks for a correction reason only when editing a saved advisory, the only time save() sends one', async () => {
+  it('owner, 14 Dec 2026: asks for a correction reason only once a review or approval is recorded, the only time save() sends one', async () => {
     const fresh = await render();
     expect(fresh.el.querySelector('.cfoot textarea')).toBeNull();
-    expect(fresh.el.querySelector('.cfoot')!.textContent).toContain('Correction reason shows here when you edit a saved draft.');
+    expect(fresh.el.querySelector('.cfoot')!.textContent!.trim()).toBe('CancelSave draft');
     TestBed.resetTestingModule();
     const editing = await render(undefined, 'a');
-    expect(editing.el.querySelector('.cfoot label')!.textContent).toContain('Correction reason (required when editing)');
+    expect(editing.el.querySelector('.cfoot textarea')).toBeNull();
+    editing.api.edit.mockResolvedValue(editing.page.bundle());
+    editing.page.reason.set('Sample reason');
+    await editing.page.save();
+    expect(editing.api.edit.mock.calls[0][1]).not.toHaveProperty('reason');
+    editing.page.bundle.update((b) => b && { ...b, advisory: { ...b.advisory, review: { source: null } as never } });
+    editing.fixture.detectChanges();
+    expect(editing.el.querySelector('.cfoot label')!.textContent).toContain('Correction reason');
   });
   it('previews the draft from its own values only, as the app lays it out, and calls nothing', async () => {
     const { el, page, fixture, api } = await render();
@@ -620,7 +636,7 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
   });
 });
 
-describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four steps', () => {
+describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
   const HOUR = 3_600_000;
   const review = (at: number) => ({
     content_revision: 1,
@@ -637,6 +653,7 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     audience: Record<string, unknown> = {},
     entry: Record<string, unknown> = {},
     view = 'review',
+    more: Record<string, unknown> = {},
   ) {
     const current = signal(actor(actions));
     const now = Date.now();
@@ -683,6 +700,7 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
         provider: { state: 'unavailable', delivery_proven: false },
         outreach: [],
         server_time: new Date(now).toISOString(),
+        ...more,
       }),
       history: vi.fn().mockResolvedValue({
         items: [
@@ -717,63 +735,106 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
       () =>
         !fixture.componentInstance.busy() &&
         fixture.componentInstance.history().length === 1 &&
-        (view === 'review' ? el.querySelectorAll('app-page-parts .steps a').length === 4 : !!el.querySelector('app-page-parts')),
+        (view === 'review' ? !!el.querySelector('.rvside') : !!el.querySelector('app-page-parts')),
       () => fixture.detectChanges(),
     );
     return { fixture, el, page: fixture.componentInstance };
   }
   const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
-  const badges = (el: HTMLElement) => Array.from(el.querySelectorAll('.tsteps .thead .pill')).map((p) => text(p));
+  const fold = (el: HTMLElement, id: string) => {
+    const d = el.querySelector<HTMLDetailsElement>('#' + id)!;
+    d.open = true;
+    return d;
+  };
 
-  it('names the four steps; step 1 shows the times as tiles and where it stands in a rail', async () => {
-    const { el, fixture } = await render();
-    const page = fixture.componentInstance;
-    expect(Array.from(el.querySelectorAll('app-page-parts .steps a')).map((a) => text(a))).toEqual([
-      '1Sample flood watch',
-      '2Review, approve, publish',
-      '3Push and text messages',
-      '4Advisory history',
-    ]);
-    expect(text(el.querySelector('header.chead h1'))).toBe('Review & publication');
-    expect(text(el.querySelector('.asum .bhead .pill'))).toBe('Draft · not published');
-    expect(Array.from(el.querySelectorAll('.asum .fact small')).map((s) => text(s))).toEqual(['Checked', 'Issued', 'Expires', 'From']);
-    expect(text(el.querySelector('.asum .facts'))).toContain('Sample office');
-    expect(Array.from(el.querySelectorAll('.asum .acard h3')).map((h) => text(h))).toEqual(['What to do', 'Available assistance']);
-    // Owner (14 Dec 2026): What to do is optional; an advisory without one shows no empty card.
+  it('owner’s pick (14 Dec 2026): one screen; the title with its stage and facts, the message and its cards, the next step beside it', async () => {
+    const { el, fixture, page } = await render();
+    expect(el.querySelector('app-page-parts')).toBeNull();
+    expect(el.querySelector('header.hero')).toBeNull();
+    expect(text(el.querySelector('header.rvhead h1'))).toBe('Sample flood watch');
+    expect(text(el.querySelector('.rvtitle .pill'))).toBe('Draft · not published');
+    const chips = Array.from(el.querySelectorAll('.rvhead .pchips .pill')).map((c) => text(c));
+    expect(chips).toContain('Sample office');
+    expect(chips).toContain(page.audienceChip(page.bundle()!.advisory.content));
+    expect(page.audienceChip({ ...page.bundle()!.advisory.content, audience: 'municipality_public' })).toBe('Whole municipality');
+    expect(Array.from(el.querySelectorAll('.rvhead nav a')).map((a) => text(a))).toContain('Coverage & outreach');
+    expect(Array.from(el.querySelectorAll('.rvmsg .acard h3')).map((h) => text(h))).toEqual(['What to do', 'Available assistance']);
+    // What to do is optional; an advisory without one shows no empty card.
     page.bundle.update((b) => ({ ...b!, advisory: { ...b!.advisory, content: { ...b!.advisory.content, protective_action: null } } }));
     fixture.detectChanges();
-    expect(Array.from(el.querySelectorAll('.asum .acard h3')).map((h) => text(h))).toEqual(['Available assistance']);
-    expect(text(el.querySelector('.rail'))).toContain('ApprovalNot approved yet');
-    expect(text(el.querySelector('.rail'))).toContain('Text messagesText messages not connected yet');
-    expect(text(el.querySelector('.rail'))).toContain('Draft: residents don’t see this until it is published.');
-    // On Review & publication, its own link is left out; Coverage stays.
-    const links = Array.from(el.querySelectorAll('.amain nav a')).map((a) => text(a));
-    expect(links).toContain('Coverage & outreach');
-    expect(links).not.toContain('Review & publication');
+    expect(Array.from(el.querySelectorAll('.rvmsg .acard h3')).map((h) => text(h))).toEqual(['Available assistance']);
+    expect(Array.from(el.querySelectorAll('.rvstat li span')).map((x) => text(x))).toEqual(['Audience lists', 'Push', 'Texts']);
+    // The delivery log and the history fold to one line each.
+    const folds = Array.from(el.querySelectorAll<HTMLDetailsElement>('.rvfold'));
+    expect(folds.map((d) => text(d.querySelector('summary b')))).toEqual(['Delivery log', 'Advisory history', 'Withdraw or replace']);
+    expect(folds.map((d) => d.open)).toEqual([false, false, false]);
+    expect(text(folds[0].querySelector('summary span'))).toBe('No sends yet');
+    expect(text(folds[1].querySelector('summary span'))).toBe('1 entry');
+    // No evidence source or publication reason to type.
+    expect(el.querySelectorAll('.rvside textarea, .rvside input:not([type=checkbox])').length).toBe(0);
   });
 
-  it('step 2 is one track: Done, Your turn or Locked per step, and the checks move to Approve once a review is recorded', async () => {
-    const fresh = await render();
-    // E2E (10 Dec 2026): the server approves only an up-to-date review, so Approve waits for one.
-    expect(badges(fresh.el)).toEqual(['Your turn', 'Locked', 'Locked']);
-    expect(fresh.el.querySelectorAll('input[name="review-check-audience"]').length).toBe(1);
-    TestBed.resetTestingModule();
-    const reviewed = await render({ state: 'In_review', review: review(Date.now()) });
-    expect(badges(reviewed.el)).toEqual(['Done', 'Your turn', 'Locked']);
-    const steps = reviewed.el.querySelectorAll('.tsteps > li');
-    expect(text(steps[0])).toContain('✓ Audience');
-    expect(text(steps[0])).toContain('Evidence: Sample desk review');
-    expect(steps[1].querySelectorAll('input[name="review-check-audience"]').length).toBe(1);
-    expect(reviewed.el.querySelector('#rv-more')).toBeNull();
-    Array.from(reviewed.el.querySelectorAll<HTMLButtonElement>('.arev .bhead button'))[0].click();
-    reviewed.fixture.detectChanges();
-    expect(Array.from(reviewed.el.querySelectorAll('#rv-more button')).map((b) => text(b))).toEqual([
+  it('one confirmation for review and approval: Approve waits for the tick, then reviews and approves', async () => {
+    const { el, fixture, page } = await render();
+    expect(Array.from(el.querySelectorAll('.rvstep')).map((x) => x.className.replace('rvstep', '').trim())).toEqual(['now', '']);
+    const btn = () => el.querySelector<HTMLButtonElement>('.rvside .rvbtn')!;
+    expect(text(btn())).toBe('Approve');
+    expect(btn().disabled).toBe(true);
+    expect(text(el.querySelector('.rvtick'))).toBe('I checked the audience, the wording, and when it starts and ends');
+    page.confirm(true);
+    fixture.detectChanges();
+    expect(btn().disabled).toBe(false);
+    expect(page.checks()).toEqual({ audience: true, action: true, equivalence: true });
+    const calls: boolean[] = [];
+    vi.spyOn(page, 'review').mockImplementation(async (approve = false) => {
+      calls.push(approve);
+      if (!approve)
+        page.bundle.update((b) => ({ ...b!, advisory: { ...b!.advisory, state: 'In_review', review: review(Date.now()) as never } }));
+    });
+    await page.signOff();
+    expect(calls).toEqual([false, true]);
+    // Withdraw and Replace stay one click away.
+    expect(el.querySelector<HTMLDetailsElement>('#rv-more')!.open).toBe(false);
+    page.more.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLDetailsElement>('#rv-more')!.open).toBe(true);
+    expect(Array.from(el.querySelectorAll('#rv-more button')).map((b) => text(b))).toEqual([
       'Withdraw advisory',
       'Replace with the chosen advisory',
     ]);
   });
 
-  it('flow 04: the Publish step says a follow-up is needed where residents cannot be reached', async () => {
+  it('without Approve advisory, the button reads Mark reviewed, and once reviewed it says who approves', async () => {
+    const fresh = await render({}, ['View', 'Review advisory', 'Publish']);
+    expect(text(fresh.el.querySelector('.rvside .rvbtn'))).toBe('Mark reviewed');
+    TestBed.resetTestingModule();
+    const reviewed = await render({ state: 'In_review', review: review(Date.now()) }, ['View', 'Review advisory', 'Publish']);
+    expect(reviewed.el.querySelector('.rvtick')).toBeNull();
+    expect(text(reviewed.el.querySelector('#signoff-reason'))).toBe(
+      'Reviewed. Someone with the Approve advisory permission approves it next.',
+    );
+  });
+
+  it('once approved, Publish is one button with no reason to type, and asks first', async () => {
+    const { el, page } = await render(
+      { state: 'Approved', review: review(Date.now()), approval: review(Date.now()) },
+      undefined,
+      {},
+      {},
+      'review',
+      {
+        approval_current: true,
+      },
+    );
+    expect(Array.from(el.querySelectorAll('.rvstep')).map((x) => x.className.replace('rvstep', '').trim())).toEqual(['done', 'now']);
+    expect(text(el.querySelector('.rvside .rvbtn'))).toBe('Publish');
+    expect(el.querySelector('.rvtick')).toBeNull();
+    page.askDecision('publish');
+    expect(page.error()).toBe('');
+    expect(page.ask()).toBe('publish');
+  });
+
+  it('flow 04: says a follow-up is needed where residents cannot be reached, before approval too', async () => {
     const reach = {
       community_id: 'c1',
       current: true,
@@ -783,30 +844,16 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
       missing_device: 0,
     };
     const { el } = await render({}, undefined, { unresolved_registered: 0, communities: [reach] });
-    const note = el.querySelector('.tsteps > li:last-child #followup-needed')!;
+    const note = el.querySelector('.rvside #followup-needed')!;
     expect(text(note)).toContain('Before publishing, add a follow-up for residents this advisory can');
     expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/coverage/a?step=Follow-up');
   });
 
-  it('a withdrawn advisory says so at the head of the track, with its reason', async () => {
-    const { el } = await render({ state: 'Withdrawn', withdrawal_reason: 'Sample reason', published_at: new Date().toISOString() });
-    expect(text(el.querySelector('.arev .ended'))).toBe(
-      'WithdrawnResidents no longer see it as current. It can’t be reviewed, approved, published or sent again; write a new advisory if it is still needed. Reason: Sample reason',
-    );
-    expect(badges(el)[2]).toBe('Done');
-    expect(text(el.querySelector('.asum .bhead .pill'))).toBe('Withdrawn');
-    // E2E round 9 (11 Dec 2026): the rail is taller than the tiles here (no action cards); its extra height goes below
-    // the tiles, never into a gap between the authority line and the tiles.
-    expect(getComputedStyle(el.querySelector('.asum')!).gridTemplateRows).toBe('auto 1fr');
-    expect(el.querySelector('.asum .bhead + .amain')).not.toBeNull();
-  });
-
-  it('final run (11 Dec 2026): a withdrawn advisory offers nothing that no longer applies, and says when and by whom', async () => {
+  it('a withdrawn advisory says when, by whom and why, and offers nothing that no longer applies', async () => {
     const at = Date.now(),
       published = new Date(at - 20_000).toISOString(),
       withdrawn = new Date(at).toISOString();
-    // A review that is still current for this content and audience: before the fix, Approve stayed enabled here.
-    const { el, page } = await render(
+    const { el, page, fixture } = await render(
       {
         state: 'Withdrawn',
         review: review(at - 60_000),
@@ -818,90 +865,23 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
       {},
       { action: 'withdraw', acting_person_id: 'staff', recorded_at: withdrawn },
     );
-    const buttons = Array.from(el.querySelectorAll('.arev button')).map((b) => text(b));
-    expect(buttons).not.toContain('Approve current review');
-    expect(buttons).not.toContain('Record review');
-    expect(buttons.some((b) => b.startsWith('More'))).toBe(false);
-    expect(el.querySelector('#rv-more')).toBeNull();
-    expect(badges(el)).toEqual(['Done', 'Done', 'Done']);
-    const steps = el.querySelectorAll('.tsteps > li');
-    expect(text(steps[1])).toContain('Approved ' + dateTime(new Date(at - 30_000).toISOString()));
-    expect(text(steps[2])).toContain(`Published ${dateTime(published)}, before it was withdrawn.`);
-    expect(steps[2].querySelector('button')).toBeNull();
-    expect(page.actionReason('approve')).toContain('This advisory was withdrawn, so it can');
+    expect(text(el.querySelector('.rvtitle .pill'))).toBe('Withdrawn');
+    expect(text(el.querySelector('.rvside .ended b'))).toBe(`Withdrawn ${dateTime(withdrawn)} by you`);
+    expect(text(el.querySelector('.rvside .ended'))).toContain('Reason: Sample reason');
+    expect(Array.from(el.querySelectorAll('.rvstep')).map((x) => x.className.replace('rvstep', '').trim())).toEqual(['done', 'done']);
+    expect(el.querySelectorAll('.rvside button, .rvside input').length).toBe(0);
+    expect(el.querySelector('.rvstat')).toBeNull();
+    expect(Array.from(el.querySelectorAll('.rvhead nav a')).map((a) => text(a))).not.toContain('Edit draft');
     expect(page.sendLock()).toContain('This advisory was withdrawn');
-    const rail = text(el.querySelector('.rail'));
-    expect(rail).toContain(`Withdrawn ${dateTime(withdrawn)} by you`);
-    expect(rail).toContain('Reason: Sample reason');
-    expect(rail).not.toContain('outside its issue and expiry times');
-    expect(rail).toContain(`Published ${dateTime(published)}, before it was withdrawn`);
-    expect(text(el.querySelector('.arev .ended b'))).toBe(`Withdrawn ${dateTime(withdrawn)} by you`);
+    page.staleMembers.set({ c1: 1 });
+    fixture.detectChanges();
+    expect(page.staleWords(['c1'])).toBe('');
     // Asked anyway (an old tab), nothing is sent.
     const run = vi.spyOn(page, 'run');
     page.checks.set({ audience: true, action: true, equivalence: true });
     page.review(true);
     expect(run).not.toHaveBeenCalled();
     expect(page.error()).toContain('This advisory was withdrawn');
-  });
-
-  it('e2e (11 Dec 2026): a withdrawn advisory drops the audience checks and sending lines, and shows its review read-only', async () => {
-    const at = Date.now(),
-      reviewedAt = at - 30 * HOUR,
-      withdrawn = new Date(at - 2 * HOUR).toISOString();
-    // A drill withdrawn and since expired, reviewed for an audience that has changed (a member needs a new check): before
-    // the fix its review step read "Record review again" and the summary warned about the audience lists.
-    const { el, page, fixture } = await render(
-      {
-        state: 'Withdrawn',
-        review: { ...review(reviewedAt), audience_fingerprint: 'old' },
-        published_at: new Date(at - 29 * HOUR).toISOString(),
-        withdrawal_reason: 'Sample reason',
-        content: {
-          ...emptyAlertContent(),
-          title: 'Sample advisory drill',
-          authority: 'Sample authority',
-          body: 'Sample body.',
-          authority_source: 'Sample call log',
-          assistance_source: 'Sample desk',
-          community_ids: ['c1'],
-          audience: 'communities',
-          issued_at: new Date(at - 31 * HOUR).toISOString(),
-          expires_at: new Date(at - HOUR).toISOString(),
-        },
-      },
-      undefined,
-      { communities: [{ community_id: 'c1', current: true, known_registered_eligible: 2 }] },
-      { action: 'withdraw', acting_person_id: 'staff', recorded_at: withdrawn },
-    );
-    page.staleMembers.set({ c1: 1 });
-    fixture.detectChanges();
-    // Where it stands: when and why it was withdrawn, then its approval and publication as history; nothing to act on.
-    expect(Array.from(el.querySelectorAll('.rail li b')).map((b) => text(b))).toEqual([
-      `Withdrawn ${dateTime(withdrawn)} by you`,
-      'Approval',
-      'Publication',
-    ]);
-    const rail = text(el.querySelector('.rail'));
-    expect(rail).not.toContain('Audience lists');
-    expect(rail).not.toContain('needs a new check');
-    expect(el.querySelectorAll('.rail .dot.wait').length).toBe(0);
-    expect(page.staleWords(['c1'])).toBe('');
-    expect(page.listWords({ community_id: 'c1', current: true, known_registered_eligible: 2 } as never)).toBe('Source list current');
-    // The review step: what was recorded, read-only. No "again", no form, no button, no "expired: edit the draft".
-    const step = el.querySelectorAll('.tsteps > li')[0];
-    expect(text(step.querySelector('.thead b'))).toBe('Review recorded');
-    expect(text(step)).not.toContain('again');
-    expect(step.querySelectorAll('input, textarea, button').length).toBe(0);
-    expect(text(step)).toContain('✓ Audience');
-    expect(text(step)).toContain(`Recorded ${dateTime(new Date(reviewedAt).toISOString())} · evidence: Sample desk review`);
-    expect(page.reviewTooLate()).toBe(false);
-    expect(text(el.querySelector('.arev'))).not.toContain('This advisory has expired');
-    // Withdrawn before any review: the step says so, still without a form.
-    page.bundle.update((b) => b && { ...b, advisory: { ...b.advisory, review: null } });
-    fixture.detectChanges();
-    expect(text(el.querySelector('.tsteps > li .thead b'))).toBe('Not reviewed');
-    expect(text(el.querySelector('#review-reason'))).toBe("Not recorded before it was withdrawn; it can't be reviewed now.");
-    expect(el.querySelectorAll('.tsteps > li:first-child input').length).toBe(0);
   });
 
   it('e2e (11 Dec 2026): the Owner "i" sits on its label’s line, as every field’s does', async () => {
@@ -912,8 +892,10 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     expect(owner.querySelector(':scope > app-info')).toBeNull();
   });
 
-  it('step 3 shows the channels as switches, says text messages are not connected, and an empty log with its icon', async () => {
-    const { el } = await render();
+  it('the delivery log opens to the channels as switches, says text messages are not connected, and lists attempts', async () => {
+    const { el, fixture } = await render();
+    fold(el, 'rv-log');
+    fixture.detectChanges();
     expect(Array.from(el.querySelectorAll('.chans .chan b')).map((b) => text(b))).toEqual([
       'In-app inbox',
       'Push to phones',
@@ -921,19 +903,16 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     ]);
     expect(el.querySelectorAll('.chans input.switch').length).toBe(1);
     expect(text(el.querySelectorAll('.chans .chan')[2])).toContain('Not connected');
-    expect(text(el.querySelector('.plog .dempty b'))).toBe('No delivery attempts yet');
-    expect(el.querySelector('.chans fieldset, .chans')!.hasAttribute('disabled')).toBe(true);
+    expect(el.querySelector('.chans')!.hasAttribute('disabled')).toBe(true);
+    // Sending follows publication: nothing to press before then.
+    expect(text(el.querySelector('#rv-log'))).not.toContain('Request provider send');
   });
 
-  it('step 4 is a locked timeline, and its last step leads back to the advisories', async () => {
+  it('the history opens to the locked timeline', async () => {
     const { el, fixture } = await render();
-    expect(text(el.querySelector('.ahist .lockchip'))).toBe('Can’t be changed');
-    expect(text(el.querySelector('.hlist summary .hn'))).toBe('PublishedSample reason');
-    el.querySelectorAll<HTMLAnchorElement>('app-page-parts .steps a')[3].click();
+    fold(el, 'rv-history');
     fixture.detectChanges();
-    const done = Array.from(el.querySelectorAll<HTMLAnchorElement>('app-page-parts .pager a')).find((a) => text(a).startsWith('Done'))!;
-    expect(text(done)).toBe('Done: back to advisories');
-    expect(done.getAttribute('href')).toBe('/sakuna/advisories-and-alerts');
+    expect(text(el.querySelector('#rv-history .hlist summary .hn'))).toBe('PublishedSample reason');
   });
 });
 
@@ -1241,7 +1220,7 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
     const run = vi.spyOn(page, 'run').mockResolvedValue(undefined);
     page.askDecision('withdraw');
     expect(page.ask()).toBeNull();
-    expect(page.error()).toBe('Write the publication, withdrawal or replacement reason first.');
+    expect(page.error()).toBe('Write the reason for withdrawing or replacing first.');
     page.reason.set('Sample reason');
     page.askDecision('withdraw');
     expect(page.ask()).toBe('withdraw');
