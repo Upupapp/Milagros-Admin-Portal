@@ -514,7 +514,6 @@ export class LiveAlertsPage {
       { label: 'Advisory office', done: !!d.office_id },
       { label: 'Issued by', done: !!d.authority.trim() },
       { label: 'Message text', done: !!d.body.trim() },
-      { label: 'What to do', done: !!d.protective_action.trim() },
       { label: 'Audience', done: d.audience === 'municipality_public' || d.community_ids.length > 0 },
       { label: 'Issue and expiry time', done: !!d.issued_at && !!d.expires_at },
       { label: 'Push and SMS text', done: !!d.push_text.trim() && !!d.sms_text.trim() },

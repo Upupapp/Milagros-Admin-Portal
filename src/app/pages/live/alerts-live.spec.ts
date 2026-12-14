@@ -418,7 +418,7 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
       'Advisory office',
       'Severity',
       'Message text',
-      'What to do',
+      'What to do (Optional)',
       'Available assistance (Optional)',
       'Issued by',
       'Audience',
@@ -442,6 +442,14 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     page.setField('body', 'Sample river level still rising.');
     expect([page.draft().push_text, page.draft().sms_text]).toEqual(['Sample river level still rising.', 'Sample short SMS']);
     fixture.detectChanges();
+  });
+  it('owner, 14 Dec 2026: What to do is optional, so it carries no asterisk and is not needed to save', async () => {
+    const { el, page } = await render();
+    const field = Array.from(el.querySelectorAll('.cform label.field')).find((l) => fieldName(l) === 'What to do (Optional)')!;
+    expect(field.querySelector('.req-mark')).toBeNull();
+    expect(field.querySelector('textarea')!.getAttribute('aria-required')).toBeNull();
+    expect(page.needed(page.draft()).map((n) => n.label)).not.toContain('What to do');
+    expect(el.querySelector('.pneed .chint')!.textContent).toBe('What to do and Available assistance are optional.');
   });
   it('owner, 13 Dec 2026: two even rows, title beside severity and office beside who issued it', async () => {
     const { el } = await render();
@@ -718,7 +726,8 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
   const badges = (el: HTMLElement) => Array.from(el.querySelectorAll('.tsteps .thead .pill')).map((p) => text(p));
 
   it('names the four steps; step 1 shows the times as tiles and where it stands in a rail', async () => {
-    const { el } = await render();
+    const { el, fixture } = await render();
+    const page = fixture.componentInstance;
     expect(Array.from(el.querySelectorAll('app-page-parts .steps a')).map((a) => text(a))).toEqual([
       '1Sample flood watch',
       '2Review, approve, publish',
@@ -730,6 +739,10 @@ describe('Boards AdvSum-A, AdvRev-B, Push-B and AHist-A: an advisory in four ste
     expect(Array.from(el.querySelectorAll('.asum .fact small')).map((s) => text(s))).toEqual(['Checked', 'Issued', 'Expires', 'From']);
     expect(text(el.querySelector('.asum .facts'))).toContain('Sample office');
     expect(Array.from(el.querySelectorAll('.asum .acard h3')).map((h) => text(h))).toEqual(['What to do', 'Available assistance']);
+    // Owner (14 Dec 2026): What to do is optional; an advisory without one shows no empty card.
+    page.bundle.update((b) => ({ ...b!, advisory: { ...b!.advisory, content: { ...b!.advisory.content, protective_action: null } } }));
+    fixture.detectChanges();
+    expect(Array.from(el.querySelectorAll('.asum .acard h3')).map((h) => text(h))).toEqual(['Available assistance']);
     expect(text(el.querySelector('.rail'))).toContain('ApprovalNot approved yet');
     expect(text(el.querySelector('.rail'))).toContain('Text messagesText messages not connected yet');
     expect(text(el.querySelector('.rail'))).toContain('Draft: residents don’t see this until it is published.');

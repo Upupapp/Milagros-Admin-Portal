@@ -76,7 +76,8 @@ export interface AlertContent {
   community_ids: string[];
   body: string;
   /** The app's "What to do" panel. */
-  protective_action: string;
+  /** Owner (14 Dec 2026): optional, like `assistance`; the server stores a blank one as null. */
+  protective_action: string | null;
   /** The app's "Available assistance" panel; optional (owner, 13 Dec 2026), null when an advisory offers none. */
   assistance: string | null;
   /** Owner (13 Dec 2026): staff-only and never shown in the app, so no longer asked; older drafts may still carry them. */
