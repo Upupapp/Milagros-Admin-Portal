@@ -3,8 +3,9 @@ import { AccessService } from './access';
 import { openInNewTab } from './new-tab';
 
 /**
- * Originals (command and damage evidence, request PDFs) open in `public/original-viewer.html`, a small static page
- * on this origin, never as a blob tab of their own:
+ * Originals that are not images (command and damage evidence PDFs, request PDFs) open in `public/original-viewer.html`,
+ * a small static page on this origin, never as a blob tab of their own. Images open in a pop-up on the page instead
+ * (`<app-image-viewer>`, `pages/image-viewer.ts`; tester, 14 Dec 2026: "please just have a pop up, dont open another tab").
  *
  * 1. On the click, {@link OriginalViewer.open} opens `original-viewer.html#<owner>.<nonce>` with `noopener`, so the
  *    new tab gets no copy of this tab's sessionStorage (the session tokens).
@@ -24,6 +25,10 @@ const VIEWER_PAGE = 'original-viewer.html';
 export const HEARTBEAT_MS = 15_000;
 /** How long bytes, or an unanswered nonce, wait for their viewer before they are dropped. */
 export const PENDING_MS = 60_000;
+
+/** Said once checked bytes went to a viewer tab: with noopener the portal cannot see whether a pop-up blocker stopped it. */
+export const VIEWER_OPENED =
+  'Opened in a new tab without this session. That tab clears itself when you sign out, your access changes or this portal is closed. If no tab opened, allow pop-ups for this site, or use Download.';
 
 export type RevokeReason = 'signed-out' | 'access';
 export interface OriginalFile {
@@ -54,6 +59,18 @@ interface Pending {
 
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 
+/**
+ * What closes an open original when it changes: who is signed in, whom they act as, their scope and grants. '' when
+ * signed out. Every sign-out path (the button, a 401 from an expired or revoked session, a reused refresh token) clears
+ * signedIn(); a refreshed /staff/me with different grants, scope or view-as changes the key. The viewer tabs here and
+ * the image pop-up (`pages/image-viewer.ts`) both close on it.
+ */
+export function accessKey(access: Pick<AccessService, 'signedIn' | 'current'>): string {
+  const me = access.signedIn(),
+    now = access.current();
+  return me ? JSON.stringify([me.id, now.id, now.scope, now.superAdmin, now.tabs]) : '';
+}
+
 @Injectable({ providedIn: 'root' })
 export class OriginalViewer {
   private readonly access = inject(AccessService);
@@ -66,14 +83,10 @@ export class OriginalViewer {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
-    // The one place sign-out and access changes close originals. Every sign-out path (the button, a 401 from an
-    // expired or revoked session, a reused refresh token) clears signedIn(); a refreshed /staff/me with different
-    // grants, scope or view-as changes the key.
+    // The one place sign-out and access changes close viewer tabs (see accessKey).
     let before: string | undefined;
     effect(() => {
-      const me = this.access.signedIn(),
-        now = this.access.current();
-      const key = me ? JSON.stringify([me.id, now.id, now.scope, now.superAdmin, now.tabs]) : '';
+      const key = accessKey(this.access);
       untracked(() => {
         if (before !== undefined && key !== before) this.revokeAll(key ? 'access' : 'signed-out');
         before = key;

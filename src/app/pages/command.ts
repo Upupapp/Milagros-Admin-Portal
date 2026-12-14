@@ -9,6 +9,8 @@ import { tabByKey } from '../core/nav';
 import { Icon } from '../core/ui';
 import { BannerFigure, PageFrame } from './page-frame';
 import { BackLink } from './back-link';
+import { ImageViewer } from './image-viewer';
+import { fileSize, fileType } from '../core/files-api';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './board/sakuna-chips';
 import { OPS_BOARD_STYLES, phaseBar, severityTone } from './board/ops-board';
@@ -37,7 +39,7 @@ const localTime = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0
 const CR = '/sakuna/command-and-response';
 @Component({
   selector: 'app-command',
-  imports: [ManilaPipe, FormsModule, RouterLink, PageFrame, BoardTabs, BackLink, Icon],
+  imports: [ManilaPipe, FormsModule, RouterLink, PageFrame, BoardTabs, BackLink, Icon, ImageViewer],
   templateUrl: './command.html',
   styleUrls: ['./vulnerability.css', './command.css'],
   styles: [BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES],
@@ -46,6 +48,12 @@ export class CommandPage {
   readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   readonly store = inject(CommandReviewStore);
+  /** An archived evidence image on show in the pop-up (tester, 14 Dec 2026: images open in a pop-up, not a new tab). */
+  readonly archived = signal<ReviewMedia | null>(null);
+  /** "JPEG image · 1.2 MB", under the image's name in the pop-up. */
+  mediaDetail(m: ReviewMedia) {
+    return fileType(m.type) + ' · ' + fileSize(m.size);
+  }
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly view = this.route.snapshot.data['view'] as string;

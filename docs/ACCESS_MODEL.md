@@ -70,10 +70,15 @@ for the browser tab.
   when the tab opens and outlives sign-out. Open new tabs with `openInNewTab()` (`src/app/core/new-tab.ts`), a
   `noopener noreferrer` link, so the new tab starts with an empty sessionStorage.
 - **Originals open in the original viewer** (`public/original-viewer.html`, `core/original-viewer.ts`): command and
-  damage evidence and request PDFs. The viewer is a noopener tab that gets the checked bytes over a same-origin
+  damage evidence PDFs and request PDFs. The viewer is a noopener tab that gets the checked bytes over a same-origin
   BroadcastChannel, once, for its own nonce. It clears itself on sign-out (including an expired or revoked session),
   on any change of the person's access, and when no portal tab that opened it has been heard from for 60 seconds.
   Nothing about it is stored.
+- **Images open in a pop-up on the page** (`<app-image-viewer>`, `pages/image-viewer.ts`; tester, 14 Dec 2026), never
+  a new tab: command and damage evidence images (and a file whose type is not known until it is read). The bytes are
+  checked first, as for the viewer; the pop-up holds their object URL only while it is open and revokes it on close,
+  on sign-out and on any change of the person's access. Request requirement images show in `<app-file-preview>`, a
+  pop-up of its own.
 - **A failed file fetch shows its signed link in Chrome's console.** When the fetch of a signed file link fails
   (404, 503), Chrome itself logs "Failed to load resource" with the link. The portal cannot stop that. The link is
   short-lived (`FILES_URL_TTL_S`, 300 seconds by default), is asked for again on each open, and is not stored
