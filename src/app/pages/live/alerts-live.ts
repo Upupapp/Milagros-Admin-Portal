@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { revealAlert } from '../reveal-alert';
 import { FormsModule, NgModel } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -131,6 +131,7 @@ export class LiveAlertsPage {
   private stash = inject(ComposeStash);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   readonly view = this.route.snapshot.data['view'] as string;
   /** E2E (10 Dec 2026): a link may name the step to open (`?step=Follow-up`), by the start of its heading. */
   readonly step = this.route.snapshot.queryParamMap?.get('step') ?? '';
@@ -510,24 +511,6 @@ export class LiveAlertsPage {
     const [y, mo] = m.split('-').map(Number);
     return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   });
-  /**
-   * Owner (13 Dec 2026): what a draft still needs before it saves, beside the preview, now that some fields are
-   * optional. Display only, from the form's own values; the server's rules decide.
-   */
-  countDone(items: { done: boolean }[]) {
-    return items.filter((i) => i.done).length;
-  }
-  needed(d: AlertContent) {
-    return [
-      { label: 'Title', done: !!d.title.trim() },
-      { label: 'Advisory office', done: !!d.office_id },
-      { label: 'Issued by', done: !!d.authority.trim() },
-      { label: 'Message text', done: !!d.body.trim() },
-      { label: 'Audience', done: d.audience === 'municipality_public' || d.community_ids.length > 0 },
-      { label: 'Issue and expiry time', done: !!d.issued_at && !!d.expires_at },
-      { label: 'Push and SMS text', done: !!d.push_text.trim() && !!d.sms_text.trim() },
-    ];
-  }
   /** The chosen communities as chips: their name and resident count from the list the page already read. */
   chosenCommunities(d: AlertContent) {
     return d.community_ids.map((id) => {
@@ -1220,6 +1203,11 @@ export class LiveAlertsPage {
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
+    }
+    // Owner (14 Dec 2026): once published, back to Advisories & alerts, where it now shows as live; the toast says so.
+    if (saved && kind === 'publish' && epoch === this.epoch) {
+      void this.router.navigateByUrl(this.board);
+      return;
     }
     // QA (1 Dec 2026): read the advisory again on its own after a saved action, so the next step is ready without a
     // manual reload. The saved copy stays on screen if that read fails, with the Reload button.

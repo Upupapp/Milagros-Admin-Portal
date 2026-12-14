@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { AlertBundle, AlertTask, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
@@ -101,6 +101,18 @@ describe('S04 connected authority', () => {
       expect(calls).toBe(0);
     },
   );
+  it('owner, 14 Dec 2026: once published, the page goes to Advisories & alerts; other saved actions stay', async () => {
+    const { page, current } = setup();
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    vi.spyOn(page, 'reload').mockResolvedValue();
+    current.set(actor(['View', 'Publish', 'Review advisory']));
+    page.bundle.set(bundle());
+    await page.run('review', 'Review advisory', {}, async () => bundle());
+    expect(nav).not.toHaveBeenCalled();
+    page.requiresReload.set(false);
+    await page.run('publish', 'Publish', {}, async () => bundle());
+    expect(nav).toHaveBeenCalledWith('/sakuna/advisories-and-alerts');
+  });
   it('suppresses approval when the valid-until boundary is reached while open', () => {
     const { page } = setup();
     const b = bundle();
@@ -446,13 +458,12 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect([page.draft().push_text, page.draft().sms_text]).toEqual(['Sample river level still rising.', 'Sample short SMS']);
     fixture.detectChanges();
   });
-  it('owner, 14 Dec 2026: What to do is optional, so it carries no asterisk and is not needed to save', async () => {
-    const { el, page } = await render();
+  it('owner, 14 Dec 2026: What to do is optional, so it carries no asterisk; the form lists no save checklist', async () => {
+    const { el } = await render();
     const field = Array.from(el.querySelectorAll('.cform label.field')).find((l) => fieldName(l) === 'What to do (Optional)')!;
     expect(field.querySelector('.req-mark')).toBeNull();
     expect(field.querySelector('textarea')!.getAttribute('aria-required')).toBeNull();
-    expect(page.needed(page.draft()).map((n) => n.label)).not.toContain('What to do');
-    expect(el.querySelector('.pneed .chint')!.textContent).toBe('What to do and Available assistance are optional.');
+    expect(el.querySelector('.pneed')).toBeNull();
   });
   it('owner, 14 Dec 2026: the title beside the severity, then the office and Issued by as equal halves; Issued by follows the office', async () => {
     const { el, page, fixture } = await render();
@@ -555,7 +566,7 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
   it('owner, 14 Dec 2026: asks for a correction reason only once a review or approval is recorded, the only time save() sends one', async () => {
     const fresh = await render();
     expect(fresh.el.querySelector('.cfoot textarea')).toBeNull();
-    expect(fresh.el.querySelector('.cfoot')!.textContent!.trim()).toBe('CancelSave draft');
+    expect(fresh.el.querySelector('.cfoot .cfbtns')!.textContent!.trim()).toBe('CancelSave draft');
     TestBed.resetTestingModule();
     const editing = await render(undefined, 'a');
     expect(editing.el.querySelector('.cfoot textarea')).toBeNull();

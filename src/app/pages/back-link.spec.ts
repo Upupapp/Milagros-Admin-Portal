@@ -15,6 +15,11 @@ class Elsewhere {}
   template: '<a class="back" appBackLink="/reports" #bk="back">‹ {{ bk.label(\'Incident reports\') }}</a>',
 })
 class Overview {}
+@Component({
+  imports: [BackLink],
+  template: '<a class="back" appBackLink="/reports" backSkip="/elsewhere" #bk="back">‹ {{ bk.label(\'Incident reports\') }}</a>',
+})
+class Published {}
 
 /**
  * Owner (10 Dec 2026, and 14 Dec 2026: "if I ever click on a button like this, it will go back to the previous page where
@@ -29,6 +34,7 @@ describe('Back link (appBackLink)', () => {
           { path: 'reports', component: Reports, title: 'Incident reports · Milagros Admin' },
           { path: 'elsewhere', component: Elsewhere, title: 'Advisories & alerts · Milagros Admin' },
           { path: 'overview', component: Overview, title: 'Command overview · Milagros Admin' },
+          { path: 'published', component: Published, title: 'Advisory · Milagros Admin' },
         ]),
       ],
     });
@@ -52,6 +58,15 @@ describe('Back link (appBackLink)', () => {
   it('opened straight from an address, it opens its fallback page and is named after it', async () => {
     const { h, router } = await harness();
     await h.navigateByUrl('/overview');
+    expect(link(h).textContent!.trim()).toBe('‹ Incident reports');
+    link(h).click();
+    await until(() => router.url === '/reports');
+  });
+
+  it('owner, 14 Dec 2026: skips a page it must not return to (an Edit draft once published) and opens its fallback', async () => {
+    const { h, router } = await harness();
+    await h.navigateByUrl('/elsewhere');
+    await h.navigateByUrl('/published');
     expect(link(h).textContent!.trim()).toBe('‹ Incident reports');
     link(h).click();
     await until(() => router.url === '/reports');

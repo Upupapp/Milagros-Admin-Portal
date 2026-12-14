@@ -63,7 +63,7 @@ pre {
 }
 .cpanes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
+  grid-template-columns: minmax(0, 1fr) minmax(22rem, 26rem);
   gap: var(--s-3);
   /* Owner (14 Dec 2026): the form and the phone card share one height; the form's buttons sit at its bottom. */
   align-items: stretch;
@@ -76,66 +76,8 @@ pre {
 .cform .cfoot {
   margin-top: auto;
 }
-/* Owner (13 Dec 2026): the preview card is as tall as the form beside it (no empty strip under it); the space under
-   the phone holds what the draft still needs. */
 .cprev {
   align-self: stretch;
-}
-.pneed {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  padding-top: var(--s-3);
-  border-top: 1px solid var(--line);
-}
-.pneed h3 {
-  margin: 0;
-  display: flex;
-  justify-content: space-between;
-  gap: var(--s-2);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--ink);
-}
-.pneed h3 span {
-  font-weight: 500;
-  color: var(--brand-700);
-}
-.pneed ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: var(--s-1);
-}
-.pneed li {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-.pneed li.done {
-  color: var(--muted);
-}
-.nmark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--s-4);
-  height: var(--s-4);
-  border-radius: var(--r-pill);
-  border: 1px solid var(--brand-200);
-  background: var(--white);
-}
-.pneed li.done .nmark {
-  border-color: var(--brand);
-  background: var(--brand);
-  color: var(--white);
-}
-.pneed .chint {
-  margin-top: auto;
 }
 @media (max-width: 1100px) {
   .cpanes {
@@ -245,6 +187,18 @@ input.auto {
 }
 .cbody textarea {
   min-height: var(--ctl-xl);
+}
+/* Owner (14 Dec 2026): no empty band in the form. When the phone card beside it is taller, the Message section takes
+   the extra height and its Message text box grows into it, so the form ends level with the phone. */
+.csecs > .csec:first-child,
+.csecs > .csec:first-child > .cbody,
+.cmsg {
+  flex: 1 1 auto;
+}
+/* A required field's label is a grid (src/styles.css): the words and the mark on the first row, the box filling the rest. */
+.cmsg {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
 }
 /* Owner (14 Dec 2026): the Audience and the issue-to-expiry fields look like the form's boxed dropdowns and each
    opens a card under it. */
@@ -1207,7 +1161,7 @@ input.switch:disabled {
 .rvgrid {
   display: flex;
   flex-wrap: wrap;
-  align-items: stretch;
+  align-items: flex-start;
   gap: var(--s-3);
 }
 .rvmain {
@@ -1353,16 +1307,18 @@ input.switch:disabled {
 .rvfbody .note {
   margin: 0;
 }
-/* Owner (14 Dec 2026): the right column holds the next step and, under it, the phone with what residents get. */
+/* Owner (14 Dec 2026): the right column is wide enough for a phone with a phone's proportions and holds only the
+   phone, at its top; review and approve sit at the bottom of the left column. */
 .rvright {
-  flex: 1 1 20rem;
+  flex: 1 1 25rem;
+  max-width: 26rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
 }
 .rvphone {
-  flex: 1 1 0;
+  flex: none;
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -1373,11 +1329,27 @@ input.switch:disabled {
   font-size: var(--fs-lg);
   font-weight: 600;
 }
+/* Under the message in the left column, compressed (owner, 14 Dec 2026): the track across the top, the lists and
+   channels at the left and the confirmation and button beside them, no taller than its content. */
 .rvside {
   flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-3) var(--s-4);
+}
+.rvside > .rvtrack,
+.rvside > .ended {
+  grid-column: 1 / -1;
+}
+.rvside > .rvact {
+  justify-content: flex-start;
+}
+@media (max-width: 700px) {
+  .rvside {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .rvtrack {
   list-style: none;
@@ -1483,4 +1455,18 @@ input.switch:disabled {
 }
 .rvhead > nav {
   flex: none;
+}
+
+/* Coverage & outreach (owner, 14 Dec 2026): which advisory this is, linking to its own page, instead of a summary. */
+.covfor {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.covfor a {
+  font-weight: 500;
 }
