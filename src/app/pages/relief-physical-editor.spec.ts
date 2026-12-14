@@ -386,3 +386,15 @@ describe('Flow 3 (14 Dec 2026): the hand-out page reads as steps', () => {
     expect(el.querySelectorAll('ol.checklist li.ok').length).toBe(2);
   });
 });
+
+describe('Owner (14 Dec 2026): under the stepper the hand-out has no visible title', () => {
+  it('keeps the title for screen readers only, and shows it with its buttons inside the QR lookup', async () => {
+    const { fixture } = await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('header h1')?.textContent).toBe('Reserve stock and hand out relief');
+    fixture.componentRef.setInput('headless', true);
+    fixture.detectChanges();
+    expect(el.querySelector('header')).toBeNull();
+    expect(el.querySelector('h1.sr-only')?.textContent).toBe('Reserve stock and hand out relief');
+  });
+});

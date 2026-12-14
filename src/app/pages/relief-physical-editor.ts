@@ -69,8 +69,11 @@ export class ReliefPhysicalEditor {
   readonly conflict = input(false);
   readonly uncertain = input('');
   readonly error = input('');
-  /** Flow 3 (14 Dec 2026): where "Look up the family's QR code" opens the lookup (program and cycle), or null to hide it. */
-  readonly qrLookup = input<Record<string, string> | null>(null);
+  /**
+   * Owner (14 Dec 2026): under the request's stepper the page has no visible title; its buttons sit in the stepper's
+   * row. Inside the QR lookup, where there is no stepper, the title and its buttons stay.
+   */
+  readonly headless = input(false);
   readonly action = output<PhysicalEditorIntent>();
   readonly kind = signal<FormKind | ''>('');
   readonly source = signal('');

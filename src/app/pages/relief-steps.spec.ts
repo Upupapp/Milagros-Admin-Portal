@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ReliefSteps, reliefProgress, reliefStageTone } from './relief-steps';
@@ -46,5 +47,23 @@ describe('Flow 3: the relief request stepper', () => {
     expect(reliefStageTone('under_review')).toBe('tone-blue');
     expect(reliefStageTone('approved')).toBe('tone-green');
     expect(reliefStageTone('declined')).toBe('tone-rose');
+  });
+});
+
+@Component({
+  imports: [ReliefSteps],
+  template: `<app-relief-steps id="intake-1" current="decision" stage="under_review"><button type="button">Reload request</button></app-relief-steps>`,
+})
+class StepsWithButton {}
+
+describe('Owner (14 Dec 2026): the page’s buttons sit in the stepper’s row', () => {
+  it('puts what the page passes in at the right end of the stepper row', async () => {
+    TestBed.configureTestingModule({ imports: [StepsWithButton], providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(StepsWithButton);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const row = (fixture.nativeElement as HTMLElement).querySelector('.row') as HTMLElement;
+    expect(row.querySelector('nav')).not.toBeNull();
+    expect(row.querySelector('.end button')?.textContent).toBe('Reload request');
   });
 });

@@ -9,11 +9,12 @@ import { ReliefDecisionEditor } from '../relief-decision-editor';
 import type { DecisionEditorIntent } from '../relief-decision-editor';
 import { revealAlert } from '../reveal-alert';
 import { ReliefSteps } from '../relief-steps';
+import { Icon } from '../../core/ui';
 @Component({
   selector: 'app-live-relief-decision',
-  imports: [RouterLink, ReliefDecisionEditor, ReliefSteps],
+  imports: [RouterLink, ReliefDecisionEditor, ReliefSteps, Icon],
   template: `
-<app-relief-steps [id]="id()" current="decision" [stage]="model.context()?.intake?.stage"/>
+<app-relief-steps [id]="id()" current="decision" [stage]="model.context()?.intake?.stage">@if(model.context()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>
 @if(!canView()||!enabled){<p role="status">This page needs current relief access on the live system.</p>}@else{
 @if(model.busy()&&!model.context()){<p role="status">Loading the request…</p>}
 @if(model.error()&&!model.context()){<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}

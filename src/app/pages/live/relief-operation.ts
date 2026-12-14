@@ -11,6 +11,7 @@ import { ReliefAssessmentEditor } from '../relief-assessment-editor';
 import type { AssessmentEditorIntent } from '../relief-assessment-editor';
 import { reasonTexts } from '../../core/relief-reason-text';
 import { ReliefSteps } from '../relief-steps';
+import { Icon } from '../../core/ui';
 type Reasons = { reasons: readonly { code: string }[] };
 /**
  * Why mapping or the eligibility check is unavailable, in plain words. Before a program is saved the server marks the
@@ -22,9 +23,9 @@ export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, map
 
 @Component({
   selector: 'app-live-relief-operation',
-  imports: [ManilaPipe, RouterLink, ReliefAssessmentEditor, ReliefSteps],
+  imports: [ManilaPipe, RouterLink, ReliefAssessmentEditor, ReliefSteps, Icon],
   template: `
- <app-relief-steps [id]="id()" current="program" [stage]="view()?.request?.stage"/>
+ <app-relief-steps [id]="id()" current="program" [stage]="view()?.request?.stage">@if(view()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>
  @if(!canView()||!enabled){<p role="status">Assessing this request needs your own relief staff account on the live system.</p>}
  @else{
   @if(model.busy()&&!view()){<p role="status">Loading the request…</p>}
