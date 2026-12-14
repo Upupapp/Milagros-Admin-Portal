@@ -3002,6 +3002,13 @@ export class LiveCommandPage {
       this.reveal();
       return;
     }
+    // Live Flow 2 (14 Dec 2026): an empty Reason went to the server and came back as "Reason is required", leaving the
+    // incident in closure review. The server needs a reason for both decisions, so check it here, as reopen() does.
+    if (!this.reviewReason().trim()) {
+      this.error.set('Some details need fixing. Nothing was sent; your entries are kept. Reason: fill this in.');
+      this.reveal();
+      return;
+    }
     if (decision === 'approve' && (!this.evidenceReady() || !this.reviewAttested())) {
       this.error.set(
         this.closureFiles().some((f) => f.required)
