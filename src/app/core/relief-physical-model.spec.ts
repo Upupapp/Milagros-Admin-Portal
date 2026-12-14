@@ -552,7 +552,6 @@ describe('Improvements (14 Dec 2026): Hand over now at the counter', () => {
     return c;
   };
   const at = (c: T.B2Context) => ({
-    occurred_at: new Date(Date.now() - 1000).toISOString(),
     source: 'SYNTHETIC counter logbook page 4',
     recipient: { member_id: c.recipients[0].member_id, identity_fingerprint: c.recipients[0].identity_fingerprint },
   });
@@ -596,6 +595,11 @@ describe('Improvements (14 Dec 2026): Hand over now at the counter', () => {
     expect(release['expected_physical_version']).toBe(next.reserve.physical.version);
     expect(release['quantity']).toBe(reserved.quantity);
     expect(release['physical_confirmed']).toBe(true);
+    // Local demo (14 Dec 2026): the server refuses a release timed before its reservation, in the future, or with
+    // milliseconds. Each step takes the server's time from the step before it, to the whole second.
+    const second = (t: string) => new Date(Math.floor(Date.parse(t) / 1000) * 1000).toISOString();
+    expect(release['occurred_at']).toBe(second(next.reserve.server_time));
+    expect(receive['occurred_at']).toBe(second(next.release.server_time));
     expect(release['distribution_reference']).toEqual(reference);
     expect(receive['expected_release']).toEqual({ id: released.id, version: released.version });
     expect(receive['recipient']).toEqual(at(c).recipient);

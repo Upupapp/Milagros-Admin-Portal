@@ -284,7 +284,6 @@ export class ReliefPhysicalEditor {
         source,
       },
       at: {
-        occurred_at: new Date().toISOString(),
         source,
         recipient: { member_id: person.member_id, identity_fingerprint: person.identity_fingerprint },
       },

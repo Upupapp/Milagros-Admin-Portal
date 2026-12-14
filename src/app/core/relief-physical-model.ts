@@ -71,9 +71,12 @@ export function handOverBlockers(c: T.B2Context): string[] {
   if (!c.recipients.length) out.push('No verified family member is listed to receive it.');
   return out;
 }
-/** What "Hand over now" records besides the stock choice: one time, one proof, the person who received it, and the QR's reference. */
+/**
+ * What "Hand over now" records besides the stock choice: one proof, the person who received it, and the QR's reference.
+ * The release and the receipt each take the server's time from the step before them, to the whole second, so each is
+ * never before the step it follows and never in the future, whatever this computer's clock says.
+ */
 export type HandOverAt = {
-  occurred_at: string;
   source: string;
   recipient: { member_id: string; identity_fingerprint: string };
   reference?: { reference: string; reference_version: number };
@@ -511,7 +514,11 @@ export class ReliefPhysicalModel {
       return { saved, stopped: kind };
     };
     const reference = at.reference ? { distribution_reference: { ...at.reference } } : {},
-      attest = { physical_confirmed: true as const, occurred_at: at.occurred_at, source: at.source };
+      attest = (c: T.B2Context) => ({
+        physical_confirmed: true as const,
+        occurred_at: new Date(Math.floor(Date.parse(c.server_time) / 1000) * 1000).toISOString(),
+        source: at.source,
+      });
     // `command` refuses while the page is locked, and "Hand over now" holds the lock between steps; it lets go only for
     // the step being sent, which holds `busy` itself.
     const send = async <K extends 'reserve' | 'release' | 'receive'>(kind: K, fields: PhysicalFields<K>) => {
@@ -531,7 +538,7 @@ export class ReliefPhysicalModel {
         !c?.reservation ||
         !(await send('release', {
           ...expectedOf(c),
-          ...attest,
+          ...attest(c),
           expected_reservation: { id: c.reservation.id, version: c.reservation.version },
           expected_lot_version: c.reservation.lot.lot_version,
           unit: structuredClone(c.reservation.lot.unit),
@@ -546,7 +553,7 @@ export class ReliefPhysicalModel {
         !c?.release ||
         !(await send('receive', {
           ...expectedOf(c),
-          ...attest,
+          ...attest(c),
           expected_release: { id: c.release.id, version: c.release.version },
           expected_delivery: c.delivery ? { id: c.delivery.id, version: c.delivery.version } : null,
           recipient: { ...at.recipient },
