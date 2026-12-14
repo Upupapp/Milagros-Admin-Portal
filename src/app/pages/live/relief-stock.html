@@ -16,9 +16,6 @@
     </div>
   }
 </header>
-@if (view === 'stock-receive') {
-  <p class="rhint">Record stock received at a warehouse, counting each item in its own unit.</p>
-}
 @if (canView()) {
   <app-relief-tabs
     [active]="view === 'stock-ledger' ? 'ledger' : 'inventory'"
