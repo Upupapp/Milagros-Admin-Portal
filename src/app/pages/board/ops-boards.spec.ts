@@ -137,11 +137,12 @@ describe('FE-06 Command & response board (API builds)', () => {
       () => fixture.detectChanges(),
     );
     // One bar per page (owner, 11 Dec 2026): the phases are a dropdown beside Event, each with its server total.
+    // 020f454 (14 Dec 2026): each phase also names the resident's word in the app, as the incident register does.
     expect(
       Array.from(el.querySelectorAll('select[aria-label="Phase"] option'))
         .map((o) => o.textContent!.replace(/\s+/g, ' ').trim())
         .slice(0, 3),
-    ).toEqual(['All permitted phases (6)', 'Received (4)', 'Validated (2)']);
+    ).toEqual(['All permitted phases (6)', 'Received (app: Submitted) (4)', 'Validated (app: Under Review) (2)']);
     const panel = el.querySelector('aside.bpanel')!;
     expect(panel.querySelector('h2')?.textContent).toBe('Sample a');
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/a');
