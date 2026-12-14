@@ -510,24 +510,6 @@ export class LiveAlertsPage {
     const [y, mo] = m.split('-').map(Number);
     return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   });
-  /**
-   * Owner (13 Dec 2026): what a draft still needs before it saves, beside the preview, now that some fields are
-   * optional. Display only, from the form's own values; the server's rules decide.
-   */
-  countDone(items: { done: boolean }[]) {
-    return items.filter((i) => i.done).length;
-  }
-  needed(d: AlertContent) {
-    return [
-      { label: 'Title', done: !!d.title.trim() },
-      { label: 'Advisory office', done: !!d.office_id },
-      { label: 'Issued by', done: !!d.authority.trim() },
-      { label: 'Message text', done: !!d.body.trim() },
-      { label: 'Audience', done: d.audience === 'municipality_public' || d.community_ids.length > 0 },
-      { label: 'Issue and expiry time', done: !!d.issued_at && !!d.expires_at },
-      { label: 'Push and SMS text', done: !!d.push_text.trim() && !!d.sms_text.trim() },
-    ];
-  }
   /** The chosen communities as chips: their name and resident count from the list the page already read. */
   chosenCommunities(d: AlertContent) {
     return d.community_ids.map((id) => {

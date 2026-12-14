@@ -446,13 +446,12 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect([page.draft().push_text, page.draft().sms_text]).toEqual(['Sample river level still rising.', 'Sample short SMS']);
     fixture.detectChanges();
   });
-  it('owner, 14 Dec 2026: What to do is optional, so it carries no asterisk and is not needed to save', async () => {
-    const { el, page } = await render();
+  it('owner, 14 Dec 2026: What to do is optional, so it carries no asterisk; the form lists no save checklist', async () => {
+    const { el } = await render();
     const field = Array.from(el.querySelectorAll('.cform label.field')).find((l) => fieldName(l) === 'What to do (Optional)')!;
     expect(field.querySelector('.req-mark')).toBeNull();
     expect(field.querySelector('textarea')!.getAttribute('aria-required')).toBeNull();
-    expect(page.needed(page.draft()).map((n) => n.label)).not.toContain('What to do');
-    expect(el.querySelector('.pneed .chint')!.textContent).toBe('What to do and Available assistance are optional.');
+    expect(el.querySelector('.pneed')).toBeNull();
   });
   it('owner, 14 Dec 2026: the title beside the severity, then the office and Issued by as equal halves; Issued by follows the office', async () => {
     const { el, page, fixture } = await render();
