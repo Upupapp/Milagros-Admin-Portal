@@ -197,14 +197,20 @@ export class LiveCoordinationPage {
   private readonly ownScope = signal<CoordinationContext | null>(null);
   readonly notHereWhy = computed(() => {
     const code = this.failCode();
-    // Live Flow 4 (14 Dec 2026): say what the person can see, so the card is not a dead end.
-    const can = directoryScopeLine(this.ownScope(), this.names());
-    const see = can ? ` ${can}` : '';
-    if (code === 'OUT_OF_SCOPE') return `It belongs to a barangay outside your access. Nothing was changed.${see}`;
-    if (OUTSIDE.includes(code)) return `It is outside your directory access. Nothing was changed.${see}`;
+    if (code === 'OUT_OF_SCOPE') return 'It belongs to a barangay outside your access. Nothing was changed.';
+    if (OUTSIDE.includes(code)) return 'It is outside your directory access. Nothing was changed.';
     if (code === 'NOT_FOUND') return 'It may have been removed, or the link may be wrong. Nothing was changed.';
-    if (code === 'NO_ACCESS' || code === 'MISSING_ACTION') return `Your access does not include it. Nothing was changed.${see}`;
+    if (code === 'NO_ACCESS' || code === 'MISSING_ACTION') return 'Your access does not include it. Nothing was changed.';
     return (this.failText() || 'It could not be read just now.') + ' Nothing was changed.';
+  });
+  /**
+   * Live Flow 4 (14 Dec 2026): when access is the reason, say what the person can see, so the card is not a dead end.
+   * Its own line under the reason (15 Dec 2026), not run on after it.
+   */
+  readonly notHereCan = computed(() => {
+    const code = this.failCode();
+    const denied = code === 'OUT_OF_SCOPE' || OUTSIDE.includes(code) || code === 'NO_ACCESS' || code === 'MISSING_ACTION';
+    return denied ? directoryScopeLine(this.ownScope(), this.names()) : '';
   });
   /** The views a person can switch between here; the row shows only when there is more than one. */
   readonly views = computed(() => {

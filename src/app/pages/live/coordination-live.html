@@ -1,5 +1,5 @@
 @if(view==='verify'){
-@if(notHere()){<app-not-here what="contact" [why]="notHereWhy()" to="/sakuna/hotlines/coordination" label="Back to directory" retryLabel="Try again" [retrying]="busy()" (retry)="retry()" />}
+@if(notHere()){<app-not-here what="contact" [why]="notHereWhy()" [can]="notHereCan()" to="/sakuna/hotlines/coordination" label="Back to directory" retryLabel="Try again" [retrying]="busy()" (retry)="retry()" />}
 @else{
 <header class="chead"><a class="back" appBackLink="/sakuna/hotlines/coordination" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Directory') }}</a><span class="vr" aria-hidden="true"></span><h1>{{contact()?.state?.data?.name || (id==='new'?'New contact':'Review emergency contact')}}</h1>@if(contact();as c){<span [class]="'pill tone-'+(c.publication_current?'green':'slate')">{{c.publication_current?'Published':'Not published'}}</span><span [class]="'pill tone-'+(c.verification_current?'green':'gold')">{{c.verification_current?'Verified':'Needs verification'}}</span>}</header>
 @if(busy()&&!contact()&&id!=='new'){<p role="status" class="muted">Loading…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}

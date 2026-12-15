@@ -13,6 +13,9 @@ import { Icon } from '../core/ui';
     <section class="card stack" style="gap: var(--s-2); max-width: 560px">
       <h1 style="font-size: var(--fs-xl); font-weight: 600">That {{ what() }} is not here</h1>
       <p class="muted">{{ why() }}</p>
+      @if (can()) {
+        <p>{{ can() }}</p>
+      }
       <div class="wrap" style="gap: var(--s-2)">
         <a class="btn primary" [routerLink]="to()" style="align-self: flex-start">{{ label() }}</a>
         @if (retryLabel()) {
@@ -28,6 +31,8 @@ export class NotHere {
   /** What was asked for, in a word or two: "resident", "ID type". */
   readonly what = input.required<string>();
   readonly why = input('It may be outside your barangays or items, or the link may be wrong.');
+  /** Optional line on its own under the reason: what the person can open instead ("You can see contacts for: …"). */
+  readonly can = input('');
   readonly to = input<string | (string | number)[]>('/');
   readonly label = input('Go to my first page');
   /** Optional second action that reads the record again ("Try again"); empty shows no button. */

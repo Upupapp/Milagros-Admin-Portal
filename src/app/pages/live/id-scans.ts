@@ -183,7 +183,7 @@ export const plainReason = (reason: string | null) => (reason ? (PLAIN_REASON[re
           <tbody>@for (x of shown(); track x.id) {
             <tr>
               <td class="nowrap">{{ when(x.at) }}</td>
-              <td>{{ x.name || '–' }}</td>
+              <td class="who">{{ x.name || '–' }}</td>
               <td class="nowrap">{{ x.number || '–' }}</td>
               <td class="nowrap">{{ x.barangay ? short(x.barangay) : '–' }}</td>
               <td>{{ x.location }}</td>
@@ -202,6 +202,8 @@ export const plainReason = (reason: string | null) => (reason ? (PLAIN_REASON[re
     `h2, p, dd { overflow-wrap: anywhere; }
     /* A name wraps between words, never inside one ("Halimbaw/a" at 1024 px, 15 Dec 2026); the table scrolls instead. */
     td { overflow-wrap: break-word; }
+    /* A name keeps room for about 20 letters a line, so it takes two lines at most at 1024 px (15 Dec 2026: it took three). */
+    td.who { min-width: 9rem; }
     .filters .srch { flex: 0 1 22rem; }
     @media (max-width: 600px) { .filters .srch { flex: 1 1 100%; } }
     p { margin: 0; }

@@ -166,9 +166,16 @@ describe('S10 connected screen boundaries', () => {
     fixture.detectChanges();
     await vi.waitFor(() => expect(page.notHere()).toBe(true));
     expect(page.context()).toBeNull();
-    expect(page.notHereWhy()).toBe(
-      'It belongs to a barangay outside your access. Nothing was changed. You can see contacts for: Barangay b1 and 1 office.',
+    expect(page.notHereWhy()).toBe('It belongs to a barangay outside your access. Nothing was changed.');
+    expect(page.notHereCan()).toBe('You can see contacts for: Barangay b1 and 1 office.');
+    fixture.detectChanges();
+    const lines = Array.from(fixture.nativeElement.querySelectorAll('app-not-here p') as NodeListOf<HTMLElement>).map((p) =>
+      p.textContent?.trim(),
     );
+    expect(lines).toEqual([
+      'It belongs to a barangay outside your access. Nothing was changed.',
+      'You can see contacts for: Barangay b1 and 1 office.',
+    ]);
   });
 });
 
