@@ -2,6 +2,7 @@ import { PlainRecord } from '../plain-record';
 import { plainKey } from '../../core/plain-words';
 import { CentreSummary } from './centre-summary';
 import { BarangayChips, BarangayFilter, BarangayFilterState, BarangayOption } from '../board/barangay-filter';
+import { LocationPicker, PickedLocation } from './location-picker';
 import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -94,6 +95,7 @@ export function centreCommandCopy(
     Icon,
     BarangayFilter,
     BarangayChips,
+    LocationPicker,
   ],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
@@ -192,6 +194,8 @@ export class LiveCentreProfiles {
   readonly context = signal<CentreContext | null>(null);
   readonly barangays = signal<{ id: string; name: string }[]>([]);
   readonly rows = signal<ManagedCentre[]>([]);
+  /** Saved centers for the location picker on the add and edit form. */
+  readonly nearby = signal<ManagedCentre[]>([]);
   readonly next = signal<string | null>(null);
   readonly record = signal<ManagedCentre | null>(null);
   readonly draft = signal<CentreProfile>(blankCentreProfile());
@@ -383,7 +387,18 @@ export class LiveCentreProfiles {
           this.rows.set(p.items);
           this.next.set(p.next_cursor);
         }
-      } else if (this.id && this.id !== 'new') {
+      } else if (this.id) {
+        // The location picker shows the other saved centers and starts its map over them.
+        // Optional: without it the picker simply has no grey dots, so a failed list never blocks the form.
+        const signal = this.controller?.signal;
+        Promise.resolve()
+          .then(() => this.api.list(undefined, signal))
+          .then(
+            (p) => g === this.generation && this.nearby.set(p?.items ?? []),
+            () => undefined,
+          );
+      }
+      if (this.id && this.id !== 'new' && this.view !== 'registry' && this.view !== 'map') {
         const c = await this.api.get(this.id, this.controller?.signal);
         if (g === this.generation) this.apply(c);
       }
@@ -443,6 +458,17 @@ export class LiveCentreProfiles {
     this.draft.update((p) => ({ ...p, [key]: raw.trim() === '' ? null : Number(raw) }));
     this.attested.set(false);
   }
+  /** The location picker sets both coordinates and their source together. */
+  setLocation(l: PickedLocation) {
+    this.draft.update((p) => ({ ...p, ...l }));
+    this.attested.set(false);
+  }
+  /** Saved centers with coordinates, other than this one: grey dots on the picker and where its map starts. */
+  readonly aroundPoints = computed(() =>
+    this.nearby()
+      .filter((r) => r.id !== this.id && r.state.profile.latitude !== null && r.state.profile.longitude !== null)
+      .map((r) => ({ lat: r.state.profile.latitude!, lng: r.state.profile.longitude! })),
+  );
   setStatus(value: CentreProfile['reported_status']) {
     this.draft.update((p) => ({ ...p, reported_status: value }));
     this.attested.set(false);

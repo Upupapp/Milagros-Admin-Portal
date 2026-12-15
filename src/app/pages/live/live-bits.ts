@@ -16,18 +16,27 @@ export const LIST_STYLES = `
 /** Loading, error (with Retry) and empty states of a live list. Renders nothing once rows are in. */
 @Component({
   selector: 'app-list-state',
+  imports: [Icon],
   template: `
     @if (error()) {
       <div class="state bad" role="alert"><span>{{ error() }}</span><button type="button" class="btn small" (click)="retry.emit()">Try again</button></div>
     } @else if (loading() && !count()) {
       <p class="state" role="status" aria-live="polite">Loading {{ what() }}…</p>
     } @else if (!count()) {
-      <p class="state" role="status">{{ empty() }}</p>
+      <div class="state none" role="status">
+        <span class="ic"><app-icon [name]="icon()" [size]="22" /></span>
+        <p><b>{{ empty() }}</b>@if (hint()) {<span>{{ hint() }}</span>}</p>
+      </div>
     }
   `,
   styles: `
-    .state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); color: var(--slate); font-size: var(--fs-sm); }
-    .state.bad { background: var(--rose-50); color: var(--rose); }
+    .state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--slate); font-size: var(--fs-sm); }
+    .state.bad { border-color: var(--rose-50); background: var(--rose-50); color: var(--rose); }
+    /* Owner, 15 Dec 2026: an empty list is a white card with an icon, never a grey box on the grey page. */
+    .none { flex-direction: column; justify-content: center; gap: var(--s-2); padding: var(--s-5) var(--s-3); text-align: center; }
+    .none .ic { display: grid; place-items: center; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand-700); }
+    .none p { display: flex; flex-direction: column; gap: var(--s-0); }
+    .none b { color: var(--ink); font-weight: 500; font-size: var(--fs-md); }
   `,
 })
 export class ListState {
@@ -36,6 +45,10 @@ export class ListState {
   readonly count = input(0);
   readonly what = input('records');
   readonly empty = input('Nothing here.');
+  /** The icon beside the empty line: inbox by default, a page passes its own (building for centers, search when filtered). */
+  readonly icon = input('inbox');
+  /** A second, smaller line under the empty one: where entries come from. */
+  readonly hint = input('');
   readonly retry = output<void>();
 }
 

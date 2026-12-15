@@ -79,7 +79,8 @@ interface Card {
     <app-barangay-chips [options]="brgyOptions()" />
     @if (countsNote()) { <p class="notice warn" role="status">{{ countsNote() }}</p> }
     <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="evacuation centers"
-      [empty]="emptyText()" (retry)="load()" />
+      [empty]="emptyText()" [icon]="cards().length ? 'sliders' : 'building'"
+      [hint]="cards().length ? '' : 'Centers added under Center profiles show up here.'" (retry)="load()" />
     <div class="grid" [attr.aria-busy]="loading()">
       @for (c of shown(); track c.id) {
         <article class="ccard">
@@ -184,7 +185,7 @@ export class SakunaCentresBoard {
   /** The centers in the chosen barangays; Status counts, the list and Print list follow it, the meter does not. */
   protected readonly inBrgy = computed(() => this.cards().filter((c) => this.brgyState.has(c.barangayId)));
   protected readonly emptyText = computed(() => {
-    if (!this.cards().length) return 'No center profiles yet. Centers added under Center profiles show up here.';
+    if (!this.cards().length) return 'No center profiles yet';
     if (!this.inBrgy().length)
       return this.brgyOptions().some((o) => this.brgyState.has(o.id))
         ? 'No center in the chosen barangays.'
