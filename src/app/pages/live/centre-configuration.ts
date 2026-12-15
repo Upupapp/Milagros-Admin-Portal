@@ -24,9 +24,15 @@ import {
   emptyOP,
   OPage,
   configurationReason,
+  CHECKLIST,
+  RESULTS,
+  checklistText,
+  readChecklist,
+  resultOf,
 } from '../../core/centre-configuration-api';
+import { CentreOriginalsApi, OriginalIntent, ORIGINAL_MAX_BYTES, originalDigest, originalMime } from '../../core/centre-originals-api';
 import { LiveConfigurationSummary } from './configuration-summary';
-import { dateTime, fromManilaInput, manilaInput, timeOfDay } from '../../core/dates';
+import { dateTime, fmtDate, fromManilaInput, manilaDay, manilaInput, timeOfDay } from '../../core/dates';
 import { Icon } from '../../core/ui';
 import { InfoTip } from '../info-tip';
 type CommandKind = 'create' | 'inventory' | 'policy' | 'evidence' | 'submit' | 'withdraw' | 'rebind';
@@ -57,6 +63,7 @@ export class LiveCentreConfiguration {
   }
   readonly access = inject(AccessService);
   readonly api = inject(CentreConfigurationApi);
+  private originals = inject(CentreOriginalsApi);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -115,6 +122,18 @@ export class LiveCentreConfiguration {
   ];
   inventory: OInventory = { zones: [], rooms: [] };
   fields: OEFields = emptyOE();
+  /** Evidence (owner, 15 Dec 2026): an assessment's result is picked and its checks ticked; one photo or PDF is attached. */
+  readonly results = RESULTS;
+  readonly checklist = CHECKLIST;
+  ticks: Record<string, boolean> = {};
+  note = '';
+  /** The one file a new piece of evidence attaches after it is saved (the server keeps one per evidence). */
+  readonly file = signal<File | null>(null);
+  readonly fileError = signal('');
+  readonly uploading = signal('');
+  /** Takes effect starts as now; Change shows the picker. More details holds the source date and qualification. */
+  pickDate = false;
+  more = false;
   policy: OPolicy = emptyOP();
   roles = '';
   approvers = '';
@@ -223,7 +242,7 @@ export class LiveCentreConfiguration {
   }
   clearForms() {
     this.inventory = { zones: [], rooms: [] };
-    this.fields = emptyOE();
+    this.blankEvidence();
     this.policy = emptyOP();
     this.roles = '';
     this.approvers = '';
@@ -374,9 +393,63 @@ export class LiveCentreConfiguration {
     this.policy = r.policy ? this.policyFields(r.policy) : emptyOP();
     this.roles = this.policy.proposed_roles.join('\n');
     this.approvers = this.policy.proposed_approver_ids.join('\n');
+    this.blankEvidence();
+  }
+  /** A new piece of evidence for the open part: it takes effect now, with no file, result or ticks yet. */
+  blankEvidence() {
     const kind = this.view();
     this.fields = emptyOE(['capacity', 'assessment', 'service'].includes(kind) ? (kind as OEFields['kind']) : 'capacity');
+    this.fields.effective = new Date().toISOString();
     this.editing = null;
+    this.ticks = {};
+    this.note = '';
+    this.file.set(null);
+    this.fileError.set('');
+    this.pickDate = false;
+    this.more = false;
+  }
+  effectiveText() {
+    const e = this.fields.effective;
+    if (!e) return 'not set';
+    return manilaDay(e) === manilaDay() ? 'today, ' + fmtDate(e) : dateTime(e);
+  }
+  setResult(status: OEFields['status']) {
+    this.fields.status = status;
+    this.changed();
+  }
+  async pickFile(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (f) await this.takeFile(f);
+  }
+  dropFile(event: DragEvent) {
+    event.preventDefault();
+    const f = event.dataTransfer?.files?.[0];
+    if (f) void this.takeFile(f);
+  }
+  /** Checks the file on this device: a photo or a PDF, up to 10 MB, with a usable name. */
+  async takeFile(f: File) {
+    this.fileError.set('');
+    if (this.editing || !this.writable('Record configuration evidence')) return;
+    if (f.size < 1 || f.size > ORIGINAL_MAX_BYTES || !f.name || f.name.length > 200 || /[\x00-\x1f\x7f]/.test(f.name)) {
+      this.fileError.set('Choose a photo or PDF up to 10 MB, with a name of 1 to 200 characters.');
+      return;
+    }
+    if (!originalMime(new Uint8Array(await f.slice(0, 16).arrayBuffer()))) {
+      this.fileError.set('Only a JPEG, PNG or WebP photo, or a PDF, can be attached.');
+      return;
+    }
+    this.file.set(f);
+    if (!this.fields.source_revision.trim()) this.fields.source_revision = 'Uploaded ' + fmtDate(Date.now());
+    this.changed();
+  }
+  clearFile() {
+    this.file.set(null);
+    this.changed();
+  }
+  fileSize(n: number) {
+    return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   }
   policyFields(p: OPolicy): OPolicy {
     return {
@@ -455,6 +528,11 @@ export class LiveCentreConfiguration {
       finding: p.finding,
       action: p.action,
     };
+    ({ ticks: this.ticks, note: this.note } = e.kind === 'assessment' ? readChecklist(p.finding) : { ticks: {}, note: '' });
+    this.file.set(null);
+    this.fileError.set('');
+    this.pickDate = true;
+    this.more = !!(p.source_revision || p.qualification_source || (e.kind === 'capacity' && p.finding));
     this.changed();
   }
   /** Evidence saved before the rooms, the profile or the draft rules last changed. */
@@ -468,6 +546,7 @@ export class LiveCentreConfiguration {
     const room = e.room_id ? (r.inventory.rooms.find((x) => x.id === e.room_id)?.name ?? 'A room') : 'Center-wide';
     const parts = [room];
     if (e.kind === 'capacity') parts.push('usable limit ' + (e.limit ?? 'unknown'));
+    if (e.kind === 'assessment' && resultOf(e.status)) parts.push(resultOf(e.status));
     if (e.private?.source_revision) parts.push(e.private.source_revision);
     if (e.private?.expires) parts.push('expires ' + dateTime(e.private.expires));
     return parts.join(' · ');
@@ -629,10 +708,15 @@ export class LiveCentreConfiguration {
     if (blank(f.subject)) out.push(f.kind === 'service' ? 'Service' : 'What this covers');
     if (f.kind === 'service') return out;
     if (f.kind === 'assessment' && blank(f.claimed_assessor)) out.push('Who assessed it');
+    if (f.kind === 'assessment' && !resultOf(f.status)) out.push('the result');
+    if (f.kind === 'assessment' && this.needsAction() && blank(f.action)) out.push('What needs to be done');
     if (!f.effective) out.push('Takes effect');
-    if (blank(f.source)) out.push('Where the evidence is');
-    if (f.kind === 'assessment' && blank(f.finding)) out.push('What was found');
+    if (blank(f.source) && !this.file()) out.push('a file, or where the evidence is');
     return out;
+  }
+  /** Needs work and Failed say what needs to be done; Passed doesn't. */
+  needsAction() {
+    return this.fields.status === 'Attention' || this.fields.status === 'Unavailable';
   }
   async write(kind: CommandKind) {
     if ((kind === 'inventory' || kind === 'evidence' || kind === 'policy') && this.need(kind).length) return;
@@ -650,7 +734,8 @@ export class LiveCentreConfiguration {
       r = this.record();
     if (kind !== 'create' && !r) return;
     const uuid = crypto.randomUUID(),
-      p: Pending = { uuid, kind, centre_id: c.id };
+      p: Pending = { uuid, kind, centre_id: c.id },
+      file = kind === 'evidence' && !this.editing && this.fields.kind !== 'service' ? this.file() : null;
     if (!this.keep(p)) return;
     const n = this.epoch;
     const key = {
@@ -665,6 +750,11 @@ export class LiveCentreConfiguration {
       if (kind === 'create') receipt = await this.api.create(uuid, c.id, c.profile_revision);
       else if (kind === 'evidence') {
         const fields = structuredClone(this.fields);
+        if (fields.kind === 'assessment') {
+          fields.finding = checklistText(this.ticks, this.note);
+          if (!this.needsAction()) fields.action = '';
+        }
+        if (file && !fields.source.trim()) fields.source = 'Attached file: ' + file.name;
         receipt = await this.api.evidence(
           r!.id,
           { ...key, expected_version: this.editing?.version ?? r!.version },
@@ -713,6 +803,15 @@ export class LiveCentreConfiguration {
       this.history.set([]);
       this.resolved();
       this.notice.set('Saved. The center still can’t receive evacuees until it is approved.');
+      if (file && receipt.resource_kind === 'evidence') {
+        const failed = await this.attachFile(file, fresh, receipt.resource_id, n);
+        if (!this.valid(n)) return;
+        this.notice.set(
+          failed
+            ? 'The evidence is saved, but the file didn’t attach. ' + failed + ' Add it with Files beside the evidence.'
+            : 'Saved with the file attached. The center still can’t receive evacuees until it is approved.',
+        );
+      }
       this.saved.emit();
     } catch (e) {
       if (!this.valid(n)) return;
@@ -749,6 +848,44 @@ export class LiveCentreConfiguration {
       }
     } finally {
       if (this.valid(n)) this.busy.set(false);
+    }
+  }
+  /**
+   * Attaches the chosen file to evidence that was just saved: reserve, send, then attach (the server takes one file per
+   * evidence, and only once the evidence exists). An upload that doesn't finish is cancelled, so Files can start again.
+   * Returns '' when attached, else why not.
+   */
+  private async attachFile(file: File, r: OView, evidenceId: string, n: number): Promise<string> {
+    const e = r.evidence.find((x) => x.id === evidenceId);
+    if (!e) return 'The saved evidence wasn’t found.';
+    const t = { configuration_id: r.id, evidence_id: e.id },
+      versions = { expected_version: e.version, expected_configuration_version: r.version, profile_revision: r.current_profile_revision },
+      uuid = crypto.randomUUID();
+    this.uploading.set('Attaching ' + file.name + '…');
+    try {
+      const sha256 = await originalDigest(await file.arrayBuffer());
+      await this.originals.reserve(t, uuid, versions, { size: file.size, sha256, original_name: file.name });
+      let intent: OriginalIntent,
+        why = '';
+      try {
+        intent = await this.originals.transfer(t, uuid, file, () => undefined, this.controller.signal);
+      } catch (err) {
+        why = err instanceof ApiError ? describeError(err) : '';
+        intent = await this.originals.cancel(t, uuid);
+      }
+      if (intent.state !== 'committed') intent = await this.originals.cancel(t, uuid);
+      if (intent.state !== 'committed' || !intent.file_id) return why || 'The upload didn’t finish.';
+      await this.originals.link(t, 'attach', crypto.randomUUID(), intent.file_id, versions);
+      const fresh = await this.api.get(r.id, this.controller.signal);
+      if (this.valid(n)) {
+        this.record.set(fresh);
+        this.resetFrom(fresh);
+      }
+      return '';
+    } catch (err) {
+      return err instanceof ApiError ? describeError(err) : 'The file couldn’t be sent.';
+    } finally {
+      this.uploading.set('');
     }
   }
 }

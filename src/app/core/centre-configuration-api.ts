@@ -248,3 +248,51 @@ export function setupParts(v: OView | null): boolean[] {
   const has = (k: string) => v.evidence.some((e) => e.kind === k && !e.withdrawn);
   return [v.inventory.rooms.length > 0, has('capacity'), has('assessment'), !!v.policy];
 }
+
+/**
+ * An assessment's result (owner, 15 Dec 2026): picked, not typed. Each is a status the evidence record already keeps:
+ * the label, the status saved, and its tone.
+ */
+export const RESULTS = [
+  ['Passed', 'Ready', 'ok'],
+  ['Needs work', 'Attention', 'warn'],
+  ['Failed', 'Unavailable', 'bad'],
+] as const;
+/** The result shown for a status, or '' when the status isn't one of the three. */
+export function resultOf(status: string): string {
+  return RESULTS.find((r) => r[1] === status)?.[0] ?? '';
+}
+/**
+ * What an assessment checked (owner, 15 Dec 2026). These six stand in until the MDRRMO or BFP gives its own list. The
+ * ticks are saved in What was found, so nothing new is stored.
+ */
+export const CHECKLIST = [
+  'Exits clear',
+  'Roof and walls sound',
+  'Toilets working',
+  'Water supply',
+  'Power or generator',
+  'Ramp or level entry',
+];
+/** What was found, from the ticks and a note. With no tick it is the note alone, so older findings stay as they were. */
+export function checklistText(ticks: Record<string, boolean>, note: string): string {
+  const ok = CHECKLIST.filter((c) => ticks[c]),
+    not = CHECKLIST.filter((c) => !ticks[c]);
+  const lines = ok.length ? ['In order: ' + ok.join(', ') + '.', ...(not.length ? ['Not in order: ' + not.join(', ') + '.'] : [])] : [];
+  if (note.trim()) lines.push(note.trim());
+  return lines.join('\n');
+}
+/** The ticks and the note back out of What was found; text that isn't a tick line is the note. */
+export function readChecklist(text: string): { ticks: Record<string, boolean>; note: string } {
+  const ticks: Record<string, boolean> = {},
+    rest: string[] = [];
+  for (const line of text.split('\n')) {
+    const ok = /^In order: (.*)\.$/.exec(line),
+      not = /^Not in order: (.*)\.$/.exec(line);
+    const items = (ok ?? not)?.[1].split(', ') ?? [];
+    if ((ok || not) && items.every((c) => CHECKLIST.includes(c))) {
+      if (ok) for (const c of items) ticks[c] = true;
+    } else rest.push(line);
+  }
+  return { ticks, note: rest.join('\n').trim() };
+}

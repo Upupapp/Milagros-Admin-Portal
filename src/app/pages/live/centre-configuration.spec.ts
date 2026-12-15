@@ -5,7 +5,18 @@ import { BehaviorSubject } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
-import { CentreConfigurationApi, OView, OReceipt, OContext, emptyOP, emptyOE, OEvidence } from '../../core/centre-configuration-api';
+import {
+  CentreConfigurationApi,
+  OView,
+  OReceipt,
+  OContext,
+  emptyOP,
+  emptyOE,
+  OEvidence,
+  checklistText,
+  readChecklist,
+  resultOf,
+} from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
 const centre = 'f05489ff-71e8-4e29-8f51-612168bc1428',
   id = '10000000-0000-4000-8000-000000000001',
@@ -651,9 +662,20 @@ describe('Setup pop-up: a part saves only once its required fields are filled (o
     } as any;
     expect(c.need('inventory')).toEqual(['each room’s name']);
     c.fields = { ...c.fields, kind: 'capacity', subject: '', effective: null, source: '', withdrawn: false };
-    expect(c.need('evidence')).toEqual(['What this covers', 'Takes effect', 'Where the evidence is']);
-    c.fields = { ...c.fields, kind: 'assessment', subject: 'Fire safety', claimed_assessor: '', finding: '' };
-    expect(c.need('evidence')).toEqual(['Who assessed it', 'Takes effect', 'Where the evidence is', 'What was found']);
+    expect(c.need('evidence')).toEqual(['What this covers', 'Takes effect', 'a file, or where the evidence is']);
+    // A chosen file stands in for where the evidence is.
+    c.file.set(new File(['%PDF-1.4'], 'Building check.pdf', { type: 'application/pdf' }));
+    expect(c.need('evidence')).toEqual(['What this covers', 'Takes effect']);
+    c.file.set(null);
+    c.fields = { ...c.fields, kind: 'assessment', subject: 'Fire safety', claimed_assessor: '', finding: '', status: 'Not assessed' };
+    expect(c.need('evidence')).toEqual(['Who assessed it', 'the result', 'Takes effect', 'a file, or where the evidence is']);
+    // Needs work and Failed say what needs to be done; Passed doesn't. What was found comes from the ticks.
+    c.fields = { ...c.fields, claimed_assessor: 'Engineer’s Office Staff 1', effective: '2026-12-15T00:00:00Z', source: 'MDRRMO office' };
+    c.setResult('Attention');
+    expect(c.need('evidence')).toEqual(['What needs to be done']);
+    c.setResult('Ready');
+    expect(c.need('evidence')).toEqual([]);
+    c.fields = { ...c.fields, effective: null };
     c.fields = { ...c.fields, withdrawn: true };
     expect(c.need('evidence')).toEqual([]);
     c.policy = { ...c.policy, source: '', effective: null, requirements: '' };
@@ -661,5 +683,38 @@ describe('Setup pop-up: a part saves only once its required fields are filled (o
     c.fields = { ...c.fields, withdrawn: false };
     await c.write('evidence');
     expect(api.evidence).not.toHaveBeenCalled();
+  });
+});
+
+describe('Evidence, simplified (owner, 15 Dec 2026)', () => {
+  it('saves the result as the status the record keeps, and the ticks as What was found', () => {
+    expect(resultOf('Ready')).toBe('Passed');
+    expect(resultOf('Attention')).toBe('Needs work');
+    expect(resultOf('Unavailable')).toBe('Failed');
+    expect(resultOf('Not assessed')).toBe('');
+    const ticks = { 'Exits clear': true, 'Toilets working': true };
+    const text = checklistText(ticks, 'Ramp at the Annex is loose');
+    expect(text).toBe(
+      'In order: Exits clear, Toilets working.\nNot in order: Roof and walls sound, Water supply, Power or generator, Ramp or level entry.\nRamp at the Annex is loose',
+    );
+    expect(readChecklist(text)).toEqual({ ticks, note: 'Ramp at the Annex is loose' });
+  });
+  it('leaves an older typed finding as it was: no ticks, the text kept as the note', () => {
+    const old = 'Exits blocked by stored chairs; cleared on 10 Dec.';
+    expect(readChecklist(old)).toEqual({ ticks: {}, note: old });
+    expect(checklistText({}, old)).toBe(old);
+  });
+  it('a new form takes effect now; a file is checked on this device before it is kept', async () => {
+    const { f, c } = await setup();
+    f.componentRef.setInput('centre', 'centre-x');
+    c.writable = () => true;
+    c.blankEvidence();
+    expect(c.effectiveText()).toMatch(/^today, /);
+    await c.takeFile(new File(['not a photo'], 'notes.txt', { type: 'text/plain' }));
+    expect(c.file()).toBeNull();
+    expect(c.fileError()).toContain('JPEG, PNG or WebP');
+    await c.takeFile(new File(['%PDF-1.4 sample'], 'Building check.pdf', { type: 'application/pdf' }));
+    expect(c.file()?.name).toBe('Building check.pdf');
+    expect(c.fields.source_revision).toMatch(/^Uploaded /);
   });
 });

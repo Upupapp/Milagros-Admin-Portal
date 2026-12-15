@@ -38,7 +38,7 @@ import { BackLink } from '../back-link';
 import { NgTemplateOutlet } from '@angular/common';
 import { can, canOpenSub } from '../../core/access';
 import { CentreReadinessApi, RFact, RHistory, RMaterial, ROutcome, RTotals, RView } from '../../core/centre-readiness-api';
-import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, setupParts } from '../../core/centre-configuration-api';
+import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, resultOf, setupParts } from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
 import { readinessActionLabel } from '../../core/centre-readiness-copy';
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
@@ -1300,7 +1300,10 @@ export class LiveCentreProfiles {
   evidenceText(ids?: { id: string }[]) {
     const all = this.readiness()?.basis?.evidence ?? [];
     const list = ids ? ids.map((x) => all.find((e) => e.id === x.id)).filter((e) => !!e) : this.sendEvidence();
-    return list.length ? list.map((e) => e.subject).join(' · ') : 'None saved';
+    // An assessment's result rides with it (owner, 15 Dec 2026); it informs the approver and decides nothing by itself.
+    const named = (e: { subject: string; kind: string; status: string }) =>
+      e.subject + (e.kind === 'assessment' && resultOf(e.status) ? ' (' + resultOf(e.status) + ')' : '');
+    return list.length ? list.map(named).join(' · ') : 'None saved';
   }
   roomName(id: string) {
     return this.readiness()?.basis?.rooms.find((r) => r.room_id === id)?.name ?? 'Room';

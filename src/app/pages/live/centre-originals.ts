@@ -18,6 +18,7 @@ import {
   OriginalDeclaration,
   Originals,
   originalDigest,
+  originalMime,
 } from '../../core/centre-originals-api';
 import { dateTime } from '../../core/dates';
 export type OriginalReference = OriginalTarget & { uuid: string; kind: 'upload' | 'attach' | 'unlink'; centre_id: string };
@@ -449,17 +450,7 @@ export class LiveCentreOriginals {
     try {
       const bytes = await file.arrayBuffer();
       if (!this.valid(n)) return;
-      const a = new Uint8Array(bytes);
-      const mime =
-        a[0] === 255 && a[1] === 216 && a[2] === 255
-          ? 'image/jpeg'
-          : a.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => a[i] === v)
-            ? 'image/png'
-            : new TextDecoder().decode(a.slice(0, 4)) === 'RIFF' && new TextDecoder().decode(a.slice(8, 12)) === 'WEBP'
-              ? 'image/webp'
-              : new TextDecoder().decode(a.slice(0, 5)) === '%PDF-'
-                ? 'application/pdf'
-                : '';
+      const mime = originalMime(new Uint8Array(bytes));
       if (!mime) throw Error('File signature not supported');
       const sha256 = await originalDigest(bytes);
       if (!this.valid(n) || !this.can('Record configuration evidence') || !this.privateRead()) return;

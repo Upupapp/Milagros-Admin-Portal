@@ -211,3 +211,14 @@ export async function originalDigest(bytes: ArrayBuffer) {
     .map((n) => n.toString(16).padStart(2, '0'))
     .join('');
 }
+/** The largest original the server takes (10 MiB). */
+export const ORIGINAL_MAX_BYTES = 10 * 1024 * 1024;
+/** The file's type from its first bytes: a JPEG, PNG or WebP photo, or a PDF; '' for anything else. */
+export function originalMime(a: Uint8Array): string {
+  const text = (from: number, to: number) => new TextDecoder().decode(a.slice(from, to));
+  if (a[0] === 255 && a[1] === 216 && a[2] === 255) return 'image/jpeg';
+  if (a.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => a[i] === v)) return 'image/png';
+  if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'image/webp';
+  if (text(0, 5) === '%PDF-') return 'application/pdf';
+  return '';
+}

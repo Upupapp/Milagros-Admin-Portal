@@ -466,3 +466,171 @@ fieldset {
 .need {
   color: var(--gold-800);
 }
+/* Evidence (owner, 15 Dec 2026): attach one file, pick the result, tick what was checked; the dates fill themselves. */
+.grid.g3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.drop {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 2px dashed var(--brand-300);
+  border-radius: var(--r-lg);
+  background: var(--brand-wash);
+  cursor: pointer;
+}
+.drop:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.dico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--ctl-lg);
+  height: var(--ctl-lg);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--brand-700);
+}
+.dtx {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-0);
+  min-width: 0;
+}
+.dtx b {
+  font-weight: 500;
+}
+.dbtn {
+  flex: none;
+  pointer-events: none;
+}
+.fchip {
+  align-self: flex-start;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-size: var(--fs-sm);
+}
+.fx {
+  display: grid;
+  place-items: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.seg > span {
+  min-width: 4rem;
+}
+.res {
+  min-height: var(--ctl);
+  padding: 0 var(--s-4);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.res.on {
+  font-weight: 500;
+}
+.res.ok.on {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--white);
+}
+.res.warn.on {
+  border-color: var(--gold-800);
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.res.bad.on {
+  border-color: var(--rose);
+  background: var(--rose-50);
+  color: var(--rose);
+}
+fieldset.checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset.checks legend {
+  padding: 0;
+  margin-bottom: var(--s-2);
+}
+.cgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--s-2);
+}
+.ck {
+  min-height: var(--ctl);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.drow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.dchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--ctl);
+  padding: 0 var(--s-1) 0 var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--slate-50);
+  font-size: var(--fs-sm);
+}
+.dchip b {
+  font-weight: 500;
+}
+.inl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.inl input {
+  width: auto;
+}
+.grid.more {
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--slate-50);
+}
+@media (max-width: 700px) {
+  .grid.g3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drop {
+    flex-wrap: wrap;
+  }
+}
