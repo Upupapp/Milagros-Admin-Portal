@@ -311,16 +311,16 @@ export function centreCommandCopy(
     .rstat.info { background: var(--sky-50); } .rstat.info b { color: var(--sky-700); }
     .rstat.warn { background: var(--gold-50); } .rstat.warn b, .rstat.warn .blist span { color: var(--gold-800); }
     .rstat b { font-weight: 500; }
-    .rsrow { display: flex; align-items: center; gap: var(--s-2); }
-    .rst { flex: 1; display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; } .rst > span { color: var(--muted); }
+    .rsrow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-1) var(--s-2); }
+    .rst { flex: 1 1 14rem; display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; } .rst > span { color: var(--muted); }
     .rlinks { flex: none; display: flex; gap: var(--s-1); }
     .rlinks a.linkish { display: inline-flex; align-items: center; text-decoration: none; }
     .blist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-0); }
     .blist li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
     .stiles { display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .rn4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
-    .rn4 div { display: flex; flex-direction: column; gap: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }
-    .rn4 b { font-size: var(--fs-lg); font-weight: 600; } .rn4 span { font-size: var(--fs-xs); color: var(--muted); }
+    .rn4 div { display: flex; flex-direction: column; gap: 0; padding: var(--s-2); border-radius: var(--r-md); background: var(--brand-wash); }
+    .rn4 b { font-size: var(--fs-lg); font-weight: 600; } .rn4 span { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
     .dlg.mid { width: min(52rem, calc(100vw - var(--s-6))); }
     .dlg.wide:has(.sgrid) { width: min(72rem, calc(100vw - var(--s-6))); }
     .sgrid { display: flex; flex-wrap: wrap; gap: var(--s-5); align-items: flex-start; }
@@ -982,8 +982,9 @@ export class LiveCentreProfiles {
     return (list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]) + ' accessible';
   }
   readonly needs = computed(() => {
+    // Shown with zeros too when no one is inside, as in the design (no dead space in the card).
     const people = this.readiness()?.basis?.present;
-    if (!people?.length) return null;
+    if (!people) return null;
     const n = (k: 'mobility' | 'medical' | 'assisted') => people.filter((p) => p[k] === 'required').length;
     return { mobility: n('mobility'), medical: n('medical'), assisted: n('assisted') };
   });
