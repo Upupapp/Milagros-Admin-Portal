@@ -104,6 +104,20 @@ export class ReliefQrModel {
     this.program.set('');
     this.cycle.set('');
   }
+  /** The next family: its code and result go; the hand-out's program and relief cycle stay. */
+  next() {
+    this.invalidate();
+    this.reference.set('');
+  }
+  /** The program and relief cycle of the hand-out are both chosen. */
+  handoutSet() {
+    const program = this.program().trim();
+    return !!program && program.length <= 200 && uuid(this.cycle().trim());
+  }
+  /** A complete relief code and a chosen hand-out: enough to look the family up. */
+  ready() {
+    return this.handoutSet() && reliefReferenceValid(this.reference().trim());
+  }
   update(field: 'reference' | 'program' | 'cycle', value: string) {
     this.invalidate();
     this[field].set(value.slice(0, 2048));

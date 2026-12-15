@@ -75,7 +75,11 @@ import { Icon } from '../core/ui';
 })
 export class ReliefQrCapture {
   readonly disabled = input(false);
+  /** The hand-out is chosen, so a read code is looked up straight away. */
+  readonly ready = input(false);
   readonly decoded = output<string>();
+  /** Where the last code came from, so the next family can start the camera again. */
+  readonly lastSource = signal<'camera' | 'image' | null>(null);
   readonly active = signal(false);
   readonly working = signal(false);
   readonly message = signal('');
@@ -123,7 +127,7 @@ export class ReliefQrCapture {
       if (generation !== this.generation) return;
       this.active.set(true);
       const stop = await this.reader.camera(video, (text) => {
-        if (generation === this.generation && !this.disabled()) this.accept(text);
+        if (generation === this.generation && !this.disabled()) this.accept(text, 'camera');
       });
       if (generation !== this.generation) stop();
       else this.stopReader = stop;
@@ -140,13 +144,18 @@ export class ReliefQrCapture {
       if (generation === this.generation) this.working.set(false);
     }
   }
-  private accept(text: string) {
+  private accept(text: string, source: 'camera' | 'image') {
     this.stop();
     if (!text || text.length > 2048) {
       this.message.set('This QR is not a supported relief reference. Enter the readable reference.');
       return;
     }
-    this.message.set('Code read. Choose the program and relief cycle, then press Look up.');
+    this.lastSource.set(source);
+    this.message.set(
+      this.ready()
+        ? 'Code read. Looking up the family.'
+        : 'Code read. Choose this hand-out’s program and relief cycle to look the family up.',
+    );
     this.decoded.emit(text);
   }
   async readImage(event: Event) {
@@ -164,7 +173,7 @@ export class ReliefQrCapture {
     this.message.set('');
     try {
       const text = await this.reader.image(file);
-      if (generation === this.generation && !this.disabled()) this.accept(text);
+      if (generation === this.generation && !this.disabled()) this.accept(text, 'image');
     } catch {
       if (generation === this.generation)
         this.message.set('No readable QR was found. Try a clearer image or enter the readable reference.');

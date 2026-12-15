@@ -32,14 +32,32 @@ const programPage = {
   next_cursor: null,
   server_time: '2026-11-10T02:00:00Z',
 };
+const cycle2 = '00000000-0000-4000-8000-0000000000c2';
+const reference = 'MLG-RD1.00000000-0000-4000-8000-0000000000a1';
 const cyclePage = {
   items: [{ id: cycle, name: 'Sample relief cycle', code: 'SAMPLE-RELIEF-R2' }],
   next_cursor: null,
   server_time: '2026-11-10T02:00:00Z',
 };
-async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; query?: string; listsFail?: boolean } = {}) {
+/** Two open cycles: nothing can be chosen for staff. */
+const twoCycles = [
+  { id: cycle, name: 'Sample relief cycle', code: 'SAMPLE-RELIEF-R2' },
+  { id: cycle2, name: 'Second sample cycle', code: 'SAMPLE-RELIEF-R3' },
+];
+async function setup(
+  opts: {
+    who?: Person;
+    viewingAs?: string | null;
+    mode?: 'api' | 'local';
+    query?: string;
+    listsFail?: boolean;
+    cycleItems?: Record<string, unknown>[];
+  } = {},
+) {
   const programs = opts.listsFail ? vi.fn().mockRejectedValue(new Error('refused')) : vi.fn().mockResolvedValue(programPage),
-    cycles = opts.listsFail ? vi.fn().mockRejectedValue(new Error('refused')) : vi.fn().mockResolvedValue(cyclePage);
+    cycles = opts.listsFail
+      ? vi.fn().mockRejectedValue(new Error('refused'))
+      : vi.fn().mockResolvedValue(opts.cycleItems ? { ...cyclePage, items: opts.cycleItems } : cyclePage);
   const who = opts.who ?? person(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
@@ -71,7 +89,14 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
   return { harness, page, lookup, current, signedIn, render, el, programs, cycles };
 }
 
+const listed = async (x: Awaited<ReturnType<typeof setup>>) =>
+  until(
+    () => x.page.listsRead(),
+    () => x.render(),
+  );
+
 describe('ReliefQrLookupPage', () => {
+  beforeEach(() => localStorage.clear());
   afterEach(() => vi.restoreAllMocks());
 
   it('prefills the program and cycle from the physical record link', async () => {
@@ -82,7 +107,7 @@ describe('ReliefQrLookupPage', () => {
   });
 
   it('offers Program and Cycle as pickers from the program and relief-cycle lists, keeping a linked value', async () => {
-    const x = await setup({ query: '?program=sample-program' });
+    const x = await setup({ query: '?program=sample-program', cycleItems: twoCycles });
     await until(
       () => x.page.listsRead(),
       () => x.render(),
@@ -131,14 +156,88 @@ describe('ReliefQrLookupPage', () => {
     }
   });
 
-  it('looks up only for an allowed account, and clears the reference and result on request', async () => {
-    const x = await setup();
+  it('looks up only for an allowed account, and the next family clears only the code and result', async () => {
+    const x = await setup({ query: '?program=sample-program&cycle=' + cycle });
     x.page.model.update('reference', 'MLG-RD1.' + cycle);
     x.page.lookup();
     expect(x.lookup).toHaveBeenCalledOnce();
-    x.page.clear();
+    x.page.next();
     expect(x.page.model.reference()).toBe('');
     expect(x.page.model.result()).toBeNull();
+    expect(x.page.model.program()).toBe('sample-program');
+    expect(x.page.model.cycle()).toBe(cycle);
+  });
+
+  it('chooses the only program and the only open cycle, and shows them as this hand-out', async () => {
+    const x = await setup();
+    await listed(x);
+    expect(x.page.model.program()).toBe('tulong_medical');
+    expect(x.page.model.cycle()).toBe(cycle);
+    const text = x.render();
+    expect(text).toContain('This hand-out');
+    expect(text).toContain('Medical Assistance (AICS)');
+    expect(text).toContain('Sample relief cycle · SAMPLE-RELIEF-R2');
+    expect(text).toContain('Kept for every family you scan');
+    expect(x.el().querySelector('select[name=cycle]')).toBeNull();
+  });
+
+  it('never chooses a closed or switched-off cycle for staff', async () => {
+    const x = await setup({
+      cycleItems: [
+        { id: cycle, name: 'Closed sample cycle', code: 'SAMPLE-OLD', closes_at: '2020-01-01T00:00:00Z' },
+        { id: cycle2, name: 'Off sample cycle', code: 'SAMPLE-OFF', active: false },
+      ],
+    });
+    await listed(x);
+    expect(x.page.model.program()).toBe('tulong_medical');
+    expect(x.page.model.cycle()).toBe('');
+    expect(x.el().querySelector('select[name=cycle]')).not.toBeNull();
+  });
+
+  it('looks a scanned family up at once, and waits for the hand-out when it is not chosen yet', async () => {
+    const x = await setup({ cycleItems: twoCycles });
+    await listed(x);
+    x.page.setReference(reference);
+    expect(x.lookup).not.toHaveBeenCalled();
+    x.page.setCycle(cycle);
+    expect(x.lookup).toHaveBeenCalledOnce();
+    x.page.next();
+    x.page.setReference(reference.slice(0, -1));
+    expect(x.lookup).toHaveBeenCalledOnce();
+    x.page.setReference(reference);
+    expect(x.lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the chosen hand-out for this account after a reload', async () => {
+    const x = await setup({ cycleItems: twoCycles });
+    await listed(x);
+    x.page.setCycle(cycle2);
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const y = await setup({ cycleItems: twoCycles });
+    await listed(y);
+    expect(y.page.model.program()).toBe('tulong_medical');
+    expect(y.page.model.cycle()).toBe(cycle2);
+    TestBed.resetTestingModule();
+    const other = await setup({ who: person(['View'], 'another-person'), cycleItems: twoCycles });
+    await listed(other);
+    expect(other.page.model.cycle()).toBe('');
+  });
+
+  it('looks nothing up while the hand-out is being changed, until Use this hand-out', async () => {
+    const x = await setup({ cycleItems: twoCycles, query: '?program=tulong_medical&cycle=' + cycle });
+    await listed(x);
+    const change = [...x.el().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Change') as HTMLButtonElement;
+    change.click();
+    x.render();
+    expect(x.el().querySelector('select[name=cycle]')).not.toBeNull();
+    x.page.setCycle(cycle2);
+    x.page.setReference(reference);
+    expect(x.lookup).not.toHaveBeenCalled();
+    const use = [...x.el().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Use this hand-out') as HTMLButtonElement;
+    use.click();
+    expect(x.lookup).toHaveBeenCalledOnce();
+    expect(x.render()).toContain('Second sample cycle · SAMPLE-RELIEF-R3');
   });
 
   it('drops the typed reference when the signed-in account changes', async () => {
