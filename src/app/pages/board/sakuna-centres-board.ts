@@ -85,7 +85,7 @@ type View = 'grid' | 'list' | 'map';
             @for (s of statuses; track s) { <option [value]="s" [selected]="status() === s">{{ s }} ({{ countOf(s) }})</option> }
           </select>
         </label>
-        <label class="vfield"><span>Sort</span>
+        <label class="vfield">
           <select aria-label="Sort" (change)="sort.set($any($event.target).value)">
             <option value="full" [selected]="sort() === 'full'">Fullest first</option>
             <option value="name" [selected]="sort() === 'name'">A to Z</option>
@@ -93,7 +93,7 @@ type View = 'grid' | 'list' | 'map';
         </label>
         <!-- Centers design (owner, 15 Dec 2026): List, Grid and Map in one place, remembered per person. -->
         <div class="seg" role="group" aria-label="View">
-          @for (v of views; track v[0]) { <button type="button" [class.on]="view() === v[0]" [attr.aria-pressed]="view() === v[0]" (click)="setView(v[0])">{{ v[1] }}</button> }
+          @for (v of views; track v[0]) { <button type="button" class="vbtn" [class.on]="view() === v[0]" [attr.aria-pressed]="view() === v[0]" [title]="v[1]" (click)="setView(v[0])"><app-icon [name]="v[2]" [size]="16" /><span class="sr-only">{{ v[1] }}</span></button> }
         </div>
       </div>
     </div>
@@ -149,6 +149,10 @@ type View = 'grid' | 'list' | 'map';
     BOARD_STYLES +
     SAKUNA_BOARD_STYLES +
     `
+    /* No dead space (owner, 15 Dec 2026): an empty chips row or list state takes no gap above the centers. */
+    app-barangay-chips:empty, app-list-state:empty { display: none; }
+    /* One row at 1440 (owner, 15 Dec 2026): the view switch is three icon buttons, named for screen readers and on hover. */
+    .seg .vbtn { display: inline-flex; align-items: center; justify-content: center; min-width: var(--ctl-sm); padding: 0 var(--s-2); }
     .meter { flex: 0 1 320px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--on-brand-soft); border: 1px solid var(--on-brand-line); color: var(--white); }
     .mtop { display: flex; align-items: baseline; gap: var(--s-2); font-size: var(--fs-xs); }
     .mtop span:first-child { flex: 1; opacity: .85; }
@@ -190,10 +194,10 @@ export class SakunaCentresBoard {
   private readonly profiles = inject(CentreProfilesApi);
   private readonly readiness = inject(CentreReadinessApi);
   private readonly configs = inject(CentreConfigurationApi);
-  protected readonly views: [View, string][] = [
-    ['list', 'List'],
-    ['grid', 'Grid'],
-    ['map', 'Map'],
+  protected readonly views: [View, string, string][] = [
+    ['list', 'List', 'list'],
+    ['grid', 'Grid', 'layout'],
+    ['map', 'Map', 'pin'],
   ];
   private readonly viewKey = computed(() => 'centres-board.view.' + this.access.current().id);
   protected readonly view = signal<View>('grid');

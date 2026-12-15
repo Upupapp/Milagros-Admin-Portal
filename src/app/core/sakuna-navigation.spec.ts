@@ -117,8 +117,9 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(visibleTabs(ec, ROLES['head'], 'local').map((t) => t.label)).toEqual(['Centers', 'Map', 'Configuration']);
     expect(visibleTools(ec, ROLES['desk'], 'api')).toEqual([]);
     // Centre reviews are decided only by an ordinary named person (backend REVIEW_AUTHORITY), so the Super Admin gets no link.
-    expect(visibleTools(ec, ROLES['sa'], 'api').map((t) => t.label)).toEqual(['Sample arrival', 'Sample checkout', 'Evacuation planning']);
-    expect(visibleTools(ec, person(['centre-administrative-review']), 'api').map((t) => t.label)).toContain('Center administrative review');
+    // Owner, 15 Dec 2026: the practice pages are not linked, and the review is a tab.
+    expect(visibleTools(ec, ROLES['sa'], 'api')).toEqual([]);
+    expect(visibleTabs(ec, person(['centre-administrative-review']), 'api').map((t) => t.label)).toContain('Administrative review');
     const ir = SAKUNA_GROUPS.find((g) => g.key === 'incident-reports')!;
     expect(visibleTabs(ir, ROLES['tawad1'], 'api').map((t) => t.label)).toEqual(['Reports']);
     expect(visibleTabs(ir, ROLES['head'], 'api').map((t) => t.label)).toEqual([
@@ -161,7 +162,7 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(at('/sakuna/evacuee-monitoring/receiving')).toBe('evacuation-centres › Receiving');
     expect(at('/sakuna/evacuation-centres/family-profiling')).toBe('evacuation-centres › Family profiling');
     expect(at('/sakuna/synthetic-checkout/checkout')).toBe('evacuation-centres › Sample checkout');
-    expect(at('/sakuna/centre-administrative-review/overview')).toBe('evacuation-centres › Center administrative review');
+    expect(at('/sakuna/centre-administrative-review/overview')).toBe('evacuation-centres › Administrative review');
     expect(at('/sakuna/relief-and-logistics/needs/x')).toBe('relief-and-logistics › Relief & logistics');
   });
 
@@ -249,7 +250,7 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     }
   });
 
-  it('highlights the group in the sidebar and shows one row of its tabs, with the test-stage tools line', async () => {
+  it('highlights the group in the sidebar and shows one row of its tabs, and no practice tools line', async () => {
     const { harness, body } = await start('sa');
     await harness.navigateByUrl('/sakuna/command-and-response/queue');
     harness.detectChanges();
@@ -280,23 +281,9 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     harness.detectChanges();
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Evacuation centers');
     expect(body.querySelector('main nav.grouptabs a.active')?.textContent?.trim()).toBe('Centers');
-    // Owner, 3 Dec 2026: no practice row above the page; the tools sit at the bottom in Training and drills.
+    // Owner, 15 Dec 2026: no Training and drills strip under the page.
     expect(body.querySelector('main p.tools')).toBeNull();
-    // Owner's pick (Profiles B, 8 Dec 2026): one line of links, marked Practice only.
-    const drills = body.querySelector('main nav.drills') as HTMLElement;
-    expect(drills.querySelector('.dt')?.textContent).toContain('Training and drills');
-    expect(drills.querySelector('.dpill')?.textContent).toBe('Practice only');
-    expect(Array.from(drills.querySelectorAll('a')).map((x) => x.textContent!.trim())).toEqual([
-      'Sample arrival',
-      'Sample checkout',
-      'Evacuation planning',
-    ]);
-    expect(Array.from(drills.querySelectorAll('a')).map((x) => x.getAttribute('href'))).toEqual([
-      '/sakuna/synthetic-arrival',
-      '/sakuna/synthetic-checkout',
-      '/sakuna/evacuation-planning',
-    ]);
-    expect(drills.compareDocumentPosition(body.querySelector('main router-outlet')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(body.querySelector('main nav.drills')).toBeNull();
     // A page that already had the row of all Sakuna sub-pills no longer repeats it.
     await harness.navigateByUrl('/sakuna/hotlines');
     harness.detectChanges();

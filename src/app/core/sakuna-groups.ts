@@ -24,6 +24,8 @@ export interface GroupTab {
   mode?: Mode;
   /** Hidden from the Super Admin when the server refuses the Super Admin on that page by rule. */
   notSuperAdmin?: boolean;
+  /** Not linked any more (owner, 15 Dec 2026): the page keeps its group, but no tab or tool link shows it. */
+  unlinked?: boolean;
   /** URL prefixes that belong to this tab (its own page and record pages opened from it). */
   match: RegExp;
 }
@@ -169,10 +171,22 @@ export const SAKUNA_GROUPS: Group[] = [
         mode: 'api',
         match: /^\/sakuna\/evacuation-centres\/family-profiling(\/|$)/,
       },
+      // The server decides centre reviews only for an ordinary named person (REVIEW_AUTHORITY: no Super Admin or
+      // view-as), so the Super Admin is not shown a link it cannot use.
+      {
+        label: 'Administrative review',
+        path: '/sakuna/centre-administrative-review',
+        subs: ['centre-administrative-review'],
+        mode: 'api',
+        notSuperAdmin: true,
+        match: /^\/sakuna\/centre-administrative-review(\/|$)/,
+      },
     ],
+    // Owner, 15 Dec 2026: no Training and drills strip; the practice pages are no longer linked.
     tools: [
       {
         label: 'Sample arrival',
+        unlinked: true,
         path: '/sakuna/synthetic-arrival',
         note: 'Rehearse checking a family into a center with sample data.',
         subs: ['synthetic-arrival'],
@@ -181,6 +195,7 @@ export const SAKUNA_GROUPS: Group[] = [
       },
       {
         label: 'Sample checkout',
+        unlinked: true,
         path: '/sakuna/synthetic-checkout',
         note: 'Rehearse checking a family out of a center with sample data.',
         subs: ['synthetic-checkout'],
@@ -189,21 +204,12 @@ export const SAKUNA_GROUPS: Group[] = [
       },
       {
         label: 'Evacuation planning',
+        unlinked: true,
         path: '/sakuna/evacuation-planning',
         note: 'Rehearse planning center capacity with sample figures.',
         subs: ['evacuation-planning'],
         mode: 'api',
         match: /^\/sakuna\/evacuation-planning(\/|$)/,
-      },
-      // The server decides centre reviews only for an ordinary named person (REVIEW_AUTHORITY: no Super Admin or
-      // view-as), so the Super Admin is not shown a link it cannot use.
-      {
-        label: 'Center administrative review',
-        path: '/sakuna/centre-administrative-review',
-        subs: ['centre-administrative-review'],
-        mode: 'api',
-        notSuperAdmin: true,
-        match: /^\/sakuna\/centre-administrative-review(\/|$)/,
       },
     ],
   },
@@ -270,7 +276,7 @@ export const GROUPED_SUBS = new Set(SAKUNA_GROUPS.flatMap((g) => [...g.tabs, ...
 const allowed =
   (p: Person, mode: Mode, tab = 'sakuna') =>
   (t: GroupTab) =>
-    (!t.mode || t.mode === mode) && !(t.notSuperAdmin && p.superAdmin) && t.subs.some((s) => canOpenSub(p, tab, s));
+    !t.unlinked && (!t.mode || t.mode === mode) && !(t.notSuperAdmin && p.superAdmin) && t.subs.some((s) => canOpenSub(p, tab, s));
 
 /** The tabs of a group this person can open, in order. */
 export function visibleTabs(g: Group, p: Person, mode: Mode): GroupTab[] {
