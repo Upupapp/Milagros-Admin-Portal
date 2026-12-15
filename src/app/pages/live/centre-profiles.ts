@@ -3,7 +3,7 @@ import { plainKey } from '../../core/plain-words';
 import { CentreSummary } from './centre-summary';
 import { BarangayChips, BarangayFilter, BarangayFilterState, BarangayOption } from '../board/barangay-filter';
 import { LocationPicker, PickedLocation } from './location-picker';
-import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -37,8 +37,9 @@ import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NgTemplateOutlet } from '@angular/common';
 import { can, canOpenSub } from '../../core/access';
-import { CentreReadinessApi, RHistory, RTotals, RView } from '../../core/centre-readiness-api';
-import { CentreConfigurationApi, OHistory, OView, setupParts } from '../../core/centre-configuration-api';
+import { CentreReadinessApi, RFact, RHistory, RMaterial, ROutcome, RTotals, RView } from '../../core/centre-readiness-api';
+import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, setupParts } from '../../core/centre-configuration-api';
+import { LiveCentreConfiguration } from './centre-configuration';
 import { readinessActionLabel } from '../../core/centre-readiness-copy';
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
 import { load as loadPref, save as savePref } from '../../core/persist';
@@ -52,16 +53,42 @@ const PROFILE_ACTIONS: Record<string, string> = {
   withdraw: 'Sharing stopped',
   adopt: 'Profile taken over',
 };
-type Dialog = '' | 'share' | 'stop' | 'profile' | 'setup' | 'preview';
-/** The five setup parts, as Center configuration names its tabs. */
+type Dialog = '' | 'share' | 'stop' | 'profile' | 'setup' | 'preview' | 'send' | 'review';
+/** The four setup parts, as Center configuration names its tabs (owner, 15 Dec 2026: Setup holds the facts). */
 const SETUP = [
   ['rooms', 'Rooms and zones'],
   ['capacity', 'Capacity evidence'],
   ['assessment', 'Assessments'],
-  ['service', 'Service gaps'],
   ['policy', 'Draft policy'],
 ] as const;
+export type SetupPart = (typeof SETUP)[number][0];
+/** What is still missing before readiness can be sent, and which setup part fixes it. */
+export interface SendBlocker {
+  text: string;
+  part: SetupPart | null;
+}
+/** The server's reasons a send was refused, in words (READINESS_NOT_APPLICABLE details.reasons). */
+const SEND_REASONS: Record<string, string> = {
+  SOURCE_NOT_EFFECTIVE: 'The evidence doesn’t apply yet.',
+  SOURCE_ENDED: 'The evidence has expired.',
+  EVIDENCE_NOT_CURRENT: 'Some evidence was saved for an older setup. Save it again in Setup.',
+  CENTRE_FACTS_UNKNOWN_OR_NOT_READY: 'The center limit is unknown.',
+  OPENING_NOT_FULLY_RECONCILED: 'Tick that everyone on record was checked.',
+  ACTIVE_ROOM_REQUIRED: 'No room is in use.',
+  ROOM_SET_CHANGED: 'The rooms changed. Close this and open it again.',
+  CENTRE_OVER_CAPACITY: 'More people are inside or held than the center limit.',
+  ROOM_FACTS_UNKNOWN_OR_NOT_READY: 'A room’s limit or what it can take is unknown.',
+  ROOM_OVER_CAPACITY: 'A room has more people than its limit.',
+  PERSON_NEEDS_UNKNOWN: 'Someone inside has needs that aren’t recorded yet.',
+  PERSON_SUPPORT_UNAVAILABLE: 'Someone inside needs help their room isn’t ready for.',
+  ROOM_SUPPORT_REVIEW_REQUIRED: 'Someone inside needs a check of what their room can take.',
+  DUPLICATE_EVIDENCE: 'The same evidence was listed twice.',
+};
 
+/** Names as a sentence list: "A", "A and B", "A, B and C". */
+function listOf(names: string[]) {
+  return names.length < 2 ? (names[0] ?? '') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
 /**
  * Who shares a center with residents: Share centre profiles is a deciding action, held by the MDRRMO head and not its
  * staff (docs/ROLES.md, "MDRRMO: incident response and advisories"); Access control can give it to someone else.
@@ -121,6 +148,7 @@ export function centreCommandCopy(
     BarangayChips,
     LocationPicker,
     NgTemplateOutlet,
+    LiveCentreConfiguration,
   ],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
@@ -276,6 +304,39 @@ export function centreCommandCopy(
     .dlg .phone { max-width: 18rem; }
     @media (max-width: 900px) { .dlg .cset { grid-template-columns: minmax(0, 1fr); } }
     @media (max-width: 600px) { .kv2, .rgrid2 { grid-template-columns: minmax(0, 1fr); } .rbig { flex-direction: column; } .rside { padding: var(--s-3) 0 0; border-left: 0; border-top: 1px solid var(--line); } }`,
+    `/* Readiness is a status summary with Send and Review pop-ups; Setup is a pop-up of four parts (owner, 15 Dec 2026). */
+    .btn.go { border-color: var(--brand); color: var(--brand-700); background: var(--white); }
+    .rstat { margin-top: auto; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
+    .rstat.ok { background: var(--green-50); } .rstat.ok b { color: var(--green); }
+    .rstat.info { background: var(--sky-50); } .rstat.info b { color: var(--sky-700); }
+    .rstat.warn { background: var(--gold-50); } .rstat.warn b, .rstat.warn .blist span { color: var(--gold-800); }
+    .rstat b { font-weight: 500; }
+    .rsrow { display: flex; align-items: center; gap: var(--s-2); }
+    .rst { flex: 1; display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; } .rst > span { color: var(--muted); }
+    .rlinks { flex: none; display: flex; gap: var(--s-1); }
+    .rlinks a.linkish { display: inline-flex; align-items: center; text-decoration: none; }
+    .blist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-0); }
+    .blist li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+    .stiles { display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+    .rn4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
+    .rn4 div { display: flex; flex-direction: column; gap: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }
+    .rn4 b { font-size: var(--fs-lg); font-weight: 600; } .rn4 span { font-size: var(--fs-xs); color: var(--muted); }
+    .dlg.mid { width: min(52rem, calc(100vw - var(--s-6))); }
+    .dlg.wide:has(.sgrid) { width: min(72rem, calc(100vw - var(--s-6))); }
+    .sgrid { display: flex; flex-wrap: wrap; gap: var(--s-5); align-items: flex-start; }
+    .snav { flex: 0 1 14rem; display: flex; flex-direction: column; gap: var(--s-1); }
+    .snav button { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-md); background: transparent; text-align: left; font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
+    .snav button.on { background: var(--brand-50); font-weight: 500; }
+    .snav .sl .fine { font-weight: 400; }
+    .snav .snote { margin-top: var(--s-2); font-size: var(--fs-xs); }
+    .sform { flex: 1 1 32rem; min-width: 0; }
+    .stbl th[scope='row'] { font-weight: 400; } .stbl th[scope='row'] .s { display: block; font-size: var(--fs-xs); color: var(--muted); }
+    .stbl td.miss { color: var(--gold-800); font-weight: 500; }
+    .stbl input[type='checkbox'] { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); margin: 0; }
+    .srow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+    .check { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); }
+    .check input { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); margin: 0; flex: none; }
+    @media (max-width: 600px) { .rn4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rsrow { flex-direction: column; align-items: flex-start; } }`,
   ],
 })
 export class LiveCentreProfiles {
@@ -825,9 +886,11 @@ export class LiveCentreProfiles {
     return canOpenSub(p, 'sakuna', 'centre-configuration') && can(p, 'sakuna', 'Centre configuration', 'View');
   }
   closeDialog() {
+    if (this.dialog() === 'setup' && this.setupForm()?.dirty() && !confirm('Close and discard unsaved setup changes?')) return;
     if (this.dialog() === 'profile' && this.record()) this.draft.set(structuredClone(this.record()!.state.profile));
     this.dialog.set('');
     this.error.set('');
+    this.sendError.set('');
   }
   dialogTitle() {
     const d = this.dialog();
@@ -839,7 +902,11 @@ export class LiveCentreProfiles {
           ? 'Update profile'
           : d === 'setup'
             ? 'Update setup'
-            : 'What residents see';
+            : d === 'send'
+              ? 'Send for approval'
+              : d === 'review'
+                ? 'Review readiness'
+                : 'What residents see';
   }
   // Profile card
   readonly hasPoint = computed(() => {
@@ -865,7 +932,7 @@ export class LiveCentreProfiles {
   });
   readonly readyCap = computed(() => {
     const m = this.readiness()?.declaration?.material;
-    return m?.centre_limit ?? this.record()?.state.profile.reported_capacity ?? null;
+    return m?.centre_limit ?? this.sendLimit()?.limit ?? this.record()?.state.profile.reported_capacity ?? null;
   });
   readyOf() {
     const cap = this.readyCap(),
@@ -888,10 +955,11 @@ export class LiveCentreProfiles {
     const r = this.readiness();
     if (!r?.basis) return [];
     const counts = new Map((r.basis.counts.rooms ?? []).map((x) => [x.room_id, x])),
-      limits = new Map((r.declaration?.material?.rooms ?? []).map((x) => [x.room_id, x.limit]));
+      limits = new Map((r.declaration?.material?.rooms ?? []).map((x) => [x.room_id, x.limit])),
+      setup = new Map((this.setupView()?.inventory.rooms ?? []).map((x) => [x.id, x.people]));
     return r.basis.rooms.map((room) => {
       const k = counts.get(room.room_id),
-        limit = limits.get(room.room_id) ?? null,
+        limit = limits.get(room.room_id) ?? setup.get(room.room_id) ?? null,
         present = k?.present ?? 0,
         held = k?.reserved ?? 0;
       return {
@@ -935,9 +1003,10 @@ export class LiveCentreProfiles {
   }
   // Setup card
   readonly setupDone = computed(() => setupParts(this.setupView()).filter(Boolean).length);
+  readonly setupCount = SETUP_PART_COUNT;
   setupLine() {
     if (!this.setupKnown()) return '';
-    return this.setupDone() === 5 ? 'Setup saved' : 'Setup ' + this.setupDone() + ' of 5';
+    return this.setupDone() === SETUP_PART_COUNT ? 'Setup saved' : 'Setup ' + this.setupDone() + ' of ' + SETUP_PART_COUNT;
   }
   readonly setupRows = computed(() => {
     const v = this.setupView(),
@@ -975,6 +1044,383 @@ export class LiveCentreProfiles {
   setupMissing() {
     if (!this.canOpenSetup()) return 'The setup is kept under Center configuration, which your access does not include.';
     return this.setupError() || 'Loading…';
+  }
+  /** The Setup card's tiles: rooms in use and accessible from Setup; medical and assisted from the last readiness sent. */
+  readonly setupTiles = computed(() => {
+    const v = this.setupView(),
+      inUse = (v?.inventory.rooms ?? []).filter((r) => !r.archived),
+      sent = this.readiness()?.declaration?.material?.rooms ?? [];
+    return [
+      { n: inUse.length, label: 'in use' },
+      { n: inUse.filter((r) => r.accessible === 'Yes').length, label: 'accessible' },
+      { n: sent.filter((r) => r.medical === 'yes').length, label: 'medical' },
+      { n: sent.filter((r) => r.assisted === 'yes').length, label: 'assisted' },
+    ];
+  });
+  // Setup pop-up (owner, 15 Dec 2026): the four parts on the left, the chosen part's form beside them.
+  readonly setupForm = viewChild(LiveCentreConfiguration);
+  readonly setupPart = signal<SetupPart>('rooms');
+  openSetup(part: SetupPart = 'rooms') {
+    if (this.dialog() === 'setup') {
+      if (part === this.setupPart()) return;
+      if (this.setupForm()?.dirty() && !confirm('Open another part and discard unsaved changes?')) return;
+    }
+    this.setupPart.set(part);
+    this.sendError.set('');
+    this.dialog.set('setup');
+  }
+  /** From a "Fix in Setup" link: straight to the part that fixes it. */
+  fixIn(part: SetupPart) {
+    this.dialog.set('');
+    this.openSetup(part);
+  }
+  /** After a part is saved, the Setup and Readiness cards read the center again. */
+  async reloadOps() {
+    const c = this.record();
+    if (c) await this.loadOperations(this.generation, c.id);
+  }
+  // Readiness is a status summary; Send fills itself in from Setup and the check-ins (owner, 15 Dec 2026).
+  readonly sendMedical = signal<Record<string, boolean>>({});
+  readonly sendAssisted = signal<Record<string, boolean>>({});
+  readonly sendChecked = signal(false);
+  readonly sending = signal(false);
+  readonly sendError = signal('');
+  readonly sendReasons = signal<string[]>([]);
+  readonly reviewChecked = signal(false);
+  readonly reviewReason = signal('');
+  /** The rooms in use, with the limit and access Setup holds for each. */
+  readonly sendRooms = computed(() => {
+    const r = this.readiness(),
+      v = this.setupView();
+    if (!r?.basis) return [];
+    const inv = new Map((v?.inventory.rooms ?? []).map((x) => [x.id, x])),
+      counts = new Map(r.basis.counts.rooms.map((x) => [x.room_id, x]));
+    return r.basis.rooms.map((room) => {
+      const s = inv.get(room.room_id);
+      const accessible: RFact = s?.accessible === 'Yes' ? 'yes' : s?.accessible === 'No' ? 'no' : 'unknown';
+      return {
+        id: room.room_id,
+        name: room.name,
+        zone: v?.inventory.zones.find((z) => z.id === room.zone_id)?.name ?? '',
+        limit: s ? s.people : null,
+        accessible,
+        present: counts.get(room.room_id)?.present ?? 0,
+      };
+    });
+  });
+  /** Capacity evidence and assessments that apply to the current setup. */
+  readonly sendEvidence = computed(() =>
+    (this.readiness()?.basis?.evidence ?? []).filter((e) => e.kind !== 'service' && e.current && !e.withdrawn),
+  );
+  /** Evidence saved for an older room list or profile, or no longer in date. */
+  readonly staleEvidence = computed(() =>
+    (this.readiness()?.basis?.evidence ?? []).filter((e) => e.kind !== 'service' && !e.current && !e.withdrawn),
+  );
+  /** Center-wide capacity evidence first; otherwise the room limits added up. */
+  readonly sendLimit = computed<{ limit: number; from: string } | null>(() => {
+    const v = this.setupView();
+    for (const e of this.sendEvidence())
+      if (e.kind === 'capacity' && !e.room_id) {
+        const limit = v?.evidence.find((x) => x.id === e.id)?.limit;
+        if (typeof limit === 'number') return { limit, from: 'from capacity evidence' };
+      }
+    const rooms = this.sendRooms();
+    if (rooms.length && rooms.every((r) => r.limit !== null))
+      return { limit: rooms.reduce((a, r) => a + (r.limit ?? 0), 0), from: 'the room limits added up' };
+    return null;
+  });
+  readonly sendSource = computed(() => {
+    const list = this.sendEvidence();
+    return list.find((e) => e.kind === 'capacity' && !e.room_id) ?? list.find((e) => e.kind === 'capacity') ?? list[0] ?? null;
+  });
+  /** The earliest end among the evidence sent: readiness lasts no longer than its evidence. */
+  readonly sendEnds = computed(
+    () =>
+      this.sendEvidence()
+        .map((e) => e.expires)
+        .filter((x): x is string => !!x)
+        .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null,
+  );
+  readonly sendBlockers = computed<SendBlocker[]>(() => {
+    const r = this.readiness();
+    if (!r) return [];
+    if (!r.basis) return [{ text: 'The center’s rooms can’t be read yet. Start its setup first.', part: 'rooms' }];
+    // Room limits and access are read from Setup, so whoever sends needs to see it.
+    if (!this.setupView())
+      return [
+        this.canOpenSetup()
+          ? { text: this.setupKnown() ? 'This center hasn’t been set up yet.' : 'Reading the setup…', part: 'rooms' }
+          : {
+              text: 'Room limits are kept in Setup, which your access doesn’t include. Ask an administrator for Center configuration access.',
+              part: null,
+            },
+      ];
+    const out: SendBlocker[] = [],
+      rooms = this.sendRooms();
+    if (!rooms.length) out.push({ text: 'No room is in use.', part: 'rooms' });
+    const noLimit = rooms.filter((x) => x.limit === null).map((x) => x.name);
+    if (noLimit.length) out.push({ text: listOf(noLimit) + (noLimit.length === 1 ? ' has' : ' have') + ' no limit.', part: 'rooms' });
+    const acc = rooms.filter((x) => x.accessible === 'unknown').map((x) => x.name);
+    if (acc.length) out.push({ text: 'Not known if ' + listOf(acc) + (acc.length === 1 ? ' is' : ' are') + ' accessible.', part: 'rooms' });
+    for (const e of this.staleEvidence())
+      out.push({
+        text:
+          '“' +
+          e.subject +
+          '” ' +
+          (e.reasons.some((x) => x === 'EVIDENCE_ENDED' || x === 'EVIDENCE_NOT_EFFECTIVE')
+            ? 'isn’t in date.'
+            : 'was saved for an older room list. Save it again.'),
+        part: e.kind === 'assessment' ? 'assessment' : 'capacity',
+      });
+    if (!this.sendEvidence().length && !this.staleEvidence().length) out.push({ text: 'No capacity evidence saved.', part: 'capacity' });
+    return out;
+  });
+  /** May this person send readiness for approval (the assigned manager, or the MDRRMO)? */
+  canSend() {
+    const k = this.readiness()?.capabilities;
+    return !!k?.prepare && !!k.submit;
+  }
+  /** The rooms as Setup holds them now differ from what was last sent. */
+  readonly setupChanged = computed(() => {
+    const r = this.readiness(),
+      m = r?.declaration?.material;
+    if (!r || !m) return false;
+    if (r.applicability.reasons.some((x) => ['APPROVED_MATERIAL_CHANGED', 'EVIDENCE_NOT_CURRENT', 'ROOM_SET_CHANGED'].includes(x)))
+      return true;
+    if (this.staleEvidence().length) return true;
+    // Without Setup the rooms can't be compared, so only the server's reasons count.
+    if (!this.setupView()) return false;
+    const rooms = this.sendRooms();
+    return (
+      rooms.length !== m.rooms.length ||
+      rooms.some((x) => {
+        const y = m.rooms.find((z) => z.room_id === x.id);
+        return !y || y.limit !== x.limit || y.accessible !== x.accessible;
+      })
+    );
+  });
+  readonly readyState = computed<'' | 'new' | 'approved' | 'changed' | 'submitted' | 'changes'>(() => {
+    const r = this.readiness(),
+      d = r?.declaration;
+    if (!r) return '';
+    if (!d || d.state === 'draft') return 'new';
+    if (d.state === 'submitted') return 'submitted';
+    if (d.state === 'changes_requested') return 'changes';
+    return this.setupChanged() ? 'changed' : 'approved';
+  });
+  readyTone() {
+    const s = this.readyState();
+    return s === 'approved' ? 'ok' : s === 'submitted' || (s === 'new' && !this.sendBlockers().length) ? 'info' : 'warn';
+  }
+  readyHead() {
+    const d = this.readiness()?.declaration;
+    switch (this.readyState()) {
+      case 'approved':
+        return 'Approved ' + this.dateOnly(d?.decision?.recorded_at);
+      case 'changed':
+        return 'Setup changed since the last approval';
+      case 'submitted':
+        return 'Sent for approval ' + this.dateOnly(d?.submission?.recorded_at);
+      case 'changes':
+        return 'Changes asked ' + this.dateOnly(d?.decision?.recorded_at);
+      case 'new':
+        return this.sendBlockers().length ? 'Not sent for approval yet' : 'Ready to send for approval';
+      default:
+        return '';
+    }
+  }
+  readySub() {
+    const s = this.readyState(),
+      d = this.readiness()?.declaration,
+      fix = this.sendBlockers().length;
+    const who = this.canSend() ? '' : ' Only the center’s assigned manager or the MDRRMO can send it.';
+    if (!this.canSend() && s !== 'approved' && s !== 'submitted')
+      return 'Only the center’s assigned manager or the MDRRMO can send it.' + (fix ? ' Still missing in Setup:' : '');
+    if (s === 'approved')
+      return d?.material?.expires ? 'Until ' + this.dateOnly(d.material.expires) + ', when its evidence ends' : 'No end date';
+    if (s === 'submitted')
+      return this.readiness()?.capabilities.approve ? 'Review it to approve or ask for changes.' : 'Waiting for the MDRRMO to approve it.';
+    if (s === 'changes')
+      return (
+        (d?.decision?.reason ? '“' + d.decision.reason + '” ' : '') +
+        (fix ? 'Fix these, then send again:' : 'Send it again when ready.') +
+        who
+      );
+    if (s === 'changed') return (fix ? 'Send it again once these are fixed:' : 'Send it for approval again.') + who;
+    if (s === 'new') return (fix ? 'Fix these in Setup first:' : 'Room limits and what each room can take come from Setup.') + who;
+    return '';
+  }
+  /** The card's button: Send, Send again, or Review for the approver. */
+  readyAction(): { label: string; primary: boolean; run: () => void } | null {
+    const s = this.readyState(),
+      r = this.readiness();
+    if (!r) return null;
+    if (s === 'submitted') return r.capabilities.approve ? { label: 'Review', primary: true, run: () => this.openReview() } : null;
+    if (!this.canSend()) return null;
+    return s === 'approved'
+      ? { label: 'Send again', primary: false, run: () => this.openSend() }
+      : { label: s === 'new' ? 'Send for approval' : 'Send again', primary: true, run: () => this.openSend() };
+  }
+  factWord(f: RFact) {
+    return f === 'yes' ? 'Yes' : f === 'no' ? 'No' : 'Unknown';
+  }
+  appliesText(from: string | null | undefined, until: string | null | undefined) {
+    return 'From ' + this.dateOnly(from) + (until ? ' · until ' + this.dateOnly(until) : ' · no end date');
+  }
+  evidenceText(ids?: { id: string }[]) {
+    const all = this.readiness()?.basis?.evidence ?? [];
+    const list = ids ? ids.map((x) => all.find((e) => e.id === x.id)).filter((e) => !!e) : this.sendEvidence();
+    return list.length ? list.map((e) => e.subject).join(' · ') : 'None saved';
+  }
+  roomName(id: string) {
+    return this.readiness()?.basis?.rooms.find((r) => r.room_id === id)?.name ?? 'Room';
+  }
+  tickRoom(kind: 'medical' | 'assisted', id: string, on: boolean) {
+    (kind === 'medical' ? this.sendMedical : this.sendAssisted).update((m) => ({ ...m, [id]: on }));
+    this.sendChecked.set(false);
+  }
+  openSend() {
+    const prev = new Map((this.readiness()?.declaration?.material?.rooms ?? []).map((x) => [x.room_id, x]));
+    this.sendMedical.set(Object.fromEntries(this.sendRooms().map((x) => [x.id, prev.get(x.id)?.medical === 'yes'])));
+    this.sendAssisted.set(Object.fromEntries(this.sendRooms().map((x) => [x.id, prev.get(x.id)?.assisted === 'yes'])));
+    this.sendChecked.set(false);
+    this.sendError.set('');
+    this.sendReasons.set([]);
+    this.dialog.set('send');
+  }
+  /** What is sent: every fact comes from Setup, the evidence and the check-ins; only the two ticks are chosen here. */
+  private material(r: RView): RMaterial | null {
+    const src = this.sendSource(),
+      limit = this.sendLimit();
+    if (!r.basis || !src || !limit || this.sendBlockers().length) return null;
+    const c = r.counter,
+      intent = !c
+        ? 'establish'
+        : c.population_hash === r.basis.population_hash && JSON.stringify(c.counts) === JSON.stringify(r.basis.counts)
+          ? 'preserve'
+          : 'reconcile';
+    const source = src.source.trim() || src.subject;
+    return {
+      source,
+      source_revision: src.source_revision.trim() || 'Version ' + src.version,
+      evidence: this.sendEvidence().map((e) => ({ id: e.id, version: e.version })),
+      effective: src.effective ?? r.server_time,
+      expires: this.sendEnds(),
+      centre_limit: limit.limit,
+      ready: 'yes',
+      rooms: this.sendRooms().map((x) => ({
+        room_id: x.id,
+        limit: x.limit,
+        ready: 'yes' as RFact,
+        accessible: x.accessible,
+        medical: (this.sendMedical()[x.id] ? 'yes' : 'no') as RFact,
+        assisted: (this.sendAssisted()[x.id] ? 'yes' : 'no') as RFact,
+      })),
+      opening: {
+        intent,
+        source,
+        remaining_present: 0,
+        remaining_reserved: 0,
+        basis_reviewed: this.sendChecked(),
+        non_overlap: this.sendChecked(),
+      },
+    };
+  }
+  /** Saves what Setup holds as the readiness draft, then sends it for approval. */
+  async send() {
+    const r = this.readiness(),
+      c = this.record();
+    if (!r?.basis || !c || this.sending() || !this.sendChecked() || !this.canSend()) return;
+    const material = this.material(r);
+    if (!material) return;
+    this.sending.set(true);
+    this.sendError.set('');
+    this.sendReasons.set([]);
+    const g = this.generation;
+    try {
+      const d = r.declaration;
+      const saved = await this.readinessApi.save(c.id, {
+        client_uuid: crypto.randomUUID(),
+        expected_version: d?.version ?? 0,
+        expected_material_version: d?.material_version ?? 0,
+        expected_basis_hash: r.basis.basis_hash,
+        material,
+      });
+      if (g !== this.generation) return;
+      this.readiness.set(saved.current);
+      const nd = saved.current.declaration!;
+      const sent = await this.readinessApi.submit(c.id, {
+        client_uuid: crypto.randomUUID(),
+        expected_version: nd.version,
+        expected_material_version: nd.material_version,
+        expected_basis_hash: saved.current.basis?.basis_hash ?? r.basis.basis_hash,
+      });
+      if (g !== this.generation) return;
+      this.accepted(sent, 'Sent for approval.');
+    } catch (e) {
+      if (g !== this.generation) return;
+      this.refused(e);
+    } finally {
+      if (g === this.generation) this.sending.set(false);
+    }
+  }
+  openReview() {
+    this.reviewChecked.set(false);
+    this.reviewReason.set('');
+    this.sendError.set('');
+    this.sendReasons.set([]);
+    this.dialog.set('review');
+  }
+  /** The person who sent it can't approve it (the server checks this too). */
+  ownSubmission() {
+    const r = this.readiness();
+    return !!r?.declaration?.submission && r.declaration.submission.preparer_person_id === r.actor.person_id;
+  }
+  async decide(decision: 'approved' | 'changes_requested') {
+    const r = this.readiness(),
+      d = r?.declaration,
+      c = this.record();
+    const reason = this.reviewReason().trim();
+    if (!r?.basis || !c || !d?.submission || d.state !== 'submitted' || !r.capabilities.approve || this.sending()) return;
+    if (!this.reviewChecked() || !reason || reason.length > 2000) return;
+    this.sending.set(true);
+    this.sendError.set('');
+    this.sendReasons.set([]);
+    const g = this.generation;
+    try {
+      const out = await this.readinessApi.decide(c.id, {
+        client_uuid: crypto.randomUUID(),
+        expected_version: d.version,
+        expected_material_version: d.material_version,
+        expected_basis_hash: r.basis.basis_hash,
+        submission_id: d.submission.id,
+        decision,
+        reason,
+      });
+      if (g !== this.generation) return;
+      this.accepted(out, decision === 'approved' ? 'Readiness approved.' : 'Changes asked.');
+    } catch (e) {
+      if (g === this.generation) this.refused(e);
+    } finally {
+      if (g === this.generation) this.sending.set(false);
+    }
+  }
+  private accepted(out: ROutcome, toast: string) {
+    this.readiness.set(out.current);
+    this.dialog.set('');
+    this.toasts.success(toast);
+  }
+  /** A refusal names what to fix; anything else reads the center again so the card shows what was saved. */
+  private refused(e: unknown) {
+    const reasons =
+      e instanceof ApiError && e.code === 'READINESS_NOT_APPLICABLE'
+        ? (((e.details as { reasons?: unknown } | undefined)?.reasons as string[] | undefined) ?? [])
+        : [];
+    if (reasons.length)
+      this.sendReasons.set([...new Set(reasons.map((x) => SEND_REASONS[x] ?? 'Something in the setup isn’t ready yet.'))]);
+    else this.sendError.set(describeError(e));
+    void this.reloadOps();
   }
   // Services card
   serviceWord(v: ReportedServiceStatus) {

@@ -494,11 +494,11 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.text()).toContain('50 families · 4 places held for arrivals');
     expect(t.text()).toContain('Not counted');
     // Centers design (owner, 15 Dec 2026): Check in only where readiness is approved and the center is Open or Standby;
-    // the setup chip counts the five setup parts saved (rooms and capacity evidence here).
-    await t.settle(() => t.text().includes('Setup 2 of 5'));
+    // the setup chip counts the four setup parts saved (rooms and capacity evidence here).
+    await t.settle(() => t.text().includes('Setup 2 of 4'));
     expect(t.body.querySelectorAll('.ccard a.soft').length).toBe(1);
     expect(t.text()).toContain('Readiness approved');
-    expect(t.text()).toContain('Setup 0 of 5');
+    expect(t.text()).toContain('Setup 0 of 4');
     expect(t.hrefs()).toContain('/sakuna/evacuation-centres/profile/c1');
     expect(t.body.querySelector('main nav.grouptabs')).toBeNull();
     // Centers design (owner, 15 Dec 2026): four tabs; Readiness and Configuration open from the center page.

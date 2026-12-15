@@ -117,7 +117,7 @@ type View = 'grid' | 'list' | 'map';
                 <span class="cbar" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>
                 <span class="bnote">{{ sub(c) }}</span>
               </div>
-              <div class="cmeta">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 5 ? 'green' : 'slate')">{{ s }}</span> }<span class="bnote">{{ counted(c) }}</span></div>
+              <div class="cmeta">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> }<span class="bnote">{{ counted(c) }}</span></div>
               <div class="cacts">
                 @if (checkable(c)) { <a class="btn soft" routerLink="/sakuna/evacuee-monitoring">Check in</a> }
                 <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a>
@@ -134,7 +134,7 @@ type View = 'grid' | 'list' | 'map';
               <th scope="row"><a [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a><span class="s">{{ c.barangay || 'Barangay not recorded' }}@if (c.sample) { · Sample record }</span></th>
               <td><span [class]="'tag tone-' + tone(c.status)">{{ c.status }}</span></td>
               <td><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span></td>
-              <td>@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 5 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
+              <td>@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
               <td><span class="s">{{ counted(c) }}</span></td>
               <td class="act">@if (checkable(c)) { <a class="btn small soft" routerLink="/sakuna/evacuee-monitoring">Check in</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
             </tr>
@@ -592,7 +592,7 @@ export class SakunaCentresBoard {
     );
   }
   protected setup(c: Card) {
-    return c.setupDone === null ? '' : c.setupDone === 5 ? 'Setup saved' : 'Setup ' + c.setupDone + ' of 5';
+    return c.setupDone === null ? '' : c.setupDone === 4 ? 'Setup saved' : 'Setup ' + c.setupDone + ' of 4';
   }
   /** The last-change line: what stops check-in first, else when the count last changed. */
   protected counted(c: Card) {

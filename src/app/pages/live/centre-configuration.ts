@@ -1,5 +1,5 @@
 import { plainKey } from '../../core/plain-words';
-import { Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -61,8 +61,19 @@ export class LiveCentreConfiguration {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private destroy = inject(DestroyRef);
-  readonly view = toSignal(this.route.paramMap.pipe(map((p) => p.get('view') ?? 'overview')), { initialValue: 'overview' });
-  readonly query = toSignal(this.route.queryParamMap.pipe(map((p) => p.get('centre') ?? '')), { initialValue: '' });
+  /**
+   * In the center page's Setup pop-up (owner, 15 Dec 2026) this runs embedded: the center and the part come from the pop-up,
+   * and the picker bar, the section tabs and the overview are left out.
+   */
+  readonly centre = input('');
+  readonly part = input('rooms');
+  /** After each confirmed save, so the center page can read the setup and readiness again. */
+  readonly saved = output<void>();
+  readonly embedded = computed(() => !!this.centre());
+  private readonly routeView = toSignal(this.route.paramMap.pipe(map((p) => p.get('view') ?? 'overview')), { initialValue: 'overview' });
+  private readonly routeQuery = toSignal(this.route.queryParamMap.pipe(map((p) => p.get('centre') ?? '')), { initialValue: '' });
+  readonly view = computed(() => (this.embedded() ? this.part() : this.routeView()));
+  readonly query = computed(() => this.centre() || this.routeQuery());
   readonly context = signal<OContext | null>(null);
   readonly centres = signal<OCentre[]>([]);
   readonly offices = signal<OOffice[]>([]);
@@ -117,11 +128,19 @@ export class LiveCentreConfiguration {
     effect(() => {
       const who = this.access.current();
       const as = this.access.viewingAs();
-      this.view();
+      if (!this.embedded()) this.routeView();
       this.query();
       untracked(() => {
         this.scope = JSON.stringify({ id: who.id, scope: who.scope, tabs: who.tabs, as, sid: loadApiSession()?.sessionId });
         void this.initialize();
+      });
+    });
+    // In the pop-up, changing part keeps the record and only resets the forms for that part.
+    effect(() => {
+      const part = this.part();
+      untracked(() => {
+        const r = this.record();
+        if (this.embedded() && r && part) this.resetFrom(r);
       });
     });
     this.destroy.onDestroy(() => {
@@ -438,6 +457,26 @@ export class LiveCentreConfiguration {
     };
     this.changed();
   }
+  /** Evidence saved before the rooms, the profile or the draft rules last changed. */
+  stale(e: OEvidence) {
+    return e.applicability.reasons.some((r) =>
+      ['inventory_revision_mismatch', 'profile_revision_mismatch', 'policy_revision_mismatch'].includes(r),
+    );
+  }
+  /** One line for a saved piece of evidence in the pop-up. */
+  evidenceLine(r: OView, e: OEvidence) {
+    const room = e.room_id ? (r.inventory.rooms.find((x) => x.id === e.room_id)?.name ?? 'A room') : 'Center-wide';
+    const parts = [room];
+    if (e.kind === 'capacity') parts.push('usable limit ' + (e.limit ?? 'unknown'));
+    if (e.private?.source_revision) parts.push(e.private.source_revision);
+    if (e.private?.expires) parts.push('expires ' + dateTime(e.private.expires));
+    return parts.join(' · ');
+  }
+  /** Saves a piece of evidence again unchanged, so it applies to the current rooms, profile and draft rules. */
+  async resave(e: OEvidence) {
+    this.editEvidence(e);
+    if (this.editing?.id === e.id) await this.write('evidence');
+  }
   async refresh() {
     const n = this.epoch;
     if (this.busy() || !this.actorMatches() || !this.chosen()) return;
@@ -639,6 +678,7 @@ export class LiveCentreConfiguration {
       this.history.set([]);
       this.resolved();
       this.notice.set('Saved. The center still can’t receive evacuees until it is approved.');
+      this.saved.emit();
     } catch (e) {
       if (!this.valid(n)) return;
       if (e instanceof ApiError && [400, 409, 422].includes(e.status)) {

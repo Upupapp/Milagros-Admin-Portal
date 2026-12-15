@@ -432,3 +432,237 @@ describe('Evacuation-center profiles registry table', () => {
     expect(Array.from(el.querySelectorAll('.pfoot button')).some((b) => b.textContent === 'More centers')).toBe(false);
   });
 });
+// Readiness is a status summary and Setup holds the facts (owner, 15 Dec 2026): Send fills itself in from Setup.
+describe('center page: Readiness sends what Setup holds', () => {
+  const basis = {
+    basis_hash: 'b'.repeat(64),
+    population_hash: 'p'.repeat(64),
+    rooms: [
+      { room_id: 'r1', zone_id: 'z1', name: 'Hall' },
+      { room_id: 'r2', zone_id: 'z1', name: 'Room 2' },
+    ],
+    counts: {
+      present: 3,
+      present_families: 1,
+      reserved: 0,
+      reserved_families: 0,
+      rooms: [
+        { room_id: 'r1', present: 3, present_families: 1, reserved: 0, reserved_families: 0 },
+        { room_id: 'r2', present: 0, present_families: 0, reserved: 0, reserved_families: 0 },
+      ],
+    },
+    present: [],
+    evidence: [
+      {
+        id: 'cap',
+        version: 2,
+        kind: 'capacity',
+        room_id: null,
+        subject: 'Building check',
+        source: 'MDRRMO building check (sample)',
+        source_revision: 'Rev 1',
+        effective: '2026-12-01T00:00:00.000Z',
+        expires: '2027-06-30T00:00:00.000Z',
+        withdrawn: false,
+        current: true,
+        reasons: [],
+      },
+      {
+        id: 'ass',
+        version: 1,
+        kind: 'assessment',
+        room_id: null,
+        subject: 'Fire safety',
+        source: 'BFP visit (sample)',
+        source_revision: 'Rev 1',
+        effective: '2026-12-02T00:00:00.000Z',
+        expires: '2027-03-31T00:00:00.000Z',
+        withdrawn: false,
+        current: true,
+        reasons: [],
+      },
+      {
+        id: 'svc',
+        version: 1,
+        kind: 'service',
+        room_id: null,
+        subject: 'Water',
+        source: 'x',
+        source_revision: 'x',
+        effective: null,
+        expires: null,
+        withdrawn: false,
+        current: true,
+        reasons: [],
+      },
+    ],
+  };
+  const readiness = (over: object = {}) =>
+    ({
+      centre: { id: 'centre', name: 'C', profile_revision: 1, configuration_id: 'cfg' },
+      actor: { user_id: 'u', person_id: 'actor', viewing_as: false },
+      assignment: null,
+      capabilities: { prepare: true, submit: true, approve: false, view_private: true, view_history: true, assign: false },
+      basis,
+      declaration: null,
+      counter: null,
+      applicability: { available: false, reasons: [], source_authority: 'unavailable', physical_execution: 'unavailable' },
+      server_time: '2026-12-15T00:00:00.000Z',
+      ...over,
+    }) as any;
+  const setupOf = (r2: { people: number | null; accessible: string }) =>
+    ({
+      id: 'cfg',
+      inventory: {
+        zones: [{ id: 'z1', name: 'Main building', archived: false }],
+        rooms: [
+          { id: 'r1', zone_id: 'z1', name: 'Hall', people: 100, accessible: 'Yes', restrictions: '', archived: false },
+          { id: 'r2', zone_id: 'z1', name: 'Room 2', ...r2, restrictions: '', archived: false },
+        ],
+      },
+      evidence: [{ id: 'cap', kind: 'capacity', room_id: null, limit: 150, withdrawn: false }],
+      policy: null,
+      approval: { reasons: [] },
+    }) as any;
+  async function page() {
+    const { CentreReadinessApi } = await import('../../core/centre-readiness-api');
+    const { CentreConfigurationApi } = await import('../../core/centre-configuration-api');
+    const s = await setup();
+    const rApi = TestBed.inject(CentreReadinessApi),
+      cApi = TestBed.inject(CentreConfigurationApi);
+    vi.spyOn(rApi, 'get').mockResolvedValue(readiness());
+    vi.spyOn(cApi, 'centres').mockResolvedValue({ items: [], next_cursor: null } as any);
+    vi.spyOn(cApi, 'get').mockResolvedValue(setupOf({ people: 50, accessible: 'No' }));
+    return { ...s, rApi };
+  }
+  it('names what Setup is missing, with the part that fixes it, and sends nothing until it is fixed', async () => {
+    const { page: p, fixture } = await page();
+    p.readiness.set(readiness());
+    p.setupView.set(setupOf({ people: null, accessible: 'Unknown' }));
+    expect(p.sendBlockers()).toEqual([
+      { text: 'Room 2 has no limit.', part: 'rooms' },
+      { text: 'Not known if Room 2 is accessible.', part: 'rooms' },
+    ]);
+    expect(p.readyHead()).toBe('Not sent for approval yet');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.rstat')!.textContent).toContain('Room 2 has no limit.');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.rstat .linkish'))
+      .find((b) => b.textContent!.includes('Fix in Setup'))!
+      .click();
+    expect(p.dialog()).toBe('setup');
+    expect(p.setupPart()).toBe('rooms');
+  });
+  it('sends the rooms, limits, evidence and the two ticks from Setup, then submits', async () => {
+    const { page: p, fixture, rApi } = await page();
+    p.readiness.set(readiness());
+    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    expect(p.sendBlockers()).toEqual([]);
+    expect(p.readyHead()).toBe('Ready to send for approval');
+    expect(p.readyAction()!.label).toBe('Send for approval');
+    p.openSend();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.stbl tbody tr').length).toBe(2);
+    p.tickRoom('medical', 'r1', true);
+    p.sendChecked.set(true);
+    const draft = readiness({ declaration: { id: 'd', version: 1, material_version: 1, state: 'draft', material: null } });
+    const save = vi.spyOn(rApi, 'save').mockResolvedValue({ original: {}, current: draft } as any);
+    const submit = vi.spyOn(rApi, 'submit').mockResolvedValue({
+      original: {},
+      current: readiness({
+        declaration: { ...draft.declaration, version: 2, state: 'submitted', submission: { recorded_at: '2026-12-15T01:00:00.000Z' } },
+      }),
+    } as any);
+    await p.send();
+    const body = save.mock.calls[0][1];
+    expect(body).toMatchObject({ expected_version: 0, expected_material_version: 0, expected_basis_hash: basis.basis_hash });
+    expect(body.material).toEqual({
+      source: 'MDRRMO building check (sample)',
+      source_revision: 'Rev 1',
+      evidence: [
+        { id: 'cap', version: 2 },
+        { id: 'ass', version: 1 },
+      ],
+      effective: '2026-12-01T00:00:00.000Z',
+      expires: '2027-03-31T00:00:00.000Z',
+      centre_limit: 150,
+      ready: 'yes',
+      rooms: [
+        { room_id: 'r1', limit: 100, ready: 'yes', accessible: 'yes', medical: 'yes', assisted: 'no' },
+        { room_id: 'r2', limit: 50, ready: 'yes', accessible: 'no', medical: 'no', assisted: 'no' },
+      ],
+      opening: {
+        intent: 'establish',
+        source: 'MDRRMO building check (sample)',
+        remaining_present: 0,
+        remaining_reserved: 0,
+        basis_reviewed: true,
+        non_overlap: true,
+      },
+    });
+    expect(submit.mock.calls[0][1]).toMatchObject({ expected_version: 1, expected_material_version: 1 });
+    expect(p.readyState()).toBe('submitted');
+    expect(p.dialog()).toBe('');
+  });
+  it('a refused send names what to fix in words', async () => {
+    const { page: p, rApi } = await page();
+    p.readiness.set(readiness());
+    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    p.openSend();
+    p.sendChecked.set(true);
+    vi.spyOn(rApi, 'save').mockRejectedValue(
+      new ApiError(409, 'READINESS_NOT_APPLICABLE', '', { reasons: ['PERSON_SUPPORT_UNAVAILABLE'] }),
+    );
+    await p.send();
+    expect(p.sendReasons()).toEqual(['Someone inside needs help their room isn’t ready for.']);
+  });
+  it('the approver reviews: their own submission can’t be approved, and a decision needs the tick and a reason', async () => {
+    const { page: p, fixture, rApi } = await page();
+    const sent = readiness({
+      capabilities: { prepare: false, submit: false, approve: true, view_private: true, view_history: true, assign: false },
+      declaration: {
+        id: 'd',
+        version: 3,
+        material_version: 2,
+        state: 'submitted',
+        submission: { id: 's1', preparer_person_id: 'someone-else', recorded_at: '2026-12-15T01:00:00.000Z' },
+        material: {
+          source: 'S',
+          source_revision: 'R',
+          evidence: [{ id: 'cap', version: 2 }],
+          effective: '2026-12-01T00:00:00.000Z',
+          expires: null,
+          centre_limit: 150,
+          ready: 'yes',
+          rooms: [{ room_id: 'r1', limit: 100, ready: 'yes', accessible: 'yes', medical: 'no', assisted: 'no' }],
+          opening: {},
+        },
+      },
+    });
+    p.readiness.set(sent);
+    expect(p.readyAction()!.label).toBe('Review');
+    p.openReview();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Building check');
+    const decide = vi
+      .spyOn(rApi, 'decide')
+      .mockResolvedValue({ original: {}, current: readiness({ declaration: { ...sent.declaration, state: 'approved' } }) } as any);
+    await p.decide('approved');
+    expect(decide).not.toHaveBeenCalled();
+    p.reviewChecked.set(true);
+    p.reviewReason.set('Matches the building check.');
+    await p.decide('approved');
+    expect(decide.mock.calls[0][1]).toMatchObject({
+      expected_version: 3,
+      expected_material_version: 2,
+      submission_id: 's1',
+      decision: 'approved',
+      reason: 'Matches the building check.',
+    });
+    p.readiness.set({
+      ...sent,
+      declaration: { ...sent.declaration, submission: { ...sent.declaration.submission, preparer_person_id: 'actor' } },
+    });
+    expect(p.ownSubmission()).toBe(true);
+  });
+});

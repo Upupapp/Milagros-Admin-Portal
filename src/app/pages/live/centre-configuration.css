@@ -359,3 +359,98 @@ fieldset {
   border-color: var(--line);
   border-radius: var(--r-md);
 }
+/* Setup pop-up and the rooms table (owner, 15 Dec 2026): one row per room, ticks for accessible and in use. */
+.epanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.zrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.zchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--slate-50);
+}
+.zchip input:not([type='checkbox']) {
+  width: 10rem;
+  min-height: var(--ctl-sm);
+}
+.tick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rtbl input:not([type='checkbox']),
+.rtbl select {
+  width: 100%;
+  min-height: var(--ctl-sm);
+  box-sizing: border-box;
+}
+.rtbl td:nth-child(1) {
+  min-width: 9rem;
+}
+.rtbl td:nth-child(2) {
+  min-width: 10rem;
+}
+.rtbl td:nth-child(3) {
+  width: 7rem;
+}
+.rtbl .c {
+  text-align: center;
+  width: 6rem;
+}
+.rtbl input[type='checkbox'],
+.zchip input[type='checkbox'] {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--brand);
+  margin: 0;
+}
+.off td,
+.zchip.off {
+  opacity: 0.6;
+}
+.actions.spread {
+  justify-content: space-between;
+}
+.evlist {
+  gap: var(--s-2);
+}
+.ev {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+}
+.ev.stale {
+  background: var(--gold-50);
+}
+.evt {
+  flex: 1 1 16rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-0);
+  min-width: 0;
+}
+.evt b {
+  font-weight: 500;
+}
+.evw {
+  font-size: var(--fs-xs);
+  color: var(--gold-800);
+}

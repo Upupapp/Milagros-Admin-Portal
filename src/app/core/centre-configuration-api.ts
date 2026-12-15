@@ -238,9 +238,13 @@ export function configurationReason(code: string) {
   return labels[code] ?? 'Something else still needs checking';
 }
 
-/** The five setup parts the design shows, from the center's configuration. */
+/**
+ * The four setup parts the design shows (owner, 15 Dec 2026: services are kept in the center's profile, so Service gaps is
+ * no longer a setup part), from the center's configuration.
+ */
+export const SETUP_PART_COUNT = 4;
 export function setupParts(v: OView | null): boolean[] {
-  if (!v) return [false, false, false, false, false];
+  if (!v) return [false, false, false, false];
   const has = (k: string) => v.evidence.some((e) => e.kind === k && !e.withdrawn);
-  return [v.inventory.rooms.length > 0, has('capacity'), has('assessment'), has('service'), !!v.policy];
+  return [v.inventory.rooms.length > 0, has('capacity'), has('assessment'), !!v.policy];
 }
