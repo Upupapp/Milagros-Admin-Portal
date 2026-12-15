@@ -30,6 +30,8 @@ export class ReliefDecisionEditor {
   readonly uncertain = input('');
   readonly conflict = input(false);
   readonly error = input('');
+  /** The support reference of a decision saved in this visit (designer, 15 Dec 2026). */
+  readonly savedRef = input<string | null>(null);
   readonly action = output<DecisionEditorIntent>();
   readonly form = signal<Form>(blank());
   readonly reviewed = signal(false);

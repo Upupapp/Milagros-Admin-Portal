@@ -233,4 +233,39 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
     expect(page.changed()).toBe(false);
     expect(fixture.nativeElement.textContent).not.toContain('changed since you checked them');
   });
+  // Designer, 15 Dec 2026: a saved decision leads the page, with its next step; no second card repeats it.
+  it('shows a saved decision first, as facts, with Go to the hand-out', async () => {
+    const { fixture } = await setup();
+    const done = eligible();
+    done.intake.version = 5;
+    done.intake.stage = 'approved';
+    done.capabilities.approve.allowed = false;
+    done.capabilities.decline.allowed = false;
+    done.evaluation = null;
+    done.manual_decision = {
+      id: id(13),
+      version: 1,
+      kind: 'approve',
+      actor,
+      assignment_id: id(4),
+      assignment_version: 1,
+      mapping_version: 1,
+      publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
+      identity_fingerprint: 'SYNTHETIC fingerprint',
+      coverage_generation: 'SYNTHETIC generation',
+      line: { item_id: id(7), unit, quantity: '1.000' },
+      claim: null,
+      citizen_reason: 'SYNTHETIC reason',
+      note: null,
+      supporting_reference: null,
+      recorded_at: time,
+    };
+    await show(fixture, done);
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(text.indexOf('Decision saved')).toBeGreaterThan(-1);
+    expect(text.indexOf('Decision saved')).toBeLessThan(text.indexOf('What was checked'));
+    expect(text).toContain('Approved quantity');
+    expect(text).toContain('Go to the hand-out');
+    expect(text).not.toContain('Your earlier decision was recorded');
+  });
 });

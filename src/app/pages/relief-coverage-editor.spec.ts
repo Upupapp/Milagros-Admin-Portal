@@ -98,4 +98,40 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     const steps = Array.from(el.querySelectorAll('input[type="datetime-local"]')).map((i) => i.getAttribute('step'));
     expect(steps).toEqual(['60', '60']);
   });
+  // Designer, 15 Dec 2026: a saved check and its next step lead the page; the form folds away.
+  it('puts a saved check and Go to the decision first, and folds the result form', async () => {
+    TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
+    const fixture = TestBed.createComponent(ReliefCoverageEditor);
+    const c = context();
+    c.review = {
+      id: id(21),
+      version: 1,
+      generation: 'SYNTHETIC generation',
+      scope_id: id(22),
+      scope_version: 1,
+      identity_fingerprint: 'SYNTHETIC fingerprint',
+      source_inventory_hash: 'a'.repeat(64),
+      sources: [],
+      result: 'confirmed_no_records',
+      actor: { user_id: id(23), person_id: 'SYNTHETIC reviewer' },
+      recorded_at: time,
+    };
+    fixture.componentRef.setInput('context', c);
+    fixture.componentRef.setInput('sources', [source()]);
+    fixture.componentRef.setInput('sourcesComplete', true);
+    fixture.componentRef.setInput('entriesComplete', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const text = el.textContent!;
+    expect(text.indexOf('Check saved')).toBeGreaterThan(-1);
+    expect(text.indexOf('Check saved')).toBeLessThan(text.indexOf('1. Relief lists to check'));
+    expect(text).toContain('Go to the decision');
+    expect(text).not.toContain('Save check result');
+    const button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.includes('Save a new check'))!;
+    button.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Save check result');
+  });
 });

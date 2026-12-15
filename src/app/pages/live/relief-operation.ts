@@ -1,5 +1,4 @@
 import { Component, DestroyRef, ViewChild, computed, effect, inject, untracked } from '@angular/core';
-import { ManilaPipe } from '../../core/dates';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -24,7 +23,7 @@ export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, map
 
 @Component({
   selector: 'app-live-relief-operation',
-  imports: [ManilaPipe, RouterLink, ReliefAssessmentEditor, ReliefSteps, ReliefTabs, Icon],
+  imports: [RouterLink, ReliefAssessmentEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
  @if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
 <app-relief-steps [id]="id()" current="program" [stage]="view()?.request?.stage">@if(view()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>
@@ -35,8 +34,7 @@ export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, map
   @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
   @if(pendingElsewhere()){<section class="card stack"><h2>Another program choice is not confirmed yet</h2><p>Check it before you choose a program here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',model.pending()!.intake_id,'assessment']">Open that request</a></section>}
   @if(!view()&&model.pending()&&!pendingElsewhere()){<section class="card stack"><h2>We could not confirm your last save</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{model.pending()!.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="recoverMapping()">Check if it was saved</button></section>}
-  @if(view();as context){<app-relief-assessment-editor [context]="context" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" (action)="dispatch($event)"/>}
-  @if(model.original();as original){<section class="card stack"><h2>Your program choice was saved</h2><p>Saved {{original.recorded_at|manila:'exact'}}.</p><p>Next: check whether the family already received relief.</p><details><summary>Reference for support</summary><code>{{original.client_uuid}}</code><p>Program choice version {{original.mapping_version}} · operation version {{original.operation_version}}</p></details></section>}
+  @if(view();as context){<app-relief-assessment-editor [context]="context" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" [savedAt]="model.original()?.recorded_at??null" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
  }
  `,
   styleUrl: '../relief-rule-editor.css',
