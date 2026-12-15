@@ -71,6 +71,8 @@ export class ReliefCoverageEditor {
   readonly conflict = input(false);
   readonly uncertain = input('');
   readonly error = input('');
+  /** The support reference of a check saved in this visit (designer, 15 Dec 2026). */
+  readonly savedRef = input<string | null>(null);
   readonly action = output<CoverageEditorIntent>();
   readonly form = signal<FactForm>(blankFact());
   readonly mode = signal<'add' | 'correct'>('add');
@@ -86,6 +88,11 @@ export class ReliefCoverageEditor {
   readonly reviewReference = signal('');
   readonly reviewedFact = signal(false);
   readonly reviewedRegister = signal(false);
+  /**
+   * Designer, 15 Dec 2026: once a check is saved, its result and the next step lead the page and the
+   * "Save the result" form folds away; it opens again only to save a new check.
+   */
+  readonly recheck = signal(false);
   readonly dirty = signal(false);
   readonly changed = signal(false);
   private baseline = '';
@@ -211,6 +218,7 @@ export class ReliefCoverageEditor {
     });
   }
   private clearForm() {
+    this.recheck.set(false);
     this.form.set(blankFact());
     this.targetId.set('');
     this.correctionKind.set('');

@@ -380,6 +380,7 @@ form > .btn {
   gap: var(--s-1);
 }
 .nextcard h2,
+.nextcard h3,
 .nextcard p {
   margin: 0;
 }

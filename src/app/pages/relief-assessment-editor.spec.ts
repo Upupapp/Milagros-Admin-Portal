@@ -139,11 +139,45 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     fixture.componentRef.setInput('context', c);
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Open the decision page');
+    // Designer, 15 Dec 2026: one next step, Check past relief; the stepper reaches the decision.
+    expect(fixture.nativeElement.textContent).toContain('Check past relief');
+    expect(fixture.nativeElement.textContent).not.toContain('Open the decision page');
     expect(fixture.nativeElement.textContent).not.toContain('SYNTHETIC coverage unavailable');
     expect(page.context().evaluation).toBeNull();
     const emit = vi.spyOn(page.action, 'emit');
     page.evaluate();
     expect(emit).toHaveBeenCalledExactlyOnceWith({ kind: 'evaluate' });
+  });
+  // Designer, 15 Dec 2026: once saved, the step shows the choice in words, not an empty form.
+  it('shows a saved program choice as a summary and opens the form only to change it', async () => {
+    const { fixture, page } = await setup();
+    const c = context();
+    c.mapped = {
+      program_key: 'generated-program',
+      rule_version: 2,
+      cycle_id: 'generated-cycle',
+      item_id: 'generated-item',
+      unit: { unit_code: 'kg', precision: 3, item_version: 1 },
+      quantity: '1.000',
+    };
+    fixture.componentRef.setInput('context', c);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const summary = el.querySelector('.saved-choice')!;
+    expect(summary.textContent).toContain('SYNTHETIC program');
+    expect(summary.textContent).toContain('SYNTHETIC cycle');
+    expect(summary.textContent).toContain('SYNTHETIC item (kg)');
+    expect(summary.textContent).toContain('1.000 kg');
+    expect(el.querySelector('select')).toBeNull();
+    expect(el.textContent).not.toContain('rules version 2 ·');
+    page.editing.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.querySelector('select')).not.toBeNull();
+    page.keepSaved();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(el.querySelector('select')).toBeNull();
   });
 });

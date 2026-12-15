@@ -57,6 +57,9 @@ export class ReliefAssessmentEditor {
   readonly uncertain = input('');
   readonly conflict = input(false);
   readonly error = input('');
+  /** When the program choice was saved in this visit, and its support reference (designer, 15 Dec 2026). */
+  readonly savedAt = input<string | null>(null);
+  readonly savedRef = input<string | null>(null);
   readonly action = output<AssessmentEditorIntent>();
   readonly programKey = signal('');
   readonly itemId = signal('');
@@ -69,6 +72,26 @@ export class ReliefAssessmentEditor {
   readonly item = computed(() => this.program()?.items.find((item) => item.id === this.itemId()) ?? null);
   readonly locked = computed(() => this.busy() || !!this.uncertain() || this.conflict() || this.changed() || !this.context().assignment);
   readonly valid = computed(() => !!this.program() && !!this.item() && exactDecimalValid(this.quantity(), this.item()!.unit.precision));
+  /**
+   * The saved program choice in words (designer, 15 Dec 2026): once saved, the step shows it, not an empty
+   * form, and the form opens only to change it. Version numbers stay in Reference for support.
+   */
+  readonly saved = computed(() => {
+    const c = this.context(),
+      m = c.mapped;
+    if (!m) return null;
+    const program = c.programs.find((p) => p.key === m.program_key);
+    const item = program?.items.find((i) => i.id === m.item_id);
+    return {
+      program: program?.label ?? m.program_key,
+      cycle: program && program.cycle.id === m.cycle_id ? program.cycle.label : null,
+      item: item ? `${item.label} (${item.unit.unit_code})` : null,
+      quantity: `${m.quantity} ${m.unit.unit_code}`,
+      ruleVersion: m.rule_version,
+      itemVersion: m.unit.item_version,
+    };
+  });
+  readonly editing = signal(false);
   constructor() {
     effect(() => {
       const stamp = JSON.stringify(this.context());
@@ -90,6 +113,7 @@ export class ReliefAssessmentEditor {
     });
   }
   private clearDraft() {
+    this.editing.set(false);
     this.programKey.set('');
     this.itemId.set('');
     this.quantity.set('');
@@ -113,6 +137,11 @@ export class ReliefAssessmentEditor {
     )
       return;
     this.baseline = JSON.stringify(context);
+    this.clearDraft();
+  }
+  /** Close the form and keep the saved program choice. */
+  keepSaved() {
+    if (this.busy()) return;
     this.clearDraft();
   }
   chooseProgram(value: string) {
