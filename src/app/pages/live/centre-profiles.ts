@@ -1,6 +1,7 @@
 import { PlainRecord } from '../plain-record';
 import { plainKey } from '../../core/plain-words';
 import { CentreSummary } from './centre-summary';
+import { BarangayChips, BarangayFilter, BarangayFilterState, BarangayOption } from '../board/barangay-filter';
 import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -81,12 +82,26 @@ export function centreCommandCopy(
 }
 @Component({
   selector: 'app-live-centre-profiles',
-  imports: [BackLink, PlainRecord, PageParts, FormsModule, RouterLink, SavedCentreLocationView, CentreSummary, Pager, Icon],
+  imports: [
+    BackLink,
+    PlainRecord,
+    PageParts,
+    FormsModule,
+    RouterLink,
+    SavedCentreLocationView,
+    CentreSummary,
+    Pager,
+    Icon,
+    BarangayFilter,
+    BarangayChips,
+  ],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
     '.twocol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:var(--s-3)} .twocol>:not(label){grid-column:1/-1} pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}',
-    `.phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+    `.maphead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); }
+    .maphead h2 { margin: 0; }
+    .phead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
     .phead h1 { margin: 0; }
     .hact { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .ptable { padding: 0; overflow: hidden; }
@@ -200,6 +215,15 @@ export class LiveCentreProfiles {
   readonly tablePage = signal(0);
   readonly page = computed(() => pageOf(this.rows(), this.tablePage()));
   readonly tone = toneOf;
+  /** Map: the barangay filter shared with the Centers board (owner, 15 Dec 2026). */
+  private readonly brgyState = inject(BarangayFilterState);
+  readonly brgyOptions = computed<BarangayOption[]>(() => {
+    const scope = this.access.scopeFilter();
+    return this.barangays()
+      .filter((b) => scope === 'ALL' || b.name === scope)
+      .map((b) => ({ id: b.id, name: b.name, count: this.rows().filter((r) => r.state.profile.barangay_id === b.id).length }));
+  });
+  readonly mapRows = computed(() => this.rows().filter((r) => this.brgyState.has(r.state.profile.barangay_id)));
   brgy(id: string) {
     const name = this.barangays().find((b) => b.id === id)?.name;
     return name ? barangayShort(name) : 'Barangay not recorded';

@@ -12,6 +12,7 @@ import { PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from './board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 import { num } from '../../core/money';
+import { BarangayChips, BarangayFilter, BarangayFilterState, BarangayOption } from './barangay-filter';
 import { toneOf } from '../../core/status';
 
 /** The server's centre statuses, in the order the filter shows them. */
@@ -23,6 +24,7 @@ interface Card {
   id: string;
   name: string;
   barangay: string;
+  barangayId: string;
   status: string;
   capacity: number | null;
   /** The profile's manager and contact, as staff recorded them (blank when not recorded). */
@@ -41,7 +43,7 @@ interface Card {
  */
 @Component({
   selector: 'app-sakuna-centres-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, BarangayFilter, BarangayChips],
   template: `
     <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centers" [board]="true" [live]="true" icon="building" [desc]="desc">
       @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload center profiles</a> }
@@ -58,9 +60,11 @@ interface Card {
     <div class="viewrow">
       <app-board-tabs label="Evacuation centers sections" [tabs]="chips()" [selected]="'/sakuna/evacuation-centres'" />
       <div class="vfields">
+        <!-- Barangay filter (owner, 15 Dec 2026): a checklist in a pop-up card, shared with Map. -->
+        @if (brgyOptions().length > 1) { <app-barangay-filter [options]="brgyOptions()" [shown]="shown().length" /> }
         <label class="vfield"><span>Status</span>
           <select aria-label="Filter by status" (change)="status.set($any($event.target).value)">
-            <option value="" [selected]="status() === ''">All ({{ cards().length }})</option>
+            <option value="" [selected]="status() === ''">All ({{ inBrgy().length }})</option>
             @for (s of statuses; track s) { <option [value]="s" [selected]="status() === s">{{ s }} ({{ countOf(s) }})</option> }
           </select>
         </label>
@@ -72,9 +76,10 @@ interface Card {
         </label>
       </div>
     </div>
+    <app-barangay-chips [options]="brgyOptions()" />
     @if (countsNote()) { <p class="notice warn" role="status">{{ countsNote() }}</p> }
     <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="evacuation centers"
-      [empty]="status() ? 'No center has this status.' : 'No center profiles yet. Centers added under Center profiles show up here.'" (retry)="load()" />
+      [empty]="emptyText()" (retry)="load()" />
     <div class="grid" [attr.aria-busy]="loading()">
       @for (c of shown(); track c.id) {
         <article class="ccard">
@@ -167,9 +172,28 @@ export class SakunaCentresBoard {
       canOpenSub(this.access.current(), 'sakuna', 'centre-readiness') && can(this.access.current(), 'sakuna', 'Centre readiness', 'View'),
   );
 
+  private readonly brgyState = inject(BarangayFilterState);
+  /** The barangays in this person's area, from the server's list. */
+  private readonly brgys = signal<{ id: string; name: string }[]>([]);
+  protected readonly brgyOptions = computed<BarangayOption[]>(() => {
+    const scope = this.access.scopeFilter();
+    return this.brgys()
+      .filter((b) => scope === 'ALL' || b.name === scope)
+      .map((b) => ({ id: b.id, name: b.name, count: this.cards().filter((c) => c.barangayId === b.id).length }));
+  });
+  /** The centers in the chosen barangays; Status counts, the list and Print list follow it, the meter does not. */
+  protected readonly inBrgy = computed(() => this.cards().filter((c) => this.brgyState.has(c.barangayId)));
+  protected readonly emptyText = computed(() => {
+    if (!this.cards().length) return 'No center profiles yet. Centers added under Center profiles show up here.';
+    if (!this.inBrgy().length)
+      return this.brgyOptions().some((o) => this.brgyState.has(o.id))
+        ? 'No center in the chosen barangays.'
+        : 'Choose at least one barangay.';
+    return 'No center has this status in the chosen barangays.';
+  });
   protected readonly shown = computed(() => {
     const s = this.status();
-    const list = this.cards().filter((c) => !s || c.status === s);
+    const list = this.inBrgy().filter((c) => !s || c.status === s);
     return [...list].sort(
       this.sort() === 'name'
         ? (a, b) => a.name.localeCompare(b.name)
@@ -228,6 +252,7 @@ export class SakunaCentresBoard {
       ]);
       if (epoch !== this.epoch) return;
       const names = new Map(refs.items.map((b) => [b.id, b.name]));
+      this.brgys.set(refs.items);
       const scope = this.access.scopeFilter();
       const cards = rows.map((r) => this.card(r, names)).filter((c) => scope === 'ALL' || c.barangay === scope);
       this.cards.set(cards);
@@ -305,6 +330,7 @@ export class SakunaCentresBoard {
       id: r.id,
       name: p.name,
       barangay: names.get(p.barangay_id) ?? '',
+      barangayId: p.barangay_id,
       status: p.reported_status,
       capacity: p.reported_capacity && p.reported_capacity > 0 ? p.reported_capacity : null,
       counts: null,
@@ -324,7 +350,12 @@ export class SakunaCentresBoard {
       title: 'Evacuation centers',
       by: this.access.current().role,
       empty: s ? 'No center has this status.' : 'No center profiles yet.',
-      lines: [(s ? 'Status: ' + s + ' · ' : '') + this.shown().length + (this.shown().length === 1 ? ' center' : ' centers')],
+      lines: [
+        (this.brgyNote() ? this.brgyNote() + ' · ' : '') +
+          (s ? 'Status: ' + s + ' · ' : '') +
+          this.shown().length +
+          (this.shown().length === 1 ? ' center' : ' centers'),
+      ],
       heads: ['Center', 'Barangay', 'Status', 'Capacity', 'Present now', 'Contact'],
       rows: this.shown().map((c) => [
         c.name + (c.sample ? ' (sample record)' : ''),
@@ -342,6 +373,12 @@ export class SakunaCentresBoard {
     });
   }
 
+  /** For Print list: which barangays were chosen, when not all. */
+  private brgyNote() {
+    const opts = this.brgyOptions(),
+      on = opts.filter((o) => this.brgyState.has(o.id));
+    return on.length < opts.length ? 'Barangays: ' + (on.map((o) => o.name).join(', ') || 'none') : '';
+  }
   private ratio(c: Card) {
     return c.counts && c.capacity ? c.counts.present / c.capacity : -1;
   }
@@ -369,7 +406,7 @@ export class SakunaCentresBoard {
     return toneOf(s);
   }
   protected countOf(s: string) {
-    return this.cards().filter((c) => c.status === s).length;
+    return this.inBrgy().filter((c) => c.status === s).length;
   }
   protected fmt(n: number) {
     return num(n);
