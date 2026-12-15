@@ -8,8 +8,6 @@
   <span class="sp"></span>
   @if (view === 'inventory' && canView()) {
     <div class="acts">
-      <a class="btn" [routerLink]="link('stock-adjust')"><app-icon name="scale" [size]="16" />Correct a count</a>
-      <a class="btn" [routerLink]="link('batch-create')"><app-icon name="plus" [size]="16" />New empty batch</a>
       <a class="btn primary" [routerLink]="link('stock-receive')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
         ><app-icon name="download" [size]="16" />Receive stock</a
       >
@@ -20,7 +18,8 @@
   <app-relief-tabs
     [active]="view === 'stock-ledger' ? 'ledger' : 'inventory'"
     [sub]="view === 'stock-receive' ? 'receive' : view === 'inventory' ? 'stock' : ''"
-    [row]="view === 'stock-receive'"
+    [row]="view !== 'stock-ledger'"
+    [menu]="true"
   />
 }
 @if (error()) {

@@ -145,7 +145,11 @@ export class ReliefTabs {
     ];
   });
   protected readonly groups = computed(() => (this.stock() === false ? RELIEF_PAGES.filter((g) => g.group !== 'inventory') : RELIEF_PAGES));
-  protected readonly subRow = computed(() => (this.row() ? (this.groups().find((g) => g.group === this.active()) ?? null) : null));
+  /** The pages of the active tab, when it holds more than one (Handoff's one page needs no row under it). */
+  protected readonly subRow = computed(() => {
+    const group = this.row() ? this.groups().find((g) => g.group === this.active()) : undefined;
+    return group && group.pages.length > 1 ? group : null;
+  });
   protected outside(e: Event) {
     if (this.open() && !this.host.contains(e.target as Node)) this.open.set(false);
   }

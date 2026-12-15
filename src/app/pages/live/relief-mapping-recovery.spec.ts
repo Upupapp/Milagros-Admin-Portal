@@ -69,7 +69,7 @@ describe('ReliefMappingRecoveryPage', () => {
   it('checks for an unconfirmed mapping of the actual staff member and says when there is none', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person');
-    expect(x.render()).toContain('No unconfirmed assessment mapping is saved for this account.');
+    expect(x.render()).toContain('No unconfirmed program choice is saved for this account.');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {
@@ -86,18 +86,18 @@ describe('ReliefMappingRecoveryPage', () => {
     const x = await setup();
     const recover = vi.spyOn(x.page.model, 'recover').mockResolvedValue(undefined as never);
     x.page.model.pending.set({ uuid: '00000000-0000-4000-8000-000000000004' } as never);
-    expect(x.render()).toContain('Mapping outcome unconfirmed');
-    (x.el().querySelector('button.btn') as HTMLButtonElement).click();
+    expect(x.render()).toContain('Program choice not confirmed yet');
+    (x.el().querySelector('section button.btn') as HTMLButtonElement).click();
     expect(recover).toHaveBeenCalledOnce();
     x.page.model.storageError.set(true);
     x.render();
-    expect((x.el().querySelector('button.btn') as HTMLButtonElement).disabled).toBe(true);
+    expect((x.el().querySelector('section button.btn') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('continues to the assessment while under review and to the decision afterwards', async () => {
     const x = await setup();
     x.page.model.result.set(result('under_review') as never);
-    expect(x.render()).toContain('Original mapping confirmed');
+    expect(x.render()).toContain('The program choice was recorded');
     expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-5/assessment"]')).not.toBeNull();
     x.page.model.result.set(result('approved') as never);
     x.render();

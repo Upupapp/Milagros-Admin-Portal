@@ -680,10 +680,14 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
       () => fixture.detectChanges(),
     );
     const head = el.querySelector('.rhead')!;
-    expect([...head.querySelectorAll('a')].map((a) => a.textContent!.trim())).toEqual([
-      'Correct a count',
-      'New empty batch',
+    // 15 Dec 2026: Count correction and New empty batch sit in the row under the tabs; the head keeps Receive stock.
+    expect([...head.querySelectorAll('a')].map((a) => a.textContent!.trim())).toEqual(['Receive stock']);
+    expect([...el.querySelectorAll('app-relief-tabs .rsub a')].map((a) => a.textContent!.trim())).toEqual([
+      'Stock',
       'Receive stock',
+      'Count correction',
+      'New empty batch',
+      'Warehouses, items & cycles',
     ]);
     expect(text()).toContain('Stock recording: Available');
     expect(el.querySelector('tr.exp')).toBeNull();

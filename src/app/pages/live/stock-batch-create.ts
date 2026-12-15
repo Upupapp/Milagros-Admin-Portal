@@ -8,10 +8,8 @@ import { ReliefApi, ReliefItem, ReliefLot, ReliefWarehouse } from '../../core/re
 import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
 import { Toasts } from '../../core/toast';
-import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { InfoTip } from '../info-tip';
-import { BackLink } from '../back-link';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
 type Pending = { schema: 1; actor: string; body: CreateBatch; preview: UnitPreview; received: boolean };
@@ -59,7 +57,7 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
 }
 @Component({
   selector: 'app-stock-batch-create',
-  imports: [BackLink, FormsModule, RouterLink, Icon, ReliefTabs, InfoTip],
+  imports: [FormsModule, RouterLink, ReliefTabs, InfoTip],
   templateUrl: './stock-batch-create.html',
   styles: [
     RELIEF_STYLES,

@@ -1,6 +1,6 @@
 import { Component, DestroyRef, ViewChild, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -19,17 +19,13 @@ const LIST_PAGES = 5;
 
 @Component({
   selector: 'app-live-relief-qr-lookup',
-  imports: [FormsModule, RouterLink, ReliefQrCapture, ReliefQrResult, ReliefPhysicalPage, Icon, ReliefTabs],
+  imports: [FormsModule, ReliefQrCapture, ReliefQrResult, ReliefPhysicalPage, Icon, ReliefTabs],
   template: `
     <header class="rhead">
       <h1>QR distribution lookup</h1>
-      <span class="sp"></span>
-      @if (allowed() && enabled) {
-        <a class="rlink" routerLink="/sakuna/relief-and-logistics/program-rules"><app-icon name="chevron" [size]="14" />Program rules</a>
-      }
     </header>
     @if (canOpen()) {
-      <app-relief-tabs active="handoff" />
+      <app-relief-tabs active="handoff" sub="lookup" [menu]="true" />
     }
     @if (!allowed() || !enabled) {
       <p class="rnote" role="status">Sign in with your own relief staff account on the live system to look up QR codes. No lookup is available here.</p>

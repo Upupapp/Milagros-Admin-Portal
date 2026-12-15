@@ -15,9 +15,30 @@
   display: grid;
   gap: var(--s-3);
 }
+/* 15 Dec 2026: one page title for every relief page, the size and weight of the shared relief head (RELIEF_STYLES .rhead). */
 h1 {
-  font-size: var(--fs-3xl);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
   margin-block: var(--s-2);
+}
+.rhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.rhead h1 {
+  margin: 0;
+}
+.rhead .sp {
+  flex: 1 1 auto;
+}
+.rhead .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
 }
 h2 {
   font-size: var(--fs-xl);
