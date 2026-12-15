@@ -26,6 +26,8 @@ export interface GroupTab {
   notSuperAdmin?: boolean;
   /** Not linked any more (owner, 15 Dec 2026): the page keeps its group, but no tab or tool link shows it. */
   unlinked?: boolean;
+  /** Not in the tab row (Centers design, owner 15 Dec 2026): reached from the center page, and still where the sidebar lands for someone who holds only this. */
+  inPage?: boolean;
   /** URL prefixes that belong to this tab (its own page and record pages opened from it). */
   match: RegExp;
 }
@@ -122,7 +124,8 @@ export const SAKUNA_GROUPS: Group[] = [
         mode: 'local',
         match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/,
       },
-      // Centers design (owner, 15 Dec 2026): the map is the board's Map view, so API builds have no separate Map tab.
+      // Centers design (owner, 15 Dec 2026): API builds show four tabs, Centers, Evacuees, Receiving and Family profiling.
+      // The map is the board's Map view; Readiness and Configuration open from the center page (inPage).
       {
         label: 'Map',
         path: '/sakuna/evacuation-centres/map',
@@ -133,6 +136,7 @@ export const SAKUNA_GROUPS: Group[] = [
       {
         label: 'Readiness',
         path: '/sakuna/centre-readiness',
+        inPage: true,
         subs: ['centre-readiness'],
         mode: 'api',
         match: /^\/sakuna\/centre-readiness(\/|$)/,
@@ -140,6 +144,7 @@ export const SAKUNA_GROUPS: Group[] = [
       {
         label: 'Configuration',
         path: '/sakuna/centre-configuration',
+        inPage: true,
         subs: ['centre-configuration'],
         mode: 'api',
         match: /^\/sakuna\/(centre-configuration|centre-originals)(\/|$)/,
@@ -280,6 +285,10 @@ const allowed =
 
 /** The tabs of a group this person can open, in order. */
 export function visibleTabs(g: Group, p: Person, mode: Mode): GroupTab[] {
+  return g.tabs.filter((t) => !t.inPage).filter(allowed(p, mode, g.tab));
+}
+/** Where someone lands in a group: their first tab, counting the ones reached from inside a page. */
+export function landingTabs(g: Group, p: Person, mode: Mode): GroupTab[] {
   return g.tabs.filter(allowed(p, mode, g.tab));
 }
 export function visibleTools(g: Group, p: Person, mode: Mode): GroupTab[] {
@@ -300,7 +309,7 @@ export interface SidebarEntry {
 export function sakunaEntries(p: Person, mode: Mode, subs: { label: string; slug: string }[]): SidebarEntry[] {
   const out: SidebarEntry[] = [];
   for (const g of SAKUNA_GROUPS) {
-    const first = visibleTabs(g, p, mode)[0] ?? visibleTools(g, p, mode)[0];
+    const first = landingTabs(g, p, mode)[0] ?? visibleTools(g, p, mode)[0];
     if (first) out.push({ key: g.key, label: g.label, path: first.path });
   }
   for (const s of subs)

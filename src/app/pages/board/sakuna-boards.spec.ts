@@ -501,7 +501,13 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.text()).toContain('Setup 0 of 5');
     expect(t.hrefs()).toContain('/sakuna/evacuation-centres/profile/c1');
     expect(t.body.querySelector('main nav.grouptabs')).toBeNull();
-    expect(t.hrefs()).toContain('/sakuna/centre-readiness');
+    // Centers design (owner, 15 Dec 2026): four tabs; Readiness and Configuration open from the center page.
+    expect(Array.from(t.body.querySelectorAll('main app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual([
+      'Centers',
+      'Evacuees',
+      'Receiving',
+      'Family profiling',
+    ]);
   });
 
   it("Hotlines (owner ruling c): the board is the public coordination contacts; Shown in app publishes and withdraws, and the phone is the app's Emergency contacts", async () => {

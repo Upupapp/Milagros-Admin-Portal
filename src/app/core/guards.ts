@@ -3,7 +3,7 @@ import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { AccessService, apiHidden, apiHiddenPage, can, canManageChats, canOpenChats, canOpenSub } from './access';
 import { tabByKey } from './nav';
 import { canOpenOverview, isOverviewTab } from './overview';
-import { SAKUNA_GROUPS, canOpenSakunaFaq, visibleTabs } from './sakuna-groups';
+import { SAKUNA_GROUPS, canOpenSakunaFaq, landingTabs } from './sakuna-groups';
 
 /** The portal needs a signed-in person. In API mode a saved session is checked with the server first. */
 export const authGuard: CanActivateFn = async () => {
@@ -123,7 +123,7 @@ export const centresEntryGuard: CanActivateFn = () => {
   if (canOpenSub(me, 'sakuna', 'evacuation-centres')) return router.createUrlTree(['/sakuna/evacuation-centres/not-available']);
   // E2E1-12: someone with another tab of the group (the MSWDO Officer: Evacuees) lands on their first one, as the sidebar does.
   const group = SAKUNA_GROUPS.find((g) => g.key === 'evacuation-centres');
-  const first = group ? visibleTabs(group, me, access.mode === 'local' ? 'local' : 'api')[0] : undefined;
+  const first = group ? landingTabs(group, me, access.mode === 'local' ? 'local' : 'api')[0] : undefined;
   if (first && first.path !== '/sakuna/evacuation-centres') return router.parseUrl(first.path);
   return router.createUrlTree(['/no-access']);
 };

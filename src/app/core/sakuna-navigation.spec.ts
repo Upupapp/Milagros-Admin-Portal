@@ -106,12 +106,8 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
 
   it('shows a tab only when the person can open the sub its route checks', () => {
     const ec = SAKUNA_GROUPS.find((g) => g.key === 'evacuation-centres')!;
-    expect(visibleTabs(ec, ROLES['centreManager'], 'api').map((t) => t.label)).toEqual([
-      'Readiness',
-      'Evacuees',
-      'Receiving',
-      'Family profiling',
-    ]);
+    // Centers design (owner, 15 Dec 2026): Readiness and Configuration are not tabs; the Center Manager still lands on Readiness.
+    expect(visibleTabs(ec, ROLES['centreManager'], 'api').map((t) => t.label)).toEqual(['Evacuees', 'Receiving', 'Family profiling']);
     expect(visibleTabs(ec, ROLES['desk'], 'api').map((t) => t.label)).toEqual(['Centers', 'Evacuees', 'Receiving', 'Family profiling']);
     expect(visibleTabs(ec, ROLES['head'], 'api').map((t) => t.label)).toEqual([]);
     expect(visibleTabs(ec, ROLES['head'], 'local').map((t) => t.label)).toEqual(['Centers', 'Map', 'Configuration']);
