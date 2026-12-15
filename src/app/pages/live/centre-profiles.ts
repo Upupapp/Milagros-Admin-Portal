@@ -222,6 +222,7 @@ export function centreCommandCopy(
     .wide { grid-column: 1 / -1; }
     .chd { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
     .chd h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+    .chd > .btn, .chd > button { flex-shrink: 0; white-space: nowrap; }
     .ct { display: flex; flex-direction: column; gap: var(--s-0); }
     .cbody h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
     .kv2 { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); font-size: var(--fs-md); }
