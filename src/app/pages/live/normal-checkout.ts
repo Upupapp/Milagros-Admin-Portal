@@ -42,6 +42,8 @@ export class NormalCheckoutPage {
   readonly manualSource = signal('');
   readonly physicalDeparture = signal(false);
   readonly finalReviewed = signal(false);
+  /** The one button is running its steps: what staff wrote and ticked stays until they are done. */
+  readonly recording = signal(false);
   readonly now = signal(Date.now());
   readonly aggregateId = computed(() => this.params()?.get('id') ?? '');
   readonly actual = computed(
@@ -253,7 +255,9 @@ export class NormalCheckoutPage {
       this.model.draft();
       this.model.pending();
       this.model.options();
-      untracked(() => this.clearPhysical());
+      untracked(() => {
+        if (!this.recording()) this.clearPhysical();
+      });
     });
     effect(() => {
       const c = this.model.current();
@@ -268,6 +272,7 @@ export class NormalCheckoutPage {
     const timer = setInterval(() => this.now.set(Date.now()), 1000);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
+      clearTimeout(this.readTimer);
       this.epoch++;
       this.model.destroy();
     });
@@ -339,10 +344,32 @@ export class NormalCheckoutPage {
   chooseMember(id: string, on: boolean) {
     this.clearPhysical();
     this.model.toggleMember(id, on);
+    this.readRoomSoon();
+  }
+  /**
+   * The room and its counts are read once the choosing stops (owner, 16 Dec 2026), not on a button. The list is locked
+   * while they are read, so a read on every tick would refuse the next one.
+   */
+  readonly reading = signal(false);
+  private readTimer: ReturnType<typeof setTimeout> | undefined;
+  private readRoomSoon() {
+    clearTimeout(this.readTimer);
+    const wanted = () => this.canManage() && !!this.model.selected().length && !this.model.options();
+    this.reading.set(wanted());
+    if (!wanted()) return;
+    this.readTimer = setTimeout(() => {
+      this.reading.set(false);
+      if (wanted()) void this.model.reviewOptions();
+    }, 500);
   }
   note(field: 'reported_destination' | 'follow_up_note', status: '' | 'recorded' | 'not_known_or_not_provided', detail = '') {
     this.clearPhysical();
     this.model.setNote(field, status || null, detail);
+  }
+  /** A note box: typing records it, clearing it puts it back to not given. */
+  noteText(field: 'reported_destination' | 'follow_up_note', text: string) {
+    this.physicalDeparture.set(false);
+    this.model.setNote(field, text.trim() ? 'recorded' : null, text);
   }
   noteDetail(field: 'reported_destination' | 'follow_up_note', detail: string) {
     this.clearPhysical();
@@ -390,6 +417,53 @@ export class NormalCheckoutPage {
   /** "1 family", "3 families", "Unknown families" (E2E 10 Dec 2026: "1 families"). */
   counted(n: number | null | undefined, one: string, many: string) {
     return n === null || n === undefined ? 'Unknown ' + many : plural(n, one, many);
+  }
+  /** Ready for the one button: people chosen and their room read, how it was checked written, and the tick. */
+  readonly canRecord = computed(
+    () =>
+      this.canManage() &&
+      !this.recording() &&
+      !this.model.locked() &&
+      !!this.model.selected().length &&
+      !!this.model.options()?.source &&
+      this.model.options()?.authority.status === 'available' &&
+      !this.model.draft()?.consumed_at &&
+      this.notesReady() &&
+      this.physicalDeparture() &&
+      !!this.manualSource().trim() &&
+      Array.from(this.manualSource()).length <= 2000,
+  );
+  /** A note started must have its text; one left alone is recorded as "Not known or not provided". */
+  readonly notesReady = computed(() =>
+    Object.values(this.model.departure()).every((n) => n.status !== 'recorded' || !!String(n.detail ?? '').trim()),
+  );
+  /**
+   * "Confirm and record departure" (owner, 16 Dec 2026): one tick and one button in place of Save draft, Confirm in person,
+   * a second tick and Record departures. The server still gets its three steps in order (the notes, the in-person check, the
+   * departure), each checked before the next; it stops at the first that is refused, and nothing after it is sent.
+   */
+  async record() {
+    if (!this.canRecord()) return;
+    const source = this.manualSource().trim(),
+      epoch = this.epoch,
+      on = () => epoch === this.epoch && this.canManage() && !this.model.error() && !this.model.locked();
+    this.recording.set(true);
+    this.model.error.set('');
+    try {
+      for (const field of ['reported_destination', 'follow_up_note'] as const)
+        if (!this.model.departure()[field].status) this.model.setNote(field, 'not_known_or_not_provided');
+      if (!this.model.canAttest()) await this.model.save();
+      if (!on() || !this.model.canAttest()) return;
+      await this.model.attest(source);
+      if (!on() || !this.model.canCheckout()) return;
+      await this.model.checkout();
+    } finally {
+      this.recording.set(false);
+      if (epoch === this.epoch) {
+        this.physicalDeparture.set(false);
+        if (this.departed()) this.clearPhysical();
+      }
+    }
   }
   async save() {
     if (this.canManage()) await this.model.save();

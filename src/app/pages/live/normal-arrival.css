@@ -345,3 +345,20 @@ details.card > summary {
 .nneed input {
   width: 100%;
 }
+.nneed input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ctl);
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+}
+.nneed input:focus-visible {
+  border-color: var(--brand);
+}
+.places {
+  margin: 0;
+  color: var(--ink);
+}

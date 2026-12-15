@@ -362,3 +362,27 @@ details > summary {
   font-size: var(--fs-sm);
   color: var(--brand-700);
 }
+.ngrid input,
+.stack > .field > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ctl);
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+}
+.ngrid input:focus-visible,
+.stack > .field > input:focus-visible {
+  border-color: var(--brand);
+}
+.btn.link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--brand-700);
+  font-weight: 500;
+}

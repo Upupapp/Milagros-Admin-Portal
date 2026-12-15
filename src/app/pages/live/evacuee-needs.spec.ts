@@ -127,9 +127,21 @@ describe('Evacuee monitoring: centers now and family support needs (board 4)', (
       '/residents/household-vulnerability',
       '/residents/household-vulnerability/assisted',
     ]);
-    expect(tiles[2].textContent).toContain('Show these families');
+    // Owner, 16 Dec 2026: one link for the card, and no tile for a need no family has.
+    expect(Array.from(el.querySelectorAll('.bhead a')).map((a) => a.textContent)).toEqual(['Open the vulnerability registry']);
+
     expect(el.textContent).toContain('Recorded needs of the 40 families in the centers');
     expect(el.textContent).toContain('families without a record count as not recorded (4)');
+  });
+
+  it('leaves out a need no family has (owner, 16 Dec 2026)', async () => {
+    const none = { key: 'pwd', label: 'Person with disability', families: 0 };
+    const { el } = await render({ ...CENTRES, support_needs: { ...CENTRES.support_needs, needs: [...CENTRES.support_needs.needs, none] } });
+    expect(Array.from(el.querySelectorAll('.needs .l')).map((l) => l.textContent)).toEqual([
+      'Infant',
+      'Senior citizen',
+      'Help to evacuate',
+    ]);
   });
 
   it('lists the needs per center, with present over capacity and families', async () => {

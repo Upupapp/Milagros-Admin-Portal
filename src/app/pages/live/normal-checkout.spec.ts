@@ -484,9 +484,9 @@ describe('normal checkout page deliberate staff boundaries', () => {
     return d!.querySelector('dd')!.textContent!.replace(/\s+/g, ' ').trim();
   };
   const recordButton = () =>
-    Array.from(fixture.nativeElement.querySelectorAll('aside.csum button') as NodeListOf<HTMLButtonElement>).find(
-      (b) => b.textContent === 'Record departures',
-    )!;
+    Array.from(
+      fixture.nativeElement.querySelectorAll('section[aria-labelledby="nc-confirm"] button') as NodeListOf<HTMLButtonElement>,
+    ).find((b) => b.textContent === 'Confirm and record departure')!;
   it('QA flow 06: a center without a checked count reads plainly and says what staff should do', async () => {
     const api = await setup(true, false, true);
     api.options.mockRejectedValue(Error('unavailable'));
@@ -539,18 +539,16 @@ describe('normal checkout page deliberate staff boundaries', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(Array.from(el.querySelectorAll('.cmain > section h2')).map((h) => h.textContent!.replace(/^\d\s*/, ''))).toEqual([
       'People',
-      'Departure notes',
+      'Notes optional',
       'Confirm',
     ]);
-    expect(el.querySelector('.cgrid > aside.csum h2')!.textContent).toBe('Checkout summary');
+    expect(el.querySelector('.cgrid > aside.csum h2')!.textContent).toBe('Summary');
     expect(row('Leaving')).toBe('0 of 3');
     expect(row('Stays')).toBe('Sample head, Sample child, Sample elder');
     // Everyone present is in one room: the summary names it once and the rows don't repeat it.
-    expect(row('Source room')).toBe('Recorded center and room');
+    expect(row('Room')).toBe('Recorded center and room');
     expect(row('Room now')).toBe('2 present / 1 family');
     expect(el.querySelector('.plist .member .block')).toBeNull();
-    expect(row('Draft')).toBe('Not saved');
-    expect(row('In-person check')).toBe('Not checked yet');
     const boxes = Array.from(el.querySelectorAll('.plist input[type="checkbox"]')) as HTMLInputElement[];
     expect(boxes.map((b) => b.disabled)).toEqual([false, false, true]);
     boxes[0].click();
@@ -567,24 +565,8 @@ describe('normal checkout page deliberate staff boundaries', () => {
     page.model.options.set({ source, counter_reads: c.counter_reads, authority: c.authority } as unknown as NCOptions);
     fixture.detectChanges();
     // E2E 11 Dec 2026: "· read only" beside the room, though nothing in the summary can be changed.
-    expect(row('Source room')).toBe('Sample center A (test only) / Sample room 1');
+    expect(row('Room')).toBe('Sample center A (test only) / Sample room 1');
     expect(row('Room now')).toBe('2 present / 1 family');
-    page.model.draft.set({
-      id: 'draft',
-      consumed_at: null,
-      confirmation: null,
-      selection: { member_ids: ['a', 'b'], source },
-      departure: {
-        reported_destination: { status: 'recorded', detail: 'Sample relative’s house' },
-        follow_up_note: { status: 'not_known_or_not_provided', detail: '' },
-      },
-    } as unknown as NCDraft);
-    fixture.detectChanges();
-    expect(row('Draft')).toBe('Saved · not used yet');
-    expect(row('Notes')).toBe('Destination: Sample relative’s houseFollow-up: Not known or not provided');
-    page.model.confirmation.set({ token_id: 'token', expires_at: '2099-01-01T00:00:00Z' });
-    fixture.detectChanges();
-    expect(row('In-person check')).toContain('Expires');
   });
   it('after departures are recorded, the summary agrees with the receipt and spent actions are gone (E2E 11 Dec 2026)', async () => {
     await setup(true, false, true);
@@ -627,13 +609,12 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(row('Left')).toContain('2 of 3');
     expect(row('Room now')).toBe('Left the center · 11 Dec 2026, 10:15 AM');
     expect(row('In-person check')).toBe('Checked · 11 Dec 2026, 10:14 AM');
-    expect(row('Draft')).toBe('Used for the recorded departures');
     expect(el.querySelector('aside.csum [role="status"]')!.textContent).toBe(
       'Departures recorded 11 Dec 2026, 10:15 AM. The receipt is below.',
     );
     expect(recordButton()).toBeUndefined();
-    expect(el.querySelector('aside.csum input[name="final-reviewed"]')).toBeNull();
-    expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent)).not.toContain('Review source and counts');
+    expect(el.textContent).toContain('Departure receipt');
+    expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent)).not.toContain('Check the room again');
     expect(el.querySelector('#nc-confirm ~ fieldset, section[aria-labelledby="nc-confirm"] fieldset')).toBeNull();
     // The draft the receipt shows is not listed again; the older one is listed once, dated, with nothing to press.
     const lines = Array.from(el.querySelectorAll('.drafts .dline')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
@@ -641,80 +622,95 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(el.querySelector('.drafts button')).toBeNull();
     expect(el.textContent).not.toMatch(/consumed/i);
   });
-  it('shows how long the physical confirmation has left, and what to do once it has expired (E2E 11 Dec 2026)', async () => {
-    await setup(true, false, true);
-    page.model.current.set(presentCurrent());
-    const expires_at = '2026-12-11T02:16:00.000Z';
-    page.model.confirmation.set({ token_id: 'token', expires_at });
-    // Set and read in one turn, so the page's one-second clock cannot move in between.
-    page.now.set(Date.parse(expires_at) - 100_000);
-    fixture.detectChanges();
-    expect(row('In-person check')).toBe('Expires 10:16 AM · 1 min 40 s left');
-    page.now.set(Date.parse(expires_at) + 1000);
-    fixture.detectChanges();
-    expect(row('In-person check')).toBe('Expired at 10:16 AM');
-    expect((fixture.nativeElement as HTMLElement).querySelector('aside.csum [role="alert"]')!.textContent).toBe(
-      'The in-person check expired at 10:16 AM. It lasts 2 minutes: check again in 3 Confirm, then record the departures straight away.',
-    );
-  });
-  it('Record departures stays disabled until the final checkbox is ticked, and records only then', async () => {
-    await setup(true, false, true);
-    const c = presentCurrent(),
-      selection = { member_ids: ['a', 'b'], source },
-      departure = {
-        reported_destination: { status: 'recorded' as const, detail: 'Sample relative’s house' },
-        follow_up_note: { status: 'not_known_or_not_provided' as const, detail: '' },
-      };
-    page.model.context.set(context);
-    page.model.current.set(c);
-    page.model.selected.set(['a', 'b']);
-    page.model.departure.set(departure);
-    page.model.options.set({
-      aggregate_id: c.aggregate.id,
-      aggregate_version: c.aggregate.version,
-      member_ids: ['a', 'b'],
-      source,
-      authority: c.authority,
-      selection,
-      counters: [],
-      counter_reads: c.counter_reads,
-      counters_complete: true,
-    } as unknown as NCOptions);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement,
-      final = el.querySelector('aside.csum input[name="final-reviewed"]') as HTMLInputElement;
-    expect(recordButton().disabled).toBe(true);
-    expect(final.disabled).toBe(true);
-    const expires_at = '2099-01-01T00:00:00Z';
-    page.model.draft.set({
-      id: 'draft',
-      consumed_at: null,
-      confirmation: { token_id: 'token', expires_at },
-      selection,
-      departure: checkoutDeparture(departure),
-    } as unknown as NCDraft);
-    page.model.confirmation.set({ token_id: 'token', expires_at });
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(page.model.canCheckout()).toBe(true);
-    expect(final.disabled).toBe(false);
-    expect(recordButton().disabled).toBe(true);
-    const checkout = vi.spyOn(page.model, 'checkout').mockResolvedValue();
-    recordButton().click();
-    expect(checkout).not.toHaveBeenCalled();
-    final.click();
-    fixture.detectChanges();
-    expect(page.finalReviewed()).toBe(true);
-    expect(recordButton().disabled).toBe(false);
-    recordButton().click();
-    await fixture.whenStable();
-    expect(checkout).toHaveBeenCalledOnce();
-    final.click();
-    fixture.detectChanges();
-    expect(recordButton().disabled).toBe(true);
+  describe('one tick and one button (owner, 16 Dec 2026)', () => {
+    const selection = { member_ids: ['a', 'b'], source };
+    /** The three server steps, each leaving the model as the real one does. */
+    function steps(refuse?: 'save' | 'attest') {
+      const sent: string[] = [],
+        m = page.model;
+      const draft = () => ({ id: 'draft', consumed_at: null, confirmation: null, selection, departure: checkoutDeparture(m.departure()) });
+      vi.spyOn(m, 'save').mockImplementation(async () => {
+        sent.push('save');
+        if (refuse === 'save') return m.error.set('Refused');
+        m.draft.set(draft() as unknown as NCDraft);
+      });
+      vi.spyOn(m, 'attest').mockImplementation(async (how) => {
+        sent.push('attest:' + how);
+        if (refuse === 'attest') return m.error.set('Refused');
+        const confirmation = { token_id: 'token', expires_at: '2099-01-01T00:00:00Z' };
+        m.draft.set({ ...draft(), confirmation } as unknown as NCDraft);
+        m.confirmation.set(confirmation);
+      });
+      vi.spyOn(m, 'checkout').mockImplementation(async () => {
+        sent.push('checkout');
+      });
+      return sent;
+    }
+    async function ready() {
+      await setup(true, false, true);
+      const c = presentCurrent();
+      page.model.error.set('');
+      page.model.context.set(context);
+      page.model.current.set(c);
+      page.model.selected.set(['a', 'b']);
+      page.model.options.set({
+        aggregate_id: c.aggregate.id,
+        aggregate_version: c.aggregate.version,
+        member_ids: ['a', 'b'],
+        source,
+        authority: c.authority,
+        selection,
+        counters: [],
+        counter_reads: c.counter_reads,
+        counters_complete: true,
+      } as unknown as NCOptions);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    it('needs how it was checked and the tick, names who left and where, then records all three steps in order', async () => {
+      await ready();
+      const el = fixture.nativeElement as HTMLElement,
+        tick = el.querySelector('input[name="checked-left"]') as HTMLInputElement,
+        sent = steps();
+      expect(tick.closest('label')!.textContent).toContain(
+        'I checked in person that Sample head, Sample child left Sample center A (test only) / Sample room 1.',
+      );
+      expect(recordButton().disabled).toBe(true);
+      tick.click();
+      fixture.detectChanges();
+      expect(recordButton().disabled).toBe(true);
+      page.manualSource.set(' Saw them leave ');
+      fixture.detectChanges();
+      expect(recordButton().disabled).toBe(false);
+      recordButton().click();
+      await fixture.whenStable();
+      expect(sent).toEqual(['save', 'attest:Saw them leave', 'checkout']);
+      // Notes left blank are recorded as not known, never as text.
+      expect(page.model.departure().reported_destination).toEqual({ status: 'not_known_or_not_provided', detail: '' });
+    });
+    it.each(['save', 'attest'] as const)('stops when %s is refused, and sends nothing after it', async (refuse) => {
+      await ready();
+      const sent = steps(refuse);
+      page.manualSource.set('Saw them leave');
+      page.physicalDeparture.set(true);
+      await page.record();
+      expect(sent.at(-1)).toMatch(new RegExp('^' + refuse));
+      expect(sent).not.toContain('checkout');
+      expect(page.recording()).toBe(false);
+      // A new try needs a new tick; what was written stays.
+      expect(page.physicalDeparture()).toBe(false);
+      expect(page.manualSource()).toBe('Saw them leave');
+    });
+    it('changing a note clears the tick', async () => {
+      await ready();
+      page.physicalDeparture.set(true);
+      page.noteText('reported_destination', 'Sample relative’s house');
+      expect(page.physicalDeparture()).toBe(false);
+      expect(page.model.departure().reported_destination).toEqual({ status: 'recorded', detail: 'Sample relative’s house' });
+      page.noteText('reported_destination', '  ');
+      expect(page.model.departure().reported_destination.status).toBeNull();
+    });
   });
   /** Flow 06 final run (11 Dec 2026): POPULATION_RECONCILIATION_REQUIRED says what to do and links to Center readiness. */
   it('links a count that needs checking to Center readiness for someone who may open it', async () => {

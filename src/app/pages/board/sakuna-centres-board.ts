@@ -65,7 +65,7 @@ type View = 'grid' | 'list' | 'map';
       @if (canAdd()) { <a inBanner class="btn light" routerLink="/sakuna/centre-profiles/profile/new"><app-icon name="plus" [size]="16" />Add center</a> }
       @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload center profiles</a> }
       @if (canCheckIn()) { <!-- QA (10 Dec 2026): check-in starts from the family list (choose the family, then Check arrival). -->
-      <a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring"><app-icon name="qr" [size]="16" />Check in a family</a> }
+      <a inBanner class="btn light" [routerLink]="checkInLink()"><app-icon name="qr" [size]="16" />Check in a family</a> }
       @if (!loading() && !error()) { <button inBanner type="button" class="btn light" [disabled]="counting()" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
       <div bannerAside class="meter" role="group" aria-label="Places used">
         <div class="mtop"><span>Places used</span>@if (totals().known) { <b>{{ fmt(totals().present) }}</b><span>of {{ fmt(totals().capacity) }}</span> } @else { <b>–</b> }</div>
@@ -119,7 +119,7 @@ type View = 'grid' | 'list' | 'map';
               </div>
               <div class="cmeta">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> }<span class="bnote">{{ counted(c) }}</span></div>
               <div class="cacts">
-                @if (checkable(c)) { <a class="btn soft" routerLink="/sakuna/evacuee-monitoring">Check in</a> }
+                @if (checkable(c)) { <a class="btn soft" [routerLink]="checkInLink()">Check in</a> }
                 <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a>
               </div>
             </article>
@@ -136,7 +136,7 @@ type View = 'grid' | 'list' | 'map';
               <td><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span></td>
               <td>@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
               <td><span class="s">{{ counted(c) }}</span></td>
-              <td class="act">@if (checkable(c)) { <a class="btn small soft" routerLink="/sakuna/evacuee-monitoring">Check in</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
+              <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()">Check in</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
             </tr>
           }</tbody>
         </table></div>
@@ -222,6 +222,11 @@ export class SakunaCentresBoard {
     () =>
       canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') &&
       can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Check in'),
+  );
+  /** Check in starts at the family search (owner, 16 Dec 2026); someone who may not register families starts at the list. */
+  protected readonly checkInLink = computed(
+    () =>
+      '/sakuna/evacuee-monitoring' + (can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Register evacuees') ? '/checkin' : ''),
   );
   /** Add center: the profile editor's own rule (Edit centre profiles with private details, not while viewing as someone). */
   protected readonly canAdd = computed(() => {

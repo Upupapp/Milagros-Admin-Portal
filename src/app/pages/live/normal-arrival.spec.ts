@@ -587,7 +587,6 @@ describe('normal arrival stepper', () => {
     (el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).click();
     await render();
     await click('Next: Room');
-    await click('Check rooms');
     await until(
       () => !page.model.busy() && !!page.model.context()?.options_complete,
       () => fixture.detectChanges(),
@@ -647,7 +646,6 @@ describe('normal arrival stepper', () => {
     (el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).click();
     await render();
     await click('Next: Room');
-    await click('Check rooms');
     await until(
       () => !page.model.busy() && !!page.model.context()?.options_complete,
       () => fixture.detectChanges(),
@@ -768,7 +766,7 @@ describe('normal arrival stepper', () => {
     const notice = await checkUnknownNeeds();
     const link = notice!.querySelector('a') as HTMLAnchorElement;
     expect(link.textContent!.trim()).toBe('Record their needs');
-    expect(link.getAttribute('href')).toBe('/residents/household-vulnerability/edit/family');
+    expect(link.getAttribute('href')).toBe('/residents/household-vulnerability/edit/family?arrival=aggregate');
   });
   describe('support needs on step 1 (owner, 16 Dec 2026)', () => {
     const support = (status: 'unknown' | 'none') => ({ status, help: '' });
@@ -874,7 +872,6 @@ describe('normal arrival stepper', () => {
     expect(heading()).toBe('2. Center and room');
     expect(el().querySelector('.arriving')!.textContent).toContain('✓ Current person');
     expect(button('Next: Confirm')!.disabled).toBe(true);
-    await click('Check rooms');
     await until(
       () => !page.model.busy() && !!page.model.context()?.options_complete,
       () => fixture.detectChanges(),
@@ -947,7 +944,8 @@ describe('normal arrival stepper', () => {
     await click('‹ Back');
     expect(heading()).toBe('3. Confirm they’re here');
     expect(button('Record arrival')).toBeUndefined();
-    expect(availability()).toContain('Choose the arriving people, then check rooms.');
+    // Owner, 16 Dec 2026: the steps say it, so the card that repeated it is gone.
+    expect(availability()).toBeNull();
   });
   it('lists each saved draft once with its date, newest first, and offers Review only on one not used yet (E2E 11 Dec 2026)', async () => {
     const used = { ...draft(), id: 'used', version: 2, consumed_at: '2026-12-11T02:20:00Z', updated_at: '2026-12-11T02:20:00Z' },
@@ -955,7 +953,7 @@ describe('normal arrival stepper', () => {
       open = { ...draft(), id: 'open', updated_at: '2026-12-11T03:00:00Z' };
     api['current'].mockImplementation(async (id: string) => ({ ...currentRecord(id), drafts: [older, used, open, used] }));
     await mount();
-    expect(availability()).toContain('Choose the arriving people, then check rooms.');
+    expect(availability()).toBeNull();
     const lines = Array.from(el().querySelectorAll('.drafts .dline'));
     expect(lines.map((l) => l.querySelector('span')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
       'Original center / Original room · 1 person · saved ' + dateTime(open.updated_at) + ' · not used yet',
@@ -982,7 +980,6 @@ describe('normal arrival stepper', () => {
     (el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).click();
     await render();
     await click('Next: Room');
-    await click('Check rooms');
     await until(
       () => !page.model.busy() && !!page.model.context()?.options_complete,
       () => fixture.detectChanges(),
@@ -1018,9 +1015,11 @@ describe('normal arrival stepper', () => {
     expect(text).not.toContain('Unknown');
     expect(text).not.toContain('No current active rooms are available.');
     expect(text).not.toContain('has no rooms set up yet');
-    expect(empty.querySelector('dl.counts')).toBeNull();
-    // A center with rooms keeps its figures.
-    expect(centres.find((s) => s.querySelector('h3')?.textContent === 'Current center')!.querySelector('dl.counts')).not.toBeNull();
+    expect(empty.querySelector('.places')).toBeNull();
+    // A center with one room says its places once, on the room (owner, 16 Dec 2026).
+    const places = centres.find((s) => s.querySelector('h3')?.textContent === 'Current center')!.querySelectorAll('.places');
+    expect(places).toHaveLength(1);
+    expect(places[0].textContent).toMatch(/ of \d+ places used/);
   });
   it('E2E round 9 (11 Dec 2026): Compare latest arrival records says nothing changed when the records read the same', async () => {
     await mount();
@@ -1030,10 +1029,7 @@ describe('normal arrival stepper', () => {
       reorder = <T extends object>(v: T): T => Object.fromEntries(Object.entries(v).reverse()) as T;
     api['current'].mockImplementation(async (id: string) => reorder({ ...currentRecord(id), server_time: later }));
     api['options'].mockImplementation(async (_id: string, ids: string[]) => reorder({ ...options(ids), server_time: later }));
-    const compare = () =>
-      Array.from(el().querySelectorAll('button')).find(
-        (b) => b.textContent!.trim() === 'Compare latest arrival records',
-      ) as HTMLButtonElement;
+    const compare = () => Array.from(el().querySelectorAll('button')).find((b) => b.textContent!.trim() === 'Refresh') as HTMLButtonElement;
     compare().click();
     await until(
       () => !page.model.busy() && (el().textContent ?? '').includes('Nothing changed since you reviewed.'),

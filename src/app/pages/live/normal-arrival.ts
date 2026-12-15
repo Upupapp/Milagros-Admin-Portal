@@ -121,7 +121,10 @@ export class NormalArrivalPage {
    * The family's reasons under Current availability (E2E 11 Dec 2026: "Choose the arriving people, then check rooms." stayed
    * on the Record step and on the result): none on Record and once the arrival is recorded.
    */
-  readonly availability = computed(() => (this.arrived() || this.step() === 4 ? [] : (this.model.context()?.reasons ?? [])));
+  readonly availability = computed(() =>
+    // "Choose the arriving people, then check rooms." is what the steps already say (owner, 16 Dec 2026).
+    this.arrived() || this.step() === 4 ? [] : (this.model.context()?.reasons ?? []).filter((r) => r !== 'ARRIVAL_OPTIONS_REQUIRED'),
+  );
   /**
    * Saved arrival drafts, each once: those not used yet first, then by when they were used, newest first (E2E 11 Dec 2026:
    * the same "… · 1 person · Consumed by a recorded arrival" line twice, with no date). As on the checkout page.
@@ -417,7 +420,10 @@ export class NormalArrivalPage {
   async toRoom() {
     const ask = this.needsToAsk(),
       record = this.needsRecord();
-    if (!ask.length || !record) return this.goStep(2);
+    if (!ask.length || !record) {
+      this.goStep(2);
+      return this.readRooms();
+    }
     if (!this.needsAnswered() || this.needsSaving() || !this.canManage() || this.model.locked()) return;
     const family = record.state.family_id,
       members = record.state.members
@@ -437,7 +443,7 @@ export class NormalArrivalPage {
       if (this.needsFamily !== family) return;
       this.needsRecord.set(saved);
       this.goStep(2);
-      await this.model.options();
+      await this.readRooms(true);
     } catch (e) {
       if (this.needsFamily !== family) return;
       // The answers stay; someone else may have changed the record, so read it again.
@@ -446,6 +452,20 @@ export class NormalArrivalPage {
     } finally {
       this.needsSaving.set(false);
     }
+  }
+  /** Step 2 reads the rooms by itself; "Check rooms" is there only when that read did not finish. */
+  private async readRooms(again = false) {
+    if (this.canManage() && !this.model.locked() && (again || !this.model.context()?.options_complete)) await this.model.options();
+  }
+  /** "3 of 40 places used · 2 held · 35 free": one line in place of four figures, said once per room (owner, 16 Dec 2026). */
+  placesLine(limit: number | null, c: { present: number | null; reserved: number | null; available: number | null }) {
+    if (limit === null) return 'Person limit not recorded';
+    if (c.present === null) return limit + ' places · people inside not known';
+    return [
+      c.present + ' of ' + limit + ' places used',
+      ...(c.reserved ? [c.reserved + ' held'] : []),
+      ...(c.available === null ? [] : [c.available + ' free']),
+    ].join(' · ');
   }
   count(value: number | null | undefined) {
     return value === null || value === undefined ? 'Unknown' : String(value);

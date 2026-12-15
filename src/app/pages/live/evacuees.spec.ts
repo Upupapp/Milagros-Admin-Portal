@@ -807,6 +807,8 @@ describe('family lookup: one search box, matches on the left, identity review on
   async function lookup() {
     const s = await setup('identity');
     s.api.identities.mockResolvedValue({ items: [{ family_id: 'family-a', display }, second], next_cursor: null });
+    // The person's only office is chosen by itself (owner, 16 Dec 2026); these tests count reads from here.
+    s.api.identities.mockClear();
     s.page.chooseOffice('office-a');
     await waitIdle(s.page);
     s.fixture.detectChanges();
@@ -815,6 +817,27 @@ describe('family lookup: one search box, matches on the left, identity review on
   const listed = (el: HTMLElement) => Array.from(el.querySelectorAll('.lsplit ul.flist button.fpick .t')).map((t) => t.textContent);
   const checkButton = (el: HTMLElement) =>
     Array.from(el.querySelectorAll('.sbox > button')).find((b) => b.textContent === 'Check') as HTMLButtonElement;
+  it('starts with the person’s own office, looks up the registration by itself, and offers one button (owner, 16 Dec 2026)', async () => {
+    const s = await setup('identity');
+    await waitIdle(s.page);
+    expect(s.page.office()).toBe('office-a');
+    s.api.list.mockResolvedValue({ items: [], next_cursor: null });
+    s.page.chooseFamily('family-a');
+    await until(
+      () => !s.page.busy() && s.page.registryChecked(),
+      () => s.fixture.detectChanges(),
+    );
+    s.fixture.detectChanges();
+    const el = s.fixture.nativeElement as HTMLElement;
+    const buttons = () => Array.from(el.querySelectorAll('.lact .btn')).map((b) => b.textContent!.trim());
+    expect(buttons()).toEqual(['Register only', 'Register and check in']);
+    expect(el.querySelector('.lact input[type="checkbox"]')).toBeNull();
+    expect(s.api.register).not.toHaveBeenCalled();
+    (Array.from(el.querySelectorAll('.lact .btn')).at(-1) as HTMLButtonElement).click();
+    await waitIdle(s.page);
+    expect(s.api.register).toHaveBeenCalledTimes(1);
+    expect(s.navigate).toHaveBeenCalledWith(['/sakuna/evacuee-monitoring', 'registry-a', 'arrival']);
+  });
   it('has one box with Scan QR, QR image and Check beside it', async () => {
     const { el } = await lookup();
     const box = el.querySelector('.sbox')!;
@@ -863,6 +886,7 @@ describe('family lookup: one search box, matches on the left, identity review on
   };
   it('a name reads the families not loaded yet until the list ends, and says how far it read', async () => {
     const s = await setup('identity');
+    s.api.identities.mockClear();
     s.api.identities
       .mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }], next_cursor: 'page-2' })
       .mockResolvedValueOnce({ items: [second], next_cursor: 'page-3' })
@@ -886,6 +910,7 @@ describe('family lookup: one search box, matches on the left, identity review on
   });
   it('Check on a name not loaded yet reads on until a family matches, opens its review and moves to it', async () => {
     const s = await setup('identity');
+    s.api.identities.mockClear();
     s.api.identities
       .mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }], next_cursor: 'page-2' })
       .mockResolvedValueOnce({ items: [second], next_cursor: 'page-3' });
@@ -911,6 +936,7 @@ describe('family lookup: one search box, matches on the left, identity review on
   });
   it('round 9 (11 Dec 2026): a name search sends q, reads on past an empty page, and still matches here what any server sends', async () => {
     const s = await setup('identity');
+    s.api.identities.mockClear();
     s.api.identities
       // The list's first page, read without a name.
       .mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }], next_cursor: 'page-2' })
@@ -950,6 +976,7 @@ describe('family lookup: one search box, matches on the left, identity review on
   });
   it('round 9 (11 Dec 2026): a one-letter name is matched here only; no q is sent for it', async () => {
     const s = await setup('identity');
+    s.api.identities.mockClear();
     s.api.identities
       .mockResolvedValueOnce({ items: [{ family_id: 'family-a', display }], next_cursor: 'page-2' })
       .mockResolvedValueOnce({ items: [second], next_cursor: null });

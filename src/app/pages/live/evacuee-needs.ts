@@ -29,7 +29,7 @@ const VULNERABILITY = '/residents/household-vulnerability';
     </section>
     @if (!needsHidden()) {
     <section class="bcard" aria-labelledby="en-h">
-      <div class="bhead"><h2 id="en-h">Family support needs</h2>@if (needs(); as n) { <span class="bnote">Recorded needs of the {{ families(n.families_sheltered) }} in the centers · a family can have more than one</span> }</div>
+      <div class="bhead"><h2 id="en-h">Family support needs</h2>@if (needs(); as n) { <span class="bnote">Recorded needs of the {{ families(n.families_sheltered) }} in the centers · a family can have more than one</span> }@if (registry() && needTiles().length) { <a class="more" [routerLink]="registry()">Open the vulnerability registry</a> }</div>
       @if (error()) {
         <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p>
       } @else if (busy() && !reply()) {
@@ -40,7 +40,7 @@ const VULNERABILITY = '/residents/household-vulnerability';
         @if (needTiles().length) {
           <ul class="needs">@for (t of needTiles(); track t.key) {
             <li>@if (t.link) {
-                <a [routerLink]="t.link"><span class="l">{{ t.label }}</span><b>{{ fmtN(t.families) }}</b><span class="tr" aria-hidden="true"><i [style.width.%]="t.pct"></i></span><span class="go">{{ t.go }}</span></a>
+                <a [routerLink]="t.link"><span class="l">{{ t.label }}</span><b>{{ fmtN(t.families) }}</b><span class="tr" aria-hidden="true"><i [style.width.%]="t.pct"></i></span></a>
               } @else {
                 <div><span class="l">{{ t.label }}</span><b>{{ fmtN(t.families) }}</b><span class="tr" aria-hidden="true"><i [style.width.%]="t.pct"></i></span></div>
               }</li>
@@ -71,7 +71,7 @@ const VULNERABILITY = '/residents/household-vulnerability';
     .needs li > a:hover { background: var(--brand-wash); border-color: var(--brand-200); }
     .needs b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
     .needs .tr { display: block; height: 6px; border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; } .needs .tr i { display: block; height: 100%; background: var(--brand); border-radius: var(--r-pill); }
-    .needs .go { font-size: var(--fs-xs); color: var(--brand-700); font-weight: 500; }
+    .bhead .more { font-size: var(--fs-sm); color: var(--brand-700); font-weight: 500; }
     .pc th.r, .pc td.r { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .pc tbody tr { cursor: default; }
   `,
@@ -151,9 +151,13 @@ export class EvacueeNeeds {
       { label: 'Capacity left', icon: 'home', tone: 'tone-gold', ...left, note: 'Places across those centers', link: null },
     ];
   });
+  protected readonly registry = computed(() =>
+    canOpenSub(this.access.current(), 'residents', 'household-vulnerability') ? VULNERABILITY : null,
+  );
   /** Each need as a tile, most first; assisted evacuation opens the registry's own filter, the others the registry. */
   protected readonly needTiles = computed(() => {
-    const n = this.needs()?.needs ?? [];
+    // A need no family has is left out (owner, 16 Dec 2026): five zeros each repeated the same link.
+    const n = (this.needs()?.needs ?? []).filter((x) => x.families > 0);
     const max = Math.max(1, ...n.map((x) => x.families));
     const reg = canOpenSub(this.access.current(), 'residents', 'household-vulnerability');
     return [...n]
@@ -164,7 +168,6 @@ export class EvacueeNeeds {
           ...x,
           pct: x.families ? Math.max(3, (x.families / max) * 100) : 0,
           link: reg ? (assisted ? VULNERABILITY + '/assisted' : VULNERABILITY) : null,
-          go: assisted ? 'Show these families' : 'Open the vulnerability registry',
         };
       });
   });

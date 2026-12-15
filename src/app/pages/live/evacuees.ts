@@ -144,6 +144,7 @@ export function physicalStateLine(state: EvacBundle['aggregate']['state']): stri
     .fpick .dot { width: var(--s-4); height: var(--s-4); border-radius: var(--r-pill); border: 2px solid var(--muted); flex: none; }
     .fpick.on { border-color: var(--brand); background: var(--brand-50); }
     .fpick.on .dot { border: 5px solid var(--brand); }
+    .fold.quiet { margin: 0; } .fold.quiet:not([open]) > summary h2 { font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); } .fold.quiet:not([open]) > summary { justify-content: flex-start; gap: var(--s-2); padding: var(--s-2) 0; } .fold.quiet:not([open]) > summary::after { margin-left: 0; }
     .hint { padding-top: var(--s-2); border-top: 1px solid var(--line); }
     .fname { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
     .fname .bnote { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
@@ -603,6 +604,8 @@ export class LiveEvacuees {
       );
     });
   }
+  /** The family on screen whose registration was already looked for: once each, so a failed look is not repeated by itself. */
+  private autoChecked: EvacIdentity | null = null;
   openReviewedRegistry() {
     const c = this.registryMatch(),
       f = this.identity();
@@ -623,6 +626,16 @@ export class LiveEvacuees {
       untracked(() => {
         this.reset();
         void this.initial();
+      });
+    });
+    // Whether the family is already registered is looked up as soon as it is on screen (owner, 16 Dec 2026), not on a button.
+    effect(() => {
+      const f = this.identity();
+      if (!f || this.busy() || this.pendingRef() || !this.canLocate()) return;
+      untracked(() => {
+        if (this.autoChecked === f || this.registryChecked() || this.familyExists()) return;
+        this.autoChecked = f;
+        void this.findRegistry();
       });
     });
     const offline = () => {
@@ -785,8 +798,14 @@ export class LiveEvacuees {
       !this.readRequired()
     );
   }
+  /** The office to start with: the person's only one, else the MDRRMO, which keeps the evacuation registry. '' asks. */
+  private ownOffice(offices: { id: string; name: string }[]): string {
+    if (offices.length === 1 && !this.officeNext()) return offices[0].id;
+    return offices.find((o) => /disaster risk reduction/i.test(o.name))?.id ?? '';
+  }
   private async initial() {
     if (this.view === 'unavailable') return;
+    let own = '';
     await this.run(async (g) => {
       const c = await this.api.context(this.controller.signal);
       if (g !== this.generation) return;
@@ -803,6 +822,7 @@ export class LiveEvacuees {
         if (g === this.generation) {
           this.offices.set(p.items);
           this.officeNext.set(p.next_cursor);
+          own = this.ownOffice(p.items);
         }
       } else if (this.id) {
         await this.loadFamily(g);
@@ -813,6 +833,7 @@ export class LiveEvacuees {
         }
       }
     });
+    if (own && !this.office() && this.offices().some((o) => o.id === own)) this.chooseOffice(own);
   }
   private applyPreparation(d: EvacPreparation) {
     if (
@@ -958,7 +979,7 @@ export class LiveEvacuees {
     this.clearActions();
     this.toasts.success(
       kind === 'registration'
-        ? 'Family registered at the center.'
+        ? 'Family registered.'
         : kind === 'preparation'
           ? 'Preparation saved.'
           : kind === 'complete'
@@ -968,7 +989,11 @@ export class LiveEvacuees {
     if (kind === 'registration') {
       const r = result as { snapshot: { id: string; version: number } };
       this.receipt.set({ uuid: p.ref.uuid, id: r.snapshot.id, version: r.snapshot.version, kind });
-      await this.router.navigate(['/sakuna/evacuee-monitoring/family', r.snapshot.id]);
+      await this.router.navigate(
+        this.thenCheckIn && this.can('Manage evacuation')
+          ? ['/sakuna/evacuee-monitoring', r.snapshot.id, 'arrival']
+          : ['/sakuna/evacuee-monitoring/family', r.snapshot.id],
+      );
       return;
     }
     if (kind === 'preparation') {
@@ -997,6 +1022,14 @@ export class LiveEvacuees {
       this.pending = p;
       await this.send(g, p);
     });
+  }
+  /** Set by "Register and check in": the new registration opens on Record arrival. */
+  private thenCheckIn = false;
+  /** The button is the review: it names the family on screen, and the in-person check is made when the arrival is recorded. */
+  registerReviewed(checkIn: boolean) {
+    this.thenCheckIn = checkIn;
+    this.reviewed.set(true);
+    this.register();
   }
   register() {
     const f = this.identity(),
