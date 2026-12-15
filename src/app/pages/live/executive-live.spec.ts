@@ -377,3 +377,43 @@ describe('Sakuna step 3: Generate SitRep preset', () => {
     });
   });
 });
+// Owner, 16 Dec 2026: the first office and barangay were ticked already, so they got into reports by mistake.
+describe('The report area starts as everything, said openly', () => {
+  async function open() {
+    const { fixture, page } = setup(async () => report());
+    fixture.detectChanges();
+    await until(
+      () => !!page.report() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    page.context.set({
+      ...context,
+      offices: [...context.offices, { id: 'office2', name: 'Second sample office' }],
+      barangays: [...context.barangays, { id: 'barangay2', name: 'Second sample barangay' }],
+    });
+    fixture.detectChanges();
+    return { fixture, page, el: fixture.nativeElement as HTMLElement };
+  }
+  it('chooses every office and barangay the person may use, and says so', async () => {
+    const { page } = await open();
+    page.chooseAll('office_ids', true);
+    page.chooseAll('barangay_ids', true);
+    expect(page.params()).toMatchObject({ office_ids: ['office', 'office2'], barangay_ids: ['barangay', 'barangay2'] });
+    expect(page.scopes().map((g) => g.text)).toEqual(['All 2', 'All 2']);
+    page.toggleScope('office_ids', 'office', false);
+    expect(page.scopes()[0].text).toBe('Second sample office');
+    page.setFind('barangay_ids', 'second');
+    expect(page.scopes()[1].shown.map((o) => o.id)).toEqual(['barangay2']);
+  });
+  it('asks for an office before it sends a request for none', async () => {
+    const { page, fixture } = await open();
+    const generate = vi.fn();
+    (page.api as unknown as { generate: typeof generate }).generate = generate;
+    page.chooseAll('office_ids', false);
+    fixture.detectChanges();
+    expect(page.scopes()[0].text).toBe('None chosen');
+    await page.generate();
+    expect(generate).not.toHaveBeenCalled();
+    expect(page.error()).toBe('Choose an event and at least one office and barangay.');
+  });
+});

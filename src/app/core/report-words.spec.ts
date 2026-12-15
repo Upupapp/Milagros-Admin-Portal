@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { ExecutiveMetric } from './executive-api';
+import { reportFigures, reportGaps, reportNote, reportNotes } from './report-words';
+const metric = (over: Partial<ExecutiveMetric>): ExecutiveMetric => ({
+  domain: 'damage',
+  metric: 'families',
+  label: 'Reported affected families',
+  kind: 'Snapshot',
+  unit: 'families',
+  validation: 'Validated',
+  value: '73',
+  known: 2,
+  unknown: 0,
+  coverage: ['a', 'b'],
+  qualification:
+    'Current atomic S08 validation and source/byte eligibility verified at generation; reported totals may overlap; no combined economic-loss or deduplicated population claim',
+  ...over,
+});
+const gap = (domain: string) =>
+  metric({
+    domain,
+    metric: domain + '_source',
+    label: domain + ' source unavailable',
+    unit: 'unavailable',
+    validation: 'Unknown',
+    value: null,
+    unknown: 5,
+    qualification: 'Ungated operational source/historical contract unavailable; no S03–S07 implementation triggered',
+  });
+describe('a saved report in plain words (owner, 16 Dec 2026)', () => {
+  it('says once which parts of the system gave no data, and never shows the server note', () => {
+    const r = {
+      metrics: [gap('situation'), gap('vulnerability'), gap('relief'), metric({})],
+      dependencies: [{ domain: 'situation', reason: gap('situation').qualification }],
+    };
+    expect(reportGaps(r)).toBe('No data yet for this disaster from situation, vulnerability and preparedness and relief.');
+    expect(reportFigures(r.metrics)).toHaveLength(1);
+    expect(reportNotes(r)).toEqual(['From validated assessments. Families reported by more than one source may be counted twice.']);
+  });
+  it('puts each figure on one row: validated, not validated yet, and who gave none', () => {
+    const rows = reportFigures([
+      metric({}),
+      metric({ validation: 'Preliminary', value: '25' }),
+      metric({ validation: 'Unknown', value: null, unknown: 1 }),
+      metric({ metric: 'housing', label: 'Housing estimate', unit: 'PHP', value: '150000.00' }),
+    ]);
+    expect(rows.map(({ label, validated, preliminary, missing }) => [label, validated, preliminary, missing])).toEqual([
+      ['Reported affected families', '73', '25', '1 barangay'],
+      ['Housing estimate', '₱150,000.00', '–', '–'],
+    ]);
+  });
+  it('never turns a missing value into zero', () => {
+    expect(reportFigures([metric({ value: null })])[0].validated).toBe('No data');
+    expect(reportGaps({ metrics: [metric({})], dependencies: [] })).toBe('');
+  });
+  it('shows an unlisted note as a sentence, without underscores', () => {
+    expect(reportNote('evidence_unavailable')).toBe('Evidence unavailable');
+  });
+});

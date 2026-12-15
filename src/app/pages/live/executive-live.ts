@@ -43,6 +43,7 @@ const initialParams = (): ExecutiveParams => {
   };
 };
 import { PageParts } from '../page-parts';
+import { reportFigures, reportGaps, reportNotes } from '../../core/report-words';
 import { dateTime, exactDateTime, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { exportFileName } from '../../core/file-names';
@@ -52,7 +53,7 @@ import { exportFileName } from '../../core/file-names';
   templateUrl: './executive-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    '.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr));gap:var(--s-1) var(--s-3)} pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }',
+    '.scope>summary{cursor:pointer;display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s-1) var(--s-3)} .scope .link{color:var(--brand);margin-left:var(--s-3)} .scope[open] .link{display:none} .scope>.wrap{align-items:end;margin-block:var(--s-3)} .scope fieldset{border:0;margin:0;padding:0;min-width:0} .rfig{width:100%;border-collapse:collapse} .rfig th,.rfig td{text-align:left;padding:var(--s-2) var(--s-3) var(--s-2) 0;border-bottom:1px solid var(--line);font-weight:400} .rfig thead th{color:var(--muted);font-size:var(--fs-sm)} .rnotes{margin:0;padding-left:var(--s-5);color:var(--muted);font-size:var(--fs-sm)} .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr));gap:var(--s-1) var(--s-3)} pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }',
   ],
 })
 export class LiveExecutivePage {
@@ -119,6 +120,37 @@ export class LiveExecutivePage {
   readonly currentScoped = computed(() => this.params().source_basis === 'current_scoped');
   readonly supportsCurrentScoped = computed(() => ['situation', 'vulnerability', 'evacuation'].includes(this.params().kind));
   readonly title = computed(() => this.views.find((v) => v[0] === this.view)?.[1] || 'Reports');
+  readonly figures = computed(() => reportFigures(this.report()?.manifest.metrics ?? []));
+  readonly gaps = computed(() => (this.report() ? reportGaps(this.report()!.manifest) : ''));
+  readonly notes = computed(() => (this.report() ? reportNotes(this.report()!.manifest) : []));
+  /** What each scope list is searched for. */
+  readonly find = signal<Record<'office_ids' | 'barangay_ids', string>>({ office_ids: '', barangay_ids: '' });
+  /** The report's area, folded: "All 24", or the names chosen (owner, 16 Dec 2026: 51 tick boxes, two of them ticked already). */
+  readonly scopes = computed(() => {
+    const c = this.context();
+    const part = (key: 'office_ids' | 'barangay_ids', label: string, one: string, all: { id: string; name: string }[]) => {
+      const chosen = all.filter((o) => this.params()[key].includes(o.id)),
+        q = this.find()[key].trim().toLowerCase();
+      return {
+        key,
+        label,
+        one,
+        all,
+        shown: q ? all.filter((o) => o.name.toLowerCase().includes(q)) : all,
+        text: !chosen.length
+          ? 'None chosen'
+          : chosen.length === all.length
+            ? 'All ' + all.length
+            : chosen.length <= 3
+              ? chosen.map((o) => o.name).join(', ')
+              : chosen.length + ' of ' + all.length,
+      };
+    };
+    return [
+      part('office_ids', 'Offices', 'an office', c?.offices ?? []),
+      part('barangay_ids', 'Barangays', 'a barangay', c?.barangays ?? []),
+    ];
+  });
   readonly time = exactDateTime;
   readonly localTime = reliefLocalTime;
   readonly json = (v: unknown) => JSON.stringify(v, null, 2);
@@ -243,7 +275,7 @@ export class LiveExecutivePage {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
-  /** Sakuna step 3: "Generate SitRep" on a disaster opens this page with ?event=<disaster>&from=<last SitRep>; that disaster, every office and barangay the person may use, and the period since the last SitRep are chosen. Otherwise the first of each, as before. */
+  /** Sakuna step 3: "Generate SitRep" on a disaster opens this page with ?event=<disaster>&from=<last SitRep>; that disaster, every office and barangay the person may use, and the period since the last SitRep are chosen. Otherwise the first disaster with every office and barangay the person may use: none is picked for them (owner, 16 Dec 2026). */
   private preset(context: { events: { id: string }[]; offices: { id: string }[]; barangays: { id: string }[] }) {
     const q = this.route.snapshot?.queryParamMap,
       ev = q?.get('event') ?? null,
@@ -251,8 +283,8 @@ export class LiveExecutivePage {
       known = !!ev && context.events.some((e) => e.id === ev);
     return {
       event_id: known ? ev! : context.events[0]?.id || '',
-      office_ids: (known ? context.offices : context.offices.slice(0, 1)).map((o) => o.id),
-      barangay_ids: (known ? context.barangays : context.barangays.slice(0, 1)).map((b) => b.id),
+      office_ids: context.offices.map((o) => o.id),
+      barangay_ids: context.barangays.map((b) => b.id),
       ...(known && from && Number.isFinite(Date.parse(from)) && Date.parse(from) < Date.now()
         ? { from: new Date(Date.parse(from)).toISOString() }
         : {}),
@@ -311,6 +343,13 @@ export class LiveExecutivePage {
     const ids = this.params()[key];
     this.setParam(key, value ? [...new Set([...ids, id])] : ids.filter((old) => old !== id));
   }
+  setFind(key: 'office_ids' | 'barangay_ids', value: string) {
+    this.find.update((f) => ({ ...f, [key]: value }));
+  }
+  chooseAll(key: 'office_ids' | 'barangay_ids', all: boolean) {
+    const list = key === 'office_ids' ? this.context()?.offices : this.context()?.barangays;
+    this.setParam(key, all ? (list ?? []).map((v) => v.id) : []);
+  }
   async loadLibrary(more = false) {
     const p = structuredClone(this.params()),
       sequence = ++this.listSequence,
@@ -346,6 +385,10 @@ export class LiveExecutivePage {
     const epoch = this.epoch,
       actor = this.actor(),
       params = structuredClone(this.params());
+    if (!params.event_id || !params.office_ids.length || !params.barangay_ids.length) {
+      this.error.set('Choose an event and at least one office and barangay.');
+      return;
+    }
     if (this.currentScoped() && (!this.supportsCurrentScoped() || params.cutoff !== null)) {
       this.error.set('Current scoped sources require a supported basic template and current server knowledge.');
       return;

@@ -18,6 +18,7 @@ import {
   NAOutcome,
 } from '../../core/normal-arrival-api';
 import { NormalArrivalPage } from './normal-arrival';
+import { VulnerabilityApi } from '../../core/vulnerability-api';
 import { roomSupportText } from '../../core/normal-arrival-model';
 import { dateTime, timeOfDay } from '../../core/dates';
 const actor = { user_id: 'actual-auth-user', person_id: 'staff-person' },
@@ -768,6 +769,94 @@ describe('normal arrival stepper', () => {
     const link = notice!.querySelector('a') as HTMLAnchorElement;
     expect(link.textContent!.trim()).toBe('Record their needs');
     expect(link.getAttribute('href')).toBe('/residents/household-vulnerability/edit/family');
+  });
+  describe('support needs on step 1 (owner, 16 Dec 2026)', () => {
+    const support = (status: 'unknown' | 'none') => ({ status, help: '' });
+    const record = (status: 'unknown' | 'none', version = 4) => ({
+      state: {
+        family_id: 'family',
+        version,
+        members: [
+          {
+            individual_id: 'member',
+            medical: support(status),
+            mobility: support('none'),
+            assisted: support(status),
+            senior: 'yes',
+            pwd: 'unknown',
+            infant: 'no',
+          },
+        ],
+      },
+    });
+    let needs: { family: ReturnType<typeof vi.fn>; save: ReturnType<typeof vi.fn> };
+    beforeEach(() => {
+      needs = { family: vi.fn().mockResolvedValue(record('unknown')), save: vi.fn().mockResolvedValue(record('none', 5)) };
+      const p = person();
+      p.tabs['residents'] = { subs: ['household-vulnerability'], items: { 'Household vulnerability': ['View', 'Edit'] } };
+      TestBed.overrideProvider(AccessService, {
+        useValue: { current: signal(p), signedIn: signal<Person | null>(p), viewingAs: signal(null), scopeFilter: signal('ALL') },
+      });
+      TestBed.overrideProvider(VulnerabilityApi, { useValue: needs });
+    });
+    async function chooseOne() {
+      await mount();
+      await until(
+        () => !!page.needsRecord(),
+        () => fixture.detectChanges(),
+      );
+      (el().querySelector('.panel input[type="checkbox"]') as HTMLInputElement).click();
+      await render();
+    }
+    it('asks only what is not known, and holds the next step until it is answered', async () => {
+      await chooseOne();
+      expect(page.needsToAsk().map((m) => m.kinds)).toEqual([['medical', 'assisted']]);
+      expect(el().querySelectorAll('.needs select')).toHaveLength(2);
+      expect(button('Save and choose a room')!.disabled).toBe(true);
+      expect(stepButtons()[1].disabled).toBe(true);
+      page.setAnswer('member', 'medical', { status: 'none' });
+      page.setAnswer('member', 'assisted', { status: 'required' });
+      await render();
+      expect(button('Save and choose a room')!.disabled).toBe(true);
+      page.setAnswer('member', 'assisted', { help: ' wheelchair ' });
+      await render();
+      expect(button('Save and choose a room')!.disabled).toBe(false);
+    });
+    it('saves the answers to the family record, keeps the rest, then reads the rooms', async () => {
+      await chooseOne();
+      page.setAnswer('member', 'medical', { status: 'none' });
+      page.setAnswer('member', 'assisted', { status: 'required', help: ' wheelchair ' });
+      await page.toRoom();
+      await render();
+      expect(needs.save).toHaveBeenCalledWith('family', {
+        expected_version: 4,
+        members: [
+          {
+            individual_id: 'member',
+            medical: { status: 'none', help: '' },
+            mobility: { status: 'none', help: '' },
+            assisted: { status: 'required', help: 'wheelchair' },
+            senior: 'yes',
+            pwd: 'unknown',
+            infant: 'no',
+          },
+        ],
+      });
+      expect(heading()).toBe('2. Center and room');
+      expect(api['options']).toHaveBeenCalledTimes(1);
+    });
+    it('keeps the answers and stays on step 1 when the save is refused', async () => {
+      needs.save.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', ''));
+      await chooseOne();
+      page.setAnswer('member', 'medical', { status: 'none' });
+      page.setAnswer('member', 'assisted', { status: 'none' });
+      await page.toRoom();
+      await render();
+      expect(heading()).toBe('1. People arriving');
+      expect(page.answer('member', 'medical').status).toBe('none');
+      expect(needs.family).toHaveBeenCalledTimes(2);
+      expect(page.needsError()).toContain('Someone else changed this family');
+    });
   });
   it('cannot advance without people, then without a room and a saved draft', async () => {
     await mount();

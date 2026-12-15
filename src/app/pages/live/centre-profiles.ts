@@ -940,7 +940,8 @@ export class LiveCentreProfiles {
     const cap = this.readyCap(),
       k = this.readyCounts();
     if (!k) return '';
-    return cap ? 'of ' + cap + ' places · ' + Math.round((k.present / cap) * 100) + '% used' : 'inside · capacity unknown';
+    const places = this.readiness()?.declaration?.state === 'approved' ? ' approved places · ' : ' places · ';
+    return cap ? 'of ' + cap + places + Math.round((k.present / cap) * 100) + '% used' : 'inside · capacity unknown';
   }
   freeOf(cap: number, k: RTotals) {
     return Math.max(0, cap - k.present - k.reserved);
@@ -1035,7 +1036,8 @@ export class LiveCentreProfiles {
       n: i + 1,
       done: done[i],
       open: i <= reach,
-      note: i <= reach ? note(key) : 'After ' + SETUP[i - 1][1],
+      // A part already saved says so, even when an earlier part is not saved yet.
+      note: i <= reach || done[i] ? note(key) : 'After ' + SETUP[i - 1][1],
     }));
   });
   /**
@@ -1052,7 +1054,12 @@ export class LiveCentreProfiles {
     const next = SETUP[i + 1];
     return next && setupParts(this.setupView())[i] ? { key: next[0], label: next[1] } : null;
   });
+  /**
+   * Setup's own note. Empty once readiness is approved: "No center can be approved yet" beside "Approved 15 Dec 2026" read as
+   * a contradiction (owner, 16 Dec 2026). Otherwise it says what Setup is and what is missing.
+   */
   approvalNote() {
+    if (this.readiness()?.declaration?.state === 'approved') return '';
     const reasons = this.setupView()?.approval.reasons ?? ['approver_policy_unset', 'source_authority_unverified'];
     const who = reasons.includes('approver_policy_unset') || reasons.includes('approval_policy_unset'),
       source = reasons.includes('source_authority_unverified');
@@ -1064,7 +1071,7 @@ export class LiveCentreProfiles {
           : source
             ? 'the source isn’t verified'
             : 'approval isn’t set up';
-    return 'No center can be approved yet: ' + why + '. The parts you save are still kept.';
+    return 'Setup is kept as a draft: ' + why + '. The parts you save are still kept.';
   }
   setupMissing() {
     if (!this.canOpenSetup()) return 'The setup is kept under Center configuration, which your access does not include.';

@@ -12,9 +12,13 @@ import { dateTime, timeLeft, timeOfDay } from '../../core/dates';
 import { plural } from '../../core/overview';
 import { revealPart } from '../reveal-alert';
 import { BackLink } from '../back-link';
+import { ApiNeed, VulnerabilityApi, VulnerabilityBundle, vulnerabilityError } from '../../core/vulnerability-api';
 
 /** The support needs an arrival needs known, in the order staff read them. */
 const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const;
+type NeedKind = (typeof NEED_KINDS)[number];
+const NEED_LABELS: Record<NeedKind, string> = { medical: 'Medical support', mobility: 'Help with moving', assisted: 'Help to evacuate' };
+type NeedAnswer = { status: ApiNeed; help: string };
 
 @Component({
   selector: 'app-normal-arrival',
@@ -40,6 +44,14 @@ export class NormalArrivalPage {
     this.config.baseUrl ?? 'none',
   );
   readonly starting = signal(false);
+  /**
+   * The family's support needs, for someone who may record them (owner, 16 Dec 2026): an arrival is refused while a person's
+   * needs are unknown, and staff found out on step 2, with the form on another page. Step 1 now asks what is missing.
+   */
+  readonly needsRecord = signal<VulnerabilityBundle | null>(null);
+  readonly answers = signal<Record<string, NeedAnswer>>({});
+  readonly needsSaving = signal(false);
+  readonly needsError = signal('');
   readonly startError = signal('');
   readonly manualSource = signal('');
   readonly physicallyPresent = signal(false);
@@ -93,7 +105,7 @@ export class NormalArrivalPage {
   private readonly wantStep = signal(1);
   /** The furthest step the current records allow: people chosen, then a room with its draft saved, then an attestation. */
   readonly reachable = computed(() => {
-    if (!this.model.selected().length) return 1;
+    if (!this.model.selected().length || this.needsToAsk().length) return 1;
     if (!this.model.placement() || !this.draftSelectionCurrent()) return 2;
     if (!this.model.confirmation()) return 3;
     return 4;
@@ -171,6 +183,10 @@ export class NormalArrivalPage {
         void identity;
         void this.start(allowed);
       });
+    });
+    effect(() => {
+      const family = this.needsLink() ? this.model.current()?.aggregate.family_id : undefined;
+      untracked(() => void this.loadNeeds(family ?? null));
     });
     effect(() => {
       this.model.context();
@@ -348,6 +364,22 @@ export class NormalArrivalPage {
       .map((m) => ({ name: m.name, missing: NEED_KINDS.filter((k) => m.needs![k] === 'unknown').join(', ') }))
       .filter((g) => g.missing),
   );
+  /** What step 1 still has to ask about the people chosen: only needs recorded as unknown. */
+  readonly needsToAsk = computed(() => {
+    const saved = this.needsRecord()?.state.members ?? [];
+    return this.model
+      .selected()
+      .map((id) => ({ id, name: this.memberName(id), kinds: NEED_KINDS.filter((k) => this.unknownNeed(saved, id, k)) }))
+      .filter((m) => m.kinds.length);
+  });
+  readonly needsAnswered = computed(() =>
+    this.needsToAsk().every((m) =>
+      m.kinds.every((k) => {
+        const a = this.answer(m.id, k);
+        return a.status === 'none' || (a.status === 'required' && !!a.help.trim());
+      }),
+    ),
+  );
   /** The family's needs record, for someone who may record needs there (Household vulnerability, Edit); null otherwise. */
   readonly needsLink = computed(() => {
     const familyId = this.model.current()?.aggregate.family_id,
@@ -356,6 +388,65 @@ export class NormalArrivalPage {
       ? ['/residents/household-vulnerability/edit', familyId]
       : null;
   });
+  readonly needLabels = NEED_LABELS;
+  private unknownNeed(saved: VulnerabilityBundle['state']['members'], id: string, kind: NeedKind) {
+    return saved.find((m) => m.individual_id === id)?.[kind].status === 'unknown';
+  }
+  answer(id: string, kind: NeedKind): NeedAnswer {
+    return this.answers()[id + ':' + kind] ?? { status: 'unknown', help: '' };
+  }
+  setAnswer(id: string, kind: NeedKind, change: Partial<NeedAnswer>) {
+    this.answers.update((a) => ({ ...a, [id + ':' + kind]: { ...this.answer(id, kind), ...change } }));
+  }
+  private needsFamily: string | null = null;
+  private async loadNeeds(family: string | null, again = false) {
+    if (family === this.needsFamily && !again) return;
+    if (family !== this.needsFamily) this.answers.set({});
+    this.needsFamily = family;
+    this.needsRecord.set(null);
+    this.needsError.set('');
+    if (!family) return;
+    try {
+      const b = await this.injector.get(VulnerabilityApi).family(family);
+      if (this.needsFamily === family) this.needsRecord.set(b);
+    } catch {
+      // Step 1 then asks nothing; step 2 still says what is missing and links to the family's record.
+    }
+  }
+  /** Next on step 1: saves the needs just answered, then shows the rooms for these people. */
+  async toRoom() {
+    const ask = this.needsToAsk(),
+      record = this.needsRecord();
+    if (!ask.length || !record) return this.goStep(2);
+    if (!this.needsAnswered() || this.needsSaving() || !this.canManage() || this.model.locked()) return;
+    const family = record.state.family_id,
+      members = record.state.members
+        .filter((m) => ask.some((a) => a.id === m.individual_id))
+        .map((m) => {
+          const next = structuredClone(m);
+          for (const k of ask.find((a) => a.id === m.individual_id)!.kinds) {
+            const a = this.answer(m.individual_id, k);
+            next[k] = { status: a.status, help: a.status === 'required' ? a.help.trim() : '' };
+          }
+          return next;
+        });
+    this.needsSaving.set(true);
+    this.needsError.set('');
+    try {
+      const saved = await this.injector.get(VulnerabilityApi).save(family, { expected_version: record.state.version, members });
+      if (this.needsFamily !== family) return;
+      this.needsRecord.set(saved);
+      this.goStep(2);
+      await this.model.options();
+    } catch (e) {
+      if (this.needsFamily !== family) return;
+      // The answers stay; someone else may have changed the record, so read it again.
+      await this.loadNeeds(family, true);
+      this.needsError.set(vulnerabilityError(e));
+    } finally {
+      this.needsSaving.set(false);
+    }
+  }
   count(value: number | null | undefined) {
     return value === null || value === undefined ? 'Unknown' : String(value);
   }

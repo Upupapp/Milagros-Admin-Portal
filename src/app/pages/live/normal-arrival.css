@@ -324,3 +324,24 @@ details.card > summary {
   cursor: pointer;
   font-weight: 500;
 }
+.needs {
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.needs legend {
+  padding: 0 var(--s-2);
+  font-weight: 600;
+}
+.needs p {
+  margin: 0;
+}
+.ngrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--s-3);
+}
+.nneed select,
+.nneed input {
+  width: 100%;
+}

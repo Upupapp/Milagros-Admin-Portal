@@ -570,6 +570,15 @@ describe('center page: Readiness sends what Setup holds', () => {
     p.openSetup(p.setupNext()!.key);
     expect(p.setupPart()).toBe('capacity');
   });
+  it('never says both that readiness is approved and that no center can be (owner, 16 Dec 2026)', async () => {
+    const { page: p } = await page();
+    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    p.readiness.set(readiness());
+    expect(p.approvalNote()).toContain('Setup is kept as a draft');
+    const r = readiness();
+    p.readiness.set({ ...r, declaration: { ...r.declaration, state: 'approved' } } as typeof r);
+    expect(p.approvalNote()).toBe('');
+  });
   it('sends the rooms, limits, evidence and the two ticks from Setup, then submits', async () => {
     const { page: p, fixture, rApi } = await page();
     p.readiness.set(readiness());
