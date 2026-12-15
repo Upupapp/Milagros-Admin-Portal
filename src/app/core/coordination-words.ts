@@ -15,14 +15,14 @@ export const CONTACT_LABELS: Record<ContactKey, string> = {
   name: 'Name',
   organization: 'Organization',
   group: 'Service group',
-  office_id: 'Office ID',
+  office_id: 'Office',
   phone: 'Phone',
   website: 'Website',
   visibility: 'Shown to',
   public_location: 'Public location',
   private_location: 'Private location · staff only',
   barangay_ids: 'Barangays',
-  event_ids: 'Events',
+  event_ids: 'Disaster events',
   centre_ids: 'Centers',
   public_source_label: 'Public source label',
   source_evidence: 'Evidence',
@@ -56,7 +56,8 @@ export const CONTACT_KIND: Record<ContactKey, ContactKind> = {
 /** The three groups of the contact form, in the board's order (Contact, Location, Source). */
 export const CONTACT_SECTIONS: readonly { title: string; icon: string; keys: readonly ContactKey[] }[] = [
   { title: 'Contact', icon: 'phone', keys: ['name', 'organization', 'group', 'office_id', 'phone', 'website', 'visibility'] },
-  { title: 'Location', icon: 'pin', keys: ['public_location', 'private_location', 'barangay_ids', 'event_ids', 'centre_ids'] },
+  // Centers are left out: the server cannot check a center yet and refuses any (DIRECTORY_CENTRE_AUTHORITY_UNAVAILABLE).
+  { title: 'Location', icon: 'pin', keys: ['public_location', 'private_location', 'barangay_ids', 'event_ids'] },
   {
     title: 'Source',
     icon: 'shield',
@@ -91,7 +92,7 @@ export const CONTACT_FIELD_LABELS: FieldLabels = {
   '/availability/expires_at': 'Availability expires',
 };
 
-/** Barangay names by id, when the page could read them; an id without a name shows as itself. */
+/** Barangay, office and disaster-event names by id, when the page could read them; an id without a name shows as itself. */
 export type ContactNames = ReadonlyMap<string, string>;
 
 /** A field's value as people read it: "Not set", "None", a name for an id, "8 Dec 2026, 11:59 AM" for a date. */
@@ -100,6 +101,7 @@ export function contactValue(key: ContactKey, value: unknown, names: ContactName
   if (Array.isArray(value)) return value.length ? value.map((id) => names.get(String(id)) ?? String(id)).join(', ') : 'None';
   const text = value === null || value === undefined ? '' : String(value).trim();
   if (!text) return 'Not set';
+  if (kind === 'office') return names.get(text) ?? text;
   if (kind === 'date') return dateTime(text);
   if (kind === 'visibility') return VISIBILITY_LABELS[text as CoordinationData['visibility']] ?? text;
   return text;

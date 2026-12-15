@@ -2,6 +2,7 @@ import { PermissionCatalog, PermissionCatalogTab } from './admin-permissions-api
 import {
   GrantDraft,
   catalogueUnknowns,
+  withoutUnknowns,
   changePermissionAction,
   changePermissionSub,
   changePermissionTab,
@@ -63,6 +64,21 @@ describe('normal permissions draft changes', () => {
       },
     };
     expect(permissionDiff(a, b)).toEqual({ added: [], removed: [] });
+  });
+  it('removes only what the catalogue no longer lists, when asked, and leaves the rest as it was', () => {
+    const before = draft();
+    before.scope = ['a-id', 'B', 'Unknown place'];
+    before.tabs['extension'] = { subs: ['extension-sub'], items: { Private: ['Existing'] } };
+    before.tabs['sakuna']!.subs.push('newer-sub');
+    before.tabs['sakuna']!.items['Newer item'] = ['Newer action'];
+    before.tabs['sakuna']!.items['Relief & logistics'] = ['View', 'Newer action'];
+    const original = JSON.stringify(before),
+      after = withoutUnknowns(before, catalog());
+    expect(JSON.stringify(before)).toBe(original);
+    expect(catalogueUnknowns(after, catalog())).toEqual([]);
+    expect(after.scope).toEqual(['a-id', 'B']);
+    expect(after.tabs['extension']).toBeUndefined();
+    expect(after.tabs['sakuna']).toEqual({ subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View'] } });
   });
   it('reports catalog unknowns while preserving old scope aliases and extension data', () => {
     const before = draft();

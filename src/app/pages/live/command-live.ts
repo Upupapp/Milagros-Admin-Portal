@@ -560,9 +560,17 @@ export class LiveCommandPage {
   });
   readonly frameDesc = computed(() => {
     const b = this.bundle();
-    return this.caseView && b
-      ? `${b.incident.ref} · Brgy. ${b.incident.barangay} · ${this.intakeSourceLabel(b.incident.intake_source)}, ${this.time(b.incident.created_at)}`
-      : this.desc;
+    if (!this.caseView || !b) return this.desc;
+    // One row (designer, 15 Dec 2026): the barangay only when the title doesn't already name it, the source only for a
+    // report staff entered (a resident's report shows its app status in its own pill), and a short date.
+    const i = b.incident,
+      title = this.frameTitle() ?? '';
+    return [
+      i.ref,
+      ...(i.barangay && !title.includes(i.barangay) ? ['Brgy. ' + i.barangay] : []),
+      ...(i.intake_source === 'citizen' ? [] : [this.intakeSourceLabel(i.intake_source)]),
+      dayTime(i.created_at),
+    ].join(' · ');
   });
   /** The banner's next-step button: the screen the incident's phase calls for, when the person holds that action. */
   readonly nextLabels: Record<string, string> = {

@@ -237,6 +237,25 @@ describe('normal persisted permissions editor', () => {
     expect(api.save).not.toHaveBeenCalled();
   });
 
+  it('names saved access the list no longer has in words, and removes it only when staff choose to', async () => {
+    const { page, api } = await setup();
+    const user = target();
+    const tab = page.catalog()!.tabs[0]!;
+    user.person.tabs[tab.key] = { ...(user.person.tabs[tab.key] ?? { subs: [], items: {} }) };
+    user.person.tabs[tab.key].items = { ...user.person.tabs[tab.key].items, 'SYNTHETIC removed program': ['View'] };
+    api.user.mockResolvedValue(user);
+    await page.select('target-user');
+    const unknown = page.unknowns().find((u) => u.includes('SYNTHETIC removed program'))!;
+    expect(page.unknownText(unknown)).toBe(page.label(tab.label) + ' › SYNTHETIC removed program');
+    expect(page.unknownText(unknown)).not.toContain('item:');
+    expect(page.saveAllowed()).toBe(false);
+    page.dropUnknowns();
+    expect(page.unknowns()).toEqual([]);
+    expect(page.draft().tabs[tab.key]?.items['SYNTHETIC removed program']).toBeUndefined();
+    expect(page.changes().removed.some((a) => a.includes('SYNTHETIC removed program'))).toBe(true);
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it('Grant-only capability permits widening and blocks removals or mixed saves', async () => {
     const { page, api } = await setup(true, false);
     addOpening(page);

@@ -16,6 +16,7 @@ import {
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { auditActor, auditVerb, contactValue, editChanges } from '../../core/coordination-words';
+import { OfficeAccessApi } from '../../core/office-access-api';
 
 /** Owner's redesign boards 28–31 A (8 Dec 2026): the directory table, the grouped contact, not-here, the history timeline. */
 
@@ -68,7 +69,20 @@ const contact = (id = 'contact', over: Partial<CoordinationData> = {}, version =
     publication_current: false,
   }) as unknown as CoordinationContact;
 
-async function setup(view = 'verify', opts: { actions?: string[]; person?: object; get?: () => Promise<unknown> } = {}) {
+async function setup(
+  view = 'verify',
+  opts: {
+    actions?: string[];
+    person?: object;
+    get?: () => Promise<unknown>;
+    context?: object;
+    list?: () => Promise<unknown>;
+    officeAccess?: object;
+    catalogue?: object;
+    assignment?: object;
+    query?: Record<string, string>;
+  } = {},
+) {
   const params = new BehaviorSubject(new Map([['id', 'contact']]));
   const current = signal<object>(opts.person ?? SUPER);
   const api = {
@@ -79,9 +93,13 @@ async function setup(view = 'verify', opts: { actions?: string[]; person?: objec
       scope: { lgu: true, office_ids: [], barangay_ids: [], event_ids: [], centre_ids: [] },
       centre_authority: 'unavailable',
       server_time: '',
+      ...opts.context,
     }),
     get: vi.fn(opts.get ?? (() => Promise.resolve(contact()))),
-    list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    list: vi.fn(opts.list ?? (() => Promise.resolve({ items: [], next_cursor: null }))),
+    catalogue: vi.fn().mockResolvedValue(opts.catalogue ?? { tabs: [], bindings: [] }),
+    assignment: vi.fn().mockResolvedValue(opts.assignment ?? { person_id: 'ed', version: 0, scope: null }),
+    assign: vi.fn((person: string, body: object) => Promise.resolve({ person_id: person, version: 2, scope: body })),
     barangays: vi.fn().mockResolvedValue({ items: [{ id: 'bg1', name: 'Tawad' }] }),
     audit: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
@@ -91,9 +109,16 @@ async function setup(view = 'verify', opts: { actions?: string[]; person?: objec
     imports: [LiveCoordinationPage],
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { data: { view }, paramMap: new Map([['id', 'contact']]) } } },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          paramMap: params,
+          snapshot: { data: { view }, paramMap: new Map([['id', 'contact']]), queryParamMap: new Map(Object.entries(opts.query ?? {})) },
+        },
+      },
       { provide: AccessService, useValue: { current, signedIn: signal({ id: 'actor' }), viewingAs: signal(false) } },
       { provide: CoordinationApi, useValue: api },
+      ...(opts.officeAccess ? [{ provide: OfficeAccessApi, useValue: opts.officeAccess }] : []),
     ],
   });
   const fixture = TestBed.createComponent(LiveCoordinationPage);
@@ -162,7 +187,7 @@ describe('Board 28 A: the coordination directory as a table', () => {
     one.current.set(SUPER);
     await one.settle(() => !!one.el.querySelector('nav[aria-label="Coordination views"]'));
     const links = Array.from(one.el.querySelectorAll('nav[aria-label="Coordination views"] a')).map((a) => a.textContent!.trim());
-    expect(links).toEqual(['Directory', 'Roles', 'Directory access', 'Audit']);
+    expect(links).toEqual(['Directory', 'Who can do what', 'Directory access', 'Contact history']);
     expect(one.el.querySelector('nav[aria-label="Coordination views"] a[aria-current=page]')!.textContent!.trim()).toBe('Directory');
   });
 });
@@ -183,15 +208,18 @@ describe('Board 29 A: the contact in three groups', () => {
     expect(text()).toContain('Step 2 of 6');
     const form = el.querySelector('form')!;
     expect(Array.from(form.querySelectorAll('.group h3')).map((h) => h.textContent!.trim())).toEqual(['Contact', 'Location', 'Source']);
-    // All 18 fields stay editable.
-    expect(form.querySelectorAll('input, select, textarea').length).toBe(18);
+    // Every field is editable; centers are left out (the server refuses any), and no field asks for typed IDs.
+    expect(form.querySelectorAll('input, select, textarea').length).toBe(16);
+    expect(form.textContent).not.toContain('comma-separated');
     const labels = Array.from(form.querySelectorAll('label.field')).map((l) => l.firstChild!.textContent!.trim());
     expect(labels).toContain('If unreachable');
     expect(labels).toContain('Shown to');
     expect(labels).not.toContain('fallback');
-    // The office by its ID (no list of those offices is open to this page); barangay names as chips.
-    await settle(() => control<HTMLInputElement>(form, 'Office ID')?.value === 'off-1');
-    expect(form.querySelector('.chips')!.textContent).toContain('Tawad');
+    // The office is chosen from a list; barangays are ticked by name.
+    await settle(() => control<HTMLSelectElement>(form, 'Office')?.value === 'off-1');
+    await settle(() => !!form.querySelector('.pick .tick'));
+    const tawad = Array.from(form.querySelectorAll<HTMLLabelElement>('.pick .tick')).find((t) => t.textContent!.trim() === 'Tawad')!;
+    expect(tawad.querySelector('input')!.checked).toBe(true);
     // Dates are inputs in Manila time, and read as people write them on the Summary; no ISO timestamp anywhere.
     const checked = control<HTMLInputElement>(form, 'Checked')!;
     expect(checked.type).toBe('datetime-local');
@@ -203,7 +231,7 @@ describe('Board 29 A: the contact in three groups', () => {
     expect(summary).toContain('Shown to: Staff only (internal)');
     expect(text()).not.toMatch(/\d{4}-\d\d-\d\dT\d\d:\d\d/);
     expect(text()).not.toContain('View only');
-    expect(form.textContent).toContain('Save proposal');
+    expect(form.textContent).toContain('Save changes');
   });
 
   it('says View only once to someone who can only read it, and shows the same groups as text', async () => {
@@ -223,18 +251,18 @@ describe('Board 29 A: the contact in three groups', () => {
     );
     expect(facts).toMatchObject({
       Name: 'Sample Rescue Desk',
-      'Office ID': 'off-1',
+      Office: 'off-1',
       'Shown to': 'Staff only (internal)',
       Barangays: 'Tawad',
       Checked: '8 Dec 2026, 11:59 AM',
       Expires: '8 Jun 2027, 11:59 AM',
       'If unreachable': 'Call the sample desk line',
       'Private note · staff only': 'Not set',
-      Events: 'None',
+      'Disaster events': 'None',
     });
-    expect(Object.keys(facts).length).toBe(18);
+    expect(Object.keys(facts).length).toBe(17);
     expect(text()).not.toMatch(/\d{4}-\d\d-\d\dT\d\d:\d\d/);
-    expect(text()).not.toContain('Save proposal');
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Save changes')).toBe(false);
   });
 });
 
@@ -431,5 +459,106 @@ describe('contact words', () => {
     expect(contactValue('event_ids', [])).toBe('None');
     expect(contactValue('fallback', '')).toBe('Not set');
     expect(contactValue('visibility', 'public')).toBe('Residents, once published');
+  });
+});
+
+describe('Designer 15 Dec 2026: coordination and access without typed IDs', () => {
+  const ticks = (el: HTMLElement, legend: string) =>
+    Array.from(el.querySelectorAll('fieldset.pick'))
+      .find((f) => f.querySelector('legend')!.textContent!.trim() === legend)!
+      .querySelectorAll<HTMLLabelElement>('.tick');
+  const tick = (el: HTMLElement, legend: string, name: string) =>
+    Array.from(ticks(el, legend))
+      .find((t) => t.textContent!.trim() === name)!
+      .querySelector('input')!;
+
+  it('a scoped editor chooses her own office by name and ticks her barangay; no ID boxes', async () => {
+    const { el, settle } = await setup('verify', {
+      context: {
+        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
+        choices: { offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] },
+      },
+    });
+    const form = el.querySelector('form')!;
+    const office = () =>
+      Array.from(form.querySelectorAll('label.field'))
+        .find((l) => l.firstChild!.textContent!.trim() === 'Office')
+        ?.querySelector('select');
+    await settle(() => !!office());
+    expect(Array.from(office()!.options).map((o) => o.textContent)).toEqual(['MDRRMO']);
+    await settle(() => ticks(el, 'Barangays').length === 1);
+    expect(tick(el, 'Barangays', 'Tawad').checked).toBe(true);
+    expect(form.textContent).toContain('No disaster events to choose from.');
+    expect(form.textContent).not.toContain('comma-separated');
+  });
+
+  it('Directory access: choose a staff member by name, read their access in words, tick and save', async () => {
+    const officeAccess = {
+      staff: vi.fn().mockResolvedValue([
+        { person_id: 'ed', name: 'Content Editor 2', role: 'Content editor', super_admin: false, disabled_at: null },
+        { person_id: 'sa', name: 'Super Admin', role: 'Super Admin', super_admin: true, disabled_at: null },
+      ]),
+      references: vi
+        .fn()
+        .mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [{ id: 'ev1', name: 'Sample typhoon' }] }),
+    };
+    const x = await setup('matrix', {
+      officeAccess,
+      assignment: {
+        person_id: 'ed',
+        version: 1,
+        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
+      },
+    });
+    await x.settle(() => !!x.el.querySelector('select[name=person]'));
+    const people = Array.from(x.el.querySelector<HTMLSelectElement>('select[name=person]')!.options).map((o) => o.textContent);
+    expect(people).toEqual(['Choose a staff member', 'Content Editor 2 · Content editor']);
+    expect(x.text()).not.toContain('Staff person ID');
+    x.page.choosePerson('ed');
+    await x.settle(() => x.text().includes('Now: Barangay Tawad and MDRRMO'));
+    expect(tick(x.el, 'Offices', 'MDRRMO').checked).toBe(true);
+    expect(tick(x.el, 'Barangays', 'Tawad').checked).toBe(true);
+    tick(x.el, 'Disaster events', 'Sample typhoon').click();
+    x.button('Save directory access')!.click();
+    await x.settle(() => x.api.assign.mock.calls.length === 1);
+    expect(x.api.assign).toHaveBeenCalledWith('ed', {
+      lgu: false,
+      office_ids: ['off-1'],
+      barangay_ids: ['bg1'],
+      event_ids: ['ev1'],
+      centre_ids: [],
+      expected_version: 1,
+    });
+    expect(x.text()).not.toContain('comma-separated');
+  });
+
+  it('Contact history: choose a contact from the list and read its history; a pasted link works without the list', async () => {
+    const x = await setup('audit', { list: () => Promise.resolve({ items: [contact('c1')], next_cursor: null }) });
+    await x.settle(() => !!x.button('Show history'));
+    expect(x.text()).not.toContain('Contact ID');
+    x.button('Show history')!.click();
+    await x.settle(() => x.api.audit.mock.calls.length === 1);
+    expect(x.api.audit.mock.calls[0][0]).toBe('c1');
+    await x.settle(() => !!x.button('Choose another contact'));
+    expect(x.text()).toContain('Sample Rescue Desk');
+
+    TestBed.resetTestingModule();
+    const id = '7bf31c76-a91b-42fe-9334-84644e272f14';
+    const y = await setup('audit', { list: () => Promise.reject(new ApiError(403, 'NO_ACCESS', 'denied')) });
+    await y.settle(() => y.text().includes('Contact link or ID'));
+    y.page.auditId.set('https://milagros-admin.netlify.app/sakuna/hotlines/verify/' + id);
+    y.page.openTyped();
+    await y.settle(() => y.api.audit.mock.calls.length === 1);
+    expect(y.api.audit.mock.calls[0][0]).toBe(id);
+  });
+
+  it('Who can do what: the directory actions the catalogue lists, in words, with the ways to give them', async () => {
+    const x = await setup('roles', {
+      catalogue: { tabs: [{ key: 'sakuna', subs: [], actions: ['View', 'Edit coordination contacts'] }], bindings: [] },
+    });
+    await x.settle(() => x.text().includes('Add and change contacts'));
+    expect(x.text()).toContain('See contacts');
+    expect(x.text()).not.toContain('Verify');
+    expect(x.text()).not.toContain('Domain context');
   });
 });

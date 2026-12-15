@@ -416,16 +416,40 @@ fieldset.plain {
   align-items: center;
   gap: var(--s-2);
 }
-@media (min-width: 701px) {
-  .ctitle {
-    flex-wrap: nowrap;
-  }
-  .ctitle h1 {
-    min-width: 0;
-  }
-  .ctags {
-    flex: none;
-  }
+/* One row (designer, 15 Dec 2026): title, pills, reference and time, and the resident's app status. The title is never
+   cut: when the screen is too narrow for the whole row, the reference and the app status move under it. */
+.ctitle .csub {
+  white-space: nowrap;
+}
+.ctags,
+.ctitle .csub {
+  flex: none;
+}
+.rsees {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex: none;
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  cursor: help;
+}
+.rsees app-icon {
+  color: var(--brand-700);
+}
+.rsees b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.rsees:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 .csub,
 .liveline {
