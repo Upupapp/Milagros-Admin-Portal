@@ -1032,6 +1032,9 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(el.querySelector('app-page-frame')).toBeNull();
     expect(el.querySelector('.pagehead h1')!.textContent).toBe('Sample flood report (test)');
     expect(el.querySelector('.pagehead .csub')!.textContent).toContain('IR-2026-0010 · Brgy. Tawad');
+    // Title, pills, reference and time sit in one row; the reference line is not a line of its own.
+    expect(el.querySelector('.pagehead .ctitle > .csub')).not.toBeNull();
+    expect(el.querySelector('.pagehead .csub')!.textContent).not.toContain('Live data');
     expect(el.querySelector('app-page-parts')).toBeNull();
     const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
     // A received report: Report is done (a tick), Validate is the step it waits for.
@@ -1306,11 +1309,15 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       triage: { decision: 'not_actionable' },
     } as unknown as CommandCase;
     const { el } = await render(['View', 'Verify', 'Respond'], reviewed);
-    const line = el.querySelector('.rsees')!.textContent!;
-    expect(line).toBe(
-      'In the resident’s app: Under Review · Staff reviewed your report and found nothing a response team can act on, so no team will be sent.',
+    // One row (designer, 15 Dec 2026): a pill beside the title; the app's sentence is its tooltip and read aloud.
+    const pill = el.querySelector('.ctitle .rsees')!;
+    expect(pill.textContent).toBe(
+      'Resident app: Under Review · Staff reviewed your report and found nothing a response team can act on, so no team will be sent.',
     );
-    expect(line).not.toContain('not checked it yet');
+    expect(pill.getAttribute('title')).toBe(
+      'Staff reviewed your report and found nothing a response team can act on, so no team will be sent.',
+    );
+    expect(pill.textContent).not.toContain('not checked it yet');
     // The header leads on to closure, not to Validate report.
     expect(el.querySelector('.pagehead a.btn.primary')!.textContent!.trim()).toBe('Propose closure');
   });
