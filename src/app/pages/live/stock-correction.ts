@@ -1,6 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
@@ -62,7 +61,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
 }
 @Component({
   selector: 'app-stock-correction',
-  imports: [FormsModule, RouterLink, Icon, ReliefTabs, StockHistory],
+  imports: [FormsModule, Icon, ReliefTabs, StockHistory],
   templateUrl: './stock-correction.html',
   styles: [
     RELIEF_STYLES,
@@ -160,9 +159,6 @@ export class StockCorrectionPage {
       this.epoch++;
       this.controller?.abort();
     });
-  }
-  link(view: string) {
-    return ['/sakuna/relief-and-logistics', view];
   }
   quantity(v: string | null) {
     return v === null ? 'Unknown' : v;

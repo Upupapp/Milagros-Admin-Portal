@@ -1,5 +1,5 @@
-<header class="hero"><h1>Staff draft reviews</h1></header>
-<nav class="actions" aria-label="Relief navigation"><a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Submitted relief needs</a><a class="btn" routerLink="/sakuna/relief-and-logistics/request">Family drafts</a><a class="btn" routerLink="/sakuna/relief-and-logistics/inventory">Stock inventory</a></nav>
+<header class="rhead"><h1>Staff draft reviews</h1></header>
+@if(canView()){<app-relief-tabs active="requests" sub="reviews" [row]="true" [menu]="true" />}
 @if(error()){<p class="notice" role="alert">{{error()}}</p>}@if(notice()){<p class="notice" role="status">{{notice()}}</p>}
 @if(!canView()){<p role="alert">Relief View access is required.</p>}
 @if(pending()){<section class="card stack"><h2>Check earlier save</h2><p>A review may have been recorded. Check its original receipt before saving another review.</p><button class="btn" [disabled]="busy()||writing()" (click)="recover()">Check save status</button></section>}

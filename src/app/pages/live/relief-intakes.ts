@@ -13,11 +13,12 @@ import type { StaffDetail } from '../../core/relief-intake-types';
 import { reasonText } from '../../core/relief-reason-text';
 import { Icon } from '../../core/ui';
 import { ReliefSteps, reliefStageTone } from '../relief-steps';
+import { ReliefTabs } from './relief-kit';
 import { dateTime } from '../../core/dates';
 
 @Component({
   selector: 'app-relief-intakes',
-  imports: [ManilaPipe, FormsModule, RouterLink, Icon, ReliefSteps],
+  imports: [ManilaPipe, FormsModule, RouterLink, Icon, ReliefSteps, ReliefTabs],
   templateUrl: './relief-intakes.html',
   styleUrl: './relief-intakes.css',
 })

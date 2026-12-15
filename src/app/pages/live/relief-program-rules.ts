@@ -33,7 +33,7 @@ import { BackLink } from '../back-link';
       </header>
     }
     @if (canOpen()) {
-      <app-relief-tabs active="requests" sub="rules" [row]="true" />
+      <app-relief-tabs active="requests" sub="rules" [row]="true" [menu]="true" />
     }
     @if (!canView() || !enabled) {
       <p class="rnote" role="status">Viewing program settings requires current relief access on the live system.</p>

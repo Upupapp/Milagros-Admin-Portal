@@ -1,14 +1,8 @@
 <header class="rhead">
   <h1>Correct a stock count</h1>
-  <span class="sp"></span>
-  @if (canView() && !authorityLost()) {
-    <a class="rlink" [routerLink]="link('stock-ledger')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
-      ><app-icon name="chevron" [size]="14" />Stock record</a
-    >
-  }
 </header>
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="correction" [row]="true" />
+  <app-relief-tabs active="inventory" sub="correction" [row]="true" [menu]="true" />
 }
 @if (error()) {
   <p class="rnote bad" role="alert">{{ error() }}</p>

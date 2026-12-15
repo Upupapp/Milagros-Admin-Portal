@@ -4,8 +4,19 @@
   gap: var(--s-4);
   min-width: 0;
 }
-.hero h1 {
-  margin-bottom: var(--s-2);
+/* 15 Dec 2026: the shared relief head and title (RELIEF_STYLES .rhead), as on every relief page. */
+.rhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.rhead h1 {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
 }
 .toolbar,
 .actions {

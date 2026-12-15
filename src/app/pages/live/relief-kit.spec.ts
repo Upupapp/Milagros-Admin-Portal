@@ -28,6 +28,23 @@ describe('the shared relief tab row', () => {
     expect(x.el.querySelector('.rmenu')).toBeNull();
   });
 
+  it('shows no row of pages under a tab that holds one page (Handoff), 15 Dec 2026', () => {
+    const x = render({ active: 'handoff', sub: 'lookup', row: true, menu: true });
+    expect(x.el.querySelector('.rsub')).toBeNull();
+    expect(x.el.querySelector('.rmenu')).not.toBeNull();
+  });
+
+  it('lists the Requests tab’s four pages under it', () => {
+    const x = render({ active: 'requests', sub: 'reviews', row: true });
+    expect(x.links('.rsub a').map((a) => a.textContent!.trim())).toEqual([
+      'Submitted needs',
+      'Family drafts',
+      'Staff draft reviews',
+      'Program rules',
+    ]);
+    expect(x.links('.rsub a.on').map((a) => a.textContent!.trim())).toEqual(['Staff draft reviews']);
+  });
+
   it('leaves out Inventory and Ledger when the server has no stock recording', () => {
     const x = render({ active: 'requests', stock: false });
     expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Handoff']);

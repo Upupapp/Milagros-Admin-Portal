@@ -15,6 +15,7 @@ import {
 import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { ReliefTabs } from './relief-kit';
 
 interface PendingReview {
   uuid: string;
@@ -23,7 +24,7 @@ interface PendingReview {
 }
 @Component({
   selector: 'app-relief-review',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, ReliefTabs],
   templateUrl: './relief-review.html',
   styleUrl: './relief-review.css',
 })
