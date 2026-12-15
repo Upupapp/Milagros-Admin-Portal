@@ -14,6 +14,10 @@ import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 import { num } from '../../core/money';
 import { BarangayChips, BarangayFilter, BarangayFilterState, BarangayOption } from './barangay-filter';
 import { toneOf } from '../../core/status';
+import { CentreConfigurationApi, setupParts } from '../../core/centre-configuration-api';
+import { load as loadPref, save as savePref } from '../../core/persist';
+import { dayTime } from '../../core/dates';
+import { CentresMap, MapCentre } from './centres-map';
 
 /** The server's centre statuses, in the order the filter shows them. */
 const STATUSES = ['Open', 'Standby', 'Full', 'Closed'] as const;
@@ -33,7 +37,19 @@ interface Card {
   counts: RTotals | null;
   services: number;
   sample: boolean;
+  lat: number | null;
+  lng: number | null;
+  /** The readiness record says approved (null: not read). */
+  approved: boolean | null;
+  /** When the people inside last changed (the readiness counter). */
+  updated: string | null;
+  /** Setup parts saved, of five (null: the setup was not read). */
+  setupDone: number | null;
+  /** Rooms in the setup (null: not read). */
+  rooms: number | null;
 }
+
+type View = 'grid' | 'list' | 'map';
 
 /**
  * FE-01 Sakuna › Evacuation centres board (API builds; `centresEntryGuard` still decides who lands here). The centres
@@ -43,11 +59,12 @@ interface Card {
  */
 @Component({
   selector: 'app-sakuna-centres-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, BarangayFilter, BarangayChips],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, BarangayFilter, BarangayChips, CentresMap],
   template: `
     <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centers" [board]="true" [live]="true" icon="building" [desc]="desc">
+      @if (canAdd()) { <a inBanner class="btn light" routerLink="/sakuna/centre-profiles/profile/new"><app-icon name="plus" [size]="16" />Add center</a> }
       @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload center profiles</a> }
-      @if (canCheckIn()) { <!-- QA (10 Dec 2026): check-in starts from the family list (choose the family, then Check arrival); the old link only registered an identity. -->
+      @if (canCheckIn()) { <!-- QA (10 Dec 2026): check-in starts from the family list (choose the family, then Check arrival). -->
       <a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring"><app-icon name="qr" [size]="16" />Check in a family</a> }
       @if (!loading() && !error()) { <button inBanner type="button" class="btn light" [disabled]="counting()" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
       <div bannerAside class="meter" role="group" aria-label="Places used">
@@ -74,37 +91,59 @@ interface Card {
             <option value="name" [selected]="sort() === 'name'">A to Z</option>
           </select>
         </label>
+        <!-- Centers design (owner, 15 Dec 2026): List, Grid and Map in one place, remembered per person. -->
+        <div class="seg" role="group" aria-label="View">
+          @for (v of views; track v[0]) { <button type="button" [class.on]="view() === v[0]" [attr.aria-pressed]="view() === v[0]" (click)="setView(v[0])">{{ v[1] }}</button> }
+        </div>
       </div>
     </div>
     <app-barangay-chips [options]="brgyOptions()" />
     @if (countsNote()) { <p class="notice warn" role="status">{{ countsNote() }}</p> }
     <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="evacuation centers"
       [empty]="emptyText()" [icon]="cards().length ? 'sliders' : 'building'"
-      [hint]="cards().length ? '' : 'Centers added under Center profiles show up here.'" (retry)="load()" />
-    <div class="grid" [attr.aria-busy]="loading()">
-      @for (c of shown(); track c.id) {
-        <article class="ccard">
-          <div class="chead">
-            <div class="cname"><h2><a [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a></h2>
-              <p class="bnote">{{ c.barangay || 'Barangay not recorded' }} · {{ c.sample ? 'Sample record' : c.counts ? 'People checked in' : 'Reported by staff' }}</p></div>
-            <div class="tags"><span [class]="'tag tone-' + tone(c.status)">{{ c.status }}</span><span [class]="'tag tone-' + bandTone(c)">{{ band(c) }}</span></div>
-          </div>
-          <span class="cbar" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>
-          <p class="facts">
-            <!-- UI review FE-07 (3 Dec 2026): a centre with no count says so once, not as a row of dashes. -->
-            @if (c.counts) {
-              <span><b>{{ c.capacity ? pct(c) + '%' : '–' }}</b> used</span>
-              <span><b>{{ fmt(c.counts.present) }}</b> / {{ c.capacity ? fmt(c.capacity) : 'Unknown' }} people</span>
-              <span><b>{{ fmt(c.counts.present_families) }}</b> families</span>
-            } @else {
-              <span class="muted">No count reported yet</span>
-            }
-            <span><b>{{ c.services }}</b>/9 services</span>
-          </p>
-        </article>
+      [hint]="cards().length ? '' : 'Centers you add show up here.'" (retry)="load()" />
+    @if (shown().length) {
+      @if (view() === 'grid') {
+        <div class="grid" [attr.aria-busy]="loading()">
+          @for (c of shown(); track c.id) {
+            <article class="ccard">
+              <div class="chead">
+                <div class="cname"><h2><a [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a></h2>
+                  <p class="bnote">{{ c.barangay || 'Barangay not recorded' }}@if (c.sample) { · Sample record }</p></div>
+                <span [class]="'tag tone-' + tone(c.status)">{{ c.status }}</span>
+              </div>
+              <div class="cfull">
+                <div class="cnum">@if (c.counts) { <b>{{ inside(c) }}</b> }<span>{{ ofText(c) }}</span></div>
+                <span class="cbar" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>
+                <span class="bnote">{{ sub(c) }}</span>
+              </div>
+              <div class="cmeta">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 5 ? 'green' : 'slate')">{{ s }}</span> }<span class="bnote">{{ counted(c) }}</span></div>
+              <div class="cacts">
+                @if (checkable(c)) { <a class="btn soft" routerLink="/sakuna/evacuee-monitoring">Check in</a> }
+                <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a>
+              </div>
+            </article>
+          }
+        </div>
+        <p class="bnote">The hatched part of each bar is places held for families on their way.</p>
+      } @else if (view() === 'list') {
+        <div class="table-wrap"><table class="ctable"><caption class="sr-only">Evacuation centers</caption>
+          <thead><tr><th scope="col">Center</th><th scope="col">Status</th><th scope="col">How full</th><th scope="col">Setup</th><th scope="col">Last change</th><th scope="col" class="act"><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>@for (c of shown(); track c.id) {
+            <tr>
+              <th scope="row"><a [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a><span class="s">{{ c.barangay || 'Barangay not recorded' }}@if (c.sample) { · Sample record }</span></th>
+              <td><span [class]="'tag tone-' + tone(c.status)">{{ c.status }}</span></td>
+              <td><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span></td>
+              <td>@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 5 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
+              <td><span class="s">{{ counted(c) }}</span></td>
+              <td class="act">@if (checkable(c)) { <a class="btn small soft" routerLink="/sakuna/evacuee-monitoring">Check in</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
+            </tr>
+          }</tbody>
+        </table></div>
+      } @else {
+        <app-centres-map [centres]="mapCentres()" />
       }
-    </div>
-    <p class="bnote">The hatched part of each bar is places held for families on their way.</p>
+    }
   `,
   styles:
     BOARD_STYLES +
@@ -119,24 +158,45 @@ interface Card {
     .mbar .held { background: repeating-linear-gradient(135deg, var(--gold) 0 3px, transparent 3px 6px); }
     .mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); opacity: .85; }
     @media (max-width: 480px) { .meter { flex: 1 1 100%; } }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--s-3); }
-    .ccard { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); min-width: 0; }
-    .chead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s-4); }
+    .ccard { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); min-width: 0; }
+    .chead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); }
     .cname { min-width: 0; flex: 1 1 200px; }
-    .cname h2 { font-size: var(--fs-md); font-weight: 600; }
+    .cname h2 { font-size: var(--fs-lg); font-weight: 500; }
     .cname a { color: var(--ink); text-decoration: none; } .cname a:hover { color: var(--brand-700); text-decoration: underline; }
-    .tags { display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: flex-start; }
+    .cfull { display: flex; flex-direction: column; gap: var(--s-1); }
+    .cnum { display: flex; align-items: baseline; gap: var(--s-1); } .cnum b { font-size: var(--fs-2xl); font-weight: 600; font-variant-numeric: tabular-nums; } .cnum span { font-size: var(--fs-sm); color: var(--muted); }
+    .cmeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .cacts { display: flex; gap: var(--s-2); margin-top: auto; } .cacts .btn { flex: 1; justify-content: center; }
+    .btn.soft { background: var(--brand-50); border-color: var(--brand-200); color: var(--brand-700); }
+    .table-wrap { overflow-x: auto; }
+    .ctable { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); overflow: hidden; font-size: var(--fs-md); }
+    .ctable th, .ctable td { padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+    .ctable thead th { background: var(--brand-wash); color: var(--muted); font-weight: 500; font-size: var(--fs-sm); }
+    .ctable tbody tr:last-child > * { border-bottom: 0; }
+    .ctable tbody th { font-weight: 400; min-width: 12rem; }
+    .ctable tbody th a { display: block; color: var(--ink); font-weight: 500; text-decoration: none; } .ctable tbody th a:hover { color: var(--brand-700); text-decoration: underline; }
+    .ctable .s { display: block; font-size: var(--fs-sm); color: var(--muted); } .ctable .lfull .s { display: inline; }
+    .ctable td:nth-child(3) { min-width: 10rem; }
+    .ctable .act { text-align: right; white-space: nowrap; }
+    .cbar.thin { height: 6px; margin-top: var(--s-1); }
     .cbar { display: flex; height: var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; }
     .cbar .used.tone-green { background: var(--green); } .cbar .used.tone-gold { background: var(--gold); } .cbar .used.tone-rose { background: var(--rose); } .cbar .used.tone-slate { background: var(--slate); }
     .cbar .held { background: repeating-linear-gradient(135deg, var(--gold) 0 3px, transparent 3px 6px); }
-    .facts { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); margin: 0; font-size: var(--fs-sm); color: var(--muted); }
-    .facts b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
   `,
 })
 export class SakunaCentresBoard {
   private readonly access = inject(AccessService);
   private readonly profiles = inject(CentreProfilesApi);
   private readonly readiness = inject(CentreReadinessApi);
+  private readonly configs = inject(CentreConfigurationApi);
+  protected readonly views: [View, string][] = [
+    ['list', 'List'],
+    ['grid', 'Grid'],
+    ['map', 'Map'],
+  ];
+  private readonly viewKey = computed(() => 'centres-board.view.' + this.access.current().id);
+  protected readonly view = signal<View>('grid');
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly statuses = STATUSES;
 
@@ -158,6 +218,20 @@ export class SakunaCentresBoard {
     () =>
       canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') &&
       can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Check in'),
+  );
+  /** Add center: the profile editor's own rule (Edit centre profiles with private details, not while viewing as someone). */
+  protected readonly canAdd = computed(() => {
+    const p = this.access.current();
+    return (
+      !this.access.viewingAs() &&
+      canOpenSub(p, 'sakuna', 'centre-profiles') &&
+      ['View', 'Edit centre profiles', 'View centre private'].every((a) => can(p, 'sakuna', 'Centre profiles', a))
+    );
+  });
+  private readonly canSetup = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'centre-configuration') &&
+      can(this.access.current(), 'sakuna', 'Centre configuration', 'View'),
   );
   /** QA (1 Dec 2026): the centre profile upload, for people who may import centre profiles (the upload page's own rule). */
   protected readonly canUpload = computed(() => {
@@ -224,9 +298,37 @@ export class SakunaCentresBoard {
       why,
     };
   });
-  protected readonly desc = 'Evacuation centers and how full each is.';
+  protected readonly desc = 'Every center, how full it is and how far its setup has got, in one place.';
+
+  protected readonly mapCentres = computed<MapCentre[]>(() =>
+    this.shown().map((c) => ({
+      id: c.id,
+      name: c.name,
+      barangay: c.barangay,
+      status: c.status,
+      tone: this.tone(c.status),
+      lat: c.lat,
+      lng: c.lng,
+      inside: c.counts ? this.inside(c) : '',
+      ofShort: c.counts ? '/ ' + (c.capacity ? this.fmt(c.capacity) : 'capacity unknown') : 'Not counted',
+      usedPct: this.usedPct(c),
+      heldPct: this.heldPct(c),
+      band: this.bandTone(c),
+      counted: this.counted(c),
+      sub: this.sub(c),
+      setup: this.setup(c),
+      canCheck: this.checkable(c),
+    })),
+  );
 
   constructor() {
+    effect(() => {
+      const key = this.viewKey();
+      untracked(() => {
+        const v = loadPref<string>(key, 'grid');
+        this.view.set(v === 'list' || v === 'map' ? v : 'grid');
+      });
+    });
     effect(() => {
       this.access.current();
       this.access.signedIn();
@@ -258,9 +360,12 @@ export class SakunaCentresBoard {
       const cards = rows.map((r) => this.card(r, names)).filter((c) => scope === 'ALL' || c.barangay === scope);
       this.cards.set(cards);
       this.loading.set(false);
-      if (this.canCount() && cards.length) {
+      if ((this.canCount() || this.canSetup()) && cards.length) {
         this.counting.set(true);
-        await this.loadCounts(epoch, abort.signal);
+        await Promise.all([
+          this.canCount() ? this.loadCounts(epoch, abort.signal) : null,
+          this.canSetup() ? this.loadSetups(epoch, abort.signal) : null,
+        ]);
       }
     } catch (e) {
       if (epoch !== this.epoch || abort.signal.aborted) return;
@@ -300,18 +405,30 @@ export class SakunaCentresBoard {
       const want = this.cards()
         .filter((c) => ids.has(c.id))
         .slice(0, MAX_COUNTS);
-      const got = await Promise.all(
+      const views = await Promise.all(
         want.map(async (c) => {
           try {
-            return [c.id, (await this.readiness.get(c.id, signal)).basis?.counts ?? null] as const;
+            return [c.id, await this.readiness.get(c.id, signal)] as const;
           } catch {
             return [c.id, null] as const;
           }
         }),
       );
       if (epoch !== this.epoch) return;
-      const by = new Map(got);
-      this.cards.update((all) => all.map((c) => (by.get(c.id) ? { ...c, counts: by.get(c.id)! } : c)));
+      const got = views.map(([id, v]) => [id, v?.basis?.counts ?? null] as const);
+      const by = new Map(views);
+      this.cards.update((all) =>
+        all.map((c) => {
+          const v = by.get(c.id);
+          if (!v) return c;
+          return {
+            ...c,
+            counts: v.basis?.counts ?? c.counts,
+            approved: v.declaration?.state === 'approved',
+            updated: v.counter?.updated_at ?? null,
+          };
+        }),
+      );
       const missing = this.cards().length - got.filter(([, n]) => !!n).length;
       if (missing > 0 && got.some(([, n]) => !!n))
         this.countsNote.set(
@@ -321,6 +438,49 @@ export class SakunaCentresBoard {
         );
     } catch (e) {
       if (epoch === this.epoch && !signal.aborted) this.countsNote.set('The people inside could not be read. ' + describeError(e));
+    }
+  }
+
+  /** How far each center's setup has got, from its configuration (one read each, the same cap as the counts). */
+  private async loadSetups(epoch: number, signal: AbortSignal) {
+    try {
+      const ids = new Map<string, string>();
+      let cursor: string | undefined;
+      for (let page = 0; page < 5; page++) {
+        const p = await this.configs.centres(cursor, signal);
+        p.items.forEach((c) => c.configuration_id && ids.set(c.id, c.configuration_id));
+        if (!p.next_cursor) break;
+        cursor = p.next_cursor;
+      }
+      const want = this.cards()
+        .filter((c) => ids.has(c.id))
+        .slice(0, MAX_COUNTS);
+      const got = await Promise.all(
+        want.map(async (c) => {
+          try {
+            return [c.id, await this.configs.get(ids.get(c.id)!, signal)] as const;
+          } catch {
+            return [c.id, null] as const;
+          }
+        }),
+      );
+      if (epoch !== this.epoch) return;
+      const by = new Map(got);
+      const known = new Set(
+        this.cards()
+          .filter((c) => !ids.has(c.id))
+          .map((c) => c.id),
+      );
+      this.cards.update((all) =>
+        all.map((c) => {
+          const v = by.get(c.id);
+          if (v) return { ...c, setupDone: setupParts(v).filter(Boolean).length, rooms: v.inventory.rooms.length };
+          // A center with no configuration yet has none of its five parts saved.
+          return known.has(c.id) ? { ...c, setupDone: 0, rooms: 0 } : c;
+        }),
+      );
+    } catch {
+      /* The setup chip is left out; the rest of the board stands. */
     }
   }
 
@@ -341,6 +501,12 @@ export class SakunaCentresBoard {
         .join(' · '),
       services: Object.values(svc).filter((v) => v === 'available').length,
       sample: r.state.sample_origin,
+      lat: p.latitude,
+      lng: p.longitude,
+      approved: null,
+      updated: null,
+      setupDone: null,
+      rooms: null,
     };
   }
 
@@ -392,12 +558,6 @@ export class SakunaCentresBoard {
   protected heldPct(c: Card) {
     return c.counts && c.capacity ? Math.min(100 - this.usedPct(c), (c.counts.reserved / c.capacity) * 100) : 0;
   }
-  protected band(c: Card) {
-    if (!c.capacity) return 'No capacity on record';
-    if (!c.counts) return 'Not counted';
-    const r = this.ratio(c);
-    return r > 0.9 ? 'Over 90%' : r >= 0.7 ? '70 to 90%' : 'Under 70%';
-  }
   protected bandTone(c: Card) {
     if (!c.capacity || !c.counts) return 'slate';
     const r = this.ratio(c);
@@ -405,6 +565,42 @@ export class SakunaCentresBoard {
   }
   protected tone(s: string) {
     return toneOf(s);
+  }
+  protected setView(v: View) {
+    this.view.set(v);
+    savePref(this.viewKey(), v);
+  }
+  /** "412" (people inside), or a dash when the center is not counted. */
+  protected inside(c: Card) {
+    return c.counts ? this.fmt(c.counts.present) : '–';
+  }
+  /** "of 600 · 69%", "· capacity unknown", or why there is no count. */
+  protected ofText(c: Card) {
+    if (!c.counts) return c.capacity ? 'Not counted · ' + this.fmt(c.capacity) + ' places' : 'Not counted';
+    return c.capacity ? 'of ' + this.fmt(c.capacity) + ' · ' + this.pct(c) + '%' : '· capacity unknown';
+  }
+  protected sub(c: Card) {
+    if (!c.counts) return c.capacity ? 'No one checked in on record' : 'No capacity on record';
+    const f = c.counts.present_families,
+      r = c.counts.reserved;
+    return (
+      this.fmt(f) + (f === 1 ? ' family' : ' families') + ' · ' + this.fmt(r) + (r === 1 ? ' place' : ' places') + ' held for arrivals'
+    );
+  }
+  protected setup(c: Card) {
+    return c.setupDone === null ? '' : c.setupDone === 5 ? 'Setup saved' : 'Setup ' + c.setupDone + ' of 5';
+  }
+  /** The last-change line: what stops check-in first, else when the count last changed. */
+  protected counted(c: Card) {
+    if (c.rooms === 0) return 'Rooms not set up';
+    if (c.approved === false) return 'Readiness not approved';
+    if (c.counts && c.counts.present === 0 && c.counts.reserved === 0) return 'No one inside';
+    if (c.updated) return 'Updated ' + dayTime(c.updated);
+    return c.approved === null ? 'Readiness not shown' : 'Readiness approved';
+  }
+  /** Check in only where readiness is approved and the center takes people (Open or Standby). */
+  protected checkable(c: Card) {
+    return this.canCheckIn() && c.approved === true && (c.status === 'Open' || c.status === 'Standby');
   }
   protected countOf(s: string) {
     return this.inBrgy().filter((c) => c.status === s).length;

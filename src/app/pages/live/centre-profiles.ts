@@ -27,7 +27,6 @@ import {
 } from '../../core/centre-profiles-api';
 import { SavedCentreLocationView } from './saved-centre-location';
 
-import { PageParts } from '../page-parts';
 import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Pager, pageOf } from '../pager';
@@ -36,6 +35,32 @@ import { barangayShort } from '../../core/barangays';
 import { roleByKey } from '../../core/roles';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
+import { NgTemplateOutlet } from '@angular/common';
+import { can, canOpenSub } from '../../core/access';
+import { CentreReadinessApi, RHistory, RTotals, RView } from '../../core/centre-readiness-api';
+import { CentreConfigurationApi, OHistory, OView, setupParts } from '../../core/centre-configuration-api';
+import { readinessActionLabel } from '../../core/centre-readiness-copy';
+import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
+import { load as loadPref, save as savePref } from '../../core/persist';
+import { fmtDate } from '../../core/dates';
+
+/** What a profile history entry did, in words. */
+const PROFILE_ACTIONS: Record<string, string> = {
+  create: 'Center added',
+  edit: 'Profile updated',
+  share: 'Shared with residents',
+  withdraw: 'Sharing stopped',
+  adopt: 'Profile taken over',
+};
+type Dialog = '' | 'share' | 'stop' | 'profile' | 'setup' | 'preview';
+/** The five setup parts, as Center configuration names its tabs. */
+const SETUP = [
+  ['rooms', 'Rooms and zones'],
+  ['capacity', 'Capacity evidence'],
+  ['assessment', 'Assessments'],
+  ['service', 'Service gaps'],
+  ['policy', 'Draft policy'],
+] as const;
 
 /**
  * Who shares a center with residents: Share centre profiles is a deciding action, held by the MDRRMO head and not its
@@ -86,7 +111,6 @@ export function centreCommandCopy(
   imports: [
     BackLink,
     PlainRecord,
-    PageParts,
     FormsModule,
     RouterLink,
     SavedCentreLocationView,
@@ -96,6 +120,7 @@ export function centreCommandCopy(
     BarangayFilter,
     BarangayChips,
     LocationPicker,
+    NgTemplateOutlet,
   ],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
@@ -166,6 +191,90 @@ export function centreCommandCopy(
     .receipt { display: flex; align-items: center; gap: var(--s-2); margin: 0; }
     @media (max-width: 900px) { .cset, .pgrid { grid-template-columns: minmax(0, 1fr); } }
     @media (max-width: 600px) { .f2, .f3, .f3a { grid-template-columns: minmax(0, 1fr); } }`,
+    `/* One center (owner-approved design, 15 Dec 2026): Summary and History; the sharing switch, Profile, Readiness, Setup
+       and Services cards on Summary, each changed through its Update button. */
+    .phead .seg.parts { align-self: flex-end; }
+    .seg { display: inline-flex; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
+    .seg button { min-height: var(--ctl-sm); padding: 0 var(--s-4); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font-size: var(--fs-md); cursor: pointer; }
+    .seg button.on { background: var(--brand); color: var(--white); font-weight: 500; }
+    .cgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s-4); align-items: stretch; }
+    .cgrid > .card { margin: 0; min-width: 0; }
+    .sharebar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--s-4); }
+    .switch { flex: none; position: relative; width: calc(var(--ctl-sm) * 1.6); height: var(--ctl-sm); border-radius: var(--r-pill); border: 0; background: var(--slate); cursor: pointer; padding: 0; }
+    .switch span { position: absolute; top: var(--s-1); left: var(--s-1); width: calc(var(--ctl-sm) - var(--s-2)); height: calc(var(--ctl-sm) - var(--s-2)); border-radius: 50%; background: var(--white); transition: left .15s ease; }
+    .switch[aria-checked='true'] { background: var(--brand); }
+    .switch[aria-checked='true'] span { left: calc(100% - var(--ctl-sm) + var(--s-1)); }
+    .switch:disabled { opacity: .55; cursor: default; }
+    .switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .stext { flex: 1 1 20rem; display: flex; flex-direction: column; gap: var(--s-0); }
+    .stext b { font-size: var(--fs-md); font-weight: 500; color: var(--ink); }
+    .stext span { font-size: var(--fs-sm); color: var(--muted); }
+    .pcardx { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .smap { position: relative; flex: 1 1 11rem; min-height: 11rem; background: var(--brand-wash); overflow: hidden; }
+    .smap svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .mbg { fill: var(--brand-50); } .mgrid { stroke: var(--white); stroke-width: 2; }
+    .spin { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -26px 0 0 -11px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--rose); border: 2px solid var(--white); box-shadow: var(--shadow-sm); }
+    .stool { position: absolute; right: var(--s-2); top: var(--s-2); background: var(--white); }
+    .sattr { position: absolute; right: 0; bottom: 0; padding: var(--s-0) var(--s-2); background: var(--white); font-size: var(--fs-2xs); color: var(--slate); }
+    .snone { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--white); font-size: var(--fs-sm); color: var(--muted); }
+    .cbody { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
+    .cgrid > .cbody { padding: var(--s-4) var(--s-5); }
+    .wide { grid-column: 1 / -1; }
+    .chd { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
+    .chd h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+    .ct { display: flex; flex-direction: column; gap: var(--s-0); }
+    .cbody h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+    .kv2 { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); font-size: var(--fs-md); }
+    .kv2 div { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; overflow-wrap: anywhere; }
+    .kv2 dt { font-size: var(--fs-xs); color: var(--muted); } .kv2 dd { margin: 0; }
+    .cgo { margin-top: auto; justify-content: center; }
+    .cempty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); text-align: center; padding: var(--s-4); border-radius: var(--r-md); background: var(--brand-wash); }
+    .cempty p { margin: 0; max-width: 22rem; font-size: var(--fs-sm); color: var(--muted); }
+    .rbig { display: flex; align-items: stretch; gap: var(--s-4); }
+    .rnum { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--s-0); }
+    .rnum b { font-size: var(--fs-4xl); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .rnum span { font-size: var(--fs-md); color: var(--muted); }
+    .rside { flex: none; margin: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--s-1); padding-left: var(--s-4); border-left: 1px solid var(--line); font-size: var(--fs-sm); }
+    .rside div { display: flex; justify-content: space-between; gap: var(--s-4); } .rside dt { color: var(--muted); } .rside dd { margin: 0; font-weight: 500; } .rside .ok { color: var(--green); }
+    .rbar { display: flex; height: var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; }
+    .rbar.thin { height: 6px; } .rbar .u { background: var(--brand); } .rbar .h { background: var(--brand-300); }
+    .rrooms, .rneeds { display: flex; flex-direction: column; gap: var(--s-2); }
+    .rgrid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-4); }
+    .rroom { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); }
+    .rrt { display: flex; justify-content: space-between; gap: var(--s-2); } .rrt b { font-weight: 500; color: var(--ink); } .rrt .fine { white-space: nowrap; }
+    .rneeds { padding-top: var(--s-3); border-top: 1px solid var(--line); }
+    .rn3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+    .rn3 div { display: flex; align-items: baseline; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }
+    .rn3 b { font-size: var(--fs-lg); font-weight: 600; } .rn3 span { font-size: var(--fs-xs); color: var(--muted); }
+    .rfoot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
+    .linkish { flex: none; background: none; border: 0; padding: 0 var(--s-1); min-height: var(--ctl-sm); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+    .sdone { font-size: var(--fs-sm); font-weight: 500; color: var(--sky-700); }
+    .slist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-3); font-size: var(--fs-md); }
+    .slist li { display: flex; align-items: flex-start; gap: var(--s-3); }
+    .slist.big li { align-items: center; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+    .sdot { flex: none; width: var(--s-6); height: var(--s-6); border-radius: 50%; display: grid; place-items: center; background: var(--slate-50); color: var(--slate); font-size: var(--fs-xs); font-weight: 500; }
+    .sdot.on { background: var(--green-50); color: var(--green); }
+    .sl { flex: 1; display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
+    .slt { display: flex; justify-content: space-between; gap: var(--s-2); } .slt b { font-weight: 500; } .slt .fine { white-space: nowrap; }
+    .snote { margin: auto 0 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--sky-50); color: var(--sky-700); font-size: var(--fs-sm); }
+    .svgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--s-2); }
+    .svc { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-md); }
+    .htable { padding: var(--s-2) var(--s-4); }
+    .htable tbody th { font-weight: 400; white-space: nowrap; }
+    .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }
+    .dlg { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(40rem, calc(100vw - var(--s-6))); max-height: calc(100vh - var(--s-7)); overflow: auto; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-6); border-radius: var(--r-xl); background: var(--white); box-shadow: var(--shadow); }
+    .dlg.wide { width: min(64rem, calc(100vw - var(--s-6))); }
+    .dlg .cset { grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem); }
+    .dlg .fmatrix thead th { white-space: nowrap; }
+    .dlg .cfields, .dlg .cfac { box-shadow: none; }
+    .dhd { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-3); }
+    .dhd > div { display: flex; flex-direction: column; gap: var(--s-0); }
+    .dhd h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
+    .x { flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+    .dfoot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+    .dlg .phone { max-width: 18rem; }
+    @media (max-width: 900px) { .dlg .cset { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 600px) { .kv2, .rgrid2 { grid-template-columns: minmax(0, 1fr); } .rbig { flex-direction: column; } .rside { padding: var(--s-3) 0 0; border-left: 0; border-top: 1px solid var(--line); } }`,
   ],
 })
 export class LiveCentreProfiles {
@@ -191,6 +300,23 @@ export class LiveCentreProfiles {
   get id() {
     return this.routeId() ?? (this.view === 'profile' ? 'new' : null);
   }
+  private readonly readinessApi = inject(CentreReadinessApi);
+  private readonly configApi = inject(CentreConfigurationApi);
+  /** Back to the list this page was opened from (the Centers board or Center profiles). */
+  readonly backTo = this.router.url.startsWith('/sakuna/evacuation-centres') ? '/sakuna/evacuation-centres' : '/sakuna/centre-profiles';
+  readonly part = signal<'summary' | 'history'>('summary');
+  readonly dialog = signal<Dialog>('');
+  readonly readiness = signal<RView | null>(null);
+  readonly readinessError = signal('');
+  readonly setupView = signal<OView | null>(null);
+  /** The setup was read (a center with no configuration yet has none of its parts). */
+  readonly setupKnown = signal(false);
+  readonly setupError = signal('');
+  readonly rHistory = signal<RHistory[]>([]);
+  readonly oHistory = signal<OHistory[]>([]);
+  readonly historyBusy = signal(false);
+  private readonly streetKey = computed(() => 'centres-map.street.' + this.access.current().id);
+  readonly street = signal(true);
   readonly context = signal<CentreContext | null>(null);
   readonly barangays = signal<{ id: string; name: string }[]>([]);
   readonly rows = signal<ManagedCentre[]>([]);
@@ -263,6 +389,10 @@ export class LiveCentreProfiles {
   private pending: { fingerprint: string; uuid: string } | null = null;
   private leaseTimer?: ReturnType<typeof setTimeout>;
   constructor() {
+    effect(() => {
+      const key = this.streetKey();
+      untracked(() => this.street.set(loadPref<boolean>(key, true) !== false));
+    });
     effect(() => {
       this.access.current();
       this.access.signedIn();
@@ -340,6 +470,12 @@ export class LiveCentreProfiles {
     this.draft.set(blankCentreProfile());
     this.history.set([]);
     this.historyNext.set(null);
+    this.readiness.set(null);
+    this.setupView.set(null);
+    this.setupKnown.set(false);
+    this.rHistory.set([]);
+    this.oHistory.set([]);
+    this.dialog.set('');
     this.clearActions();
     this.clearPublic();
   }
@@ -400,9 +536,48 @@ export class LiveCentreProfiles {
       }
       if (this.id && this.id !== 'new' && this.view !== 'registry' && this.view !== 'map') {
         const c = await this.api.get(this.id, this.controller?.signal);
-        if (g === this.generation) this.apply(c);
+        if (g === this.generation) {
+          this.apply(c);
+          void this.loadOperations(g, c.id);
+        }
       }
     });
+  }
+  /** The readiness record and the setup, for the Readiness and Setup cards. Each is optional: a card says why it is empty. */
+  private async loadOperations(g: number, id: string) {
+    const signal = this.controller?.signal;
+    let configId: string | null = null;
+    if (this.canOpenReadiness()) {
+      try {
+        const r = await this.readinessApi.get(id, signal);
+        if (g !== this.generation) return;
+        this.readiness.set(r);
+        configId = r.centre.configuration_id;
+      } catch (e) {
+        if (g === this.generation)
+          this.readinessError.set(
+            e instanceof ApiError && [403, 404].includes(e.status) ? 'This center has no readiness record you can see.' : describeError(e),
+          );
+      }
+    }
+    if (!this.canOpenSetup()) return;
+    try {
+      if (!configId) {
+        let cursor: string | undefined;
+        for (let page = 0; page < 5 && !configId; page++) {
+          const p = await this.configApi.centres(cursor, signal);
+          configId = p.items.find((c) => c.id === id)?.configuration_id ?? null;
+          if (!p.next_cursor) break;
+          cursor = p.next_cursor;
+        }
+      }
+      const v = configId ? await this.configApi.get(configId, signal) : null;
+      if (g !== this.generation) return;
+      this.setupView.set(v);
+      this.setupKnown.set(true);
+    } catch (e) {
+      if (g === this.generation) this.setupError.set(describeError(e));
+    }
   }
   can(action: string) {
     return !!this.context()?.actions.includes(action);
@@ -512,6 +687,7 @@ export class LiveCentreProfiles {
         const c = await this.api.get(receipt.entity_id, this.controller?.signal);
         if (g !== this.generation) return;
         this.apply(c);
+        this.dialog.set('');
         const said = centreCommandCopy(kind, receipt, c, wasShared, this.canShare());
         this.toasts.success(said.toast);
         this.notice.set(said.notice);
@@ -633,4 +809,205 @@ export class LiveCentreProfiles {
   json(value: unknown) {
     return JSON.stringify(value, null, 2);
   }
+
+  // ── One center: Summary and History (owner-approved design, 15 Dec 2026) ──
+  readonly dateOnly = (v: string | null | undefined) => (v ? fmtDate(v) : 'not recorded');
+  brgyLong(id: string) {
+    return this.barangays().find((b) => b.id === id)?.name ?? 'Barangay not recorded';
+  }
+  canOpenReadiness() {
+    const p = this.access.current();
+    return canOpenSub(p, 'sakuna', 'centre-readiness') && can(p, 'sakuna', 'Centre readiness', 'View');
+  }
+  canOpenSetup() {
+    const p = this.access.current();
+    return canOpenSub(p, 'sakuna', 'centre-configuration') && can(p, 'sakuna', 'Centre configuration', 'View');
+  }
+  closeDialog() {
+    if (this.dialog() === 'profile' && this.record()) this.draft.set(structuredClone(this.record()!.state.profile));
+    this.dialog.set('');
+    this.error.set('');
+  }
+  dialogTitle() {
+    const d = this.dialog();
+    return d === 'share'
+      ? 'Share with residents'
+      : d === 'stop'
+        ? 'Stop sharing?'
+        : d === 'profile'
+          ? 'Update profile'
+          : d === 'setup'
+            ? 'Update setup'
+            : 'What residents see';
+  }
+  // Profile card
+  readonly hasPoint = computed(() => {
+    const p = this.record()?.state.profile;
+    return !!p && mapPoint(p.latitude, p.longitude);
+  });
+  readonly mapTiles = computed(() => {
+    const p = this.record()?.state.profile;
+    return p && this.street() && this.hasPoint() ? viewportTiles({ lat: p.latitude!, lng: p.longitude! }, 15, { w: 640, h: 260 }) : [];
+  });
+  readonly mapsUrl = computed(() => {
+    const p = this.record()?.state.profile;
+    return p ? destinationUrl(p.latitude, p.longitude) : null;
+  });
+  setStreet(on: boolean) {
+    this.street.set(on);
+    savePref(this.streetKey(), on);
+  }
+  // Readiness card
+  readonly readyCounts = computed<RTotals | null>(() => {
+    const r = this.readiness();
+    return r?.basis?.counts ?? r?.counter?.counts ?? null;
+  });
+  readonly readyCap = computed(() => {
+    const m = this.readiness()?.declaration?.material;
+    return m?.centre_limit ?? this.record()?.state.profile.reported_capacity ?? null;
+  });
+  readyOf() {
+    const cap = this.readyCap(),
+      k = this.readyCounts();
+    if (!k) return '';
+    return cap ? 'of ' + cap + ' places · ' + Math.round((k.present / cap) * 100) + '% used' : 'inside · capacity unknown';
+  }
+  freeOf(cap: number, k: RTotals) {
+    return Math.max(0, cap - k.present - k.reserved);
+  }
+  pctOf(n: number) {
+    const cap = this.readyCap();
+    return cap ? Math.min(100, (n / cap) * 100) : 0;
+  }
+  readyUpdated() {
+    const at = this.readiness()?.counter?.updated_at;
+    return at ? 'Updated ' + this.when(at) + ', from check-ins and check-outs' : 'Counts follow check-ins and check-outs';
+  }
+  readonly readyRooms = computed(() => {
+    const r = this.readiness();
+    if (!r?.basis) return [];
+    const counts = new Map((r.basis.counts.rooms ?? []).map((x) => [x.room_id, x])),
+      limits = new Map((r.declaration?.material?.rooms ?? []).map((x) => [x.room_id, x.limit]));
+    return r.basis.rooms.map((room) => {
+      const k = counts.get(room.room_id),
+        limit = limits.get(room.room_id) ?? null,
+        present = k?.present ?? 0,
+        held = k?.reserved ?? 0;
+      return {
+        id: room.room_id,
+        name: room.name,
+        present,
+        limit,
+        pct: limit ? Math.min(100, (present / limit) * 100) : 0,
+        held: limit ? Math.min(100, (held / limit) * 100) : 0,
+      };
+    });
+  });
+  accessibleRooms() {
+    const m = this.readiness()?.declaration?.material;
+    const names = (m?.rooms ?? [])
+      .filter((x) => x.accessible === 'yes')
+      .map((x) => this.readyRooms().find((r) => r.id === x.room_id)?.name ?? '');
+    const list = names.filter(Boolean);
+    if (!list.length) return '';
+    return (list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]) + ' accessible';
+  }
+  readonly needs = computed(() => {
+    const people = this.readiness()?.basis?.present;
+    if (!people?.length) return null;
+    const n = (k: 'mobility' | 'medical' | 'assisted') => people.filter((p) => p[k] === 'required').length;
+    return { mobility: n('mobility'), medical: n('medical'), assisted: n('assisted') };
+  });
+  readyMissing() {
+    if (!this.canOpenReadiness()) return 'People inside are counted under Center readiness, which your access does not include.';
+    if (this.readinessError()) return this.readinessError();
+    return this.readiness() ? 'No one is counted here yet: counts start once readiness is approved and families check in.' : 'Loading…';
+  }
+  decisionText() {
+    const d = this.readiness()?.declaration;
+    if (!this.readiness()) return '';
+    if (!d) return 'Room limits and needs not sent for approval yet';
+    if (d.state === 'approved') return 'Room limits and needs approved ' + this.dateOnly(d.decision?.recorded_at);
+    if (d.state === 'submitted') return 'Sent for approval ' + this.dateOnly(d.submission?.recorded_at);
+    if (d.state === 'changes_requested') return 'Changes asked ' + this.dateOnly(d.decision?.recorded_at);
+    return 'Draft saved, not sent for approval';
+  }
+  // Setup card
+  readonly setupDone = computed(() => setupParts(this.setupView()).filter(Boolean).length);
+  setupLine() {
+    if (!this.setupKnown()) return '';
+    return this.setupDone() === 5 ? 'Setup saved' : 'Setup ' + this.setupDone() + ' of 5';
+  }
+  readonly setupRows = computed(() => {
+    const v = this.setupView(),
+      done = setupParts(v);
+    const ev = (k: string) => (v?.evidence ?? []).filter((e) => e.kind === k && !e.withdrawn);
+    const note = (k: string): string => {
+      if (!v) return 'Not saved';
+      if (k === 'rooms') {
+        const r = v.inventory.rooms.length,
+          z = v.inventory.zones.length;
+        return r ? r + (r === 1 ? ' room' : ' rooms') + ' · ' + z + (z === 1 ? ' zone' : ' zones') : 'Not saved';
+      }
+      if (k === 'policy') return v.policy ? 'Saved' : 'Not saved';
+      const list = ev(k);
+      if (!list.length) return 'Not saved';
+      const from = list.map((e) => e.private?.effective).find(Boolean);
+      return k === 'capacity' && from ? 'From ' + this.dateOnly(from) : list.length + (list.length === 1 ? ' saved' : ' saved');
+    };
+    return SETUP.map(([key, label], i) => ({ key, label, n: i + 1, done: done[i], note: note(key) }));
+  });
+  approvalNote() {
+    const reasons = this.setupView()?.approval.reasons ?? ['approver_policy_unset', 'source_authority_unverified'];
+    const who = reasons.includes('approver_policy_unset') || reasons.includes('approval_policy_unset'),
+      source = reasons.includes('source_authority_unverified');
+    const why =
+      who && source
+        ? 'who may approve isn’t set and the source isn’t verified'
+        : who
+          ? 'who may approve isn’t set'
+          : source
+            ? 'the source isn’t verified'
+            : 'approval isn’t set up';
+    return 'No center can be approved yet: ' + why + '. The parts you save are still kept.';
+  }
+  setupMissing() {
+    if (!this.canOpenSetup()) return 'The setup is kept under Center configuration, which your access does not include.';
+    return this.setupError() || 'Loading…';
+  }
+  // Services card
+  serviceWord(v: ReportedServiceStatus) {
+    return v === 'available' ? 'Available' : v === 'unavailable' ? 'Unavailable' : 'Not confirmed';
+  }
+  serviceTone(v: ReportedServiceStatus) {
+    return v === 'available' ? 'green' : v === 'unavailable' ? 'rose' : 'slate';
+  }
+  // History: the profile, readiness and setup changes in one table, newest first.
+  openHistory() {
+    this.part.set('history');
+    const id = this.record()?.id;
+    if (!id || this.historyBusy()) return;
+    const g = this.generation,
+      signal = this.controller?.signal;
+    if (this.can('View centre history') && !this.history().length) this.loadHistory();
+    this.historyBusy.set(true);
+    const jobs: Promise<unknown>[] = [];
+    if (this.readiness()?.capabilities.view_history)
+      jobs.push(this.readinessApi.history(id, undefined, signal).then((p) => g === this.generation && this.rHistory.set(p.items)));
+    const cfg = this.setupView()?.id;
+    if (cfg) jobs.push(this.configApi.history(cfg, undefined, signal).then((p) => g === this.generation && this.oHistory.set(p.items)));
+    void Promise.allSettled(jobs).then(() => g === this.generation && this.historyBusy.set(false));
+  }
+  readonly histRows = computed(() =>
+    [
+      ...this.history().map((h) => ({
+        id: 'p' + h.id,
+        at: h.created_at,
+        what: PROFILE_ACTIONS[h.action] ?? this.w(h.action),
+        part: 'Profile',
+      })),
+      ...this.rHistory().map((h) => ({ id: 'r' + h.id, at: h.recorded_at, what: readinessActionLabel(h.action), part: 'Readiness' })),
+      ...this.oHistory().map((h) => ({ id: 'o' + h.id, at: h.recorded_at, what: this.w(h.action), part: 'Setup' })),
+    ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
+  );
 }

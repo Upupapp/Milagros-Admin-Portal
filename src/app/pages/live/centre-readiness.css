@@ -472,3 +472,14 @@ textarea.short {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* Readiness checklist (owner, 15 Dec 2026): each room fact is a tick box; ticked is yes, unticked is no, untouched stays unknown. */
+.facts td.tick {
+  min-width: 5rem;
+}
+.facts td.tick input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}

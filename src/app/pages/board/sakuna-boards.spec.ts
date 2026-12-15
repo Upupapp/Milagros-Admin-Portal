@@ -469,14 +469,36 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       if (c.path === '/staff/centre-readiness/c1')
         return {
           status: 200,
-          body: { basis: { counts: { present: 190, present_families: 50, reserved: 4, reserved_families: 1, rooms: [] } } },
+          body: {
+            centre: { id: 'c1', name: 'TEST Center One', profile_revision: 1, configuration_id: 'cfg1' },
+            basis: { counts: { present: 190, present_families: 50, reserved: 4, reserved_families: 1, rooms: [] } },
+            declaration: { state: 'approved' },
+            counter: null,
+          },
+        };
+      if (c.path === '/staff/centre-configuration-centres')
+        return { status: 200, body: { items: [{ id: 'c1', configuration_id: 'cfg1' }], next_cursor: null } };
+      if (c.path === '/staff/centre-configurations/cfg1')
+        return {
+          status: 200,
+          body: {
+            id: 'cfg1',
+            inventory: { zones: [], rooms: [{ id: 'r1' }] },
+            evidence: [{ kind: 'capacity', withdrawn: false }],
+            policy: null,
+          },
         };
       return undefined;
     });
-    await t.settle(() => t.text().includes('95% used'));
-    expect(t.text()).toContain('Over 90%');
-    expect(t.text()).toContain('190 / 200 people');
+    await t.settle(() => t.text().includes('of 200 · 95%'));
+    expect(t.text()).toContain('50 families · 4 places held for arrivals');
     expect(t.text()).toContain('Not counted');
+    // Centers design (owner, 15 Dec 2026): Check in only where readiness is approved and the center is Open or Standby;
+    // the setup chip counts the five setup parts saved (rooms and capacity evidence here).
+    await t.settle(() => t.text().includes('Setup 2 of 5'));
+    expect(t.body.querySelectorAll('.ccard a.soft').length).toBe(1);
+    expect(t.text()).toContain('Readiness approved');
+    expect(t.text()).toContain('Setup 0 of 5');
     expect(t.hrefs()).toContain('/sakuna/evacuation-centres/profile/c1');
     expect(t.body.querySelector('main nav.grouptabs')).toBeNull();
     expect(t.hrefs()).toContain('/sakuna/centre-readiness');

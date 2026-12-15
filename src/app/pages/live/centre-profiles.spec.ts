@@ -84,6 +84,8 @@ describe('S05-A1 connected center screens', () => {
   );
   it('shares with date-time pickers: checked defaults to now, and Manila picks are sent as ISO instants', async () => {
     const { page, fixture, api } = await setup();
+    // Sharing is a switch on the summary (owner, 15 Dec 2026); turning it on opens the sharing dialog.
+    page.dialog.set('share');
     fixture.detectChanges();
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
@@ -93,7 +95,7 @@ describe('S05-A1 connected center screens', () => {
       label.querySelectorAll('.req-mark').forEach((mark) => mark.remove());
       return label.textContent!.trim();
     };
-    expect(pickers.map(labelText)).toEqual(['Source checked at', 'Sharing expires at']);
+    expect(pickers.map(labelText)).toEqual(['Details checked on', 'Share until']);
     expect(pickers.every((i) => i.closest('label')!.querySelector('.req-mark') && i.getAttribute('aria-required') === 'true')).toBe(true);
     expect(el.textContent).not.toContain('ISO date');
     expect(Math.abs(Date.parse(page.checked()) - Date.now())).toBeLessThan(120000);
@@ -137,9 +139,10 @@ describe('S05-A1 connected center screens', () => {
     const { page, fixture, api } = await setup();
     page.context.update((c) => ({ ...c!, actions: staffActions }));
     page.record.set(sharedCentre() as any);
+    page.dialog.set('profile');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.textContent).not.toContain('Share saved public fields');
+    expect(el.querySelector('[role="switch"]')!.hasAttribute('disabled')).toBe(true);
     expect(el.textContent).toContain('Shared with residents until 17 Dec 2026');
     expect(el.textContent).toContain('Only the Local Disaster Risk Reduction and Management Officer');
     expect(el.textContent).toContain('This center is shared with residents now. Saving any change ends sharing.');
@@ -175,6 +178,7 @@ describe('S05-A1 connected center screens', () => {
   });
   it('renders nine facility rows, unknown by default, without backfilling a legacy profile and invalidates sharing on a service edit', async () => {
     const { page, fixture } = await setup();
+    page.dialog.set('profile');
     fixture.detectChanges();
     // Add a center B (owner, 10 Dec 2026): one row of three labelled choices per facility, "Not confirmed" until chosen.
     const el = fixture.nativeElement as HTMLElement;

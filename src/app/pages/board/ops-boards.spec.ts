@@ -300,7 +300,6 @@ describe('FE-06 Evacuee monitoring board (API builds)', () => {
     expect(el.querySelector('aside.bpanel .tag')?.textContent).toContain('The family’s details changed');
     expect(Array.from(el.querySelectorAll('app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual([
       'Centers',
-      'Map',
       'Evacuees',
       'Receiving',
       'Family profiling',

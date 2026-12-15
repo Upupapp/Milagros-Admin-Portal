@@ -112,13 +112,7 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
       'Receiving',
       'Family profiling',
     ]);
-    expect(visibleTabs(ec, ROLES['desk'], 'api').map((t) => t.label)).toEqual([
-      'Centers',
-      'Map',
-      'Evacuees',
-      'Receiving',
-      'Family profiling',
-    ]);
+    expect(visibleTabs(ec, ROLES['desk'], 'api').map((t) => t.label)).toEqual(['Centers', 'Evacuees', 'Receiving', 'Family profiling']);
     expect(visibleTabs(ec, ROLES['head'], 'api').map((t) => t.label)).toEqual([]);
     expect(visibleTabs(ec, ROLES['head'], 'local').map((t) => t.label)).toEqual(['Centers', 'Map', 'Configuration']);
     expect(visibleTools(ec, ROLES['desk'], 'api')).toEqual([]);

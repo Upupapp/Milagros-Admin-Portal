@@ -237,3 +237,10 @@ export function configurationReason(code: string) {
   };
   return labels[code] ?? 'Something else still needs checking';
 }
+
+/** The five setup parts the design shows, from the center's configuration. */
+export function setupParts(v: OView | null): boolean[] {
+  if (!v) return [false, false, false, false, false];
+  const has = (k: string) => v.evidence.some((e) => e.kind === k && !e.withdrawn);
+  return [v.inventory.rooms.length > 0, has('capacity'), has('assessment'), has('service'), !!v.policy];
+}

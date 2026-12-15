@@ -120,13 +120,7 @@ export const SAKUNA_GROUPS: Group[] = [
         mode: 'local',
         match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/,
       },
-      {
-        label: 'Map',
-        path: '/sakuna/evacuation-centres/map',
-        subs: ['centre-profiles'],
-        mode: 'api',
-        match: /^\/sakuna\/evacuation-centres\/map(\/|$)/,
-      },
+      // Centers design (owner, 15 Dec 2026): the map is the board's Map view, so API builds have no separate Map tab.
       {
         label: 'Map',
         path: '/sakuna/evacuation-centres/map',
