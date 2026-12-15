@@ -280,6 +280,18 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(Object.entries(localStorage).some(([k, v]) => k.includes('incident-reports.layout') && v === '"list"')).toBe(true);
   });
 
+  it('board 3: with no report to map, the empty map is dropped and the list takes the row (15 Dec 2026)', async () => {
+    register = () => ({
+      status: 200,
+      body: { items: [], next_cursor: null, sources: { command: ok(0), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports?phase=responding');
+    if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+    await t.settle(() => t.text().includes('No reports match these filters, so the map has nothing to show.'));
+    expect(t.body.querySelector('app-incident-map')).toBeNull();
+    expect(t.body.querySelector('.mapsplit.solo')).not.toBeNull();
+  });
+
   it('board 3: the Awaiting validation and Responding figures open the list on their phase (`?phase=`)', async () => {
     const t = await open('sa', '/sakuna/incident-reports?phase=responding');
     await t.settle(() => t.calls('/staff/incident-register').length > 0);

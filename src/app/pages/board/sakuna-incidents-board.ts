@@ -141,13 +141,16 @@ const TYPE_ICON: Record<string, string> = {
     } @else {
       @for (n of sourceNotes(); track n) { <p class="notice warn" role="status">{{ n }}</p> }
       @if (layout() === 'map') {
-        <div class="mapsplit">
+        <!-- With no report to map (15 Dec 2026), the empty tall map is dropped and the list takes the row: no empty card. -->
+        <div class="mapsplit" [class.solo]="!loading() && !rows().length">
+          @if (loading() || rows().length) {
           <section class="bcard" aria-labelledby="ir-map-h">
             <h2 id="ir-map-h" class="sr-only">Map of the reports on this page</h2>
             <app-incident-map name="Map of the reports on this page" shape="tall" [pins]="pins()" [(selected)]="pickedKey" emptyText="No report on this page has a location.">
               <span>{{ locatedLine() }}</span>
             </app-incident-map>
           </section>
+          }
           <section class="bcard" aria-labelledby="ir-h2" [attr.aria-busy]="loading()">
             <div class="bhead"><h2 id="ir-h2">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
             @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
@@ -155,7 +158,7 @@ const TYPE_ICON: Record<string, string> = {
               <p class="notice warn" role="status">{{ denied() }}</p>
             } @else {
               <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports"
-                [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
+                [empty]="filtered() ? 'No reports match these filters, so the map has nothing to show.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
             }
             @if (rows().length) {
               <!-- UI review FE-12: a wide table scrolls inside its card, so the page never scrolls sideways on a phone. -->
@@ -281,7 +284,7 @@ const TYPE_ICON: Record<string, string> = {
       .toolbar .fp select { min-width: 0; }
       .toolbar .layout { flex: 1 1 100%; margin-left: 0; } .toolbar .layout button { flex: 1 1 0; justify-content: center; }
     }
-    .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+    .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; } .mapsplit.solo { grid-template-columns: minmax(0, 1fr); }
     @media (max-width: 1100px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } }
     .blist.compact td { padding: var(--s-2); } .blist.compact .t { font-size: var(--fs-sm); white-space: nowrap; } .t2 { display: block; color: var(--ink); }
     .blist.compact td.r a { color: var(--muted); font-size: var(--fs-xs); }

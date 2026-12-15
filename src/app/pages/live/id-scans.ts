@@ -238,8 +238,9 @@ export const plainReason = (reason: string | null) => (reason ? (PLAIN_REASON[re
     .legend li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: var(--s-3); padding: var(--s-2) 0; font-size: var(--fs-sm); color: var(--text); }
     .legend li + li { border-top: 1px solid var(--line); }
     .legend .pill { justify-self: start; }
-    .bad { padding: var(--s-3); border-radius: var(--r-md); background: var(--rose-50); color: var(--rose); font-size: var(--fs-sm); }
-    .verdict { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); }
+    .bad { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--s-3); border-radius: var(--r-md); background: var(--rose-50); color: var(--rose); font-size: var(--fs-sm); }
+    /* After a check the result tile takes the card's spare height (no empty band above Check another, 15 Dec 2026). */
+    .verdict { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); }
     .verdict > div { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
     .verdict b { font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -0.4px; line-height: 1.15; }
     .verdict span { font-size: var(--fs-sm); color: var(--text); }
