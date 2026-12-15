@@ -91,7 +91,16 @@ export interface CoordinationContext {
   scope: CoordinationScope | null;
   actions: string[];
   centre_authority: 'unavailable';
+  /**
+   * The offices and disaster events this person may give a contact, by name (backend 9cf1879, 15 Dec 2026). Missing
+   * from a server older than that: the pages then name what they can from other lists.
+   */
+  choices?: { offices: CoordinationChoice[]; events: CoordinationChoice[] };
   server_time: string;
+}
+export interface CoordinationChoice {
+  id: string;
+  name: string;
 }
 export interface CoordinationPage<T> {
   items: T[];
@@ -116,19 +125,35 @@ export const noDirectoryScope = (c: CoordinationContext | null) =>
  * can see, from their own scope only, so it names nothing outside it. Barangays by name; offices are counted, as no list of office
  * names is open to this page. Empty when there is no scope to describe (Super Admin, or none assigned: NO_DIRECTORY_SCOPE says that).
  */
-export function directoryScopeLine(c: CoordinationContext | null, barangays: ReadonlyMap<string, string>): string {
+export function directoryScopeLine(
+  c: CoordinationContext | null,
+  barangays: ReadonlyMap<string, string>,
+  names: ReadonlyMap<string, string> = new Map(),
+): string {
   const s = c?.scope;
   if (!c || c.super_admin || !s) return '';
+  const list = scopeWords(s, barangays, names);
+  return list ? `You can see contacts for: ${list}.` : '';
+}
+/**
+ * A directory access in words: "the whole LGU", "Barangay Tawad and the MDRRMO office". Offices and events are named
+ * when `names` has them (office and event IDs → names), else counted. Empty when nothing is assigned.
+ */
+export function scopeWords(s: CoordinationScope, barangays: ReadonlyMap<string, string>, names: ReadonlyMap<string, string> = new Map()) {
+  const named = (ids: string[], one: string, many: string, prefix = '') =>
+    ids.every((id) => names.has(id))
+      ? ids.map((id) => prefix + names.get(id)!)
+      : ids.length
+        ? [`${ids.length} ${ids.length === 1 ? one : many}`]
+        : [];
   const parts = [
     ...(s.lgu ? ['the whole LGU'] : []),
     ...s.barangay_ids.map((id) => `Barangay ${barangays.get(id) ?? id}`),
-    ...(s.office_ids.length ? [`${s.office_ids.length} office${s.office_ids.length === 1 ? '' : 's'}`] : []),
-    ...(s.event_ids.length ? [`${s.event_ids.length} event${s.event_ids.length === 1 ? '' : 's'}`] : []),
+    ...named(s.office_ids, 'office', 'offices'),
+    ...named(s.event_ids, 'event', 'events'),
     ...(s.centre_ids.length ? [`${s.centre_ids.length} centre${s.centre_ids.length === 1 ? '' : 's'}`] : []),
   ];
-  if (!parts.length) return '';
-  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
-  return `You can see contacts for: ${list}.`;
+  return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
 export const NO_DIRECTORY_SCOPE =
   'You have no directory scope yet, so no contact is listed here and you cannot add one. A Super Admin assigns it under Access control › Permissions.';
