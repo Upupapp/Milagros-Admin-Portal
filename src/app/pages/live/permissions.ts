@@ -17,6 +17,7 @@ import {
   GrantDraft,
   permissionDiff,
   catalogueUnknowns,
+  withoutUnknowns,
   changePermissionAction,
   changePermissionSub,
   changePermissionTab,
@@ -61,7 +62,7 @@ const empty = (): GrantDraft => ({ scope: [], tabs: {} });
   templateUrl: './permissions.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--s-2)}fieldset{min-width:0}input,select{max-width:100%;min-width:0}.scroll-x{overflow-x:auto}th,td{white-space:nowrap;vertical-align:top}table{min-width:720px;width:100%}.row-name{min-width:150px}.row-name,thead th:first-child{position:sticky;left:0;background:#fff;z-index:1}#permission-functions{scroll-margin-top:calc(var(--ctl-xl) + var(--s-8))}code,li{overflow-wrap:anywhere}small{display:block}.change-list{max-height:20rem;overflow:auto}`,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--s-2)}fieldset{min-width:0}input,select{max-width:100%;min-width:0}.scroll-x{overflow-x:auto}th,td{white-space:nowrap;vertical-align:top}table{min-width:720px;width:100%}.row-name{min-width:150px}.row-name,thead th:first-child{position:sticky;left:0;background:#fff;z-index:1}#permission-functions{scroll-margin-top:calc(var(--ctl-xl) + var(--s-8))}code,li{overflow-wrap:anywhere}small{display:block}.change-list{max-height:20rem;overflow:auto}.hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}.hint a{color:var(--brand-700);font-weight:500}.stale{border-left:3px solid var(--gold)}.stale h2{display:flex;align-items:center;gap:var(--s-2)}.stale ul{margin:0;padding-left:var(--s-5)}.stale li{color:var(--ink)}`,
   ],
 })
 export class LivePermissionsPage {
@@ -375,6 +376,27 @@ export class LivePermissionsPage {
     if (kind === 'sub') return tabLabel + ' · ' + displayLabel(tab?.subs.find((s) => s.slug === parts.join(':'))?.label ?? parts.join(':'));
     const action = parts.pop();
     return tabLabel + ' · ' + displayLabel(parts.join(':')) + ' · ' + displayLabel(action ?? '');
+  }
+  /** Saved access the list no longer has, in words: "Tulong › SYNTHETIC Relief Rehearsal 20261103 R2", never its key. */
+  unknownText(atom: string) {
+    const [kind, key = '', ...rest] = atom.split(':'),
+      tab = this.catalog()?.tabs.find((t) => t.key === key),
+      tabLabel = displayLabel(tab?.label ?? key);
+    if (kind === 'scope') return 'Barangay ' + [key, ...rest].join(':');
+    if (kind === 'tab') return tabLabel + ' (a whole tab)';
+    if (kind === 'sub' || kind === 'item') return tabLabel + ' › ' + displayLabel(rest.join(':'));
+    if (kind === 'action') {
+      const action = rest.pop() ?? '';
+      return tabLabel + ' › ' + displayLabel(rest.join(':')) + ' › ' + displayLabel(action);
+    }
+    return atom;
+  }
+  /** Staff chose to remove what the list no longer has; it shows under "Take access away" and is saved only with Save. */
+  dropUnknowns() {
+    const c = this.catalog();
+    if (!c || !this.unknowns().length) return;
+    this.edit((d) => withoutUnknowns(d, c));
+    this.notice.set('Removed from the draft. Review step 4, then save.');
   }
   discard() {
     const user = this.target();

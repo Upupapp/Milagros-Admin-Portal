@@ -59,6 +59,33 @@ export function catalogueUnknowns(draft: GrantDraft, catalog: PermissionCatalog)
   return [...unknown];
 }
 
+/**
+ * The draft without what the catalogue no longer lists (a removed or renamed program, barangay, tab or action), for when
+ * staff choose "Remove from their access". Never applied by itself: by default unknowns are kept and saving waits.
+ */
+export function withoutUnknowns(draft: GrantDraft, catalog: PermissionCatalog): GrantDraft {
+  const next = structuredClone(draft);
+  if (next.scope !== 'lgu') {
+    const places = new Set(catalog.barangays.flatMap((place) => [place.id, place.name]));
+    next.scope = next.scope.filter((place) => places.has(place));
+  }
+  for (const [key, grant] of Object.entries(next.tabs)) {
+    const tab = catalog.tabs.find((t) => t.key === key);
+    if (!tab) {
+      delete next.tabs[key];
+      continue;
+    }
+    grant.subs = grant.subs.filter((sub) => tab.subs.some((value) => value.slug === sub));
+    const items = new Set(itemsOf(tab)),
+      actions = new Set(tab.actions);
+    for (const [item, values] of Object.entries(grant.items)) {
+      if (!items.has(item)) delete grant.items[item];
+      else grant.items[item] = values.filter((action) => actions.has(action));
+    }
+  }
+  return next;
+}
+
 export function changePermissionAction(draft: GrantDraft, tab: PermissionCatalogTab, item: string, action: string): GrantDraft {
   const next = structuredClone(draft),
     grant = next.tabs[tab.key];
