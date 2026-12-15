@@ -136,7 +136,7 @@ export class LiveReliefPage {
     ['overview', 'Relief overview'],
     ['inventory', 'Stock inventory'],
     ['stock-receive', 'Receive stock'],
-    ['stock-ledger', 'Stock record'],
+    ['stock-ledger', 'Ledger'],
     ['request', 'Family draft'],
     ['approval', 'Staff draft reviews'],
     ['distribution', 'Distribution unavailable'],

@@ -126,7 +126,8 @@ export class ReliefStockPage {
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
   readonly view = this.route.snapshot.data['view'] as string;
-  readonly title = this.view === 'inventory' ? 'Stock inventory' : this.view === 'stock-ledger' ? 'Item movement ledger' : 'Receive stock';
+  /** 15 Dec 2026: each page's title is its tab's or row's name, so the Ledger tab opens "Ledger", not "Item movement ledger". */
+  readonly title = this.view === 'inventory' ? 'Stock inventory' : this.view === 'stock-ledger' ? 'Ledger' : 'Receive stock';
   readonly context = signal<InventoryContext | null>(null);
   readonly warehouse = signal('');
   readonly item = signal('');
