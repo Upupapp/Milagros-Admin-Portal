@@ -17,7 +17,6 @@ import {
   ReceiveStock,
   exactDecimalValid,
   exactDecimalEquivalent,
-  stockLedgerLabel,
 } from '../../core/relief-stock-api';
 import { OfficeAssignmentHint } from './office-access';
 import { revealAlert } from '../reveal-alert';
@@ -26,6 +25,7 @@ import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { StockHistory } from './stock-history';
 
 type Input = { quantity: string; source: string; provider: string; reason: string; occurred_at: string; confirmed: boolean };
 type Pending = {
@@ -89,16 +89,12 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
 
 @Component({
   selector: 'app-relief-stock',
-  imports: [FormsModule, RouterLink, ReliefReferencesPanel, OfficeAssignmentHint, Icon, ReliefTabs],
+  imports: [FormsModule, RouterLink, ReliefReferencesPanel, OfficeAssignmentHint, Icon, ReliefTabs, StockHistory],
   templateUrl: './relief-stock.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
     RELIEF_STYLES,
     `code{overflow-wrap:anywhere}
-    .hist{max-width:100%;overflow-x:auto}.hist table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
-    .hist th,.hist td{text-align:left;vertical-align:top;padding:var(--s-2) var(--s-3);border-bottom:1px solid var(--line)}
-    .hist thead th{font-size:var(--fs-xs);font-weight:500;color:var(--muted)}.hist tbody th{font-weight:500}
-    .hist small{display:block;color:var(--muted);font-size:var(--fs-xs);font-weight:400}.hist b{font-weight:500}
     .stockgrid{grid-template-columns:minmax(0,1fr) minmax(20rem,24rem)}.stockgrid.solo{grid-template-columns:minmax(0,1fr)}
     @media (max-width:1100px){.stockgrid{grid-template-columns:minmax(0,1fr)}}
     .tcard{padding:var(--s-4) var(--s-4) var(--s-3);gap:var(--s-2)}.tcard>.scroll-x{margin:0 calc(-1 * var(--s-4))}
@@ -124,7 +120,6 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
   ],
 })
 export class ReliefStockPage {
-  readonly movementLabel = stockLedgerLabel;
   readonly api = inject(ReliefStockApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);

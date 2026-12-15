@@ -11,7 +11,6 @@ import {
   StockLot,
   exactDecimalEquivalent,
   exactDecimalValid,
-  stockLedgerLabel,
 } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount } from '../../core/stock-correction-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
@@ -19,6 +18,7 @@ import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { StockHistory } from './stock-history';
 
 type Input = { count: string; occurred: string; source: string; reason: string };
 type Pending = {
@@ -62,7 +62,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
 }
 @Component({
   selector: 'app-stock-correction',
-  imports: [FormsModule, RouterLink, Icon, ReliefTabs],
+  imports: [FormsModule, RouterLink, Icon, ReliefTabs, StockHistory],
   templateUrl: './stock-correction.html',
   styles: [
     RELIEF_STYLES,
@@ -148,7 +148,6 @@ export class StockCorrectionPage {
       !this.storageError(),
   );
   readonly time = reliefLocalTime;
-  readonly movementLabel = stockLedgerLabel;
   private epoch = 0;
   private controller: AbortController | null = null;
   constructor() {
@@ -595,12 +594,12 @@ export class StockCorrectionPage {
       const r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal);
       if (epoch === this.epoch) {
         this.entries.set(r.items);
-        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; older ones are in the Stock history.' : '');
+        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; older ones are in Relief stock, under Stock history.' : '');
       }
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.ledgerError.set('Saved, but the stock record couldn’t refresh. Don’t save the count again.');
+        else this.ledgerError.set('Saved, but the stock history couldn’t refresh. Don’t save the count again.');
       }
     }
   }

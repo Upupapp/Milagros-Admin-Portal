@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
-import { ReliefStockApi, StockLot, InventoryContext } from '../../core/relief-stock-api';
+import { ReliefStockApi, StockLot, InventoryContext, LedgerEntry } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText } from '../../core/stock-correction-api';
 import { StockCorrectionPage } from './stock-correction';
 import { until } from '../../../testing/until';
@@ -76,7 +76,31 @@ function outcome(body: CorrectStock): CorrectionOutcome {
     server_time: new Date().toISOString(),
   };
 }
-function setup() {
+/** The correction as the stock history returns it: the count went from 10.000 to 8.250, reserved and set aside kept. */
+function correctionEntry(): LedgerEntry {
+  return {
+    command_uuid: 'correction',
+    kind: 'stock_adjustment',
+    movement_id: 'movement',
+    lot_id: 'lot',
+    warehouse_id: 'warehouse',
+    item_id: 'item',
+    actor_user_id: 'user',
+    acting_person_id: 'viewer',
+    quantity: '-1.750',
+    unit: { unit_code: 'kg', precision: 3, item_version: 1 },
+    lot_before_version: 3,
+    lot_after_version: 4,
+    before: { on_hand: '10.000', reserved: '2.000', quarantined: '1.000' },
+    after: { on_hand: '8.250', reserved: '2.000', quarantined: '1.000' },
+    occurred_at: '2026-12-15T02:00:00Z',
+    recorded_at: '2026-12-15T02:00:05Z',
+    source: 'Shelf count',
+    reason: 'Counted after the flood',
+    provider: null,
+  };
+}
+function setup(withLedger = false) {
   const who = signal(structuredClone(actor)),
     viewAs = signal(false),
     l = lot();
@@ -86,7 +110,7 @@ function setup() {
       view_inventory: true,
       receive_stock: false,
       declare_opening: false,
-      view_ledger: false,
+      view_ledger: withLedger,
       recover_own_commands: true,
       adjust_stock: true,
     },
@@ -98,7 +122,7 @@ function setup() {
     context: vi.fn(async () => context),
     inventory: vi.fn(async () => ({ items: [l], next_cursor: null, server_time: l.server_time })),
     balance: vi.fn(async () => structuredClone(l)),
-    ledger: vi.fn(async () => ({ items: [], next_cursor: null })),
+    ledger: vi.fn(async () => ({ items: withLedger ? [correctionEntry()] : [], next_cursor: null })),
   };
   const api = {
     correct: vi.fn(async (_id: string, body: CorrectStock) => outcome(body)),
@@ -168,6 +192,35 @@ describe('stock correction original/current and command protection', () => {
     expect(s.page.outcome()?.original.after.reserved).toBe('2.000');
     expect(s.page.outcome()?.current.balance.on_hand).toBe('11.000');
     expect(s.page.pending()).toBeNull();
+  });
+  it('after a correction, shows the batch’s Stock history as the Relief stock page does, in its words', async () => {
+    const s = setup(true);
+    await ready(s);
+    await s.page.submit();
+    await until(
+      () => s.page.entries().length === 1,
+      () => s.fixture.detectChanges(),
+    );
+    s.fixture.detectChanges();
+    const el = s.fixture.nativeElement as HTMLElement;
+    const t = el.textContent!;
+    expect(t).toContain('Stock history · Synthetic rice');
+    expect(t).not.toContain('Stock record (can');
+    const table = el.querySelector('app-stock-history table')!;
+    expect([...table.querySelectorAll('thead th')].map((th) => th.textContent!.trim())).toEqual([
+      'When it happened',
+      'What happened',
+      'On hand',
+      'Reserved',
+      'Set aside',
+      'Proof',
+    ]);
+    const row = table.querySelector('tbody tr')!.textContent!;
+    expect(row).toContain('Physical count correction');
+    expect(row).toContain('was 10.000');
+    expect(row).toContain('Counted after the flood');
+    expect(t).not.toMatch(/quarantin/i);
+    expect(t).not.toMatch(/· held |Held and/);
   });
   it('accepts completed unchanged count with no movement/version change, while current can have advanced', async () => {
     const s = setup();
@@ -315,7 +368,7 @@ describe('board 35 A: the correction stepper', () => {
     const t = text(s);
     expect(t).toContain('Available (not on hold)');
     expect(t).toContain('Synthetic batch');
-    expect(t).toContain('Count everything in the batch, held and quarantined included.');
+    expect(t).toContain('Count everything in the batch, reserved and set-aside stock included.');
     expect(t).not.toContain('You can read, not record.');
     s.page.choosing.set(true);
     expect(s.page.step()).toBe(1);

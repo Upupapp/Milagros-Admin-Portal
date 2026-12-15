@@ -43,7 +43,7 @@
     <section class="rcard">
       <h2>Resolve the submitted count</h2>
       <p>The outcome may be recorded even when its response is missing. New corrections are blocked.</p>
-      <p>Counted total {{ p.body.fields.counted_on_hand }} {{ p.binding.unit }}, including held and quarantined stock.</p>
+      <p>Counted total {{ p.body.fields.counted_on_hand }} {{ p.binding.unit }}, reserved and set-aside stock included.</p>
       <p>Reason: {{ p.body.fields.reason }} · source: {{ p.body.fields.source }} · counted {{ when(p.body.fields.occurred_at) }}</p>
       <div class="racts">
         <button class="btn primary" [disabled]="busy() || writing() || !canAdjust()" (click)="recover()">Find original count result</button>
@@ -65,7 +65,7 @@
     <section class="rcard">
       <h2>Separate current batch read</h2>
       <p>
-        On hand {{ quantity(n.balance.on_hand) }} · held {{ quantity(n.balance.reserved) }} · quarantined {{ quantity(n.balance.quarantined) }}
+        On hand {{ quantity(n.balance.on_hand) }} · reserved {{ quantity(n.balance.reserved) }} · set aside {{ quantity(n.balance.quarantined) }}
         {{ n.unit.unit_code }} · checked {{ when(n.server_time) }}
       </p>
       <p>This current state is not an original command result and does not prove whether an unresolved correction committed.</p>
@@ -96,11 +96,11 @@
               <dd>{{ quantity(l.balance.on_hand) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
-              <dt>Held</dt>
+              <dt>Reserved</dt>
               <dd>{{ quantity(l.balance.reserved) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
-              <dt>Quarantined</dt>
+              <dt>Set aside</dt>
               <dd>{{ quantity(l.balance.quarantined) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
@@ -195,7 +195,7 @@
             @case (2) {
               @if (selected(); as l) {
                 <form class="count" (ngSubmit)="prepareReview()">
-                  <p>Count everything in the batch, held and quarantined included. Do not enter only the free or usable quantity.</p>
+                  <p>Count everything in the batch, reserved and set-aside stock included. Do not enter only the free or usable quantity.</p>
                   <fieldset [disabled]="locked() || !canAdjust() || !l.adjust?.allowed || storageError()">
                     <div class="rgrid2">
                       <label class="rfield"
@@ -249,8 +249,8 @@
                   @if (preview(); as p) {
                     @if (!p.protected) {
                       <p class="rnote bad" role="alert">
-                        Count is below the protected held and quarantined total of {{ p.floor }} {{ l.unit.unit_code }}. No correction can be submitted. Resolve the
-                        discrepancy through the responsible stock workflow; holds and quarantine will not be cancelled or clamped.
+                        Count is below the reserved and set-aside total of {{ p.floor }} {{ l.unit.unit_code }}. No correction can be submitted. Resolve the
+                        difference through the responsible stock workflow; reservations and set-aside stock will not be cancelled or reduced.
                       </p>
                     }
                   } @else if (input().count) {
@@ -285,8 +285,8 @@
                       <dd>{{ p.available }} {{ l.unit.unit_code }}</dd>
                     </div>
                     <div>
-                      <dt>Held and quarantined</dt>
-                      <dd>Unchanged · held {{ l.balance.reserved }}, quarantined {{ l.balance.quarantined }}</dd>
+                      <dt>Reserved and set aside</dt>
+                      <dd>Unchanged · reserved {{ l.balance.reserved }}, set aside {{ l.balance.quarantined }}</dd>
                     </div>
                     <div>
                       <dt>Count time</dt>
@@ -329,7 +329,7 @@
             {{ o.original.unit.unit_code }} · signed difference {{ o.original.quantity }}
           </p>
           <p>
-            On hand {{ o.original.before.on_hand }} → {{ o.original.after.on_hand }} · held {{ o.original.after.reserved }} · quarantined
+            On hand {{ o.original.before.on_hand }} → {{ o.original.after.on_hand }} · reserved {{ o.original.after.reserved }} · set aside
             {{ o.original.after.quarantined }}
           </p>
           <p>Counted {{ when(o.original.occurred_at) }} · recorded {{ when(o.original.recorded_at) }}</p>
@@ -346,21 +346,16 @@
   }
   @if (outcome() && context()?.capabilities?.view_ledger) {
     <section class="rcard">
-      <h2>Stock record (can't be changed)</h2>
+      <h2>Stock history{{ selected() ? ' · ' + selected()!.item.name : '' }}</h2>
+      <p class="rhint">The latest counts and movements of this batch. Entries can’t be changed: a correction adds a new entry.</p>
       @if (ledgerError()) {
         <p role="status">{{ ledgerError() }}</p>
       }
-      @for (e of entries(); track e.movement_id) {
-        <article class="move">
-          <h3>{{ movementLabel(e.kind) }} · {{ e.quantity }} {{ e.unit.unit_code }}</h3>
-          <p>
-            On hand {{ quantity(e.before.on_hand) }} → {{ e.after.on_hand }} · held {{ quantity(e.before.reserved) }} → {{ e.after.reserved }} · quarantine
-            {{ quantity(e.before.quarantined) }} → {{ e.after.quarantined }}
-          </p>
-          <p>{{ e.source }} · {{ e.reason }} · recorded {{ when(e.recorded_at) }}</p>
-        </article>
-      } @empty {
-        <p>No rows returned in this read. If the count didn’t change, nothing new is recorded.</p>
+      @if (entries().length) {
+        <app-stock-history [entries]="entries()" />
+        <p class="rhint">Set aside: damaged or held back for checking, not usable.</p>
+      } @else {
+        <p>No entries returned in this read. If the count didn’t change, nothing new is recorded.</p>
       }
     </section>
   }

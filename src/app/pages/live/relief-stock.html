@@ -392,58 +392,7 @@
         <p class="rnote bad" role="alert">{{ ledgerError() }}</p>
       }
       @if (entries().length) {
-        <div class="hist">
-          <table>
-            <caption class="sr-only">
-              Stock history of this batch
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">When it happened</th>
-                <th scope="col">What happened</th>
-                <th scope="col">On hand</th>
-                <th scope="col">Reserved</th>
-                <th scope="col">Set aside</th>
-                <th scope="col">Proof</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (e of entries(); track e.movement_id) {
-                <tr>
-                  <td>{{ when(e.occurred_at) }}<small>Saved {{ when(e.recorded_at) }}</small></td>
-                  <th scope="row">{{ movementLabel(e.kind) }}<small>{{ e.quantity }} {{ e.unit.unit_code }}</small></th>
-                  <td>
-                    <b>{{ e.after.on_hand }}</b>
-                    @if (e.before.on_hand !== e.after.on_hand) {
-                      <small>was {{ was(e.before.on_hand) }}</small>
-                    }
-                  </td>
-                  <td>
-                    {{ e.after.reserved }}
-                    @if (e.before.reserved !== e.after.reserved) {
-                      <small>was {{ was(e.before.reserved) }}</small>
-                    }
-                  </td>
-                  <td>
-                    {{ e.after.quarantined }}
-                    @if (e.before.quarantined !== e.after.quarantined) {
-                      <small>was {{ was(e.before.quarantined) }}</small>
-                    }
-                  </td>
-                  <td>
-                    {{ e.source }}
-                    @if (e.provider) {
-                      <small>From {{ e.provider }}</small>
-                    }
-                    @if (e.reason) {
-                      <small>{{ e.reason }}</small>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+        <app-stock-history [entries]="entries()" />
         <p class="rhint">{{ l.unit.unit_code }} throughout. Set aside: damaged or held back for checking, not usable.</p>
       } @else {
         <p>No movements returned for this batch.</p>

@@ -1,0 +1,83 @@
+import { Component, input } from '@angular/core';
+import { LedgerEntry, stockLedgerLabel } from '../../core/relief-stock-api';
+import { dateTime } from '../../core/dates';
+
+/**
+ * A batch's stock history as one table: when each entry happened (and when it was saved), what happened and how
+ * much, the on hand, reserved and set aside counts after it with what each was before, and the proof. Relief stock
+ * and the stock correction page both show it (15 Dec 2026), so a batch's record reads the same wherever it opens.
+ */
+@Component({
+  selector: 'app-stock-history',
+  template: `
+    <div class="hist">
+      <table>
+        <caption class="sr-only">
+          Stock history of this batch
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">When it happened</th>
+            <th scope="col">What happened</th>
+            <th scope="col">On hand</th>
+            <th scope="col">Reserved</th>
+            <th scope="col">Set aside</th>
+            <th scope="col">Proof</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of entries(); track e.movement_id) {
+            <tr>
+              <td>{{ when(e.occurred_at) }}<small>Saved {{ when(e.recorded_at) }}</small></td>
+              <th scope="row">{{ movementLabel(e.kind) }}<small>{{ e.quantity }} {{ e.unit.unit_code }}</small></th>
+              <td>
+                <b>{{ e.after.on_hand }}</b>
+                @if (e.before.on_hand !== e.after.on_hand) {
+                  <small>was {{ was(e.before.on_hand) }}</small>
+                }
+              </td>
+              <td>
+                {{ e.after.reserved }}
+                @if (e.before.reserved !== e.after.reserved) {
+                  <small>was {{ was(e.before.reserved) }}</small>
+                }
+              </td>
+              <td>
+                {{ e.after.quarantined }}
+                @if (e.before.quarantined !== e.after.quarantined) {
+                  <small>was {{ was(e.before.quarantined) }}</small>
+                }
+              </td>
+              <td>
+                {{ e.source }}
+                @if (e.provider) {
+                  <small>From {{ e.provider }}</small>
+                }
+                @if (e.reason) {
+                  <small>{{ e.reason }}</small>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  `,
+  styles: [
+    `:host{display:block;min-width:0}
+    .hist{max-width:100%;overflow-x:auto}
+    table{width:100%;min-width:34rem;border-collapse:collapse;font-size:var(--fs-sm)}
+    th,td{text-align:left;vertical-align:top;padding:var(--s-2) var(--s-3);border-bottom:1px solid var(--line);font-size:var(--fs-sm);color:var(--text)}
+    thead th{font-size:var(--fs-xs);font-weight:500;color:var(--muted)}tbody th{font-weight:500;width:32%}tbody tr{border-top:1px solid var(--line)}
+    small{display:block;color:var(--muted);font-size:var(--fs-xs);font-weight:400}b{font-weight:500}`,
+  ],
+})
+export class StockHistory {
+  readonly entries = input.required<readonly LedgerEntry[]>();
+  readonly when = dateTime;
+  readonly movementLabel = stockLedgerLabel;
+  /** A count before the batch's first count reads "not counted yet", not "Unknown". */
+  was(value: string | null) {
+    return value === null ? 'not counted yet' : value;
+  }
+}
