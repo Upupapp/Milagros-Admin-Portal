@@ -325,8 +325,10 @@ export function centreCommandCopy(
     .dlg.wide:has(.sgrid) { width: min(72rem, calc(100vw - var(--s-6))); }
     .sgrid { display: flex; flex-wrap: wrap; gap: var(--s-5); align-items: flex-start; }
     .snav { flex: 0 1 14rem; display: flex; flex-direction: column; gap: var(--s-1); }
-    .snav button { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-md); background: transparent; text-align: left; font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
+    .snav button:not(.btn) { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-md); background: transparent; text-align: left; font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
     .snav button.on { background: var(--brand-50); font-weight: 500; }
+    .snav button:not(.btn):disabled { cursor: not-allowed; opacity: 0.55; }
+    .snav .snext { margin-top: var(--s-2); justify-content: center; }
     .snav .sl .fine { font-weight: 400; }
     .snav .snote { margin-top: var(--s-2); font-size: var(--fs-xs); }
     .sform { flex: 1 1 32rem; min-width: 0; }
@@ -1026,7 +1028,29 @@ export class LiveCentreProfiles {
       const from = list.map((e) => e.private?.effective).find(Boolean);
       return k === 'capacity' && from ? 'From ' + this.dateOnly(from) : list.length + (list.length === 1 ? ' saved' : ' saved');
     };
-    return SETUP.map(([key, label], i) => ({ key, label, n: i + 1, done: done[i], note: note(key) }));
+    const reach = this.setupReach();
+    return SETUP.map(([key, label], i) => ({
+      key,
+      label,
+      n: i + 1,
+      done: done[i],
+      open: i <= reach,
+      note: i <= reach ? note(key) : 'After ' + SETUP[i - 1][1],
+    }));
+  });
+  /**
+   * Owner, 15 Dec 2026: Setup is a stepper. A part opens only when every part before it is saved; the furthest part that
+   * opens is the first one not saved yet (the last part once all are saved).
+   */
+  readonly setupReach = computed(() => {
+    const first = setupParts(this.setupView()).findIndex((d) => !d);
+    return first < 0 ? SETUP.length - 1 : first;
+  });
+  /** The part after the open one, once the open one is saved: the pop-up's Next button. */
+  readonly setupNext = computed(() => {
+    const i = SETUP.findIndex(([k]) => k === this.setupPart());
+    const next = SETUP[i + 1];
+    return next && setupParts(this.setupView())[i] ? { key: next[0], label: next[1] } : null;
   });
   approvalNote() {
     const reasons = this.setupView()?.approval.reasons ?? ['approver_policy_unset', 'source_authority_unverified'];
@@ -1061,7 +1085,11 @@ export class LiveCentreProfiles {
   // Setup pop-up (owner, 15 Dec 2026): the four parts on the left, the chosen part's form beside them.
   readonly setupForm = viewChild(LiveCentreConfiguration);
   readonly setupPart = signal<SetupPart>('rooms');
-  openSetup(part: SetupPart = 'rooms') {
+  openSetup(part?: SetupPart) {
+    // Without a part, the first one not saved yet; a part beyond it opens that one instead.
+    const reach = this.setupReach(),
+      first = setupParts(this.setupView()).every(Boolean) ? 'rooms' : SETUP[reach][0];
+    if (!part || SETUP.findIndex(([k]) => k === part) > reach) part = first;
     if (this.dialog() === 'setup') {
       if (part === this.setupPart()) return;
       if (this.setupForm()?.dirty() && !confirm('Open another part and discard unsaved changes?')) return;

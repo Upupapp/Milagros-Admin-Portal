@@ -553,6 +553,23 @@ describe('center page: Readiness sends what Setup holds', () => {
     expect(p.dialog()).toBe('setup');
     expect(p.setupPart()).toBe('rooms');
   });
+  it('Setup is a stepper: a part opens only when every part before it is saved (owner, 15 Dec 2026)', async () => {
+    const { page: p } = await page();
+    p.readiness.set(readiness());
+    // Rooms and capacity evidence saved; no assessment or policy yet.
+    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    expect(p.setupRows().map((u) => u.open)).toEqual([true, true, true, false]);
+    expect(p.setupRows()[3].note).toBe('After Assessments');
+    p.openSetup();
+    expect(p.setupPart()).toBe('assessment');
+    expect(p.setupNext()).toBeNull();
+    p.openSetup('policy');
+    expect(p.setupPart()).toBe('assessment');
+    p.openSetup('rooms');
+    expect(p.setupNext()).toEqual({ key: 'capacity', label: 'Capacity evidence' });
+    p.openSetup(p.setupNext()!.key);
+    expect(p.setupPart()).toBe('capacity');
+  });
   it('sends the rooms, limits, evidence and the two ticks from Setup, then submits', async () => {
     const { page: p, fixture, rApi } = await page();
     p.readiness.set(readiness());

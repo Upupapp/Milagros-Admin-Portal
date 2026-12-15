@@ -600,7 +600,42 @@ export class LiveCentreConfiguration {
       if (this.valid(n)) this.busy.set(false);
     }
   }
+  /**
+   * Owner, 15 Dec 2026: in the Setup pop-up a part saves only once its required fields are filled, and the next part opens
+   * only after it is saved. The fields each part needs; empty when it can be saved. The full page keeps its own rules.
+   */
+  need(kind: 'inventory' | 'evidence' | 'policy'): string[] {
+    if (!this.embedded()) return [];
+    const blank = (s: string | null | undefined) => !s?.trim();
+    const out: string[] = [];
+    if (kind === 'inventory') {
+      const inv = this.inventory;
+      if (!inv.zones.some((z) => !z.archived)) out.push('a zone in use');
+      if (inv.zones.some((z) => blank(z.name))) out.push('each zone’s name');
+      if (!inv.rooms.some((r) => !r.archived)) out.push('a room in use');
+      if (inv.rooms.some((r) => blank(r.name))) out.push('each room’s name');
+      if (inv.rooms.some((r) => !r.zone_id)) out.push('each room’s zone');
+      return out;
+    }
+    if (kind === 'policy') {
+      const p = this.policy;
+      if (blank(p.source)) out.push('Source');
+      if (!p.effective) out.push('Takes effect');
+      if (blank(p.requirements)) out.push('Draft rules');
+      return out;
+    }
+    const f = this.fields;
+    if (f.withdrawn) return out;
+    if (blank(f.subject)) out.push(f.kind === 'service' ? 'Service' : 'What this covers');
+    if (f.kind === 'service') return out;
+    if (f.kind === 'assessment' && blank(f.claimed_assessor)) out.push('Who assessed it');
+    if (!f.effective) out.push('Takes effect');
+    if (blank(f.source)) out.push('Where the evidence is');
+    if (f.kind === 'assessment' && blank(f.finding)) out.push('What was found');
+    return out;
+  }
   async write(kind: CommandKind) {
+    if ((kind === 'inventory' || kind === 'evidence' || kind === 'policy') && this.need(kind).length) return;
     const action =
       kind === 'evidence'
         ? 'Record configuration evidence'

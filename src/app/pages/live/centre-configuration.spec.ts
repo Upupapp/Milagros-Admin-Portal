@@ -636,3 +636,30 @@ describe('UX-S05-O-002 same-actor private permission invalidation', () => {
     expect(held.querySelector('a')?.getAttribute('href')).toContain('/sakuna/centre-configuration/policy');
   });
 });
+
+describe('Setup pop-up: a part saves only once its required fields are filled (owner, 15 Dec 2026)', () => {
+  it('names what each part still needs, keeps Save off, and writes nothing until it is filled', async () => {
+    const { f, c, api } = await setup();
+    // The full page keeps its own rules.
+    expect(c.need('evidence')).toEqual([]);
+    f.componentRef.setInput('centre', 'centre-x');
+    c.inventory = { zones: [], rooms: [] };
+    expect(c.need('inventory')).toEqual(['a zone in use', 'a room in use']);
+    c.inventory = {
+      zones: [{ id: 'z', name: 'Main', archived: false }],
+      rooms: [{ id: 'r', zone_id: 'z', name: '', people: 10, accessible: 'Yes', restrictions: '', archived: false }],
+    } as any;
+    expect(c.need('inventory')).toEqual(['each room’s name']);
+    c.fields = { ...c.fields, kind: 'capacity', subject: '', effective: null, source: '', withdrawn: false };
+    expect(c.need('evidence')).toEqual(['What this covers', 'Takes effect', 'Where the evidence is']);
+    c.fields = { ...c.fields, kind: 'assessment', subject: 'Fire safety', claimed_assessor: '', finding: '' };
+    expect(c.need('evidence')).toEqual(['Who assessed it', 'Takes effect', 'Where the evidence is', 'What was found']);
+    c.fields = { ...c.fields, withdrawn: true };
+    expect(c.need('evidence')).toEqual([]);
+    c.policy = { ...c.policy, source: '', effective: null, requirements: '' };
+    expect(c.need('policy')).toEqual(['Source', 'Takes effect', 'Draft rules']);
+    c.fields = { ...c.fields, withdrawn: false };
+    await c.write('evidence');
+    expect(api.evidence).not.toHaveBeenCalled();
+  });
+});
