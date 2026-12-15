@@ -97,23 +97,55 @@ describe('access model', () => {
     expect(can(staff, 'sakuna', 'Advisories & alerts', 'Edit advisory')).toBe(true);
   });
 
-  it('owner, 21 Nov 2026: the MDRRMO head reads, validates, consolidates and exports damage assessments; the staff do not, and nobody in the MDRRMO edits or submits one', () => {
+  it('owner, 15 Dec 2026: the MDRRMO opens every Sakuna page; the head holds every action, the staff all but the deciding ones', () => {
     const head = by('mdrrmo-head'),
       staff = by('mdrrmo1');
-    expect(canOpenSub(head, 'sakuna', 'damage-and-needs')).toBe(true);
-    for (const a of ['View', 'Validate assessment', 'Consolidate assessments', 'Export reports'])
-      expect(can(head, 'sakuna', 'Damage & needs', a), a).toBe(true);
-    for (const a of ['Edit assessment', 'Submit assessment']) expect(can(head, 'sakuna', 'Damage & needs', a), a).toBe(false);
-    expect(canOpenSub(staff, 'sakuna', 'damage-and-needs')).toBe(false);
-    expect(can(staff, 'sakuna', 'Damage & needs', 'View')).toBe(false);
-    expect(roleByKey('mdrrmo')!.grant['sakuna'].items['Damage & needs']).toEqual([
-      'View',
-      'Validate assessment',
-      'Consolidate assessments',
-      'Export reports',
-    ]);
-    expect(roleByKey('mdrrmo-staff')!.grant['sakuna'].items['Damage & needs']).toBeUndefined();
-    // No other role gains it.
+    const pages = [
+      'barangay-preparedness',
+      'evacuee-monitoring',
+      'relief-and-logistics',
+      'damage-and-needs',
+      'reports-and-executive',
+      'centre-configuration',
+      'evacuation-planning',
+      'centre-administrative-review',
+    ];
+    for (const p of [head, staff]) for (const s of pages) expect(canOpenSub(p, 'sakuna', s), p.id + ' ' + s).toBe(true);
+    // The sample tools are not Sakuna work.
+    for (const s of ['synthetic-arrival', 'synthetic-checkout']) expect(canOpenSub(head, 'sakuna', s), s).toBe(false);
+    const work: [string, string][] = [
+      ['Damage & needs', 'Edit assessment'],
+      ['Damage & needs', 'Submit assessment'],
+      ['Relief & logistics', 'Request relief'],
+      ['Relief & logistics', 'Release relief'],
+      ['Evacuee monitoring', 'Register evacuees'],
+      ['Reports & executive', 'Generate reports'],
+      ['Reports & executive', 'Import records'],
+      ['Centre configuration', 'Edit configuration inventory'],
+      ['Centre configuration', 'Record configuration evidence'],
+      ['Evacuation planning', 'Compare evacuation plans'],
+      ['Centre administrative review', 'Submit administrative review'],
+    ];
+    for (const [item, a] of work) {
+      expect(can(head, 'sakuna', item, a), 'head ' + a).toBe(true);
+      expect(can(staff, 'sakuna', item, a), 'staff ' + a).toBe(true);
+    }
+    const deciding: [string, string][] = [
+      ['Damage & needs', 'Validate assessment'],
+      ['Damage & needs', 'Consolidate assessments'],
+      ['Relief & logistics', 'Approve relief'],
+      ['Reports & executive', 'Manage disasters'],
+      ['Reports & executive', 'Close improvements'],
+      ['Centre administrative review', 'Decide administrative review'],
+      ['Centre administrative review', 'Revoke administrative review'],
+      ['Centre readiness', 'Approve centre readiness'],
+      ['Centre profiles', 'Share centre profiles'],
+    ];
+    for (const [item, a] of deciding) {
+      expect(can(head, 'sakuna', item, a), 'head ' + a).toBe(true);
+      expect(can(staff, 'sakuna', item, a), 'staff ' + a).toBe(false);
+    }
+    // No other role gains Damage & needs work.
     for (const r of ['mayor', 'administrator', 'mswdo', 'engineer', 'health'])
       expect(roleByKey(r)!.grant['sakuna']?.items['Damage & needs']?.filter((a) => a !== 'View') ?? [], r).toEqual([]);
   });

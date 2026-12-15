@@ -164,6 +164,27 @@ In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 (the whole LG
 In the sample-data build the sample MDRRMO Head holds Damage & needs too; MDRRMO Staff 1 does not. That build's Hotlines
 page has no directory scope; both MDRRMO people already edit it there (any action beyond View on Hotlines).
 
+## Owner ruling of 15 December 2026: the MDRRMO has all of Sakuna
+
+"MDRRMO should have full access of sakuna features." The owner chose: the head everything, the staff everything but the
+deciding actions. Both roles now open every Sakuna page: Incident reports, Hotlines, Evacuation centres, Advisories &
+alerts, Barangay preparedness, Command & response, Evacuee monitoring, Relief & logistics, Damage & needs, Reports &
+executive, the Coordination directory, Centre profiles, Centre readiness, Centre configuration, Evacuation planning and
+Centre administrative review (`MDRRMO_SAKUNA` in `roles.ts`). This replaces the narrower grants above (18, 19 and 21 Nov).
+
+- The **head** (`mdrrmo`) holds every action on those pages.
+- The **staff** (`mdrrmo-staff`) hold every action except the deciding ones (`DECIDING`), as since 19 Nov: Publish,
+  Close, approving and sending an advisory, publishing and revoking a contact, sharing a centre profile, approving a
+  centre's readiness, and, added now, Approve relief, Validate and Consolidate assessments (consolidating also lets the
+  backend start or close a disaster), Manage disasters (start, change or close a disaster), Close improvements, and Decide and Revoke administrative review.
+- Left out: the two sample tools (Sample arrival, Sample checkout), which are for testing, not Sakuna work.
+- Some pages also need an assignment that a role does not carry: a centre's manager or MDRRMO designation (readiness
+  and configuration), and a relief warehouse. A Super Admin assigns those. The backend gives holders the MDRRMO office
+  for relief and reports, and every office for damage assessments, as for the head on 21 Nov (`role-rulings.ts`, ruling
+  `mdrrmo_full_sakuna`).
+
+In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 hold these two roles.
+
 ## Request chat (FE-12)
 
 Request chat adds no action to any role. A role that works a Dokyu or Tulong item (Process, Approve or Release) answers
@@ -182,11 +203,8 @@ when it works a service that office handles itself. See `docs/ACCESS_MODEL.md`.
 
 Which office gets what is for the owner and the LGU to decide (PENDING.md item 13).
 
-- **The MDRRMO does not open "all of Sakuna".** With the proposal above, the MDRRMO head and staff open Incident
-  reports, Hotlines, Evacuation centres, Advisories & alerts, Command & response, the Coordination directory, Centre
-  profiles and Centre readiness, and (owner, 18 Nov 2026) Evacuee monitoring to read and print the roster. The head also
-  opens Reports & executive (19 Nov 2026) and Damage & needs (21 Nov 2026). Relief & logistics, Barangay preparedness and
-  Centre configuration are not in it, nor Damage & needs and Reports & executive for the staff.
+- **The MDRRMO opens all of Sakuna (owner, 15 Dec 2026).** See the section above. The two sample tools (Sample arrival,
+  Sample checkout) are left out on purpose.
 - **Command & response in API builds.** The backend's list decides there. Until it re-vendors `roles.ts` with the
   proposal, only the Super Admin has Command & response, unless someone is given it under Access control › Permissions.
 - In the portal's `roles.ts` (the sample-data build and the role pages), the Mayor, the Municipal Administrator and

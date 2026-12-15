@@ -16,6 +16,8 @@ import {
   SERVER_DISASTER_ACTIONS,
   SERVER_EVACUEE_ACTIONS,
   SERVER_SAKUNA_SUBS,
+  SERVER_EVACUEE_WORK,
+  SERVER_RELIEF_ACTIONS,
   roleByKey,
 } from '../core/roles';
 import { TAB_ITEMS, subSlug, tabByKey } from '../core/nav';
@@ -491,6 +493,8 @@ describe('roles by office and position (G34)', () => {
                 ...SERVER_ADVISORY_ACTIONS,
                 ...SERVER_EVACUEE_ACTIONS,
                 ...SERVER_DISASTER_ACTIONS,
+                ...SERVER_EVACUEE_WORK,
+                ...SERVER_RELIEF_ACTIONS,
               ]
             : []),
         ];
@@ -531,8 +535,8 @@ describe('roles by office and position (G34)', () => {
     expect(roleByKey('punong-barangay')!.scope).toBe('barangay');
   });
 
-  // Proposed 17 Nov 2026 (QA-04), approved by the owner, 19 Nov 2026: docs/ROLES.md.
-  it('gives the MDRRMO its own emergency work: the head decides and publishes, its staff prepare and process', () => {
+  // Proposed 17 Nov 2026 (QA-04), approved by the owner, 19 Nov 2026; every Sakuna page and action, owner, 15 Dec 2026.
+  it('gives the MDRRMO all of Sakuna: the head decides and publishes, its staff prepare and process', () => {
     const head = roleByKey('mdrrmo')!.grant['sakuna'],
       staff = roleByKey('mdrrmo-staff')!.grant['sakuna'];
     const opens = [
@@ -540,21 +544,16 @@ describe('roles by office and position (G34)', () => {
       'hotlines',
       'evacuation-centres',
       'advisories-and-alerts',
+      'barangay-preparedness',
       'command-and-response',
       'evacuee-monitoring',
-      'coordination-directory',
-      'centre-profiles',
-      'centre-readiness',
+      'relief-and-logistics',
+      'damage-and-needs',
+      'reports-and-executive',
+      ...Object.keys(SERVER_SAKUNA_SUBS).map(subSlug),
     ];
-    // Owner, 19 Nov 2026 (Sakuna step 2): the head also reads Reports & executive, to manage disasters; the staff do not.
-    // Owner, 21 Nov 2026: the head also opens Damage & needs; the staff do not.
-    expect(head.subs).toEqual([...opens.slice(0, 6), 'damage-and-needs', 'reports-and-executive', ...opens.slice(6)]);
+    expect(head.subs).toEqual(opens);
     expect(staff.subs).toEqual(opens);
-    expect(head.items['Damage & needs']).toEqual(['View', 'Validate assessment', 'Consolidate assessments', 'Export reports']);
-    expect(staff.items['Damage & needs']).toBeUndefined();
-    // Historical imports (Kim, 20 Nov 2026): the head also imports past Sakuna records.
-    expect(head.items['Reports & executive']).toEqual(['View', 'Manage disasters', 'Import records']);
-    expect(staff.items['Reports & executive']).toBeUndefined();
     expect(head.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond', 'Close']);
     expect(staff.items['Command & response']).toEqual(['View', 'Edit', 'Verify', 'Dispatch', 'Respond']);
     expect(head.items['Advisories & alerts']).toEqual(['View', 'Respond', 'Publish', ...SERVER_ADVISORY_ACTIONS]);
@@ -567,7 +566,8 @@ describe('roles by office and position (G34)', () => {
       'Record outreach',
       'Manage advisory followup',
     ]);
-    expect(head.items['Coordination directory']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Coordination directory']]);
+    // Every backend sub function: the head holds all its actions, the staff all but the deciding ones.
+    for (const [sub, actions] of Object.entries(SERVER_SAKUNA_SUBS)) expect(head.items[sub], sub).toEqual(['View', ...actions]);
     expect(staff.items['Coordination directory']).toEqual([
       'View',
       'Edit coordination contacts',
@@ -576,15 +576,6 @@ describe('roles by office and position (G34)', () => {
       'View coordination private',
       'View coordination audit',
     ]);
-    expect(head.items['Centre profiles']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Centre profiles']]);
-    expect(staff.items['Centre profiles']).toEqual([
-      'View',
-      'Edit centre profiles',
-      'View centre private',
-      'View centre history',
-      'Import centre profiles',
-    ]);
-    expect(head.items['Centre readiness']).toEqual(['View', ...SERVER_SAKUNA_SUBS['Centre readiness']]);
     expect(staff.items['Centre readiness']).toEqual([
       'View',
       'View readiness private',
@@ -592,9 +583,17 @@ describe('roles by office and position (G34)', () => {
       'Submit centre readiness',
       'View readiness history',
     ]);
-    // Owner, 18 Nov 2026 (FE-29): both open the family registry and print the evacuee roster, and write nothing there.
-    expect(head.items['Evacuee monitoring']).toEqual(['View', 'View evacuee needs', 'Export reports']);
-    expect(staff.items['Evacuee monitoring']).toEqual(['View', 'View evacuee needs', 'Export reports']);
+    expect(staff.items['Centre configuration']).toEqual(head.items['Centre configuration']);
+    expect(staff.items['Centre administrative review']).not.toContain('Decide administrative review');
+    expect(staff.items['Relief & logistics']).not.toContain('Approve relief');
+    expect(staff.items['Reports & executive']).toEqual([
+      'View',
+      'Generate reports',
+      'Export reports',
+      'Edit improvements',
+      'Import records',
+    ]);
+    expect(staff.items['Evacuee monitoring']).toEqual(head.items['Evacuee monitoring']);
     // The rest of the office's access, and its scope, stay as they were.
     expect(head.items['Hotlines']).toEqual(['View', 'Respond', 'Publish']);
     expect(staff.items['Incident reports']).toEqual(['View', 'Respond']);

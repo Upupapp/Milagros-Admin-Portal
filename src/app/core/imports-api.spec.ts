@@ -134,13 +134,14 @@ describe('ImportsApi (historical imports)', () => {
       expect(canImportSakuna(person({ sakuna }))).toBe(false);
   });
 
-  it('adds the import actions to the catalog and gives them to the MSWDO and MDRRMO heads only', () => {
+  it('adds the import actions to the catalog and gives them to the MSWDO head and the whole MDRRMO', () => {
     expect(tabByKey('residents')!.actions).toContain('Import residents');
     expect(tabByKey('tulong')!.actions).toContain('Import past records');
     expect(tabByKey('sakuna')!.actions).toContain('Import records');
     expect(Object.values(roleByKey('mswdo')!.grant['tulong'].items).every((a) => a.includes('Import past records'))).toBe(true);
     expect(Object.values(roleByKey('mswdo-staff')!.grant['tulong'].items).some((a) => a.includes('Import past records'))).toBe(false);
     expect(roleByKey('mdrrmo')!.grant['sakuna'].items['Reports & executive']).toContain('Import records');
-    expect(roleByKey('mdrrmo-staff')!.grant['sakuna'].items['Reports & executive']).toBeUndefined();
+    // Owner, 15 Dec 2026: the MDRRMO has all of Sakuna, and importing is not a deciding action, so its staff import too.
+    expect(roleByKey('mdrrmo-staff')!.grant['sakuna'].items['Reports & executive']).toContain('Import records');
   });
 });
