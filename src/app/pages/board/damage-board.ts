@@ -30,7 +30,7 @@ interface Tile {
   imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState],
   template: `
     <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage & needs" [board]="true" [live]="true" icon="home" [figures]="figures()" [desc]="desc">
-      @if (canCapture()) { <a inBanner class="btn light" [routerLink]="[base, 'capture']"><app-icon name="plus" [size]="16" />Capture an assessment</a> }
+      @if (canCapture() && events().length) { <a inBanner class="btn light" [routerLink]="[base, 'capture']"><app-icon name="plus" [size]="16" />Capture an assessment</a> }
     </app-page-frame>
     <!-- One bar per page (owner, 11 Dec 2026): the sections are the bar; Status is a dropdown on its row. -->
     <div class="viewrow">
@@ -39,7 +39,14 @@ interface Tile {
         <div class="vfields"><app-board-tabs field="Status" label="Filter by status" [tabs]="statusChips()" [(selected)]="status" /></div>
       }
     </div>
-    @if (canView()) {
+    @if (canView() && !busy() && !error() && !events().length) {
+      <section class="bcard noevent" role="status">
+        <span class="ic"><app-icon name="home" [size]="22" /></span>
+        <h2>No disaster event yet</h2>
+        <p class="bnote">Damage assessments are filed under a disaster event.{{ canAddEvent() ? '' : ' Municipal staff add it.' }}</p>
+        @if (canAddEvent()) { <a class="btn primary" [routerLink]="[base, 'registry']" [queryParams]="{ add: 'event' }">Add a disaster event</a> }
+      </section>
+    } @else if (canView()) {
       <div class="bsplit">
         <div class="col">
           <section class="bcard rise d1" aria-labelledby="dw-h" [attr.aria-busy]="busy()">
@@ -49,10 +56,7 @@ interface Tile {
               } @else if (event(); as e) { <span class="tag tone-slate">{{ e.name }}</span> }
             </div>
             <app-list-state [loading]="busy()" [error]="error()" [count]="tiles().length" what="barangays" empty="No barangays are in your damage assignment." (retry)="load()" />
-            @if (!busy() && !error() && !events().length) {
-              <p class="bempty">No disaster event is recorded yet. Assessments are filed under an event.
-                @if (canAddEvent()) { <a [routerLink]="[base, 'registry']">Add a disaster event</a> }</p>
-            } @else if (tiles().length) {
+            @if (tiles().length) {
               <div class="grid" role="list">
                 @for (t of tiles(); track t.id) {
                   <button type="button" role="listitem" class="tile" [class]="'tile ' + shade(t)" [class.on]="t.id === pickedId()" [class.dim]="!matches(t)" [attr.aria-pressed]="t.id === pickedId()" (click)="pickedId.set(t.id)">
@@ -108,10 +112,10 @@ interface Tile {
             } @else {
               <h2>{{ t.name }}</h2>
               <p class="bempty">No damage assessment yet for this event. If the barangay reported nothing, confirm it is quiet and not out of signal.</p>
-              @if (canCapture()) { <div class="bfoot"><a class="btn primary" [routerLink]="[base, 'capture']">Capture one for {{ t.name }}</a></div> }
+              @if (canCapture()) { <div class="bfoot"><a class="btn primary" [routerLink]="[base, 'capture']" [queryParams]="{ barangay: t.id }">Capture one for {{ t.name }}</a></div> }
             }
           } @else {
-            <p class="bempty">{{ events().length ? 'Select a barangay to see its report.' : 'Reports show here once a disaster event is recorded.' }}</p>
+            <p class="bempty">Select a barangay to see its report.</p>
           }
         </aside>
       </div>
@@ -122,6 +126,9 @@ interface Tile {
   styles:
     BOARD_STYLES +
     `
+    .noevent { align-items: center; text-align: center; gap: var(--s-2); padding: var(--s-8) var(--s-4); }
+    .noevent .ic { display: grid; place-items: center; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand-700); }
+    .noevent .btn { margin-top: var(--s-2); }
     .col { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
     .bhead p { margin-top: var(--s-0); }
     .evpick select { max-width: 16rem; }
@@ -209,7 +216,9 @@ export class DamageBoard {
     const known = rows.map((r) => r.data[key]).filter((v): v is number => typeof v === 'number');
     return known.length ? String(known.reduce((a, b) => a + b, 0)) : '–';
   }
+  /** No figures until there is an event to count for: three dashes say nothing. */
   protected readonly figures = computed<BannerFigure[]>(() => {
+    if (!this.events().length) return [];
     const rows = this.rows(),
       valid = rows.filter((r) => r.status === 'validated'),
       pre = rows.filter((r) => r.status !== 'validated');

@@ -364,3 +364,180 @@ describe('AC 1.3 office assignment hint on the assessment registry', () => {
     expect(hintText(fixture)).toBe('');
   });
 });
+
+// E2E review (16 Dec 2026), section 08: one set of steps, saved on Next, names instead of IDs, no reload by hand.
+describe('Damage assessment: one set of steps that saves as you go', () => {
+  type Saved = { data: DamageBundle['assessment']['data']; expected_version?: number };
+  function fresh(opts: { id?: boolean; barangays?: number; list?: boolean } = {}) {
+    let server = bundle();
+    const api = {
+      context: async () => ({
+        person_id: person.id,
+        office_ids: ['office-id'],
+        offices: [{ id: 'office-id', name: 'Synthetic office' }],
+        barangays: Array.from({ length: opts.barangays ?? 1 }, (_, i) => ({
+          id: i ? 'barangay-' + i : 'barangay-id',
+          name: 'Sample ' + i,
+        })),
+      }),
+      events: async () => ({ items: [{ id: 'event-id', name: 'Synthetic event', started_on: '2020-01-01' }], next_cursor: null }),
+      get: vi.fn(async () => structuredClone(server)),
+      families: async () => ({ items: [], next_cursor: null }),
+      history: async () => ({ items: [], next_cursor: null }),
+      ownerList: vi.fn(async () => {
+        if (opts.list === false) throw new ApiError(404, 'NOT_FOUND', 'older server');
+        return {
+          items: [
+            { person_id: 'other', name: 'Another Staff' },
+            { person_id: person.id, name: 'Synthetic staff' },
+          ],
+        };
+      }),
+      owner: vi.fn(async (id: string) => ({ person_id: id, name: 'Synthetic staff' })),
+      create: vi.fn(async (b: Saved) => {
+        server = { ...server, assessment: { ...server.assessment, data: structuredClone(b.data) } };
+        return structuredClone(server);
+      }),
+      save: vi.fn(async (_id: string, b: Saved) => {
+        server = {
+          ...server,
+          assessment: { ...server.assessment, version: server.assessment.version + 1, data: structuredClone(b.data) },
+        };
+        return structuredClone(server);
+      }),
+      command: vi.fn(async (_id: string, _kind: string, _body: { source: string }) => {
+        server = { ...server, assessment: { ...server.assessment, status: 'submitted' } };
+        return structuredClone(server);
+      }),
+    };
+    const actor = signal(structuredClone(person));
+    TestBed.configureTestingModule({
+      imports: [LiveDamagePage],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { data: { view: 'capture' } },
+            paramMap: new BehaviorSubject(convertToParamMap(opts.id ? { id: 'assessment-id' } : {})),
+          },
+        },
+        { provide: AccessService, useValue: { current: actor, signedIn: () => person, viewingAs: () => false } },
+        { provide: DamageApi, useValue: api },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveDamagePage),
+      el = fixture.nativeElement as HTMLElement;
+    const settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+    const step = () => el.querySelector('.steps .on')?.textContent?.replace(/^\d+/, '').trim();
+    const next = () => (el.querySelector('.pager .primary') as HTMLElement).click();
+    return { api, fixture, page: fixture.componentInstance, el, settle, step, next };
+  }
+  it('has one row of steps ending in Check and send, and no Reload to press', async () => {
+    const { page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy() && el.querySelectorAll('.steps a').length === 7);
+    expect(el.querySelectorAll('nav.steps')).toHaveLength(1);
+    expect(Array.from(el.querySelectorAll('.steps a')).map((a) => a.textContent!.replace(/^\d+/, '').trim())).toEqual([
+      'Where and when',
+      'Counts and source',
+      'Families',
+      'Damage',
+      'Needs',
+      'Files',
+      'Check and send',
+    ]);
+    expect(el.querySelectorAll('form .btn.primary:not([role=button])')).toHaveLength(1);
+  });
+  it('saves a new draft on Next and reads it back, so it can go on at once', async () => {
+    const { api, page, settle, step, next } = fresh();
+    await settle(() => !!page.draft() && !page.busy() && step() === 'Where and when');
+    next();
+    await settle(() => step() === 'Counts and source' && !page.writing());
+    expect(api.create).toHaveBeenCalledOnce();
+    expect(api.get).toHaveBeenCalledOnce();
+    expect(page.requiresReload()).toBe(false);
+    expect(page.savedLine()).toContain('Draft saved');
+    next();
+    await settle(() => step() === 'Families');
+    expect(api.save).not.toHaveBeenCalled();
+    page.set('families', 4);
+    next();
+    await settle(() => step() === 'Damage' && !page.writing());
+    expect(api.save).toHaveBeenCalledOnce();
+    expect(page.bundle()?.assessment.data.families).toBe(4);
+  });
+  it('does not pick a barangay for the person, and stays on the step until one is chosen', async () => {
+    const { api, page, el, settle, step, next } = fresh({ barangays: 3 });
+    await settle(() => !!page.draft() && !page.busy() && step() === 'Where and when');
+    expect(page.barangayId()).toBe('');
+    next();
+    await settle(() => !!page.error());
+    expect(step()).toBe('Where and when');
+    expect(api.create).not.toHaveBeenCalled();
+    expect(el.querySelector('form [role=alert]')?.textContent).toContain('Choose the disaster event, office and barangay first.');
+  });
+  it('starts Damage by category empty and adds only the kinds picked', async () => {
+    const { page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy());
+    expect(el.querySelectorAll('fieldset.cat')).toHaveLength(0);
+    page.addDamage('housing');
+    page.category(0, 'estimate_php', '1500');
+    await settle(() => el.querySelectorAll('fieldset.cat').length === 1);
+    expect(await page.save()).toBe(false);
+    expect(page.error()).toContain('Housing damage: say how the amount was estimated');
+    page.removeDamage(0);
+    await settle(() => el.querySelectorAll('fieldset.cat').length === 0);
+    expect(page.draft()?.categories[0].estimate_php).toBeNull();
+    expect(page.draft()?.categories).toHaveLength(4);
+  });
+  it('puts the person filling in the form as the one who follows up, by name, and lets them pick another', async () => {
+    const { page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy() && page.ownerChoices().length === 2);
+    page.addNeed();
+    await settle(() => el.querySelectorAll('.need select').length === 2);
+    expect(page.draft()?.needs[0].owner_person_id).toBe(person.id);
+    expect(Array.from(el.querySelectorAll('.need .wide select option')).map((o) => o.textContent)).toEqual([
+      'Choose a person',
+      'Another Staff',
+      'Synthetic staff (you)',
+    ]);
+    expect(await page.save()).toBe(false);
+    expect(page.error()).toBe('Say what need 1 is, or remove it.');
+    page.need(0, 'description', 'Food packs');
+    expect(await page.save()).toBe(true);
+  });
+  it('still offers the signed-in person when the server has no list yet', async () => {
+    const { page, settle } = fresh({ id: true, list: false });
+    await settle(() => !!page.bundle() && !page.busy() && page.ownerChoices().length === 1);
+    expect(page.ownerChoices()).toEqual([{ person_id: person.id, name: 'Synthetic staff' }]);
+  });
+  it('says what is missing before it can be sent, then sends the saved draft with its own source', async () => {
+    const { api, page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy());
+    const send = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.includes('Send for municipal review'))!;
+    await settle(() => !!send());
+    expect(send().disabled).toBe(true);
+    expect(el.textContent).toContain('Still needed: Date and time, How it was checked, At least one photo or file.');
+    page.set('observed_at', '2020-01-02T00:00:00.000Z');
+    page.set('method', 'Synthetic visit');
+    page.set('evidence_ids', ['synthetic-file']);
+    await settle(() => !send().disabled);
+    await page.command('submit');
+    expect(api.save).toHaveBeenCalledOnce();
+    expect(api.command.mock.calls[0][2].source).toBe('SYNTHETIC-PROTECTED-SOURCE');
+    expect(page.bundle()?.assessment.status).toBe('submitted');
+    expect(page.requiresReload()).toBe(false);
+    expect(page.notice()).toContain('Sent for municipal review');
+  });
+  it('keeps the Reload button only when the saved record could not be read back', async () => {
+    const { api, page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy());
+    page.set('families', 2);
+    api.get.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Synthetic outage'));
+    expect(await page.save()).toBe(false);
+    expect(page.requiresReload()).toBe(true);
+    await settle(() => el.textContent!.includes('Saved, but the page could not refresh'));
+    await page.reload();
+    expect(page.requiresReload()).toBe(false);
+  });
+});

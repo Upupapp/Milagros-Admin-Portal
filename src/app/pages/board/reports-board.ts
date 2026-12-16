@@ -49,7 +49,7 @@ interface Line {
   template: `
     <app-page-frame [tab]="tab" active="reports-and-executive" title="Reports & executive" [board]="true" [live]="true" icon="dash" [chip]="eventChip()"
       desc="What the Mayor and council need now.">
-      @if (canGenerate()) { <a inBanner class="btn light" [routerLink]="[base, 'situation']"><app-icon name="doc" [size]="16" />Build a situation report</a> }
+      @if (canGenerate()) { <a inBanner class="btn light" [routerLink]="[base, 'situation']"><app-icon name="doc" [size]="16" />Make a report</a> }
     </app-page-frame>
     <app-board-tabs label="Report views" [tabs]="views()" selected="board" />
     @if (canView()) {
@@ -125,7 +125,7 @@ export class ReportsBoard {
   protected readonly views = computed<BoardTab[]>(() => [
     { label: 'Executive brief', link: BASE, value: 'board' },
     { label: 'Report library', link: BASE + '/library' },
-    ...(this.canGenerate() ? [{ label: 'Build a report', link: BASE + '/situation' }] : []),
+    ...(this.canGenerate() ? [{ label: 'Make a report', link: BASE + '/situation' }] : []),
     { label: 'Relief distribution', link: BASE + '/relief' },
     { label: 'After-action', link: BASE + '/afteraction' },
   ]);

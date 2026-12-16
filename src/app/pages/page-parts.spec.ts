@@ -79,4 +79,51 @@ describe('PageParts', () => {
     );
     expect(el.querySelector('nav.steps')).not.toBeNull();
   });
+
+  it('asks before leaving a step: going on waits for a yes, going back does not', async () => {
+    @Component({
+      imports: [PageParts],
+      template: `<app-page-parts [leave]="leave"><section><h2>One</h2></section><section><h2>Two</h2></section></app-page-parts>`,
+    })
+    class Asks {
+      answer = false;
+      readonly asked: boolean[] = [];
+      readonly leave = async (forward: boolean) => {
+        this.asked.push(forward);
+        return this.answer;
+      };
+    }
+    TestBed.configureTestingModule({});
+    const f = TestBed.createComponent(Asks),
+      el = f.nativeElement as HTMLElement;
+    const on = () => el.querySelector('.steps .on')?.textContent?.trim();
+    const press = async (word: string) => {
+      const n = f.componentInstance.asked.length;
+      Array.from(el.querySelectorAll<HTMLAnchorElement>('.pager a'))
+        .find((a) => a.textContent!.startsWith(word))!
+        .click();
+      await until(() => f.componentInstance.asked.length > n);
+      await f.whenStable();
+      f.detectChanges();
+    };
+    await until(
+      () => !!on(),
+      () => f.detectChanges(),
+    );
+    await press('Next');
+    expect(on()).toBe('1One');
+    f.componentInstance.answer = true;
+    await press('Next');
+    await until(
+      () => on() === '2Two',
+      () => f.detectChanges(),
+    );
+    f.componentInstance.answer = false;
+    await press('Back');
+    await until(
+      () => on() === '1One',
+      () => f.detectChanges(),
+    );
+    expect(f.componentInstance.asked).toEqual([true, true, false]);
+  });
 });

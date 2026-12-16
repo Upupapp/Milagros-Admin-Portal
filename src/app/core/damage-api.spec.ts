@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG } from './api-config';
 import { ApiClient } from './api-client';
-import { DamageApi, damageContentEntries, damageMoney, emptyDamageContent } from './damage-api';
+import { DamageApi, damageFacts, damageMoney, emptyDamageContent } from './damage-api';
 function setup() {
   TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }] });
   return { client: TestBed.inject(ApiClient), api: TestBed.inject(DamageApi) };
@@ -17,7 +17,23 @@ describe('S08 canonical API transport', () => {
     const d = emptyDamageContent();
     d.families = 0;
     d.people = null;
-    expect(damageContentEntries(d).join()).toContain('families 0 / people Not recorded');
+    d.observed_at = '2026-12-16T08:02:21.693Z';
+    d.family_ids = ['synthetic-family-id'];
+    d.evidence_ids = ['synthetic-file-id'];
+    d.needs = [
+      { description: 'Food packs', quantity: '50', unit: 'packs', owner_person_id: 'synthetic-owner-id', proposed_resource_ref: null },
+    ];
+    const none = () => '';
+    const facts = damageFacts(d, { family: none, person: none, owner: (id) => (id === 'synthetic-owner-id' ? 'Synthetic Owner' : '') });
+    const value = (label: string) => facts.find((f) => f.label === label)?.value;
+    expect(value('Families affected')).toBe('0');
+    expect(value('People affected')).toBe('Not recorded');
+    // Plain words: a normal date, names or a count, never a record number (E2E review, 16 Dec 2026).
+    expect(value('Date and time')).toBe('16 Dec 2026, 4:02 PM');
+    expect(value('Families selected')).toBe('1 selected');
+    expect(value('Need: Food packs')).toBe('50 packs · follow-up by Synthetic Owner');
+    expect(value('Damage by category')).toBe('None recorded');
+    expect(facts.map((f) => f.value).join()).not.toContain('synthetic-');
   });
   it('reads binary originals with Bearer/view-as and the existing one-refresh retry', async () => {
     const { client, api } = setup();

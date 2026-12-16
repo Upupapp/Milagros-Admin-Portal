@@ -77,6 +77,12 @@ export class PageParts implements AfterViewInit {
   readonly done = input<{ label: string; link: string } | null>(null);
   /** The heading of the step now shown, each time it changes (a page can read a step's records when it opens). */
   readonly shown = output<string>();
+  /**
+   * Optional: asked when the person moves to another step, with whether that is forward (a form saves its draft here).
+   * A false answer keeps them on the step when they go forward; going back is never held up.
+   */
+  readonly leave = input<((forward: boolean) => Promise<boolean>) | null>(null);
+  private asking = false;
   private told = '';
   private readonly host = inject(ElementRef<HTMLElement>);
   protected readonly parts = signal<Part[]>([]);
@@ -110,13 +116,28 @@ export class PageParts implements AfterViewInit {
 
   protected go(i: number, e?: Event) {
     e?.preventDefault();
-    this.picked = true;
-    const p = this.parts()[i];
+    const p = this.parts()[i],
+      from = this.at(),
+      leave = e && i !== from ? this.leave() : null;
     if (!p) return;
+    if (!leave) return this.move(p);
+    if (this.asking) return;
+    this.asking = true;
+    void leave(i > from)
+      .catch(() => false)
+      .then((ok) => {
+        this.asking = false;
+        if (ok || i < from) this.move(p);
+      });
+  }
+
+  private move(p: Part) {
+    this.picked = true;
     this.chosen.set({ el: p.el, label: p.label });
     this.apply();
     p.el.scrollIntoView?.({ block: 'nearest' });
-    this.later(() => this.keepStepInView());
+    // Two frames: after an asked-for leave the step row is drawn one frame later.
+    this.later(() => this.later(() => this.keepStepInView()));
   }
 
   /** On a phone the step row scrolls sideways: bring the current step into the row's view, without moving the page. */

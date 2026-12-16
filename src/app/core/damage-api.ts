@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError, describeError } from './api-client';
+import { dateTime } from './dates';
 import { pesoText } from './money';
 export const DAMAGE_KINDS = ['housing', 'infrastructure', 'agriculture', 'livelihood'] as const;
 export const DAMAGE_LABELS = { housing: 'Housing', infrastructure: 'Infrastructure', agriculture: 'Agriculture', livelihood: 'Livelihood' };
@@ -145,51 +146,72 @@ export function damageMoney(value: string | null) {
   if (!/^\d+(\.\d{1,2})?$/.test(value)) return 'Invalid PHP';
   return pesoText(value);
 }
-export function damageContentEntries(d: DamageContent) {
+export interface DamageFact {
+  label: string;
+  value: string;
+}
+/** What an assessment says, one line per fact, in plain words (review, check before sending, history, compare). Names
+ *  that cannot be looked up are counted, never shown as record numbers (E2E review, 16 Dec 2026). */
+export function damageFacts(
+  d: DamageContent,
+  names: { family: (id: string) => string; person: (id: string) => string; owner: (id: string) => string },
+): DamageFact[] {
+  const count = (n: number | null) => (n === null ? 'Not recorded' : String(n));
+  const list = (ids: string[], name: (id: string) => string) => {
+    const known = ids.map(name);
+    return !ids.length ? 'None' : known.every(Boolean) ? known.join(', ') : ids.length + ' selected';
+  };
+  const damage = d.categories.filter(damageFilled);
   return [
-    'Observed ' + (d.observed_at ?? 'Not recorded') + ' · source ' + d.source + ' · method ' + d.method,
-    'Reported families ' + (d.families ?? 'Not recorded') + ' / people ' + (d.people ?? 'Not recorded'),
-    'Totally damaged houses ' + (d.houses_total ?? 'Not recorded') + ' / partially ' + (d.houses_partial ?? 'Not recorded'),
-    'Family IDs ' +
-      (d.family_ids.join(', ') || 'None') +
-      ' · person IDs ' +
-      (d.person_ids.join(', ') || 'None') +
-      ' · complete coverage ' +
-      d.complete_coverage,
-    ...d.categories.map((c) => DAMAGE_LABELS[c.kind] + ': ' + damageMoney(c.estimate_php) + ' · ' + c.description + ' · ' + c.source),
-    ...d.needs.map(
-      (n) =>
-        'Need ' +
-        n.description +
-        ' · ' +
-        (n.quantity ?? 'Unknown') +
-        ' ' +
-        n.unit +
-        ' · owner ' +
-        n.owner_person_id +
-        ' · proposed unverified resource ' +
-        (n.proposed_resource_ref ?? 'None'),
-    ),
-    'Evidence IDs ' + (d.evidence_ids.join(', ') || 'None'),
+    { label: 'Date and time', value: d.observed_at ? dateTime(d.observed_at) : 'Not recorded' },
+    { label: 'Source', value: d.source || 'Not recorded' },
+    { label: 'How it was checked', value: d.method || 'Not recorded' },
+    { label: 'Families affected', value: count(d.families) },
+    { label: 'People affected', value: count(d.people) },
+    { label: 'Houses totally damaged', value: count(d.houses_total) },
+    { label: 'Houses partly damaged', value: count(d.houses_partial) },
+    { label: 'Families selected', value: list(d.family_ids, names.family) },
+    { label: 'People selected', value: list(d.person_ids, names.person) },
+    ...(d.complete_coverage ? [{ label: 'Everyone counted is selected', value: 'Yes' }] : []),
+    ...(damage.length
+      ? damage.map((c) => ({
+          label: DAMAGE_LABELS[c.kind] + ' damage',
+          value: [damageMoney(c.estimate_php), c.description, c.source].filter(Boolean).join(' · '),
+        }))
+      : [{ label: 'Damage by category', value: 'None recorded' }]),
+    ...(d.needs.length
+      ? d.needs.map((n) => ({
+          label: 'Need: ' + (n.description || 'Not described'),
+          value: [
+            n.quantity === null ? 'Quantity not recorded' : n.quantity + ' ' + n.unit,
+            'follow-up by ' + (names.owner(n.owner_person_id) || 'a staff member not in your list'),
+            n.proposed_resource_ref ? 'reference ' + n.proposed_resource_ref : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }))
+      : [{ label: 'Needs', value: 'None recorded' }]),
+    { label: 'Files attached', value: String(d.evidence_ids.length) },
   ];
 }
+/** A category with anything written in it; the server always keeps all four. */
+export const damageFilled = (c: DamageContent['categories'][number]) => c.estimate_php !== null || !!c.description || !!c.source;
 export function damageError(error: unknown) {
   if (error instanceof ApiError) {
     const copy: Record<string, string> = {
       VERSION_CONFLICT:
-        'Another client changed this assessment. Input is retained. Compare the latest version before deliberately replacing or re-entering it.',
-      IDEMPOTENCY_CONFLICT:
-        'This command reference was used with different input. No automatic retry is safe; compare the current record and deliberately prepare a new action.',
-      ASSESSMENT_ALREADY_EXISTS:
-        'An assessment already exists for this event and barangay. Open that record; no second assessment was created.',
-      ASSESSMENT_LOCKED:
-        'Submitted or validated content is locked. A municipal reviewer must explicitly return it for correction before editing.',
-      EVIDENCE_REVIEW_REQUIRED: 'Open every current original file and confirm you checked them before validation.',
+        'Someone else saved this assessment while you were working. Your changes are still here. Compare the two before you save.',
+      IDEMPOTENCY_CONFLICT: 'This was already sent with different details. Reload the assessment, check it, then try again.',
+      ASSESSMENT_ALREADY_EXISTS: 'This barangay already has an assessment for this disaster. Open that one, or choose another barangay.',
+      ASSESSMENT_LOCKED: 'This assessment was already sent, so it is locked. A municipal reviewer can return it for correction.',
+      EVIDENCE_REVIEW_REQUIRED: 'Open every attached file and tick that you checked it before validating.',
       EVIDENCE_UNAVAILABLE:
-        'Original evidence bytes are unavailable. Validation/submission cannot use metadata alone; correction remains available.',
-      IDENTITY_SOURCE_CHANGED: 'Family membership changed. Request a correction, review the roster and submit again before validation.',
-      OFFICE_OUT_OF_SCOPE: 'This office is outside your current assignment. Protected assessment data has been cleared.',
-      SUBMISSION_EVIDENCE_REQUIRED: 'Record assessment time, source, method and at least one available original before submitting.',
+        'An attached file cannot be opened right now, so this cannot be sent or validated. Attach it again, or return the assessment for correction.',
+      IDENTITY_SOURCE_CHANGED:
+        'A selected family changed since this was sent. Return the assessment for correction so the family list can be checked.',
+      OFFICE_OUT_OF_SCOPE: 'You are no longer assigned to this office, so its assessments were closed.',
+      SUBMISSION_EVIDENCE_REQUIRED:
+        'Fill in the date and time, how it was checked and the source, and attach at least one file before you send it.',
     };
     if (copy[error.code]) return copy[error.code];
   }
@@ -227,6 +249,10 @@ export class DamageApi {
   }
   owner(person: string, office_id: string, barangay_id: string, signal?: AbortSignal) {
     return this.api.get<DamageOwner>('/staff/damage-owners/' + encodeURIComponent(person), { query: { office_id, barangay_id }, signal });
+  }
+  /** Everyone who can be named for a need in this office and barangay, by name. */
+  ownerList(office_id: string, barangay_id: string, signal?: AbortSignal) {
+    return this.api.get<{ items: DamageOwner[] }>('/staff/damage-owners', { query: { office_id, barangay_id }, signal });
   }
   create(
     b: { client_uuid: string; event_id: string; barangay_id: string; office_id: string; data: DamageContent },
