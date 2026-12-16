@@ -98,7 +98,11 @@ import { BackLink } from '../back-link';
                         <td class="gives"><div class="gv">
                           @switch (gives().get(row.program.key)?.state) {
                             @case ('published') {
-                              <span class="pill tone-green">Gives relief</span><span class="gl">{{ gives().get(row.program.key)!.summary }}</span>
+                              <span class="pill tone-green">Gives relief</span>
+                              @if (gives().get(row.program.key)!.cycleOpen === false) {
+                                <span class="pill tone-gold">Cycle closed</span>
+                              }
+                              <span class="gl">{{ gives().get(row.program.key)!.summary }}</span>
                             }
                             @case ('none') {
                               <span class="none">Not set up for relief</span>

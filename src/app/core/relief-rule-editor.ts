@@ -47,6 +47,8 @@ export interface RuleEditorContext {
       quantity: string;
       unit_code: string;
       quantity_kind: 'exact' | 'maximum';
+      cycle_label?: string | null;
+      cycle_open?: boolean;
     } | null;
   } | null;
   capabilities: { save: boolean; publish: boolean; revoke: boolean; reasons: string[] };

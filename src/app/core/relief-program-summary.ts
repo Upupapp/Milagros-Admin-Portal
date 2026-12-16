@@ -16,6 +16,8 @@ export interface ProgramRuleSummary {
   summary: string;
   /** The relief cycle the published rule uses. */
   cycleId: string | null;
+  /** False when that cycle is closed: new requests can't be given the program until a rule on an open cycle is published. */
+  cycleOpen?: boolean;
 }
 
 /** What a published rule gives, in one plain line. */
@@ -49,6 +51,7 @@ export async function readProgramRules(
           state: active ? 'published' : 'none',
           summary: ruleSummary(context),
           cycleId: active?.material.cycle_id ?? null,
+          cycleOpen: active ? (context.options.cycles ?? []).some((c) => c.id === active.material.cycle_id && c.active) : undefined,
         };
       } catch {
         // Left as unknown: a failed read is not a sign the program gives no relief.

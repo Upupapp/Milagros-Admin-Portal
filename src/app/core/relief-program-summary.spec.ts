@@ -15,7 +15,7 @@ const context = (active: boolean, kind: 'exact' | 'maximum' = 'exact', repeat = 
           },
         }
       : { active: null },
-    options: { items: [{ id: 'i1', label: 'Family food pack' }] },
+    options: { items: [{ id: 'i1', label: 'Family food pack' }], cycles: [{ id: 'c1', active: false }] },
   }) as unknown as RuleContext;
 
 describe('relief program summary', () => {
@@ -37,10 +37,10 @@ describe('relief program summary', () => {
       { key: 'medical', label: 'Medical Assistance (AICS)' },
       { key: 'broken', label: 'Sample program' },
     ]);
-    expect(list.map((p) => [p.key, p.state, p.cycleId])).toEqual([
-      ['food', 'published', 'c1'],
-      ['medical', 'none', null],
-      ['broken', 'unknown', null],
+    expect(list.map((p) => [p.key, p.state, p.cycleId, p.cycleOpen])).toEqual([
+      ['food', 'published', 'c1', false],
+      ['medical', 'none', null, undefined],
+      ['broken', 'unknown', null, undefined],
     ]);
     expect(handOutPrograms(list).map((p) => p.key)).toEqual(['food']);
   });

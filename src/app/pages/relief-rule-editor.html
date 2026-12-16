@@ -13,6 +13,7 @@
   @if(c.record?.active;as active){
    <p class="big">{{active.quantity}} {{active.unit_code}} of {{active.item_label??'the item'}}<span class="muted"> · {{active.quantity_kind==='exact'?'a fixed amount':'up to this amount'}}</span></p>
    <p class="muted">Published {{active.published_at|manila}}. Changes below apply only after you publish them.</p>
+   @if(active.cycle_open===false){<p class="notice warning">Its relief cycle{{active.cycle_label?', '+active.cycle_label+',':''}} is closed, so new requests can't be given this program. Choose an open cycle under What families get, save, then publish.</p>}
   }@else{
    <p class="big">No rule published yet</p>
    <p class="muted">Requests for this program can't be approved until a rule is published.</p>
@@ -61,7 +62,7 @@
   @if(problems().length){<div class="todo"><h3>Still to fill in</h3><ul>@for(problem of problems();track $index){<li>{{problem}}</li>}</ul></div>}
   @for(reason of c.record?.missing??[];track $index){<p class="notice">Check: {{reason}}</p>}
   @if(dirty()){<p class="notice">Save your changes first, then publish.</p>}
-  @else if(c.record?.state==='published'&&!problems().length){<p class="notice">This version is already live. To change it, edit a part, save, then publish here.</p>}
+  @else if(c.record?.state==='published'&&!problems().length&&!(c.record?.missing?.length)&&c.record?.active?.cycle_open!==false){<p class="notice">This version is already live. To change it, edit a part, save, then publish here.</p>}
   <label class="choice"><input type="checkbox" [checked]="reviewed()" (change)="reviewed.set(checked($event))" [disabled]="locked()"><span>I checked these settings. Requests reviewed after publishing follow them.</span></label>
   <div class="actions"><button type="button" class="btn primary" [disabled]="!canPublish()" (click)="publish()">Publish rule</button>@if(!canPublish()&&!dirty()&&!problems().length&&c.record?.state!=='published'&&!reviewed()){<span class="muted">Tick the box first.</span>}</div>
   @if(c.record?.state==='published'){<details class="stop"><summary>Stop this rule</summary><label class="field">Why are you stopping it?<span class="req-mark" aria-hidden="true">*</span><textarea aria-required="true" rows="3" maxlength="2000" [ngModel]="revokeReason()" (ngModelChange)="revokeReason.set($event);reviewed.set(false)" [disabled]="locked()||!c.capabilities.revoke"></textarea></label><button type="button" class="btn danger" [disabled]="locked()||!c.capabilities.revoke||!reviewed()||!revokeReason().trim()" (click)="revoke()">Stop this rule</button><p class="muted">Tick the box above first. Requests can't be approved for this program until a new rule is published.</p></details>}

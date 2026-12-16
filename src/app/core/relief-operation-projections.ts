@@ -9,6 +9,25 @@ function assignmentLabel(a: T.RuleContext['applicable_assignment']) {
       ? 'Overall Tulong assignment'
       : a.scope.program.label + ' program assignment';
 }
+/**
+ * Owner (17 Dec 2026, live check): the server's rule messages in plain words. A message not listed here is shown as
+ * the server wrote it.
+ */
+const PLAIN_RULE_WORDS: Record<string, string> = {
+  'Complete current reviewed saved material required': 'Fill in every part and save it before publishing.',
+  'Select a current scoped active cycle': 'Choose a relief cycle that is open.',
+  'Select a current scoped active item': 'Choose an item that is in use.',
+  'Select the current same-program eligibility source': 'Choose this program under What families get.',
+  'Cycle and item offices must match': 'The relief cycle and the item must belong to the same office.',
+  'Enter an explicit positive quantity': 'Enter how much each family gets.',
+  'Choose quantity selection mode explicitly': 'Choose whether residents can choose how much.',
+  'Supply 1–20 complete comma/newline separated quantities': 'Enter 1 to 20 amounts residents can choose, separated by commas.',
+  'Duplicate quantity': 'An amount residents can choose is listed twice.',
+  'Choice exceeds the published quantity': 'An amount residents can choose is more than the maximum.',
+  'Choice must equal the exact quantity': 'With a fixed amount, residents can only choose that amount.',
+  'No rule draft has been saved.': 'Nothing is saved yet.',
+};
+export const plainRuleWords = (detail: string) => PLAIN_RULE_WORDS[detail] ?? detail;
 export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorContext {
   const h = c.head,
     d = h?.draft,
@@ -32,7 +51,9 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
           state: a ? 'published' : h.last_revocation ? 'revoked' : 'draft',
           reviewed_material_hash: d?.preview.material_hash ?? null,
           draft: d ? ruleFormToDraft(d.form) : null,
-          missing: d ? d.preview.issues.filter((x) => x.severity === 'error').map((x) => x.detail) : ['No rule draft has been saved.'],
+          missing: (d ? d.preview.issues.filter((x) => x.severity === 'error').map((x) => x.detail) : ['No rule draft has been saved.'])
+            .map(plainRuleWords)
+            .filter((x, i, all) => all.indexOf(x) === i),
           published_at: a?.published_at ?? null,
           active:
             a && line
@@ -44,6 +65,9 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
                   quantity: line.quantity_rule.amount,
                   unit_code: line.unit.unit_code,
                   quantity_kind: line.quantity_rule.kind,
+                  // A published rule on a closed cycle is no longer offered when staff choose a request's program.
+                  cycle_label: c.options.cycles.find((x) => x.id === a.material.cycle_id)?.label ?? null,
+                  cycle_open: c.options.cycles.some((x) => x.id === a.material.cycle_id && x.active),
                 }
               : null,
         }
@@ -52,9 +76,8 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
       save: c.capabilities.save_draft.allowed,
       publish: c.capabilities.publish.allowed,
       revoke: c.capabilities.revoke.allowed,
-      reasons: [...c.capabilities.save_draft.reasons, ...c.capabilities.publish.reasons, ...c.capabilities.revoke.reasons]
-        .map((x) => x.detail)
-        .filter((x, i, a) => a.indexOf(x) === i),
+      // Only what stops saving shows at the top; why Publish is grey is said in the Publish part.
+      reasons: [...c.capabilities.save_draft.reasons].map((x) => plainRuleWords(x.detail)).filter((x, i, a) => a.indexOf(x) === i),
     },
     history: c.history.map((x) => ({
       id: x.id,
