@@ -81,7 +81,7 @@
         @if (selected(); as l) {
           <div class="who">
             <b>{{ l.item.name }}</b>
-            <span class="rmono">{{ l.lot_code }}</span>
+            <span class="rmono">{{ batchName(l.lot_code) }}</span>
             <span class="rhint">{{ l.warehouse.name }} · {{ l.unit.unit_code }} · {{ l.unit.precision ? l.unit.precision + ' decimal places' : 'whole numbers' }}</span>
           </div>
           <dl class="rkv">
@@ -168,7 +168,7 @@
                   >Existing batch<select [ngModel]="selected()?.lot_id ?? ''" (ngModelChange)="pickBatch($event)" [disabled]="locked()">
                     <option value="">Choose batch</option>
                     @for (l of lots(); track l.lot_id) {
-                      <option [value]="l.lot_id">{{ l.item.name }} · {{ l.lot_code }} · {{ l.unit.unit_code }}</option>
+                      <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ l.unit.unit_code }}</option>
                     }
                   </select></label
                 >

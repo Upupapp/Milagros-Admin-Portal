@@ -1,3 +1,4 @@
+import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -70,6 +71,8 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
   ],
 })
 export class StockBatchCreatePage {
+  /** A batch's name as staff say it: `core/relief-batch-name.ts`. */
+  protected readonly batchName = batchName;
   readonly api = inject(StockBatchApi);
   private readonly toasts = inject(Toasts);
   readonly stock = inject(ReliefStockApi);

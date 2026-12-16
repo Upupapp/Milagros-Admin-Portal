@@ -1,3 +1,4 @@
+import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -97,7 +98,7 @@ const day = (d: Date) => manilaDay(d);
             @if (inv()?.capabilities?.view_inventory) { <a class="btn small" [routerLink]="[base, 'inventory']">Inventory</a> }</div>
           @if (lots().length) {
             <ul class="bars">@for (l of lots(); track l.lot_id) {
-              <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · {{ l.lot_code }}</span></span>
+              <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · {{ batchName(l.lot_code) }}</span></span>
                 <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
                 <span class="bv">{{ l.balance.available === null ? 'Not recorded' : q(l.balance.available) }} <small>free of {{ l.balance.on_hand === null ? 'Not recorded' : q(l.balance.on_hand) }} {{ l.unit.unit_code }}</small></span>
                 <span [class]="'tag ' + (l.balance.low_stock ? 'tone-gold' : l.balance.low_stock === false ? 'tone-green' : 'tone-slate')">{{ l.balance.low_stock ? 'Low' : l.balance.low_stock === false ? 'OK' : 'Unknown' }}</span></li>
@@ -140,7 +141,8 @@ const day = (d: Date) => manilaDay(d);
     .flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--s-2); }
     .flow li:not(.arrow) { flex: 1 1 200px; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); border: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s-0) var(--s-2); }
     .flow li b { grid-column: 1 / -1; font-size: var(--fs-3xl); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
-    .flow li .bnote { grid-column: 1 / -1; }
+    .flow li .bnote, .flow li > .btn { grid-column: 1 / -1; }
+    .flow li > .btn { justify-self: start; }
     .flow .st1 { background: var(--processing-50); border-color: var(--processing-50); } .flow .st1 .fl { color: var(--processing-700); }
     .flow .st4 { background: var(--slate-50); } .flow .st4 .fl { color: var(--slate); }
     .flow .fl { font-size: var(--fs-sm); font-weight: 500; }
@@ -163,6 +165,8 @@ const day = (d: Date) => manilaDay(d);
   `,
 })
 export class ReliefBoard {
+  /** A batch's name as staff say it: `core/relief-batch-name.ts`. */
+  protected readonly batchName = batchName;
   protected readonly access = inject(AccessService);
   private readonly intakeApi = inject(ReliefIntakeApi);
   protected readonly q = plainQty;

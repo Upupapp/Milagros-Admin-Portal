@@ -1,3 +1,4 @@
+import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -78,6 +79,8 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
   ],
 })
 export class StockCorrectionPage {
+  /** A batch's name as staff say it: `core/relief-batch-name.ts`. */
+  protected readonly batchName = batchName;
   readonly when = dateTime;
   readonly stock = inject(ReliefStockApi);
   private readonly toasts = inject(Toasts);

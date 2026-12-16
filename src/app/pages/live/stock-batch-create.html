@@ -86,7 +86,7 @@
           <dl class="rrows">
             <div>
               <dt>Batch code</dt>
-              <dd>{{ p.body.data.lot_code }}</dd>
+              <dd>{{ batchName(p.body.data.lot_code) }}</dd>
             </div>
             <div>
               <dt>Expiry</dt>
@@ -113,7 +113,7 @@
           <dl class="rrows">
             <div>
               <dt>Batch code</dt>
-              <dd>{{ cur.lot_code }}</dd>
+              <dd>{{ batchName(cur.lot_code) }}</dd>
             </div>
             <div>
               <dt>Unit</dt>

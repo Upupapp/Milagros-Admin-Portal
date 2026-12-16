@@ -33,7 +33,7 @@
   </p>
   <p>Source: {{ p.body.fields.source }} · reason: {{ p.body.fields.reason }}</p>
   @if (selected()?.lot_id === p.lot) {
-  <p>Batch {{ selected()?.lot_code }}</p>
+  <p>{{ batchName(selected()?.lot_code ?? '') }}</p>
   }
   <div class="racts">
     <button class="btn primary" [disabled]="busy() || writing()" (click)="recover()">Check if it was saved</button>
