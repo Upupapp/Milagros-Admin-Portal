@@ -622,6 +622,34 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(el.querySelector('.drafts button')).toBeNull();
     expect(el.textContent).not.toMatch(/consumed/i);
   });
+  it('Notes and Confirm show their fields from the start, greyed until someone is ticked (Kim, 16 Dec 2026)', async () => {
+    await setup(true, false, true);
+    const c = presentCurrent(),
+      el = fixture.nativeElement as HTMLElement;
+    page.model.current.set(c);
+    fixture.detectChanges();
+    const fields = () => Array.from(el.querySelectorAll<HTMLInputElement>('.ngrid input, [name="checked-how"], [name="checked-left"]')),
+      off = () => fields().map((f) => f.matches(':disabled')),
+      last = () => el.querySelector('.cmain > section:last-child')!.textContent!.replace(/\s+/g, ' ');
+    expect(off()).toEqual([true, true, true, true]);
+    expect(last()).toContain('I checked in person that they left.');
+    expect(last()).toContain('Choose who is leaving first.');
+    expect(recordButton().disabled).toBe(true);
+    const before = fields();
+    page.model.selected.set(['a']);
+    page.model.options.set({ source, counter_reads: c.counter_reads, authority: c.authority } as unknown as NCOptions);
+    fixture.detectChanges();
+    expect(off()).toEqual([false, false, false, false]);
+    expect(fields()).toEqual(before);
+    expect(last()).toContain('I checked in person that Sample head left Sample center A (test only) / Sample room 1.');
+    expect(last()).toContain('Only the selected people leave.');
+    // With no one left to check out, there is nothing to fill in.
+    page.model.options.set(null);
+    page.model.selected.set([]);
+    page.model.current.set(emptyCurrent());
+    fixture.detectChanges();
+    expect(fields()).toEqual([]);
+  });
   describe('one tick and one button (owner, 16 Dec 2026)', () => {
     const selection = { member_ids: ['a', 'b'], source };
     /** The three server steps, each leaving the model as the real one does. */

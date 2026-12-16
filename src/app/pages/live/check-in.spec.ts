@@ -425,7 +425,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await ready();
     tick();
     button(/^Record arrival/)!.click();
-    await shows('Before you record: say if anyone needs help, write how you checked who they are, tick that they are here in person.');
+    await shows('Before you record: say if anyone needs help, choose how you checked who they are, tick that they are here in person.');
     expect(api.arrivals.draft).not.toHaveBeenCalled();
     page.openNeeds('juan');
     page.setNeed('medical', { status: 'required' });
@@ -434,7 +434,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.setNeed('medical', { help: 'Daily medicine' });
     page.saveNeeds();
     await shows('Medical support: Daily medicine');
-    page.source.set('Barangay ID shown');
+    page.chooseCheck('Barangay ID shown');
     page.inPerson.set(true);
     tick();
     expect(button(/^Record arrival/)!.textContent!.trim()).toBe('Record arrival · 1 person');
@@ -454,6 +454,45 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.picked()).toEqual(['ana']);
   });
 
+  it('how they were checked is a choice; Others opens a text field, and what is typed there is what is saved', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    await ready();
+    page.noneNeeds.set(true);
+    page.inPerson.set(true);
+    tick();
+    const list = el().querySelector<HTMLSelectElement>('select[name=ci-source]')!;
+    expect([...list.options].map((o) => o.text)).toEqual([
+      'Choose one',
+      'Barangay ID shown',
+      'National ID shown',
+      'Other government ID shown',
+      'Resident ID shown in the app',
+      'A barangay official knows them',
+      'Others',
+    ]);
+    const typed = () => el().querySelector<HTMLInputElement>('input[name=ci-source-other]');
+    expect(typed()).toBeNull();
+    page.chooseCheck('Others');
+    tick();
+    expect(typed()).not.toBeNull();
+    await page.record();
+    expect(page.problem()).toBe('Before you record: write how you checked who they are.');
+    expect(api.arrivals.draft).not.toHaveBeenCalled();
+    // Another choice closes the field and drops what was typed.
+    page.checkText.set('School ID');
+    page.chooseCheck('National ID shown');
+    tick();
+    expect(typed()).toBeNull();
+    expect(page.source()).toBe('National ID shown');
+    page.chooseCheck('Others');
+    expect(page.source()).toBe('');
+    page.checkText.set('  School ID  ');
+    await page.record();
+    await shows('Sample checked in');
+    expect(api.arrivals.confirm.mock.calls[0][1]).toMatchObject({ manual_source: 'School ID' });
+  });
+
   it('"No one needs help" is said about the people ticked then: ticking another asks again', async () => {
     await openFamily();
     page.tick('juan', true);
@@ -469,7 +508,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await openFamily();
     page.tick('juan', true);
     page.noneNeeds.set(true);
-    page.source.set('Barangay ID shown');
+    page.chooseCheck('Barangay ID shown');
     page.inPerson.set(true);
     void page.record();
     expect(page.problem()).toContain('The rooms are still being read');
@@ -486,7 +525,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.tick('juan', true);
     await ready();
     page.noneNeeds.set(true);
-    page.source.set('Barangay ID shown');
+    page.chooseCheck('Barangay ID shown');
     page.inPerson.set(true);
     const real = api.arrivals.arrive.getMockImplementation()!;
     api.arrivals.arrive.mockImplementationOnce(async (id, body) => {
@@ -508,7 +547,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.tick('juan', true);
     await shows('Full: these people would pass the person limit.');
     page.noneNeeds.set(true);
-    page.source.set('Barangay ID shown');
+    page.chooseCheck('Barangay ID shown');
     page.inPerson.set(true);
     await page.record();
     expect(page.problem()).toBe('Full: these people would pass the person limit.');
@@ -522,7 +561,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await openFamily();
     page.tick('juan', true);
     await ready();
-    page.source.set('Barangay ID shown');
+    page.chooseCheck('Barangay ID shown');
     page.inPerson.set(true);
     await page.record();
     expect(page.problem()).toBe('Their needs have to be recorded first, by someone with Household vulnerability access.');

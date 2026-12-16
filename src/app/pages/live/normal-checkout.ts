@@ -99,6 +99,11 @@ export class NormalCheckoutPage {
       d = this.model.draft();
     return r?.kind === 'checkout' && !!d?.consumed_at && r.draft_id === d.id;
   });
+  /**
+   * Notes and Confirm show their fields from the start, greyed until someone is ticked (Kim, 16 Dec 2026), so the page
+   * keeps one layout. Not once the departure is recorded, nor when no one is left to check out.
+   */
+  readonly formShown = computed(() => !this.departed() && (!this.knownEmptyPresentSet() || !!this.model.options()));
   /** When the recorded departure's physical confirmation was attested, from its attestation receipt; null if not read here. */
   readonly attestedAt = computed(() => {
     const r = this.model.receipt();

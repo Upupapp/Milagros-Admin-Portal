@@ -123,7 +123,15 @@
               } @else {
                 <label class="field">Center<select name="ci-center-2" [disabled]="recording() || !optionCentres().length" [ngModel]="centreId()" (ngModelChange)="chooseCentre($event)"><option value="" disabled>{{ picked().length ? 'Choose a center' : 'Tick who is here first' }}</option>@for (c of optionCentres(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
               }
-              <label class="field">How you checked who they are<span class="req-mark" aria-hidden="true">*</span><input name="ci-source" aria-required="true" maxlength="2000" autocomplete="off" placeholder="e.g. Barangay ID shown at the door" [disabled]="recording()" [ngModel]="source()" (ngModelChange)="source.set($event); problem.set('')" /></label>
+              <div class="how">
+                <label class="field">How you checked who they are<span class="req-mark" aria-hidden="true">*</span><select name="ci-source" aria-required="true" [disabled]="recording()" [ngModel]="check()" (ngModelChange)="chooseCheck($event)">
+                  <option value="" disabled>Choose one</option>
+                  @for (c of checks; track c) { <option [value]="c">{{ c }}</option> }
+                </select></label>
+                @if (check() === others) {
+                  <label class="field">Write how you checked<span class="req-mark" aria-hidden="true">*</span><input name="ci-source-other" aria-required="true" maxlength="2000" autocomplete="off" placeholder="e.g. their school ID" [disabled]="recording()" [ngModel]="checkText()" (ngModelChange)="checkText.set($event); problem.set('')" /></label>
+                }
+              </div>
             </div>
             @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p> }
             <div class="sec row">
