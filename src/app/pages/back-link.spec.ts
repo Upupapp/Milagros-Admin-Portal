@@ -27,6 +27,8 @@ class Published {}
  * it; opened straight from an address it opens its fallback page, named as that page.
  */
 describe('Back link (appBackLink)', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
   async function harness() {
     TestBed.configureTestingModule({
       providers: [
