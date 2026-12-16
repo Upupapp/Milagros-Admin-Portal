@@ -139,22 +139,22 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
   validate: {
     '/triage/decision': 'Decision',
     '/triage/severity': 'Severity',
-    '/triage/source': 'Confirmed by',
-    '/triage/notes': 'Private note',
+    '/triage/source': 'Who confirmed it',
+    '/triage/notes': 'Note for staff',
     '/triage/duplicate_of': 'Duplicate of incident',
     '/triage/requirements': 'Needs',
     '/triage/requirements/*/capability': 'Required capability {n}',
     '/triage/requirements/*/quantity': 'Required quantity {n}',
     '/triage/requirements/*/unit': 'Required unit {n}',
-    '/triage/location_reviewed': 'I checked · Location',
-    '/triage/source_checked': 'I checked · Source',
-    '/triage/needs_reviewed': 'I checked · Needs',
-    '/triage/duplicates_checked': 'I checked · Duplicates',
+    '/triage/location_reviewed': 'Before saving, I checked · Location',
+    '/triage/source_checked': 'Before saving, I checked · Source',
+    '/triage/needs_reviewed': 'Before saving, I checked · Needs',
+    '/triage/duplicates_checked': 'Before saving, I checked · Duplicates',
   },
   dispatch: {
     '/resources': 'Choose teams',
     '/resources/*/quantity': 'How many to send (team {n})',
-    '/suitability_attested': 'Teams, numbers, people and instructions fit this incident',
+    '/suitability_attested': 'I checked the team, how many are sent, the team lead and the instructions',
     '/lead_person_id': 'Team lead',
     '/instructions': 'Instructions',
     '/proposed_destination': 'Going to',
@@ -174,13 +174,13 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
   },
   closure: {
     '/closure/outcome': 'Proposed outcome',
-    '/closure/summary': 'Private closure summary',
-    '/closure/people': 'People assisted (enter 0 if none)',
+    '/closure/summary': 'What was done',
+    '/closure/people': 'People helped',
     '/closure/exception': 'Why some proof is missing',
-    '/closure/no_handoff_reason': 'Why no receiving coordination applies',
+    '/closure/no_handoff_reason': 'Why no other office took in people',
     '/closure/followup_owner_person_id': 'Follow-up owner',
     '/closure/followup': 'Accountable follow-up action',
-    '/public_message': 'Update the resident sees',
+    '/public_message': 'Closing message for the resident',
   },
   'closure-review': {
     '/decision': 'Decision',
@@ -280,6 +280,7 @@ const responseDraft = (): ResponseDraft => ({
   evidence_ids: [],
   public_message: '',
 });
+const NO_HANDOFF_REASON = 'No other office took in people from this incident.';
 const closureDraft = (): ClosureDraft => ({
   outcome: 'resolved',
   summary: '',
@@ -287,7 +288,9 @@ const closureDraft = (): ClosureDraft => ({
   evidence_ids: [],
   exception: '',
   handoff_required: false,
-  no_handoff_reason: '',
+  // Flow 2 review (16 Dec 2026): the default answer is "No other office takes in people", so its reason is written for
+  // staff; they can change it.
+  no_handoff_reason: NO_HANDOFF_REASON,
   followup_owner_person_id: null,
   followup: '',
 });
@@ -544,9 +547,9 @@ export class LiveCommandPage {
       current
         ? { label: 'Active incidents', value: String(o.active_incidents) }
         : { label: 'Active incidents', value: 'Not reported yet', missing: true },
-      { label: 'Received, not validated', value: String(o.phases?.['received'] ?? 0), tone: 'warning' },
+      { label: 'Waiting to be validated', value: String(o.phases?.['received'] ?? 0), tone: 'warning' },
       { label: 'Responding', value: String(o.phases?.['responding'] ?? 0), tone: 'info' },
-      { label: 'Waiting for closure review', value: String(o.phases?.['closure_review'] ?? 0) },
+      { label: 'Waiting for approval', value: String(o.phases?.['closure_review'] ?? 0) },
     ];
   });
   readonly casePhases = CASE_PHASES;
@@ -619,7 +622,81 @@ export class LiveCommandPage {
     const i = order.indexOf(stage),
       n = noTeam && phase === 'received' ? 4 : at[phase];
     if (i < 0 || n === undefined) return '';
+    // Flow 2 review (16 Dec 2026): while the team responds, Closure can already be proposed (the header offers it), so
+    // the step reads as open, not "still to come".
+    if (stage === 'closure' && phase === 'responding') return 'open';
     return i < n ? 'done' : i === n ? 'now' : 'later';
+  }
+  /**
+   * Flow 2 review (16 Dec 2026): under each step, what the resident's app shows once that step is done, in the app's own
+   * status words (RESIDENT_PHASE), so staff and the resident name the same moment.
+   */
+  readonly stepApp: Record<string, string> = {
+    incident: RESIDENT_PHASE['received']?.status ?? '',
+    validate: RESIDENT_PHASE['validated']?.status ?? '',
+    dispatch: RESIDENT_PHASE['dispatched']?.status ?? '',
+    response: RESIDENT_PHASE['responding']?.status ?? '',
+    closure: RESIDENT_PHASE['closure_review']?.status ?? '',
+    'closure-review': RESIDENT_PHASE['closed']?.status ?? '',
+  };
+  /**
+   * Flow 2 review (16 Dec 2026, "make it very easy to understand"): one plain line under the steps. On the step the
+   * incident is at, what to do here and what the resident's app shows next; on a step that is done or not open yet, the
+   * step to go to, with a button.
+   */
+  stepGuide(): { text: string; go?: { label: string; view: string } } | null {
+    const b = this.bundle();
+    if (!b || this.timeline() || this.correcting() || !CASE_VIEWS.includes(this.view) || this.view === 'chat') return null;
+    const i = b.incident,
+      d = i.triage?.decision,
+      order = CASE_VIEWS.filter((v) => v !== 'chat'),
+      now = order.find((v) => this.stageState(v, i.phase, d) === 'now') ?? null,
+      here = this.stageState(this.view, i.phase, d),
+      // The header's next-step button already goes there, so the line names the step and adds no second button.
+      header = this.caseNext(i.phase, d),
+      go = (v: string | null) => (v && v !== this.view && v !== header ? { label: 'Go to ' + this.titles[v], view: v } : undefined),
+      then = (phase: string) => ' The resident’s app then shows ' + (RESIDENT_PHASE[phase]?.status ?? '') + '.';
+    if (i.phase === 'closed' || i.phase === 'legacy_closed')
+      return { text: 'Done. This incident is closed. The resident’s app shows ' + (this.residentSees(i)?.status ?? '') + '.' };
+    if (this.view === 'incident')
+      return {
+        text: 'This is what the resident sent. It can’t be changed.' + (now ? ' Next: ' + this.titles[now] + '.' : ''),
+        go: go(now),
+      };
+    if (here === 'later') return { text: 'Not yet. Finish ' + (now ? this.titles[now] : 'the step before') + ' first.', go: go(now) };
+    if (here === 'done' || here === 'skipped')
+      return { text: 'This step is done.' + (now ? ' Next: ' + this.titles[now] + '.' : ''), go: go(now) };
+    switch (this.view) {
+      case 'validate':
+        return { text: 'Check that the report is real, say how serious it is and what’s needed, then save.' + then('validated') };
+      case 'dispatch':
+        return {
+          text:
+            'Pick a ready team (check its readiness here first if needed), choose the team lead, write the instructions, then send.' +
+            then('dispatched'),
+        };
+      case 'response':
+        return i.phase === 'responding'
+          ? { text: 'Keep posting what the team does. When the work is done, go to Closure.', go: go('closure') }
+          : { text: 'Post En route when the team leaves, then Arrived when it gets there.' + then('responding') };
+      case 'closure':
+        return this.noTeam()
+          ? { text: 'No team was sent. Say why, then send it for approval.' + then('closure_review') }
+          : {
+              text:
+                'Say how it ended, how many people were helped and add a photo as proof, then send it for approval.' +
+                then('closure_review'),
+            };
+      case 'closure-review':
+        return this.permission('Close')
+          ? {
+              text:
+                'A second MDRRMO officer approves, never the person who proposed the closure. Open the proof, then approve or send it back.' +
+                then('closed'),
+            }
+          : { text: 'Waiting for a second MDRRMO officer to approve the closure.' };
+    }
+    return null;
   }
   /** E2E round 7: the incident's pill, the review outcome ("Not actionable") while a report waits to close without a team. */
   stateOf(i: Pick<CommandCase, 'phase' | 'triage'>) {
@@ -809,7 +886,8 @@ export class LiveCommandPage {
   }
   dispatchLabel(): string {
     const n = this.selectedResources().length;
-    return n ? `Dispatch ${n} ${n === 1 ? 'team' : 'teams'}` : 'Dispatch';
+    // Flow 2 review (16 Dec 2026): plain words for what the button does.
+    return n > 1 ? `Send ${n} teams` : 'Send the team';
   }
   initials(name: string): string {
     return (name || '?')
@@ -873,6 +951,28 @@ export class LiveCommandPage {
       .slice(-5)
       .map((h) => ({ id: h.id, label: this.historyWord(h.action), when: dayTime(h.occurred_at) })),
   );
+  /** Flow 2 review (16 Dec 2026): the update a team usually posts next: En route, then Arrived, then any update. */
+  nextResponseAction(): ResponseDraft['action'] {
+    const done = new Set(this.history().map((h) => h.action));
+    return !done.has('response:en_route') ? 'en_route' : !done.has('response:arrived') ? 'arrived' : 'update';
+  }
+  /** The usual next update is chosen for the person while the form is untouched. */
+  private suggestResponse() {
+    const r = this.response(),
+      phase = this.bundle()?.incident.phase;
+    if (r.notes || r.public_message || r.evidence_ids.length || r.people !== null || r.occurred_at) return;
+    if (phase !== 'dispatched' && phase !== 'responding') return;
+    this.response.update((d) => ({ ...d, action: this.nextResponseAction() }));
+  }
+  /** The example in "Message the resident sees", for the update chosen. */
+  messageExample(): string {
+    const a = this.response().action;
+    return a === 'en_route'
+      ? 'For example: Rescuers are on the way.'
+      : a === 'arrived'
+        ? 'For example: Responders have arrived.'
+        : 'For example: A team is on the way.';
+  }
   /** A saved step in the words the stage row uses ("response:en_route" reads "En route"). */
   historyWord(action: string): string {
     const words: Record<string, string> = {
@@ -1397,8 +1497,8 @@ export class LiveCommandPage {
   readonly views = [
     ['command', 'Command overview'],
     ['queue', 'Incident queue'],
-    ['intake', 'Staff intake'],
-    ['resources', 'Response resources'],
+    ['intake', 'Add a report'],
+    ['resources', 'Teams & assets'],
     ['resource-edit', 'New resource'],
   ];
   readonly titles: Record<string, string> = {
@@ -1412,7 +1512,8 @@ export class LiveCommandPage {
     'resource-edit': 'Resource roster & readiness',
     response: 'Response',
     closure: 'Closure',
-    'closure-review': 'Review',
+    // Flow 2 review (16 Dec 2026): the last step is the second officer's approval, so it is named that.
+    'closure-review': 'Approval',
     chat: 'Chat',
   };
   /** QA (1 Dec 2026): the resource screens say what they hold, not the incident screens' "One record per incident". */
@@ -1763,7 +1864,36 @@ export class LiveCommandPage {
     return this.bundle() ? this.casePhase('received', 'validated') : this.view === 'intake';
   }
   triageEligible() {
-    return this.casePhase('received', 'validated');
+    return this.casePhase('received', 'validated') && !!this.triage().decision;
+  }
+  /** Flow 2 review (16 Dec 2026): "No" to another office taking in people comes with its reason written again if empty. */
+  answerHandoff(value: boolean) {
+    this.setClosure('handoff_required', value);
+    if (!value && !this.closure().no_handoff_reason.trim()) this.setClosure('no_handoff_reason', NO_HANDOFF_REASON);
+  }
+  /** Flow 2 review (16 Dec 2026): the closure decision's two answers, in words that say what they do. */
+  readonly reviewOptions = [
+    ['approve', 'Approve and close'],
+    ['return', 'Send it back'],
+  ] as const;
+  reviewLabel(): string {
+    const d = this.reviewDecision();
+    return d === 'approve' ? 'Approve and close' : d === 'return' ? 'Send it back' : 'Choose a decision first';
+  }
+  /** Flow 2 review (16 Dec 2026): the Validate button names what saving does, for the decision chosen. */
+  verifyLabel(): string {
+    switch (this.triage().decision) {
+      case 'validate':
+        return this.permission('Dispatch') ? 'Validate and go to Dispatch' : 'Validate';
+      case 'needs_information':
+        return 'Save: needs more info';
+      case 'duplicate':
+        return 'Save: duplicate';
+      case 'not_actionable':
+        return 'Save: not actionable';
+      default:
+        return 'Choose a decision first';
+    }
   }
   dispatchEligible() {
     const i = this.bundle()?.incident;
@@ -1888,6 +2018,9 @@ export class LiveCommandPage {
       return 'Reviewing the closure of a transport needs a current MDRRMO review assignment for this incident.';
     // Round 6: "No closure has been proposed." above already says why; the form needs no second sentence.
     if (!['closure_review'].includes(i.phase)) return '';
+    // Flow 2 review (16 Dec 2026): until a decision is chosen the button says "Choose a decision first"; the transport
+    // sentence is only for a transport.
+    if (!this.reviewDecision() || !i.evacuees_transported) return '';
     return 'To approve closing a transport, every admission must be confirmed, and you must tick the box above.';
   }
   /**
@@ -1911,7 +2044,8 @@ export class LiveCommandPage {
             !this.admissionAttested())))
     )
       return false;
-    return this.casePhase('closure_review');
+    // Flow 2 review (16 Dec 2026): a decision is chosen first (the button says so).
+    return this.casePhase('closure_review') && !!this.reviewDecision();
   }
   /** The closure is waiting for its decision (the review form is open only then). */
   reviewOpen() {
@@ -2271,7 +2405,9 @@ export class LiveCommandPage {
         ? (Object.fromEntries(
             Object.keys(emptyCommandTriage()).map((k) => [k, structuredClone(b.incident.triage![k as keyof CommandTriage])]),
           ) as unknown as CommandTriage)
-        : emptyCommandTriage(),
+        : // Flow 2 review (16 Dec 2026): a report not yet reviewed starts with no decision chosen ("Needs more info" was
+          // preselected, so an SOS opened on the wrong answer).
+          { ...emptyCommandTriage(), decision: '' as CommandTriage['decision'] },
     );
     this.response.set(responseDraft());
     // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
@@ -2415,6 +2551,19 @@ export class LiveCommandPage {
       }
     }
   }
+  /**
+   * Flow 2 review (16 Dec 2026): a team's readiness is checked on Dispatch itself, in the team's card, instead of on
+   * another page with its own steps. The check starts as Available, timed now for 24 hours, as the resource page does.
+   */
+  readonly checkingTeam = signal<string | null>(null);
+  openCheck(r: CommandResourceBundle) {
+    this.applyResource(r.resource, r);
+    this.readiness.update((d) => ({ ...d, state: 'available' }));
+    this.checkingTeam.set(r.resource.id);
+  }
+  closeCheck() {
+    this.checkingTeam.set(null);
+  }
   /** E2E (10 Dec 2026): Dispatch opens again with what the person had typed before "Check readiness". */
   private restoreDispatchDraft(incident: string) {
     const d = this.drafts.take(this.access.current().id, incident);
@@ -2478,6 +2627,7 @@ export class LiveCommandPage {
       const r = await this.api.history(id, more ? (this.historyCursor() ?? undefined) : undefined, this.controller?.signal);
       if (epoch === this.epoch && this.bundle()?.incident.version === version) {
         this.history.set(more ? [...this.history(), ...r.items] : r.items);
+        if (!more) this.suggestResponse();
         this.historyCursor.set(r.next_cursor);
       }
     } catch (e) {
@@ -2672,14 +2822,14 @@ export class LiveCommandPage {
       out: string[] = [];
     // QA (1 Dec 2026): every missing required field at once, in the form's order, not one per try.
     if (t.decision === 'validate' && t.severity === 'unknown') out.push('Severity: choose a level other than Unknown.');
-    if (!t.source?.trim()) out.push('Confirmed by: say who or what confirmed the report.');
-    if (!t.notes?.trim()) out.push('Private note: add your notes.');
+    if (!t.source?.trim()) out.push('Who confirmed it: say who or what confirmed the report.');
+    if (!t.notes?.trim()) out.push('Note for staff: add your notes.');
     if (t.decision === 'duplicate' && !t.duplicate_of) out.push('Duplicate of incident: give the incident this report repeats.');
     if (t.decision === 'validate' && !t.requirements.length) out.push('Needs: add at least one.');
-    if (!t.duplicates_checked) out.push('I checked · Duplicates: tick this box.');
+    if (!t.duplicates_checked) out.push('Before saving, I checked · Duplicates: tick this box.');
     if (t.decision === 'validate')
       for (const [key, label] of TRIAGE_CHECKS)
-        if (key !== 'duplicates_checked' && !t[key]) out.push('I checked · ' + label + ': tick this box.');
+        if (key !== 'duplicates_checked' && !t[key]) out.push('Before saving, I checked · ' + label + ': tick this box.');
     return out;
   }
   verify() {
@@ -2836,7 +2986,7 @@ export class LiveCommandPage {
           .filter(Boolean)
           .join(' '),
       );
-    if (!this.suitability()) out.push('Teams, numbers, people and instructions fit this incident: tick this box.');
+    if (!this.suitability()) out.push('I checked the team, how many are sent, the team lead and the instructions: tick this box.');
     return out;
   }
   /**
@@ -3458,6 +3608,14 @@ export class LiveCommandPage {
           this.resourceRequiresReload.set(true);
         }
         await this.loadResourceHistory();
+        // Flow 2 review (16 Dec 2026): checked from Dispatch, the team list is read again and the team chosen.
+        if (check && this.view === 'dispatch') {
+          this.checkingTeam.set(null);
+          await this.loadResources();
+          const ready = this.resources().find((x) => x.resource.id === saved.id);
+          if (ready?.readiness_current && ready.available_quantity > 0 && !this.resourceSelected(saved.id))
+            this.selectResource(ready, true);
+        }
       },
       () => this.resourceConflict.set(true),
     );

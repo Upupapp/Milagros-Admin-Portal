@@ -1602,3 +1602,126 @@ textarea.note {
 .disp label.check:has(> input[aria-invalid='true']) {
   color: var(--rose);
 }
+/* Flow 2 review (16 Dec 2026, "make it very easy to understand"): each step names what the resident's app shows after it,
+   the step the incident is at says "Now", and one plain line under the steps says what to do here or where to go. */
+.stagenav .stx {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+.stagenav .stl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.stagenav .stapp {
+  font-size: var(--fs-2xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+.stagenav .nowtag {
+  padding: 0 var(--s-1);
+  border-radius: var(--r-pill);
+  background: var(--gold-50);
+  color: var(--gold-800);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+.stagenav .st.now {
+  font-weight: 500;
+}
+.stagenav .now .sn {
+  background: var(--gold-50);
+}
+.stagenav .st.later {
+  opacity: 0.75;
+}
+.stagenav .st.open {
+  color: var(--ink);
+}
+.stagenav .open .sn {
+  border-color: var(--brand);
+  color: var(--brand-700);
+}
+.guide {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  flex-wrap: wrap;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+  border: 1px solid var(--brand-100);
+  color: var(--ink);
+}
+.guide > app-icon {
+  color: var(--brand-700);
+  flex: none;
+}
+.guide p {
+  margin: 0;
+  flex: 1 1 18rem;
+  font-size: var(--fs-md);
+}
+/* The readiness check in a team's card on Dispatch. */
+.team .incheck {
+  margin: var(--s-2) 0 0;
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.team .incheck legend {
+  padding: 0 var(--s-1);
+  font-weight: 500;
+}
+.team .incheck .icgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--s-2) var(--s-3);
+}
+.team .incheck .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.team .incheck .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+/* The queue's selected-incident panel: the six phases fit on one row. */
+.bpanel .stages {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.blist .appword {
+  color: var(--muted);
+}
+.stagenav .st {
+  padding: 0 var(--s-1);
+}
+.stagenav .sline {
+  width: var(--s-2);
+}
+.team .btn.small {
+  white-space: nowrap;
+}
+.bpanel .pstep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+.bpanel .pstep p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.bpanel .pstep b {
+  color: var(--ink);
+  font-weight: 500;
+}

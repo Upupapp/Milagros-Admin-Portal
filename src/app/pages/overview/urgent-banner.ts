@@ -200,7 +200,7 @@ export function urgentView(
           .join(' · ');
       main =
         canOpenSub(me, 'sakuna', 'command-and-response') && top.kind === 'command_incident'
-          ? { label: 'Open command queue', commands: ['/sakuna/command-and-response/queue'] }
+          ? { label: 'Open the incident queue', commands: ['/sakuna/command-and-response/queue'] }
           : canOpenSub(me, 'sakuna', 'incident-reports') || canOpenSub(me, 'sakuna', 'command-and-response')
             ? { label: 'Open incident reports', commands: ['/sakuna/incident-reports'] }
             : null;

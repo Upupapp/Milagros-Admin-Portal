@@ -75,7 +75,7 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     expect(v.tag).toBe('Safety');
     expect(v.headline).toBe('4 incident reports are waiting for validation');
     expect(v.detail).toBe('Oldest: IR-2026-0001 · SOS: Sample report (test only) · Tawad · 42 min ago');
-    expect(v.main).toEqual({ label: 'Open command queue', commands: ['/sakuna/command-and-response/queue'] });
+    expect(v.main).toEqual({ label: 'Open the incident queue', commands: ['/sakuna/command-and-response/queue'] });
     expect(v.second?.commands).toEqual(['/sakuna/command-and-response/incident', 'c1']);
     // UX-12: each Up next item links to its record.
     expect(v.next).toEqual([

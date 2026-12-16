@@ -72,15 +72,15 @@ export const SAKUNA_GROUPS: Group[] = [
         subs: ['incident-reports', 'command-and-response'],
         match: new RegExp('^(/sakuna/incident-reports|' + cr + '/(incident|validate|dispatch|response|closure|closure-review))(/|$)'),
       },
-      { label: 'Command queue', path: cr + '/queue', subs: ['command-and-response'], match: re(cr + '/queue') },
+      { label: 'Incident queue', path: cr + '/queue', subs: ['command-and-response'], match: re(cr + '/queue') },
       { label: 'Command overview', path: cr, subs: ['command-and-response'], match: new RegExp('^' + cr + '(/command)?/?$') },
       {
-        label: 'Response resources',
+        label: 'Teams & assets',
         path: cr + '/resources',
         subs: ['command-and-response'],
         match: new RegExp('^' + cr + '/(resources|resource-edit)(/|$)'),
       },
-      { label: 'Staff intake', path: cr + '/intake', subs: ['command-and-response'], match: re(cr + '/intake') },
+      { label: 'Add a report', path: cr + '/intake', subs: ['command-and-response'], match: re(cr + '/intake') },
     ],
   },
   {

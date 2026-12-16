@@ -210,9 +210,9 @@ describe('S03 protected command state', () => {
         () => {},
       );
     await reject('Too small: expected string to have >=1 characters');
-    expect(page.error()).toBe('Some details need fixing. Private note: fill this in.');
+    expect(page.error()).toBe('Some details need fixing. Note for staff: fill this in.');
     await reject('Add private triage notes');
-    expect(page.error()).toBe('Some details need fixing. Private note: add private triage notes.');
+    expect(page.error()).toBe('Some details need fixing. Note for staff: add private triage notes.');
     expect(page.pending()).toBeNull();
   });
   it('releases a first explicit version rejection without enabling an automatic retry', async () => {
@@ -690,7 +690,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.verify();
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Severity: choose a level other than Unknown. Confirmed by: say who or what confirmed the report. Private note: add your notes. Needs: add at least one. I checked · Duplicates: tick this box. I checked · Source: tick this box. I checked · Needs: tick this box.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Severity: choose a level other than Unknown. Who confirmed it: say who or what confirmed the report. Note for staff: add your notes. Needs: add at least one. Before saving, I checked · Duplicates: tick this box. Before saving, I checked · Source: tick this box. Before saving, I checked · Needs: tick this box.',
     );
     expect(page.triage().location_reviewed).toBe(true);
     ticked(page);
@@ -699,7 +699,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.verify();
     expect(execute).not.toHaveBeenCalled(); // QA (1 Dec 2026): source and notes are required too, named in the same message
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Confirmed by: say who or what confirmed the report. Private note: add your notes.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Who confirmed it: say who or what confirmed the report. Note for staff: add your notes.',
     );
     page.setTriage('source', 'Barangay focal person by phone');
     page.setTriage('notes', 'Sample note: road blocked near the bridge.');
@@ -724,7 +724,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
         ),
       () => {},
     );
-    expect(page.error()).toBe('Some details need fixing. I checked · Duplicates: confirm duplicates were checked.');
+    expect(page.error()).toBe('Some details need fixing. Before saving, I checked · Duplicates: confirm duplicates were checked.');
   });
   it("a new readiness check never starts before the resource's last change (QA, 10 Dec 2026)", () => {
     const now = Date.parse('2026-12-10T10:07:30.400Z');
@@ -1038,14 +1038,28 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(el.querySelector('app-page-parts')).toBeNull();
     const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
     // A received report: Report is done (a tick), Validate is the step it waits for.
-    expect(Array.from(nav.querySelectorAll('a.st:not(.tl)')).map((a) => a.textContent!.trim())).toEqual([
+    // Flow 2 review (16 Dec 2026): each step says what the resident's app shows after it, and "Now" marks where it is.
+    expect(Array.from(nav.querySelectorAll('a.st:not(.tl) .stl')).map((a) => a.textContent!.trim())).toEqual([
       'Report',
-      '2Validate',
-      '3Dispatch',
-      '4Response',
-      '5Closure',
-      '6Review',
+      'ValidateNow',
+      'Dispatch',
+      'Response',
+      'Closure',
+      'Approval',
     ]);
+    expect(Array.from(nav.querySelectorAll('a.st:not(.tl) .stapp')).map((a) => a.textContent!.trim())).toEqual([
+      'App: Submitted',
+      'App: Under Review',
+      'App: Assigned',
+      'App: Processing',
+      'App: Under Verification',
+      'App: Completed',
+    ]);
+    expect(Array.from(nav.querySelectorAll('a.st:not(.tl) .sn')).map((a) => a.textContent!.trim())).toEqual(['', '2', '3', '4', '5', '6']);
+    // One line under the steps says what to do here; the header's button already goes to Validate.
+    expect(el.querySelector('.guide p')!.textContent).toBe('This is what the resident sent. It can’t be changed. Next: Validate.');
+    // This person can't validate, so the header has no button and the line offers the step.
+    expect(el.querySelector('.guide a')!.textContent!.trim()).toBe('Go to Validate');
     expect(nav.querySelector('a.st.done app-icon')).not.toBeNull();
     expect(nav.querySelector('button')!.textContent!.trim()).toBe('Timeline');
   });
@@ -1156,6 +1170,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         capabilities: [{ capability: 'medical', quantity: 4, unit: 'persons' }],
         lead_person_id: '',
         member_person_ids: [],
+        barangay_ids: [],
+        notes: '',
         readiness: current ? { checked_at: new Date().toISOString() } : null,
       },
       readiness_current: current,
@@ -1171,17 +1187,29 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const card = el.querySelector('section.disp')!;
     expect(card.querySelector('.tgroup')!.textContent).toContain('Ready to send');
     expect(card.querySelector('.tgroup .gn')!.textContent).toBe('1');
-    expect(words(card.querySelectorAll(':scope > .team .tinfo b'))).toEqual(['Sample medical team', 'Sample team out']);
-    const fold = card.querySelector('details.tfold')!;
-    expect(fold.querySelector('summary')!.textContent).toContain('Needs a readiness check · 1');
-    expect(fold.querySelector('summary small')!.textContent).toBe('Sample rescue boat');
-    expect(fold.querySelector('a.btn')!.textContent!.trim()).toBe('Check readiness');
+    // Flow 2 review (16 Dec 2026): ready teams, then teams to check, then (folded, last) teams out on other incidents.
+    expect(words(card.querySelectorAll(':scope > .team .tinfo b'))).toEqual(['Sample medical team']);
+    const [fold, away] = Array.from(card.querySelectorAll('details.tfold'));
+    expect(fold!.querySelector('summary')!.textContent).toContain('Needs a readiness check · 1');
+    expect(fold!.querySelector('summary small')!.textContent).toBe('Sample rescue boat');
+    expect(fold!.querySelector('button.btn')!.textContent!.trim()).toBe('Check readiness');
+    expect(away!.querySelector('summary b')!.textContent).toBe('In use on other incidents · 1');
+    expect(away!.hasAttribute('open')).toBe(false);
+    expect(words(away!.querySelectorAll('.team .tinfo b'))).toEqual(['Sample team out']);
+    // The check opens in the team's card, on Dispatch: it starts as Available.
+    // Without Verify the person can't record a check, so the button is off; the check itself opens in the card.
+    expect((fold!.querySelector('button.btn') as HTMLButtonElement).disabled).toBe(true);
+    page.openCheck(page.resources()[0]!);
+    fixture.detectChanges();
+    expect(fold!.querySelector('fieldset.incheck legend')!.textContent).toBe('Readiness check');
+    expect(page.readiness().state).toBe('available');
+    expect(Array.from(fold!.querySelectorAll('a')).map((a) => a.textContent!.trim())).not.toContain('Check readiness');
     expect(card.querySelector('.sendpart h3')!.textContent).toBe('Send them');
     expect(card.querySelector('.sendhead .muted')!.textContent).toBe('No team chosen yet');
     page.selectedResources.set([{ resource_id: 't3', expected_version: 1, quantity: 1 }]);
     fixture.detectChanges();
     expect(card.querySelector('.sendhead .muted')!.textContent).toBe('1 team · Sample medical team');
-    expect(card.querySelector('.sendpart button.primary')!.textContent!.trim()).toBe('Dispatch 1 team');
+    expect(card.querySelector('.sendpart button.primary')!.textContent!.trim()).toBe('Send the team');
   });
   it('Close-B: the closure review shows the report on the left and the decision in the side column, the map one press away', async () => {
     const proposed = {
@@ -1208,7 +1236,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(report.querySelector('.crows')!.textContent).toContain('missing: Sample drill, no photos');
     const panel = el.querySelector('.railcol .rpanel')!;
     expect(panel.querySelector('h2')!.textContent).toBe('Your review');
-    expect(panel.querySelector('button.primary')!.textContent!.trim()).toBe('Record closure decision');
+    expect(panel.querySelector('button.primary')!.textContent!.trim()).toBe('Choose a decision first');
     expect(el.querySelector('#cl-disaster-now')).toBeNull();
     click(panel as HTMLElement, 'Map and record details');
     fixture.detectChanges();
@@ -1329,9 +1357,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(el.querySelector('#closure-wait')!.textContent).toBe(
       'Fill in “Why some proof is missing” first. No team was sent, so say why there is no proof of a response.',
     );
-    const send = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
-      (b) => b.textContent!.trim() === 'Send the closure for approval',
-    )!;
+    const send = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Send for approval')!;
     expect(send.disabled).toBe(true);
     page.setClosure('exception', 'Synthetic: nothing a response team could act on.');
     fixture.detectChanges();
@@ -1425,7 +1451,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     // No decision form, nothing chosen, nothing to record.
     expect(panel.querySelector('select')).toBeNull();
     expect(page.reviewDecision()).toBe('');
-    expect(words(panel.querySelectorAll('button'))).not.toContain('Record closure decision');
+    expect(words(panel.querySelectorAll('button'))).not.toContain('Approve and close');
     // The report's files are counted, not "Opened 0 of 1", and none asks to be opened before approving.
     const report = el.querySelector('section.crev')!;
     expect(report.querySelector('.crows')!.textContent).toContain('1 photo or file');
@@ -1476,7 +1502,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(pill.className).toContain('tone-slate');
     const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
     const states = Array.from(nav.querySelectorAll('a.st:not(.tl)')).map((a) => [
-      a.textContent!.replace(/\s+/g, ' ').trim(),
+      (a.querySelector('.stl')!.textContent! + (a.querySelector('.sr-only')?.textContent ?? '')).replace(/\s+/g, ' ').trim(),
       ['done', 'now', 'later', 'skipped'].find((s) => a.classList.contains(s)),
     ]);
     expect(states).toEqual([
@@ -1485,8 +1511,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       ['Validate (reviewed: not actionable)', 'done'],
       ['Dispatch (skipped: no team was sent)', 'skipped'],
       ['Response (skipped: no team was sent)', 'skipped'],
-      ['5Closure', 'now'],
-      ['6Review', 'later'],
+      ['ClosureNow', 'now'],
+      ['Approval', 'later'],
     ]);
     expect(nav.querySelectorAll('a.st.skipped app-icon').length).toBe(2);
     expect(nav.querySelectorAll('a.st')[1].getAttribute('title')).toBe('Reviewed: not actionable');
@@ -1502,7 +1528,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     // Nothing was ticked as done that never happened.
     const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
     expect(nav.querySelectorAll('a.st.skipped').length).toBe(2);
-    expect(nav.querySelector('a.st.now')!.textContent).toContain('Review');
+    expect(nav.querySelector('a.st.now')!.textContent).toContain('Approval');
     // The pill shows the phase it is in now.
     expect(el.querySelector('.pagehead .ctags .tag.dot')!.textContent).toBe('Closure review');
   });
@@ -1775,7 +1801,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const card = el.querySelector('section.disp')!;
     const invalid = (sel: string) => card.querySelector(sel)!.getAttribute('aria-invalid');
     expect(invalid('.sendpart select')).toBe('false');
-    click(card as HTMLElement, 'Dispatch');
+    click(card as HTMLElement, 'Send the team');
     fixture.detectChanges();
     const alert = el.querySelector('p.note.bad[role="alert"]')!;
     expect(alert.textContent).toContain('Some details need fixing. Nothing was sent; your entries are kept.');
@@ -1794,13 +1820,13 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     page.resources.set([team('t2', 'Sample team out', true, 0)] as never);
     fixture.detectChanges();
     const card = el.querySelector('section.disp')!;
-    const groups = () => Array.from(card.querySelectorAll('.tgroup')).map((g) => g.querySelector('b')!.textContent);
-    expect(groups()).toEqual(['In use on other incidents']);
+    const groups = () => Array.from(card.querySelectorAll('.tgroup, details.inuse summary')).map((g) => g.querySelector('b')!.textContent);
+    expect(groups()).toEqual(['In use on other incidents · 1']);
     expect(card.textContent).not.toContain('Ready to send');
     page.resources.set([team('t2', 'Sample team out', true, 0), team('t3', 'Sample medical team', true, 1)] as never);
     fixture.detectChanges();
-    expect(groups()).toEqual(['Ready to send', 'In use on other incidents']);
-    expect(Array.from(card.querySelectorAll('.tgroup .gn')).map((g) => g.textContent)).toEqual(['1', '1']);
+    expect(groups()).toEqual(['Ready to send', 'In use on other incidents · 1']);
+    expect(Array.from(card.querySelectorAll('.tgroup .gn')).map((g) => g.textContent)).toEqual(['1']);
   });
   it('E2E round 9: once its closure is sent, the form shows what was sent, read only, under a status line', async () => {
     const reviewed = { ...caseAt('responding', null, 3), triage: { decision: 'validate' } } as unknown as CommandCase;
@@ -1813,7 +1839,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     page.setClosure('exception', 'Sample: the photos are on the responder’s phone.');
     fixture.detectChanges();
     Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
-      .find((b) => b.textContent!.trim() === 'Send the closure for approval')!
+      .find((b) => b.textContent!.trim() === 'Send for approval')!
       .click();
     await until(
       () => closure.mock.calls.length > 0 && !!el.querySelector('fieldset.sent') && !page.writing() && !page.supportingLoading(),
@@ -2517,7 +2543,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(page.error()).toBe(
       'Some details need fixing. Nothing was sent; your entries are kept. Choose teams: tick at least one team to send. ' +
         'Team lead: choose one from the teams you tick. ' +
-        'Instructions: fill this in. Teams, numbers, people and instructions fit this incident: tick this box.',
+        'Instructions: fill this in. I checked the team, how many are sent, the team lead and the instructions: tick this box.',
     );
   });
 

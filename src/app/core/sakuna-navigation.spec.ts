@@ -120,10 +120,10 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(visibleTabs(ir, ROLES['tawad1'], 'api').map((t) => t.label)).toEqual(['Reports']);
     expect(visibleTabs(ir, ROLES['head'], 'api').map((t) => t.label)).toEqual([
       'Reports',
-      'Command queue',
+      'Incident queue',
       'Command overview',
-      'Response resources',
-      'Staff intake',
+      'Teams & assets',
+      'Add a report',
     ]);
   });
 
@@ -145,8 +145,8 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(at('/sakuna/command-and-response/validate/abc')).toBe('incident-reports › Reports');
     expect(at('/sakuna/command-and-response')).toBe('incident-reports › Command overview');
     expect(at('/sakuna/command-and-response/command')).toBe('incident-reports › Command overview');
-    expect(at('/sakuna/command-and-response/queue')).toBe('incident-reports › Command queue');
-    expect(at('/sakuna/command-and-response/resource-edit/x')).toBe('incident-reports › Response resources');
+    expect(at('/sakuna/command-and-response/queue')).toBe('incident-reports › Incident queue');
+    expect(at('/sakuna/command-and-response/resource-edit/x')).toBe('incident-reports › Teams & assets');
     expect(at('/sakuna/hotlines')).toBe('hotlines › Hotlines');
     expect(at('/sakuna/hotlines/coordination')).toBe('hotlines › Coordination directory');
     expect(at('/sakuna/coordination-directory')).toBe('hotlines › Coordination directory');
@@ -268,8 +268,8 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Incident reports');
     // FE-06: the Command queue is a board, so the group's tabs are its own chips under the banner and the shell's row is hidden.
     const chips = () => Array.from(body.querySelectorAll('main app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim());
-    expect(chips()).toEqual(['Reports', 'Command queue', 'Command overview', 'Response resources', 'Staff intake']);
-    expect(body.querySelector('main app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Command queue');
+    expect(chips()).toEqual(['Reports', 'Incident queue', 'Command overview', 'Teams & assets', 'Add a report']);
+    expect(body.querySelector('main app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Incident queue');
     expect(body.querySelector('main nav.grouptabs')).toBeNull();
     // No second row: the page's own screen pills are gone.
     expect(body.querySelector('nav[aria-label="Command screens"]')).toBeNull();

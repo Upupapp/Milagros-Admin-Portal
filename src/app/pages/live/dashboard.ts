@@ -354,7 +354,7 @@ export class LiveDashboard {
   /** A card with its own page: the Command & response cards open the command queue, for those who can open it. */
   cardLink(card: DashboardCard): { commands: string[]; label: string } | null {
     return card.tab === 'sakuna' && card.key.startsWith('command_') && canOpenSub(this.access.current(), 'sakuna', 'command-and-response')
-      ? { commands: ['/sakuna/command-and-response/queue'], label: 'Open command queue' }
+      ? { commands: ['/sakuna/command-and-response/queue'], label: 'Open the incident queue' }
       : null;
   }
   sectionLink(tab: string): { commands: string[]; label: string } | null {

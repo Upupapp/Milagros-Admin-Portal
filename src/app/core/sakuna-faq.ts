@@ -46,7 +46,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. A list shows only what your offices, barangays and assignment let you see, and what has loaded so far. An empty list does not mean there are no incidents, history events, needs or ledger movements: there may be records outside your access, private drafts, or a read that failed.',
           'A loaded page is not a municipality-wide total. Use Load more for the next page.',
         ],
-        where: 'Command queue, Submitted relief needs, Relief stock ledger, Damage & needs, Center administrative review',
+        where: 'Incident queue, Submitted relief needs, Relief stock ledger, Damage & needs, Center administrative review',
       },
       {
         id: 'as-of',
@@ -134,7 +134,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'Not necessarily. A current readiness check does not certify that a resource is physically suitable, and a resource whose readiness is unknown is not available.',
           'Showing as available is not the same as being assigned: all resources and people are checked together when you dispatch. Resource units assigned to incidents are not a count of responders.',
         ],
-        where: 'Response resources, Dispatch, the command practice screen',
+        where: 'Teams & assets, Dispatch, the command practice screen',
       },
       {
         id: 'destination',
@@ -143,7 +143,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. A proposed destination is not a center reservation, not admission to a center and not an approved route. Typing one does not mean the center has room; its capacity and accessibility still need confirming.',
           "Office coordination, including the receiving office's acknowledgment, is never center admission.",
         ],
-        where: 'Dispatch, Command queue, Transport manifest and admission evidence, Family registry',
+        where: 'Dispatch, Incident queue, Transport manifest and admission evidence, Family registry',
       },
       {
         id: 'admission-evidence',
@@ -161,7 +161,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'No. What a caller says does not create or link a family record. Looking up a resident and verifying them are separate steps. A reported ID does not link or copy a family, and gives no access to household or medical details.',
         ],
-        where: 'Staff intake, the command practice screen',
+        where: 'Add a report, the command practice screen',
       },
       {
         id: 'location',
@@ -169,7 +169,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'Not on their own. The staff form records where a location came from; it does not request GPS or confirm a device fix, and a manual location stays unverified until checked. No route is worked out for you: map and navigation need authoritative location services. Do not infer a safe route from coordinates.',
         ],
-        where: 'Staff intake, the command practice screen',
+        where: 'Add a report, the command practice screen',
       },
       {
         id: 'evidence',

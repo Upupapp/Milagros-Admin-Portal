@@ -148,17 +148,17 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/a');
     expect(Array.from(el.querySelectorAll('app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual([
       'Reports',
-      'Command queue',
+      'Incident queue',
       'Command overview',
-      'Response resources',
-      'Staff intake',
+      'Teams & assets',
+      'Add a report',
     ]);
-    expect(el.querySelector('app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Command queue');
+    expect(el.querySelector('app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Incident queue');
     expect(Array.from(el.querySelectorAll('.bfig dt')).map((d) => d.textContent)).toEqual([
       'Active incidents',
-      'Received, not validated',
+      'Waiting to be validated',
       'Responding',
-      'Waiting for closure review',
+      'Waiting for approval',
     ]);
     // Picking the second row moves the panel; Validated without Dispatch offers only the incident itself.
     el.querySelectorAll<HTMLButtonElement>('table.blist button.rowpick')[1].click();
@@ -326,7 +326,7 @@ describe('FE-06 boards in the sample-data build', () => {
   it('the command queue is a list with the selected incident and its next step; the shell row gives way to chips', async () => {
     const body = await open('/sakuna/command-and-response/queue');
     expect(body.querySelector('main nav.grouptabs')).toBeNull();
-    expect(body.querySelector('main app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Command queue');
+    expect(body.querySelector('main app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Incident queue');
     const panel = body.querySelector('main aside.bpanel')!;
     expect(panel.querySelector('.ref')?.textContent).toBe('INC-EX-001');
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/INC-EX-001');
