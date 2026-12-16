@@ -196,6 +196,14 @@ export class CentreProfilesApi {
       { retryUnauthorized: false, dispatchGuard },
     );
   }
+  /** The reported status alone: sharing, the readiness approval and the setup stay as they are. */
+  setStatus(id: string, reported_status: CentreProfile['reported_status'], key: CentreKey, dispatchGuard?: () => boolean) {
+    return this.api.post<CentreReceipt>(
+      this.root + '/' + encodeURIComponent(id) + '/status',
+      { reported_status, ...key },
+      { retryUnauthorized: false, dispatchGuard },
+    );
+  }
   adopt(id: string, profile: CentreProfile, key: CentreKey, dispatchGuard?: () => boolean) {
     return this.api.post<CentreReceipt>(
       this.root + '/' + encodeURIComponent(id) + '/adopt',

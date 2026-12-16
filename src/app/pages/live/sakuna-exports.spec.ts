@@ -182,11 +182,23 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
       () => f.detectChanges(),
     );
     const t = words(f.nativeElement);
-    expect(t).toContain('2 families, 5 people');
-    expect(t).toContain('Toddlers 7 mos–2 y/o 1 0');
+    // A card for each age group (Kim, 16 Dec 2026); the cards and the people in no group add up to everyone.
+    expect(t).toContain('5 people in 2 families Male 2 Female 2');
+    expect(t).toContain('1 Toddlers 7 months–2 years 1 male 0 female');
+    expect(t).toContain('2 Adults 18–59 years 1 male 1 female');
+    expect(t).toContain('0 Infants 0–6 months No one');
+    const cards = Array.from(f.nativeElement.querySelectorAll('.ages .n')) as HTMLElement[];
+    expect(cards.length).toBe(8);
+    expect(cards.reduce((n, c) => n + Number(c.textContent), 0)).toBe(5);
+    expect(t).toContain('Sample room 1: 5');
     expect(t).toContain('Boys aged 7–11 months: the template counts them in no age band. 1 person');
     expect(t).not.toContain('Boys aged 3');
-    expect(t).toContain('3 with names not stored in parts');
+    // One short list of what stays blank, the most people first (Kim, 16 Dec 2026).
+    expect(t).toContain(
+      'Missing details People whose details stay blank in the file. Place of birth 5 of 5 Last and first name 3 of 5 Date of birth 1 of 5',
+    );
+    expect(t).toContain('1 Not in a group No date of birth on record');
+    expect(f.nativeElement.querySelector('.banner')!.textContent).toContain('Download Excel');
     expect(t).toContain("Fixing the form is the LGU's decision.");
     // Choosing a room reads the summary for that room.
     const room = f.nativeElement.querySelector('select') as HTMLSelectElement;
@@ -310,10 +322,11 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
       () => !!f.componentInstance.summary(),
       () => f.detectChanges(),
     );
-    const note = f.nativeElement.querySelector('section[aria-labelledby="fp-d"] .note')!.textContent!.replace(/\s+/g, ' ').trim();
+    const note = f.nativeElement.querySelector('section[aria-labelledby="fp-s"] .note')!.textContent!.replace(/\s+/g, ' ').trim();
     expect(note).toBe(
       'No one in your scope is recorded present here; the 1 family there is outside your scope. There is nothing to export.',
     );
+    expect(f.nativeElement.querySelector('.ages')).toBeNull();
     expect(f.nativeElement.querySelector('.tick')).toBeNull();
     expect(
       (Array.from(f.nativeElement.querySelectorAll('button')) as HTMLButtonElement[]).some((b) => b.textContent!.includes('Download')),

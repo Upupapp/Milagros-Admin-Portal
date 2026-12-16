@@ -1,0 +1,66 @@
+/**
+ * Why a center or a room can't take these people now, and what to do, by the server's reason. The center codes come from
+ * the server's readiness check of each center (normal-arrival/authority.ts and centre-readiness/basis.ts).
+ */
+const REASONS: Record<string, string> = {
+  ARRIVAL_APPROVAL_REQUIRED: 'Not open for check-in yet: the MDRRMO has not approved its readiness.',
+  ARRIVAL_SOURCE_CHANGED:
+    'Its readiness approval has lapsed: the center or its head count changed after it was approved. The MDRRMO has to approve it again.',
+  ARRIVAL_UNAVAILABLE: 'Not ready for check-in: a room or limit is not ready, or more people are inside than a limit.',
+  ARRIVAL_COUNTER_RECONCILIATION:
+    "Its head count doesn't match the people recorded there. An authorized person has to match the counts first.",
+  ARRIVAL_CAPACITY: 'Full: these people would pass the person limit.',
+  ARRIVAL_NEEDS_UNKNOWN: 'Someone’s medical, mobility or assisted needs are not recorded yet.',
+  ARRIVAL_ROOM_UNAVAILABLE: 'Not open: it is not marked ready or has no person limit.',
+  ARRIVAL_SUPPORT: 'It can’t give the help these people need.',
+  EVAC_ALREADY_ACTIVE: 'A selected person is already recorded at a center or in transit.',
+  EVAC_MEMBER_IDENTITY_CHANGED: 'A member’s record changed. Search for the family again.',
+  EVAC_CENTRE_AUTHORITY_UNAVAILABLE: "Check-ins can't be recorded at this center from here.",
+  READINESS_CONFIGURATION_REQUIRED: 'Not set up for check-in: the center has no rooms yet.',
+  READINESS_SYNTHETIC_SOURCE: "A test center: real check-ins can't be recorded here.",
+  READINESS_INDEX_INCOMPLETE: "Its counts aren't checked yet, so its free places are unknown.",
+  READINESS_INDEX_INCONSISTENT: "Its room placements don't match its records. They have to be matched first.",
+  READINESS_PROJECTION_MISMATCH: "Its room placements don't match its records. They have to be matched first.",
+  READINESS_OVERLAP: 'Some people there are both present and reserved, so its free places are unknown.',
+  READINESS_IDENTITY_CHANGED: 'A family recorded there changed, so its counts need checking.',
+  READINESS_ROOM_UNAVAILABLE: 'Its count names a room that is closed or missing.',
+  READINESS_SOURCE_CHANGED: 'Its setup changed and must be saved again on the center page.',
+};
+/** Reasons the check-in page deals with itself, so they never block a room there. */
+const ASKED_HERE = ['ARRIVAL_NEEDS_UNKNOWN', 'ARRIVAL_OPTIONS_REQUIRED'];
+export function blockingReasons(reasons: readonly string[]): string[] {
+  return reasons.filter((r) => !ASKED_HERE.includes(r));
+}
+export function checkInReason(code: string): string {
+  return (
+    REASONS[code] ??
+    (/^[A-Z][A-Z0-9_]+$/.test(code)
+      ? "This center can't take these people right now. Choose another center, or ask the MDRRMO to check its readiness."
+      : code)
+  );
+}
+/** A name split where the typed letters match, ignoring case and accents, as the server's search does. */
+export function matchParts(text: string, query: string): { text: string; hit: boolean }[] {
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const needle = fold(query.trim());
+  if (!needle) return [{ text, hit: false }];
+  // Folding can change a character's length, so each folded character remembers the one it came from.
+  const chars = [...text],
+    from: number[] = [];
+  let folded = '';
+  chars.forEach((c, i) => {
+    for (const f of fold(c)) {
+      folded += f;
+      from.push(i);
+    }
+  });
+  const at = folded.indexOf(needle);
+  if (at < 0) return [{ text, hit: false }];
+  const start = from[at],
+    end = from[at + needle.length - 1] + 1;
+  return [
+    { text: chars.slice(0, start).join(''), hit: false },
+    { text: chars.slice(start, end).join(''), hit: true },
+    { text: chars.slice(end).join(''), hit: false },
+  ].filter((p) => p.text);
+}

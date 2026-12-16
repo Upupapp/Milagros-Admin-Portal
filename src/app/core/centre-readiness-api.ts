@@ -184,6 +184,14 @@ export interface RReceipt {
   acting_person_id: string;
   recorded_at: string;
 }
+export interface FamilyInside {
+  aggregate_id: string;
+  family_id: string;
+  family_name: string;
+  /** The family's size, and who can still be checked in. Older servers omit both. */
+  members?: number;
+  not_checked_in?: string[];
+}
 export interface RView {
   contract: 'S05-READINESS-1';
   centre: { id: string; name: string; profile_revision: number; configuration_id: string | null };
@@ -191,6 +199,8 @@ export interface RView {
   assignment: RAssignment | null;
   capabilities: { prepare: boolean; submit: boolean; approve: boolean; view_private: boolean; view_history: boolean; assign: boolean };
   basis: RBasis | null;
+  /** The families with someone inside, by name (backend, 16 Dec 2026); older servers omit it. */
+  families_inside?: FamilyInside[];
   declaration: RDeclaration | null;
   counter: RCounter | null;
   applicability: {
@@ -237,6 +247,39 @@ export interface RAssign extends RKey {
   mdrrmo_office_id: string | null;
 }
 
+/** Who sends a center for approval and who approves it, and, for someone who may choose them, who can be chosen. */
+export interface RTeamMember {
+  person_id: string;
+  name: string;
+  role: string;
+  version: number;
+  /** False: a family recorded here is outside their access, so they can neither send nor approve. */
+  sees_inside: boolean;
+  /** False: they lack what saving gives them (a manager Center configuration, an approver the notification bell). */
+  has_access: boolean;
+}
+export interface RTeamCandidate {
+  person_id: string;
+  name: string;
+  role: string;
+  can_manage: boolean;
+  can_approve: boolean;
+  sees_inside: boolean;
+  self: boolean;
+}
+export interface RTeam {
+  managers: RTeamMember[];
+  approvers: RTeamMember[];
+  candidates: RTeamCandidate[];
+  can_assign: boolean;
+  revision: string;
+}
+export interface RTeamSave {
+  client_uuid: string;
+  expected_revision: string;
+  manager_person_id: string | null;
+  approver_person_id: string | null;
+}
 @Injectable({ providedIn: 'root' })
 export class CentreReadinessApi {
   private client = inject(ApiClient);
@@ -276,6 +319,12 @@ export class CentreReadinessApi {
   }
   decide(id: string, body: RDecide) {
     return this.client.post<ROutcome>(this.centre(id) + '/decisions', body, { retryUnauthorized: false });
+  }
+  team(id: string, signal?: AbortSignal) {
+    return this.client.get<RTeam>(this.centre(id) + '/team', { signal });
+  }
+  setTeam(id: string, body: RTeamSave) {
+    return this.client.put<RTeam>(this.centre(id) + '/team', body, { retryUnauthorized: false });
   }
   assign(id: string, personId: string, body: RAssign) {
     return this.client.post<ROutcome>(this.centre(id) + '/assignments/' + encodeURIComponent(personId), body, { retryUnauthorized: false });

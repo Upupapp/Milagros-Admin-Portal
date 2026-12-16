@@ -115,7 +115,9 @@ export const SAKUNA_GROUPS: Group[] = [
         path: '/sakuna/evacuation-centres',
         subs: ['centre-profiles'],
         mode: 'api',
-        match: /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling)))(\/|$)/,
+        // Checking a family in is the center's work (Kim, 16 Dec 2026), so Centers stays lit on it.
+        match:
+          /^\/sakuna\/(centre-profiles|evacuation-centres(?!\/(map|family-profiling))|evacuee-monitoring\/(checkin|(?!checkout\/)[^/]+\/arrival))(\/|$)/,
       },
       {
         label: 'Centers',

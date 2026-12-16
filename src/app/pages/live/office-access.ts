@@ -29,7 +29,7 @@ import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
 
 /** Where the assignment screen lives (the one route lane A adds). */
-const OFFICE_ACCESS_PATH = '/access/permissions/office-access';
+export const OFFICE_ACCESS_PATH = '/access/permissions/office-access';
 
 type QueueState = 'empty' | 'assigned' | 'waiting' | 'none' | 'all';
 interface Row {

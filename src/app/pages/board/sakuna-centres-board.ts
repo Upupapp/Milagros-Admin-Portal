@@ -64,7 +64,7 @@ type View = 'grid' | 'list' | 'map';
     <app-page-frame [tab]="tab" active="evacuation-centres" title="Evacuation centers" [board]="true" [live]="true" icon="building" [desc]="desc">
       @if (canAdd()) { <a inBanner class="btn light" routerLink="/sakuna/centre-profiles/profile/new"><app-icon name="plus" [size]="16" />Add center</a> }
       @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload center profiles</a> }
-      @if (canCheckIn()) { <!-- QA (10 Dec 2026): check-in starts from the family list (choose the family, then Check arrival). -->
+      @if (canCheckIn()) { <!-- Check-in is one page: the center, the family search and the form (Kim, 16 Dec 2026). -->
       <a inBanner class="btn light" [routerLink]="checkInLink()"><app-icon name="qr" [size]="16" />Check in a family</a> }
       @if (!loading() && !error()) { <button inBanner type="button" class="btn light" [disabled]="counting()" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
       <div bannerAside class="meter" role="group" aria-label="Places used">
@@ -119,7 +119,7 @@ type View = 'grid' | 'list' | 'map';
               </div>
               <div class="cmeta">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> }<span class="bnote">{{ counted(c) }}</span></div>
               <div class="cacts">
-                @if (checkable(c)) { <a class="btn soft" [routerLink]="checkInLink()">Check in</a> }
+                @if (checkable(c)) { <a class="btn soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> }
                 <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a>
               </div>
             </article>
@@ -136,7 +136,7 @@ type View = 'grid' | 'list' | 'map';
               <td><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span></td>
               <td>@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
               <td><span class="s">{{ counted(c) }}</span></td>
-              <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()">Check in</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
+              <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
             </tr>
           }</tbody>
         </table></div>

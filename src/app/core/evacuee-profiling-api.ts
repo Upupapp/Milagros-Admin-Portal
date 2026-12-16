@@ -35,16 +35,15 @@ export interface ProfilingSummary {
   export: { allowed: boolean; needs_partial_confirmation: boolean; reasons: string[] };
 }
 
-/** The template's own age bands, in its column order. */
-/** The template's own age-band headers, in its column order (W–AJ). */
-export const BANDS: [keyof Omit<ProfilingSummary['distribution'], 'not_classified'>, string][] = [
-  ['infant_0_6m', 'Infant 0–6 mos'],
-  ['toddler_7m_2y', 'Toddlers 7 mos–2 y/o'],
-  ['preschool_3_5', 'Preschoolers 3–5'],
-  ['school_6_12', 'School age 6–12'],
-  ['teen_13_17', 'Teenage 13–17'],
-  ['adult_18_59', 'Adult 18–59'],
-  ['senior_60_plus', 'Senior citizens 60+'],
+/** The template's own age bands, in its column order (W–AJ): the name, the ages, and how tall its figure stands on the card. */
+export const BANDS: { key: keyof Omit<ProfilingSummary['distribution'], 'not_classified'>; name: string; ages: string; tall: number }[] = [
+  { key: 'infant_0_6m', name: 'Infants', ages: '0–6 months', tall: 13 },
+  { key: 'toddler_7m_2y', name: 'Toddlers', ages: '7 months–2 years', tall: 15 },
+  { key: 'preschool_3_5', name: 'Preschoolers', ages: '3–5 years', tall: 18 },
+  { key: 'school_6_12', name: 'School age', ages: '6–12 years', tall: 22 },
+  { key: 'teen_13_17', name: 'Teens', ages: '13–17 years', tall: 25 },
+  { key: 'adult_18_59', name: 'Adults', ages: '18–59 years', tall: 28 },
+  { key: 'senior_60_plus', name: 'Seniors', ages: '60 and over', tall: 28 },
 ];
 
 /** Where the template's own formulas count people differently from the correct bands (FIELD-MAPPING D-1, D-2; Q-25). */
@@ -55,13 +54,14 @@ export const DIFFERENCE_TEXT: Record<string, string> = {
   SEX_WITHOUT_BIRTHDATE_COUNTED_SENIOR: 'People with a sex but no date of birth: the template counts them as seniors.',
 };
 
+/** What stays blank in the file, named by its column (Kim, 16 Dec 2026: one short list instead of a warning each). */
 export const GAP_TEXT: Record<string, string> = {
-  member_name_unplaced: 'names not stored in parts (last, first, middle, extension), so the name cells stay blank',
-  missing_birthdate: 'no date of birth',
-  invalid_or_future_birthdate: 'a date of birth that is not valid or is in the future',
-  missing_sex: 'no sex recorded',
-  flags_without_sex: 'vulnerability flags but no sex recorded',
-  missing_place_of_birth: 'no place of birth',
+  member_name_unplaced: 'Last and first name',
+  missing_birthdate: 'Date of birth',
+  invalid_or_future_birthdate: 'Date of birth (not a valid date)',
+  missing_sex: 'Sex',
+  flags_without_sex: 'Vulnerability (no sex recorded)',
+  missing_place_of_birth: 'Place of birth',
 };
 
 export const PROFILING_REASON: Record<string, string> = {

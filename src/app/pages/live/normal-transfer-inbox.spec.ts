@@ -5,7 +5,6 @@ import { API_CONFIG } from '../../core/api-config';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferInbox } from './normal-transfer-inbox';
 import { provideRouter } from '@angular/router';
-import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
 import type { Context, Inbox } from '../../core/normal-transfer-types';
 const actor = { user_id: '00000000-0000-4000-8000-000000000080', person_id: 'generated-staff' },
@@ -97,23 +96,22 @@ describe('receiving inbox assignment and completeness', () => {
   });
 });
 
-describe('AC 1.3 office assignment hint on the receiving inbox', () => {
-  async function render(assign: boolean, scope: { offices: number | null; extra: number | null }) {
+describe('a receiving inbox with nothing in it (Kim, 16 Dec 2026)', () => {
+  async function render(assign: boolean, access?: Person['tabs'][string]) {
     const p: Person = {
       id: actor.person_id,
       name: 'Generated staff',
       role: 'Test',
       superAdmin: false,
       scope: 'lgu',
-      tabs: { sakuna: { subs: ['evacuee-monitoring'], items: { 'Evacuee monitoring': ['View'] } } },
+      tabs: { sakuna: { subs: ['evacuee-monitoring'], items: { 'Evacuee monitoring': ['View'] } }, ...(access && { access }) },
     };
-    const hint = officeHint(scope),
-      api = {
-        context: vi
-          .fn()
-          .mockResolvedValue(assign ? structuredClone(context) : { ...context, receiving_centre_ids: [], receiving_centres: [] }),
-        inbox: vi.fn().mockResolvedValue(structuredClone(empty)),
-      };
+    const api = {
+      context: vi
+        .fn()
+        .mockResolvedValue(assign ? structuredClone(context) : { ...context, receiving_centre_ids: [], receiving_centres: [] }),
+      inbox: vi.fn().mockResolvedValue(structuredClone(empty)),
+    };
     TestBed.configureTestingModule({
       imports: [NormalTransferInbox],
       providers: [
@@ -130,41 +128,40 @@ describe('AC 1.3 office assignment hint on the receiving inbox', () => {
         },
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
         { provide: NormalTransferApi, useValue: api },
-        hint.provider,
       ],
     });
     const fixture = TestBed.createComponent(NormalTransferInbox);
     const text = () => (fixture.nativeElement as HTMLElement).textContent!;
     await until(
-      () =>
-        !fixture.componentInstance.busy() &&
-        text().includes(assign ? 'No matching transfers on this page' : 'No receiving center assigned'),
+      () => !fixture.componentInstance.busy() && text().includes(assign ? 'No transfers right now' : 'No receiving center yet'),
       () => fixture.detectChanges(),
     );
-    if (!assign) await settleHint(fixture, hint.asked);
-    else {
-      await fixture.whenStable();
-      fixture.detectChanges();
-    }
-    return { fixture, hint };
+    return { fixture, api, el: fixture.nativeElement as HTMLElement };
   }
   afterEach(() => vi.restoreAllMocks());
-  it('explains an inbox with no receiving center to staff who hold Evacuee monitoring', async () => {
-    const { fixture, hint } = await render(false, { offices: 1, extra: 0 });
-    expect(hint.asked).toEqual(['evacuation']);
-    expect(hintText(fixture)).toContain('Why is this queue empty?');
-    expect(hintText(fixture)).toContain(
-      'Transfers arrive in your receiving inbox only for receiving centers assigned to you, and you have none yet.',
+  it('no center yet: an icon, one line, and who to ask', async () => {
+    const { el } = await render(false);
+    expect(el.querySelector('.empty .ring svg')).not.toBeNull();
+    expect(el.querySelector('.empty p')!.textContent).toBe(
+      'Family transfers show here once you are assigned to a center. Ask an administrator to assign you.',
     );
+    expect(el.querySelector('.empty a')).toBeNull();
   });
-  it("stays hidden when the person's own scope has an office and a center", async () => {
-    const { fixture } = await render(false, { offices: 1, extra: 1 });
-    expect(hintText(fixture)).toBe('');
+  it('someone who gives office assignments goes straight there', async () => {
+    const { el } = await render(false, {
+      subs: ['admin-users', 'permissions'],
+      items: { Permissions: ['View', 'Grant', 'Revoke'], 'Admin users': ['View'] },
+    });
+    expect(el.querySelector('.empty a')!.getAttribute('href')).toBe('/access/permissions/office-access?domain=evacuation');
+    expect(el.querySelector('.empty p')!.textContent).not.toContain('Ask an administrator');
   });
-  it('is not on the inbox of an assigned center', async () => {
-    const { fixture, hint } = await render(true, { offices: 0, extra: 0 });
-    expect(hint.asked).toEqual([]);
-    expect(hintText(fixture)).toBe('');
+  it('no transfers: says so, and with a stage chosen says the others may be elsewhere', async () => {
+    const { el, fixture } = await render(true);
+    expect(el.querySelector('.empty .ring svg')).not.toBeNull();
+    expect(el.textContent).toContain('Families on their way to this center will show here.');
+    await fixture.componentInstance.selectState('reserved');
+    fixture.detectChanges();
+    expect(el.querySelector('.empty h3')!.textContent).toBe('No transfers at this stage');
   });
 });
 
@@ -195,7 +192,6 @@ describe("I-13 other offices' incoming transfers on the receiving inbox", () => 
         },
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
         { provide: NormalTransferApi, useValue: api },
-        officeHint({ offices: 1, extra: 1 }).provider,
       ],
     });
     const fixture = TestBed.createComponent(NormalTransferInbox);
@@ -212,7 +208,7 @@ describe("I-13 other offices' incoming transfers on the receiving inbox", () => 
     const { el, note } = await render({ ...structuredClone(empty), restricted_incoming: { families: 1, transfers: 2 } });
     expect(note?.textContent?.trim()).toBe('2 transfers from other offices (details restricted)');
     expect(note?.querySelector('a')).toBeNull();
-    expect(el.textContent).toContain('No matching transfers on this page.');
+    expect(el.textContent).toContain('No transfers right now');
   });
   it('uses the singular for one transfer', async () => {
     const { note } = await render({ ...structuredClone(empty), restricted_incoming: { families: 1, transfers: 1 } });

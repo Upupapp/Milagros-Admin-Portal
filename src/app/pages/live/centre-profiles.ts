@@ -40,6 +40,9 @@ import { can, canOpenSub } from '../../core/access';
 import { CentreReadinessApi, RFact, RHistory, RMaterial, ROutcome, RTotals, RView } from '../../core/centre-readiness-api';
 import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, resultOf, setupParts } from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
+import { CentreInside } from './centre-inside';
+import { CentreTeam } from './centre-team';
+import { plural } from '../../core/overview';
 import { readinessActionLabel } from '../../core/centre-readiness-copy';
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
 import { load as loadPref, save as savePref } from '../../core/persist';
@@ -49,11 +52,12 @@ import { fmtDate } from '../../core/dates';
 const PROFILE_ACTIONS: Record<string, string> = {
   create: 'Center added',
   edit: 'Profile updated',
+  status: 'Status changed',
   share: 'Shared with residents',
   withdraw: 'Sharing stopped',
   adopt: 'Profile taken over',
 };
-type Dialog = '' | 'share' | 'stop' | 'profile' | 'setup' | 'preview' | 'send' | 'review';
+type Dialog = '' | 'close' | 'share' | 'stop' | 'profile' | 'setup' | 'preview' | 'send' | 'review';
 /** The four setup parts, as Center configuration names its tabs (owner, 15 Dec 2026: Setup holds the facts). */
 const SETUP = [
   ['rooms', 'Rooms and zones'],
@@ -149,6 +153,8 @@ export function centreCommandCopy(
     LocationPicker,
     NgTemplateOutlet,
     LiveCentreConfiguration,
+    CentreInside,
+    CentreTeam,
   ],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
@@ -183,6 +189,7 @@ export function centreCommandCopy(
     .frow { display: grid; gap: var(--s-3); }
     .f2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .f3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .f2b { grid-template-columns: minmax(0, 1fr) minmax(6rem, 8rem); }
     .f3a { grid-template-columns: minmax(0, 1fr) minmax(6rem, 8rem) minmax(7rem, 9rem); }
     .hint { font-size: var(--fs-xs); color: var(--muted); }
     .cfields .hint { margin-top: calc(-1 * var(--s-2)); }
@@ -218,7 +225,7 @@ export function centreCommandCopy(
     .fine { font-size: var(--fs-xs); color: var(--muted); }
     .receipt { display: flex; align-items: center; gap: var(--s-2); margin: 0; }
     @media (max-width: 900px) { .cset, .pgrid { grid-template-columns: minmax(0, 1fr); } }
-    @media (max-width: 600px) { .f2, .f3, .f3a { grid-template-columns: minmax(0, 1fr); } }`,
+    @media (max-width: 600px) { .f2, .f2b, .f3, .f3a { grid-template-columns: minmax(0, 1fr); } }`,
     `/* One center (owner-approved design, 15 Dec 2026): Summary and History; the sharing switch, Profile, Readiness, Setup
        and Services cards on Summary, each changed through its Update button. */
     .phead .seg.parts { align-self: flex-end; }
@@ -234,6 +241,8 @@ export function centreCommandCopy(
     .switch[aria-checked='true'] span { left: calc(100% - var(--ctl-sm) + var(--s-1)); }
     .switch:disabled { opacity: .55; cursor: default; }
     .switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .statusbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--s-4); }
+    .statusbar .stext b { font-weight: 600; }
     .stext { flex: 1 1 20rem; display: flex; flex-direction: column; gap: var(--s-0); }
     .stext b { font-size: var(--fs-md); font-weight: 500; color: var(--ink); }
     .stext span { font-size: var(--fs-sm); color: var(--muted); }
@@ -248,6 +257,9 @@ export function centreCommandCopy(
     .cbody { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
     .cgrid > .cbody { padding: var(--s-4) var(--s-5); }
     .wide { grid-column: 1 / -1; }
+    .cgrid { grid-auto-flow: row dense; }
+    .two { grid-column: span 2; }
+    @media (max-width: 1080px) { .two { grid-column: 1 / -1; } }
     .chd { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
     .chd h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
     .chd > .btn, .chd > button { flex-shrink: 0; white-space: nowrap; }
@@ -338,7 +350,7 @@ export function centreCommandCopy(
     .srow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
     .check { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); }
     .check input { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); margin: 0; flex: none; }
-    @media (max-width: 600px) { .rn4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rsrow { flex-direction: column; align-items: flex-start; } }`,
+    @media (max-width: 600px) { .rn4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rsrow { flex-direction: column; align-items: flex-start; } .rst { flex: none; } }`,
   ],
 })
 export class LiveCentreProfiles {
@@ -766,6 +778,73 @@ export class LiveCentreProfiles {
       }
     });
   }
+  /** The status asked for while people are inside: Closed is confirmed first (Kim, 16 Dec 2026). */
+  readonly insideNow = computed(() => this.readyCounts());
+  readonly plural = plural;
+  /** One click on the center's status. Closed asks first while anyone is inside. */
+  pickStatus(status: CentreProfile['reported_status']) {
+    const c = this.record();
+    if (!c || !this.canEdit() || this.busy() || c.state.profile.reported_status === status) return;
+    if (status === 'Closed' && this.insideNow()?.present) return this.dialog.set('close');
+    this.changeStatus(status);
+  }
+  /**
+   * Kim, 16 Dec 2026: saves the status alone. Editing it through the profile ended sharing, and with the approval bound to
+   * the profile it stopped check-ins. Sharing, the approval and the counts now stay. The toast offers Undo.
+   */
+  changeStatus(status: CentreProfile['reported_status'], undo = false) {
+    const c = this.record();
+    if (!c || !this.canEdit() || this.conflict() || this.readRequired()) return;
+    const before = c.state.profile.reported_status,
+      actor = this.actorKey();
+    void this.run(async (g) => {
+      const uuid = crypto.randomUUID(),
+        guard = () => g === this.generation && actor === this.actorKey() && this.canEdit();
+      let at = c;
+      try {
+        await this.api.setStatus(c.id, status, { client_uuid: uuid, expected_version: at.version }, guard);
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== 'VERSION_CONFLICT') throw e;
+        // Someone saved something else on this center. Their change stands; the status is set on top of it, unless it was
+        // the status they changed: then this page shows theirs and changes nothing.
+        at = await this.api.get(c.id, this.controller?.signal);
+        if (g !== this.generation) return;
+        if (at.state.profile.reported_status !== before) {
+          this.apply(at);
+          this.dialog.set('');
+          this.toasts.info('Someone else just marked it ' + at.state.profile.reported_status + '. Nothing was changed.');
+          return;
+        }
+        await this.api.setStatus(c.id, status, { client_uuid: crypto.randomUUID(), expected_version: at.version }, guard);
+      }
+      if (g !== this.generation) return;
+      const fresh = await this.api.get(c.id, this.controller?.signal);
+      if (g !== this.generation) return;
+      this.apply(fresh);
+      this.dialog.set('');
+      this.toasts.success(
+        'Marked ' + status + '. ' + (fresh.sharing_current ? 'Still shared with residents.' : 'Not shared with residents.'),
+        undo ? undefined : { label: 'Undo', run: () => this.record()?.id === c.id && this.changeStatus(before, true) },
+      );
+    });
+  }
+  /** Check in a family opens for someone who may find a family and record an arrival, from their own account. */
+  canCheckIn() {
+    const p = this.access.current();
+    return (
+      this.actual() &&
+      canOpenSub(p, 'sakuna', 'evacuee-monitoring') &&
+      ['View', 'View evacuee needs', 'Register evacuees', 'Manage evacuation'].every((a) => can(p, 'sakuna', 'Evacuee monitoring', a))
+    );
+  }
+  canCheckOut() {
+    const p = this.access.current();
+    return (
+      this.actual() &&
+      canOpenSub(p, 'sakuna', 'evacuee-monitoring') &&
+      ['View', 'Manage evacuation'].every((a) => can(p, 'sakuna', 'Evacuee monitoring', a))
+    );
+  }
   save() {
     if (!this.canEdit()) return;
     const c = this.record(),
@@ -896,19 +975,21 @@ export class LiveCentreProfiles {
   }
   dialogTitle() {
     const d = this.dialog();
-    return d === 'share'
-      ? 'Share with residents'
-      : d === 'stop'
-        ? 'Stop sharing?'
-        : d === 'profile'
-          ? 'Update profile'
-          : d === 'setup'
-            ? 'Update setup'
-            : d === 'send'
-              ? 'Send for approval'
-              : d === 'review'
-                ? 'Review readiness'
-                : 'What residents see';
+    return d === 'close'
+      ? 'Close with people inside?'
+      : d === 'share'
+        ? 'Share with residents'
+        : d === 'stop'
+          ? 'Stop sharing?'
+          : d === 'profile'
+            ? 'Update profile'
+            : d === 'setup'
+              ? 'Update setup'
+              : d === 'send'
+                ? 'Send for approval'
+                : d === 'review'
+                  ? 'Review readiness'
+                  : 'What residents see';
   }
   // Profile card
   readonly hasPoint = computed(() => {
@@ -1489,7 +1570,10 @@ export class LiveCentreProfiles {
       ...this.history().map((h) => ({
         id: 'p' + h.id,
         at: h.created_at,
-        what: PROFILE_ACTIONS[h.action] ?? this.w(h.action),
+        what:
+          h.action === 'status' && h.snapshot?.state
+            ? 'Marked ' + h.snapshot.state.profile.reported_status
+            : (PROFILE_ACTIONS[h.action] ?? this.w(h.action)),
         part: 'Profile',
       })),
       ...this.rHistory().map((h) => ({ id: 'r' + h.id, at: h.recorded_at, what: readinessActionLabel(h.action), part: 'Readiness' })),

@@ -7,6 +7,7 @@ import { ApiClient, ApiError } from '../../core/api-client';
 import { CentreProfilesApi, blankCentreProfile, unknownReportedServices } from '../../core/centre-profiles-api';
 import { LiveCentreProfiles, centreCommandCopy, centreSharerText } from './centre-profiles';
 import { API_CONFIG } from '../../core/api-config';
+import { Toasts } from '../../core/toast';
 import { CentreSummary } from './centre-summary';
 import { until } from '../../../testing/until';
 const centre = (version = 1) => ({
@@ -347,6 +348,50 @@ describe('S05-A1 connected center screens', () => {
 });
 
 /** Owner's pick (Profiles B, 8 Dec 2026): one header row of actions, the summary as a bar, the centers as a table 10 a page. */
+describe('center status in one click (Kim, 16 Dec 2026)', () => {
+  const marked = (status: string, version = 1) => {
+    const c = centre(version);
+    return { ...c, sharing_current: true, state: { ...c.state, profile: { ...c.state.profile, reported_status: status } } } as any;
+  };
+  async function page() {
+    const s = await setup(),
+      setStatus = vi.fn().mockResolvedValue({});
+    (s.api as any).setStatus = setStatus;
+    s.page.record.set(marked('Open'));
+    return { ...s, setStatus, toasts: TestBed.inject(Toasts) };
+  }
+  it('saves the status alone, says sharing stayed, and Undo puts it back', async () => {
+    const { page: p, api, setStatus, toasts } = await page();
+    api.get.mockResolvedValue(marked('Full', 2));
+    p.pickStatus('Full');
+    await until(() => !p.busy() && toasts.list().length > 0);
+    expect(setStatus.mock.calls[0].slice(0, 2)).toEqual(['centre', 'Full']);
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(toasts.list()[0].text).toBe('Marked Full. Still shared with residents.');
+    api.get.mockResolvedValue(marked('Open', 3));
+    toasts.list()[0].action!.run();
+    await until(() => !p.busy() && setStatus.mock.calls.length === 2 && p.record()!.version === 3);
+    expect(setStatus.mock.calls[1][1]).toBe('Open');
+  });
+  it('asks before Closed while people are inside, and does nothing for the status it already has', async () => {
+    const { page: p, setStatus } = await page();
+    p.pickStatus('Open');
+    vi.spyOn(p as any, 'insideNow').mockReturnValue({ present: 3, present_families: 1 });
+    p.pickStatus('Closed');
+    expect(p.dialog()).toBe('close');
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+  it('keeps a status someone else just set', async () => {
+    const { page: p, api, setStatus, toasts } = await page();
+    setStatus.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    api.get.mockResolvedValue(marked('Closed', 2));
+    p.pickStatus('Full');
+    await until(() => !p.busy() && toasts.list().length > 0);
+    expect(setStatus).toHaveBeenCalledTimes(1);
+    expect(p.record()!.state.profile.reported_status).toBe('Closed');
+    expect(toasts.list()[0].text).toBe('Someone else just marked it Closed. Nothing was changed.');
+  });
+});
 describe('Evacuation-center profiles registry table', () => {
   @Component({ selector: 'app-centre-summary', template: '<ng-content select="[summaryStart]" />' })
   class SummaryStub {

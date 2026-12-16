@@ -498,14 +498,24 @@ export const routes: Routes = [
         title: 'Center readiness · Milagros Admin',
         loadComponent: () => import('./pages/live/centre-readiness').then((m) => m.LiveCentreReadiness),
       })),
+      // One page for both (Kim, 16 Dec 2026): `:id/arrival` opens it with that family already chosen.
+      {
+        path: 'sakuna/evacuee-monitoring/checkin',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
+        title: 'Check in · Milagros Admin',
+        loadComponent: () => import('./pages/live/check-in').then((m) => m.CheckInPage),
+      },
       {
         path: 'sakuna/evacuee-monitoring/:id/arrival',
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
-        title: 'Record arrival · Milagros Admin',
-        loadComponent: () => import('./pages/live/normal-arrival').then((m) => m.NormalArrivalPage),
+        title: 'Check in · Milagros Admin',
+        loadComponent: () => import('./pages/live/check-in').then((m) => m.CheckInPage),
       },
       {
         path: 'sakuna/evacuee-monitoring/checkout/:id',
@@ -519,7 +529,6 @@ export const routes: Routes = [
       ...[
         ['', 'registry'],
         ['/registry', 'registry'],
-        ['/checkin', 'identity'],
         ['/family/:id', 'family'],
         ['/assistance/:id', 'family'],
         ['/preparation/:id/draft/:draftId', 'preparation'],

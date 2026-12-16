@@ -42,6 +42,20 @@ describe('toasts', () => {
     expect(document.activeElement).toBe(before);
   });
 
+  it('a toast with a button runs it once, closes, and stays longer than one without', () => {
+    const { f, el, toasts } = render(),
+      undo = vi.fn();
+    toasts.success('Marked Full.', { label: 'Undo', run: undo });
+    f.detectChanges();
+    vi.advanceTimersByTime(TOAST_MS.success + 1);
+    f.detectChanges();
+    const button = [...el.querySelectorAll('.toast button')].find((b) => b.textContent?.trim() === 'Undo') as HTMLButtonElement;
+    button.click();
+    f.detectChanges();
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(texts(el)).toEqual([]);
+  });
+
   it('stacks the newest at the bottom and keeps at most three', () => {
     const { f, el, toasts } = render();
     for (const n of [1, 2, 3, 4]) toasts.success('Saved ' + n + '.');

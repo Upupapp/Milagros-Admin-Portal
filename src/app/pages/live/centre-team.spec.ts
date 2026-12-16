@@ -1,0 +1,201 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { until } from '../../../testing/until';
+import { ApiError } from '../../core/api-client';
+import { CentreReadinessApi, RTeam, RTeamCandidate } from '../../core/centre-readiness-api';
+import { CentreInside, givenName, nameList } from './centre-inside';
+import { CentreTeam, initialsOf } from './centre-team';
+
+const who = (person_id: string, name: string, over: Partial<RTeamCandidate> = {}): RTeamCandidate => ({
+  person_id,
+  name,
+  role: 'Sample staff',
+  can_manage: true,
+  can_approve: true,
+  sees_inside: true,
+  self: false,
+  ...over,
+});
+const team = (over: Partial<RTeam> = {}): RTeam => ({
+  managers: [],
+  approvers: [],
+  candidates: [
+    who('one', 'Staff One'),
+    who('two', 'Staff Two'),
+    who('blind', 'Staff Three', { sees_inside: false }),
+    who('me', 'Me', { self: true }),
+  ],
+  can_assign: true,
+  revision: 'r1',
+  ...over,
+});
+async function card(first: RTeam) {
+  const api = {
+    team: vi.fn(async () => first),
+    setTeam: vi.fn(async (_id: string, b: { manager_person_id: string | null; approver_person_id: string | null }) => {
+      const named = (id: string | null) =>
+        first.candidates.filter((c) => c.person_id === id).map((c) => ({ ...c, version: 1, has_access: true }));
+      return { ...first, revision: 'r2', managers: named(b.manager_person_id), approvers: named(b.approver_person_id) };
+    }),
+  };
+  TestBed.configureTestingModule({ imports: [CentreTeam], providers: [provideRouter([]), { provide: CentreReadinessApi, useValue: api }] });
+  const f = TestBed.createComponent(CentreTeam);
+  f.componentRef.setInput('centre', 'c-1');
+  f.componentRef.setInput('name', 'Sample hall');
+  const el = f.nativeElement as HTMLElement;
+  await until(
+    () => !!f.componentInstance.team(),
+    () => f.detectChanges(),
+  );
+  f.detectChanges();
+  const radio = (list: number, name: string) =>
+    Array.from(el.querySelectorAll('fieldset')[list].querySelectorAll('label'))
+      .find((l) => l.querySelector('b')!.textContent === name)!
+      .querySelector('input')!;
+  return { f, el, api, page: f.componentInstance, radio, text: () => el.textContent!.replace(/\s+/g, ' ') };
+}
+
+describe('manager and approver of a center (Kim, 16 Dec 2026)', () => {
+  it('chooses two different people and saves both at once', async () => {
+    const { f, el, api, page, radio, text } = await card(team());
+    expect(text()).toContain('No one yet');
+    el.querySelector('button')!.click();
+    f.detectChanges();
+    expect(radio(0, 'Me').disabled).toBe(true);
+    expect(text()).toContain('You can’t choose yourself');
+    radio(1, 'Staff One').click();
+    radio(0, 'Staff One').click();
+    f.detectChanges();
+    // The manager can't approve too: the approver picked before is let go.
+    expect(page.approver()).toBeNull();
+    expect(radio(1, 'Staff One').disabled).toBe(true);
+    radio(1, 'Staff Two').click();
+    f.detectChanges();
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Save')!
+      .click();
+    await until(
+      () => !page.picking(),
+      () => f.detectChanges(),
+    );
+    expect(api.setTeam.mock.calls[0][1]).toMatchObject({ expected_revision: 'r1', manager_person_id: 'one', approver_person_id: 'two' });
+    expect(text()).toContain('Staff One');
+    expect(text()).toContain('Staff Two');
+  });
+
+  it('someone who can’t see the families inside can’t be chosen, and says so when already named', async () => {
+    const { f, el, radio, text } = await card(
+      team({
+        approvers: [{ person_id: 'blind', name: 'Staff Three', role: 'Sample staff', version: 1, sees_inside: false, has_access: true }],
+      }),
+    );
+    expect(text()).toContain('Can’t see the families inside, so can’t do this yet');
+    el.querySelector('button')!.click();
+    f.detectChanges();
+    expect(radio(0, 'Staff Three').disabled).toBe(true);
+    expect(radio(1, 'Staff Three').disabled).toBe(true);
+    expect(el.querySelector('.dlg a')!.getAttribute('href')).toBe('/access/permissions/office-access');
+  });
+
+  it('says what saving gives; someone named before without it can be saved again as they are', async () => {
+    const named = (id: string, name: string, has_access: boolean) => ({
+      person_id: id,
+      name,
+      role: 'Sample staff',
+      version: 1,
+      sees_inside: true,
+      has_access,
+    });
+    const { f, el, api, page, text } = await card(
+      team({ managers: [named('one', 'Staff One', true)], approvers: [named('two', 'Staff Two', false)] }),
+    );
+    expect(text()).toContain('Has no notification bell. Click Change, then Save to give it.');
+    expect(text()).not.toContain('Has no Center configuration access.');
+    page.open();
+    f.detectChanges();
+    expect(el.querySelector('.dlg')!.textContent).toContain(
+      'the manager can view Center configuration, and the approver gets the notification bell',
+    );
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Save')!
+      .click();
+    await until(
+      () => !page.picking(),
+      () => f.detectChanges(),
+    );
+    expect(api.setTeam.mock.calls[0][1]).toMatchObject({ manager_person_id: 'one', approver_person_id: 'two' });
+    expect(text()).not.toContain('Has no notification bell');
+    page.open();
+    f.detectChanges();
+    const save = Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === 'Save') as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+  });
+
+  it('someone who may not assign sees who it is and no button; a change by someone else is read again with the reason', async () => {
+    const seen = await card(team({ can_assign: false, candidates: [] }));
+    expect(seen.el.querySelector('button')).toBeNull();
+    expect(seen.text()).toContain('Ask an administrator to choose them.');
+    TestBed.resetTestingModule();
+    const { f, page, api } = await card(team());
+    page.open();
+    page.pickManager('one');
+    page.approver.set('two');
+    api.setTeam.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    await page.save();
+    f.detectChanges();
+    expect(api.team).toHaveBeenCalledTimes(2);
+    expect(page.picking()).toBe(true);
+    expect(page.error()).not.toBe('');
+  });
+
+  it('takes first and last initials', () => {
+    expect(initialsOf('Sample Staff One')).toBe('SO');
+    expect(initialsOf('')).toBe('');
+  });
+});
+
+describe('who is inside a center', () => {
+  const view = (families: number) =>
+    ({
+      basis: {
+        rooms: [{ room_id: 'r1', name: 'Main room' }],
+        present: Array.from({ length: families }, (_, i) => [
+          { aggregate_id: 'a' + i, member_id: 'm' + i, room_id: 'r1', label: 'Juan Sample' + i },
+          { aggregate_id: 'a' + i, member_id: 'n' + i, room_id: 'r1', label: 'Ana Sample' + i },
+        ]).flat(),
+      },
+      families_inside: Array.from({ length: families }, (_, i) => ({
+        aggregate_id: 'a' + i,
+        family_id: 'f' + i,
+        family_name: 'Sample' + i,
+      })),
+    }) as never;
+  function list(families: number, canCheckOut = true) {
+    TestBed.configureTestingModule({ imports: [CentreInside], providers: [provideRouter([])] });
+    const f = TestBed.createComponent(CentreInside);
+    f.componentRef.setInput('view', view(families));
+    f.componentRef.setInput('canCheckOut', canCheckOut);
+    f.detectChanges();
+    return { f, el: f.nativeElement as HTMLElement };
+  }
+  it('one row per family with its people, room and Check out; six before Show all', () => {
+    const { f, el } = list(7);
+    expect(el.querySelector('h2')!.textContent!.replace(/\s+/g, ' ')).toContain('7 families, 14 people');
+    expect(el.querySelectorAll('li')).toHaveLength(6);
+    expect(el.querySelector('li')!.textContent).toContain('Juan, Ana');
+    expect(el.querySelector('li a')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring/checkout/a0');
+    el.querySelector<HTMLButtonElement>('.more')!.click();
+    f.detectChanges();
+    expect(el.querySelectorAll('li')).toHaveLength(7);
+  });
+  it('no Check out without the access for it, and an empty center says so', () => {
+    expect(list(1, false).el.querySelector('li a')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(list(0).el.textContent).toContain('No one is inside.');
+  });
+  it('words names', () => {
+    expect(givenName('Juan Sample', 'Sample family')).toBe('Juan');
+    expect(givenName('Juan Other', 'Sample')).toBe('Juan Other');
+    expect(nameList(['A', 'B', 'C'])).toBe('A, B and C');
+  });
+});

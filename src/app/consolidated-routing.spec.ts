@@ -15,6 +15,7 @@ describe('consolidated connected navigation boundaries', () => {
       'sakuna/advisories-and-alerts',
       'sakuna/centre-profiles',
       'sakuna/evacuee-monitoring',
+      'sakuna/evacuee-monitoring/checkin',
       'sakuna/evacuee-monitoring/:id/arrival',
       'sakuna/evacuee-monitoring/checkout/:id',
       'sakuna/evacuee-monitoring/transfer/:id',
