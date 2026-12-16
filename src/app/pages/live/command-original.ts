@@ -1,10 +1,23 @@
-import { Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  booleanAttribute,
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { AccessService } from '../../core/access';
 import { OriginalFile, OriginalViewer, VIEWER_OPENED, ViewerHandle } from '../../core/original-viewer';
 import { ApiError, describeError } from '../../core/api-client';
 import { CommandApi, CommandEvidence, CommandUploaded } from '../../core/command-api';
 import { fileKind, fileSize, fileType } from '../../core/files-api';
 import { ImagePopup, ImageViewer } from '../image-viewer';
+import { Icon } from '../../core/ui';
 
 /**
  * Open and Download for one command original. Tester (14 Dec 2026): an image (or a file whose type is not known yet)
@@ -14,12 +27,22 @@ import { ImagePopup, ImageViewer } from '../image-viewer';
  */
 @Component({
   selector: 'app-command-original',
-  template: `<article class="member stack"><p>{{metadata()?.original_name||'Original file'}} · @if(metadata();as m){{{type(m.mime)}} · {{size(m.size)}}}@else{File details load when you open it}</p><p>Your access is checked each time you open the file. No public link is made.</p>@if(!available()){<p class="note warn">The original file was not available last time. Open or Download checks your access and the file again. You can still request a correction.</p>}@if(pendingAttachment()){<p>Uploaded original is not yet attached to this saved incident. Save the draft before inspecting through its authenticated evidence route.</p>}@else{<div class="wrap"><button #openBtn type="button" class="btn" [disabled]="busy()" (click)="inspect('open')">Open {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button><button type="button" class="btn" [disabled]="busy()" (click)="inspect('download')">Download {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button></div>}@if(busy()){<p role="status" aria-busy="true">Fetching and checking original bytes…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(done()){<p class="note" role="status">{{doneText()}}</p>}</article>@if(popup();as p){<app-image-viewer [name]="p.name" [detail]="p.detail" [file]="p.file" [problem]="p.problem" [tab]="true" [opener]="openBtn()?.nativeElement??null" (openTab)="toTab()" (closed)="closePopup()" />}`,
-  imports: [ImageViewer],
+  template: `@if(compact()){<span class="fchip"><button #openBtn type="button" class="fbtn" [disabled]="busy()" (click)="inspect('open')"><app-icon [name]="chipIcon()" [size]="14" /><span class="fname">{{metadata()?.original_name||'File'}}</span>@if(metadata();as m){<span class="fmeta">{{size(m.size)}}</span>}<span class="sr-only"> · open</span></button>@if(busy()){<span class="fmeta" role="status">Opening…</span>}</span>@if(error()){<p class="note bad" role="alert">{{error()}}</p>}}@else{<article class="member stack"><p>{{metadata()?.original_name||'Original file'}} · @if(metadata();as m){{{type(m.mime)}} · {{size(m.size)}}}@else{File details load when you open it}</p><p>Your access is checked each time you open the file. No public link is made.</p>@if(!available()){<p class="note warn">The original file was not available last time. Open or Download checks your access and the file again. You can still request a correction.</p>}@if(pendingAttachment()){<p>Uploaded original is not yet attached to this saved incident. Save the draft before inspecting through its authenticated evidence route.</p>}@else{<div class="wrap"><button #openBtn type="button" class="btn" [disabled]="busy()" (click)="inspect('open')">Open {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button><button type="button" class="btn" [disabled]="busy()" (click)="inspect('download')">Download {{legacy()?'older-app copy':'original'}} {{metadata()?.original_name||'file'}} ({{context()}})</button></div>}@if(busy()){<p role="status" aria-busy="true">Fetching and checking original bytes…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(done()){<p class="note" role="status">{{doneText()}}</p>}</article>}@if(popup();as p){<app-image-viewer [name]="p.name" [detail]="p.detail" [file]="p.file" [problem]="p.problem" [tab]="true" [opener]="openBtn()?.nativeElement??null" (openTab)="toTab()" (closed)="closePopup()" />}`,
+  imports: [ImageViewer, Icon],
   styleUrls: ['../vulnerability.css', '../command.css'],
+  styles: `
+    .fchip { display: inline-flex; align-items: center; gap: var(--s-2); max-width: 100%; }
+    .fbtn { display: inline-flex; align-items: center; gap: var(--s-2); max-width: 100%; min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+    .fbtn:hover { background: var(--brand-wash); border-color: var(--brand-300); }
+    .fname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
+    .fmeta { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+  `,
 })
 export class CommandOriginal {
   readonly incident = input.required<string>();
+  /** Timeline A (16 Dec 2026): one small chip that opens the file, for a file shown on the event that added it. */
+  readonly compact = input(false, { transform: booleanAttribute });
+  protected readonly chipIcon = computed(() => ((this.metadata()?.mime ?? '').startsWith('image/') ? 'image' : 'file'));
   readonly fileId = input.required<string>();
   readonly context = input.required<string>();
   readonly metadata = input<CommandEvidence | CommandUploaded | null>(null);

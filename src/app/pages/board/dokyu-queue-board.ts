@@ -16,6 +16,8 @@ import { FilterPanel } from '../filter-panel';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
 import { fmtDate } from '../../core/dates';
 import { toneOf } from '../../core/status';
+import { StepProgress, statusStepStates } from '../step-progress';
+import { RowOpen } from '../row-open';
 
 /** The request's path through the office, as the resident sees it in the app (mobile request_milestones.dart). */
 const STAGES = ['Submitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released'];
@@ -77,7 +79,7 @@ export function publishedDays(words: unknown): number | null {
  */
 @Component({
   selector: 'app-dokyu-queue-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager, FilterPanel],
+  imports: [RowOpen, PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager, FilterPanel, StepProgress],
   template: `
     <app-page-frame [tab]="tab" [active]="sub" [title]="title" [board]="true" [live]="true" [figures]="figures()" [desc]="desc">
       @if (canImport()) { <a inBanner class="btn light" routerLink="/tulong/imports">Import past records</a> }
@@ -110,7 +112,7 @@ export function publishedDays(words: unknown): number | null {
           <div class="scroll-x"><table class="blist" style="min-width: 620px"><caption class="sr-only">{{ title }}</caption>
             <thead><tr><th>{{ kind === 'tulong' ? 'Application' : 'Request' }}</th><th>Resident · barangay</th><th>Waiting</th><th>Status</th></tr></thead>
             <tbody>@for (r of list.items(); track r.id) {
-              <tr [class.on]="r.id === picked()?.id" (click)="choose(r)">
+              <tr [class.on]="r.id === picked()?.id" (click)="choose(r)" [appRowOpen]="['/requests', kind, r.id]">
                 <td><button type="button" class="rowpick" [attr.aria-pressed]="r.id === picked()?.id" (click)="choose(r); $event.stopPropagation()"><span class="t">{{ r.type_name }}</span>
                   <span class="s">{{ r.reference_no }} · {{ kind === 'tulong' ? (r.source && r.source !== 'Imported' ? r.source : 'Past record') : payLine(r) }}@if (svc.isOff(r)) { · Service switched off }</span></button></td>
                 <td><span class="t sm">{{ r.applicant_name }}</span><span class="s">{{ r.barangay }}</span></td>
@@ -128,9 +130,8 @@ export function publishedDays(words: unknown): number | null {
           <h2>{{ r.type_name }}</h2>
           <p class="bnote">{{ r.applicant_name }} · Brgy. {{ r.barangay }} · sent {{ date(r.submitted_at) }}{{ r.source ? ' through ' + r.source : '' }}</p>
           @if (r.status !== 'Rejected' && r.status !== 'Under Review') {
-            <ol class="stages" aria-label="Progress">@for (s of stages; track s; let i = $index) {
-              <li [class.done]="i < stageAt(r.status)" [class.now]="i === stageAt(r.status)"><span class="dotc" aria-hidden="true"></span>{{ s }}</li>
-            }</ol>
+            <!-- The same step line as every other panel (owner, 16 Dec 2026, option B). -->
+            <app-step-progress label="Progress of this request" [steps]="stages" [states]="stageStates(r.status)" doneLabel="Released" />
           }
           @if (detailError()) { <p class="bempty" role="alert">{{ detailError() }}</p> }
           @if (detail(); as d) {
@@ -166,12 +167,6 @@ export function publishedDays(words: unknown): number | null {
     .t.sm { font-size: var(--fs-sm); font-weight: 400; }
     .blist td.late { color: var(--rose); font-weight: 500; }
     td .tag + .tag { margin-left: var(--s-1); }
-    .stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-1); }
-    .stages li { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; font-size: var(--fs-2xs); color: var(--muted); }
-    .dotc { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brand-200); background: var(--white); }
-    .stages .done .dotc { border-color: var(--brand); background: var(--brand); }
-    .stages .now .dotc { border-color: var(--brand); box-shadow: inset 0 0 0 3px var(--white); background: var(--brand); }
-    .stages .now { color: var(--ink); font-weight: 500; }
     .reqs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .reqs li { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-2) 0; border-top: 1px solid var(--line); }
     .reqs .t { display: block; color: var(--ink); font-size: var(--fs-sm); } .reqs .s { display: block; color: var(--muted); font-size: var(--fs-xs); }
@@ -434,9 +429,9 @@ export class DokyuQueueBoard {
   protected payLine(r: RequestRow) {
     return !r.requires_payment ? 'No fee' : r.paid ? 'Paid' : CLOSED.has(r.status) ? 'Not paid' : 'To pay';
   }
-  protected stageAt(status: string) {
-    const i = STAGES.indexOf(status);
-    return i < 0 ? 0 : i;
+  /** The request's statuses as steps; Released ticks them all. */
+  protected stageStates(status: string) {
+    return statusStepStates(STAGES, status, status === 'Released');
   }
   /** A closed request is not waiting: the Waiting column shows when it closed, or a dash when the server does not say. */
   protected closed(r: RequestRow) {

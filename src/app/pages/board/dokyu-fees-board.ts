@@ -10,6 +10,7 @@ import { Pager, pageOf } from '../pager';
 import { BOARD_STYLES } from './board-kit';
 import { dokyuCatalogue, feeText } from './dokyu-catalogue-data';
 import { InfoTip } from '../info-tip';
+import { RowOpen } from '../row-open';
 
 /** Where each way to pay happens, in the words the portal uses elsewhere (Payments). */
 const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the app', Onsite: 'At the office, before release' };
@@ -22,7 +23,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
  */
 @Component({
   selector: 'app-dokyu-fees-board',
-  imports: [PageFrame, RouterLink, Icon, ListState, Pager, InfoTip],
+  imports: [RowOpen, PageFrame, RouterLink, Icon, ListState, Pager, InfoTip],
   template: `
     <app-page-frame [tab]="tab" active="fees" title="Fees" [board]="true" [live]="true" icon="peso" [figures]="figures()"
       desc="Document fees and how residents pay.">
@@ -41,7 +42,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
           <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Fees by document</caption>
             <thead><tr><th>Service</th><th>Fee</th><th>Paid with</th><th>Processing</th></tr></thead>
             <tbody>@for (s of slice().rows; track s.key) {
-              <tr [class.on]="s.key === picked()?.key" (click)="cat.selected.set(s.key)">
+              <tr [class.on]="s.key === picked()?.key" (click)="cat.selected.set(s.key)" [appRowOpen]="['/services', s.key]">
                 <td><button type="button" class="rowpick" [attr.aria-pressed]="s.key === picked()?.key" (click)="cat.selected.set(s.key); $event.stopPropagation()"><span class="t">{{ s.name }}</span>
                   <span class="s">{{ s.office }}@if (s.status === 'Paused') { · Paused }</span></button></td>
                 <td class="fee">{{ fee(s) }}</td>

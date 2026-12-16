@@ -15,6 +15,7 @@ import { Pager, pageOf } from '../pager';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { PhoneFrame } from './phone-frame';
 import { serviceStatus } from '../../core/status';
+import { RowOpen } from '../row-open';
 
 /** A row of `GET /staff/services`; the server also sends the row's `version` (sent back with a pause or resume). */
 type Row = ServiceRow & { version?: number };
@@ -63,7 +64,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
  */
 @Component({
   selector: 'app-dokyu-catalogue-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, ConfirmDialog, Pager, PhoneFrame],
+  imports: [RowOpen, PageFrame, BoardTabs, RouterLink, Icon, ListState, ConfirmDialog, Pager, PhoneFrame],
   template: `
     <app-page-frame [tab]="tab" active="services-catalogue" [title]="title" [board]="true" [live]="true" icon="layout" [figures]="figures()"
       desc="The documents residents can request in the app.">
@@ -85,7 +86,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
           <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Services in the app</caption>
             <thead><tr><th>Service</th><th>Processing</th><th>Fee</th>@if (counting()) { <th>Open now</th> }<th>Status</th></tr></thead>
             <tbody>@for (s of inApp(); track s.key) {
-              <tr [class.on]="s.key === picked()?.key" (click)="pick(s.key)">
+              <tr [class.on]="s.key === picked()?.key" (click)="pick(s.key)" [appRowOpen]="['/services', s.key]">
                 <td><button type="button" class="rowpick" [attr.aria-pressed]="s.key === picked()?.key" (click)="pick(s.key); $event.stopPropagation()"><span class="t">{{ s.name }}</span><span class="s">{{ s.office }}</span></button></td>
                 <td>{{ once(s.days) || 'Not recorded' }}</td>
                 <td>{{ once(s.fee) || 'Not recorded' }}</td>
@@ -197,7 +198,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
           </div>
           @if (s.status === 'Paused') { <p class="bnote">Paused: the app shows it as closed and takes no new requests. Requests already sent keep moving.</p> }
           @if (off(s)) { <p class="bnote">Switched off: not in the app and closed to new requests. Its history is kept, and requests already filed stay in the queue.</p> }
-          <div class="bfoot">
+          <div class="bfoot pair">
             <a class="btn primary" [routerLink]="['/services', s.key]">{{ s.can_manage ? 'Edit service' : 'View service' }}</a>
             @if (move(s); as m) { <button type="button" class="btn" [disabled]="busy()" (click)="ask.set(m)">{{ moves[m].label }}</button> }
           </div>

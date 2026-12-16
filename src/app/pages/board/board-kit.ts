@@ -115,7 +115,29 @@ export const BOARD_STYLES = `
   .kvs dd { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
   .bsub { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
   .bfoot { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; padding-top: var(--s-3); border-top: 1px solid var(--line); }
+  /* Owner (16 Dec 2026): a panel's two buttons sit in one row; a long label wraps inside its button, never onto a row of its own. */
+  .bfoot.pair { flex-wrap: nowrap; }
+  .bfoot.pair > .btn { flex: 1 1 auto; min-width: 0; justify-content: center; text-align: center; white-space: normal; }
   .bnote { font-size: var(--fs-xs); color: var(--muted); }
+  /* The filter row above a list, the same on every board (owner, 16 Dec 2026: Incident reports' Picker B everywhere):
+     <div class="frow"> with a .bsearch and <label class="fp"><span class="pl">Name</span><select>…</select><span class="chev">…</span></label>. */
+  /* Designer (9 Dec 2026): every filter is one height (--fh), in two even rows. Picker B (owner,
+     11 Dec 2026): the fields are square. */
+  .toolbar { --fh: calc(var(--ctl-sm) + var(--s-2)); gap: var(--s-3); }
+  .frow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+  .toolbar .bsearch { flex: 1 1 18rem; min-width: 14rem; } .toolbar .bsearch input { min-height: var(--fh); border-radius: var(--r-md); font-size: var(--fs-sm); }
+  .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--fh); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
+  .fp:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+  /* 16rem fits the longest option. */
+  .fp select { appearance: none; -webkit-appearance: none; field-sizing: content; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 0 calc(var(--s-5) + var(--s-1)) 0 0; min-height: calc(var(--fh) - 2px); max-width: 16rem; cursor: pointer; }
+  .fp input { min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; min-height: calc(var(--fh) - 2px); padding: 0; }
+  .fp select:focus-visible, .fp input:focus-visible { outline: none; }
+  .fp .pl { color: var(--muted); white-space: nowrap; }
+  .fp .chev { position: absolute; right: var(--s-3); display: inline-flex; pointer-events: none; color: var(--muted); }
+  /* In the Filters panel each field fills the row: its name on the left, its value on the right. */
+  app-filter-panel .fp { display: flex; width: 100%; }
+  app-filter-panel .fp select { flex: 1 1 auto; min-width: 0; max-width: 16rem; field-sizing: fixed; text-align: right; text-align-last: right; }
+  app-filter-panel .fp input { flex: 1 1 auto; text-align: right; }
   .bempty { padding: var(--s-4); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
   .bsearch { position: relative; display: flex; align-items: center; flex: 1 1 280px; color: var(--muted); }
   .bsearch app-icon { position: absolute; left: var(--s-3); }

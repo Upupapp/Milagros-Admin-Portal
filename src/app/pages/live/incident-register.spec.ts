@@ -180,7 +180,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     await t.settle(() => t.text().includes('Resident (older app)'));
     const rows = Array.from(t.body.querySelectorAll('tbody tr')).map((r) => r.textContent!.replace(/\s+/g, ' '));
     expect(rows[0]).toContain('Resident (app)');
-    expect(rows[0]).toContain('Received');
+    expect(rows[0]).toContain('Report received');
     expect(rows[1]).toContain('Staff · hotline');
     expect(rows[2]).toContain('Resident (older app)');
     expect(rows[2]).toContain('New');
@@ -737,8 +737,9 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(residentStatus(row('resident_app', 'closed'))).toBe('Completed');
     expect(residentStatus(row('staff_intake', 'responding'))).toBeNull();
     expect(residentStatus(row('legacy_resident', null, 'legacy'))).toBeNull();
-    expect(PHASE_CHOICES.find(([k]) => k === 'responding')![1]).toBe('Responding (app: Processing)');
-    expect(PHASE_CHOICES.find(([k]) => k === 'closed')![1]).toBe('Closed (app: Completed)');
+    expect(PHASE_CHOICES.find(([k]) => k === 'responding')![1]).toBe('Responding');
+    expect(PHASE_CHOICES.find(([k]) => k === 'closed')![1]).toBe('Closed');
+    expect(PHASE_CHOICES.map(([k]) => k)).not.toContain('legacy_closed');
   });
 });
 

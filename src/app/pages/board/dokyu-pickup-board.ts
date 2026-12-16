@@ -10,6 +10,7 @@ import { CursorPager, ListState, noAccessText } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
 import { fmtDate } from '../../core/dates';
+import { RowOpen } from '../row-open';
 
 type Status = 'waiting' | 'released' | 'all';
 type Reply = { items: PickupRow[]; next_cursor: string | null; total?: number };
@@ -24,7 +25,7 @@ const PAGE = 10;
  */
 @Component({
   selector: 'app-dokyu-pickup-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager],
+  imports: [RowOpen, PageFrame, BoardTabs, RouterLink, Icon, ListState, CursorPager],
   template: `
     <app-page-frame [tab]="tab" active="release-and-pickup" title="Release & pickup" [board]="true" [live]="true" icon="box" [figures]="figures()"
       desc="Documents ready for residents to claim." />
@@ -48,7 +49,7 @@ const PAGE = 10;
           <div class="scroll-x"><table class="blist" style="min-width: 640px"><caption class="sr-only">{{ status() === 'released' ? 'Released' : status() === 'all' ? 'Waiting and released' : 'Waiting for pickup' }}</caption>
             <thead><tr><th>Document</th><th>Resident</th><th>Claim at</th><th>{{ status() === 'released' ? 'Released' : 'Waiting' }}</th></tr></thead>
             <tbody>@for (x of rows(); track x.id) {
-              <tr [class.on]="x.id === picked()?.id" (click)="choose(x)">
+              <tr [class.on]="x.id === picked()?.id" (click)="choose(x)" [appRowOpen]="['/requests/dokyu', x.id]">
                 <td><button type="button" class="rowpick" [attr.aria-pressed]="x.id === picked()?.id" (click)="choose(x); $event.stopPropagation()"><span class="t">{{ x.type_name }}</span><span class="s">{{ x.reference_no }}</span></button></td>
                 <td><span class="t sm">{{ x.applicant_name }}</span><span class="s">{{ x.barangay }}</span></td>
                 <td>{{ x.pickup || 'Not recorded' }}</td>

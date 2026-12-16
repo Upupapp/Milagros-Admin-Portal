@@ -23,7 +23,7 @@
     @if(rows().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Family registration episodes</caption>
       <thead><tr><th scope="col">Family / identity</th><th scope="col">Placement</th><th scope="col" class="r">State</th></tr></thead>
       <tbody>@for(r of rows();track r.id){
-        <tr [class.on]="picked()?.id===r.id" (click)="pickedId.set(r.id)">
+        <tr [class.on]="picked()?.id===r.id" (click)="pickedId.set(r.id)" [appRowOpen]="link('family',r.id)">
           <td><button type="button" class="rowpick" [attr.aria-pressed]="picked()?.id===r.id" (click)="pickedId.set(r.id);$event.stopPropagation()"><span class="t">{{family(r.family_id)?.name}}</span></button><span class="s">{{r.identity_pending?'Account verification pending':'Exercise account verified'}} · {{r.identity_method}}</span></td>
           <td>{{centreName(r.centre_id)}}<span class="s">{{zoneName(r.centre_id,r.zone_id)}}</span></td>
           <td class="r"><span [class]="'tag dot tone-'+stateTone(phase(r))">{{phase(r)}}</span><span class="s">{{r.members.length}} members</span></td>

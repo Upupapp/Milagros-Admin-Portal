@@ -97,7 +97,7 @@ interface Tile {
                 <ul class="needs">@for (n of r.data.needs; track $index) { <li><span>{{ n.description || 'Need not described' }}</span><span class="bnote">{{ n.quantity ?? 'Not recorded' }} {{ n.unit }}</span></li> }</ul>
               } @else { <p class="bnote">No needs reported.</p> }
               <p class="bnote">{{ r.data.evidence_ids.length ? r.data.evidence_ids.length + ' original file' + (r.data.evidence_ids.length === 1 ? '' : 's') + ' attached' : 'No original files attached.' }}</p>
-              <div class="bfoot">
+              <div class="bfoot pair">
                 @if (r.status === 'submitted' && canReview()) {
                   <a class="btn primary" [routerLink]="[base, 'review', r.id]">Review this report<app-icon name="arrow" [size]="16" /></a>
                 } @else if (r.status === 'submitted') {

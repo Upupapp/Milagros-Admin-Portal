@@ -34,11 +34,8 @@ export const OPS_BOARD_STYLES = `
   details.fold[open] > summary::after { content: 'Hide'; }
   details.fold > summary::-webkit-details-marker { display: none; }
   details.fold:not([open]) { gap: 0; }
-  .toolbar .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-  .toolbar .pick { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
-  .toolbar .pick select, .toolbar .bsearch input { width: 100%; min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
-  .toolbar .bsearch input { min-height: var(--ctl); padding-left: var(--s-7); }
-  .toolbar .pick select { width: auto; max-width: 100%; }
+  /* The filter row itself (.frow, .fp) is the shared one in BOARD_STYLES. */
+  .toolbar .bsearch input { width: 100%; min-height: var(--fh); padding: 0 var(--s-3) 0 var(--s-7); border: 1px solid var(--muted); background: var(--white); color: var(--ink); }
   .bcard h2 .bnote { font-weight: 400; margin-left: var(--s-1); }
   .blist { min-width: 560px; }
   .blist .r { white-space: nowrap; }

@@ -1079,16 +1079,19 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(heads(el)).toContain('What was reported');
   });
-  it('Redesign 2: Timeline swaps the stage for the evidence and history, and Back returns to it', async () => {
+  it('Timeline A (16 Dec 2026): Timeline swaps the steps for one plain list of events, and Back returns to them', async () => {
     const { fixture, el, api } = await render(['View', 'Edit'], caseAt('received', null));
-    expect(heads(el)).not.toContain('Incident history');
+    expect(el.querySelector('section.tline')).toBeNull();
     click(el, 'Timeline');
     fixture.detectChanges();
     await until(
-      () => heads(el).includes('Incident history'),
+      () => !!el.querySelector('section.tline ol.tl'),
       () => fixture.detectChanges(),
     );
-    expect(heads(el)).toContain('Evidence and timeline');
+    // No raw copies of every field and no separate assignment records any more.
+    expect(heads(el)).not.toContain('Incident history');
+    expect(heads(el)).not.toContain('Assignment and release history');
+    expect(el.querySelector('section.tline app-plain-record')).toBeNull();
     expect(heads(el)).not.toContain('What was reported');
     expect(api.history).toHaveBeenCalled();
     click(el, 'Back to Report');
@@ -1340,15 +1343,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       triage: { decision: 'not_actionable' },
     } as unknown as CommandCase;
     const { el } = await render(['View', 'Verify', 'Respond'], reviewed);
-    // One row (designer, 15 Dec 2026): a pill beside the title; the app's sentence is its tooltip and read aloud.
-    const pill = el.querySelector('.ctitle .rsees')!;
-    expect(pill.textContent).toBe(
-      'Resident app: Under Review · Staff reviewed your report and found nothing a response team can act on, so no team will be sent.',
-    );
-    expect(pill.getAttribute('title')).toBe(
-      'Staff reviewed your report and found nothing a response team can act on, so no team will be sent.',
-    );
-    expect(pill.textContent).not.toContain('not checked it yet');
+    // Owner (16 Dec 2026): no "Resident app" pill beside the title any more.
+    expect(el.querySelector('.ctitle .rsees')).toBeNull();
     // The steps lead on to closure, not to Validate report.
     expect(el.querySelector('li.cstep.now .stx h2')!.textContent).toContain('Close the incident');
   });
@@ -1373,19 +1369,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(pick.querySelector('.fplabel')!.textContent!.trim()).toBe('Add photo or file');
     expect(pick.querySelector('input[type="file"]')).not.toBeNull();
   });
-  it('E2E (11 Dec 2026): the access and file limits are in words: "1 office", the file types and the virus scan', async () => {
-    const { el } = await render(['View'], caseAt('received', null), 'incident', '#cl-disaster-now', {
-      context: vi.fn().mockResolvedValue({
-        ...context,
-        media: { ...context.media, staff: { ...files, mimes: ['image/jpeg', 'video/mp4', 'application/pdf'] }, malware_scan: 'skipped' },
-      }),
-    });
-    const t = el.querySelector('.bmeta')!.textContent!;
-    expect(t).toContain('1 office · 1 barangay ·');
-    expect(t).toContain('JPEG photo, MP4 video, PDF.');
-    expect(t).toContain('Not scanned for viruses: no virus scanner is set up on this server.');
-    expect(t).not.toContain('video/mp4');
-    expect(t).not.toContain('skipped');
+  it('owner (16 Dec 2026): no access and file limits footer and no older-app adoption box', async () => {
+    const { el } = await render(['View'], caseAt('received', null), 'incident', '#cl-disaster-now');
+    expect(el.querySelector('.bmeta')).toBeNull();
+    expect(el.textContent).not.toContain('Older-app reports waiting to be adopted');
   });
   // E2E round 7 (11 Dec 2026): the fixes from the screenshot run.
   const closureOf = (exception = '') => ({

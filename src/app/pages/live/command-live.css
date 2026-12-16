@@ -1858,3 +1858,84 @@ textarea.note {
   padding-top: var(--s-4);
   border-top: 1px solid var(--line);
 }
+
+/* Timeline A (owner's pick, 16 Dec 2026): the incident's side rail is "About this report": location, people, disaster. */
+.rail .rhead {
+  margin: 0;
+  padding-top: var(--s-4);
+  padding-bottom: var(--s-3);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.rail .rfacts {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rail .rfacts .rmode {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Timeline A (owner's pick, 16 Dec 2026): a dot per event on one line down the left. */
+.tline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.tl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tl > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--s-4) minmax(0, 1fr);
+  gap: var(--s-3);
+  padding-bottom: var(--s-4);
+}
+.tl > li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--s-2) - 1px);
+  top: var(--s-4);
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+.tl > li:last-child {
+  padding-bottom: 0;
+}
+.tdot {
+  width: var(--s-3);
+  height: var(--s-3);
+  margin: var(--s-1) 0 0 var(--s-0);
+  border-radius: 50%;
+  background: var(--brand);
+}
+.tl .tt {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--ink);
+}
+.tl .ts {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.tfiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.tl .tnone {
+  display: block;
+  color: var(--muted);
+}

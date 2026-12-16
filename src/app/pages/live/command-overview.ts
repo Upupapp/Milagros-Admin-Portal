@@ -149,7 +149,7 @@ export class CommandOverviewPanel {
     ['responding', 'Responding'],
     ['closure_review', 'Closure review'],
     ['closed', 'Closed'],
-    ['legacy_closed', 'Closed (older app)'],
+    // Owner (16 Dec 2026): no "Closed (older app)" tile; Milagros has no older-app reports.
   ];
   readonly kinds = ['team', 'vehicle', 'equipment'];
   kindLabel(kind: string) {

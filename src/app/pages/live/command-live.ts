@@ -60,14 +60,16 @@ import { CommandFieldsSummary, filesCount, outcomeWord, urgencyWord } from './co
 import { revealAlert } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
+import { IncidentPanel, IncidentPanelView, incidentSeverity } from '../board/incident-panel';
+import { IncidentProgress } from '../step-progress';
 import { RequestChat } from '../request-chat';
 import { statusTone } from '../../core/incident-register-api';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BackLink } from '../back-link';
-import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
+import { BOARD_STYLES, BoardTab, BoardTabs, waited } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
-import { dateTime, dayLabel, dayTime, ManilaPipe } from '../../core/dates';
+import { dateTime, dayLabel, dayTime, fmtDate, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { PHASE_LABELS, RESIDENT_PHASE, incidentState, noTeamOutcome, residentView } from '../../core/status';
 import { InfoTip } from '../info-tip';
@@ -75,6 +77,7 @@ import { DispatchDrafts } from '../../core/dispatch-draft';
 import { CommandSavedNotes } from '../../core/command-saved-note';
 import { fileSize, fileType } from '../../core/files-api';
 import { plural } from '../../core/overview';
+import { RowOpen } from '../row-open';
 const CR = '/sakuna/command-and-response';
 /** When a closure can be proposed (the server's RESPONSE_REQUIRED rule, cases.ts closure). */
 const RESPONSE_REQUIRED_TEXT =
@@ -201,6 +204,14 @@ export function unitWord(n: number, unit: string): string {
 export function unitCount(n: number, unit: string): string {
   return n + ' ' + unitWord(n, unit);
 }
+/** One line of an incident's timeline (Timeline A, 16 Dec 2026). */
+export interface TimelineEvent {
+  id: string;
+  at: string;
+  title: string;
+  detail: string;
+  files: CommandEvidence[];
+}
 /** E2E (10 Dec 2026): what an incident action saved, and what comes next, for the note in the card where it was done. */
 export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | 'triage'>, before: string): string {
   const ref = 'Incident report ' + i.ref,
@@ -215,7 +226,7 @@ export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | '
         case 'duplicate':
           return ref + ' saved as a duplicate. Closure can be proposed next.';
         case 'needs_information':
-          return ref + ' saved as needing more information.';
+          return ref + ' saved as needing more information. Ask the resident here what is missing; check the report again once they reply.';
         default:
           return ref + ' saved.';
       }
@@ -360,6 +371,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
 @Component({
   selector: 'app-live-command',
   imports: [
+    RowOpen,
     PlainRecord,
     ManilaPipe,
     FormsModule,
@@ -379,6 +391,8 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
     Icon,
     RequestChat,
     InfoTip,
+    IncidentPanel,
+    IncidentProgress,
   ],
   templateUrl: './command-live.html',
   styleUrls: ['../vulnerability.css', '../command.css', './command-live.css'],
@@ -727,7 +741,9 @@ export class LiveCommandPage {
           ? word
             ? 'Reviewed: ' + word + '. It closes without a team.'
             : 'Checked. Staff rating: ' + (this.w(i.triage?.severity) || 'not set') + '.'
-          : 'Is the report real? Say how serious it is and what is needed.';
+          : d === 'needs_information'
+            ? 'Waiting for the resident to add more information. Check the report again once they reply.'
+            : 'Is the report real? Say how serious it is and what is needed.';
       case 'dispatch':
         return done ? 'A team was sent.' : 'Choose a ready team, its lead and the instructions, then send it.';
       case 'response':
@@ -1027,6 +1043,107 @@ export class LiveCommandPage {
         : 'For example: A team is on the way.';
   }
   /** A saved step in the words the stage row uses ("response:en_route" reads "En route"). */
+  /**
+   * Timeline A (owner's pick, 16 Dec 2026): the incident's history as one list, newest first, each event on one line in
+   * plain words, with the photos and files on the event that added them. Replaces the raw copy of every field under each
+   * entry and the separate assignment records; a team's release comes from its assignment.
+   */
+  readonly timelineEvents = computed(() => {
+    const b = this.bundle();
+    if (!b) return [] as TimelineEvent[];
+    const files = new Map(b.evidence.map((e) => [e.id, e]));
+    const used = new Set<string>();
+    const take = (ids: readonly string[] | undefined) =>
+      (ids ?? []).filter((id) => files.has(id) && !used.has(id) && !!used.add(id)).map((id) => files.get(id)!);
+    const teams = (a: CommandAssignment) =>
+      a.resources
+        .map((r) => r.snapshot?.name)
+        .filter(Boolean)
+        .join(', ');
+    const near = (at: string) => this.assignments().find((a) => Math.abs(Date.parse(a.created_at) - Date.parse(at)) < 5 * 60 * 1000);
+    const events: TimelineEvent[] = [...this.history()]
+      .sort((x, y) => x.occurred_at.localeCompare(y.occurred_at))
+      .map((h) => {
+        const i = h.snapshot,
+          t = i?.triage;
+        let title = this.historyWord(h.action),
+          detail = '',
+          ev: CommandEvidence[] = [];
+        switch (h.action) {
+          case 'create':
+            title = 'Report received';
+            detail =
+              i?.intake_source === 'citizen'
+                ? 'From the resident’s app'
+                : 'Recorded by staff · ' + this.intakeSourceLabel(i?.intake_source).replace(/^Staff · /, '');
+            ev = take(i?.intake?.evidence_ids);
+            break;
+          case 'edit':
+            title = 'Report corrected';
+            ev = take(i?.assessment?.evidence_ids);
+            break;
+          case 'verify':
+            title =
+              t?.decision === 'needs_information'
+                ? 'Report checked: needs more information'
+                : t?.decision === 'duplicate'
+                  ? 'Report checked: a duplicate'
+                  : t?.decision === 'not_actionable'
+                    ? 'Report checked: not actionable'
+                    : 'Report checked';
+            detail = t?.severity && t.severity !== 'unknown' ? 'Rated ' + this.w(t.severity) : '';
+            break;
+          case 'dispatch': {
+            const a = near(h.occurred_at);
+            title = 'Team sent';
+            detail = a ? teams(a) : '';
+            break;
+          }
+          case 'cancel':
+            title = 'Team called back';
+            break;
+          case 'closure':
+            title = 'Closure proposed';
+            detail = i?.closure ? outcomeWord(i.closure.outcome) : '';
+            ev = take(i?.closure?.evidence_ids);
+            break;
+          case 'review':
+            title = i?.phase === 'closed' ? 'Closure approved' : i?.phase === 'received' ? 'Reopened' : 'Closure sent back';
+            break;
+          case 'disaster':
+            title = 'Disaster link changed';
+            detail = this.disasterName(i?.event_id ?? null);
+            break;
+          default:
+            if (h.action.startsWith('response:')) {
+              title = 'Team update: ' + this.historyWord(h.action);
+              const r = i?.last_response;
+              detail = [r?.people != null ? r.people + (r.people === 1 ? ' person' : ' people') : '', r?.notes ?? '']
+                .filter(Boolean)
+                .join(' · ');
+              ev = take(i?.response_evidence_ids);
+            }
+        }
+        return { id: h.id, at: h.occurred_at, title, detail, files: ev };
+      });
+    for (const a of this.assignments())
+      if (a.state === 'released' && a.released_at)
+        events.push({
+          id: 'released-' + a.id,
+          at: a.released_at,
+          title: 'Team released',
+          detail: [teams(a), a.release_reason ?? ''].filter(Boolean).join(' · '),
+          files: [],
+        });
+    // A file no event names (an older record) stays with the report itself.
+    const rest = b.evidence.filter((e) => !used.has(e.id));
+    const first = events.find((e) => e.title === 'Report received');
+    if (rest.length)
+      first
+        ? first.files.push(...rest)
+        : events.push({ id: 'files', at: b.incident.created_at, title: 'Photos and files', detail: '', files: rest });
+    return events.sort((x, y) => y.at.localeCompare(x.at));
+  });
   historyWord(action: string): string {
     const words: Record<string, string> = {
       create: 'Received',
@@ -1077,6 +1194,44 @@ export class LiveCommandPage {
   /** The queue's selected row (the first until one is picked); a row that left the list falls back to the first. */
   readonly pickedId = signal('');
   readonly picked = computed(() => this.filteredCases().find((c) => c.id === this.pickedId()) ?? this.filteredCases()[0] ?? null);
+  /** The shared incident panel for the picked incident (Incident reports builds the same one). */
+  readonly panel = computed<IncidentPanelView | null>(() => {
+    const c = this.picked();
+    if (!c) return null;
+    const a = c.assessment,
+      n = a.evidence_ids?.length ?? 0,
+      sev = incidentSeverity(c.triage?.severity, a.reported_urgency),
+      next = this.nextStep(c),
+      state = this.stateOf(c);
+    return {
+      ref: c.ref,
+      status: { label: state.label, tone: state.tone },
+      tags: [...(sev ? [sev] : []), ...(this.arrivalIds().has(c.id) ? [{ label: 'New since you looked', tone: 'gold' }] : [])],
+      title: a.title || 'Untitled',
+      line: ['Brgy. ' + c.barangay, fmtDate(c.created_at), waited(c.created_at) + ' ago'].join(' · '),
+      phase: c.phase,
+      decision: c.triage?.decision ?? null,
+      app: this.residentSees(c)?.status ?? null,
+      facts: [
+        { label: 'Reporter', value: c.reporter || 'Not recorded' },
+        { label: 'Type', value: this.typeLabel(a.type) },
+        { label: 'Source', value: this.intakeSourceLabel(c.intake_source) },
+        n
+          ? {
+              label: 'Evidence',
+              value: n + (n === 1 ? ' file' : ' files') + ' · View',
+              link: this.link('incident', c.id),
+              query: { files: 1 },
+            }
+          : { label: 'Evidence', value: 'None' },
+      ],
+      location: a.location?.description
+        ? { text: a.location.description, unverified: a.location.mode === 'manual' || a.location.mode === 'device_approximate' }
+        : null,
+      primary: next ? { label: this.nextLabel(next, c.triage?.decision), link: this.link(next, c.id) } : null,
+      open: { label: 'Open report', link: this.link('incident', c.id), sr: c.ref },
+    };
+  });
   readonly pickedResourceId = signal('');
   readonly pickedResource = computed(
     () => this.resources().find((r) => r.resource.id === this.pickedResourceId()) ?? this.resources()[0] ?? null,
@@ -1504,7 +1659,7 @@ export class LiveCommandPage {
       this.reporterBusy.set(false);
     }
   }
-  intakeSourceLabel(s: string) {
+  intakeSourceLabel(s: string | null | undefined) {
     const staff: Record<string, string> = {
       hotline: 'Staff · hotline',
       walk_in: 'Staff · walk-in',
@@ -1512,6 +1667,7 @@ export class LiveCommandPage {
       barangay: 'Staff · barangay',
       other: 'Staff · other',
     };
+    if (!s) return 'Not recorded';
     return s === 'citizen' ? 'Resident (app)' : s.startsWith('legacy') ? 'Older app report, adopted' : (staff[s] ?? s);
   }
   locationModeLabel(m: string) {
@@ -1538,6 +1694,8 @@ export class LiveCommandPage {
   readonly inWords = (iso: string) => (Number.isFinite(Date.parse(iso)) ? dayTime(iso) : '');
   readonly json = (v: unknown) => JSON.stringify(v, null, 2);
   readonly phases: CommandPhase[] = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed', 'legacy_closed'];
+  /** The queue's Phase filter: the six phases; Milagros has no reports closed before this system (owner, 16 Dec 2026). */
+  readonly queuePhases: CommandPhase[] = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'];
   readonly capabilities: CommandNeed['capability'][] = [
     'rescue',
     'medical',
@@ -2748,10 +2906,18 @@ export class LiveCommandPage {
         if (kind === 'dispatch') this.drafts.clear();
         this.applyCase(result);
         // QA (10 Dec 2026): after Validate or Dispatch, open the next step instead of leaving the finished form on screen.
+        // Owner (16 Dec 2026): Next always moves on. A report that needs more information opens the chat with the
+        // resident (where the information comes from); a duplicate or not-actionable one opens Close the incident, even
+        // though its phase stays Received.
+        const decision = result.incident.triage?.decision;
         const next =
-          (kind === 'verify' || kind === 'dispatch') && phase !== b.incident.phase
-            ? this.caseNext(phase, result.incident.triage?.decision)
-            : null;
+          kind === 'verify' && decision === 'needs_information'
+            ? this.chatTab(result.incident.id)
+              ? 'chat'
+              : null
+            : kind === 'verify' || kind === 'dispatch'
+              ? this.caseNext(phase, decision)
+              : null;
         // E2E (10 Dec 2026): the same result in the card where the action was done, with what comes next. E2E (11 Dec
         // 2026): kept until the next action, also on the screen the page opens next for this incident (no timer); round
         // 7: only there, so another action's screen does not repeat it.

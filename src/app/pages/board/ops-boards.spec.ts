@@ -142,7 +142,7 @@ describe('FE-06 Command & response board (API builds)', () => {
       Array.from(el.querySelectorAll('select[aria-label="Phase"] option'))
         .map((o) => o.textContent!.replace(/\s+/g, ' ').trim())
         .slice(0, 3),
-    ).toEqual(['All phases (6)', 'Received (app: Submitted) (4)', 'Validated (app: Under Review) (2)']);
+    ).toEqual(['Any phase (6)', 'Received (4)', 'Validated (2)']);
     const panel = el.querySelector('aside.bpanel')!;
     expect(panel.querySelector('h2')?.textContent).toBe('Sample a');
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/a');
@@ -164,7 +164,9 @@ describe('FE-06 Command & response board (API builds)', () => {
     el.querySelectorAll<HTMLButtonElement>('table.blist button.rowpick')[1].click();
     fixture.detectChanges();
     expect(panel.querySelector('h2')?.textContent).toBe('Sample b');
-    expect(Array.from(panel.querySelectorAll('.bfoot a')).map((a) => a.textContent!.trim())).toEqual(['Open incident IR-2026-0011']);
+    expect(Array.from(panel.querySelectorAll('app-incident-panel .foot a')).map((a) => a.textContent!.replace(/\s+/g, ' ').trim())).toEqual(
+      ['Open report IR-2026-0011'],
+    );
   });
 
   it('keeps the queue when the phase totals cannot be read (the phase options just have no counts)', async () => {
@@ -175,22 +177,20 @@ describe('FE-06 Command & response board (API builds)', () => {
       () => fixture.detectChanges(),
     );
     const options = Array.from(el.querySelectorAll('select[aria-label="Phase"] option')).map((o) => o.textContent!.trim());
-    expect(options[0]).toBe('All phases');
+    expect(options[0]).toBe('Any phase');
     expect(options.some((t) => /\(\d+\)/.test(t))).toBe(false);
     expect(fixture.componentInstance.error()).toBe('');
   });
 
-  it('the Command overview has no chips, so it leads Back to the page it came from (Incident reports when opened directly)', async () => {
+  it('owner (16 Dec 2026): the Command overview opens under the same banner and tabs as the other sections', async () => {
     const { fixture, el } = await command('command', ['View']);
     await until(
-      () => !fixture.componentInstance.busy() && !!el.querySelector('.pagehead h1'),
+      () => !fixture.componentInstance.busy() && !!el.querySelector('app-board-tabs a.on'),
       () => fixture.detectChanges(),
     );
-    expect(el.querySelector('app-board-tabs')).toBeNull();
-    const back = el.querySelector<HTMLAnchorElement>('.pagehead .phtext > a.back')!;
-    expect(back.textContent?.trim()).toBe('Back');
-    expect(back.getAttribute('href')).toBe('/sakuna/incident-reports');
-    expect(back.nextElementSibling?.textContent).toBe('Command overview');
+    expect(el.querySelector('app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Command overview');
+    expect(el.querySelector('.pagehead')).toBeNull();
+    expect(el.querySelector('dl.figcards')).toBeNull();
   });
 
   it("opens an incident (the Incident reports board's Open report) with that report selected in the panel", async () => {

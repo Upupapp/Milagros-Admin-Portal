@@ -13,7 +13,9 @@ import { ImageViewer } from './image-viewer';
 import { fileSize, fileType } from '../core/files-api';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from './board/sakuna-chips';
-import { OPS_BOARD_STYLES, phaseBar, severityTone } from './board/ops-board';
+import { OPS_BOARD_STYLES, severityTone } from './board/ops-board';
+import { IncidentPanel, IncidentPanelView, incidentSeverity } from './board/incident-panel';
+import { IncidentProgress } from './step-progress';
 import {
   CommandIncident,
   CommandResource,
@@ -34,12 +36,25 @@ import {
 import { exactDateTime, ManilaPipe } from '../core/dates';
 import { Toasts } from '../core/toast';
 import { phaseTone } from '../core/status';
+import { RowOpen } from './row-open';
 
 const localTime = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 23);
 const CR = '/sakuna/command-and-response';
 @Component({
   selector: 'app-command',
-  imports: [ManilaPipe, FormsModule, RouterLink, PageFrame, BoardTabs, BackLink, Icon, ImageViewer],
+  imports: [
+    RowOpen,
+    ManilaPipe,
+    FormsModule,
+    RouterLink,
+    PageFrame,
+    BoardTabs,
+    BackLink,
+    Icon,
+    ImageViewer,
+    IncidentPanel,
+    IncidentProgress,
+  ],
   templateUrl: './command.html',
   styleUrls: ['./vulnerability.css', './command.css'],
   styles: [BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES],
@@ -181,8 +196,20 @@ export class CommandPage {
   stageAt(stage: string) {
     return Math.max(0, this.stages.indexOf(stage));
   }
-  bar(stage: string) {
-    return phaseBar(this.stageAt(stage), this.stages.length);
+  /** A sample stage ("Closure review") as the live phase key ("closure_review"), for the shared step line. */
+  phaseOf(stage: string) {
+    return stage.toLowerCase().replace(/ /g, '_');
+  }
+  /** A sample triage decision as the live decision key, so a report closed without a team skips the same steps. */
+  decisionOf(decision: string) {
+    return (
+      (
+        { 'Not actionable': 'not_actionable', Duplicate: 'duplicate', 'Needs more information': 'needs_information' } as Record<
+          string,
+          string
+        >
+      )[decision] ?? null
+    );
   }
   stageTone(stage: string) {
     return phaseTone(stage);
@@ -191,6 +218,32 @@ export class CommandPage {
   /** The queue's selected row (the first on the page until one is picked). */
   readonly pickedId = signal('');
   readonly picked = computed(() => this.paged().find((i) => i.id === this.pickedId()) ?? this.paged()[0] ?? null);
+  /** The shared incident panel (the live Command & response queue and Incident reports show the same one). */
+  readonly panel = computed<IncidentPanelView | null>(() => {
+    const i = this.picked();
+    if (!i) return null;
+    const sev = incidentSeverity(null, i.severity),
+      next = this.nextStep(i),
+      n = i.media?.length ?? 0;
+    return {
+      ref: i.id,
+      status: { label: i.stage, tone: this.stageTone(i.stage) },
+      tags: sev ? [sev] : [],
+      title: i.title,
+      line: 'Brgy. ' + i.barangay + ' · ' + exactDateTime(i.createdAt),
+      phase: this.phaseOf(i.stage),
+      decision: this.decisionOf(i.decision),
+      facts: [
+        { label: 'Reporter', value: i.reporter || 'Not recorded' },
+        { label: 'Type', value: i.category || 'Not recorded' },
+        { label: 'Source', value: this.sourceLabel(i.source) },
+        { label: 'Evidence', value: n ? n + (n === 1 ? ' file' : ' files') : 'None' },
+      ],
+      location: i.location ? { text: i.location, unverified: !i.locationConfirmed } : null,
+      primary: next ? { label: this.titles[next], link: this.link(next, i.id) } : null,
+      open: { label: 'Open report', link: this.link('incident', i.id), sr: i.id },
+    };
+  });
   /** The queue panel's next step for the incident's stage, when the person holds that step's action. */
   nextStep(i: CommandIncident): string | null {
     if (i.stage === 'Received' && this.may('Verify')) return 'validate';

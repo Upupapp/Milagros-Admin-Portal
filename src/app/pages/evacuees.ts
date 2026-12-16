@@ -24,10 +24,11 @@ import { SAKUNA_BOARD_STYLES, groupChips } from './board/sakuna-chips';
 import { OPS_BOARD_STYLES } from './board/ops-board';
 import { exactDateTime } from '../core/dates';
 import { toneOf } from '../core/status';
+import { RowOpen } from './row-open';
 const occurred = () => new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
 @Component({
   selector: 'app-evacuees',
-  imports: [FormsModule, RouterLink, PageFrame, BoardTabs, Icon],
+  imports: [RowOpen, FormsModule, RouterLink, PageFrame, BoardTabs, Icon],
   templateUrl: './evacuees.html',
   styleUrls: ['./vulnerability.css', './centres.css'],
   styles: [

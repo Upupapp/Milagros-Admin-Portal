@@ -151,11 +151,11 @@ export function residentStatus(x: Pick<RegisterItem, 'kind' | 'phase' | 'source'
   if (x.kind !== 'command' || x.source.channel !== 'resident_app' || !x.phase) return null;
   return RESIDENT_PHASE[x.phase]?.status ?? null;
 }
-/** The phase filter's choices: each staff word with the word the resident's app shows, e.g. "Responding (app: Processing)". */
-export const PHASE_CHOICES: [string, string][] = Object.entries(PHASE_LABELS).map(([k, v]) => [
-  k,
-  RESIDENT_PHASE[k] ? `${v} (app: ${RESIDENT_PHASE[k].status})` : v,
-]);
+/**
+ * The phase filter's choices, in the staff words only (owner, 16 Dec 2026: the "(app: …)" words made the dropdown hard
+ * to read); the six phases, since Milagros has no reports closed before this system.
+ */
+export const PHASE_CHOICES: [string, string][] = Object.entries(PHASE_LABELS).filter(([k]) => k !== 'legacy_closed');
 /** A row's tone: its phase, or its older-app status, in that phase's colour (`phaseTone`, core/status.ts). */
 export function statusTone(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
   return phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);

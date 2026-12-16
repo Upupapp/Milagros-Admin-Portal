@@ -13,20 +13,13 @@ import { BOARD_STYLES, BoardTabs, waited } from './board-kit';
 import { FilterPanel } from '../filter-panel';
 import { SAKUNA_BOARD_STYLES, groupChips } from './sakuna-chips';
 import { IncidentMap, MapPin } from '../live/incident-map';
+import { IncidentPanel, IncidentPanelView, incidentSeverity } from './incident-panel';
+import { IncidentProgress, StepProgress, statusStepStates } from '../step-progress';
 import { load, save } from '../../core/persist';
 import { mapPoint } from '../../core/centre-map';
 import { RESIDENT_PHASE, phaseTone } from '../../core/status';
+import { RowOpen } from '../row-open';
 
-/** A command case's phases in order (the words Command & response shows). */
-const PHASES = ['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'];
-const PHASE_SHORT: Record<string, string> = {
-  received: 'Received',
-  validated: 'Validated',
-  dispatched: 'Dispatched',
-  responding: 'Responding',
-  closure_review: 'Closure review',
-  closed: 'Closed',
-};
 const TYPE_ICON: Record<string, string> = {
   sos: 'bell',
   rescue: 'shield',
@@ -47,6 +40,7 @@ const TYPE_ICON: Record<string, string> = {
 @Component({
   selector: 'app-sakuna-incidents-board',
   imports: [
+    RowOpen,
     PageFrame,
     BoardTabs,
     RouterLink,
@@ -58,6 +52,9 @@ const TYPE_ICON: Record<string, string> = {
     NgTemplateOutlet,
     IncidentMap,
     FilterPanel,
+    IncidentPanel,
+    IncidentProgress,
+    StepProgress,
   ],
   template: `
     <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [board]="true" [live]="true" [figures]="bannerFigures()"
@@ -163,12 +160,12 @@ const TYPE_ICON: Record<string, string> = {
             @if (rows().length) {
               <!-- UI review FE-12: a wide table scrolls inside its card, so the page never scrolls sideways on a phone. -->
               <div class="table-wrap"><table class="blist compact"><caption class="sr-only">Reports</caption>
-                <thead><tr><th>Reference</th><th>Type · barangay</th><th>Phase</th><th class="r">Updated</th></tr></thead>
+                <thead><tr><th>Reference</th><th>Type · barangay</th><th>Step</th><th class="r">Updated</th></tr></thead>
                 <tbody>@for (x of rows(); track x.kind + x.id) {
-                  <tr [class.on]="isPicked(x)" (click)="pick(x)">
+                  <tr [class.on]="isPicked(x)" (click)="pick(x)" [appRowOpen]="route(x)">
                     <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.ref }}</span></button></td>
                     <td><span class="t2">{{ typeLabel(x.type) }}</span><span class="s">{{ x.barangay ? 'Brgy. ' + x.barangay : 'Barangay not recorded' }}@if (!hasPlace(x)) { · no location }</span></td>
-                    <td><span [class]="'pill plain ' + phasePill(x)">{{ statusLabel(x) }}</span>@if (residentStatus(x); as app) { <span class="s">App: {{ app }}</span> }</td>
+                    <td>@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
                     <td class="r"><a [routerLink]="route(x)" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + x.ref">{{ waited(x.updated_at) }} ago</a></td>
                   </tr>
                 }</tbody>
@@ -189,15 +186,15 @@ const TYPE_ICON: Record<string, string> = {
           }
           @if (rows().length) {
             <div class="scroll-x"><table class="blist" style="min-width: 740px"><caption class="sr-only">Reports</caption>
-              <thead><tr><th><span class="sr-only">Type</span></th><th>Report</th><th>Source</th><th>Disaster</th><th>Phase</th><th class="r">Waiting</th></tr></thead>
+              <thead><tr><th><span class="sr-only">Type</span></th><th>Report</th><th>Source</th><th>Disaster</th><th>Step</th><th class="r">Waiting</th></tr></thead>
               <tbody>@for (x of rows(); track x.kind + x.id) {
-                <tr [class.on]="isPicked(x)" (click)="pick(x)">
+                <tr [class.on]="isPicked(x)" (click)="pick(x)" [appRowOpen]="route(x)">
                   <td class="ic"><span [class]="'ico tone-' + sevTone(x)" aria-hidden="true"><app-icon [name]="icon(x)" [size]="16" /></span></td>
                   <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.title || 'Untitled' }}</span></button>
                     <span class="s"><a class="ref" [routerLink]="route(x)" (click)="$event.stopPropagation()">{{ x.ref }}</a> · {{ x.barangay || 'Barangay not recorded' }} · {{ typeLabel(x.type) }}</span></td>
                   <td><span [class]="'tag tone-' + sourceTone(x)">{{ sourceLabel(x) }}</span></td>
                   <td class="disaster">{{ disasterLabel(x) }}</td>
-                  <td><span class="bar" aria-hidden="true">@for (p of steps(x); track $index) { <i [class]="p"></i> }</span><span class="s">{{ statusLabel(x) }}@if (residentStatus(x); as app) { · app: {{ app }} }</span></td>
+                  <td class="stp">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
                   <td class="r">@if (x.phase !== 'closed' && x.phase !== 'legacy_closed' && x.legacy_status !== 'Closed') { <span class="w">{{ waited(x.received_at) }}</span> }@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> }</td>
                 </tr>
               }</tbody>
@@ -205,42 +202,11 @@ const TYPE_ICON: Record<string, string> = {
           }
         </section>
         <aside class="bcard bpanel" aria-label="Selected report">
-          @if (picked(); as x) {
-            <div class="wrap" style="gap: var(--s-2); align-items: center"><span class="ref">{{ x.ref }}</span>
-              @if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> }
-              <span [class]="'tag dot tone-' + statusTone(x)">{{ statusLabel(x) }}</span></div>
-            <h2>{{ x.title || 'Untitled' }}</h2>
-            <p class="bnote">{{ x.barangay || 'Barangay not recorded' }} · reported {{ date(x.received_at) }} via {{ sourceLabel(x) }} · {{ waited(x.received_at) }} ago</p>
-            @if (residentView(x); as rs) { <p class="rsees">In the resident’s app: <b>{{ rs.status }}</b> · {{ rs.step }}</p> }
-            @if (x.kind === 'command') {
-              <ol class="stages" aria-label="Phase">@for (p of phaseList; track p; let i = $index) {
-                <li [class.done]="i < phaseAt(x)" [class.now]="i === phaseAt(x)"><span class="dotc" aria-hidden="true"></span>{{ phaseShort[p] }}</li>
-              }</ol>
-            } @else {
-              <ol class="stages three" aria-label="Status">@for (s of legacyStatuses; track s; let i = $index) {
-                <li [class.done]="i < legacyAt(x)" [class.now]="i === legacyAt(x)"><span class="dotc" aria-hidden="true"></span>{{ s }}</li>
-              }</ol>
-            }
-            <dl class="kvs">
-              <div><dt>Reporter</dt><dd>{{ x.reporter_name || 'Not recorded' }}</dd></div>
-              <div><dt>Category</dt><dd>{{ typeLabel(x.type) }}</dd></div>
-              <div><dt>Evidence</dt><dd>@if (x.evidence_count && x.kind === 'command') {<a [routerLink]="route(x)" [queryParams]="{ files: 1 }">{{ x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') }} · View</a>} @else {{{ x.evidence_count ? x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') : 'None' }}}</dd></div>
-              <div><dt>Source</dt><dd>{{ sourceLabel(x) }}</dd></div>
-            </dl>
-            @if (x.location?.description) {
-              <div class="loc"><app-icon name="pin" [size]="16" /><div><span class="bsub">Location</span>@if (x.location?.mode === 'manual' || x.location?.mode === 'device_approximate') { <span class="tag tone-gold">Location unverified</span> }
-                <p>{{ x.location?.description }}</p></div></div>
-            }
-            <div class="bfoot">
-              @if (canValidate(x)) {
-                <a class="btn primary" [routerLink]="['/sakuna/command-and-response/validate', x.id]">Validate report <app-icon name="arrow" [size]="16" /></a>
-                <a class="btn" [routerLink]="route(x)">Open report</a>
-              } @else {
-                <a class="btn primary" [routerLink]="route(x)">Open report <app-icon name="arrow" [size]="16" /></a>
-              }
-            </div>
+          @if (panel(); as v) {
+            <!-- One incident panel everywhere (owner, 16 Dec 2026): the same one the Command & response queue shows. -->
+            <app-incident-panel [view]="v" />
           } @else {
-            <p class="bempty">Select a report to see its phase, reporter and location.</p>
+            <p class="bempty">Select a report to see its steps, reporter and location.</p>
           }
         </aside>
       </div>
@@ -258,23 +224,6 @@ const TYPE_ICON: Record<string, string> = {
     BOARD_STYLES +
     SAKUNA_BOARD_STYLES +
     `
-    /* Designer (9 Dec 2026): every filter is one height (--fh), in two even rows. Picker B (owner,
-       11 Dec 2026): the fields are square. */
-    .toolbar { --fh: calc(var(--ctl-sm) + var(--s-2)); gap: var(--s-3); }
-    .frow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
-    .toolbar .bsearch { flex: 1 1 18rem; min-width: 14rem; } .toolbar .bsearch input { min-height: var(--fh); border-radius: var(--r-md); font-size: var(--fs-sm); }
-    .fp { position: relative; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--fh); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); max-width: 100%; }
-    .fp:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-    /* 16rem fits the longest phase, "Responding (app: Processing)" (15 Dec 2026: 12rem cut it). */
-    .fp select { appearance: none; -webkit-appearance: none; field-sizing: content; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 0 calc(var(--s-5) + var(--s-1)) 0 0; min-height: calc(var(--fh) - 2px); max-width: 16rem; cursor: pointer; }
-    .fp input { min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; min-height: calc(var(--fh) - 2px); padding: 0; }
-    .fp select:focus-visible, .fp input:focus-visible { outline: none; }
-    .fp .pl { color: var(--muted); white-space: nowrap; }
-    .fp .chev { position: absolute; right: var(--s-3); display: inline-flex; pointer-events: none; color: var(--muted); }
-    /* In the Filters panel each field fills the row: its name on the left, its value on the right. */
-    app-filter-panel .fp { display: flex; width: 100%; }
-    app-filter-panel .fp select { flex: 1 1 auto; min-width: 0; max-width: 16rem; field-sizing: fixed; text-align: right; text-align-last: right; }
-    app-filter-panel .fp input { flex: 1 1 auto; text-align: right; }
     .dates { display: flex; flex-direction: column; gap: var(--s-2); }
     .layout { margin-left: auto; }
     /* The list card's top row: the heading, then the List | Summary switch and the pager at the right end. */
@@ -298,28 +247,10 @@ const TYPE_ICON: Record<string, string> = {
     .blist .r { white-space: nowrap; }
     .blist td.r .tag { margin-top: var(--s-1); }
     .w { display: block; color: var(--ink); font-variant-numeric: tabular-nums; }
-    .bar { display: flex; gap: var(--s-0); margin-bottom: var(--s-1); }
-    .bar i { width: var(--s-4); height: var(--s-1); border-radius: var(--r-pill); background: var(--line); }
-    .bar i.done { background: var(--brand); } .bar i.now { background: var(--processing); } .bar i.end { background: var(--green); }
-    .stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-1); }
-    .stages.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .stages li { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; font-size: var(--fs-2xs); color: var(--muted); }
-    .dotc { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brand-200); background: var(--white); }
-    .stages .done .dotc { border-color: var(--brand); background: var(--brand); }
-    .stages .now .dotc { border-color: var(--gold-600); background: var(--gold); }
-    .stages .now { color: var(--ink); font-weight: 500; }
-    .loc { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); color: var(--muted); }
-    .loc > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
-    .loc p { flex: 1 1 100%; margin: 0; font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
-    .bfoot .btn.primary { flex: 1 1 auto; justify-content: center; }
-    .rsees { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); font-size: var(--fs-sm); line-height: 1.5; color: var(--text); }
-    .rsees b { font-weight: 500; color: var(--ink); }
   `,
 })
 export class SakunaIncidentsBoard extends LiveIncidentRegister {
   private readonly who = inject(AccessService);
-  protected readonly phaseList = PHASES;
-  protected readonly phaseShort = PHASE_SHORT;
   protected readonly waited = waited;
   protected readonly exportOpen = signal(false);
   /**
@@ -412,28 +343,50 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   }
   /** The reviewed severity, else what the reporter said. */
   protected severity(x: RegisterItem) {
-    const s = x.reviewed_severity || x.reported_urgency;
-    return s && s !== 'unknown' ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+    return incidentSeverity(x.reviewed_severity, x.reported_urgency)?.label ?? '';
   }
   protected sevTone(x: RegisterItem) {
-    const s = (x.reviewed_severity || x.reported_urgency || '').toLowerCase();
-    return s === 'critical' || s === 'high' ? 'rose' : s === 'moderate' || s === 'medium' ? 'gold' : 'slate';
+    return incidentSeverity(x.reviewed_severity, x.reported_urgency)?.tone ?? 'slate';
   }
-  protected phaseAt(x: RegisterItem) {
-    const i = PHASES.indexOf(x.phase === 'legacy_closed' ? 'closed' : (x.phase ?? ''));
-    return i < 0 ? 0 : i;
+  /** An older-app report's statuses as steps; Closed ticks them all. */
+  protected legacyStates(x: RegisterItem) {
+    const done = x.legacy_status === this.legacyStatuses[this.legacyStatuses.length - 1];
+    return statusStepStates(this.legacyStatuses, x.legacy_status, done);
   }
-  protected legacyAt(x: RegisterItem) {
-    const i = (this.legacyStatuses as readonly string[]).indexOf(x.legacy_status ?? '');
-    return i < 0 ? 0 : i;
-  }
-  /** The phase bar: done, now and still to come (a closed case is all done). */
-  protected steps(x: RegisterItem): string[] {
-    const total = x.kind === 'command' ? PHASES.length : this.legacyStatuses.length;
-    const at = x.kind === 'command' ? this.phaseAt(x) : this.legacyAt(x);
-    const closed = at === total - 1;
-    return Array.from({ length: total }, (_, i) => (closed ? 'end' : i < at ? 'done' : i === at ? 'now' : ''));
-  }
+  /** The shared incident panel for the picked report (the Command & response queue builds the same one). */
+  protected readonly panel = computed<IncidentPanelView | null>(() => {
+    const x = this.picked();
+    if (!x) return null;
+    const files = x.evidence_count ? x.evidence_count + (x.evidence_count === 1 ? ' file' : ' files') : 'None';
+    const sev = this.severity(x);
+    return {
+      ref: x.ref,
+      status: { label: this.statusLabel(x), tone: this.statusTone(x) },
+      tags: sev ? [{ label: sev, tone: this.sevTone(x) }] : [],
+      title: x.title || 'Untitled',
+      line: [
+        x.barangay ? 'Brgy. ' + x.barangay : 'Barangay not recorded',
+        this.date(x.received_at),
+        this.waited(x.received_at) + ' ago',
+      ].join(' · '),
+      phase: x.kind === 'command' ? x.phase : null,
+      app: this.residentView(x)?.status ?? null,
+      legacy: x.kind === 'legacy' ? { statuses: this.legacyStatuses, status: x.legacy_status } : null,
+      facts: [
+        { label: 'Reporter', value: x.reporter_name || 'Not recorded' },
+        { label: 'Type', value: this.typeLabel(x.type) },
+        { label: 'Source', value: this.sourceLabel(x) },
+        x.evidence_count && x.kind === 'command'
+          ? { label: 'Evidence', value: files + ' · View', link: this.route(x), query: { files: 1 } }
+          : { label: 'Evidence', value: files },
+      ],
+      location: x.location?.description
+        ? { text: x.location.description, unverified: x.location.mode === 'manual' || x.location.mode === 'device_approximate' }
+        : null,
+      primary: this.canValidate(x) ? { label: 'Validate report', link: ['/sakuna/command-and-response/validate', x.id] } : null,
+      open: { label: 'Open report', link: this.route(x), sr: x.ref },
+    };
+  });
   /** Validation is a Command & response step (Verify); the case's own validate page takes it. */
   protected canValidate(x: RegisterItem) {
     const me = this.who.current();
