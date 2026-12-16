@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Tab } from '../core/nav';
 import { Icon } from '../core/ui';
+import { AccessTabs } from './access-tabs';
 
 export interface BannerFigure {
   value: string;
@@ -15,7 +16,7 @@ export interface BannerFigure {
 /** The top of every sub function page: banner and four figures. */
 @Component({
   selector: 'app-page-frame',
-  imports: [RouterLink, Icon, NgTemplateOutlet],
+  imports: [RouterLink, Icon, NgTemplateOutlet, AccessTabs],
   template: `
     <!-- One projection slot, shown by whichever banner renders (a second <ng-content> would take the content away). -->
     <ng-template #inBannerSlot><ng-content select="[inBanner]" /></ng-template>
@@ -74,7 +75,7 @@ export interface BannerFigure {
     <!-- FE-16/FE-17 (owner): no row of sub-function pills. It repeated the sidebar, which lists every page of the
          section the person can open (Sakuna's grouped pages keep the shell's group tabs). -->
     @if (tab().key === 'access' && ['roles', 'permissions', 'audit-log'].includes(active())) {
-      <nav class="wrap" aria-label="Emergency contacts"><a class="btn" [routerLink]="active() === 'roles' ? '/access/roles/disaster' : active() === 'permissions' ? '/access/permissions/operational' : '/access/audit-log/operational'">{{ active() === 'roles' ? 'Emergency contacts: who can do what' : active() === 'permissions' ? 'Emergency contacts: directory access' : 'Emergency contacts: change history' }}</a></nav>
+      <app-access-tabs [section]="active()" />
     }
     @if (stats().length) {
       <section class="stats" aria-label="Key figures">

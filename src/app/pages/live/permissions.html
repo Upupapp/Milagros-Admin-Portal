@@ -1,4 +1,4 @@
-<header class="hero"><h1>Staff permissions</h1><p>Choose a staff member, change what they can open and do, then save.</p></header>
+<app-page-frame [tab]="accessTab" active="permissions" title="Staff permissions" desc="Choose a staff member, change what they can open and do, then save." [live]="true" />
 @if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(busy()||writing()){<p role="status">{{writing()?'Saving permission changes…':'Loading current access…'}}</p>}
 @if(!canView()){<section class="card"><h2>Permissions access required</h2><p>Your current account cannot open the Permissions page.</p></section>}@else{
  @if(access.viewingAs()){<aside class="note warn">Viewing as another person. Permission changes are disabled; return to your own staff identity.</aside>}

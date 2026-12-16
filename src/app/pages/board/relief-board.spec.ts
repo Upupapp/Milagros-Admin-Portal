@@ -147,15 +147,18 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       () => f.detectChanges(),
     );
     expect(api.summary.mock.calls[1][0]).toEqual(expect.objectContaining({ event_id: 'd1', from: '2026-11-26' }));
-    // The flow keeps the week's figures (requests waiting are not counted by disaster).
-    expect(el.textContent).toContain('Family requests waiting3');
-    expect(el.textContent).toContain('Staff drafts to review: 2');
+    // Owner's pick A (17 Dec 2026): the number cards; requests waiting are not counted by disaster.
+    expect(el.textContent).toContain('Requests waiting3');
+    expect(el.textContent).toContain('Staff drafts: 2');
+    expect(el.textContent).toContain('Released in Sample Typhoon2');
+    expect(el.textContent).not.toContain('Open the requests');
+    expect(el.textContent).not.toContain('test data');
   });
 
   it('New-user walk (16 Dec 2026): counts the family requests the Requests tab opens, or says a review assignment is needed', async () => {
     const counted = await render();
     await until(
-      () => counted.el.textContent!.includes('Family requests waiting3'),
+      () => counted.el.textContent!.includes('Requests waiting3'),
       () => counted.f.detectChanges(),
     );
     expect(counted.el.querySelector('.bfigs, [aria-label="Key figures"]')?.textContent ?? counted.el.textContent).toContain('5');
@@ -170,7 +173,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       () => none.f.detectChanges(),
     );
     expect(intake.queue).not.toHaveBeenCalled();
-    expect(none.el.textContent).toContain('Ask the Super Admin to make you one.');
+    expect(none.el.textContent).toContain('Ask the Super Admin.');
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
       queue: vi.fn().mockResolvedValue({ items: [{}, {}, {}], next_cursor: null }),

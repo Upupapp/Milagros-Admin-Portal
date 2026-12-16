@@ -1,3 +1,4 @@
+import { RowOpen } from '../row-open';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -148,6 +149,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     ReliefCoveragePage,
     ReliefDecisionPage,
     ReliefPhysicalPage,
+    RowOpen,
   ],
   templateUrl: './relief-intakes.html',
   styleUrl: './relief-intakes.css',

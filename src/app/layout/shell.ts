@@ -17,6 +17,7 @@ import { Icon, initials } from '../core/ui';
 import { describeError } from '../core/api-client';
 import { NotificationBell } from './notification-bell';
 import { ToastHost } from './toasts';
+import { Toasts } from '../core/toast';
 
 /** Sidebar, top bar and the page outlet. The sidebar lists only what the current person was given. */
 @Component({
@@ -221,6 +222,7 @@ export class Shell {
   protected readonly pinnedDisasters = inject(PinnedDisasters);
   private readonly router = inject(Router);
   private readonly recordTab = inject(RecordTab);
+  private readonly toasts = inject(Toasts);
   private readonly shut = signal<Record<string, boolean>>({});
   protected readonly menuOpen = signal(false);
   private readonly url = toSignal(
@@ -416,12 +418,31 @@ export class Shell {
       if (next !== path && trigger !== 'popstate' && canScroll()) window.scrollTo({ top: 0, left: 0 });
       path = next;
     });
+    // Owner (17 Dec 2026): the Super Admin is never stuck in a relief flow. On a relief page the portal makes sure
+    // they hold every relief office, warehouse and review assignment (core/super-admin-relief.ts), then opens the
+    // page again so it reads with them.
+    effect(() => {
+      const url = this.url() ?? this.router.url;
+      const me = this.access.signedIn();
+      if (this.access.mode !== 'api' || !me?.superAdmin || !url.startsWith('/sakuna/relief-and-logistics')) return;
+      untracked(() => void this.openReliefToSuperAdmin(url));
+    });
     // A saved barangay filter the person can no longer see goes back to the whole scope.
     effect(() => {
       const f = this.access.scopeFilter();
       if (f === 'ALL' || !this.access.current().id) return;
       if (!this.barangays().includes(f)) untracked(() => this.access.scopeFilter.set('ALL'));
     });
+  }
+
+  private async openReliefToSuperAdmin(url: string) {
+    const { SuperAdminRelief } = await import('../core/super-admin-relief');
+    if (this.gone) return;
+    if (!(await this.injector.get(SuperAdminRelief).ensure()) || this.gone) return;
+    this.toasts.success('You now hold every relief office, warehouse and program, as Super Admin.');
+    if (this.router.url !== url) return;
+    await this.router.navigateByUrl('/', { skipLocationChange: true });
+    await this.router.navigateByUrl(url);
   }
 
   private async askUnread(force: boolean) {

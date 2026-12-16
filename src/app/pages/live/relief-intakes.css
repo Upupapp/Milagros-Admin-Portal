@@ -769,3 +769,53 @@ form > .btn {
 .pick.off b {
   color: var(--muted);
 }
+
+/* Owner (17 Dec 2026): the requests as one table when no request is open: the family and what they asked for in one
+   cell, then program, status, date and Open. A row lifts to the brand wash on hover and opens on a double click. */
+.reqwrap {
+  margin-top: var(--s-1);
+}
+.reqtable th {
+  padding: var(--s-2) var(--s-3);
+}
+.reqtable td {
+  padding: var(--s-3);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.reqtable tbody tr {
+  cursor: default;
+}
+.reqtable td.famcell {
+  max-width: 0;
+  width: 55%;
+  white-space: normal;
+}
+.reqtable .famcell a {
+  display: block;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.reqtable .famcell a:hover {
+  color: var(--brand-700);
+  text-decoration: underline;
+}
+.reqtable .needline {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.reqtable .when {
+  color: var(--muted);
+}
+.reqtable td.act {
+  width: 1%;
+  text-align: right;
+}
+.reqtable td.act .btn {
+  white-space: nowrap;
+}

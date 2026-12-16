@@ -284,6 +284,12 @@ describe('office assignments page (API mode)', () => {
     const { settle, text, click, tick, button } = await open('/access/permissions/office-access?domain=command');
     await settle(() => text().includes('Queue empty: has Command & response but no office'));
     expect(text()).toContain('Why is a queue empty?');
+    // Owner (17 Dec 2026, "tidy up this ui"): one tab row, the queue note in the side panel, no stacked pills.
+    const tabs = [...document.querySelectorAll('app-access-tabs nav.segbar a')];
+    expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Staff permissions', 'Office assignments', 'Emergency contacts']);
+    expect(tabs.find((a) => a.getAttribute('aria-current') === 'page')!.textContent!.trim()).toBe('Office assignments');
+    expect(document.querySelector('aside .why h2')!.textContent).toBe('Why is a queue empty?');
+    expect(text()).not.toContain('Emergency contacts: directory access');
     expect(text()).toContain('Sees everything (Super Admin)');
     click('Synthetic MDRRMO Staff', 'td button');
     await settle(() => text().includes('Has Command & response'));

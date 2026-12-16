@@ -9,7 +9,7 @@
  <dl class="facts"><div><dt>What the family asked for</dt><dd class="need">{{c.request.need}}</dd></div><div><dt>Identity</dt><dd>{{c.identity.status==='current'?'Verified':'Not verified yet'}}{{c.identity.source_label?' · checked against the household record':''}}</dd></div><div><dt>Your review assignment</dt><dd>{{c.assignment?.label??'None. Ask the Super Admin for one.'}}</dd></div><div><dt>Checked</dt><dd>{{c.server_time|manila}}</dd></div></dl>
  @if(c.separate_coverage_review){@for(reason of c.identity.reasons;track $index){<p class="notice">{{reason}}</p>}}
  <details><summary>Reference for support</summary><p>Request version {{c.request.version}}</p></details></section>}
-@for(reason of c.capabilities.reasons;track $index){<p class="notice">{{reason}}</p>}
+@if(c.programs.length){@for(reason of c.capabilities.reasons;track $index){<p class="notice">{{reason}}</p>}}
 <section class="card stack">@if(!embedded()){<h2>Program, item and quantity</h2>}
  @if(!c.programs.length){<p class="notice">No program is open to you yet. A program shows here once its rules are published and you have access to its office. The request stays saved.@if(superAdmin()){ <a [routerLink]="['/access/permissions/office-access']" [queryParams]="{domain:'relief',person:me()}">Give yourself access to the relief offices</a>.}@else{ Ask the Super Admin for access to the program's office.}</p>}
 @if(saved();as choice){@if(!editing()){<article class="entry saved-choice stack"><div class="head"><h3>Saved program choice</h3><span class="pill tone-green">Saved</span></div>

@@ -26,6 +26,8 @@ import { plainKey } from '../../core/plain-words';
 import { sidebarPlace } from '../../core/resident-groups';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { tabByKey } from '../../core/nav';
+import { PageFrame } from '../page-frame';
 
 type Pending = { schema: 1; actor: string; target_id: string; person_id: string; body: SavePermissionGrants };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -58,7 +60,7 @@ const empty = (): GrantDraft => ({ scope: [], tabs: {} });
 
 @Component({
   selector: 'app-live-permissions',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, PageFrame],
   templateUrl: './permissions.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
@@ -66,6 +68,8 @@ const empty = (): GrantDraft => ({ scope: [], tabs: {} });
   ],
 })
 export class LivePermissionsPage {
+  /** Access control, for the shared banner and its tab row (owner, 17 Dec 2026). */
+  protected readonly accessTab = tabByKey('access')!;
   readonly w = plainKey;
   /** A tab, sub function, item or action as shown; grants keep the catalog's key. */
   readonly label = displayLabel;

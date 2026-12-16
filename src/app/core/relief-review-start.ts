@@ -14,8 +14,9 @@ const same = (a: AssignmentControl['assignments'][number], scope: AssignmentScop
  * can give one. Each assignment is its own command; one already active is left alone, and a lost answer is checked by
  * reading the assignments again before it is called a failure.
  */
-export async function startReviewing(api: ReliefIntakeAssignmentApi, personId: string): Promise<void> {
+export async function startReviewing(api: ReliefIntakeAssignmentApi, personId: string): Promise<boolean> {
   const control = await api.control(personId);
+  let changed = false;
   const scopes: AssignmentScopeInput[] = [
     { kind: 'tulong_overall' },
     ...control.programs.map((p): AssignmentScopeInput => ({ kind: 'program', program_key: p.key })),
@@ -32,9 +33,12 @@ export async function startReviewing(api: ReliefIntakeAssignmentApi, personId: s
         scope,
         active: true,
       });
+      changed = true;
     } catch (e) {
       const again = await api.control(personId).catch(() => null);
       if (!again?.assignments.some((a) => same(a, scope) && a.active)) throw e;
+      changed = true;
     }
   }
+  return changed;
 }

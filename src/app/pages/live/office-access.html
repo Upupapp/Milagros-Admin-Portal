@@ -1,5 +1,4 @@
 <app-page-frame [tab]="tab" active="permissions" title="Office assignments" desc="Where each staff member works." [live]="live" />
-<nav class="wrap" aria-label="Permissions pages"><a class="btn" routerLink="/access/permissions">Staff permissions</a></nav>
 
 @if (gate() === 'permissions') {
   <section class="card"><h2>Permissions access required</h2><p>Your account cannot open Access control › Permissions, so it cannot see office assignments.</p></section>
@@ -7,10 +6,6 @@
   <section class="card"><h2>Admin users access required</h2><p>Office assignments list the staff from Access control › Admin users, which your account cannot open. Ask for Admin users as well as Permissions.</p></section>
 } @else {
   @if (!live) { <p class="sample" role="note"><b>Sample data.</b> Sample offices and assignments, kept in this browser only. Nothing is sent.</p> }
-  <section class="card why" aria-labelledby="why-h">
-    <h2 id="why-h">Why is a queue empty?</h2>
-    <p>A Sakuna work queue shows only records from the offices assigned to that person. Someone with a function such as Command &amp; response but no office sees an empty queue. Giving the function is done on <a routerLink="/access/permissions">Staff permissions</a>; who gets which office is the LGU's decision.</p>
-  </section>
 
   <!-- One bar per page (owner, 11 Dec 2026): the function switch is the bar; Show is a dropdown on its row. -->
   <div class="viewrow">
@@ -133,7 +128,14 @@
             <button type="button" class="btn danger" [disabled]="locked() || !draft().office_ids.length" (click)="takeAll()">Take away every office</button>
           </div>
         }
-      } @else { <p class="muted">Choose a staff member to see and change their {{ domain().item }} assignment.</p> }
+      } @else {
+        <!-- Owner (17 Dec 2026, "tidy up this ui"): the queue note moved here from its own card above the bar. -->
+        <p class="muted">Choose a staff member to see and change their {{ domain().item }} assignment.</p>
+        <div class="why">
+          <h2 id="why-h">Why is a queue empty?</h2>
+          <p>A Sakuna queue shows only records from a person's offices. With a function but no office, the queue is empty. Functions are given on <a routerLink="/access/permissions">Staff permissions</a>; who gets which office is the LGU's decision.</p>
+        </div>
+      }
     </aside>
   </div>
 

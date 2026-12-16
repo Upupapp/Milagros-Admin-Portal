@@ -13,11 +13,11 @@ import { PinnedDisasters } from '../../core/disasters-api';
 import { Icon } from '../../core/ui';
 import { BannerFigure } from '../page-frame';
 import { BOARD_STYLES } from './board-kit';
+import { KpiCard } from '../kpi-card';
 import { ReliefTabs } from '../live/relief-kit';
 import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-api';
 import { startReviewing } from '../../core/relief-review-start';
 import { manilaDay } from '../../core/dates';
-import { InfoTip } from '../info-tip';
 
 const BASE = '/sakuna/relief-and-logistics';
 /** Warehouses read for the stock block (each is one inventory read). */
@@ -32,10 +32,10 @@ const day = (d: Date) => manilaDay(d);
  */
 @Component({
   selector: 'app-relief-board',
-  imports: [ReliefTabs, RouterLink, Icon, InfoTip],
+  imports: [ReliefTabs, RouterLink, Icon, KpiCard],
   template: `
     <!-- Owner's pick A (17 Dec 2026): the same banner and four tabs as every relief page; the period sits at the tabs' right. -->
-    <app-relief-tabs active="overview" [figures]="figures()" [stock]="inv() ? !!inv()!.capabilities?.view_inventory : undefined" [counts]="tabCounts()">
+    <app-relief-tabs active="overview" [stock]="inv() ? !!inv()!.capabilities?.view_inventory : undefined" [counts]="tabCounts()">
       @if (canView()) { <a inBanner class="btn light" [routerLink]="[base, 'needs']"><app-icon name="mail" [size]="16" />Review requests</a> }
       @if (inv()?.capabilities?.receive_stock) { <a inBanner class="btn ghost" [routerLink]="[base, 'stock-receive']"><app-icon name="download" [size]="16" />Receive stock</a> }
       @if (canView()) {
@@ -49,24 +49,19 @@ const day = (d: Date) => manilaDay(d);
     </app-relief-tabs>
     @if (canView()) {
       @if (error()) { <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
-      <section class="bcard rise d1" aria-labelledby="rf-h">
-        <h2 id="rf-h">Relief flow</h2>
-        @if (relief(); as r) {
-          <ol class="flow">
-            <li class="st1"><span class="n">1</span><span class="fl">Family requests waiting</span>
-              @if (family(); as f) {
-                @if (f.state === 'counted') { <b>{{ f.count }}</b><a class="bnote" [routerLink]="[base, 'needs']">Open the requests</a> }
-                @else if (f.state === 'no_assignment') { @if (canAssign()) { <span class="bnote">Only reviewers see them.</span><button type="button" class="btn small primary" [disabled]="starting()" (click)="startReviewing()">{{ starting() ? 'Starting' : 'Start reviewing requests' }}</button>@if (startError()) { <span class="bnote" role="alert">{{ startError() }}</span> } } @else { <b>–</b><span class="bnote">Only reviewers see them. Ask the Super Admin to make you one.</span> } }
-                @else { <b>–</b><span class="bnote">Not counted</span> }
-              } @else { <b>…</b> }
-              @if (r.pending_review) { <span class="bnote">Staff drafts to review: {{ r.pending_review }}</span> }</li>
-            <li class="arrow" aria-hidden="true"><app-icon name="chevron" [size]="16" /></li>
-            <li class="st4"><span class="n">2</span><span class="fl">Released this week</span><b>{{ r.releases_in_range }}</b></li>
-          </ol>
-        } @else if (!busy()) { <p class="bempty">Relief figures are not available to you.</p> }
-      </section>
-      <div class="bsplit">
-        <section class="bcard rise d2" aria-labelledby="rb-h" [attr.aria-busy]="pBusy()">
+      <!-- Owner's pick A (17 Dec 2026): three number cards, then two rows of cards that end level. Every card opens its
+           page on a click and lifts on hover; the banner figures, "Open the requests" and the test-data line are gone. -->
+      <div class="kpis">
+        <app-kpi-card class="rise d1" label="Requests waiting" icon="mail" tone="tone-blue" [value]="waitingValue()" [note]="waitingNote()"
+          [tags]="draftTags()" [chart]="false" [link]="[base, 'needs']" linkWords="Go to Requests" />
+        <app-kpi-card class="rise d1" [label]="'Released ' + periodWords()" icon="box" tone="tone-green" [value]="releasedValue()"
+          [note]="releasedNote()" [chart]="false" [link]="[base, 'distribution-lookup']" linkWords="Go to Hand out" />
+        <app-kpi-card class="rise d1" label="Low stock" icon="alert" [tone]="stock() && stock()!.low_stock_lots ? 'tone-gold' : 'tone-brand-soft'"
+          [value]="num(stock()?.low_stock_lots)" [unit]="stock() ? 'of ' + stock()!.lots + (stock()!.lots === 1 ? ' batch' : ' batches') : ''"
+          [note]="lowNote()" [chart]="false" [link]="inv()?.capabilities?.view_inventory ? [base, 'inventory'] : null" linkWords="Go to Stock" />
+      </div>
+      <div class="brow">
+        <a class="bcard go lift rise d2" [routerLink]="[base, 'stock-ledger']" aria-labelledby="rb-h" [attr.aria-busy]="pBusy()">
           <div class="bhead"><h2 id="rb-h">Releases by barangay</h2>@if (byBrgy(); as rows) { <span class="bnote">{{ brgyLine() }}</span> }</div>
           @if (pError()) { <p class="bempty" role="alert">{{ pError() }}</p> }
           @else if (byBrgySrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <p class="bempty" role="status">Releases by barangay need the latest server.</p> }
@@ -81,8 +76,8 @@ const day = (d: Date) => manilaDay(d);
               @if (noRelease()) { <p class="bnote">{{ noRelease() }}</p> }
             } @else { <p class="bempty">No relief was released {{ periodWords() }}.</p> }
           } @else if (!pBusy() && !busy()) { <p class="bempty">Relief figures are not available to you.</p> }
-        </section>
-        <aside class="bcard rise d2" aria-labelledby="ri-h">
+        </a>
+        <a class="bcard go lift rise d2" [routerLink]="[base, 'stock-ledger']" aria-labelledby="ri-h">
           <h2 id="ri-h">By item</h2>
           @if (byItemSrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <p class="bempty" role="status">Releases by item need the latest server.</p> }
           @else if (byItem(); as items) {
@@ -90,39 +85,22 @@ const day = (d: Date) => manilaDay(d);
               <ul class="items">@for (i of items; track i.item + i.unit) { <li><span>{{ i.item }}</span><b>{{ qty(i.quantity) }} <small>{{ i.unit }}</small></b></li> }</ul>
             } @else { <p class="bempty">Nothing was released {{ periodWords() }}.</p> }
           } @else if (!pBusy() && !busy()) { <p class="bempty">Relief figures are not available to you.</p> }
-        </aside>
+        </a>
       </div>
-      <div class="bsplit">
-        <section class="bcard rise d2" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
-          <div class="bhead"><div class="named"><h2 id="rs-h">Stock on hand</h2><app-info about="Stock on hand"><p>Free and held stock for each batch. The bar is the free share of what is on hand.</p></app-info></div>
-            @if (inv()?.capabilities?.view_inventory) { <a class="btn small" [routerLink]="[base, 'inventory']">Inventory</a> }</div>
-          @if (lots().length) {
-            <ul class="bars">@for (l of lots(); track l.lot_id) {
-              <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · {{ batchName(l.lot_code) }}</span></span>
-                <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
-                <span class="bv">{{ l.balance.available === null ? 'Not recorded' : q(l.balance.available) }} <small>free of {{ l.balance.on_hand === null ? 'Not recorded' : q(l.balance.on_hand) }} {{ l.unit.unit_code }}</small></span>
-                <span [class]="'tag ' + (l.balance.low_stock ? 'tone-gold' : l.balance.low_stock === false ? 'tone-green' : 'tone-slate')">{{ l.balance.low_stock ? 'Low' : l.balance.low_stock === false ? 'OK' : 'Unknown' }}</span></li>
-            }</ul>
-            @if (moreWarehouses()) { <p class="bnote">Showing {{ maxWarehouses }} of {{ inv()!.warehouses.length }} warehouses. The inventory has the rest.</p> }
-          } @else if (!busy()) {
-            <p class="bempty">{{ !inv() ? 'Stock recording is not available yet.' : !inv()!.capabilities.view_inventory ? 'Stock levels are not in your access.' : 'No stock batches are recorded yet.' }}</p>
-          }
-        </section>
-        <aside class="bcard bpanel rise d3" aria-labelledby="rl-h">
-          <div class="bhead"><h2 id="rl-h">Below the low-stock line</h2>@if (stock(); as s) { <span class="bnote">{{ s.low_stock_lots }} of {{ s.lots }} batches</span> }</div>
-          @if (stock(); as s) {
-            @if (s.items_low.length) {
-              <ul class="lows">@for (i of s.items_low; track i.lot_id) {
-                <li>@if (inv()?.capabilities?.view_inventory) {
-                    <a [routerLink]="[base, 'inventory']" [queryParams]="{ lot: i.lot_id }"><span class="t">{{ i.item }}</span><span class="s">{{ i.available ?? 'Unknown' }} free · line {{ i.line }} {{ i.unit_code }} · {{ i.warehouse }}</span></a>
-                  } @else { <span class="t">{{ i.item }}</span><span class="s">{{ i.available ?? 'Unknown' }} free · line {{ i.line }} {{ i.unit_code }} · {{ i.warehouse }}</span> }</li>
-              }</ul>
-            } @else { <p class="bempty">No batch is below its low-stock line.</p> }
-            @if (s.unknown_lots) { <p class="bnote">{{ s.unknown_lots }} batch{{ s.unknown_lots === 1 ? '' : 'es' }} with an unknown balance.</p> }
-          } @else if (!busy()) { <p class="bempty">Stock figures are not available to you.</p> }
-        </aside>
-      </div>
-      <p class="bnote">Relief stock is test data until the LGU confirms the stock records.</p>
+      <a class="bcard go lift rise d3" [routerLink]="inv()?.capabilities?.view_inventory ? [base, 'inventory'] : null" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
+        <div class="bhead"><div class="named"><h2 id="rs-h">Stock on hand</h2></div>@if (stock(); as s) { <span class="bnote">{{ s.low_stock_lots ? s.low_stock_lots + ' below the low-stock line, listed first' : 'Every batch is above its low-stock line' }}</span> }</div>
+        @if (lots().length) {
+          <ul class="bars">@for (l of lowFirst(); track l.lot_id) {
+            <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · {{ batchName(l.lot_code) }}</span></span>
+              <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
+              <span class="bv">{{ l.balance.available === null ? 'Not recorded' : q(l.balance.available) }} <small>free of {{ l.balance.on_hand === null ? 'Not recorded' : q(l.balance.on_hand) }} {{ l.unit.unit_code }}</small></span>
+              <span [class]="'tag ' + (l.balance.low_stock ? 'tone-gold' : l.balance.low_stock === false ? 'tone-green' : 'tone-slate')">{{ l.balance.low_stock ? 'Low' : l.balance.low_stock === false ? 'OK' : 'Unknown' }}</span></li>
+          }</ul>
+          @if (moreWarehouses()) { <p class="bnote">Showing {{ maxWarehouses }} of {{ inv()!.warehouses.length }} warehouses. Stock has the rest.</p> }
+        } @else if (!busy()) {
+          <p class="bempty">{{ !inv() ? 'Stock recording is not available yet.' : !inv()!.capabilities.view_inventory ? 'Stock levels are not in your access.' : 'No stock batches are recorded yet.' }}</p>
+        }
+      </a>
     } @else {
       <p class="bempty">This page needs Relief &amp; logistics access. Ask an administrator for it.</p>
     }
@@ -130,6 +108,13 @@ const day = (d: Date) => manilaDay(d);
   styles:
     BOARD_STYLES +
     `
+    .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
+    @media (max-width: 900px) { .kpis { grid-template-columns: minmax(0, 1fr); } }
+    .brow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }
+    @media (max-width: 1100px) { .brow { grid-template-columns: minmax(0, 1fr); } }
+    a.bcard.go { color: inherit; text-decoration: none; cursor: pointer; }
+    a.bcard.go:hover h2 { color: var(--brand-700); }
+    a.bcard.go:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
     .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); max-width: 100%; min-width: 0; }
     /* the period list never runs past a phone screen (designer, 9 Dec 2026) */
     .filters .vfield { max-width: 100%; min-width: 0; } .filters .vfield select { flex: 1 1 auto; min-width: 0; text-overflow: ellipsis; }
@@ -249,6 +234,45 @@ export class ReliefBoard {
   protected waitingFigure(): string {
     return this.waitingCount() ?? '–';
   }
+  /** A count for a card, or a dash when it is not known. */
+  protected num(v: number | null | undefined) {
+    return typeof v === 'number' ? String(v) : '–';
+  }
+  /** The family requests in the first card; staff drafts show as a tag beside them. */
+  protected waitingValue() {
+    const f = this.family();
+    return f?.state === 'counted' ? f.count : f ? '–' : '…';
+  }
+  protected waitingNote() {
+    const f = this.family();
+    if (f?.state === 'no_assignment')
+      return this.canAssign() ? 'Open Requests to start reviewing' : 'Only reviewers see them. Ask the Super Admin.';
+    if (f?.state === 'unknown') return 'Not counted';
+    return 'Families waiting for a review';
+  }
+  protected readonly draftTags = computed(() => {
+    const d = this.relief()?.pending_review;
+    return typeof d === 'number' && d > 0 ? [{ text: 'Staff drafts: ' + d, tone: 'tone-gold' }] : [];
+  });
+  /** Releases in the chosen period: the barangay rows' total when they are read, else the summary's count. */
+  protected releasedValue() {
+    const rows = this.byBrgy();
+    return rows ? String(rows.reduce((a, r) => a + r.releases, 0)) : this.num(this.relief()?.releases_in_range);
+  }
+  protected releasedNote() {
+    return this.byBrgy() ? this.brgyLine() : 'Relief handed out';
+  }
+  protected lowNote() {
+    const s = this.stock();
+    if (!s) return 'Not counted';
+    if (!s.low_stock_lots) return 'Every batch is above its line';
+    const first = s.items_low[0];
+    return first ? first.item + ' · ' + first.warehouse : 'Below the low-stock line';
+  }
+  /** Stock on hand, the batches below their low-stock line first. */
+  protected readonly lowFirst = computed(() =>
+    [...this.lots()].sort((a, b) => Number(!!b.balance.low_stock) - Number(!!a.balance.low_stock)),
+  );
   /** Reads the family-request queue, 20 at a time, up to 100. */
   private async countFamily(epoch: number) {
     try {

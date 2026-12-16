@@ -280,6 +280,41 @@ export class OfficeAccessApi {
     throw new ApiError(409, 'OFFICE_ACCESS_LIMIT', 'Too many assignments to list here');
   }
 
+  /**
+   * Owner (17 Dec 2026): "super admin can do everything". The server opens a relief office or warehouse only to whoever
+   * holds an explicit row for it, the Super Admin included, so a Super Admin was stuck at "Choose the program" and at
+   * the QR hand-out. This gives the signed-in Super Admin every office and every warehouse in one save, keeping any they
+   * hold. Only the actual Super Admin may save it (the server checks). Returns true when it saved a change.
+   */
+  async openReliefToSelf(personId: string, signal?: AbortSignal): Promise<boolean> {
+    const target = await this.reliefTarget(personId, signal);
+    const offices = new Set([...target.access.office_ids, ...(await this.offices(signal)).map((o) => o.id)]);
+    const ctx = await this.client.get<{ inventory: { warehouses: { id: string; office_id: string }[] } }>('/staff/relief-context', {
+      signal,
+    });
+    const warehouses = new Set([
+      ...target.access.warehouse_ids,
+      ...ctx.inventory.warehouses.filter((w) => offices.has(w.office_id)).map((w) => w.id),
+    ]);
+    const officeIds = [...offices].sort().slice(0, 100),
+      warehouseIds = [...warehouses]
+        .filter(
+          (id) =>
+            ctx.inventory.warehouses.some((w) => w.id === id && officeIds.includes(w.office_id)) ||
+            target.access.warehouse_ids.includes(id),
+        )
+        .sort()
+        .slice(0, 100);
+    const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((v, i) => v === [...b].sort()[i]);
+    if (same(officeIds, target.access.office_ids) && same(warehouseIds, target.access.warehouse_ids)) return false;
+    await this.client.put('/staff/relief-access/' + encodeURIComponent(target.target.profile_id), {
+      expected_version: target.access.version,
+      office_ids: officeIds,
+      warehouse_ids: warehouseIds,
+    });
+    return true;
+  }
+
   /** Relief's own read: the current row and the staff profile id the evacuation and relief writes take. */
   reliefTarget(personId: string, signal?: AbortSignal) {
     return this.client.get<ReliefTarget>('/staff/relief-access-targets/' + encodeURIComponent(personId), { signal });
