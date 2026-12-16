@@ -220,6 +220,9 @@ describe('S09 protected actor boundary', () => {
     const generate = vi.fn(async (_params: ExecutiveParams, _key: string) => report());
     (page.api as unknown as { generate: typeof generate }).generate = generate;
     const saved = page.report();
+    // The period ends before the cut-off used below.
+    page.setParam('from', '2026-10-14T00:00:00.000Z');
+    page.setParam('through', '2026-10-15T00:00:00.000Z');
     page.setKnowledgeMode('historical');
     page.setTime('cutoff', '');
     fixture.detectChanges();
@@ -415,5 +418,97 @@ describe('The report area starts as everything, said openly', () => {
     await page.generate();
     expect(generate).not.toHaveBeenCalled();
     expect(page.error()).toBe('Choose an event and at least one office and barangay.');
+  });
+});
+
+// E2E review (16 Dec 2026), section 08: one library with a kind filter, the report on one page, the date problem by the dates.
+describe('Reports: one library, one place to make a report', () => {
+  async function library(items: ExecutiveReport[], view = 'library') {
+    const actor = signal(structuredClone(person));
+    const api = {
+      context: async () => context,
+      list: vi.fn(async () => ({ items, next_cursor: null })),
+      get: vi.fn(async () => items[0]),
+      improvements: vi.fn(async () => ({ items: [], next_cursor: null })),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveExecutivePage],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, queryParamMap: new BehaviorSubject(convertToParamMap({})) } },
+        { provide: AccessService, useValue: { current: actor, signedIn: actor, viewingAs: () => false } },
+        { provide: ExecutiveApi, useValue: api },
+        officeHint({ offices: 1, extra: null }).provider,
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveExecutivePage),
+      page = fixture.componentInstance,
+      el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => !!page.context() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { fixture, page, el, api };
+  }
+  const buttons = (el: HTMLElement) => Array.from(el.querySelectorAll('button, a')).map((b) => b.textContent!.trim());
+  it('shows four screens instead of eight, and filters the one library by kind', async () => {
+    const other = report();
+    other.id = 'other';
+    other.manifest.kind = 'situation';
+    const { fixture, page, el } = await library([report(), other]);
+    expect(Array.from(el.querySelectorAll('.section-nav a')).map((a) => a.textContent)).toEqual([
+      'Report library',
+      'Make a report',
+      'Relief distribution',
+      'After-action',
+    ]);
+    expect(el.querySelectorAll('article.rrow')).toHaveLength(2);
+    page.kindFilter.set('damage');
+    fixture.detectChanges();
+    expect(el.querySelectorAll('article.rrow')).toHaveLength(1);
+    page.kindFilter.set('evacuation');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('No Evacuation & relief report here yet.');
+    expect(el.textContent).not.toContain('No saved report selected');
+  });
+  it('opens a report on one page: figures and downloads first, the rest folded, no steps', async () => {
+    const r = report();
+    const { fixture, page, el } = await library([r]);
+    await page.open(r.id);
+    fixture.detectChanges();
+    expect(el.querySelector('.steps')).toBeNull();
+    expect(el.querySelector('section.card h2')?.textContent).toContain('Damage & needs report · SYNTHETIC-PROTECTED-EVENT');
+    expect(buttons(el.querySelector('section.card')!)).toContain('Download spreadsheet');
+    expect(Array.from(el.querySelectorAll('details.fold')).every((d) => !(d as HTMLDetailsElement).open)).toBe(true);
+    page.closeReport();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Saved reports');
+  });
+  it('says a future end time beside the dates and sends nothing', async () => {
+    const { fixture, page, el } = await library([], 'situation');
+    const generate = vi.fn(async () => report());
+    (page.api as unknown as { generate: typeof generate }).generate = generate;
+    expect(page.periodProblem()).toBe('');
+    page.setParam('through', new Date(Date.now() + 3600000).toISOString());
+    fixture.detectChanges();
+    expect(el.querySelector('#period-problem')?.textContent).toBe('The end time can’t be in the future.');
+    await page.generate();
+    expect(generate).not.toHaveBeenCalled();
+    page.setParam('through', new Date(Date.now() - 2 * 86400000).toISOString());
+    expect(page.periodProblem()).toBe('The period must start before it ends.');
+    page.setParam('from', new Date(Date.now() - 400 * 86400000).toISOString());
+    expect(page.periodProblem()).toBe('Choose a period of 366 days or less.');
+    page.setParam('from', new Date(Date.now() - 3 * 86400000).toISOString());
+    await page.generate();
+    expect(generate).toHaveBeenCalledOnce();
+  });
+  it('keeps the past cut-off under More options, open once it is used', async () => {
+    const { fixture, page, el } = await library([], 'damage');
+    const more = () => el.querySelector('details.more') as HTMLDetailsElement;
+    expect(more().open).toBe(false);
+    page.setKnowledgeMode('historical');
+    fixture.detectChanges();
+    expect(more().open).toBe(true);
   });
 });

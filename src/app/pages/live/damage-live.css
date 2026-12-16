@@ -70,16 +70,10 @@
 .g2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.cats {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-}
 @media (max-width: 736px) {
   .g2 {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.g3 {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
 }
 .g4 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
@@ -92,9 +86,6 @@
   color: var(--slate);
   font-size: var(--fs-sm);
 }
-.cats textarea {
-  min-height: calc(var(--s-8) * 2);
-}
 .cat,
 .need,
 .fam {
@@ -106,23 +97,6 @@
   width: 100%;
   margin-bottom: var(--s-2);
 }
-.owner .field {
-  margin-bottom: var(--s-2);
-}
-.owner .wrap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-.need > p {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--slate);
-}
-.needfoot {
-  display: flex;
-  justify-content: flex-end;
-}
 .savebar {
   display: flex;
   flex-wrap: wrap;
@@ -133,4 +107,146 @@
 }
 .savebar .muted {
   font-size: var(--fs-sm);
+}
+/* E2E review (16 Dec 2026): one row per damage category and per need, facts as a short table, one set of steps. */
+.catrow {
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr) minmax(0, 2fr) auto;
+  align-items: end;
+}
+.need {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(5.5rem, 0.8fr) minmax(6.5rem, 0.9fr) minmax(0, 2fr) minmax(0, 1.2fr) auto;
+  gap: var(--s-3);
+  align-items: end;
+}
+@media (max-width: 1280px) {
+  .catrow,
+  .need {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .need .wide {
+    grid-column: 1 / -1;
+  }
+  .need .btn,
+  .catrow .btn {
+    justify-self: start;
+  }
+}
+@media (max-width: 480px) {
+  .catrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.adds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+}
+.adds span {
+  font-weight: 500;
+  margin-right: var(--s-1);
+}
+.file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+}
+.left {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.facts {
+  min-width: 0;
+  width: 100%;
+  border-collapse: collapse;
+}
+.facts th,
+.facts td {
+  padding: var(--s-2) var(--s-3) var(--s-2) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.facts th {
+  width: 38%;
+  font-weight: 400;
+  color: var(--slate);
+}
+.facts td {
+  color: var(--ink);
+  font-weight: 500;
+}
+.facts tr:last-child > * {
+  border-bottom: 0;
+}
+.decide {
+  align-items: start;
+}
+.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.sumhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.sumhead .muted {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+}
+.totals {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+.totals p,
+.from {
+  margin: 0;
+}
+.more > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.more[open] > summary {
+  margin-bottom: var(--s-3);
+}
+.note {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-50);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+.note.warn {
+  background: var(--gold-50);
+}
+.note.bad {
+  background: var(--rose-50);
+  color: var(--rose);
+}
+section.note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-4);
+}
+.wrap {
+  gap: var(--s-2);
+}
+.filters > .btn {
+  align-self: end;
+  justify-self: start;
+}
+
+/* A row's buttons stay on one line, so a phone does not stretch every row. */
+td .wrap {
+  flex-wrap: nowrap;
 }

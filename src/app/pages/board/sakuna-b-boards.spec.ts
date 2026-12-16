@@ -85,6 +85,28 @@ describe('FE-01 Damage & needs board', () => {
     ]);
   });
 
+  it('says once, in one card with one button, that there is no disaster event yet', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: AccessService,
+          useValue: access(person({ 'Damage & needs': ['View', 'Edit assessment', 'Consolidate assessments'] }, ['damage-and-needs'])),
+        },
+        { provide: DamageApi, useValue: { ...api, events: async () => ({ items: [], next_cursor: null }) } },
+      ],
+    });
+    const f = TestBed.createComponent(DamageBoard),
+      el = f.nativeElement as HTMLElement;
+    await until(
+      () => !!el.querySelector('.noevent'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelectorAll('.bcard')).toHaveLength(1);
+    expect(Array.from(el.querySelectorAll('.noevent a')).map((a) => a.textContent!.trim())).toEqual(['Add a disaster event']);
+    expect(el.textContent).not.toContain('–');
+  });
+
   it('shows no review, capture or summary link to a person who cannot open them', async () => {
     const el = await open(person({ 'Damage & needs': ['View'] }, ['damage-and-needs']));
     expect(el.querySelector('a[href*="/review/"]')).toBeNull();
