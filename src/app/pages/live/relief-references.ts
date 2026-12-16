@@ -22,6 +22,7 @@ import type {
 import { Toasts } from '../../core/toast';
 import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
+import { nextCycleCode, nextCycleName } from '../../core/relief-cycle-code';
 import { RELIEF_STYLES, officeShortName } from './relief-kit';
 
 /** Everything the three forms can hold. Each kind sends only its own fields. */
@@ -404,6 +405,13 @@ export class ReliefReferencesPanel {
   private key: { scope: string; payload: string; uuid: string } | null = null;
 
   constructor() {
+    // A new cycle's code and name follow the newest cycle, so they are filled in again once the cycle list arrives.
+    effect(() => {
+      this.cycles();
+      untracked(() => {
+        if (this.formOpen() && this.kind() === 'cycle' && !this.editing()) this.fillCycle();
+      });
+    });
     effect(() => {
       JSON.stringify([this.access.signedIn()?.id, this.access.current(), this.access.viewingAs()]);
       this.canManage();
@@ -554,12 +562,28 @@ export class ReliefReferencesPanel {
     this.error.set('');
     this.notice.set('');
     this.invalid.set([]);
+    if (kind === 'cycle') this.fillCycle();
+  }
+  /** The code and name last filled in for a new cycle: refilled when the office changes, unless the person typed their own. */
+  private autoCycle = { code: '', name: '' };
+  private fillCycle() {
+    const d = this.draft(),
+      mine = this.cycles().filter((c) => !d.office_id || c.office_id === d.office_id),
+      code = nextCycleCode(mine),
+      name = nextCycleName(mine);
+    this.draft.update((x) => ({
+      ...x,
+      code: !x.code || x.code === this.autoCycle.code ? code : x.code,
+      name: !x.name || x.name === this.autoCycle.name ? name : x.name,
+    }));
+    this.autoCycle = { code, name };
   }
   set<K extends DraftField>(key: K, value: ReferenceDraft[K]) {
     if (this.formLocked() || this.fixed(key)) return;
     this.draft.update((d) => ({ ...d, [key]: value }));
     this.error.set('');
     this.invalid.set(this.invalid().filter((f) => f !== key));
+    if (key === 'office_id' && this.kind() === 'cycle' && !this.editing()) this.fillCycle();
   }
   time(key: 'checked_at' | 'expires_at' | 'opens_at' | 'closes_at', value: string) {
     this.set(key, reliefTimeFromPHT(value));

@@ -77,7 +77,7 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     const { fixture, page, el } = await setup();
     const text = () => el.textContent ?? '';
     expect(text()).not.toContain('Save relief record');
-    expect(text()).toContain('Add a record from a list');
+    expect(text()).toContain('A paper list shows relief that isn');
     page.startAdd();
     fixture.detectChanges();
     expect(text()).toContain('Save relief record');
@@ -125,7 +125,7 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     const el = fixture.nativeElement as HTMLElement;
     const text = el.textContent!;
     expect(text.indexOf('Check saved')).toBeGreaterThan(-1);
-    expect(text.indexOf('Check saved')).toBeLessThan(text.indexOf('1. Relief lists to check'));
+    expect(text.indexOf('Check saved')).toBeLessThan(text.indexOf('What was checked'));
     expect(text).toContain('Go to the decision');
     expect(text).not.toContain('Save check result');
     const button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.includes('Save a new check'))!;

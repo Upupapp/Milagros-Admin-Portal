@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { bump, nextCycleCode, nextCycleName } from './relief-cycle-code';
+
+const cycle = (code: string, name: string, opens_at: string) => ({ code, name, opens_at });
+
+describe('next relief cycle code and name', () => {
+  it('follows the newest cycle, one higher', () => {
+    const cycles = [
+      cycle('SAMPLE-FLOOD-2026-12', 'December 2026 flood relief, round 1', '2026-12-12T12:32:00Z'),
+      cycle('FLOOD-2026-12-R4', 'December 2026 flood relief, round 4', '2026-12-16T22:17:00Z'),
+      cycle('FLOOD-2026-12-R5', 'December 2026 flood relief, round 5', '2026-12-16T22:46:00Z'),
+    ];
+    expect(nextCycleCode(cycles)).toBe('FLOOD-2026-12-R6');
+    expect(nextCycleName(cycles)).toBe('December 2026 flood relief, round 6');
+  });
+
+  it('keeps leading zeros and never repeats a code the office already has', () => {
+    expect(bump('ROUND-09')).toBe('ROUND-10');
+    expect(bump('R007')).toBe('R008');
+    const cycles = [cycle('R2', 'A', '2026-12-01T00:00:00Z'), cycle('R3', 'B', '2026-11-01T00:00:00Z')];
+    expect(nextCycleCode(cycles)).toBe('R4');
+  });
+
+  it('starts at CYCLE-YYYY-MM-01 with no cycles, and leaves the name empty when it has no number', () => {
+    expect(nextCycleCode([], new Date('2026-12-16T20:00:00Z'))).toBe('CYCLE-2026-12-01');
+    expect(nextCycleName([cycle('X', 'Typhoon relief', '2026-12-01T00:00:00Z')])).toBe('');
+    expect(
+      nextCycleCode(
+        [cycle('7a321413-14a4-4f9b-bdff-ece70e61a818', 'Generated cycle', '2026-12-01T00:00:00Z')],
+        new Date('2026-12-16T20:00:00Z'),
+      ),
+    ).toBe('CYCLE-2026-12-01');
+    expect(nextCycleCode([cycle('TYPHOON', 'Typhoon relief', '2026-12-01T00:00:00Z')], new Date('2026-12-16T20:00:00Z'))).toBe(
+      'CYCLE-2026-12-01',
+    );
+  });
+});

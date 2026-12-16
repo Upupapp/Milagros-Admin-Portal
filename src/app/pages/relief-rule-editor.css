@@ -166,3 +166,21 @@ textarea:disabled {
 .parthead .segbar > button {
   min-height: var(--ctl-sm);
 }
+/* Check past relief (17 Dec 2026): "A paper list shows relief that isn't here? Add it" is a quiet link, not a form. */
+.rlinkbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  align-self: flex-start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-700);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.rlinkbtn:hover {
+  text-decoration: underline;
+}
