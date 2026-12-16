@@ -48,6 +48,18 @@ describe('NavHistory', () => {
     expect(history.back()).toBe(false);
   });
 
+  it('returns to a page further back and drops the pages after it; not to one never visited', async () => {
+    const { history, router } = setup();
+    await router.navigateByUrl('/list?tab=2');
+    await router.navigateByUrl('/advisory');
+    await router.navigateByUrl('/coverage');
+    expect(history.backTo('/coverage')).toBe(false);
+    expect(history.backTo('/nowhere')).toBe(false);
+    expect(history.backTo('/list')).toBe(true);
+    await until(() => router.url === '/list?tab=2');
+    expect(history.previous()).toBeNull();
+  });
+
   it('a new query on the same page (a tab or a step) is not a page to go back to', async () => {
     const { history, router } = setup();
     await router.navigateByUrl('/list');

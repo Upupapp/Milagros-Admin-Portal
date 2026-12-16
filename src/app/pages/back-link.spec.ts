@@ -20,6 +20,11 @@ class Overview {}
   template: '<a class="back" appBackLink="/reports" backSkip="/elsewhere" #bk="back">‹ {{ bk.label(\'Incident reports\') }}</a>',
 })
 class Published {}
+@Component({
+  imports: [BackLink],
+  template: '<a class="back" appBackLink="/reports" [backAlways]="true" #bk="back">‹ {{ bk.label(\'Incident reports\') }}</a>',
+})
+class Fixed {}
 
 /**
  * Owner (10 Dec 2026, and 14 Dec 2026: "if I ever click on a button like this, it will go back to the previous page where
@@ -36,6 +41,7 @@ describe('Back link (appBackLink)', () => {
           { path: 'reports', component: Reports, title: 'Incident reports · Milagros Admin' },
           { path: 'elsewhere', component: Elsewhere, title: 'Advisories & alerts · Milagros Admin' },
           { path: 'overview', component: Overview, title: 'Command overview · Milagros Admin' },
+          { path: 'fixed', component: Fixed, title: 'Record departures · Milagros Admin' },
           { path: 'published', component: Published, title: 'Advisory · Milagros Admin' },
         ]),
       ],
@@ -72,6 +78,16 @@ describe('Back link (appBackLink)', () => {
     expect(link(h).textContent!.trim()).toBe('‹ Incident reports');
     link(h).click();
     await until(() => router.url === '/reports');
+  });
+
+  it('backAlways opens its own page wherever the person came from, and that page does not lead back here (Kim, 17 Dec 2026)', async () => {
+    const { h, router } = await harness();
+    await h.navigateByUrl('/elsewhere');
+    await h.navigateByUrl('/fixed');
+    expect(link(h).textContent!.trim()).toBe('‹ Incident reports');
+    link(h).click();
+    await until(() => router.url === '/reports');
+    expect(TestBed.inject(NavHistory).previous()?.url).toBe('/elsewhere');
   });
 
   it('leaves a click with a modifier key to the browser (a new tab on the fallback page)', async () => {

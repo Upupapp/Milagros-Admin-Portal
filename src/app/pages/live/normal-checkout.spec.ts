@@ -1,12 +1,13 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { NormalCheckoutApi, NCContext, NCCurrent, NCOriginal, NCOutcome } from '../../core/normal-checkout-api';
 import { NCPending, checkoutDeparture } from '../../core/normal-checkout-model';
 import { NCOptions, NCDraft } from '../../core/normal-checkout-api';
+import { Toasts } from '../../core/toast';
 import { NormalCheckoutPage } from './normal-checkout';
 const actor = { user_id: '62000000-0000-4000-8000-000000000001', person_id: 'staff-person' };
 const person = (manage = true, extraSubs: string[] = []): Person => ({
@@ -71,7 +72,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
       TestBed.overrideComponent(NormalCheckoutPage, {
         set: {
           template: renderEmptyStatus
-            ? '@if(knownEmptyPresentSet()){<p role="status">{{knownEmptyStatus()}}</p>}@else{<p>Contact the authorized coordinator to reconcile the records.</p>}'
+            ? '@if(knownEmptyPresentSet()){<p role="status">Empty</p>}@else{<p>Contact the authorized coordinator to reconcile the records.</p>}'
             : '',
           imports: [],
         },
@@ -116,27 +117,42 @@ describe('normal checkout page deliberate staff boundaries', () => {
       server_time: 'now',
     };
   }
-  it('announces a completed last recorded departure as normal status without coordinator guidance', async () => {
-    await setup(true, true);
-    page.model.current.set(emptyCurrent());
-    vi.spyOn(page.model, 'receipt').mockReturnValue({ kind: 'checkout' } as NCOriginal);
+  it('when no one is inside, one card says who left and when, with nothing to choose (Kim, 17 Dec 2026)', async () => {
+    await setup(true, false, true, ['centre-profiles']);
+    const c = emptyCurrent();
+    c.display.members.push({ member_id: 'other', name: 'Left by others', is_head: false });
+    c.aggregate.state.stays.push({ member_id: 'other', family_id: 'family', state: 'departed', placement: null });
+    const draft = (id: string, at: string, centre_id: string) =>
+      ({ id, consumed_at: at, selection: { member_ids: ['member'], source: { centre_id } } }) as unknown as NCDraft;
+    c.drafts = [draft('old', '2026-12-10T01:00:00.000Z', 'before'), draft('new', '2026-12-11T02:15:00.000Z', 'centre')];
+    page.model.current.set(c);
     fixture.detectChanges();
-    const status = fixture.nativeElement.querySelector('[role="status"]') as HTMLElement;
-    expect(page.knownEmptyPresentSet()).toBe(true);
-    expect(status.textContent).toBe(
-      'Selected departures recorded. No members are currently recorded present. Original receipt and history remain available.',
-    );
-    expect(fixture.nativeElement.textContent).not.toContain('coordinator');
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.gone h2')!.textContent).toBe('Everyone in this family has left');
+    expect(Array.from(el.querySelectorAll('.gone p')).map((x) => x.textContent)).toEqual([
+      'Departed member · 11 Dec 2026, 10:15 AM',
+      'Left by others',
+    ]);
+    expect(el.querySelector('.cgrid')).toBeNull();
+    expect(el.querySelector('.gone a')!.textContent).toBe('Back to the center');
+    expect(el.querySelector('.gone a')!.getAttribute('href')).toBe('/sakuna/centre-profiles/profile/centre');
+    // Never checked in: nobody "left".
+    c.aggregate.state.stays = [];
+    page.model.current.set({ ...c, drafts: [] });
+    fixture.detectChanges();
+    expect(el.querySelector('.gone h2')!.textContent).toBe('No one in this family is checked in');
+    expect(el.querySelector('.gone a')!.textContent).toBe('Back to centers');
   });
-  it('uses neutral no-present read status without implying a checkout was recorded', async () => {
-    await setup(true, true);
-    page.model.current.set(emptyCurrent());
+  it('the back link is always Centers, the center the family is in; Evacuees without access to centers (Kim, 17 Dec 2026)', async () => {
+    await setup(true, false, true, ['centre-profiles']);
+    const back = () => (fixture.nativeElement as HTMLElement).querySelector('a.back')!;
+    expect([back().textContent, back().getAttribute('href')]).toEqual(['‹ Centers', '/sakuna/centre-profiles']);
+    page.model.current.set(presentCurrent());
     fixture.detectChanges();
-    expect(page.knownEmptyPresentSet()).toBe(true);
-    expect(fixture.nativeElement.querySelector('[role="status"]').textContent).toBe(
-      'No members are currently recorded present. Recorded stays and history remain available.',
-    );
-    expect(fixture.nativeElement.textContent).not.toContain('Selected departures recorded');
+    expect([back().textContent, back().getAttribute('href')]).toEqual(['‹ Centers', '/sakuna/centre-profiles/profile/centre']);
+    current.set(person(true));
+    fixture.detectChanges();
+    expect([back().textContent, back().getAttribute('href')]).toEqual(['‹ Evacuees', '/sakuna/evacuee-monitoring']);
   });
   it.each([
     'reconciliation',
@@ -226,84 +242,6 @@ describe('normal checkout page deliberate staff boundaries', () => {
     c.server_time = now;
     return c;
   }
-  function recordedPartial() {
-    page.model.current.set(remainingCurrent());
-    page.model.outcomes.set([
-      { original: { kind: 'checkout', client_uuid: 'preserved-original' }, current: remainingCurrent() } as NCOutcome,
-    ]);
-  }
-  it('deliberately refreshes only GETs for another selection, resets choices and retains the original receipt across repeated preparation', async () => {
-    const api = await setup();
-    recordedPartial();
-    const original = page.model.receipt();
-    api.current.mockResolvedValue(remainingCurrent());
-    api.context.mockClear();
-    api.current.mockClear();
-    for (let i = 0; i < 2; i++) {
-      page.model.selected.set(['previously-departed-member']);
-      page.model.departure.set({
-        reported_destination: { status: 'recorded', detail: 'Previous destination' },
-        follow_up_note: { status: 'not_known_or_not_provided', detail: '' },
-      });
-      page.model.confirmation.set({ token_id: 'previous-token', expires_at: '2099-01-01T00:00:00Z' });
-      wrote('Previous observation');
-      page.physicalDeparture.set(true);
-      page.finalReviewed.set(true);
-      expect(page.canPrepareAnother()).toBe(true);
-      await page.prepareAnother();
-      expect(page.model.selected()).toEqual([]);
-      expect(page.model.departure().reported_destination.status).toBeNull();
-      expect(page.model.departure().follow_up_note.status).toBeNull();
-      expect(page.model.confirmation()).toBeNull();
-      expect(page.model.draft()).toBeNull();
-      expect(page.model.options()).toBeNull();
-      expect(page.manualSource()).toBe('');
-      expect(page.physicalDeparture()).toBe(false);
-      expect(page.finalReviewed()).toBe(false);
-      expect(page.model.receipt()).toBe(original);
-      expect(page.model.outcomes()).toHaveLength(1);
-    }
-    expect(api.context).toHaveBeenCalledTimes(2);
-    expect(api.current).toHaveBeenCalledTimes(2);
-    for (const method of ['save', 'confirm', 'checkout', 'options', 'receipt'] as const) expect(api[method]).not.toHaveBeenCalled();
-  });
-  it.each(['pending', 'storage', 'busy', 'view-as', 'non-manage', 'last-empty', 'transfer', 'no-recorded-checkout'] as const)(
-    'does not refresh or write when another preparation is blocked: %s',
-    async (mode) => {
-      const api = await setup(mode !== 'non-manage');
-      recordedPartial();
-      if (mode === 'pending') page.model.pending.set({ aggregate_id: page.aggregateId() } as NCPending);
-      if (mode === 'storage') page.model.storageError.set(true);
-      if (mode === 'busy') page.model.busy.set(true);
-      if (mode === 'view-as') viewingAs.set('other-person');
-      if (mode === 'last-empty') page.model.current.set(emptyCurrent());
-      if (mode === 'transfer') {
-        const c = remainingCurrent();
-        c.aggregate.state.transfers = [
-          {
-            id: 'transfer',
-            family_id: c.aggregate.family_id,
-            member_ids: [c.display.members[0].member_id],
-            source: { centre_id: 'source', room_id: 'source-room' },
-            destination: { centre_id: 'destination', room_id: 'destination-room' },
-            state: 'reserved',
-            receiver_user_id: null,
-          },
-        ];
-        page.model.current.set(c);
-      }
-      if (mode === 'no-recorded-checkout') page.model.outcomes.set([]);
-      const refresh = vi.spyOn(page.model, 'refresh');
-      api.context.mockClear();
-      api.current.mockClear();
-      expect(page.canPrepareAnother()).toBe(false);
-      await page.prepareAnother();
-      expect(refresh).not.toHaveBeenCalled();
-      expect(api.context).not.toHaveBeenCalled();
-      expect(api.current).not.toHaveBeenCalled();
-      for (const method of ['save', 'confirm', 'checkout'] as const) expect(api[method]).not.toHaveBeenCalled();
-    },
-  );
   it('offers only currently present unlocked people from the same selected recorded room', async () => {
     await setup();
     const raw = {
@@ -618,15 +556,9 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(row('Left')).toContain('2 of 3');
     expect(row('Room now')).toBe('Left the center · 11 Dec 2026, 10:15 AM');
     expect(row('In-person check')).toBe('Checked · 11 Dec 2026, 10:14 AM');
-    expect(el.querySelector('aside.csum [role="status"]')!.textContent).toBe(
-      'Departures recorded 11 Dec 2026, 10:15 AM. The receipt is below.',
-    );
+    expect(el.querySelector('aside.csum [role="status"]')!.textContent).toBe('Departures recorded 11 Dec 2026, 10:15 AM.');
     expect(recordButton()).toBeUndefined();
-    // One short card (Kim, 17 Dec 2026); everyone in the family is out, so there is no one left to offer.
-    const card = el.querySelector('.receipt')!;
-    expect(card.querySelector('h2')!.textContent).toBe('2 people checked out');
-    expect(card.querySelector('details')!.textContent).toContain('Going to: Sample relative’s houseFollow-up: not given');
-    expect(card.querySelector('.rest')).toBeNull();
+    expect(el.querySelector('.receipt')).toBeNull();
     expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent)).not.toContain('Check the room again');
     expect(el.querySelector('#nc-confirm ~ fieldset, section[aria-labelledby="nc-confirm"] fieldset')).toBeNull();
     // The draft the receipt shows is not listed again; the older one is listed once, dated, with nothing to press.
@@ -634,61 +566,6 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(lines).toEqual(['Earlier departures', 'Sample elder · 10 Dec 2026, 9:00 AM']);
     expect(el.querySelector('.drafts button')).toBeNull();
     expect(el.textContent).not.toMatch(/consumed/i);
-  });
-  it('the receipt says who is still here, and its button opens a clean form with them ticked (Kim, 17 Dec 2026)', async () => {
-    await setup(true, false, true);
-    const after = presentCurrent(),
-      selection = { member_ids: ['a'], source },
-      departure = {
-        reported_destination: { status: 'not_known_or_not_provided', detail: '' },
-        follow_up_note: { status: 'not_known_or_not_provided', detail: '' },
-      };
-    after.aggregate.state.stays = after.aggregate.state.stays.map((s) =>
-      s.member_id === 'a' ? { ...s, state: 'departed' as const, placement: null } : s,
-    );
-    const draft = { id: 'draft', consumed_at: '2026-12-11T02:15:00.000Z', confirmation: null, selection, departure } as unknown as NCDraft,
-      result = (reserved: number) => [{ centre_id: 'c', counts: { present: 12, present_families: 4, reserved, reserved_families: 1 } }],
-      show = (counter_results: unknown) => {
-        page.model.current.set(after);
-        page.model.selected.set(['a']);
-        page.model.draft.set(draft);
-        page.model.outcomes.set([
-          {
-            original: {
-              draft_id: 'draft',
-              selection,
-              departure,
-              counter_results,
-              kind: 'checkout',
-              recorded_at: '2026-12-11T02:15:00.000Z',
-            },
-            current: after,
-          },
-        ] as unknown as NCOutcome[]);
-        fixture.detectChanges();
-        return (fixture.nativeElement as HTMLElement).querySelector('.receipt')!;
-      };
-    expect(show(result(2)).textContent).toContain('Still in the center: 12 people, 4 families · 2 places held');
-    const card = show(result(0));
-    expect(card.textContent).not.toContain('held');
-    expect(card.querySelector('h2')!.textContent).toBe('1 person checked out');
-    const left = page.stillHere().map((m) => m.member_id);
-    expect(left.length).toBeGreaterThan(0);
-    expect(card.querySelector('.rest span')!.textContent).toBe(
-      left.length === 1 ? page.stillHere()[0].name + ' is still here.' : left.length + ' people are still here.',
-    );
-    vi.spyOn(page.model, 'refresh').mockImplementation(async () => {
-      page.model.draft.set(null);
-      page.model.error.set('');
-      page.model.selected.set([]);
-    });
-    card.querySelector<HTMLButtonElement>('.rest button')!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(page.model.selected()).toEqual(left);
-    expect(page.physicalDeparture()).toBe(false);
-    // The form is open again: its own list is where people are ticked.
-    expect((fixture.nativeElement as HTMLElement).querySelector('.receipt .rest')).toBeNull();
   });
   it('how they checked is a checklist: several answers are saved together, and Others needs its text (Kim, 17 Dec 2026)', async () => {
     await setup(true, false, true);
@@ -757,12 +634,6 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(fields()).toEqual(before);
     expect(last()).toContain('I checked in person that Sample head has left.*');
     expect(last()).toContain('Only the selected people leave.');
-    // With no one left to check out, there is nothing to fill in.
-    page.model.options.set(null);
-    page.model.selected.set([]);
-    page.model.current.set(emptyCurrent());
-    fixture.detectChanges();
-    expect(fields()).toEqual([]);
   });
   describe('one tick and one button (owner, 16 Dec 2026)', () => {
     const selection = { member_ids: ['a', 'b'], source };
@@ -842,6 +713,50 @@ describe('normal checkout page deliberate staff boundaries', () => {
       // A new try needs a new tick; what was written stays.
       expect(page.physicalDeparture()).toBe(false);
       expect(page.manualSource()).toBe('Saw them leave');
+    });
+    it.each([
+      ['the whole family', ['a', 'b'], '2 people from the Generated family checked out.'],
+      ['part of it', ['a'], '1 person from the Generated family checked out. Sample child is still here.'],
+    ] as const)('after recording %s, goes back to the center with a message (Kim, 17 Dec 2026)', async (_what, left, message) => {
+      await ready();
+      current.set(person(true, ['centre-profiles']));
+      signedIn.set(person(true, ['centre-profiles']));
+      await fixture.whenStable();
+      steps();
+      const said = vi.spyOn(TestBed.inject(Toasts), 'success'),
+        go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const c = presentCurrent();
+      page.model.error.set('');
+      page.model.context.set(context);
+      page.model.current.set(c);
+      page.model.selected.set(['a', 'b']);
+      page.model.options.set({
+        aggregate_version: c.aggregate.version,
+        member_ids: ['a', 'b'],
+        source,
+        authority: c.authority,
+        selection,
+        counter_reads: c.counter_reads,
+        counters_complete: true,
+      } as unknown as NCOptions);
+      vi.spyOn(page.model, 'checkout').mockImplementation(async () => {
+        const after = presentCurrent(),
+          used = { id: 'draft', consumed_at: '2026-12-11T02:15:00.000Z', confirmation: null, selection } as unknown as NCDraft;
+        after.aggregate.state.stays = after.aggregate.state.stays.map((s) =>
+          (left as readonly string[]).includes(s.member_id) ? { ...s, state: 'departed' as const, placement: null } : s,
+        );
+        after.drafts = [used];
+        page.model.current.set(after);
+        page.model.draft.set(used);
+        page.model.outcomes.set([
+          { original: { kind: 'checkout', draft_id: 'draft', selection: { ...selection, member_ids: left } }, current: after },
+        ] as unknown as NCOutcome[]);
+      });
+      wrote('Saw them leave');
+      page.physicalDeparture.set(true);
+      await page.record();
+      expect(said).toHaveBeenCalledExactlyOnceWith(message);
+      expect(go).toHaveBeenCalledExactlyOnceWith('/sakuna/centre-profiles/profile/centre', { replaceUrl: true });
     });
     const note = () => (fixture.nativeElement as HTMLElement).querySelector('#nc-changed');
     /** The server refuses the first step; what is read next is what another staff member left. */

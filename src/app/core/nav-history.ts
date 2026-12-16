@@ -59,6 +59,18 @@ export class NavHistory {
     return true;
   }
 
+  /** Returns to this page if the person has been on it, dropping every page after it. False when it is not on the trail. */
+  backTo(url: string): boolean {
+    const at = this.trail()
+      .slice(0, -1)
+      .map((p) => path(p.url))
+      .lastIndexOf(path(url));
+    if (at < 0) return false;
+    this.goingBackTo = this.trail()[at].url;
+    void this.router.navigateByUrl(this.goingBackTo);
+    return true;
+  }
+
   private record(url: string): void {
     if (SKIPPED.test(path(url))) return this.keep([]);
     if (!this.opened) {

@@ -1,4 +1,4 @@
-<header class="chead"><div class="ctitle">@if(enabled&&canView()&&actual()){<a class="back" [appBackLink]="['/sakuna/evacuee-monitoring/family',aggregateId()]" #bk="back">‹ {{bk.label('Family registry')}}</a>}<div class="trow"><h1>Record departures@if(model.current();as c){ · {{c.display.family_name}}}</h1>@if(enabled&&canView()&&actual()&&!canManage()){<span class="pill plain tone-slate">View only</span>}</div>@if(model.current();as c){<p class="fine">Checked {{when(c.server_time)}}</p>}@else{<p class="fine">Only the people you select leave; others stay as they are.</p>}</div></header>
+<header class="chead"><div class="ctitle">@if(enabled&&canView()&&actual()){<a class="back" [appBackLink]="exit().url" [backAlways]="true">‹ {{exit().label}}</a>}<div class="trow"><h1>Record departures@if(model.current();as c){ · {{c.display.family_name}}}</h1>@if(enabled&&canView()&&actual()&&!canManage()){<span class="pill plain tone-slate">View only</span>}</div>@if(model.current();as c){<p class="fine">Checked {{when(c.server_time)}}</p>}@else{<p class="fine">Only the people you select leave; others stay as they are.</p>}</div></header>
 @if(!enabled){<section class="card"><h2>Normal checkout connection unavailable</h2><p>These screens are a proposal. No departure can be recorded here yet.</p></section>}
 @else if(!canView()||!actual()){<section class="card"><h2>Checkout access unavailable</h2><p>Needs your own account with family-view access; viewing as someone else can't record.</p></section>}
 @else{
@@ -22,11 +22,15 @@
 <div class="gstep"><span class="n">2</span><b>Notes</b><small>After people are chosen</small></div>
 <div class="gstep"><span class="n">3</span><b>Confirm</b><small>Check in person, then record</small></div>
 </section>
+}@else if(knownEmptyPresentSet()){
+<section class="card gone" aria-labelledby="nc-gone"><span class="gicon" aria-hidden="true"><app-icon name="check" [size]="28" /></span>
+<div class="btext"><h2 id="nc-gone">{{goneLines().length?'Everyone in this family has left':'No one in this family is checked in'}}</h2>@for(line of goneLines();track line){<p>{{line}}</p>}</div>
+<a class="btn primary" [appBackLink]="exit().url" [backAlways]="true">{{exit().button}}</a></section>
 }@else{
 <div class="cgrid">
 <div class="cmain">
-<section class="card stack" aria-labelledby="nc-people"><h2 id="nc-people" tabindex="-1"><span class="n">1</span> People</h2>
-@if(knownEmptyPresentSet()){<p class="notice" role="status">{{knownEmptyStatus()}}</p>}@else if(c.authority.status!=='available'){<div class="warning">@if(c.authority.status==='needs_reconciliation'){<h3>A center count needs checking</h3><p>A center this family is recorded in has no checked count that matches who is present, so departures can’t be recorded. The MDRRMO must approve a new, checked opening count in Center readiness, then reload this page; no one has to stay meanwhile.</p>@if(readinessLink();as link){<a class="btn small" [routerLink]="link">Open Center readiness</a>}}@else{<h3>You can’t check people out right now</h3>}<ul>@for(r of c.authority.reasons;track $index){<li>{{r.detail}}</li>}</ul>@if(c.authority.status!=='needs_reconciliation'){<p class="fine">Ask the center coordinator to check the records; no one has to stay.</p>}</div>}
+<section class="card stack" aria-labelledby="nc-people"><h2 id="nc-people"><span class="n">1</span> People</h2>
+@if(c.authority.status!=='available'){<div class="warning">@if(c.authority.status==='needs_reconciliation'){<h3>A center count needs checking</h3><p>A center this family is recorded in has no checked count that matches who is present, so departures can’t be recorded. The MDRRMO must approve a new, checked opening count in Center readiness, then reload this page; no one has to stay meanwhile.</p>@if(readinessLink();as link){<a class="btn small" [routerLink]="link">Open Center readiness</a>}}@else{<h3>You can’t check people out right now</h3>}<ul>@for(r of c.authority.reasons;track $index){<li>{{r.detail}}</li>}</ul>@if(c.authority.status!=='needs_reconciliation'){<p class="fine">Ask the center coordinator to check the records; no one has to stay.</p>}</div>}
 <fieldset class="plist" [disabled]="!canManage()||model.locked()"><legend class="fine">Choose the people who are leaving.@if(formShown()){<span class="req-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span>}</legend>
 @for(m of c.display.members;track m.member_id){<label class="member" [class.on]="model.selected().includes(m.member_id)"><input type="checkbox" [checked]="model.selected().includes(m.member_id)" [disabled]="!eligible(m.member_id)" (change)="chooseMember(m.member_id,$any($event.target).checked)" /><span class="grow"><span class="mname">{{m.name}}</span>@if(m.is_head){<span class="pill">family head</span>}@if(!commonPlace()&&stay(m.member_id)?.placement;as p){<span class="fine block">{{placeLabel(p)}}</span>}</span><span class="fine r">{{state(m.member_id)}}@if(lockedMember(m.member_id)){ · Active transfer: checkout unavailable}@else if(state(m.member_id)==='Recorded present'&&!eligible(m.member_id)){ · Not in the selected room}</span></label>}
 </fieldset>
@@ -49,7 +53,7 @@
 <label class="field">Follow-up needed<input maxlength="2000" autocomplete="off" [ngModel]="model.departure().follow_up_note.detail??''" (ngModelChange)="noteText('follow_up_note',$event)" /></label>
 </fieldset>
 <p class="fine">Leave blank if not known. No medical or private details.</p>
-}@else{<p class="fine">@if(departed()){Recorded with the departures: see the receipt below.}@else{Choose who is leaving first.}</p>}
+}@else{<p class="fine">Recorded with the departures.</p>}
 </section>
 
 <section class="card stack" aria-labelledby="nc-confirm"><h2 id="nc-confirm"><span class="n">3</span> Confirm</h2>
@@ -60,7 +64,7 @@
 </fieldset>
 <label class="check left"><input type="checkbox" name="checked-left" aria-required="true" [ngModel]="physicalDeparture()" (ngModelChange)="physicalDeparture.set($event)" /><span>{{leftStatement()}}<span class="req-mark" aria-hidden="true">*</span></span></label></fieldset>
 <div class="snav"><span class="fine grow">{{model.selected().length?'Only the selected people leave.':'Choose who is leaving first.'}}</span><button class="btn primary" type="button" [disabled]="!canRecord()" (click)="record()">{{recording()?'Recording…':'Confirm and record departure'}}</button></div>
-}@else{<p class="fine">Choose who is leaving first.</p>}
+}
 </section>
 </div>
 
@@ -73,17 +77,9 @@
 <div><dt>Room now</dt><dd>@if(departed()&&model.receipt();as r){Left the center · {{when(r.recorded_at)}}}@else{ {{roomNow()}} }</dd></div>
 @if(departed()&&attestedAt();as at){<div><dt>In-person check</dt><dd>Checked · {{when(at)}}</dd></div>}
 </dl>
-@if(departed()&&model.receipt();as r){<p class="notice" role="status">Departures recorded {{when(r.recorded_at)}}. The receipt is below.</p>}
+@if(departed()&&model.receipt();as r){<p class="notice" role="status">Departures recorded {{when(r.recorded_at)}}.</p>}
 </aside>
 </div>
 }
 }
-
-<!-- One short card (Kim, 17 Dec 2026): what was recorded, who in the family is still here, and the button for them. -->
-@if(receiptShown()||restShown()){<section class="card stack receipt">
-@if(receiptShown();as r){<div class="rhead"><h2>{{counted(r.selection.member_ids.length,'person','people')}} checked out</h2><p class="fine">{{when(r.recorded_at)}}</p></div>
-@for(counter of r.counter_results;track counter.centre_id){<p>Still in {{r.counter_results.length>1?centreName(counter.centre_id):'the center'}}: <b>{{counted(counter.counts.present,'person','people')}}, {{counted(counter.counts.present_families,'family','families')}}</b>@if(counter.counts.reserved){ · {{counted(counter.counts.reserved,'place','places')}} held}</p>}
-<details><summary>Names and notes</summary><ul>@for(id of r.selection.member_ids;track id){<li>{{memberName(id)}}</li>}</ul><p>Going to: {{r.departure.reported_destination.status==='recorded'?r.departure.reported_destination.detail:'not given'}}<br />Follow-up: {{r.departure.follow_up_note.status==='recorded'?r.departure.follow_up_note.detail:'not given'}}</p></details>}
-@if(restShown()){<div class="rest"><span>{{stillHere().length===1?stillHere()[0].name+' is':stillHere().length+' people are'}} still here.</span><button class="btn" type="button" (click)="checkOutRest()">{{stillHere().length===1?'Check out '+stillHere()[0].name:'Check out the others'}}</button></div>}
-</section>}
 }

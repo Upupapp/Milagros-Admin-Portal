@@ -28,6 +28,11 @@ export class BackLink {
    * can no longer be edited (owner, 14 Dec 2026): the link then opens the fallback, and says so.
    */
   readonly backSkip = input('');
+  /**
+   * Always opens `appBackLink`, wherever the person came from (Kim, 17 Dec 2026: Record departures always goes back to
+   * the center). The pages in between are dropped, so that page's own back link does not lead here again.
+   */
+  readonly backAlways = input(false);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly history = inject(NavHistory);
@@ -42,6 +47,7 @@ export class BackLink {
 
   /** The page a click returns to: the previous portal page, unless it is the one to skip. */
   private previous() {
+    if (this.backAlways()) return null;
     const prev = this.history.previous(),
       skip = this.backSkip();
     return prev && skip && prev.url.startsWith(skip) ? null : prev;
@@ -61,6 +67,12 @@ export class BackLink {
     // A middle click or one with a modifier key opens the href in a new tab or window, as any link does.
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
+    if (this.backAlways()) return this.open();
     if (!this.previous() || !this.history.back()) void this.router.navigateByUrl(this.fallback());
+  }
+
+  private open(): void {
+    const url = this.fallback();
+    if (!this.history.backTo(url)) void this.router.navigateByUrl(url, { replaceUrl: true });
   }
 }

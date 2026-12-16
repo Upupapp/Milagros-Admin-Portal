@@ -289,31 +289,6 @@ summary {
 .snav .btn {
   align-self: center;
 }
-#nc-people:focus-visible {
-  outline: none;
-}
-.rhead {
-  display: grid;
-  gap: var(--s-1);
-}
-.receipt p {
-  margin: 0;
-}
-.receipt b {
-  font-weight: 600;
-}
-.rest {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  padding-top: var(--s-3);
-  border-top: 1px solid var(--line);
-}
-.rest .btn {
-  align-self: center;
-}
 .counts p,
 .drafts p {
   margin: 0;
@@ -386,11 +361,6 @@ summary {
   .r {
     text-align: left;
   }
-}
-details > summary {
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  color: var(--brand-700);
 }
 .ngrid input {
   box-sizing: border-box;
@@ -468,6 +438,33 @@ details > summary {
   .ways {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* No one is inside (Kim, 17 Dec 2026): one card that says so, with nothing to choose. */
+.gone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-5);
+  padding: var(--s-6);
+}
+.gone h2 {
+  font-size: var(--fs-lg);
+}
+.gone .btext {
+  flex: 1 1 16rem;
+}
+.gone .btn {
+  align-self: center;
+}
+.gicon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--ctl-xl);
+  height: var(--ctl-xl);
+  border-radius: var(--r-xl);
+  background: var(--green-50);
+  color: var(--green);
 }
 /* Someone else updated the family first (Kim, 17 Dec 2026): said once, at the top. */
 .changed {

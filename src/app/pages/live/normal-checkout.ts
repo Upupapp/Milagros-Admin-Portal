@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked, afterNextRender, ElementRef, Injector } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -10,8 +10,11 @@ import { NormalCheckoutModel } from '../../core/normal-checkout-model';
 import { plainKey } from '../../core/plain-words';
 import { dateTime, timeLeft, timeOfDay } from '../../core/dates';
 import { plural } from '../../core/overview';
+import { NavHistory } from '../../core/nav-history';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
+import { givenName, nameList } from './centre-inside';
 const LEFT_WAYS = ['Saw them leave', 'Checked their names on the list', 'Saw who picked them up', 'Checked that their space is empty'];
 const OTHER_WAY = 'Others';
 
@@ -30,6 +33,9 @@ export class NormalCheckoutPage {
   private config = inject(API_CONFIG);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private injector = inject(Injector);
+  private router = inject(Router);
+  private history = inject(NavHistory);
+  private toasts = inject(Toasts);
   private params = toSignal(inject(ActivatedRoute).paramMap);
   private epoch = 0;
   readonly model = new NormalCheckoutModel(
@@ -134,9 +140,9 @@ export class NormalCheckoutPage {
   });
   /**
    * Notes and Confirm show their fields from the start, greyed until someone is ticked (Kim, 16 Dec 2026), so the page
-   * keeps one layout. Not once the departure is recorded, nor when no one is left to check out.
+   * keeps one layout. Not once the departure is recorded.
    */
-  readonly formShown = computed(() => !this.departed() && (!this.knownEmptyPresentSet() || !!this.model.options()));
+  readonly formShown = computed(() => !this.departed());
   /** When the recorded departure's physical confirmation was attested, from its attestation receipt; null if not read here. */
   readonly attestedAt = computed(() => {
     const r = this.model.receipt();
@@ -181,28 +187,6 @@ export class NormalCheckoutPage {
       Array.from(this.manualSource()).length <= 2000,
   );
   readonly canCommit = computed(() => this.canManage() && this.model.canCheckout() && this.confirmationLive() && this.finalReviewed());
-  readonly canPrepareAnother = computed(() => {
-    const c = this.model.current();
-    return (
-      this.enabled &&
-      this.canView() &&
-      this.canManage() &&
-      !this.starting() &&
-      !this.model.busy() &&
-      !this.model.pending() &&
-      !this.model.storageError() &&
-      !!c &&
-      (!!this.model.draft()?.consumed_at || this.model.receipt()?.kind === 'checkout') &&
-      c.display.members.some((m) => {
-        const s = c.aggregate.state.stays.find((s) => s.member_id === m.member_id);
-        return s?.state === 'present' && !!s.placement && !this.lockedMember(m.member_id);
-      })
-    );
-  });
-  readonly receiptShown = computed(() => {
-    const r = this.model.receipt();
-    return r?.kind === 'checkout' ? r : null;
-  });
   /** Family members who can still be checked out: present, in a recorded room, and not in a transfer. */
   readonly stillHere = computed(() =>
     (this.model.current()?.display.members ?? []).filter((m) => {
@@ -210,8 +194,46 @@ export class NormalCheckoutPage {
       return s?.state === 'present' && !!s.placement && !this.lockedMember(m.member_id);
     }),
   );
-  /** Only once a departure is recorded: while the form is open, its own list is where they are ticked. */
-  readonly restShown = computed(() => this.canPrepareAnother() && !!this.model.draft()?.consumed_at);
+  /** The center the family is in, or the last one this person checked them out of; null when it can't be known. */
+  readonly centreId = computed(() => {
+    const c = this.model.current();
+    return (
+      c?.aggregate.state.stays.find((s) => s.state === 'present' && s.placement)?.placement?.centre_id ??
+      this.departures()[0]?.selection.source.centre_id ??
+      null
+    );
+  });
+  /**
+   * Where this page leads back to (Kim, 17 Dec 2026): the family's center, whatever page it was opened from. The list of
+   * centers when the center isn't known, and Evacuees for staff who can't open center pages.
+   */
+  readonly exit = computed(() => {
+    if (!canOpenSub(this.access.current(), 'sakuna', 'centre-profiles'))
+      return { label: 'Evacuees', button: 'Back to evacuees', url: '/sakuna/evacuee-monitoring' };
+    const id = this.centreId();
+    return {
+      label: 'Centers',
+      button: id ? 'Back to the center' : 'Back to centers',
+      url: '/sakuna/centre-profiles' + (id ? '/profile/' + id : ''),
+    };
+  });
+  /** This person's recorded departures of the family, newest first. */
+  private readonly departures = computed(() =>
+    (this.model.current()?.drafts ?? []).filter((d) => !!d.consumed_at).sort((a, b) => b.consumed_at!.localeCompare(a.consumed_at!)),
+  );
+  /** Who left and when, once no one is inside: each person once, by their last departure. No time when others recorded it. */
+  readonly goneLines = computed(() => {
+    const left = (this.model.current()?.display.members ?? []).map((m) => m.member_id).filter((id) => this.stay(id)?.state === 'departed'),
+      told = new Set<string>(),
+      names = (ids: string[]) => ids.map((id) => this.memberName(id)).join(', '),
+      lines = this.departures().flatMap((d) => {
+        const ids = left.filter((id) => d.selection.member_ids.includes(id) && !told.has(id));
+        ids.forEach((id) => told.add(id));
+        return ids.length ? [names(ids) + ' · ' + dateTime(d.consumed_at!)] : [];
+      }),
+      rest = left.filter((id) => !told.has(id));
+    return rest.length ? [...lines, names(rest)] : lines;
+  });
   readonly knownEmptyPresentSet = computed(() => {
     const c = this.model.current();
     return (
@@ -284,11 +306,6 @@ export class NormalCheckoutPage {
       ),
     ].join(' · ');
   });
-  readonly knownEmptyStatus = computed(() =>
-    this.model.receipt()?.kind === 'checkout'
-      ? 'Selected departures recorded. No members are currently recorded present. Original receipt and history remain available.'
-      : 'No members are currently recorded present. Recorded stays and history remain available.',
-  );
   constructor() {
     effect(() => {
       const state = JSON.stringify([
@@ -589,8 +606,8 @@ export class NormalCheckoutPage {
       this.recording.set(false);
       if (epoch === this.epoch) {
         this.physicalDeparture.set(false);
-        if (this.departed()) this.clearPhysical();
-        if (this.model.conflict() && this.model.current()) await this.loadNewest();
+        if (this.departed()) this.leave();
+        else if (this.model.conflict() && this.model.current()) await this.loadNewest();
       }
     }
   }
@@ -604,21 +621,29 @@ export class NormalCheckoutPage {
     if (this.canCommit()) await this.model.checkout();
   }
   async recover() {
-    if (!this.pendingElsewhere()) await this.model.recover();
+    if (this.pendingElsewhere()) return;
+    const before = this.model.receipt();
+    await this.model.recover();
+    const r = this.model.receipt();
+    if (r !== before && r?.kind === 'checkout') this.leave();
   }
-  /** "Check out Armando Cruz" / "Check out the others": a clean form with them ticked. Nothing is sent until it is confirmed. */
-  async checkOutRest() {
-    if (!this.restShown()) return;
-    await this.prepareAnother();
-    if (this.model.error() || this.model.draft()) return;
-    for (const m of this.stillHere()) if (this.eligible(m.member_id)) this.model.toggleMember(m.member_id, true);
-    this.readRoomSoon();
-    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('#nc-people')?.focus(), { injector: this.injector });
-  }
-  async prepareAnother() {
-    if (!this.canPrepareAnother()) return;
-    this.changed.set(null);
+  /** The departure is recorded (Kim, 17 Dec 2026): back to the center, with a message that says so and who is still here. */
+  private leave() {
+    const c = this.model.current(),
+      r = this.model.receipt();
+    if (!c || !r) return;
+    const family = c.display.family_name.replace(/\s+family$/i, '').trim(),
+      here = c.display.members.filter((m) => this.stay(m.member_id)?.state === 'present').map((m) => givenName(m.name, family)),
+      url = this.exit().url;
     this.clearPhysical();
-    await this.model.refresh();
+    this.toasts.success(
+      `${plural(r.selection.member_ids.length, 'person', 'people')} from the ${family} family checked out.` +
+        (!here.length
+          ? ''
+          : here.length > 2
+            ? ` ${here.length} people are still here.`
+            : ` ${nameList(here)} ${here.length > 1 ? 'are' : 'is'} still here.`),
+    );
+    if (!this.history.backTo(url)) void this.router.navigateByUrl(url, { replaceUrl: true });
   }
 }
