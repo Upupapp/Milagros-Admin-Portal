@@ -1831,6 +1831,10 @@ textarea.note {
   font-size: var(--fs-xs);
   font-weight: 500;
 }
+.cstep .nowtag.wait {
+  background: var(--slate-50);
+  color: var(--muted);
+}
 .cstep > .shead > .btn {
   flex: none;
   display: inline-flex;
@@ -1943,13 +1947,13 @@ textarea.note {
 }
 
 /* Owner (16 Dec 2026): a report waiting for more information says how to move on; what is missing sits above Save. */
-.tv .waitinfo {
+.waitinfo {
   display: flex;
   gap: var(--s-2);
   align-items: flex-start;
   margin: 0;
 }
-.tv .waitinfo app-icon {
+.waitinfo app-icon {
   flex: none;
   margin-top: var(--s-0);
 }

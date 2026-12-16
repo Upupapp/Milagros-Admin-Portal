@@ -441,7 +441,7 @@ export class LiveCommandPage {
   readonly officeId = signal('');
   readonly barangayId = signal('');
   readonly reporter = signal('');
-  readonly intakeSource = signal<'hotline' | 'walk_in' | 'responder' | 'barangay' | 'other'>('other');
+  readonly intakeSource = signal<'hotline' | 'walk_in' | 'responder' | 'barangay' | 'other'>('hotline');
   readonly cases = signal<CommandCase[]>([]);
   readonly caseCursor = signal<string | null>(null);
   readonly phase = signal<CommandPhase | ''>('');
@@ -761,7 +761,7 @@ export class LiveCommandPage {
         return done
           ? 'The team responded.'
           : i.phase === 'responding'
-            ? 'The team is on site. Keep posting what it does.'
+            ? 'The team is on site. Post what it does; when the work is done, go to Close the incident below.'
             : 'Post En route when the team leaves, then Arrived when it gets there.';
       case 'closure':
         return done
@@ -774,7 +774,9 @@ export class LiveCommandPage {
       case 'closure-review':
         return done
           ? 'Closed. The resident’s app shows ' + (this.residentSees(i)?.status ?? 'Completed') + '.'
-          : 'A second MDRRMO officer opens the proof, then approves or sends it back.';
+          : this.closureByMe()
+            ? 'You proposed this closure. Another MDRRMO officer approves it.'
+            : 'Open the proof, then approve or send it back.';
     }
     return '';
   }
@@ -1728,7 +1730,7 @@ export class LiveCommandPage {
   readonly titles: Record<string, string> = {
     command: 'Command overview',
     queue: 'Incident & SOS queue',
-    intake: 'Receive incident / SOS',
+    intake: 'Add a report',
     incident: 'Report',
     validate: 'Validate',
     dispatch: 'Dispatch',
@@ -2440,7 +2442,7 @@ export class LiveCommandPage {
     this.officeId.set('');
     this.barangayId.set('');
     this.reporter.set('');
-    this.intakeSource.set('other');
+    this.intakeSource.set('hotline');
     this.cases.set([]);
     this.caseCursor.set(null);
     this.phase.set('');
@@ -2575,7 +2577,9 @@ export class LiveCommandPage {
       // QA (10 Dec 2026): staff intake starts on "Choose…" for office and barangay, so an SOS is never filed under the
       // first barangay on the list by mistake. A person with only one office or barangay gets it filled in.
       if (this.view === 'intake') {
-        this.officeId.set(context.offices.length === 1 ? context.offices[0].id : '');
+        // Owner (16 Dec 2026): a report starts with the MDRRMO as the office handling it, when the person has it.
+        const mdrrmo = context.offices.find((o) => /disaster risk reduction/i.test(o.name));
+        this.officeId.set(context.offices.length === 1 ? context.offices[0].id : (mdrrmo?.id ?? ''));
         this.barangayId.set(this.context()!.barangays.length === 1 ? this.context()!.barangays[0].id : '');
       }
       if (this.id()) {
@@ -3265,6 +3269,67 @@ export class LiveCommandPage {
     return (this.bundle()?.incident.triage?.requirements ?? [])
       .map((n) => ({ capability: n.capability, unit: n.unit, needed: n.quantity, selected: have.get(n.capability + ':' + n.unit) ?? 0 }))
       .filter((s) => s.selected < s.needed);
+  }
+  /** Teams that could go now or after a readiness check (not out on another incident). */
+  readonly sendableTeams = computed(() => this.resources().filter((r) => !this.busyElsewhere(r)));
+  /** Needs that none of those teams is set up for: nothing can be sent until one is. */
+  readonly uncoveredNeeds = computed(() =>
+    (this.bundle()?.incident.triage?.requirements ?? []).filter(
+      (n) => !this.sendableTeams().some((r) => r.resource.capabilities.some((c) => c.capability === n.capability && c.unit === n.unit)),
+    ),
+  );
+  /**
+   * Owner (16 Dec 2026): the person who proposed a closure can't approve it (the server's two-person rule), nor can
+   * anyone while viewing as someone else, so Approve the closure says it waits for another officer instead of "Your turn".
+   */
+  readonly closureByMe = computed(() => {
+    const i = this.bundle()?.incident;
+    if (!i?.closure || i.phase !== 'closure_review') return false;
+    if (this.access.viewingAs()) return true;
+    const me = this.context()?.person_id,
+      last = this.history()
+        .filter((h) => h.action === 'closure')
+        .sort((a, b) => b.recorded_at.localeCompare(a.recorded_at))[0];
+    return !!me && !!last && last.acting_person_id === me;
+  });
+  /** The first ticked team, for the "Add medical to Rescue Team Alpha" fix. */
+  firstTicked(): CommandResourceBundle | null {
+    const id = this.selectedResources()[0]?.resource_id;
+    return (id && this.resources().find((r) => r.resource.id === id)) || null;
+  }
+  /**
+   * Owner (16 Dec 2026): the team can do what the report needs, so staff add it to the team here, in one press, instead
+   * of finding the team's page. Changing a team clears its readiness (the server's rule), so the team moves under "Needs
+   * a readiness check" with its Check readiness button; once checked it is ticked again.
+   */
+  async coverWith(r: CommandResourceBundle, s: { capability: string; unit: string; needed: number }) {
+    if (!this.canWrite('Edit', true)) return;
+    const res = r.resource,
+      data = resourceFields(res),
+      at = data.capabilities.findIndex((c) => c.capability === s.capability && c.unit === s.unit);
+    data.capabilities =
+      at >= 0
+        ? data.capabilities.map((c, i) => (i === at ? { ...c, quantity: Math.max(c.quantity, s.needed) } : c))
+        : [
+            ...data.capabilities,
+            { capability: s.capability as CommandNeed['capability'], quantity: s.needed, unit: s.unit as CommandNeed['unit'] },
+          ];
+    const payload = { expected_version: res.version, data },
+      client_uuid = this.uuid('resource-edit', payload);
+    await this.command(
+      'resource-edit',
+      res.id,
+      client_uuid,
+      () => this.api.editResource(res.id, { client_uuid, ...payload }),
+      async (saved) => {
+        this.toasts.success(this.w(s.capability) + ' added to ' + saved.name + '. Check its readiness, then send it.');
+        this.selectResource(r, false);
+        this.keys.clear();
+        await this.loadResources();
+        const now = this.resources().find((x) => x.resource.id === saved.id);
+        if (now && !now.readiness_current) this.openCheck(now);
+      },
+    );
   }
   /** "medical (needs 1 person, chosen 0)": the needs the ticked teams fall short of, in words. */
   coverageWords(): string {

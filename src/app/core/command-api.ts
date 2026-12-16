@@ -240,7 +240,8 @@ export interface CommandUploaded {
 export const emptyCommandFields = (): CommandFields => ({
   type: 'other',
   title: '',
-  reported_urgency: 'unknown',
+  // Owner (16 Dec 2026): no "Not sure"; a new report starts at Moderate.
+  reported_urgency: 'moderate',
   description: '',
   people: null,
   households: null,

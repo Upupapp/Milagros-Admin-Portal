@@ -2202,36 +2202,39 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
   it('keeps every intake field and option, what happened on the left and who, where and the location on the right', async () => {
     const { el } = await render('intake');
     const card = el.querySelector('details.intake')!;
-    expect(card.querySelector('summary h2')!.textContent).toBe('Staff intake');
+    expect(card.querySelector('summary h2')!.textContent).toBe('Add a report from a call or a visit');
     const [left, right] = Array.from(card.querySelectorAll('.icols > .icol'));
     expect(left.querySelector('h3')!.textContent).toBe('What happened');
-    expect(labels(left)).toEqual(['Type', 'Urgency', 'Title', 'Description', 'People', 'Households', 'Identity link']);
-    // Round 6: the counting rule sits in an "i" beside People, not as a sentence under the counts.
-    const people = Array.from(left.querySelectorAll('label.field')).find((l) => l.textContent!.startsWith('People'))!;
-    expect(people.querySelector('app-info .i')!.getAttribute('aria-label')).toBe('About People');
-    expect(people.querySelector('app-info .tip')!.textContent).toContain('Leave a count blank if unknown.');
+    // Owner (16 Dec 2026): plain questions; the family or household number is folded under "More".
+    expect(labels(left)).toEqual([
+      'Type of incident',
+      'How urgent',
+      'Short title',
+      'What did they say?',
+      'People · blank if not known',
+      'Households · blank if not known',
+      'Which',
+    ]);
     expect(left.querySelector('p.fnote')).toBeNull();
     expect(right.querySelector('h3')!.textContent).toBe('Who and where');
     expect(labels(right)).toEqual([
-      'Staff intake office',
-      'Reported barangay',
-      'Intake source',
+      'Office handling it',
+      'Barangay',
+      'How it came in',
       'Disaster (Optional)',
-      'Reporter attribution',
-      'Where it came from',
+      'Who reported it',
+      'Place or landmark',
+      'Where the position came from',
       'Latitude',
       'Longitude',
-      'Area or how unsure',
-      'Accuracy (m)',
-      'Seen at',
     ]);
-    const source = Array.from(right.querySelectorAll('label.field')).find((l) => l.textContent!.startsWith('Intake source'))!;
+    const source = Array.from(right.querySelectorAll('label.field')).find((l) => l.textContent!.startsWith('How it came in'))!;
     expect(Array.from(source.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+      'A call to the hotline',
+      'Someone came in',
+      'From the barangay',
+      'From a responder',
       'Other',
-      'Hotline',
-      'Walk-in',
-      'Responder',
-      'Barangay',
     ]);
     // Proof and Submit share one foot row; the form is open, so nothing says it is locked.
     const foot = card.querySelector('.ifoot')!;
@@ -2239,7 +2242,7 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     expect(foot.querySelector('input[type=file]')!.getAttribute('accept')).toBe(
       'image/jpeg,image/png,image/webp,video/mp4,application/pdf',
     );
-    expect(foot.querySelector<HTMLButtonElement>('button.primary')!.textContent!.trim()).toBe('Submit staff intake');
+    expect(foot.querySelector<HTMLButtonElement>('button.primary')!.textContent!.trim()).toBe('Add the report');
     expect(card.querySelector<HTMLFieldSetElement>('fieldset.intakeform')!.disabled).toBe(false);
     expect(card.querySelector('summary .pill')).toBeNull();
     expect(foot.querySelector('.iwhy')).toBeNull();
@@ -2249,7 +2252,7 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     page.setFields({ ...page.fields(), relation: { kind: 'household', reported_id: '', source: '' } });
     fixture.detectChanges();
     const left = el.querySelector('details.intake .icol')!;
-    expect(labels(left)).toEqual(expect.arrayContaining(['Reported reference ID', 'Reference source']));
+    expect(labels(left)).toEqual(expect.arrayContaining(['The number', 'Who gave it']));
   });
   it('stays locked while the last action is unconfirmed, and the disabled Submit says why in a few words', async () => {
     // An unconfirmed new staff intake holds the next one back (it could be a duplicate).
