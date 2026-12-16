@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, afterNextRender, ElementRef, Injector } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -12,6 +12,9 @@ import { dateTime, timeLeft, timeOfDay } from '../../core/dates';
 import { plural } from '../../core/overview';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
+const LEFT_WAYS = ['Saw them leave', 'Checked their names on the list', 'Saw who picked them up', 'Checked that their space is empty'];
+const OTHER_WAY = 'Others';
+
 @Component({
   selector: 'app-normal-checkout',
   imports: [BackLink, FormsModule, RouterLink, Icon],
@@ -25,6 +28,8 @@ export class NormalCheckoutPage {
   readonly access = inject(AccessService);
   readonly api = inject(NormalCheckoutApi);
   private config = inject(API_CONFIG);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
   private params = toSignal(inject(ActivatedRoute).paramMap);
   private epoch = 0;
   readonly model = new NormalCheckoutModel(
@@ -39,7 +44,18 @@ export class NormalCheckoutPage {
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
   readonly starting = signal(false);
   readonly startError = signal('');
-  readonly manualSource = signal('');
+  /** "How did you check that they left?" is a checklist (Kim, 17 Dec 2026); Others opens a text field beside it. */
+  readonly wayChoices = LEFT_WAYS;
+  readonly otherWay = OTHER_WAY;
+  readonly ways = signal<string[]>([]);
+  readonly wayText = signal('');
+  /** What is saved: every ticked answer, then what was typed for Others. Empty while Others has no text. */
+  readonly manualSource = computed(() => {
+    const ticked = this.ways(),
+      typed = this.wayText().trim(),
+      other = ticked.includes(OTHER_WAY);
+    return other && !typed ? '' : [...LEFT_WAYS.filter((w) => ticked.includes(w)), ...(other ? [typed] : [])].join('; ');
+  });
   readonly physicalDeparture = signal(false);
   readonly finalReviewed = signal(false);
   /** The one button is running its steps: what staff wrote and ticked stays until they are done. */
@@ -342,7 +358,8 @@ export class NormalCheckoutPage {
     return this.placeNames()[centre + '|' + room] ?? `Room ${index + 1}`;
   }
   clearPhysical() {
-    this.manualSource.set('');
+    this.ways.set([]);
+    this.wayText.set('');
     this.physicalDeparture.set(false);
     this.finalReviewed.set(false);
   }
@@ -372,6 +389,16 @@ export class NormalCheckoutPage {
     this.model.setNote(field, status || null, detail);
   }
   /** A note box: typing records it, clearing it puts it back to not given. */
+  chooseWay(way: string, on: boolean) {
+    this.physicalDeparture.set(false);
+    this.ways.update((all) => [...all.filter((w) => w !== way), ...(on ? [way] : [])]);
+    if (way !== OTHER_WAY) return;
+    if (on)
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('[name=checked-how-other]')?.focus(), {
+        injector: this.injector,
+      });
+    else this.wayText.set('');
+  }
   noteText(field: 'reported_destination' | 'follow_up_note', text: string) {
     this.physicalDeparture.set(false);
     this.model.setNote(field, text.trim() ? 'recorded' : null, text);
@@ -423,7 +450,7 @@ export class NormalCheckoutPage {
   counted(n: number | null | undefined, one: string, many: string) {
     return n === null || n === undefined ? 'Unknown ' + many : plural(n, one, many);
   }
-  /** Ready for the one button: people chosen and their room read, how it was checked written, and the tick. */
+  /** Ready for the one button: people chosen and their room read, how it was checked, and the tick. */
   readonly canRecord = computed(
     () =>
       this.canManage() &&

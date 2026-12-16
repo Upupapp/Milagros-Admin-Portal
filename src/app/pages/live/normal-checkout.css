@@ -365,8 +365,7 @@ details > summary {
   font-size: var(--fs-sm);
   color: var(--brand-700);
 }
-.ngrid input,
-.stack > .field > input {
+.ngrid input {
   box-sizing: border-box;
   width: 100%;
   min-height: var(--ctl);
@@ -376,14 +375,72 @@ details > summary {
   background: var(--white);
   color: var(--ink);
 }
-.ngrid input:focus-visible,
-.stack > .field > input:focus-visible {
+.ngrid input:focus-visible {
   border-color: var(--brand);
 }
-.ngrid input:disabled,
-.stack > .field > input:disabled {
+.ngrid input:disabled {
   border-color: var(--line);
   background: var(--slate-50);
+}
+.ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+.ways legend {
+  margin-bottom: var(--s-2);
+  padding: 0;
+}
+.ways legend .fine {
+  margin-left: var(--s-1);
+}
+.ways .member {
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+  min-width: 0;
+  min-height: var(--ctl-lg);
+}
+.ways .other {
+  grid-column: 1 / -1;
+  padding-block: var(--s-2);
+  cursor: default;
+}
+.other > label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-3);
+  cursor: pointer;
+}
+.other > input {
+  flex: 1;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: var(--ctl);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+}
+.other > input:focus-visible {
+  border-color: var(--brand);
+}
+.ways .member:has(input:disabled) {
+  background: var(--slate-50);
+  cursor: default;
+}
+.check.left {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 600px) {
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .btn.link {
   min-height: 0;

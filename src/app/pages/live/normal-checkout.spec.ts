@@ -33,6 +33,11 @@ const context: NCContext = {
 };
 describe('normal checkout page deliberate staff boundaries', () => {
   let fixture: ComponentFixture<NormalCheckoutPage>, page: NormalCheckoutPage;
+  /** Staff wrote this under Others. */
+  const wrote = (text: string) => {
+    page.ways.set(['Others']);
+    page.wayText.set(text);
+  };
   let current: ReturnType<typeof signal<Person>>,
     signedIn: ReturnType<typeof signal<Person | null>>,
     viewingAs: ReturnType<typeof signal<string | null>>;
@@ -241,7 +246,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
         follow_up_note: { status: 'not_known_or_not_provided', detail: '' },
       });
       page.model.confirmation.set({ token_id: 'previous-token', expires_at: '2099-01-01T00:00:00Z' });
-      page.manualSource.set('Previous observation');
+      wrote('Previous observation');
       page.physicalDeparture.set(true);
       page.finalReviewed.set(true);
       expect(page.canPrepareAnother()).toBe(true);
@@ -338,7 +343,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     const save = vi.spyOn(page.model, 'save'),
       attest = vi.spyOn(page.model, 'attest'),
       checkout = vi.spyOn(page.model, 'checkout');
-    page.manualSource.set('Observed departure');
+    wrote('Observed departure');
     page.physicalDeparture.set(true);
     page.finalReviewed.set(true);
     await page.save();
@@ -352,7 +357,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
   it('invalidates physical attestation and final review when members or note text change', async () => {
     await setup();
     const toggle = vi.spyOn(page.model, 'toggleMember');
-    page.manualSource.set('Observed');
+    wrote('Observed');
     page.physicalDeparture.set(true);
     page.finalReviewed.set(true);
     page.chooseMember('selected-member', true);
@@ -370,11 +375,11 @@ describe('normal checkout page deliberate staff boundaries', () => {
     await setup();
     vi.spyOn(page.model, 'canAttest').mockReturnValue(true);
     const attest = vi.spyOn(page.model, 'attest').mockResolvedValue();
-    page.manualSource.set('  ');
+    wrote('  ');
     page.physicalDeparture.set(true);
     await page.attest();
     expect(attest).not.toHaveBeenCalled();
-    page.manualSource.set('Actual observation');
+    wrote('Actual observation');
     page.physicalDeparture.set(false);
     await page.attest();
     expect(attest).not.toHaveBeenCalled();
@@ -394,7 +399,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
   });
   it('revoked or viewed-as identity clears page observation instead of reusing prior staff attestation', async () => {
     await setup();
-    page.manualSource.set('Previous actual staff observation');
+    wrote('Previous actual staff observation');
     page.physicalDeparture.set(true);
     page.finalReviewed.set(true);
     viewingAs.set('other-person');
@@ -622,6 +627,49 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(el.querySelector('.drafts button')).toBeNull();
     expect(el.textContent).not.toMatch(/consumed/i);
   });
+  it('how they checked is a checklist: several answers are saved together, and Others needs its text (Kim, 17 Dec 2026)', async () => {
+    await setup(true, false, true);
+    const c = presentCurrent(),
+      el = fixture.nativeElement as HTMLElement;
+    page.model.current.set(c);
+    page.model.selected.set(['a']);
+    page.model.options.set({ source, counter_reads: c.counter_reads, authority: c.authority } as unknown as NCOptions);
+    fixture.detectChanges();
+    const box = (name: string) =>
+        Array.from(el.querySelectorAll<HTMLLabelElement>('.ways label'))
+          .find((l) => l.textContent!.trim() === name)!
+          .querySelector('input')!,
+      typed = () => el.querySelector<HTMLInputElement>('[name="checked-how-other"]'),
+      press = (name: string) => {
+        box(name).click();
+        fixture.detectChanges();
+      };
+    expect(Array.from(el.querySelectorAll('.ways label')).map((l) => l.textContent!.trim())).toEqual([
+      'Saw them leave',
+      'Checked their names on the list',
+      'Saw who picked them up',
+      'Checked that their space is empty',
+      'Others',
+    ]);
+    expect(page.manualSource()).toBe('');
+    expect(typed()).toBeNull();
+    press('Checked their names on the list');
+    press('Saw them leave');
+    expect(page.manualSource()).toBe('Saw them leave; Checked their names on the list');
+    // An answer changed after the in-person tick clears that tick.
+    page.physicalDeparture.set(true);
+    press('Others');
+    expect(page.physicalDeparture()).toBe(false);
+    expect(typed()).not.toBeNull();
+    expect(page.manualSource()).toBe('');
+    page.wayText.set('  Their uncle came  ');
+    expect(page.manualSource()).toBe('Saw them leave; Checked their names on the list; Their uncle came');
+    press('Others');
+    expect(typed()).toBeNull();
+    expect(page.wayText()).toBe('');
+    press('Saw them leave');
+    expect(page.manualSource()).toBe('Checked their names on the list');
+  });
   it('Notes and Confirm show their fields from the start, greyed until someone is ticked (Kim, 16 Dec 2026)', async () => {
     await setup(true, false, true);
     const c = presentCurrent(),
@@ -631,7 +679,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     const fields = () => Array.from(el.querySelectorAll<HTMLInputElement>('.ngrid input, [name="checked-how"], [name="checked-left"]')),
       off = () => fields().map((f) => f.matches(':disabled')),
       last = () => el.querySelector('.cmain > section:last-child')!.textContent!.replace(/\s+/g, ' ');
-    expect(off()).toEqual([true, true, true, true]);
+    expect(off()).toEqual(Array(8).fill(true));
     expect(last()).toContain('I checked in person that they left.');
     expect(last()).toContain('Choose who is leaving first.');
     expect(recordButton().disabled).toBe(true);
@@ -639,7 +687,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     page.model.selected.set(['a']);
     page.model.options.set({ source, counter_reads: c.counter_reads, authority: c.authority } as unknown as NCOptions);
     fixture.detectChanges();
-    expect(off()).toEqual([false, false, false, false]);
+    expect(off()).toEqual(Array(8).fill(false));
     expect(fields()).toEqual(before);
     expect(last()).toContain('I checked in person that Sample head left Sample center A (test only) / Sample room 1.');
     expect(last()).toContain('Only the selected people leave.');
@@ -708,7 +756,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
       tick.click();
       fixture.detectChanges();
       expect(recordButton().disabled).toBe(true);
-      page.manualSource.set(' Saw them leave ');
+      wrote(' Saw them leave ');
       fixture.detectChanges();
       expect(recordButton().disabled).toBe(false);
       recordButton().click();
@@ -720,7 +768,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     it.each(['save', 'attest'] as const)('stops when %s is refused, and sends nothing after it', async (refuse) => {
       await ready();
       const sent = steps(refuse);
-      page.manualSource.set('Saw them leave');
+      wrote('Saw them leave');
       page.physicalDeparture.set(true);
       await page.record();
       expect(sent.at(-1)).toMatch(new RegExp('^' + refuse));
