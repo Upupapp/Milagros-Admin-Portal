@@ -1,0 +1,16 @@
+import type { UrlMatchResult, UrlSegment } from '@angular/router';
+
+/** The step addresses under a relief request; older links to each step keep working (redesign A, 16 Dec 2026). */
+export const RELIEF_STEP_SEGMENTS = ['request', 'assessment', 'coverage', 'decision', 'physical'];
+
+/**
+ * Matches `sakuna/relief-and-logistics/needs`, `…/needs/:id` and `…/needs/:id/:step` as one route, so moving between a
+ * request's steps keeps the same page (and its list of requests) instead of opening a new one.
+ */
+export function reliefNeedsMatcher(segments: UrlSegment[]): UrlMatchResult | null {
+  const p = segments.map((s) => s.path);
+  if (p.length < 3 || p.length > 5 || p[0] !== 'sakuna' || p[1] !== 'relief-and-logistics' || p[2] !== 'needs') return null;
+  if (p.length === 3) return { consumed: segments };
+  if (p.length === 4) return { consumed: segments, posParams: { id: segments[3] } };
+  return RELIEF_STEP_SEGMENTS.includes(p[4]) ? { consumed: segments, posParams: { id: segments[3], step: segments[4] } } : null;
+}

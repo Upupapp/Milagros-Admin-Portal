@@ -56,12 +56,15 @@ function coverageLocalTime(value: string): string | null {
 }
 @Component({
   selector: 'app-relief-coverage-editor',
+  host: { '[class.embedded]': 'embedded()' },
   imports: [ManilaPipe, FormsModule, Icon],
   templateUrl: './relief-coverage-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
 export class ReliefCoverageEditor {
   readonly context = input.required<CoverageContextR3>();
+  /** Redesign A (16 Dec 2026): inside the request page's step card, which already names the family and the step. */
+  readonly embedded = input(false);
   readonly sources = input<T.CoverageSource[]>([]);
   readonly entries = input<T.CoverageEntry[]>([]);
   readonly sourcesComplete = input(false);
@@ -112,6 +115,10 @@ export class ReliefCoverageEditor {
   readonly entryPagesComplete = computed(() => this.entriesComplete() && this.entries().length === this.context().entry_count);
   readonly hasCurrentEntries = computed(() => this.entries().some((x) => x.state === 'current'));
   readonly hasKnownRecords = computed(() => coverageHasKnownRecords(this.entries(), this.sources()));
+  /** What is still to do. Inside the request page, "past relief is not checked yet" is the step itself, so it is left out. */
+  readonly gaps = computed(() =>
+    this.embedded() ? this.context().gaps.filter((g) => g.code !== 'COVERAGE_REVIEW_REQUIRED') : this.context().gaps,
+  );
   readonly existingKeys = computed(() => [
     ...new Map(
       this.entries()

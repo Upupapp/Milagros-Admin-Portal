@@ -19,12 +19,16 @@ type Form = { decision: '' | 'approve' | 'decline'; quantity: string; citizenRea
 const blank = (): Form => ({ decision: '', quantity: '', citizenReason: '', note: '', reference: '' });
 @Component({
   selector: 'app-relief-decision-editor',
+  host: { '[class.embedded]': 'embedded()' },
   imports: [ManilaPipe, FormsModule, Icon],
   templateUrl: './relief-decision-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
 export class ReliefDecisionEditor {
   readonly context = input.required<DecisionDetailR2>();
+  /** Redesign A (16 Dec 2026): inside the request page's step card, which already shows the program and past relief. */
+  readonly embedded = input(false);
+  protected readonly plainQty = plainQty;
   readonly noteAllowed = input(false);
   readonly busy = input(false);
   readonly blocked = input(false);
@@ -99,7 +103,7 @@ export class ReliefDecisionEditor {
     if (f.decision === 'approve' && !this.quantityValid()) {
       const m = this.context().mapping;
       return m
-        ? `Enter the approved quantity: ${plainQty(m.line.quantity)} ${m.line.item.unit.unit_code}, as on the Program step.`
+        ? `The amount must be ${plainQty(m.line.quantity)} ${m.line.item.unit.unit_code}, as on the Program step. Reload the request.`
         : 'Choose a program first.';
     }
     if (f.decision === 'decline' && !this.mayDecline()) return 'Declining is not open for this request.';
@@ -154,6 +158,9 @@ export class ReliefDecisionEditor {
   update(key: keyof Form, value: string) {
     if (this.locked() || (key === 'note' && !this.noteAllowed())) return;
     if (key === 'decision' && !['', 'approve', 'decline'].includes(value)) return;
+    // Redesign A (16 Dec 2026): approving uses the amount saved on the Program step, so it is not typed twice.
+    const m = this.context().mapping;
+    if (key === 'decision' && value === 'approve' && m) this.form.update((f) => ({ ...f, quantity: m.line.quantity }));
     this.form.update((f) => ({ ...f, [key]: value }));
     this.dirty.set(true);
     this.reviewed.set(false);
@@ -166,6 +173,7 @@ export class ReliefDecisionEditor {
     this.reviewedContext.set(c);
     this.changed.set(false);
     this.reviewed.set(false);
+    if (this.form().decision === 'approve' && c.mapping) this.form.update((f) => ({ ...f, quantity: c.mapping!.line.quantity }));
     if ((this.form().decision === 'approve' && !this.mayApprove()) || (this.form().decision === 'decline' && !this.mayDecline()))
       this.form.update((f) => ({ ...f, decision: '' }));
   }

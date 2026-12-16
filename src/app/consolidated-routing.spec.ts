@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { UrlSegment } from '@angular/router';
 import { routes } from './app.routes';
+import { reliefNeedsMatcher } from './core/relief-needs-route';
 import { AccessService, tabsFromSidebar } from './core/access';
 import type { SidebarTab } from './core/access';
 import { apiMode, authGuard, localMode, subGuard } from './core/guards';
@@ -20,7 +22,6 @@ describe('consolidated connected navigation boundaries', () => {
       'sakuna/evacuee-monitoring/checkout/:id',
       'sakuna/evacuee-monitoring/transfer/:id',
       'sakuna/evacuee-monitoring/receiving',
-      'sakuna/relief-and-logistics/needs/:id/physical',
       'sakuna/damage-and-needs',
       'sakuna/reports-and-executive',
       'sakuna/coordination-directory',
@@ -31,6 +32,21 @@ describe('consolidated connected navigation boundaries', () => {
       expect(first!.canMatch, `Sample route shadows connected entry ${path}`).toContain(apiMode);
       expect(first!.canActivate, `Missing current access check ${path}`).toContain(subGuard);
     }
+  });
+  it('Redesign A: one connected route serves a relief request and each of its steps', () => {
+    const route = shell.children!.find((r) => r.matcher === reliefNeedsMatcher);
+    expect(route, 'Missing connected relief request route').toBeDefined();
+    expect(route!.canMatch).toContain(apiMode);
+    expect(route!.canActivate).toContain(subGuard);
+    const seg = (...p: string[]) => p.map((path) => new UrlSegment(path, {}));
+    const at = (...p: string[]) => reliefNeedsMatcher(seg('sakuna', 'relief-and-logistics', 'needs', ...p));
+    expect(at()?.posParams).toBeUndefined();
+    expect(at('i1')?.posParams?.['id'].path).toBe('i1');
+    for (const step of ['request', 'assessment', 'coverage', 'decision', 'physical'])
+      expect(at('i1', step)?.posParams?.['step'].path).toBe(step);
+    expect(at('i1', 'other')).toBeNull();
+    expect(at('i1', 'physical', 'more')).toBeNull();
+    expect(reliefNeedsMatcher(seg('sakuna', 'relief-and-logistics', 'inventory'))).toBeNull();
   });
   it('refuses historical prototype entry points in API mode', () => {
     TestBed.configureTestingModule({ providers: [{ provide: AccessService, useValue: { mode: 'api' } }] });

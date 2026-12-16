@@ -1,32 +1,74 @@
-@if(id()){@if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}<a class="back" routerLink="/sakuna/relief-and-logistics/needs">‹ All requests</a><app-relief-steps [id]="id()" current="request" [stage]="model.detail()?.intake?.stage" [mapped]="model.detail()?(!!model.detail()!.program):null">@if(model.detail()){<button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps><h1>Family relief request</h1>}@else{
-<header class="rhead"><h1>Submitted relief needs</h1><span class="sp"></span>@if(canView()&&enabled){<a class="btn small" routerLink="/sakuna/relief-and-logistics/mapping-recovery"><app-icon name="search" [size]="16"/>Find an earlier program choice</a>}</header>}
-@if(!id()&&canView()&&enabled){<app-relief-tabs active="requests" sub="needs" [row]="true" [menu]="true" />}
+@if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
 @if(!enabled){<p class="notice" role="status">Submitted-need assessment is unavailable.</p>}
 @else if(!canView()){<p class="notice" role="status">Sign in with your own staff account to see submitted needs.</p>}
 @else{
- @if(model.busy()){<p role="status" aria-live="polite">Loading requests…</p>}
- @if(model.error()){<p class="notice bad" role="alert">{{model.error()}}</p>}
- @if(!model.context()&&!model.busy()){<button type="button" class="btn" (click)="refresh()">Try again</button>}
- @if(model.storageError()){<p class="notice bad" role="alert">This browser could not read the saved record of your last action. Keep this tab open and contact your coordinator before doing anything else.</p>}
- @if(model.pending();as pending){<section class="card warning"><h2>We could not confirm your last action</h2><p>Check whether it was saved before you start another review.</p>@if(pendingElsewhere()){<a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id]">Open the request</a>}@else{<button type="button" class="btn" [disabled]="model.busy()" (click)="recover()">Check if it was saved</button>}</section>}
- @if(model.context();as context){
-  @if(!context.capabilities.view_queue.allowed){@if(canAssign()){<section class="card nextcard"><div><h2>First, give yourself a review assignment</h2><p>Requests show here only to staff assigned to review them. Assign yourself to the program, or to all of Tulong to also see requests with no program yet.</p></div><a class="btn primary" [routerLink]="['/access/admin-users',access.current().id,'relief-intake-assignments']" [queryParams]="{back:'relief'}">Give myself a review assignment<app-icon name="arrow" [size]="16"/></a></section>}@else{<section class="card stack"><h2>You need a review assignment</h2>@for(reason of context.capabilities.view_queue.reasons;track $index){<p>{{text(reason.code)}}</p>}<p>Requests without a program are shown only to staff assigned to all of Tulong.</p></section>}}
-  @if(!id()&&context.capabilities.view_queue.allowed){
-   <section class="card stack"><h2>Find requests</h2><form class="filters" (ngSubmit)="model.loadQueue()"><label class="field">Status<select [ngModel]="model.filter().stage" (ngModelChange)="setFilter('stage',$event)" name="stage" [disabled]="model.busy()"><option value="">All statuses</option><option value="requested">Requested</option><option value="under_review">Under review</option></select></label><label class="field">Program<select [ngModel]="model.filter().program" (ngModelChange)="setFilter('program',$event)" name="program" [disabled]="model.busy()"><option value="">All your programs</option>@if(hasOverall()){<option value="unassigned">Requests with no program yet</option>}@for(program of programs();track program.key){<option [value]="program.key">{{program.label}}</option>}</select></label><label class="field search">Search requests<input type="search" maxlength="100" name="query" [ngModel]="model.filter().query" (ngModelChange)="setFilter('query',$event)" [disabled]="model.busy()"/></label><button type="submit" class="btn primary" [disabled]="model.busy()">Apply filters</button></form><p class="muted">You see requests for your programs and barangays. Drafts residents haven’t sent stay private.</p></section>
-   @if(model.page();as page){<section class="card stack"><div class="head"><h2>Results</h2><span class="muted">Checked {{page.server_time|manila}}@if(model.applied().query){ · Search: “{{model.applied().query}}”}</span><button type="button" class="btn small end" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16"/>Reload</button></div>@if(model.filtersChanged()){<p class="notice">You changed the filters. Select Apply filters before the next page.</p>}<div class="queue">@for(row of page.items;track row.intake.id){<article class="entry req"><div class="head"><h3>{{row.family.family_name}}</h3><span class="pill end" [class]="tone(row.intake.stage)">{{stageLabel(row.intake.stage)}}</span></div><p class="muted">Sent {{sentAt(row.intake)}}</p>
- <div class="asked"><span class="lbl">What the family asked for</span><p class="need">{{row.intake.need}}</p></div>
- <p class="prog"><span class="lbl">Program</span>@if(row.program;as program){ {{program.label}} }@else{<span class="muted">Not chosen yet</span>}</p>
- <div class="actions foot">@if(nextAction(row.intake.id,row.intake.stage,!!row.program);as next){<a class="btn primary" [routerLink]="next.link">{{next.label}}<app-icon name="arrow" [size]="16"/></a>}@if(!nextAction(row.intake.id,row.intake.stage,!!row.program)?.request){<a class="btn" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]">View request</a>}</div></article>}@empty{<p>No requests match.</p>}</div>@if(page.next_cursor){<button type="button" class="btn" [disabled]="model.busy()||model.filtersChanged()" (click)="model.loadQueue(page.next_cursor!)">Next page</button>}</section>}
-  }
-  @if(model.conflict()){<section class="card warning stack"><h2>This request changed while you were working</h2><p>The review was not started. Load the latest request and check it again.</p><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="model.compare(id())">Load the latest request</button>@if(model.comparison();as latest){<p>Latest status: {{stageLabel(latest.intake.stage)}}</p><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="model.adopt()">Use the latest request</button>}</section>}
-  @if(model.detail();as detail){
-   <section class="card stack"><div class="head"><h2>{{detail.family.family_name}}</h2><span class="pill" [class]="tone(detail.intake.stage)">{{stageLabel(detail.intake.stage)}}</span></div><dl class="facts"><div><dt>Program</dt><dd>{{detail.program?.label??'Not chosen yet'}}</dd></div><div><dt>Sent</dt><dd>{{sentAt(detail.intake)}}</dd></div><div><dt>Checked</dt><dd>{{detail.server_time|manila}}</dd></div></dl></section>
-   @if(detail.intake.stage==='under_review'&&!model.pending()){<section class="card nextcard"><div><h2>Next: choose a program</h2><p>Choose the relief program, item and quantity for this family.</p></div><a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',detail.intake.id,'assessment']">Choose a program<app-icon name="arrow" [size]="16"/></a></section>}
-   @if(!['requested','under_review'].includes(detail.intake.stage)){<section class="card nextcard"><div><h2>Next: {{nextStep(detail.intake.stage,!!detail.program)}}</h2><p>This request is past the assessment.</p></div><div class="actions">@if(detail.intake.stage!=='declined'){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',detail.intake.id,'physical']">Open the hand-out</a>}<a class="btn" [routerLink]="['/sakuna/relief-and-logistics/needs',detail.intake.id,'decision']">Open the decision</a><a class="btn" [routerLink]="['/sakuna/relief-and-logistics/needs',detail.intake.id,'coverage']">Open past relief</a></div></section>}
-   <section class="card stack"><h2>What the family asked for</h2><dl class="facts"><div><dt>Need</dt><dd class="need">{{detail.intake.need}}</dd></div>@if(detail.intake.item){<div><dt>Item asked for</dt><dd>{{detail.intake.item.label}} · {{detail.intake.requested_quantity??'No quantity given'}} {{detail.intake.item.unit_code}}</dd></div>}<div><dt>Family members</dt><dd>{{members(detail)}}</dd></div></dl>@if(detail.intake.dependency.reasons.length){<p class="muted">{{dependencyText(detail.intake.dependency.status)}}</p>}</section>
-   @if(!detail.assessment){<section class="card stack"><h2>Start the review</h2><p>Starting the review moves the request from Requested to Under review. You can start even if the program's rules are not ready.</p>@for(reason of detail.capabilities.start_assessment.reasons;track $index){<p class="notice">{{text(reason.code)}}</p>}@if(!detail.intake.history_complete){<p class="notice">Some history is missing. Reload the request before starting.</p>}<label class="choice"><input type="checkbox" [checked]="reviewed()" [disabled]="!canReview()||!model.canStart()" (change)="reviewed.set(checked($event))"/>I read this request.</label><button type="button" class="btn primary" [disabled]="!canReview()||!reviewed()||!model.canStart()" (click)="start()">Start the review</button></section>}
-   <section class="card stack"><h2>Status history</h2>@if(!detail.intake.history_complete){<p class="notice">Some history is missing.</p>}<ol class="checklist">@for(event of detail.intake.history;track event.id){<li class="ok"><span class="mark"><app-icon name="tick" [size]="14"/></span><span class="what"><b>{{historyLabel(event.kind)}}</b><span class="muted">{{event.recorded_at|manila:'exact'}}@if(event.kind==='under_review'&&detail.assessment){ · by {{assessmentActor(detail)}}}</span></span></li>}@empty{<li><span class="what">No history yet.</span></li>}</ol></section>
-  }
-  @if(model.original();as original){<section class="card stack"><h2>Review started</h2><p>Saved {{original.recorded_at|manila:'exact'}}.</p><p>The request is now Under review.</p><p>Next: choose a program for this request.</p></section>}
- }
+ @if(list.error()&&!list.context()){<p class="notice bad" role="alert">{{list.error()}}</p><button type="button" class="btn" (click)="refresh()">Try again</button>}
+ @if(context();as context){@if(!context.capabilities.view_queue.allowed){
+  @if(canAssign()){<section class="card nextcard"><div><h2>First, give yourself a review assignment</h2><p>Requests show here only to staff assigned to review them. Assign yourself to the program, or to all of Tulong to also see requests with no program yet.</p></div><a class="btn primary" [routerLink]="['/access/admin-users',access.current().id,'relief-intake-assignments']" [queryParams]="{back:'relief'}">Give myself a review assignment<app-icon name="arrow" [size]="16"/></a></section>}
+  @else{<section class="card stack"><h2>You need a review assignment</h2>@for(reason of context.capabilities.view_queue.reasons;track $index){<p>{{text(reason.code)}}</p>}<p>Requests without a program are shown only to staff assigned to all of Tulong.</p></section>}
+ }@else{
+ <div class="split" [class.picked]="!!id()">
+  <aside class="card side" aria-label="Relief requests">
+   <div class="sidehead"><h1>Relief requests</h1>@if(list.page();as page){<span class="count">{{page.items.length}}{{page.next_cursor?'+':''}}</span>}</div>
+   <form class="find" role="search" (ngSubmit)="search()"><input type="search" maxlength="100" name="query" aria-label="Search by family name" placeholder="Search a family" [ngModel]="list.filter().query" (ngModelChange)="setFilter('query',$event)" [disabled]="list.busy()"/></form>
+   <div class="segbar show" role="group" aria-label="Show requests">
+    <button type="button" [class.on]="list.filter().stage===''" [attr.aria-pressed]="list.filter().stage===''" [disabled]="list.busy()" (click)="setFilter('stage','')">All</button>
+    <button type="button" [class.on]="list.filter().stage==='requested'" [attr.aria-pressed]="list.filter().stage==='requested'" [disabled]="list.busy()" (click)="setFilter('stage','requested')">New</button>
+    <button type="button" [class.on]="list.filter().stage==='under_review'" [attr.aria-pressed]="list.filter().stage==='under_review'" [disabled]="list.busy()" (click)="setFilter('stage','under_review')">Under review</button>
+   </div>
+   @if(programs().length>1||hasOverall()){<label class="prog-filter"><span class="sr-only">Program</span><select name="program" [ngModel]="list.filter().program" (ngModelChange)="setFilter('program',$event)" [disabled]="list.busy()"><option value="">All your programs</option>@if(hasOverall()){<option value="unassigned">No program yet</option>}@for(program of programs();track program.key){<option [value]="program.key">{{program.label}}</option>}</select></label>}
+   @if(list.error()&&list.context()){<p class="notice bad" role="alert">{{list.error()}}</p>}
+   @if(list.busy()&&!rows().length){<p class="muted" role="status">Loading requests…</p>}
+   <ul class="rows">@for(row of rows();track row.intake.id){<li><a class="row" [class.on]="row.intake.id===id()" [attr.aria-current]="row.intake.id===id()?'page':null" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]">
+    <span class="rtop"><b>{{row.family.family_name}}</b><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage)}}</span></span>
+    <span class="rneed">{{row.intake.need}}</span>
+    <span class="rmeta">@if(row.program){ {{row.program.label}} · }sent {{sentAt(row.intake)}}</span>
+   </a></li>}@empty{@if(!list.busy()){<li class="none">{{list.applied().stage||list.applied().program||list.applied().query?'No requests match.':'No requests are waiting.'}}</li>}}</ul>
+   @if(nextCursor()){<button type="button" class="btn small more" [disabled]="list.busy()" (click)="list.loadQueue(nextCursor()!)">Show more requests</button>}
+   <div class="handoff"><p>Approved families leave this list. On hand-out day, scan the family's QR code.</p><a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Scan a QR code</a></div>
+  </aside>
+  @if(id()){<div class="main">
+   @if(model.error()&&!detail()){<p class="notice bad" role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}
+   @if(model.storageError()){<p class="notice bad" role="alert">This browser could not read the saved record of your last action. Keep this tab open and contact your coordinator before doing anything else.</p>}
+   @if(model.pending();as pending){<section class="card warning stack"><h2>We could not confirm your last action</h2><p>Check whether it was saved before you start another review.</p>@if(pendingElsewhere()){<a class="btn" [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id]">Open that request</a>}@else{<button type="button" class="btn" [disabled]="model.busy()" (click)="recover()">Check if it was saved</button>}</section>}
+   @if(model.conflict()){<section class="card warning stack"><h2>This request changed while you were working</h2><p>Load the latest request and check it again.</p><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="model.compare(id())">Load the latest request</button>@if(model.comparison();as latest){<p>Latest status: {{stageLabel(latest.intake.stage)}}</p><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="model.adopt()">Use the latest request</button>}</section>}
+   @if(!detail()&&model.busy()){<p class="muted" role="status">Loading the request…</p>}
+   @if(detail();as detail){
+    <section class="card fam">
+     <div class="famtop"><h2>{{detail.family.family_name}}</h2><span class="pill" [class]="tone(detail.intake.stage)">The resident sees: {{appWord(detail.intake.stage)||stageLabel(detail.intake.stage)}}</span><button type="button" class="btn small end" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16"/>Reload</button></div>
+     <p class="who">{{members(detail)}}</p>
+     <div class="asked"><span class="lbl">What the family asked for · sent {{sentAt(detail.intake)}}</span><p class="need">{{detail.intake.need}}</p>@if(detail.intake.item){<p class="muted">{{detail.intake.item.label}}@if(detail.intake.requested_quantity){ · {{detail.intake.requested_quantity}} {{detail.intake.item.unit_code}}}</p>}</div>
+     @if(detail.intake.dependency.reasons.length&&dependencyText(detail.intake.dependency.status)){<p class="muted">{{dependencyText(detail.intake.dependency.status)}}</p>}
+    </section>
+    @if(!ready()){<p class="muted" role="status">Loading the steps…</p>}
+    @if(decisionError()){<p class="notice" role="status">Some details of this request could not be read, so the steps below may be behind. Select Reload.</p>}
+    <ol class="steps" aria-label="Steps for this request">@for(s of steps();track s.key){<li class="step" [class.done]="s.state==='done'" [class.now]="s.state==='now'" [class.later]="s.state==='later'||s.state==='skip'" [class.open]="open()===s.key" [attr.aria-current]="s.state==='now'?'step':null">
+     <div class="shead"><span class="n">@if(s.state==='done'){<app-icon name="tick" [size]="16"/><span class="sr-only">Done:</span>}@else{ {{s.n}} }</span><div class="st"><h3>{{s.title}}@if(s.state==='now'){<span class="nowtag">Your turn</span>}</h3><p>{{s.line}}</p></div>
+      @if(s.state==='done'){@if(open()===s.key){<a class="btn small" [routerLink]="stepLink(null)">Close</a>}@else{<a class="btn small" [routerLink]="stepLink(s.key)">View</a>}}
+      @if(s.state==='now'&&open()!==s.key){<a class="btn small primary" [routerLink]="stepLink(null)">Continue</a>}</div>
+     @if(open()===s.key){<div class="sbody">@switch(s.key){
+      @case('request'){
+       @if(!detail.assessment){
+        @for(reason of detail.capabilities.start_assessment.reasons;track $index){<p class="notice">{{text(reason.code)}}</p>}
+        @if(!detail.intake.history_complete){<p class="notice">Some history is missing. Reload the request before starting.</p>}
+        @if(!canReview()){<p class="notice">Your role can read this request but not start the review.</p>}
+        <label class="choice"><input type="checkbox" [checked]="reviewed()" [disabled]="!canReview()||!model.canStart()" (change)="reviewed.set(checked($event))"/>I read what the family asked for.</label>
+        <div class="actions"><button type="button" class="btn primary" [disabled]="!canReview()||!reviewed()||!model.canStart()" (click)="start()">Start the review<app-icon name="arrow" [size]="16"/></button></div>
+        <p class="muted">The resident's app then shows Under review.</p>
+       }@else{
+        <ol class="checklist">@for(event of detail.intake.history;track event.id){<li class="ok"><span class="mark"><app-icon name="tick" [size]="14"/></span><span class="what"><b>{{historyLabel(event.kind)}}</b><span class="muted">{{event.recorded_at|manila:'exact'}}@if(event.kind==='under_review'){ · by {{assessmentActor(detail)}}}</span></span></li>}</ol>
+       }
+      }
+      @case('program'){<app-live-relief-operation [intake]="id()" [embedded]="true" (changed)="moved()"/>}
+      @case('coverage'){<app-live-relief-coverage [intake]="id()" [embedded]="true" (changed)="moved()"/>}
+      @case('decision'){<app-live-relief-decision [intake]="id()" [embedded]="true" (changed)="moved()"/>}
+      @case('handout'){<app-live-relief-physical [intake]="id()" [embedded]="true" (changed)="moved()"/>}
+     }</div>}
+    </li>}</ol>
+    @if(finished()){<section class="card nextcard alldone"><div><h2>{{detail.intake.stage==='declined'?'This request was declined':detail.intake.stage==='cancelled'?'This relief was cancelled':'All done for this family'}}</h2><p>The resident's app shows {{appWord(detail.intake.stage)}}.</p></div>@if(rows().length){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',rows()[0].intake.id]">Open the next request<app-icon name="arrow" [size]="16"/></a>}</section>}
+   }
+  </div>}
+ </div>
+ }}
+ @else if(list.busy()){<p class="muted" role="status">Loading requests…</p>}
 }

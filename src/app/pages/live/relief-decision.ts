@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, Injector, ViewChild, computed, effect, inject, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, ViewChild, computed, effect, inject, input, output, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -13,10 +13,11 @@ import { ReliefTabs } from './relief-kit';
 import { Icon } from '../../core/ui';
 @Component({
   selector: 'app-live-relief-decision',
+  host: { '[class.embedded]': 'embedded()' },
   imports: [RouterLink, ReliefDecisionEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
-@if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
-<app-relief-steps [id]="id()" current="decision" [stage]="model.context()?.intake?.stage??(model.needsProgram()?'under_review':null)" [mapped]="model.context()?true:model.needsProgram()?false:null">@if(model.context()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>
+@if(canView()&&enabled&&!embedded()){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
+@if(!embedded()){<app-relief-steps [id]="id()" current="decision" [stage]="model.context()?.intake?.stage??(model.needsProgram()?'under_review':null)" [mapped]="model.context()?true:model.needsProgram()?false:null">@if(model.context()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>}
 @if(!canView()||!enabled){<p role="status">This page needs current relief access on the live system.</p>}@else{
 @if(model.busy()&&!model.context()){<p role="status">Loading the request…</p>}
 @if(model.error()&&!model.context()){@if(model.needsProgram()){<section class="card nextcard"><div><h2>Choose a program first</h2><p>Past relief and the decision are checked against the program, item and amount you choose in step 2.</p></div><a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'assessment']">Go to step 2: Program<app-icon name="arrow" [size]="16"/></a></section>}@else{<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}}
@@ -24,7 +25,7 @@ import { Icon } from '../../core/ui';
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingCoverage();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open Past relief</a></section>}
 @if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another decision is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last decision</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
-@if(model.context();as context){<app-relief-decision-editor [context]="context" [noteAllowed]="canNote()" [busy]="model.busy()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingCoverage()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
+@if(model.context();as context){<app-relief-decision-editor [context]="context" [embedded]="embedded()" [noteAllowed]="canNote()" [busy]="model.busy()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingCoverage()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
 
 }`,
   styleUrl: '../relief-rule-editor.css',
@@ -35,7 +36,12 @@ export class ReliefDecisionPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly params = toSignal(this.route.paramMap);
-  readonly id = computed(() => this.params()?.get('id') ?? '');
+  /** Redesign A (16 Dec 2026): the request page shows this step inside its own card, for this request. */
+  readonly intake = input('');
+  readonly embedded = input(false);
+  /** A saved decision moves the request on: the request page reloads and opens the next step. */
+  readonly changed = output<void>();
+  readonly id = computed(() => this.intake() || this.params()?.get('id') || '');
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
   readonly canView = computed(
     () =>
@@ -98,6 +104,7 @@ export class ReliefDecisionPage {
         return;
       case 'recover':
         await this.model.recover();
+        if (this.model.original()) this.changed.emit();
         return;
       case 'compare':
       case 'refresh':
@@ -105,7 +112,9 @@ export class ReliefDecisionPage {
         return;
     }
     const context = this.model.context();
-    if (ok && context) this.editor?.acknowledgeRecorded(context);
-    else revealAlert(this.host, this.injector);
+    if (ok && context) {
+      this.editor?.acknowledgeRecorded(context);
+      this.changed.emit();
+    } else revealAlert(this.host, this.injector);
   }
 }

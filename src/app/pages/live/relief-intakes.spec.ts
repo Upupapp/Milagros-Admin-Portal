@@ -5,9 +5,11 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefIntakeAssessmentModel } from '../../core/relief-intake-assessment';
 import type { StaffDetail } from '../../core/relief-intake-types';
-import { ReliefIntakesPage } from './relief-intakes';
+import { ReliefIntakesPage, requestNow, requestSteps } from './relief-intakes';
+import { reliefNeedsMatcher } from '../../core/relief-needs-route';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -26,18 +28,14 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
   const init = vi.spyOn(ReliefIntakeAssessmentModel.prototype, 'initialize').mockResolvedValue(undefined as never);
   TestBed.configureTestingModule({
     providers: [
-      provideRouter(
-        ['sakuna/relief-and-logistics/needs', 'sakuna/relief-and-logistics/needs/:id'].map((path) => ({
-          path,
-          component: ReliefIntakesPage,
-        })),
-      ),
+      provideRouter([{ matcher: reliefNeedsMatcher, component: ReliefIntakesPage }]),
       { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter } },
       {
         provide: API_CONFIG,
         useValue: opts.mode === 'local' ? { mode: 'local', baseUrl: null } : { mode: 'api', baseUrl: 'https://api.test/api/v1' },
       },
       { provide: ReliefIntakeApi, useValue: {} },
+      { provide: ReliefCoverageApi, useValue: { decision: vi.fn() } },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -56,15 +54,20 @@ describe('ReliefIntakesPage', () => {
     sessionStorage.clear();
   });
 
-  it('loads the queue, or one routed need, for the actual staff member', async () => {
+  it('loads the list, and the open request beside it, for the actual staff member', async () => {
     const queue = await setup();
     expect(queue.init).toHaveBeenCalledWith('staff-person', undefined);
-    expect(queue.render()).toContain('Submitted relief needs');
+    expect(queue.init).toHaveBeenCalledTimes(1);
+    queue.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    expect(queue.render()).toContain('Relief requests');
+    expect(queue.render()).toContain('Scan a QR code');
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
-    const one = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' });
+    const one = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3/coverage' });
+    expect(one.init).toHaveBeenCalledWith('staff-person', undefined);
     expect(one.init).toHaveBeenCalledWith('staff-person', 'intake-3');
-    expect(one.render()).toContain('Family relief request');
+    expect(one.page.id()).toBe('intake-3');
+    expect(one.page.stepParam()).toBe('coverage');
   });
 
   it('says why nothing loads without an API connection or without the actual authorized account', async () => {
@@ -100,11 +103,15 @@ describe('ReliefIntakesPage', () => {
 
   it('updates the queue filter unless a read is running', async () => {
     const x = await setup();
+    const load = vi.spyOn(x.page.list, 'loadQueue').mockResolvedValue(undefined as never);
     x.page.setFilter('query', 'Sample');
-    expect(x.page.model.filter().query).toBe('Sample');
-    x.page.model.busy.set(true);
+    expect(x.page.list.filter().query).toBe('Sample');
+    expect(load).not.toHaveBeenCalled();
+    x.page.setFilter('stage', 'requested');
+    expect(load).toHaveBeenCalledOnce();
+    x.page.list.busy.set(true);
     x.page.setFilter('query', 'Ignored');
-    expect(x.page.model.filter().query).toBe('Sample');
+    expect(x.page.list.filter().query).toBe('Sample');
   });
 
   it('recovers only its own pending start, not one for another need', async () => {
@@ -120,7 +127,7 @@ describe('ReliefIntakesPage', () => {
 
   it('lists assigned programs once, notes an overall assignment, and labels history and the assessor', async () => {
     const x = await setup();
-    x.page.model.context.set({
+    x.page.list.context.set({
       assignments: [
         { scope: { kind: 'program', program: { key: 'p1', label: 'Sample program' } } },
         { scope: { kind: 'program', program: { key: 'p1', label: 'Sample program' } } },
@@ -151,5 +158,54 @@ describe('ReliefIntakesPage', () => {
     expect(page.nextAction('i1', 'released', true)?.link.at(-1)).toBe('physical');
     expect(page.nextAction('i1', 'declined', true)).toBeNull();
     expect(page.nextAction('i1', 'received', true)).toBeNull();
+  });
+
+  it('Redesign A: the step to do follows the status, the program and the past relief check', () => {
+    expect(requestNow('requested', false, null)).toBe('request');
+    expect(requestNow('under_review', false, null)).toBe('program');
+    expect(requestNow('under_review', true, false)).toBe('coverage');
+    expect(requestNow('under_review', true, null)).toBe('coverage');
+    expect(requestNow('under_review', true, true)).toBe('decision');
+    for (const stage of ['approved', 'reserved', 'released', 'in_transit', 'delivery_recorded'])
+      expect(requestNow(stage, true, true)).toBe('handout');
+    for (const stage of ['received', 'declined', 'cancelled']) expect(requestNow(stage, true, true)).toBeNull();
+  });
+
+  it('Redesign A: finished steps read as one line, the step to do is marked, and later steps say when they open', () => {
+    const detail = (stage: string) =>
+      ({
+        intake: { stage, history: [{ kind: 'under_review', recorded_at: '2026-12-16T08:16:00Z' }] },
+        program: null,
+      }) as unknown as StaffDetail;
+    const decision = (checked: boolean, made: unknown = null) =>
+      ({
+        intake: { id: 'i1' },
+        coverage: { status: checked ? 'current' : 'needs_verification' },
+        mapping: {
+          program: { label: 'Sample program' },
+          line: { item: { label: 'Food pack', unit: { unit_code: 'pack' } }, quantity: '1.000' },
+        },
+        manual_decision: made,
+      }) as never;
+    const states = (steps: ReturnType<typeof requestSteps>) => steps.map((s) => s.state).join(' ');
+    expect(states(requestSteps(detail('requested'), null))).toBe('now later later later later');
+    const choosing = requestSteps(detail('under_review'), null);
+    expect(states(choosing)).toBe('done now later later later');
+    expect(choosing[0].line).toContain('Review started');
+    expect(choosing[2].line).toBe('Opens once a program is chosen.');
+    expect(states(requestSteps(detail('under_review'), decision(false)))).toBe('done done now later later');
+    const deciding = requestSteps(detail('under_review'), decision(true));
+    expect(states(deciding)).toBe('done done done now later');
+    expect(deciding[1].line).toBe('Sample program · Food pack: 1 pack');
+    const approved = requestSteps(
+      detail('approved'),
+      decision(true, { kind: 'approve', line: { quantity: '1.000', unit: { unit_code: 'pack' } } }),
+    );
+    expect(states(approved)).toBe('done done done done now');
+    expect(approved[3].line).toBe('Approved · 1 pack');
+    const declined = requestSteps(detail('declined'), decision(true, { kind: 'decline', citizen_reason: 'Sample reason' }));
+    expect(states(declined)).toBe('done done done done skip');
+    expect(declined[3].line).toBe('Declined: Sample reason');
+    expect(states(requestSteps(detail('received'), null))).toBe('done done done done done');
   });
 });

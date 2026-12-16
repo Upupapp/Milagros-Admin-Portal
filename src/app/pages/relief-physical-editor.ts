@@ -57,6 +57,7 @@ const ref = (value: { id: string; version: number }) => ({ id: value.id, version
 
 /** Coded normal B2 presentation. Emitted intents require the separately guarded transport/model. */
 @Component({
+  host: { '[class.embedded]': 'embedded()' },
   selector: 'app-relief-physical-editor',
   imports: [ManilaPipe, FormsModule, ReliefStockSelector, RouterLink, Icon],
   templateUrl: './relief-physical-editor.html',
@@ -75,6 +76,8 @@ export class ReliefPhysicalEditor {
    * stepper's row. Inside the QR lookup, where there is no stepper, the title keeps its buttons beside it.
    */
   readonly headless = input(false);
+  /** Redesign A (16 Dec 2026): inside the request page's step card, which already names the family and the approval. */
+  readonly embedded = input(false);
   readonly action = output<PhysicalEditorIntent>();
   readonly kind = signal<FormKind | ''>('');
   readonly source = signal('');
@@ -110,6 +113,8 @@ export class ReliefPhysicalEditor {
   /** Flow 3 (14 Dec 2026): the steps open now are buttons; the rest are listed once, with why, under the buttons. */
   readonly openKinds = computed(() => this.formKinds.filter((k) => this.context().capabilities[k].allowed));
   readonly closedKinds = computed(() => this.formKinds.filter((k) => !this.context().capabilities[k].allowed));
+  /** Inside the request page the next step has its own button in the progress list, so only the others are listed here. */
+  readonly otherKinds = computed(() => this.openKinds().filter((k) => !this.embedded() || k !== this.nextKind()));
   /** Fills "When it happened" with the time now, in Philippine time, to the second. */
   useNow() {
     this.update('occurredAt', reliefLocalTime(new Date().toISOString()));

@@ -23,6 +23,7 @@ import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { leaveAddResident } from './pages/live/add-resident-leave';
 import { IMPORT_AREAS, importGuard } from './pages/live/import-kinds';
 import { Shell } from './layout/shell';
+import { reliefNeedsMatcher } from './core/relief-needs-route';
 import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
 import { OVERVIEW_ROUTES } from './pages/overview/overview-routes';
@@ -315,42 +316,6 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/live/relief-mapping-recovery').then((m) => m.ReliefMappingRecoveryPage),
       },
       {
-        path: 'sakuna/relief-and-logistics/needs/:id/coverage',
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Relief coverage · Milagros Admin',
-        loadComponent: () => import('./pages/live/relief-coverage').then((m) => m.ReliefCoveragePage),
-      },
-      {
-        path: 'sakuna/relief-and-logistics/needs/:id/decision',
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Relief decision · Milagros Admin',
-        loadComponent: () => import('./pages/live/relief-decision').then((m) => m.ReliefDecisionPage),
-      },
-      {
-        path: 'sakuna/relief-and-logistics/needs/:id/physical',
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Physical relief records · Milagros Admin',
-        loadComponent: () => import('./pages/live/relief-physical').then((m) => m.ReliefPhysicalPage),
-      },
-      {
-        path: 'sakuna/relief-and-logistics/needs/:id/assessment',
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Relief assessment · Milagros Admin',
-        loadComponent: () => import('./pages/live/relief-operation').then((m) => m.ReliefOperationPage),
-      },
-      {
         path: 'sakuna/relief-and-logistics/assessment-preview',
         canMatch: [() => inject(API_CONFIG).mode === 'local'],
         canActivate: [subGuard],
@@ -374,15 +339,16 @@ export const routes: Routes = [
         title: 'Relief review assignments · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-intake-assignments').then((m) => m.ReliefIntakeAssignmentsPage),
       },
-      ...['needs', 'needs/:id'].map((path): Routes[number] => ({
-        path: 'sakuna/relief-and-logistics/' + path,
-        pathMatch: 'full',
+      // Redesign A (owner's pick, 16 Dec 2026): one page per relief request. `needs` lists them; `needs/:id` opens a
+      // family's page with its five steps; `needs/:id/<step>` opens it at that step (older step links land here).
+      {
+        matcher: reliefNeedsMatcher,
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Submitted relief needs · Milagros Admin',
+        title: 'Relief requests · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-intakes').then((m) => m.ReliefIntakesPage),
-      })),
+      },
       {
         path: 'sakuna/relief-and-logistics/distribution-preview',
         canMatch: [() => inject(API_CONFIG).mode === 'local'],

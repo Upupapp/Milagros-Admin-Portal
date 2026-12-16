@@ -1,24 +1,151 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../../core/dates';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { ReliefCoverageApi } from '../../core/relief-coverage-api';
+import type { DecisionDetailR2 } from '../../core/relief-coverage-extension';
 import { ReliefIntakeAssessmentModel } from '../../core/relief-intake-assessment';
 import type { AssessmentFilter } from '../../core/relief-intake-assessment';
 import { distributionPhaseLabel } from '../../core/relief-distribution-view';
-import type { StaffDetail } from '../../core/relief-intake-types';
+import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
+import { plainQty } from '../../core/relief-qty';
 import { reasonText } from '../../core/relief-reason-text';
+import { needsProgram } from '../../core/relief-needs-program';
 import { Icon } from '../../core/ui';
-import { ReliefSteps, reliefStageTone } from '../relief-steps';
+import { reliefAppWord, reliefStageTone } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
+import { ReliefOperationPage } from './relief-operation';
+import { ReliefCoveragePage } from './relief-coverage';
+import { ReliefDecisionPage } from './relief-decision';
+import { ReliefPhysicalPage } from './relief-physical';
 import { dateTime } from '../../core/dates';
 
+const BASE = '/sakuna/relief-and-logistics/needs';
+/** The five steps of a family's relief request, shown one under the other on the request's own page. */
+export type RequestStep = 'request' | 'program' | 'coverage' | 'decision' | 'handout';
+/** The address of each step under the request (`needs/:id/:step`); older links to these addresses keep working. */
+export const STEP_PATHS: Record<RequestStep, string> = {
+  request: 'request',
+  program: 'assessment',
+  coverage: 'coverage',
+  decision: 'decision',
+  handout: 'physical',
+};
+const STEP_BY_PATH = Object.fromEntries(Object.entries(STEP_PATHS).map(([k, v]) => [v, k])) as Record<string, RequestStep>;
+const ORDER: RequestStep[] = ['request', 'program', 'coverage', 'decision', 'handout'];
+const TITLES: Record<RequestStep, string> = {
+  request: 'Start the review',
+  program: 'Choose the program',
+  coverage: 'Check past relief',
+  decision: 'Approve or decline',
+  handout: 'Hand out the relief',
+};
+const HANDING_OUT = ['approved', 'reserved', 'released', 'in_transit', 'delivery_recorded'];
+export interface StepView {
+  key: RequestStep;
+  n: number;
+  title: string;
+  /** done: finished; now: the step to do; later: not reached yet; skip: not needed (a declined request). */
+  state: 'done' | 'now' | 'later' | 'skip';
+  /** One plain line: what was done, what to do, or when it opens. */
+  line: string;
+}
+
+/**
+ * The step a request is at, from its status, whether a program is chosen and whether past relief is checked; null when
+ * nothing is left to do (handed out, declined or cancelled). `checked` is null while that is not known yet.
+ */
+export function requestNow(stage: string, mapped: boolean, checked: boolean | null): RequestStep | null {
+  if (stage === 'requested') return 'request';
+  if (stage === 'under_review') return !mapped ? 'program' : checked ? 'decision' : 'coverage';
+  if (HANDING_OUT.includes(stage)) return 'handout';
+  return null;
+}
+
+/**
+ * The five steps of one request, each with its state and one plain line (redesign A, 16 Dec 2026). The program staff
+ * chose, past relief and the decision come from the decision read; without it (no program chosen yet) step 2 is next.
+ */
+export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | null): StepView[] {
+  const stage: string = detail.intake.stage,
+    mapped = !!decision?.mapping,
+    checked = decision ? decision.coverage.status === 'current' : null,
+    now = requestNow(stage, mapped, checked),
+    at = now ? ORDER.indexOf(now) : ORDER.length,
+    started = detail.intake.history.find((e) => e.kind === 'under_review'),
+    mapping = decision?.mapping ?? null,
+    made = decision?.manual_decision ?? null;
+  const done: Record<RequestStep, string> = {
+    request: started ? 'Review started ' + dateTime(started.recorded_at) : 'Review started',
+    program: mapping
+      ? `${mapping.program.label} · ${mapping.line.item.label}: ${plainQty(mapping.line.quantity)} ${mapping.line.item.unit.unit_code}`
+      : 'Program chosen',
+    coverage: stage === 'under_review' ? 'Checked. No family gets more than its share.' : 'Checked before the decision.',
+    decision:
+      stage === 'declined' || made?.kind === 'decline'
+        ? 'Declined' + (made?.citizen_reason ? ': ' + made.citizen_reason : '')
+        : made?.line
+          ? `Approved · ${plainQty(made.line.quantity)} ${made.line.unit.unit_code}`
+          : 'Approved',
+    handout: stage === 'cancelled' ? 'Cancelled: the approved relief was not handed out.' : 'The family received the relief.',
+  };
+  const todo: Record<RequestStep, string> = {
+    request: 'Read what the family asked for, then start the review.',
+    program: 'Choose the program, the item and how much to give.',
+    coverage: 'Did this family already get relief in this cycle?',
+    decision: 'Everything is checked. Approve or decline the request.',
+    handout:
+      stage === 'reserved'
+        ? 'The stock is set aside. Next: release it from the warehouse.'
+        : stage === 'released' || stage === 'in_transit'
+          ? 'Released. Next: record what the family received.'
+          : stage === 'delivery_recorded'
+            ? 'Delivered. Next: record what the family received.'
+            : 'On hand-out day: set the stock aside, release it, and record what the family received.',
+  };
+  const wait: Record<RequestStep, string> = {
+    request: '',
+    program: 'Opens once the review starts.',
+    coverage: 'Opens once a program is chosen.',
+    decision: 'Opens once past relief is checked.',
+    handout: 'Opens once the request is approved.',
+  };
+  return ORDER.map((key, i) => {
+    const state: StepView['state'] = stage === 'declined' && key === 'handout' ? 'skip' : i < at ? 'done' : i === at ? 'now' : 'later';
+    return {
+      key,
+      n: i + 1,
+      title: TITLES[key],
+      state,
+      line:
+        state === 'done' ? done[key] : state === 'now' ? todo[key] : state === 'skip' ? 'Not needed: the request was declined.' : wait[key],
+    };
+  });
+}
+
+/**
+ * Relief requests (redesign A, owner's pick, 16 Dec 2026): one page per family request. The list of requests is on
+ * the left; the family's page on the right shows the five steps one under the other. Finished steps fold into one
+ * line, the step to do is open, and later steps wait their turn. Saving a step opens the next one on the same page.
+ * Each step's address (`needs/:id/assessment`, `/coverage`, `/decision`, `/physical`) opens this page at that step.
+ */
 @Component({
   selector: 'app-relief-intakes',
-  imports: [ManilaPipe, FormsModule, RouterLink, Icon, ReliefSteps, ReliefTabs],
+  imports: [
+    ManilaPipe,
+    FormsModule,
+    RouterLink,
+    Icon,
+    ReliefTabs,
+    ReliefOperationPage,
+    ReliefCoveragePage,
+    ReliefDecisionPage,
+    ReliefPhysicalPage,
+  ],
   templateUrl: './relief-intakes.html',
   styleUrl: './relief-intakes.css',
 })
@@ -26,18 +153,22 @@ export class ReliefIntakesPage {
   readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly coverageApi = inject(ReliefCoverageApi);
   private readonly params = toSignal(this.route.paramMap);
-  readonly model = new ReliefIntakeAssessmentModel(
-    inject(ReliefIntakeApi),
-    {
-      getItem: (key) => sessionStorage.getItem(key),
-      setItem: (key, value) => sessionStorage.setItem(key, value),
-      removeItem: (key) => sessionStorage.removeItem(key),
-    },
-    this.config.baseUrl ?? 'unconfigured',
-  );
+  private readonly storage = {
+    getItem: (key: string) => sessionStorage.getItem(key),
+    setItem: (key: string, value: string) => sessionStorage.setItem(key, value),
+    removeItem: (key: string) => sessionStorage.removeItem(key),
+  };
+  /** The request that is open on the right. */
+  readonly model = new ReliefIntakeAssessmentModel(inject(ReliefIntakeApi), this.storage, this.config.baseUrl ?? 'unconfigured');
+  /** The list of requests on the left. */
+  readonly list = new ReliefIntakeAssessmentModel(inject(ReliefIntakeApi), this.storage, this.config.baseUrl ?? 'unconfigured');
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
   readonly id = computed(() => this.params()?.get('id') ?? '');
+  /** The step named in the address, if any. */
+  readonly stepParam = computed<RequestStep | null>(() => STEP_BY_PATH[this.params()?.get('step') ?? ''] ?? null);
   readonly actual = computed(
     () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),
   );
@@ -55,31 +186,86 @@ export class ReliefIntakesPage {
   );
   readonly canReview = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve relief'));
   readonly reviewed = signal(false);
+  /** The review assignment check comes from whichever read finished first: the list or the open request. */
+  readonly context = computed(() => this.list.context() ?? this.model.context());
   readonly hasOverall = computed(
-    () => this.model.context()?.assignments.some((assignment) => assignment.scope.kind === 'tulong_overall') ?? false,
+    () => this.list.context()?.assignments.some((assignment) => assignment.scope.kind === 'tulong_overall') ?? false,
   );
   readonly programs = computed(() => {
     const programs = new Map<string, string>();
-    for (const assignment of this.model.context()?.assignments ?? [])
+    for (const assignment of this.list.context()?.assignments ?? [])
       if (assignment.scope.kind === 'program') programs.set(assignment.scope.program.key, assignment.scope.program.label);
     return [...programs].map(([key, label]) => ({ key, label }));
   });
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.intake_id !== this.id());
+  /** The last list and request shown, kept on screen while a fresh copy loads after a save. */
+  private readonly lastPage = signal<StaffQueue | null>(null);
+  private readonly lastDetail = signal<StaffDetail | null>(null);
+  readonly rows = computed(() => (this.list.page() ?? this.lastPage())?.items ?? []);
+  readonly nextCursor = computed(() => this.list.page()?.next_cursor ?? null);
+  readonly detail = computed(() => {
+    const d = this.model.detail() ?? this.lastDetail();
+    return d && d.intake.id === this.id() ? d : null;
+  });
+  /** The decision read: the program, past relief and decision of the open request, for the finished steps' lines. */
+  readonly decision = signal<DecisionDetailR2 | null>(null);
+  /** The request whose decision read has finished, found or not. */
+  readonly decisionFor = signal('');
+  /** The decision read failed for another reason than a missing program: the steps may be behind. */
+  readonly decisionError = signal(false);
+  readonly ready = computed(() => {
+    const d = this.detail();
+    return !!d && (d.intake.stage === 'requested' || this.decisionFor() === d.intake.id);
+  });
+  readonly steps = computed(() => {
+    const d = this.detail();
+    if (!d || !this.ready()) return [];
+    const decision = this.decision();
+    return requestSteps(d, decision && decision.intake.id === d.intake.id ? decision : null);
+  });
+  /** The step that is open: the one named in the address when it is done or due, else the step to do now. */
+  readonly open = computed<RequestStep | null>(() => {
+    const steps = this.steps(),
+      asked = steps.find((s) => s.key === this.stepParam());
+    if (asked && (asked.state === 'done' || asked.state === 'now')) return asked.key;
+    return steps.find((s) => s.state === 'now')?.key ?? null;
+  });
+  readonly finished = computed(() => this.steps().length > 0 && !this.steps().some((s) => s.state === 'now'));
+  private decisionEpoch = 0;
   constructor() {
     effect(() => {
       const allowed = this.canView(),
-        binding = JSON.stringify([
-          this.id(),
-          this.access.signedIn(),
-          this.access.current(),
-          this.access.viewingAs(),
-          this.access.scopeFilter(),
-        ]);
+        binding = JSON.stringify([this.access.signedIn(), this.access.current(), this.access.viewingAs(), this.access.scopeFilter()]);
+      untracked(() => {
+        void binding;
+        this.list.destroy();
+        this.lastPage.set(null);
+        if (allowed && this.enabled) void this.list.initialize(this.access.current().id, undefined);
+      });
+    });
+    effect(() => {
+      const allowed = this.canView(),
+        id = this.id(),
+        binding = JSON.stringify([this.access.signedIn(), this.access.current(), this.access.viewingAs(), this.access.scopeFilter()]);
       untracked(() => {
         void binding;
         this.reviewed.set(false);
         this.model.destroy();
-        if (allowed && this.enabled) void this.model.initialize(this.access.current().id, this.id() || undefined);
+        this.decision.set(null);
+        this.decisionFor.set('');
+        if (allowed && this.enabled && id) void this.model.initialize(this.access.current().id, id);
+      });
+    });
+    effect(() => {
+      const page = this.list.page();
+      if (page) untracked(() => this.lastPage.set(page));
+    });
+    effect(() => {
+      const detail = this.model.detail();
+      if (!detail) return;
+      untracked(() => {
+        this.lastDetail.set(detail);
+        void this.loadDecision(detail);
       });
     });
     effect(() => {
@@ -88,26 +274,79 @@ export class ReliefIntakesPage {
       this.model.conflict();
       untracked(() => this.reviewed.set(false));
     });
-    inject(DestroyRef).onDestroy(() => this.model.destroy());
+    inject(DestroyRef).onDestroy(() => {
+      this.decisionEpoch++;
+      this.model.destroy();
+      this.list.destroy();
+    });
   }
-  setFilter(key: keyof AssessmentFilter, value: string) {
-    if (this.model.busy()) return;
-    this.model.filter.update((filter) => ({ ...filter, [key]: value }));
-  }
-  refresh() {
-    if (this.canView() && this.enabled) {
-      this.reviewed.set(false);
-      void this.model.initialize(this.access.current().id, this.id() || undefined);
+  /**
+   * Reads the program staff chose, past relief and the decision of a request under review or later; the steps wait for
+   * it. With no program chosen yet the read is refused, and step 2 is the one to do.
+   */
+  private async loadDecision(detail: StaffDetail) {
+    const epoch = ++this.decisionEpoch,
+      id = detail.intake.id;
+    this.decisionError.set(false);
+    if (detail.intake.stage === 'requested') {
+      this.decision.set(null);
+      this.decisionFor.set(id);
+      return;
+    }
+    try {
+      const decision = await this.coverageApi.decision(id);
+      if (epoch === this.decisionEpoch) this.decision.set(decision);
+    } catch (error) {
+      if (epoch === this.decisionEpoch) {
+        this.decision.set(null);
+        if (!needsProgram(error)) this.decisionError.set(true);
+      }
+    } finally {
+      if (epoch === this.decisionEpoch) this.decisionFor.set(id);
     }
   }
+  setFilter(key: keyof AssessmentFilter, value: string) {
+    if (this.list.busy()) return;
+    this.list.filter.update((filter) => ({ ...filter, [key]: value }));
+    if (key !== 'query') void this.list.loadQueue();
+  }
+  search() {
+    void this.list.loadQueue();
+  }
+  /** Reloads the open request (or the list, when none is open). */
+  refresh() {
+    if (!this.canView() || !this.enabled) return;
+    this.reviewed.set(false);
+    if (this.id()) void this.model.initialize(this.access.current().id, this.id());
+    else void this.list.initialize(this.access.current().id, undefined);
+  }
+  /**
+   * A step was saved: read the request again and open the step to do next. The list is read again too, since an
+   * approved or declined request leaves it.
+   */
+  async moved() {
+    if (!this.canView() || !this.enabled || !this.id()) return;
+    const id = this.id();
+    await this.model.initialize(this.access.current().id, id);
+    if (this.id() !== id) return;
+    if (this.stepParam()) void this.router.navigate([BASE, id], { replaceUrl: true });
+    void this.list.loadQueue();
+  }
   start() {
-    if (this.canReview() && this.reviewed() && this.model.canStart()) void this.model.start();
+    if (this.canReview() && this.reviewed() && this.model.canStart()) void this.model.start().then(() => this.afterStart());
+  }
+  private afterStart() {
+    if (this.model.original()) void this.list.loadQueue();
   }
   recover() {
     if (!this.pendingElsewhere()) void this.model.recover();
   }
   checked(event: Event) {
     return (event.target as HTMLInputElement).checked;
+  }
+  /** Where a step's View and Close buttons lead. */
+  stepLink(step: RequestStep | null) {
+    return step ? [BASE, this.id(), STEP_PATHS[step]] : [BASE, this.id()];
   }
   assessmentActor(detail: StaffDetail) {
     return detail.assessment?.acting_person_id === this.access.current().id
@@ -116,6 +355,7 @@ export class ReliefIntakesPage {
   }
   readonly stageLabel = distributionPhaseLabel;
   readonly tone = reliefStageTone;
+  readonly appWord = reliefAppWord;
   /** The family's members in one line, the head marked. */
   members(detail: StaffDetail) {
     return detail.family.members.map((m) => m.name + (m.is_head ? ' (head)' : '')).join(', ');
@@ -125,17 +365,16 @@ export class ReliefIntakesPage {
     const sent = intake.history.find((e) => e.kind === 'requested');
     return sent ? dateTime(sent.recorded_at) : 'Not recorded';
   }
+  /** A list row's short status: New for a request nobody has opened yet. */
+  rowStatus(stage: string) {
+    return stage === 'requested' ? 'New' : this.stageLabel(stage as never);
+  }
   /**
-   * Flow 3, round 2 (14 Dec 2026): a request card's button is the next thing to do, named as such, and opens the page
-   * where it is done ("Choose a program" opens Program). Null when nothing is left to do, so the card offers only
-   * View request. `request` marks an action done on the request page itself, so the card needs no second button.
+   * Flow 3, round 2 (14 Dec 2026): the next thing to do with a request, and where it is done. Null when nothing is left.
+   * `request` marks the first step, done at the top of the request's page.
    */
   nextAction(id: string, stage: string, hasProgram: boolean): { label: string; link: string[]; request: boolean } | null {
-    const at = (label: string, step?: string) => ({
-      label,
-      link: ['/sakuna/relief-and-logistics/needs', id, ...(step ? [step] : [])],
-      request: !step,
-    });
+    const at = (label: string, step?: string) => ({ label, link: [BASE, id, ...(step ? [step] : [])], request: !step });
     switch (stage) {
       case 'requested':
         return at('Start the review');
@@ -150,28 +389,6 @@ export class ReliefIntakesPage {
         return at('Finish the hand-out', 'physical');
       default:
         return null;
-    }
-  }
-  /** Flow 3 (14 Dec 2026): what staff do next with a request, in a few words, by its status. */
-  nextStep(stage: string, hasProgram: boolean) {
-    switch (stage) {
-      case 'requested':
-        return 'start the review';
-      case 'under_review':
-        return hasProgram ? 'check past relief, then decide' : 'choose a program';
-      case 'approved':
-        return 'reserve stock and hand it out';
-      case 'reserved':
-      case 'released':
-      case 'delivery_recorded':
-      case 'in_transit':
-        return 'finish the hand-out';
-      case 'declined':
-        return 'nothing: the request was declined';
-      case 'cancelled':
-        return 'nothing: the approved relief was cancelled';
-      default:
-        return 'nothing: the relief was handed out';
     }
   }
   historyLabel(kind: string) {

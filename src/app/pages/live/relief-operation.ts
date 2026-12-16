@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ViewChild, computed, effect, inject, untracked } from '@angular/core';
+import { Component, DestroyRef, ViewChild, computed, effect, inject, input, output, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -23,10 +23,11 @@ export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, map
 
 @Component({
   selector: 'app-live-relief-operation',
+  host: { '[class.embedded]': 'embedded()' },
   imports: [RouterLink, ReliefAssessmentEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
- @if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
-<app-relief-steps [id]="id()" current="program" [stage]="view()?.request?.stage" [mapped]="view()?(!!view()!.mapped):null">@if(view()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>
+ @if(canView()&&enabled&&!embedded()){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
+@if(!embedded()){<app-relief-steps [id]="id()" current="program" [stage]="view()?.request?.stage" [mapped]="view()?(!!view()!.mapped):null">@if(view()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>}
  @if(!canView()||!enabled){<p role="status">Assessing this request needs your own relief staff account on the live system.</p>}
  @else{
   @if(model.busy()&&!view()){<p role="status">Loading the request…</p>}
@@ -34,7 +35,7 @@ export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, map
   @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
   @if(pendingElsewhere()){<section class="card stack"><h2>Another program choice is not confirmed yet</h2><p>Check it before you choose a program here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',model.pending()!.intake_id,'assessment']">Open that request</a></section>}
   @if(!view()&&model.pending()&&!pendingElsewhere()){<section class="card stack"><h2>We could not confirm your last save</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{model.pending()!.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="recoverMapping()">Check if it was saved</button></section>}
-  @if(view();as context){<app-relief-assessment-editor [context]="context" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" [savedAt]="model.original()?.recorded_at??null" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
+  @if(view();as context){<app-relief-assessment-editor [context]="context" [embedded]="embedded()" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" [savedAt]="model.original()?.recorded_at??null" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
  }
  `,
   styleUrl: '../relief-rule-editor.css',
@@ -45,7 +46,12 @@ export class ReliefOperationPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly params = toSignal(this.route.paramMap);
-  readonly id = computed(() => this.params()?.get('id') ?? '');
+  /** Redesign A (16 Dec 2026): the request page shows this step inside its own card, for this request. */
+  readonly intake = input('');
+  readonly embedded = input(false);
+  /** A save that moves the request on: the request page reloads and opens the next step. */
+  readonly changed = output<void>();
+  readonly id = computed(() => this.intake() || this.params()?.get('id') || '');
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
   readonly actual = computed(
     () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),
@@ -123,6 +129,7 @@ export class ReliefOperationPage {
         ) {
           const view = this.view();
           if (view) this.editor?.acknowledgeMapping(view);
+          this.changed.emit();
         }
         break;
       }

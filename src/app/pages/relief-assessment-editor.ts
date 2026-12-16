@@ -47,12 +47,15 @@ export type AssessmentEditorIntent =
   | { kind: 'evaluate' | 'coverage' | 'refresh' | 'compare' | 'recover' };
 @Component({
   selector: 'app-relief-assessment-editor',
+  host: { '[class.embedded]': 'embedded()' },
   imports: [ManilaPipe, FormsModule, Icon],
   templateUrl: './relief-assessment-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
 export class ReliefAssessmentEditor {
   readonly context = input.required<ReliefAssessmentContext>();
+  /** Redesign A (16 Dec 2026): inside the request page's step card, which already names the family and the step. */
+  readonly embedded = input(false);
   readonly busy = input(false);
   readonly uncertain = input('');
   readonly conflict = input(false);

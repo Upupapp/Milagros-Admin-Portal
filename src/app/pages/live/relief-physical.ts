@@ -1,5 +1,18 @@
 import { plainQty } from '../../core/relief-qty';
-import { Component, DestroyRef, ElementRef, Injector, ViewChild, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  ViewChild,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ManilaPipe } from '../../core/dates';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -18,10 +31,11 @@ import { Icon } from '../../core/ui';
 
 @Component({
   selector: 'app-live-relief-physical',
+  host: { '[class.embedded]': 'embedded()' },
   imports: [RouterLink, ManilaPipe, ReliefPhysicalEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
-@if(canView()&&enabled&&!lookupIntakeId()){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
-@if(!lookupIntakeId()){<app-relief-steps [id]="id()" current="handout" [stage]="model.context()?.intake?.stage" [mapped]="model.context()?true:null">@if(model.context();as context){<a class="btn" routerLink="/sakuna/relief-and-logistics/distribution-lookup" [queryParams]="{program:context.current_claim.program_key,cycle:context.current_claim.cycle_id}"><app-icon name="qr" [size]="16"/>Look up the family's QR code</a><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload</button>}</app-relief-steps>}
+@if(canView()&&enabled&&!lookupIntakeId()&&!embedded()){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
+@if(!lookupIntakeId()&&!embedded()){<app-relief-steps [id]="id()" current="handout" [stage]="model.context()?.intake?.stage" [mapped]="model.context()?true:null">@if(model.context();as context){<a class="btn" routerLink="/sakuna/relief-and-logistics/distribution-lookup" [queryParams]="{program:context.current_claim.program_key,cycle:context.current_claim.cycle_id}"><app-icon name="qr" [size]="16"/>Look up the family's QR code</a><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload</button>}</app-relief-steps>}
 @if(!canView()||!enabled){<p role="status">This page needs current relief access on the live system.</p>}@else{
  @if(lookupError()){<p role="alert">{{lookupError()}}</p>}
  @if(model.busy()&&!model.context()){<p role="status">Loading the records…</p>}
@@ -29,7 +43,7 @@ import { Icon } from '../../core/ui';
  @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
  @if(model.blockingEarlier()){<section class="card stack"><h2>An earlier step is not confirmed yet</h2><p>Check the assessment, past relief or decision step first. Nothing is sent from here until then.</p></section>}
  @if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another hand-out step is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'physical']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last step</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
- @if(model.context();as context){<app-relief-physical-editor [context]="context" [headless]="!lookupIntakeId()" [options]="model.options()" [busy]="model.busy()||model.handingOver()" [blocked]="model.storageError()||model.blockingEarlier()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" (action)="dispatch($event)"/>}
+ @if(model.context();as context){<app-relief-physical-editor [context]="context" [headless]="!lookupIntakeId()" [embedded]="embedded()" [options]="model.options()" [busy]="model.busy()||model.handingOver()" [blocked]="model.storageError()||model.blockingEarlier()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" (action)="dispatch($event)"/>}
  @if(model.original();as original){<section class="card stack"><h2>Your last step was saved</h2><p>{{recordLabels[original.kind]}} · {{original.recorded_at|manila:'exact'}}</p><details><summary>Reference for support</summary><code>{{original.client_uuid}}</code></details>@if(original.stock_effect;as movement){<h3>Stock change from this step</h3><div class="table-wrap"><table><caption>Batch counts at the time of this step ({{movement.unit.unit_code}})</caption><thead><tr><th>Count</th><th>Before</th><th>After</th></tr></thead><tbody><tr><th>On hand</th><td>{{q(movement.before.on_hand)}}</td><td>{{q(movement.after.on_hand)}}</td></tr><tr><th>Reserved</th><td>{{q(movement.before.reserved)}}</td><td>{{q(movement.after.reserved)}}</td></tr><tr><th>Quarantined</th><td>{{q(movement.before.quarantined)}}</td><td>{{q(movement.after.quarantined)}}</td></tr><tr><th>Available</th><td>{{q(movement.before.available)}}</td><td>{{q(movement.after.available)}}</td></tr></tbody></table></div><details><summary>Reference for support</summary><code>{{movement.movement_id}}</code><p>Batch version {{movement.lot_before_version}} → {{movement.lot_after_version}}</p></details>}@else{<p>This step did not change stock.</p>}</section>}
  @if(model.history();as history){<section class="card stack"><h2>History</h2><p>Showing {{history.items.length}} steps. {{history.next_cursor?'There are more.':'That is all of them.'}}</p>@for(row of history.items;track row.id){<article class="entry"><h3>{{recordLabels[row.kind]}}</h3><p>{{row.recorded_at|manila:'exact'}}</p>@if(row.original.cancellation;as cancelled){<p>Staff reason: {{cancelled.reason}}</p><p>Reason shown to resident: {{cancelled.citizen_reason}}</p>}<details><summary>Reference for support</summary><p>Staff {{row.actor.person_id}}</p><code>{{row.original.client_uuid}}</code></details></article>}@empty{<p>No steps saved yet.</p>}@if(history.next_cursor){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="model.loadHistory()">Show more</button>}</section>}
 }`,
@@ -39,6 +53,11 @@ export class ReliefPhysicalPage {
   /** New-user walk (16 Dec 2026): the stock change reads 47 and 45.75, not 47.000 and 45.750. */
   protected readonly q = plainQty;
   readonly lookupIntakeId = input('');
+  /** Redesign A (16 Dec 2026): the request page shows the hand-out inside its own card, for this request. */
+  readonly intake = input('');
+  readonly embedded = input(false);
+  /** A saved hand-out step: the request page reloads its status. */
+  readonly changed = output<void>();
   readonly distributionReference = input<DistributionReference | null>(null);
   readonly lookupRecipient = input<ReliefQrResolution['recipient']>(null);
   readonly lookupError = signal('');
@@ -47,7 +66,7 @@ export class ReliefPhysicalPage {
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.paramMap);
-  readonly id = computed(() => this.lookupIntakeId() || this.params()?.get('id') || '');
+  readonly id = computed(() => this.lookupIntakeId() || this.intake() || this.params()?.get('id') || '');
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
   readonly canView = computed(
     () =>
@@ -115,7 +134,10 @@ export class ReliefPhysicalPage {
         at = { ...at, reference: { ...reference } };
       }
       const r = await this.model.handOver(intent.reserve, at);
-      if (r.saved.length) this.editor?.acknowledgeRecorded();
+      if (r.saved.length) {
+        this.editor?.acknowledgeRecorded();
+        this.changed.emit();
+      }
       if (r.stopped) revealAlert(this.host, this.injector);
       return;
     }
@@ -149,8 +171,10 @@ export class ReliefPhysicalPage {
         return;
       }
       const ok = await this.model.command(intent.kind, intent.fields);
-      if (ok) this.editor?.acknowledgeRecorded();
-      else revealAlert(this.host, this.injector);
+      if (ok) {
+        this.editor?.acknowledgeRecorded();
+        this.changed.emit();
+      } else revealAlert(this.host, this.injector);
       return;
     }
     switch (intent.kind) {

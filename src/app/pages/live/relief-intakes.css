@@ -389,3 +389,365 @@ form > .btn {
   font-size: var(--fs-xs);
   color: var(--muted);
 }
+/*
+ * Redesign A (owner's pick, 16 Dec 2026): one page per request. The list of requests is on the left; the family's
+ * page on the right shows the five steps one under the other. With no request open, the list fills the page.
+ */
+.split {
+  display: grid;
+  gap: var(--s-4);
+  align-items: start;
+  min-width: 0;
+}
+.split.picked {
+  grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
+}
+.side {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  min-width: 0;
+}
+.sidehead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.sidehead h1 {
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+.count {
+  min-width: var(--s-6);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: center;
+  line-height: 1.8;
+}
+.find {
+  display: grid;
+}
+.segbar.show {
+  justify-self: start;
+}
+.segbar.show > button {
+  min-height: var(--ctl-sm);
+}
+.prog-filter {
+  display: grid;
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+.split:not(.picked) .rows {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.row {
+  height: 100%;
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--text);
+  text-decoration: none;
+}
+.row:hover {
+  border-color: var(--brand-300);
+  background: var(--brand-wash);
+}
+.row.on {
+  border-color: var(--brand);
+  background: var(--brand-50);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+.rtop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-2);
+}
+.split.picked .rtop {
+  display: grid;
+  justify-items: start;
+}
+.rtop b {
+  min-width: 0;
+  font-weight: 500;
+  color: var(--ink);
+}
+.rtop .pill {
+  flex: none;
+}
+.rneed {
+  font-size: var(--fs-sm);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.split.picked .rneed {
+  display: none;
+}
+.rmeta {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.none {
+  padding-block: var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.side > .more {
+  justify-self: start;
+}
+.handoff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+.handoff p {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.handoff .btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.main {
+  display: grid;
+  gap: var(--s-3);
+  align-content: start;
+  min-width: 0;
+}
+.fam {
+  display: grid;
+  gap: var(--s-2);
+}
+.famtop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.famtop h2 {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+}
+.famtop .end {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.who {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.fam .asked p {
+  margin: 0;
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+.step {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--white);
+}
+.step.open {
+  box-shadow: var(--shadow-sm);
+  border-color: var(--brand-200);
+}
+.step.now.open {
+  border-color: var(--brand);
+}
+.shead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--ctl-xl);
+  padding: var(--s-3) var(--s-4);
+}
+.n {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--s-7);
+  height: var(--s-7);
+  border-radius: 50%;
+  background: var(--slate-50);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.step.done .n {
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.step.now .n {
+  background: var(--brand);
+  color: var(--white);
+}
+.st {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-0);
+}
+.st h3 {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  color: var(--ink);
+}
+.st p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--muted);
+}
+.step.done .st p {
+  color: var(--text);
+}
+.step.later .st h3 {
+  color: var(--muted);
+}
+.nowtag {
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--gold-50);
+  color: var(--gold-800);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.shead > .btn {
+  flex: none;
+  min-height: var(--ctl);
+}
+.sbody {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+.sbody > .actions .btn,
+.alldone .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.alldone {
+  background: var(--brand-wash);
+  border-color: var(--brand-200);
+}
+@media (max-width: 64rem) {
+  .split.picked {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split.picked .side {
+    order: 2;
+  }
+}
+/* A step shown inside the request page's step card reads as one form: its parts are separated by lines, not boxed. */
+:host(.embedded) {
+  gap: var(--s-4);
+}
+:host(.embedded) .card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+:host(.embedded) .card + .card {
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+:host(.embedded) h2 {
+  font-size: var(--fs-lg);
+}
+:host(.embedded) fieldset {
+  border: 0;
+  padding: 0;
+}
+.scope {
+  margin: 0;
+}
+/* Big choices (Approve or Decline; what the past-relief check found) in place of a drop-down. */
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--s-3);
+}
+.pick {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
+  min-height: var(--ctl-xl);
+  padding: var(--s-3) var(--s-4) var(--s-3) var(--s-8);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+  background: var(--white);
+  cursor: pointer;
+}
+.pick input {
+  position: absolute;
+  left: var(--s-4);
+  top: var(--s-4);
+  margin: 0;
+  accent-color: var(--brand);
+}
+.pick b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.pick span {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.pick.on {
+  border-color: var(--brand);
+  background: var(--brand-50);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.pick.off {
+  cursor: not-allowed;
+  background: var(--paper);
+}
+.pick.off b {
+  color: var(--muted);
+}
