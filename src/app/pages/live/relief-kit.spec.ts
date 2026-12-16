@@ -69,11 +69,11 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out']);
     (x.el.querySelector('.rmenu button') as HTMLButtonElement).click();
     x.fixture.detectChanges();
-    expect(x.links('.rpop a').map((a) => a.textContent!.trim())).toEqual(['Program rules', 'Family drafts', 'Staff draft reviews']);
+    expect(x.links('.rpop a').map((a) => a.textContent!.trim())).toEqual(['Program rules']);
   });
 
   it('keeps the other relief pages in one More menu, which closes on Escape or a click outside', () => {
-    const x = render({ active: 'requests', sub: 'drafts' });
+    const x = render({ active: 'requests', sub: 'rules' });
     const button = x.el.querySelector('.rmenu button') as HTMLButtonElement;
     expect(button.textContent!.trim()).toBe('More');
     expect(button.getAttribute('aria-expanded')).toBe('false');
@@ -82,7 +82,7 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     const items = x.links('.rpop a');
     // Flow 3 walk (17 Dec 2026): the catalogue link shows only to someone who can edit it, never in the sample build.
     expect(items.length).toBe(RELIEF_PAGES.reduce((n, g) => n + g.pages.length, 0) - 1);
-    expect(items.find((a) => a.getAttribute('aria-current') === 'page')!.textContent).toContain('Family drafts');
+    expect(items.find((a) => a.getAttribute('aria-current') === 'page')!.textContent).toContain('Program rules');
     expect(items.some((a) => a.getAttribute('href')!.endsWith('#relief-references'))).toBe(false);
     expect(items.at(-1)!.textContent!.trim()).toBe('New empty batch');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

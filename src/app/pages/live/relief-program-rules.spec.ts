@@ -71,7 +71,7 @@ describe('ReliefProgramRulesPage', () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup(opts);
       expect(x.init).not.toHaveBeenCalled();
-      expect(x.render()).toContain('Viewing program settings requires current relief access on the live system.');
+      expect(x.render()).toContain('Program rules open on the live system, with relief access.');
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }
@@ -119,11 +119,11 @@ describe('ReliefProgramRulesPage', () => {
     expect(pension.querySelector('a')).toBeNull();
     const medical = rows.find((c) => c.textContent!.includes('Medical Assistance'))!;
     expect(medical.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/tulong_medical"]')).not.toBeNull();
-    expect(medical.textContent).toContain('Open to you');
+    expect(medical.textContent).toContain('Yes');
     expect(medical.querySelector('.why')).toBeNull();
   });
 
-  it('shows each program as a row with its assignment, and Details opens the full reason (board 37 A)', async () => {
+  it('shows each program as a row with its assignment, and a closed one shows its full reason (board 37 A)', async () => {
     const x = await setup();
     x.page.model.programs.set({
       items: [
@@ -154,12 +154,9 @@ describe('ReliefProgramRulesPage', () => {
     const rows = [...x.el().querySelectorAll('tbody tr')];
     expect(rows.map((r) => r.querySelector('td')!.textContent!.trim())).toEqual(['This program', 'All of Tulong', 'None']);
     const closed = rows[2]!;
-    const details = closed.querySelector('button') as HTMLButtonElement;
-    expect(details.textContent).toContain('Details');
-    details.click();
-    x.render();
-    expect(closed.querySelector('.rules.open')).not.toBeNull();
-    expect(details.getAttribute('aria-expanded')).toBe('true');
+    expect(closed.querySelector('.why')?.textContent).toContain('An assignment is required.');
+    expect(closed.querySelector('a.btn')).toBeNull();
+    expect(rows[0]!.querySelector('a.btn')?.textContent).toContain('Open');
     expect(x.render()).toContain('Next program page');
     expect(x.render()).toContain('Checked');
   });
@@ -206,7 +203,7 @@ describe('ReliefProgramRulesPage', () => {
       reviewed_material_hash: 'h',
     } as unknown as RuleEditorIntent);
     expect(publish).not.toHaveBeenCalled();
-    expect(x.render()).toContain('Another program action is unconfirmed');
+    expect(x.render()).toContain('Your change to another program isn’t confirmed yet');
     expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/program-rules/other-program"]')).not.toBeNull();
   });
 });

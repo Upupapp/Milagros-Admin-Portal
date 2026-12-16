@@ -38,16 +38,14 @@ export interface ReliefPageLink {
 /**
  * The relief pages that are not one of the four tabs, in the More menu (owner's pick A, 17 Dec 2026). The tabs' own
  * pages (Requests, Stock, Hand out) and the Stock banner's "Receive stock" and "Correct a count" are not repeated here.
+ * Family drafts and Staff draft reviews left the menu in the relief sweep (17 Dec 2026, "no redundant parts"): staff
+ * can't send a draft for review, so both were dead ends beside the Requests tab. Their routes still open.
  */
 export const RELIEF_PAGES: { group: 'requests' | 'stock'; heading: string; pages: ReliefPageLink[] }[] = [
   {
     group: 'requests',
     heading: 'Requests',
-    pages: [
-      { key: 'rules', label: 'Program rules', path: 'program-rules' },
-      { key: 'drafts', label: 'Family drafts', path: 'request' },
-      { key: 'reviews', label: 'Staff draft reviews', path: 'approval' },
-    ],
+    pages: [{ key: 'rules', label: 'Program rules', path: 'program-rules' }],
   },
   {
     group: 'stock',

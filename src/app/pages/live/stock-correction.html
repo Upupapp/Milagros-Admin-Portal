@@ -11,12 +11,12 @@
   <p class="rnote" role="status">{{ notice() }}</p>
 }
 @if (busy() || writing()) {
-  <p class="rhint" role="status" aria-busy="true">{{ writing() ? 'Recording the exact reviewed count…' : 'Reading current stock records…' }}</p>
+  <p class="rhint" role="status" aria-busy="true">{{ writing() ? 'Saving…' : 'Reading stock…' }}</p>
 }
 @if (!canView() || authorityLost()) {
   <section class="rcard">
-    <h2>Actual stock access required</h2>
-    <p>Sign in with your own staff account, with Relief View and access to this warehouse, to see count details.</p>
+    <h2>Sign in with your own account</h2>
+    <p>Counts open with your own staff account and access to this warehouse.</p>
   </section>
 } @else {
   @if (context() && !canAdjust()) {
@@ -28,48 +28,46 @@
   }
   @if (!context() && !busy()) {
     <section class="rcard">
-      <h2>Current stock service unavailable</h2>
-      <p>No quantity, assignment or successful correction is inferred.</p>
-      <div class="racts"><button class="btn" (click)="load()">Read current stock access</button></div>
+      <h2>Stock could not be read</h2>
+      <p>Try again in a moment.</p>
+      <div class="racts"><button class="btn" (click)="load()">Try again</button></div>
     </section>
   }
   @if (pending(); as p) {
     <section class="rcard">
-      <h2>Resolve the submitted count</h2>
-      <p>The outcome may be recorded even when its response is missing. New corrections are blocked.</p>
+      <h2>We could not confirm your last count</h2>
+      <p>It may have been saved. Check before counting again.</p>
       <p>Counted total {{ p.body.fields.counted_on_hand }} {{ p.binding.unit }}, reserved and set-aside stock included.</p>
       <p>Reason: {{ p.body.fields.reason }} · source: {{ p.body.fields.source }} · counted {{ when(p.body.fields.occurred_at) }}</p>
       <div class="racts">
-        <button class="btn primary" [disabled]="busy() || writing() || !canAdjust()" (click)="recover()">Find original count result</button>
-        <button class="btn" [disabled]="busy() || writing() || !canAdjust() || storageError()" (click)="sendOriginal()">Retry this exact submitted count</button>
-        <button class="btn" [disabled]="busy() || writing()" (click)="compare()">Read current batch separately</button>
+        <button class="btn primary" [disabled]="busy() || writing() || !canAdjust()" (click)="recover()">Check if it was saved</button>
+        <button class="btn" [disabled]="busy() || writing() || !canAdjust() || storageError()" (click)="sendOriginal()">Send it again</button>
+        <button class="btn" [disabled]="busy() || writing()" (click)="compare()">Refresh the batch</button>
       </div>
-      <p class="rhint">No reply doesn’t mean the correction wasn’t saved. Retrying sends the same correction again; it isn’t a new count.</p>
+      <p class="rhint">Sending it again can't save it twice.</p>
     </section>
   }
   @if (conflict()) {
     <section class="rcard">
-      <h2>Current count review required</h2>
-      <p>
-        The earlier save was refused. Your entries are kept. Load the current stock, then count again; nothing is corrected automatically.
-      </p>
+      <h2>The batch changed while you were counting</h2>
+      <p>Your entries are kept. Refresh the batch, check the numbers, then save again.</p>
     </section>
   }
   @if (latest(); as n) {
     <section class="rcard">
-      <h2>Separate current batch read</h2>
+      <h2>The batch now</h2>
       <p>
         On hand {{ quantity(n.balance.on_hand) }} · reserved {{ quantity(n.balance.reserved) }} · set aside {{ quantity(n.balance.quarantined) }}
         {{ n.unit.unit_code }} · checked {{ when(n.server_time) }}
       </p>
-      <p>This current state is not an original command result and does not prove whether an unresolved correction committed.</p>
       <div class="racts">
-        <button class="btn" [disabled]="!!pending() || busy() || writing()" (click)="adopt()">Use the current batch and recount</button>
+        <button class="btn" [disabled]="!!pending() || busy() || writing()" (click)="adopt()">Use these numbers and count again</button>
       </div>
     </section>
   }
   @if (context(); as c) {
-    <div class="cogrid">
+    <div class="cogrid" [class.solo]="!selected()">
+      @if (selected()) {
       <section class="rcard batch" aria-labelledby="batch-heading">
         <div class="rtitle">
           <h2 id="batch-heading">Batch</h2>
@@ -82,7 +80,7 @@
           <div class="who">
             <b>{{ l.item.name }}</b>
             <span class="rmono">{{ batchName(l.lot_code) }}</span>
-            <span class="rhint">{{ l.warehouse.name }} · {{ l.unit.unit_code }} · {{ l.unit.precision ? l.unit.precision + ' decimal places' : 'whole numbers' }}</span>
+            <span class="rhint">{{ l.warehouse.name }}</span>
           </div>
           <dl class="rkv">
             <div>
@@ -103,11 +101,10 @@
             </div>
           </dl>
           <p class="rhint">
-            Expiry: {{ l.expiry_kind === 'known' ? l.expires_on : l.expiry_kind === 'not_applicable' ? 'Not applicable' : 'Unknown' }} · item
-            {{ l.item.active ? 'active' : 'inactive' }} · checked {{ when(l.server_time) }}
+            Expiry: {{ l.expiry_kind === 'known' ? l.expires_on : l.expiry_kind === 'not_applicable' ? 'none' : 'not known' }}{{ l.item.active ? '' : ' · item not in use' }}
           </p>
           @if (l.opening.state === 'unknown') {
-            <p class="rnote warn">Opening count unknown. Correction cannot declare an opening or treat unknown stock as zero.</p>
+            <p class="rnote warn">This batch has no starting count yet. Enter its starting count on Receive stock first.</p>
           }
           @if (!l.adjust) {
             <p class="rnote warn">You can’t correct the count for this batch.</p>
@@ -120,13 +117,12 @@
           }
           <div class="racts rfoot">
             <button type="button" class="rlink" [disabled]="busy() || writing()" (click)="compare()">
-              <app-icon name="rotate" [size]="14" />Compare current batch
+              <app-icon name="rotate" [size]="14" />Refresh
             </button>
           </div>
-        } @else {
-          <p class="rhint">No batch chosen yet. Choose one existing batch in step 1; its balances show here.</p>
         }
       </section>
+      }
       @if (!pending() && !outcome()) {
         <section class="rcard steps" aria-labelledby="steps-heading">
           <h2 id="steps-heading" class="sr-only">Count one existing batch</h2>
@@ -140,7 +136,7 @@
           @switch (step()) {
             @case (1) {
               @if (c.capabilities.view_inventory) {
-                <p>Choose one existing batch. Count it in its original unit; the difference is reviewed before it is recorded.</p>
+                <p class="rhint">Pick the batch you counted.</p>
                 <div class="rgrid2">
                   <label class="rfield"
                     >Warehouse<select [ngModel]="warehouse()" (ngModelChange)="filters($event, item())" [disabled]="locked()">
@@ -159,21 +155,28 @@
                     </select></label
                   >
                 </div>
-                <div class="racts">
-                  <button class="btn rbtn" [disabled]="!warehouse() || busy() || writing()" (click)="inventory()">
-                    <app-icon name="rotate" [size]="16" />Read inventory
-                  </button>
-                </div>
-                <label class="rfield"
-                  >Existing batch<select [ngModel]="selected()?.lot_id ?? ''" (ngModelChange)="pickBatch($event)" [disabled]="locked()">
-                    <option value="">Choose batch</option>
+                @if (lots().length) {
+                  <div class="lotpick" role="radiogroup" aria-label="Batches">
                     @for (l of lots(); track l.lot_id) {
-                      <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ l.unit.unit_code }}</option>
+                      <button
+                        type="button"
+                        role="radio"
+                        class="lotrow"
+                        [class.on]="selected()?.lot_id === l.lot_id"
+                        [attr.aria-checked]="selected()?.lot_id === l.lot_id"
+                        [disabled]="locked()"
+                        (click)="pickBatch(l.lot_id)"
+                      >
+                        <span class="lt"><b>{{ l.item.name }}</b><span class="rhint">{{ batchName(l.lot_code) }}</span></span>
+                        <span class="lq">{{ quantity(l.balance.on_hand) }} {{ l.unit.unit_code }} on hand</span>
+                        <app-icon name="chevron" [size]="16" />
+                      </button>
                     }
-                  </select></label
-                >
-                @if (!lots().length && !busy() && warehouse()) {
-                  <p class="rhint">No batches for this warehouse and item.</p>
+                  </div>
+                } @else if (!busy() && warehouse()) {
+                  <p class="rhint">No batches in this warehouse yet.</p>
+                } @else if (!warehouse()) {
+                  <p class="rhint">Choose a warehouse to see its batches.</p>
                 }
                 @if (cursor()) {
                   <div class="racts"><button class="btn" [disabled]="locked()" (click)="inventory(true)">Load more batches</button></div>
@@ -181,19 +184,21 @@
               } @else {
                 <p>Your current access does not include the stock inventory.</p>
               }
-              <div class="racts rfoot">
-                <span class="sp"></span>
-                <button class="btn primary" [disabled]="!selected() || busy()" (click)="choosing.set(false)">Next: Count</button>
-              </div>
+              @if (selected()) {
+                <div class="racts rfoot">
+                  <span class="sp"></span>
+                  <button class="btn primary" [disabled]="busy()" (click)="choosing.set(false)">Next: Count</button>
+                </div>
+              }
             }
             @case (2) {
               @if (selected(); as l) {
                 <form class="count" (ngSubmit)="prepareReview()">
-                  <p>Count everything in the batch, reserved and set-aside stock included. Do not enter only the free or usable quantity.</p>
+                  <p>Count everything in the batch, reserved and set-aside stock included.</p>
                   <fieldset [disabled]="locked() || !canAdjust() || !l.adjust?.allowed || storageError()">
                     <div class="rgrid2">
                       <label class="rfield"
-                        >Counted total on hand<span class="runit"
+                        >What you counted<span class="runit"
                           ><input
                             name="counted-total"
                             type="text"
@@ -217,24 +222,24 @@
                       /></label>
                     </div>
                     <p id="count-unit-help" class="rhint">
-                      {{ l.unit.precision ? 'Up to ' + l.unit.precision + ' decimal places' : 'A whole number' }}, in {{ l.unit.unit_code }}. Type 0 if the count is zero. Numbers aren’t rounded or converted.
+                      {{ l.unit.precision ? 'Up to ' + l.unit.precision + ' decimal places' : 'A whole number' }}, in {{ l.unit.unit_code }}. Type 0 if the batch is empty.
                     </p>
                     <label class="rfield"
-                      >Count source / evidence<textarea
+                      >Who counted, and how<textarea
                         name="count-source"
                         maxlength="2000"
                         required
-                        placeholder="Who counted, and how"
+                        placeholder="For example: MDRRMO Staff 2, counted by hand"
                         [ngModel]="input().source"
                         (ngModelChange)="set('source', $event)"
                       ></textarea>
                     </label>
                     <label class="rfield"
-                      >Reason for correction<textarea
+                      >Why the count is different<textarea
                         name="count-reason"
                         maxlength="2000"
                         required
-                        placeholder="Required"
+                        placeholder="For example: 2 packs damaged by water"
                         [ngModel]="input().reason"
                         (ngModelChange)="set('reason', $event)"
                       ></textarea>
@@ -243,20 +248,20 @@
                   @if (preview(); as p) {
                     @if (!p.protected) {
                       <p class="rnote bad" role="alert">
-                        Count is below the reserved and set-aside total of {{ p.floor }} {{ l.unit.unit_code }}. No correction can be submitted. Resolve the
-                        difference through the responsible stock workflow; reservations and set-aside stock will not be cancelled or reduced.
+                        The count is below what is reserved or set aside ({{ p.floor }} {{ l.unit.unit_code }}). Cancel or hand out those first, then count again.
                       </p>
                     }
                   } @else if (input().count) {
                     <p class="rnote warn">
-                      An exact count and consistent known balances in the original unit are required. Blank, malformed, overprecision and unknown values are not
-                      zero.
+                      Enter a number in {{ l.unit.unit_code }}{{ l.unit.precision ? ', up to ' + l.unit.precision + ' decimal places' : '' }}.
                     </p>
                   }
                   <div class="racts rfoot">
                     <button type="button" class="btn rbtn" [disabled]="locked()" (click)="choosing.set(true)"><app-icon name="back" [size]="16" />Back</button>
                     <span class="sp"></span>
-                    <span class="rhint">Not rounded or converted</span>
+                    @if (missing()) {
+                      <span class="rhint">{{ missing() }}</span>
+                    }
                     <button class="btn primary" [disabled]="!valid() || locked() || !canAdjust() || !l.adjust?.allowed || storageError()">Review count</button>
                   </div>
                 </form>
@@ -267,11 +272,11 @@
                 @if (preview(); as p) {
                   <dl class="rrows">
                     <div>
-                      <dt>Recorded → counted</dt>
+                      <dt>On hand → counted</dt>
                       <dd>{{ p.before }} → {{ p.counted }} {{ l.unit.unit_code }}</dd>
                     </div>
                     <div>
-                      <dt>Signed difference</dt>
+                      <dt>Difference</dt>
                       <dd>{{ p.delta }} {{ l.unit.unit_code }}</dd>
                     </div>
                     <div>
@@ -283,11 +288,11 @@
                       <dd>Unchanged · reserved {{ l.balance.reserved }}, set aside {{ l.balance.quarantined }}</dd>
                     </div>
                     <div>
-                      <dt>Count time</dt>
+                      <dt>Counted</dt>
                       <dd>{{ when(input().occurred) }}</dd>
                     </div>
                     <div>
-                      <dt>Source</dt>
+                      <dt>Counted by</dt>
                       <dd>{{ input().source }}</dd>
                     </div>
                     <div>
@@ -296,17 +301,15 @@
                     </div>
                   </dl>
                   @if (!p.changed) {
-                    <p class="rnote">No stock change. This records a completed count and audit; it creates no movement and does not change the batch version.</p>
+                    <p class="rnote">The count matches. Saving records that it was checked; the stock doesn't change.</p>
                   } @else {
-                    <p class="rhint">
-                      Records one signed correction and who made it: before, difference and after, with the reason and time. No receipt or resident history changes.
-                    </p>
+                    <p class="rhint">Saving adds one entry to the batch's history, with who made it and why.</p>
                   }
                   <div class="racts rfoot">
                     <button type="button" class="btn rbtn" [disabled]="writing()" (click)="review.set(false)"><app-icon name="back" [size]="16" />Back</button>
                     <span class="sp"></span>
                     <button class="btn primary" [disabled]="!canSubmit()" (click)="submit()">
-                      {{ p.changed ? 'Record this reviewed correction' : 'Record count with no stock change' }}
+                      {{ p.changed ? 'Save correction' : 'Save count' }}
                     </button>
                   </div>
                 }
@@ -316,25 +319,22 @@
         </section>
       }
       @if (outcome(); as o) {
-        <section class="rcard">
-          <h2>Count you recorded</h2>
-          <p>
-            {{ o.original.changed ? 'Correction recorded' : 'Completed count · no stock change' }} · counted {{ o.original.counted_on_hand }}
-            {{ o.original.unit.unit_code }} · signed difference {{ o.original.quantity }}
-          </p>
-          <p>
-            On hand {{ o.original.before.on_hand }} → {{ o.original.after.on_hand }} · reserved {{ o.original.after.reserved }} · set aside
-            {{ o.original.after.quarantined }}
-          </p>
-          <p>Counted {{ when(o.original.occurred_at) }} · recorded {{ when(o.original.recorded_at) }}</p>
-          <p>Reason: {{ o.original.reason }} · source: {{ o.original.source }}</p>
-          <h3>Current stock returned separately</h3>
-          <p>
-            On hand {{ quantity(o.current.balance.on_hand) }} · available {{ quantity(o.current.balance.available) }} {{ o.current.unit.unit_code }} · checked
-            {{ when(o.server_time) }}
-          </p>
-          <p class="rhint">This saved correction does not change when the stock moves later. Refresh the stock and count again before another correction.</p>
-        </section>
+        <!-- Owner (17 Dec 2026, "fix this ui"): a saved count is the shared saved card, as on Receive stock. -->
+        <app-saved-card
+          [title]="o.original.changed ? 'Count corrected: ' + quantity(o.original.after.on_hand) + ' ' + o.original.unit.unit_code + ' on hand' : 'Count saved: no change'"
+          [sub]="selected() ? selected()!.item.name + ' · ' + batchName(selected()!.lot_code) + ' · ' + selected()!.warehouse.name : ''"
+          [facts]="[
+            { label: 'On hand', value: o.original.before.on_hand + ' → ' + o.original.after.on_hand + ' ' + o.original.unit.unit_code, highlight: o.original.changed },
+            { label: 'Difference', value: o.original.quantity + ' ' + o.original.unit.unit_code },
+            { label: 'Available now', value: quantity(o.current.balance.available) + ' ' + o.current.unit.unit_code },
+            { label: 'Counted', value: when(o.original.occurred_at) },
+            { label: 'Reason', value: o.original.reason }
+          ]"
+          note="A saved count can’t be edited. To change it again, count again and save a new correction."
+        >
+          <a class="btn primary" routerLink="/sakuna/relief-and-logistics/inventory">Back to Stock</a>
+          @if (selected()) { <a class="btn" routerLink="/sakuna/relief-and-logistics/stock-ledger" [queryParams]="{ lot: selected()!.lot_id }">See its history</a> }
+        </app-saved-card>
       }
     </div>
   }

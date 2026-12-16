@@ -12,11 +12,13 @@ import { ReliefRuleEditor } from '../relief-rule-editor';
 import type { RuleEditorIntent } from '../relief-rule-editor';
 import type { Assignment } from '../../core/relief-intake-types';
 import { Icon } from '../../core/ui';
+import { RowOpen } from '../row-open';
+import { SavedCard } from '../saved-card';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { BackLink } from '../back-link';
 @Component({
   selector: 'app-live-relief-program-rules',
-  imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs],
+  imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs, RowOpen, SavedCard],
   template: `
     @if (canOpen()) {
       <app-relief-tabs active="requests" sub="rules" />
@@ -25,7 +27,7 @@ import { BackLink } from '../back-link';
     @if (!key()) {
       <header class="rhead">
         <h2>Relief program rules</h2>
-        <span class="lead">Open a program to set its rules.</span>
+        <span class="lead">How much each family gets, and how often. Open a program to change it.</span>
         <span class="sp"></span>
         @if (canView() && enabled && model.programs()?.items?.length !== 0) {
           <button type="button" class="btn rbtn" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" />Refresh programs</button>
@@ -37,10 +39,10 @@ import { BackLink } from '../back-link';
       </header>
     }
     @if (!canView() || !enabled) {
-      <p class="rnote" role="status">Viewing program settings requires current relief access on the live system.</p>
+      <p class="rnote" role="status">Program rules open on the live system, with relief access.</p>
     } @else {
       @if (model.busy() && !view()) {
-        <p class="rhint" role="status">Checking accessible program configuration…</p>
+        <p class="rhint" role="status">Reading the programs…</p>
       }
       @if (model.error() && !view()) {
         <div class="rnote bad racts" role="alert">
@@ -56,17 +58,17 @@ import { BackLink } from '../back-link';
       }
       @if (pendingElsewhere()) {
         <section class="rcard">
-          <h2>Another program action is unconfirmed</h2>
-          <p>Resolve that original action before another rule change.</p>
-          <a class="rlink" [routerLink]="['/sakuna/relief-and-logistics/program-rules', model.pending()!.program_key]">Open pending program</a>
+          <h2>Your change to another program isn’t confirmed yet</h2>
+          <p>Check it first, then come back to this one.</p>
+          <a class="btn" [routerLink]="['/sakuna/relief-and-logistics/program-rules', model.pending()!.program_key]">Open that program</a>
         </section>
       }
       @if (!view() && model.pending() && !pendingElsewhere()) {
         <section class="rcard">
-          <h2>Rule change result unconfirmed</h2>
-          <p>Private settings are unavailable. This original reference remains pending and blocks another write.</p>
-          <code class="rmono">{{ model.pending()!.uuid }}</code>
-          <div class="racts"><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check original rule result</button></div>
+          <h2>We could not confirm your last rule change</h2>
+          <p>Check whether it went through before changing anything else. Checking does not repeat it.</p>
+          <details><summary>Reference for support</summary><code class="rmono">{{ model.pending()!.uuid }}</code></details>
+          <div class="racts"><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></div>
         </section>
       }
       @if (!key()) {
@@ -82,20 +84,20 @@ import { BackLink } from '../back-link';
                   <thead>
                     <tr>
                       <th scope="col">Program</th>
-                      <th scope="col">Your assignment</th>
-                      <th scope="col">Rules</th>
-                      <th scope="col"><span class="sr-only">Action</span></th>
+                      <th scope="col">You change it through</th>
+                      <th scope="col">Can you change it?</th>
+                      <th scope="col"><span class="sr-only">Open</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (row of page.items; track row.program.key) {
-                      <tr>
+                      <tr [appRowOpen]="row.can_open.allowed ? ['/sakuna/relief-and-logistics/program-rules', row.program.key] : null">
                         <th scope="row">{{ row.program.label }}</th>
                         <td [class.none]="!row.applicable_assignment">{{ assignment(row.applicable_assignment) }}</td>
                         <td>
-                          <div class="rules" [class.open]="shown() === row.program.key">
+                          <div class="rules">
                             @if (row.can_open.allowed) {
-                              <span class="pill tone-green">Open to you</span>
+                              <span class="pill tone-green">Yes</span>
                             } @else {
                               <span class="pill tone-gold">Not open</span>
                               <span class="why" role="status">{{ reasons(row.can_open.reasons) }}</span>
@@ -104,17 +106,7 @@ import { BackLink } from '../back-link';
                         </td>
                         <td class="act">
                           @if (row.can_open.allowed) {
-                            <a class="rlink" [routerLink]="['/sakuna/relief-and-logistics/program-rules', row.program.key]"
-                              ><app-icon name="chevron" [size]="14" />Configure rules</a>
-                          } @else {
-                            <button
-                              type="button"
-                              class="rlink"
-                              [attr.aria-expanded]="shown() === row.program.key"
-                              (click)="shown.set(shown() === row.program.key ? '' : row.program.key)"
-                            >
-                              <app-icon name="info" [size]="14" />{{ shown() === row.program.key ? 'Less' : 'Details' }}
-                            </button>
+                            <a class="btn" [routerLink]="['/sakuna/relief-and-logistics/program-rules', row.program.key]">Open</a>
                           }
                         </td>
                       </tr>
@@ -157,15 +149,20 @@ import { BackLink } from '../back-link';
         }
       }
       @if (model.original(); as original) {
-        <section class="rcard">
-          <h2>Original recorded rule change</h2>
-          <p>{{ original.kind }} recorded {{ original.recorded_at | manila: 'exact' }} · record version {{ original.record_version }}.</p>
-          <p>This is the result of the original action. Current rules above are a separate authorized read.</p>
-          <details>
-            <summary>Recorded action reference</summary>
-            <code class="rmono">{{ original.client_uuid }}</code>
-          </details>
-        </section>
+        <app-saved-card
+          [title]="original.kind === 'publish' ? 'Rule published' : original.kind === 'revoke' ? 'Rule stopped' : 'Changes saved'"
+          [sub]="
+            original.kind === 'publish'
+              ? 'Requests reviewed from now on follow this rule.'
+              : original.kind === 'revoke'
+                ? 'Requests for this program can’t be approved until a new rule is published.'
+                : 'Families aren’t affected until you publish.'
+          "
+          [facts]="[{ label: 'Saved', value: (original.recorded_at | manila) ?? '' }]"
+        >
+          <a class="btn" routerLink="/sakuna/relief-and-logistics/program-rules">All programs</a>
+          <a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Back to Requests</a>
+        </app-saved-card>
       }
     }
   `,
@@ -173,14 +170,14 @@ import { BackLink } from '../back-link';
   styles: [
     RELIEF_STYLES,
     `.tcard{padding:var(--s-3) 0;gap:0}
-    table{min-width:44rem;table-layout:fixed}col.c1{width:30%}col.c2{width:9.5rem}col.c4{width:10rem}th,td{padding:var(--s-3) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
+    table{min-width:44rem;table-layout:fixed}col.c1{width:30%}col.c2{width:11rem}col.c4{width:6rem}th,td{padding:var(--s-3) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
     th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
     thead th{padding-top:0;font-size:var(--fs-xs);font-weight:500;color:var(--muted)}
     tbody tr{border-top:1px solid var(--line)}tbody th{font-weight:500;color:var(--ink);overflow-wrap:anywhere}
     td.none{color:var(--muted)}td.act{text-align:right;white-space:nowrap}td.act .rlink{min-height:0;height:auto;padding:0}
     .rules{display:flex;align-items:center;gap:var(--s-2);min-width:0}.rules .pill{flex:none}
-    .why{min-width:0;color:var(--muted);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .rules.open{align-items:flex-start}.rules.open .why{white-space:normal;overflow-wrap:anywhere}
+    .rules{align-items:flex-start}.why{min-width:0;color:var(--muted);font-size:var(--fs-sm);overflow-wrap:anywhere}
+    tbody tr[appRowOpen]{cursor:pointer}tbody tr:hover{background:var(--paper)}td.act .btn{min-height:var(--ctl-sm)}
     .tcard .rfoot{padding:var(--s-3) var(--s-4) 0}
     .emptyrow{flex-direction:row;align-items:center;gap:var(--s-3);color:var(--muted)}.emptyrow h2{font-size:var(--fs-md)}
     .emptyrow>div{display:flex;flex-direction:column;gap:var(--s-0)}.emptyrow .sp{flex:1 1 auto}`,
@@ -216,7 +213,6 @@ export class ReliefProgramRulesPage {
     return c ? projectRules(c, this.access.current().name) : null;
   });
   /** The program whose full reason is open (the "Details" of a program that is not open to the person). */
-  readonly shown = signal('');
   canOpen() {
     return (
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&

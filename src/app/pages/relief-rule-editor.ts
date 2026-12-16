@@ -1,5 +1,6 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../core/dates';
+import { Icon } from '../core/ui';
 import { FormsModule } from '@angular/forms';
 import { blankRuleDraft, completeRuleMaterial, ruleDraftProblems } from '../core/relief-rule-editor';
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
@@ -8,9 +9,16 @@ export type RuleEditorIntent =
   | { kind: 'publish'; expected_version: number; expected_material_version: number; reviewed_material_hash: string }
   | { kind: 'revoke'; expected_version: number; reason: string }
   | { kind: 'refresh' | 'recover' | 'compare' };
+const RULE_PARTS = [
+  { key: 'get', label: 'What families get' },
+  { key: 'app', label: 'Resident app' },
+  { key: 'handout', label: 'Hand-out' },
+  { key: 'publish', label: 'Publish' },
+] as const;
+type RulePart = (typeof RULE_PARTS)[number]['key'];
 @Component({
   selector: 'app-relief-rule-editor',
-  imports: [ManilaPipe, FormsModule],
+  imports: [ManilaPipe, FormsModule, Icon],
   templateUrl: './relief-rule-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
@@ -26,6 +34,14 @@ export class ReliefRuleEditor {
   readonly reviewed = signal(false);
   readonly revokeReason = signal('');
   readonly changed = signal(false);
+  /** Owner (17 Dec 2026): the rule in four short parts instead of one long form. Hidden parts stay in the page. */
+  readonly parts = RULE_PARTS;
+  readonly part = signal<RulePart>('get');
+  readonly nextPart = computed(() => this.parts[this.parts.findIndex((p) => p.key === this.part()) + 1] ?? null);
+  readonly unitWord = computed(() => {
+    const unit = this.context().items.find((item) => item.id === this.draft().item)?.unit.unit_code;
+    return unit ? ` (${unit})` : '';
+  });
   readonly problems = computed(() => ruleDraftProblems(this.draft(), this.context()));
   readonly material = computed(() => completeRuleMaterial(this.draft(), this.context()));
   readonly locked = computed(() => this.busy() || !!this.uncertain() || this.conflict() || this.changed() || !this.context().assignment);

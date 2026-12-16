@@ -128,7 +128,7 @@ async function ready(s: ReturnType<typeof setup>) {
 describe('empty batch creation and current identity safety', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => sessionStorage.clear());
-  it('fills the review beside the form as the person types and holds the create button there (board 34 B)', async () => {
+  it('says what is still missing under the form and enables Create batch once it is complete', async () => {
     const s = setup();
     s.fixture.detectChanges();
     await until(
@@ -140,24 +140,21 @@ describe('empty batch creation and current identity safety', () => {
       return (s.fixture.nativeElement as HTMLElement).textContent!;
     };
     const create = () =>
-      [...(s.fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
-        b.textContent!.includes('Create this empty batch once'),
-      )!;
-    expect(text()).toContain('Updates as you type');
-    expect(s.page.missing()).toBe('Choose a warehouse');
+      [...(s.fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.textContent!.includes('Create batch'))!;
+    expect(s.page.form().warehouse).not.toBe('');
+    expect(s.page.missing()).toBe('Choose an item');
+    expect(text()).toContain('Choose an item');
     expect(create().disabled).toBe(true);
     await s.page.select('warehouse', 'item');
     s.page.set('code', 'SAMPLE-BATCH-1');
-    expect(text()).toContain('SAMPLE-BATCH-1');
     expect(s.page.missing()).toBe('Choose the expiry');
     s.page.set('expiry', 'known');
     expect(s.page.missing()).toBe('Choose the expiry date');
-    expect(text()).toContain('Known date · choose the date');
     s.page.set('date', '2027-01-31');
     expect(s.page.missing()).toBe('');
     expect(s.page.review()).toBe(false);
     expect(s.page.canSubmit()).toBe(true);
-    expect(text()).toContain('2027-01-31');
+    expect(text()).not.toContain('Choose the expiry date');
     expect(create().disabled).toBe(false);
   });
   it('creates metadata once then reads canonical current and unknown opening, never physical stock', async () => {
@@ -247,7 +244,7 @@ describe('empty batch creation and current identity safety', () => {
     s.fixture.detectChanges();
     expect(s.page.unitDrift()).toBe(true);
     expect(s.page.unitAcknowledged()).toBe(false);
-    expect(s.fixture.nativeElement.textContent).not.toContain('Review opening / receiving for this batch');
+    expect(s.fixture.nativeElement.textContent).not.toContain('Add stock to this batch');
     s.page.useCurrent();
     expect(s.page.pending()).not.toBeNull();
     s.page.unitAcknowledged.set(true);

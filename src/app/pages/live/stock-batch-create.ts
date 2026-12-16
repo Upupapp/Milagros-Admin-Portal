@@ -1,3 +1,4 @@
+import { SavedCard } from '../saved-card';
 import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -10,7 +11,6 @@ import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-st
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
 import { Toasts } from '../../core/toast';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
-import { InfoTip } from '../info-tip';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
 type Pending = { schema: 1; actor: string; body: CreateBatch; preview: UnitPreview; received: boolean };
@@ -58,16 +58,15 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
 }
 @Component({
   selector: 'app-stock-batch-create',
-  imports: [FormsModule, RouterLink, ReliefTabs, InfoTip],
+  imports: [FormsModule, RouterLink, ReliefTabs, SavedCard],
   templateUrl: './stock-batch-create.html',
   styles: [
     RELIEF_STYLES,
     `p,code{overflow-wrap:anywhere}
-    .batchgrid{grid-template-columns:minmax(0,1fr) minmax(20rem,27rem);align-items:stretch}
-    @media (max-width:1100px){.batchgrid{grid-template-columns:minmax(0,1fr)}}
+    .batchone{display:flex;flex-direction:column;gap:var(--s-3)}
+    .batchone form fieldset{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:var(--s-3);min-width:0}
     .perm{font-size:var(--fs-sm);color:var(--text);margin-top:auto}.perm app-icon{color:var(--green)}
-    .rnote h3{margin:0 0 var(--s-1);font-size:var(--fs-sm);font-weight:600;color:inherit}.rnote{display:flex;flex-direction:column;gap:var(--s-1)}.rnote p{margin:0}
-    .review .rrows>div{grid-template-columns:6rem minmax(0,1fr)}`,
+    .rnote h3{margin:0 0 var(--s-1);font-size:var(--fs-sm);font-weight:600;color:inherit}.rnote{display:flex;flex-direction:column;gap:var(--s-1)}.rnote p{margin:0}`,
   ],
 })
 export class StockBatchCreatePage {
@@ -143,7 +142,7 @@ export class StockBatchCreatePage {
    * itself; there is no separate "Review batch" press before it.
    */
   readonly canSubmit = computed(
-    () => this.canCreate() && this.valid() && !this.pending() && !this.busy() && !this.writing() && !this.storageError(),
+    () => this.canCreate() && this.valid() && !this.pending() && !this.current() && !this.busy() && !this.writing() && !this.storageError(),
   );
   /** The warehouse and item named in the lists while the current records are still being read. */
   readonly chosenWarehouse = computed(() => this.context()?.warehouses.find((w) => w.id === this.form().warehouse) ?? null);
@@ -159,7 +158,7 @@ export class StockBatchCreatePage {
     return '';
   });
   expiryText(kind: string, on: string | null) {
-    return kind === 'known' ? (on ?? '') : kind === 'unknown' ? 'Unknown' : 'Not applicable';
+    return kind === 'known' ? (on ?? '') : kind === 'unknown' ? 'Not known yet' : 'Doesn’t expire';
   }
   private epoch = 0;
   private controller: AbortController | null = null;
@@ -245,6 +244,9 @@ export class StockBatchCreatePage {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    // As on Receive stock: the first warehouse is chosen for you.
+    const first = this.context()?.warehouses[0];
+    if (epoch === this.epoch && first && !this.form().warehouse && !this.pending() && !this.current()) await this.select(first.id, '');
   }
   set(key: 'code' | 'expiry' | 'date', value: string) {
     if (this.pending() || this.writing()) return;
@@ -346,6 +348,8 @@ export class StockBatchCreatePage {
     )
       throw new ApiError(409, 'REFERENCE_MISMATCH', 'Current stock projection does not match this batch and captured unit');
     this.balance.set(b);
+    // Created, read back and in the unit that was chosen: nothing is left to check, so the saved card shows.
+    if (this.received() && this.unitAcknowledged() && this.clear(p)) this.notice.set('');
   }
   async submit() {
     if (!this.canSubmit()) return;
@@ -464,5 +468,7 @@ export class StockBatchCreatePage {
     this.review.set(false);
     this.notice.set('');
     this.error.set('');
+    const first = this.context()?.warehouses[0];
+    if (first) void this.select(first.id, '');
   }
 }

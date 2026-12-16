@@ -1,6 +1,5 @@
 import { Component, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { Tab } from '../core/nav';
 import { Icon } from '../core/ui';
 import { AccessTabs } from './access-tabs';
@@ -16,7 +15,7 @@ export interface BannerFigure {
 /** The top of every sub function page: banner and four figures. */
 @Component({
   selector: 'app-page-frame',
-  imports: [RouterLink, Icon, NgTemplateOutlet, AccessTabs],
+  imports: [Icon, NgTemplateOutlet, AccessTabs],
   template: `
     <!-- One projection slot, shown by whichever banner renders (a second <ng-content> would take the content away). -->
     <ng-template #inBannerSlot><ng-content select="[inBanner]" /></ng-template>

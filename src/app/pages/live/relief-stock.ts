@@ -1,3 +1,4 @@
+import { SavedCard } from '../saved-card';
 import { plainQty } from '../../core/relief-qty';
 import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -85,15 +86,15 @@ function validStockPending(value: unknown, actor: string): value is Pending {
 const STOCK_LABELS: FieldLabels = {
   '/fields/quantity': 'Quantity',
   '/fields/occurred_at': 'Count or receipt time',
-  '/fields/source': 'Count / delivery source and evidence',
-  '/fields/provider': 'Provider / supplier',
+  '/fields/source': 'Delivery proof',
+  '/fields/provider': 'Supplier or donor',
   '/fields/reason': 'Reason',
 };
 const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: '', occurred_at: '', confirmed: false });
 
 @Component({
   selector: 'app-relief-stock',
-  imports: [FormsModule, RouterLink, ReliefReferencesPanel, OfficeAssignmentHint, Icon, ReliefTabs, StockHistory, RowOpen],
+  imports: [FormsModule, RouterLink, ReliefReferencesPanel, OfficeAssignmentHint, Icon, ReliefTabs, StockHistory, RowOpen, SavedCard],
   templateUrl: './relief-stock.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
@@ -102,7 +103,8 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
     .stockgrid{grid-template-columns:minmax(0,1fr) minmax(20rem,24rem)}.stockgrid.solo{grid-template-columns:minmax(0,1fr)}
     @media (max-width:1100px){.stockgrid{grid-template-columns:minmax(0,1fr)}}
     .tcard{padding:var(--s-4) var(--s-4) var(--s-3);gap:var(--s-2)}.tcard>.scroll-x{margin:0 calc(-1 * var(--s-4))}
-    .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-2)}.filters .wh{flex:1 1 12rem;max-width:16rem}.filters .it{flex:1 1 10rem;max-width:13rem}
+    .intobatch{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-50);font-size:var(--fs-sm);color:var(--text)}.intobatch b{font-weight:500;color:var(--ink)}
+    .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-2)}.filters .wh{flex:1 1 14rem;max-width:20rem}.filters .it{flex:1 1 10rem;max-width:13rem}
     .filters .rfield select{min-height:var(--ctl-sm)}.filters .btn{min-height:var(--ctl-sm)}
     table{min-width:34rem}th,td{padding:var(--s-2) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
     th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
@@ -206,7 +208,7 @@ export class ReliefStockPage {
   /** A batch's code as staff say it: `core/relief-batch-name.ts`. */
   readonly batchName = batchName;
   quantity(value: string | null) {
-    return value === null ? 'Unknown' : plainQty(value);
+    return value === null ? 'Not counted' : plainQty(value);
   }
   /** Flow 3 (14 Dec 2026): a count before a batch's first count, in the stock history: "not counted yet", not "Unknown". */
   was(value: string | null) {
@@ -299,7 +301,8 @@ export class ReliefStockPage {
         this.notice.set('Stock recording is not available yet. No balances or receipts are shown.');
         return;
       }
-      if (!this.warehouse() && c.warehouses.length === 1) this.warehouse.set(c.warehouses[0]!.id);
+      // Owner (17 Dec 2026): Stock and Receive stock never open empty; the first warehouse is chosen already.
+      if (!this.warehouse() && c.warehouses.length) this.warehouse.set(c.warehouses[0]!.id);
       const requested = this.route.snapshot.queryParamMap?.get('lot');
       if (requested && !this.pending() && c.capabilities.view_inventory) {
         const selected = await this.api.balance(requested, this.controller?.signal);
@@ -364,7 +367,12 @@ export class ReliefStockPage {
   }
   /** Flow 3 (16 Dec 2026): the Ledger is about movements, so with a single batch its movements open straight away. */
   private openSingle(epoch: number) {
-    if (epoch === this.epoch && this.view === 'stock-ledger' && this.lots().length === 1 && !this.selected())
+    if (
+      epoch === this.epoch &&
+      (this.view === 'stock-ledger' || this.view === 'stock-receive') &&
+      this.lots().length === 1 &&
+      !this.selected()
+    )
       void this.choose(this.lots()[0]!.lot_id);
   }
   async choose(id: string) {
@@ -375,7 +383,8 @@ export class ReliefStockPage {
     this.latest.set(null);
     this.entries.set([]);
     this.outcome.set(null);
-    this.input.set(blank());
+    // Owner (17 Dec 2026): the time it arrived starts at now; staff change it only for an earlier delivery.
+    this.input.set({ ...blank(), occurred_at: new Date(Math.floor(Date.now() / 1000) * 1000).toISOString() });
     this.error.set('');
     const epoch = this.epoch;
     this.busy.set(true);
@@ -405,8 +414,8 @@ export class ReliefStockPage {
       );
     if (!d.occurred_at || !Number.isFinite(time)) out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'}: fill this in.`);
     else if (time > Date.now()) out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'}: it cannot be in the future.`);
-    if (!d.source.trim()) out.push('Count / delivery source and evidence: fill this in.');
-    if (!opening && !d.provider.trim()) out.push('Provider / supplier: fill this in.');
+    if (!d.source.trim()) out.push('Delivery proof: fill this in.');
+    if (!opening && !d.provider.trim()) out.push('Supplier or donor: fill this in.');
     if (opening && !d.reason.trim()) out.push('Reason for opening declaration: fill this in.');
     if (!d.confirmed) out.push('Tick "I checked this batch, original unit, physical quantity, time and source".');
     return out;
@@ -598,7 +607,7 @@ export class ReliefStockPage {
     this.input.set(blank());
     this.keepConfirmed = false;
     this.conflict.set(false);
-    this.notice.set('Stock entry recorded. The batch count below now includes it.');
+    // Owner (17 Dec 2026): the saved card says it; the line above the page only repeated the toast.
     this.toasts.success('Stock entry recorded.');
     try {
       await this.readInventory(false);

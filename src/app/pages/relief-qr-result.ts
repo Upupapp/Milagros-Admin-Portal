@@ -1,5 +1,4 @@
 import { Component, computed, input, output } from '@angular/core';
-import { ManilaPipe } from '../core/dates';
 import type { ReliefQrResolution } from '../core/relief-qr';
 import { reliefQrReason } from '../core/relief-qr-copy';
 const qrResultLabels: Record<ReliefQrResolution['result'], string> = {
@@ -28,7 +27,7 @@ const approvalText: Record<ReliefQrResolution['approval_source'], string> = {
 };
 @Component({
   selector: 'app-relief-qr-result',
-  imports: [ManilaPipe],
+  imports: [],
   template: `
  <section class="card stack" aria-labelledby="qr-result-title">
   <h2 id="qr-result-title">{{labels[result().result]}}</h2>

@@ -361,7 +361,7 @@ describe('board 35 A: the correction stepper', () => {
       () => s.fixture.detectChanges(),
     );
     expect(s.page.step()).toBe(1);
-    expect(text(s)).toContain('No batch chosen yet');
+    expect(text(s)).toContain('Pick the batch you counted.');
     await s.page.filters('warehouse', '');
     await s.page.pickBatch('lot');
     expect(s.page.step()).toBe(2);
@@ -381,9 +381,9 @@ describe('board 35 A: the correction stepper', () => {
     s.page.prepareReview();
     expect(s.page.step()).toBe(3);
     const r = text(s);
-    expect(r).toContain('Recorded → counted');
+    expect(r).toContain('On hand → counted');
     expect(r).toContain('10.000 → 8.250 kg');
-    expect(r).toContain('Record this reviewed correction');
+    expect(r).toContain('Save correction');
     s.page.review.set(false);
     expect(s.page.step()).toBe(2);
   });

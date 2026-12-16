@@ -181,20 +181,21 @@
     <p class="rhint">Choose a batch to see its history: received, held for a family and handed out.</p>
     } @else if (view === 'inventory' && lots().length) {
     <p class="rhint">Double-click a batch to see its history.</p>
+    } @else if (view === 'stock-receive' && lots().length && !selected()) {
+    <p class="rnote">Click the batch the stock goes into. A new item or batch? Use More › New empty batch first.</p>
     }
   </section>
   } } @if (view === 'inventory' && canView() && catalogueShown()) {
   <app-relief-references id="relief-references" (changed)="referencesChanged()" />
   }
 </div>
-@if (selected(); as l) { @if (view !== 'inventory') {
+@if (selected(); as l) { @if (view !== 'inventory' && (view !== 'stock-receive' || (!outcome() && (l.opening.state === 'unknown' || l.receive.reasons.length)))) {
+<!-- Owner (17 Dec 2026): on Receive stock the batch card shows only when it needs something (an unknown starting count);
+     the form says which batch, and the saved card says what changed. -->
 <section class="rcard">
   @if (view === 'stock-ledger') { <a class="rlink" [routerLink]="link('inventory')"><app-icon name="back" [size]="14" />All stock</a> }
   <h2>{{ l.item.name }} · {{ batchName(l.lot_code) }}</h2>
-  <p>
-    {{ l.warehouse.name }} · unit {{ l.unit.unit_code }} · {{ l.unit.precision ? l.unit.precision + ' decimal places' : 'whole numbers' }}
-  </p>
-  <p>Expiry: {{ expiry(l) }} · checked {{ when(l.server_time) }}</p>
+  <p>{{ l.warehouse.name }} · counted in {{ l.unit.unit_code }} · expiry: {{ expiry(l) }}</p>
   <dl class="rkv four">
     <div>
       <dt>On hand</dt>
@@ -258,17 +259,15 @@
 </section>
 } @if (view === 'stock-receive' && !outcome()) {
 <form class="rcard" (ngSubmit)="submit()">
-  <h2>{{ mode() === 'opening' ? 'Declare the opening physical count' : 'Record a stock receipt' }}</h2>
+  <h2>{{ mode() === 'opening' ? 'Declare the opening physical count' : 'Stock received' }}</h2>
+  <p class="intobatch">Into <b>{{ l.item.name }} · {{ batchName(l.lot_code) }}</b> at {{ l.warehouse.name }} · {{ l.balance.on_hand === null ? 'no starting count yet' : 'now ' + quantity(l.balance.on_hand) + ' ' + l.unit.unit_code + ' on hand' }}</p>
   @if (mode() === 'opening') {
   <p>This sets the starting count, once. Enter zero only after counting an empty batch. Corrections are made separately.</p>
   <div class="racts">
     <button type="button" class="btn" [disabled]="locked()" (click)="changeMode('receive')">Return to stock receipt</button>
   </div>
   } @else {
-  <p>
-    For usable stock in the selected original unit. Damaged goods, adjustments, transfers and allocation are not supported by this receiving
-    form.
-  </p>
+  <p class="rhint">Enter what arrived and was counted. Damaged or missing items are fixed with Correct a count.</p>
   }
   <fieldset [disabled]="locked() || busy() || !canWrite() || storageError()">
     <div class="rgrid2">
@@ -288,7 +287,7 @@
         ></label
       >
       <label class="rfield"
-        >{{ mode() === 'opening' ? 'Physical count time' : 'Receipt occurred time' }}<input
+        >{{ mode() === 'opening' ? 'Physical count time' : 'When it arrived' }}<input
           name="occurred"
           type="datetime-local"
           step="1"
@@ -298,11 +297,10 @@
       /></label>
     </div>
     <p id="stock-unit-help" class="rhint">
-      @if (l.unit.precision) { Use up to {{ l.unit.precision }} decimal places. The number is saved exactly as typed. } @else { Enter a
-      whole number, such as 20. }
+      @if (l.unit.precision) { Up to {{ l.unit.precision }} decimal places. } @else { A whole number, such as 20. }
     </p>
     <label class="rfield"
-      >Count / delivery source and evidence<textarea
+      >Delivery proof (receipt number, logbook page or note)<textarea
         name="source"
         maxlength="2000"
         [ngModel]="input().source"
@@ -312,7 +310,7 @@
     </label>
     @if (mode() === 'receive') {
     <label class="rfield"
-      >Provider / supplier<input
+      >Supplier or donor<input
         name="provider"
         maxlength="500"
         [ngModel]="input().provider"
@@ -321,7 +319,7 @@
     /></label>
     }
     <label class="rfield"
-      >{{ mode() === 'opening' ? 'Reason for opening declaration (required)' : 'Receipt notes (Optional)' }}<textarea
+      >{{ mode() === 'opening' ? 'Reason for opening declaration (required)' : 'Notes (optional)' }}<textarea
         name="reason"
         maxlength="2000"
         [ngModel]="input().reason"
@@ -330,13 +328,13 @@
       ></textarea>
     </label>
     <label class="check"
-      ><input name="confirmed" type="checkbox" [ngModel]="input().confirmed" (ngModelChange)="set('confirmed', $event)" required />I checked
-      the batch, its unit, the quantity counted, the time and the source.</label
+      ><input name="confirmed" type="checkbox" [ngModel]="input().confirmed" (ngModelChange)="set('confirmed', $event)" required />I counted it
+      and checked the batch, quantity, time and proof.</label
     >
     <div class="racts">
       <span class="sp"></span>
       <button class="btn primary" [disabled]="mode() === 'receive' && !l.receive.allowed">
-        {{ mode() === 'opening' ? 'Record opening declaration' : 'Record stock receipt' }}
+        {{ mode() === 'opening' ? 'Record opening declaration' : 'Save stock received' }}
       </button>
     </div>
   </fieldset>
@@ -345,27 +343,25 @@
   }
 </form>
 } @if (outcome(); as o) {
-<section class="rcard" aria-labelledby="original-heading">
-  <h2 id="original-heading">Original {{ o.original.kind === 'stock_opening' ? 'opening declaration' : 'stock receipt' }}</h2>
-  <p>Recorded {{ when(o.original.recorded_at) }} · occurred {{ when(o.original.occurred_at) }}</p>
-  <p>{{ o.original.quantity }} {{ o.original.unit.unit_code }}</p>
-  <p>
-    On hand {{ was(o.original.before.on_hand) }} → {{ o.original.after.on_hand }} · reserved {{ o.original.after.reserved }} · set aside {{
-    o.original.after.quarantined }}
-  </p>
-  <p>This saved entry does not change when the stock moves later.</p>
+<!-- Owner (17 Dec 2026, "fix this ui"): what a receipt leaves on the page is the shared saved card. -->
+<app-saved-card
+  [title]="(o.original.kind === 'stock_opening' ? 'Starting count saved: ' : '') + quantity(o.original.quantity) + ' ' + o.original.unit.unit_code + (o.original.kind === 'stock_opening' ? '' : ' received')"
+  [sub]="l.item.name + ' · ' + batchName(l.lot_code) + ' · ' + l.warehouse.name"
+  [facts]="[
+    { label: 'On hand', value: was(o.original.before.on_hand) + ' → ' + quantity(o.original.after.on_hand) + ' ' + o.original.unit.unit_code, highlight: true },
+    { label: 'Available now', value: quantity(o.current.balance.available) + ' ' + o.current.unit.unit_code },
+    { label: o.original.kind === 'stock_opening' ? 'Counted' : 'Arrived', value: when(o.original.occurred_at) },
+    { label: 'Saved', value: when(o.original.recorded_at) }
+  ]"
+  note="A saved entry can’t be edited. If something is wrong, use Correct a count."
+>
   @if (view === 'stock-receive') {
-  <div class="racts">
-    <button class="btn" [disabled]="busy() || writing() || !!pending()" (click)="choose(l.lot_id)">Prepare another stock receipt</button>
-  </div>
+  <button class="btn primary" [disabled]="busy() || writing() || !!pending()" (click)="choose(l.lot_id)">Receive more</button>
   }
-  <h3>Stock right after this entry</h3>
-  <p>
-    Batch on hand {{ quantity(o.current.balance.on_hand) }} · available {{ quantity(o.current.balance.available) }} {{
-    o.current.unit.unit_code }} · checked {{ when(o.server_time) }}
-  </p>
-</section>
-} @if (view === 'stock-ledger' || outcome()) {
+  <a class="btn" [routerLink]="link('stock-ledger')" [queryParams]="{ lot: l.lot_id }">See its history</a>
+  <a class="btn" [routerLink]="link('inventory')">Back to Stock</a>
+</app-saved-card>
+} @if (view === 'stock-ledger') {
 <section class="rcard">
   <div class="rtitle">
     <h2>Stock history · {{ l.item.name }}</h2>

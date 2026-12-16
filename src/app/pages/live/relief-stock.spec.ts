@@ -233,7 +233,9 @@ describe('normal stock command safety', () => {
     enter(page);
     api.receive.mockImplementationOnce(async (_id: string, body: { client_uuid: string }) => outcome(body.client_uuid));
     await page.submit();
-    expect(page.notice()).toContain('Stock entry recorded');
+    // Owner (17 Dec 2026): the saved card says it; no line above the page repeats the toast.
+    expect(page.outcome()).not.toBeNull();
+    expect(page.notice()).toBe('');
     api.balance.mockResolvedValue(lot(4));
     await page.choose('lot');
     expect(page.selected()?.lot_version).toBe(4);
@@ -259,7 +261,7 @@ describe('normal stock command safety', () => {
     enter(page);
     await page.submit();
     expect(api.receive).not.toHaveBeenCalled();
-    expect(page.quantity(null)).toBe('Unknown');
+    expect(page.quantity(null)).toBe('Not counted');
     expect(page.quantity('0')).toBe('0');
     page.changeMode('opening');
     enter(page, '0');
@@ -603,7 +605,7 @@ describe('Final-QA L-1 and L-3: a refused opening count', () => {
     await page.submit();
     expect(api.opening).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Opening count (kg): enter a number with up to 3 decimal places; zero is allowed. Count / delivery source and evidence: fill this in.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Opening count (kg): enter a number with up to 3 decimal places; zero is allowed. Delivery proof: fill this in.',
     );
     expect(page.input().confirmed).toBe(true);
     page.set('quantity', '10');
@@ -623,7 +625,7 @@ describe('Final-QA L-1 and L-3: a refused opening count', () => {
     page.set('source', '');
     page.set('confirmed', true);
     await page.submit();
-    expect(page.error()).toContain('Count / delivery source and evidence: fill this in.');
+    expect(page.error()).toContain('Delivery proof: fill this in.');
     expect(page.input().confirmed).toBe(true);
     page.changeMode('receive');
     page.set('confirmed', true);

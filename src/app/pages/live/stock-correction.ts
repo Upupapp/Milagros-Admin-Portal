@@ -1,3 +1,5 @@
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { SavedCard } from '../saved-card';
 import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -62,13 +64,19 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
 }
 @Component({
   selector: 'app-stock-correction',
-  imports: [FormsModule, Icon, ReliefTabs, StockHistory],
+  imports: [FormsModule, RouterLink, Icon, ReliefTabs, StockHistory, SavedCard],
   templateUrl: './stock-correction.html',
   styles: [
     RELIEF_STYLES,
     `p,code{overflow-wrap:anywhere}
     .cogrid{display:grid;grid-template-columns:minmax(16rem,19rem) minmax(0,1fr);gap:var(--s-3);align-items:stretch}
     @media (max-width:1000px){.cogrid{grid-template-columns:minmax(0,1fr)}}
+    .cogrid.solo{grid-template-columns:minmax(0,1fr)}
+    .lotpick{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+    .lotrow{display:flex;align-items:center;gap:var(--s-3);min-height:var(--ctl-lg);padding:var(--s-2) var(--s-3);border:0;border-top:1px solid var(--line);background:var(--white);font:inherit;text-align:left;cursor:pointer;color:var(--text)}
+    .lotrow:first-child{border-top:0}.lotrow:hover{background:var(--paper)}.lotrow.on{background:var(--brand-50);box-shadow:inset 3px 0 0 var(--brand)}
+    .lotrow .lt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}.lotrow .lt b{font-weight:500;color:var(--ink)}
+    .lotrow .lq{font-size:var(--fs-sm);color:var(--slate);white-space:nowrap}.lotrow app-icon{color:var(--muted)}
     .cogrid>.rcard:nth-child(n+3){grid-column:2}@media (max-width:1000px){.cogrid>.rcard:nth-child(n+3){grid-column:auto}}
     .who{display:flex;flex-direction:column;gap:var(--s-0)}.who b{font-size:var(--fs-md);font-weight:500;color:var(--ink)}
     .lockline{align-items:center}.lockline app-icon{margin-top:0}
@@ -87,6 +95,7 @@ export class StockCorrectionPage {
   readonly api = inject(StockCorrectionApi);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
+  private route = inject(ActivatedRoute, { optional: true });
   readonly context = signal<InventoryContext | null>(null);
   readonly warehouse = signal('');
   readonly item = signal('');
@@ -124,9 +133,19 @@ export class StockCorrectionPage {
   readonly preview = computed(() => previewCount(this.selected(), this.input().count));
   /** Board 35 A: the stepper. "Change" or "Back" from the count reopens step 1 without dropping the chosen batch. */
   readonly choosing = signal(false);
-  readonly stepNames = ['Choose batch', 'Count', 'Review and record'];
+  readonly stepNames = ['Choose batch', 'Count', 'Check and save'];
   readonly step = computed<1 | 2 | 3>(() => (!this.selected() || this.choosing() ? 1 : this.review() && this.preview() ? 3 : 2));
   readonly locked = computed(() => this.busy() || this.writing() || !!this.pending() || this.conflict());
+  /** What is still missing before Review count opens, in words, beside the button. */
+  readonly missing = computed(() => {
+    const d = this.input();
+    if (!d.count.trim()) return 'Enter what you counted';
+    if (!this.preview()) return '';
+    if (!d.occurred) return 'Enter when you counted';
+    if (!d.source.trim()) return 'Enter who counted';
+    if (!d.reason.trim()) return 'Enter why it is different';
+    return '';
+  });
   readonly valid = computed(() => {
     const d = this.input(),
       p = this.preview();
@@ -249,12 +268,18 @@ export class StockCorrectionPage {
       const c = await this.stock.context(this.controller?.signal);
       if (epoch !== this.epoch) return;
       this.context.set(c);
-      if (c?.warehouses.length === 1) this.warehouse.set(c.warehouses[0]!.id);
+      if (c?.warehouses.length && !this.warehouse()) this.warehouse.set(c.warehouses[0]!.id);
       if (this.warehouse() && c?.capabilities.view_inventory) await this.readLots(false);
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
+    }
+    // "Correct a count" from a batch on Stock opens that batch straight at the count.
+    const lot = this.route?.snapshot.queryParamMap.get('lot');
+    if (lot && epoch === this.epoch && !this.selected() && this.context()) {
+      const known = this.lots().find((l) => l.lot_id === lot);
+      if (known || /^[0-9a-f-]{36}$/i.test(lot)) await this.pickBatch(lot);
     }
   }
   private async readLots(more: boolean) {
@@ -310,6 +335,8 @@ export class StockCorrectionPage {
       if (epoch === this.epoch) {
         if (l.lot_id !== id) throw new ApiError(409, 'TARGET_MISMATCH', 'Returned batch differs');
         this.selected.set(l);
+        // As on Receive stock: the count time starts at now, and can be changed.
+        if (!this.input().occurred) this.input.update((d) => ({ ...d, occurred: new Date(Date.now() - 1000).toISOString() }));
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
