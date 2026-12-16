@@ -44,66 +44,74 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
   imports: [BarList, TrendColumns, ExportButtons, Donut],
   template: `
     @if (layout() === 'bar') {
-      <!-- Owner's pick (Profiles B, 8 Dec 2026): the figures as one slim bar; the date range, Breakdown and Export sit in
-           the list's toolbar, the breakdown and the exports folded into two menus. -->
+      <!-- Owner's pick (Profiles B, 8 Dec 2026; one bar since 17 Dec 2026): the figures, the date range, Breakdown and
+           Export share one full-width bar, the breakdown and the exports folded into two menus. -->
       <div class="stack" style="gap: var(--s-3)" [attr.aria-busy]="loading()">
-        @if (error()) {
-          <p class="note bad" role="alert">{{ error() }}</p>
-        } @else if (loading() && !data()) {
-          <p class="muted" role="status">Loading the summary…</p>
-        } @else if (data()) {
-          <div class="sbar" role="list" aria-label="Center figures">
-            @for (f of figures(); track f[0]) {
-              <div class="fig" role="listitem"><b>{{ f[1] }}</b><span>{{ f[0] }}</span></div>
+        @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
+        <div class="sbar">
+          @if (data() && !error()) {
+            <div class="nums" role="list" aria-label="Center figures">
+              @for (f of barFigures(); track f.label) {
+                <div class="num" role="listitem">
+                  <b>{{ f.value }}</b>
+                  <div>
+                    <span>{{ f.label }}</span>
+                    @if (f.leftOut) {
+                      <details class="menu why">
+                        <summary>{{ f.sub }} <span class="caret" aria-hidden="true">▾</span></summary>
+                        <div class="panel">
+                          <h3>Not counted in places left</h3>
+                          <ul>@for (g of excludedGroups(); track g.why) { <li><strong>{{ g.names }}</strong><span>{{ g.why }}</span></li> }</ul>
+                        </div>
+                      </details>
+                    } @else if (f.sub) { <small>{{ f.sub }}</small> }
+                  </div>
+                </div>
+              }
+            </div>
+          } @else if (loading()) {
+            <p class="muted nums" role="status">Loading the summary…</p>
+          }
+          <div class="tools">
+            <div class="pick range" role="group" aria-label="Arrivals date range">
+              <span>Arrivals</span>
+              <input type="date" aria-label="Arrivals from" [value]="from()" [max]="to()" (change)="from.set($any($event.target).value || defaults.from)" />
+              <span aria-hidden="true">–</span>
+              <input type="date" aria-label="Arrivals to" [value]="to()" [min]="from()" (change)="to.set($any($event.target).value || defaults.to)" />
+            </div>
+            @if (data() && !error()) {
+              <details class="menu">
+                <summary class="btn">Breakdown <span class="caret" aria-hidden="true">▾</span></summary>
+                <div class="panel wide">
+                  <div class="grid2">
+                    <app-bar-list caption="People recorded present, by center" unit="people, your evacuation offices and barangays" [rows]="presentRows()" [note]="rosterNote()" empty="No one is recorded present." />
+                    <div class="stack" style="gap: var(--s-2)">
+                      @if (capacity(); as c) {
+                        <figure class="stack meter" style="gap: var(--s-1); margin: 0">
+                          <figcaption class="cap">Approved capacity in use</figcaption>
+                          <div class="track" role="img" [attr.aria-label]="c.used + ' of ' + c.total + ' places in use'"><span [style.width.%]="c.pct"></span></div>
+                          <p class="muted">{{ c.used }} of {{ c.total }} places in use ({{ c.present }} present{{ c.reserved ? ', ' + c.reserved + ' reserved' : '' }}) · {{ c.left }} left, {{ c.centres }} approved {{ c.centres === 1 ? 'center' : 'centers' }}</p>
+                        </figure>
+                      }
+                      <app-bar-list caption="Capacity left, approved centers" unit="people" [rows]="residualRows()" [note]="managedNote()" empty="No center has approved readiness." />
+                    </div>
+                    <app-donut caption="Center profiles by reported status" unit="centers" [rows]="statusSplit()" [note]="profilesNote()" [fallback]="statusFallback()" />
+                    <app-trend-columns caption="People arriving" [bucket]="flowBucket()" [points]="arrivals()" [note]="flowsNote()" />
+                  </div>
+                  <p class="muted">{{ rangeText() }}@if (departed() !== null) { · {{ departed() }} people checked out or transferred out in this range }</p>
+                </div>
+              </details>
+              <details class="menu">
+                <summary class="btn">Export <span class="caret" aria-hidden="true">▾</span></summary>
+                <div class="panel">
+                  <app-export-buttons dataset="centre-analytics" [query]="query()" label="This summary" />
+                  @if (canExport()) { <app-export-buttons dataset="evacuation-centres" [query]="query()" label="Center list" /> }
+                </div>
+              </details>
             }
           </div>
-          @for (n of blockNotes(); track n) { <p class="note warn" role="status">{{ n }}</p> }
-          @if (excluded().length) {
-            <div class="note warn xnote" role="status">
-              <span>Capacity leaves out {{ excluded().length }} {{ excluded().length === 1 ? 'center' : 'centers' }}: {{ excludedNames() }}.</span>
-              <details><summary>Why</summary><ul>@for (c of excluded(); track $index) { <li><b>{{ c.label }}</b>: {{ c.why }}</li> }</ul></details>
-            </div>
-          }
-        }
-        <div class="tbar">
-          <div class="tstart"><ng-content select="[summaryStart]" /></div>
-          <div class="pick range" role="group" aria-label="Arrivals date range">
-            <span>Arrivals</span>
-            <input type="date" aria-label="Arrivals from" [value]="from()" [max]="to()" (change)="from.set($any($event.target).value || defaults.from)" />
-            <span aria-hidden="true">–</span>
-            <input type="date" aria-label="Arrivals to" [value]="to()" [min]="from()" (change)="to.set($any($event.target).value || defaults.to)" />
-          </div>
-          @if (data() && !error()) {
-            <details class="menu">
-              <summary class="btn">Breakdown <span class="caret" aria-hidden="true">▾</span></summary>
-              <div class="panel wide">
-                <div class="grid2">
-                  <app-bar-list caption="People recorded present, by center" unit="people, your evacuation offices and barangays" [rows]="presentRows()" [note]="rosterNote()" empty="No one is recorded present." />
-                  <div class="stack" style="gap: var(--s-2)">
-                    @if (capacity(); as c) {
-                      <figure class="stack meter" style="gap: var(--s-1); margin: 0">
-                        <figcaption class="cap">Approved capacity in use</figcaption>
-                        <div class="track" role="img" [attr.aria-label]="c.used + ' of ' + c.total + ' places in use'"><span [style.width.%]="c.pct"></span></div>
-                        <p class="muted">{{ c.used }} of {{ c.total }} places in use ({{ c.present }} present{{ c.reserved ? ', ' + c.reserved + ' reserved' : '' }}) · {{ c.left }} left, {{ c.centres }} approved {{ c.centres === 1 ? 'center' : 'centers' }}</p>
-                      </figure>
-                    }
-                    <app-bar-list caption="Capacity left, approved centers" unit="people" [rows]="residualRows()" [note]="managedNote()" empty="No center has approved readiness." />
-                  </div>
-                  <app-donut caption="Center profiles by reported status" unit="centers" [rows]="statusSplit()" [note]="profilesNote()" [fallback]="statusFallback()" />
-                  <app-trend-columns caption="People arriving" [bucket]="flowBucket()" [points]="arrivals()" [note]="flowsNote()" />
-                </div>
-                <p class="muted">{{ rangeText() }}@if (departed() !== null) { · {{ departed() }} people checked out or transferred out in this range }</p>
-              </div>
-            </details>
-            <details class="menu">
-              <summary class="btn">Export <span class="caret" aria-hidden="true">▾</span></summary>
-              <div class="panel">
-                <app-export-buttons dataset="centre-analytics" [query]="query()" label="This summary" />
-                @if (canExport()) { <app-export-buttons dataset="evacuation-centres" [query]="query()" label="Center list" /> }
-              </div>
-            </details>
-          }
         </div>
+        @for (n of blockNotes(); track n) { <p class="note warn" role="status">{{ n }}</p> }
       </div>
     } @else {
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="cs-h" [attr.aria-busy]="loading()">
@@ -159,32 +167,50 @@ function why(b: { status: string; reasons: string[] } | null | undefined, fallba
     .figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-3); }
     .fig { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); }
     .fig b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
-    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s-4); padding-top: var(--s-3); }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s-4); padding-top: var(--s-3); }
     .cap { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     summary { cursor: pointer; font-size: var(--fs-sm); color: var(--brand-700); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
-    .sbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) 0; padding: var(--s-2) var(--s-2); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
-    .sbar .fig { flex-direction: row; align-items: baseline; gap: var(--s-2); padding: 0 var(--s-4); background: none; border-radius: 0; border-right: 1px solid var(--line); }
-    .sbar .fig:last-child { border-right: 0; }
-    .sbar .fig span { font-size: var(--fs-sm); color: var(--muted); }
-    .xnote { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); }
-    .xnote details { font-size: var(--fs-sm); }
-    .xnote summary { cursor: pointer; font-weight: 500; }
-    .xnote details[open] { flex-basis: 100%; }
-    .xnote ul { margin: var(--s-1) 0 0; padding-left: var(--s-5); }
-    .tbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .tstart { flex: 1 1 200px; min-width: 0; font-size: var(--fs-sm); color: var(--muted); }
+    .sbar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+    /* The figures take the free width first; on a row of their own, the controls fill theirs. */
+    .nums { display: flex; flex: 100 1 auto; flex-wrap: wrap; gap: var(--s-2) 0; margin: 0; }
+    .num { display: flex; flex: 1 1 auto; align-items: center; gap: var(--s-2); padding: 0 var(--s-3); border-left: 1px solid var(--line); line-height: 1.3; }
+    .num:first-child { border-left: 0; }
+    .num b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
+    .num > div > span { display: block; font-size: var(--fs-sm); color: var(--ink); }
+    .num small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+    .why { position: relative; }
+    .why > summary { font-size: var(--fs-xs); font-weight: 500; color: var(--gold-800); }
+    .why > summary .caret { color: inherit; }
+    .why[open] > summary .caret { display: inline-block; transform: rotate(180deg); }
+    .why .panel { width: min(460px, calc(100vw - 2 * var(--s-4))); gap: var(--s-2); }
+    .why h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+    .why ul { display: grid; gap: var(--s-3); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+    .why li strong { display: block; font-weight: 500; color: var(--ink); }
+    .why li span { color: var(--muted); }
+    .tools { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+    .tools .range { flex: 2 1 auto; justify-content: center; min-width: 0; }
+    .tools .menu { flex: 1 1 auto; }
+    .tools .menu > .btn { width: 100%; justify-content: center; }
     .range { min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); }
     .range input { border: 0; min-height: var(--ctl-sm); padding: 0 var(--s-1); }
     .range:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .menu { position: relative; }
     .menu > summary { list-style: none; }
     .menu > summary::-webkit-details-marker { display: none; }
     .caret { font-size: var(--fs-xs); color: var(--muted); }
     .panel { position: absolute; right: 0; top: calc(100% + var(--s-1)); z-index: 6; display: flex; flex-direction: column; gap: var(--s-3); width: max-content; max-width: calc(100vw - 2 * var(--s-4)); padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow); }
-    .panel.wide { width: min(880px, calc(100vw - 2 * var(--s-4))); }
+    .panel.wide { width: min(880px, 100%); }
     .panel .grid2 { padding-top: 0; }
-    @media (max-width: 640px) { .sbar .fig { border-right: 0; flex: 1 1 45%; } .panel { position: static; width: auto; } }
+    @media (max-width: 900px) { .why { position: static; } .why .panel { left: 0; right: auto; max-width: 100%; } }
+    @media (max-width: 640px) {
+      .num { flex: 1 1 45%; align-items: flex-start; padding: 0; border-left: 0; }
+      .num b { line-height: 1.1; }
+      .tools .range { flex: 1 1 100%; padding: 0 var(--s-2); }
+      .tools .range input { flex: 1 1 0; min-width: 0; }
+      .tools .menu { flex: 1 1 40%; min-width: 0; }
+      .tools .menu[open] { flex-basis: 100%; }
+      .tools .panel { position: static; width: auto; max-width: none; margin-top: var(--s-2); }
+    }
   `,
 })
 export class CentreSummary {
@@ -202,7 +228,7 @@ export class CentreSummary {
   });
   readonly loading = signal(false);
   readonly error = signal('');
-  /** 'card' (default): the summary card. 'bar': the slim figures bar and a toolbar with the Breakdown and Export menus. */
+  /** 'card' (default): the summary card. 'bar': one bar with the figures, the dates and the Breakdown and Export menus. */
   readonly layout = input<'card' | 'bar'>('card');
 
   private readonly profiles = computed(() => usable(this.data()?.profiles));
@@ -245,11 +271,39 @@ export class CentreSummary {
       ? (this.managed()?.excluded ?? []).map((c) => ({ label: c.label, why: c.reasons.map(excludedReason).join(' ') }))
       : [],
   );
-  readonly excludedNames = computed(() =>
-    this.excluded()
-      .map((c) => c.label)
-      .join(', '),
-  );
+  /** The same centers grouped by reason, so a reason they share is said once. */
+  readonly excludedGroups = computed(() => {
+    const by = new Map<string, string[]>();
+    for (const c of this.excluded()) by.set(c.why, [...(by.get(c.why) ?? []), c.label]);
+    return [...by].map(([why, names]) => ({ why, names: names.join(', ') }));
+  });
+  /** The bar's figures: the same values as `figures`, with a short label and what qualifies the number on a line under it. */
+  readonly barFigures = computed(() => {
+    const p = this.profiles(),
+      r = this.roster(),
+      m = this.managed(),
+      [profiles, open, present, left] = this.figures().map((f) => f[1]),
+      out = this.excluded().length;
+    return [
+      {
+        label: 'Center profiles',
+        value: profiles,
+        sub: !p ? 'not in your access' : p.sample_origin ? p.sample_origin + (p.sample_origin === 1 ? ' is a sample' : ' are samples') : '',
+      },
+      { label: 'Reported open', value: open, sub: p ? '' : 'not in your access' },
+      { label: 'People present', value: present, sub: r ? '' : why(this.data()?.roster) },
+      {
+        label: 'Places left',
+        value: left,
+        sub: !m
+          ? why(this.data()?.managed, 'needs Center readiness')
+          : out
+            ? out + (out === 1 ? ' center' : ' centers') + ' not counted'
+            : 'in approved centers',
+        leftOut: !!m && out > 0,
+      },
+    ] as { label: string; value: string; sub: string; leftOut?: boolean }[];
+  });
   readonly notes = computed(() => {
     const a = this.data();
     if (!a) return [];

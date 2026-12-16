@@ -318,7 +318,10 @@ describe('Sakuna v2 §3 Evacuation centers summary', () => {
     );
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('section.card')).toBeNull();
-    expect(words(el.querySelector('.sbar')!)).toContain('3 Center profiles');
+    const nums = () => Array.from(el.querySelectorAll('.num')).map((n) => words(n));
+    expect(nums()).toEqual(['3 Center profiles', '2 Reported open', '5 People present', '— Places left no readiness center assigned']);
+    // One bar: the figures and the controls share it.
+    expect(el.querySelector('.sbar .tools input[type="date"]')).not.toBeNull();
     const menus = Array.from(el.querySelectorAll('details.menu')) as HTMLDetailsElement[];
     expect(menus.map((m) => words(m.querySelector('summary')!))).toEqual(['Breakdown ▾', 'Export ▾']);
     expect(menus.every((m) => !m.open)).toBe(true);
@@ -329,6 +332,58 @@ describe('Sakuna v2 §3 Evacuation centers summary', () => {
     expect(menus[0].open).toBe(true);
     expect(el.querySelector('input[aria-label="Arrivals from"]')).not.toBeNull();
     expect(el.querySelector('input[aria-label="Arrivals to"]')).not.toBeNull();
+  });
+
+  it('as a bar: the centers left out of Places left sit behind a short line, grouped by the reason they share', async () => {
+    const managed = (excluded: { centre_id: string; label: string; reasons: string[] }[]) => ({
+      status: excluded.length ? ('partial' as const) : ('available' as const),
+      reasons: [],
+      complete: !excluded.length,
+      checked_at: T0,
+      data: {
+        assigned_centres: 4,
+        evaluated_centres: 4,
+        reported_open_centres: 1,
+        current_approved_centres: 1,
+        unknown_centres: 0,
+        present_people: 5,
+        present_families: 2,
+        reserved_people: 0,
+        approved_capacity_people: 50,
+        capacity_residual_people: 45,
+        by_centre: [],
+        excluded,
+      },
+    });
+    const draw = async (m: ReturnType<typeof managed>) => {
+      TestBed.resetTestingModule();
+      stubs({ centres: vi.fn().mockResolvedValue({ ...CENTRES, managed: m }) });
+      const f = TestBed.createComponent(CentreSummary);
+      f.componentRef.setInput('layout', 'bar');
+      f.detectChanges();
+      await until(
+        () => !!f.componentInstance.data(),
+        () => f.detectChanges(),
+      );
+      return f.nativeElement as HTMLElement;
+    };
+    let el = await draw(
+      managed([
+        { centre_id: 'c2', label: 'Sample B', reasons: ['READINESS_NOT_APPROVED'] },
+        { centre_id: 'c3', label: 'Sample C', reasons: ['READINESS_MEMBER_SCOPE'] },
+        { centre_id: 'c4', label: 'Sample D', reasons: ['READINESS_NOT_APPROVED'] },
+      ]),
+    );
+    const line = el.querySelector('details.why') as HTMLDetailsElement;
+    expect(words(line.querySelector('summary')!)).toBe('3 centers not counted ▾');
+    expect(line.open).toBe(false);
+    expect(Array.from(line.querySelectorAll('li')).map((li) => [words(li.children[0]), words(li.children[1])])).toEqual([
+      ['Sample B, Sample D', 'readiness not approved'],
+      ['Sample C', 'some people recorded there are outside your access'],
+    ]);
+    el = await draw(managed([]));
+    expect(el.querySelector('details.why')).toBeNull();
+    expect(words(el.querySelector('.num:last-child')!)).toBe('45 Places left in approved centers');
   });
 
   it('a refused read shows a message, not figures', async () => {

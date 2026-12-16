@@ -166,6 +166,8 @@ export function centreCommandCopy(
     .phead h1 { margin: 0; }
     .hact { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .ptable { padding: 0; overflow: hidden; }
+    /* Keeps the hidden column label inside the scrolling table; outside it, a phone's whole page slides sideways. */
+    .scroll-x { position: relative; }
     .plist { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     .plist th { text-align: left; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); }
     .plist td { padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); vertical-align: middle; color: var(--text); }
