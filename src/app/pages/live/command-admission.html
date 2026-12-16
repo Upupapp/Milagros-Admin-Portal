@@ -1,5 +1,5 @@
 <section class="card stack" aria-labelledby="admission-title">
-  <header><h2 id="admission-title">Passengers and center admission</h2></header>
+  <header><h2 id="admission-title">Passengers and center admission</h2><p class="note">Only needed if the team took people to an evacuation center. Check that the center recorded them before closing.</p></header>
   @if(busy()){<p class="note" role="status" aria-busy="true">Checking…</p>}
   @if(error()){<p class="note bad" role="alert">{{error()}}</p>}
   <button class="btn" type="button" [disabled]="busy()||locked()" (click)="load()">Check admission</button>

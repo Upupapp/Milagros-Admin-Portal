@@ -18,6 +18,9 @@ export class ReliefIntakeAssignmentsPage {
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   private params = toSignal(inject(ActivatedRoute).paramMap);
+  /** New-user walk (16 Dec 2026): opened from Submitted relief needs or the relief overview, the way back leads there. */
+  private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
+  readonly fromReliefOk = computed(() => this.query()?.get('back') === 'relief');
   readonly target = computed(() => this.params()?.get('personId') ?? '');
   readonly model = new ReliefIntakeAssignmentModel(
     inject(ReliefIntakeAssignmentApi),

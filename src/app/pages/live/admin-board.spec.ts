@@ -267,7 +267,7 @@ describe('A5 roles (API mode)', () => {
     // The first role is open on the right, chosen in the list.
     expect(big().querySelector('h2')!.textContent!.trim()).toBe('MSWDO staff');
     expect(first.getAttribute('aria-pressed')).toBe('true');
-    expect(text()).toContain('Operational scope review screens');
+    expect(text()).toContain('Emergency contacts: who can do what');
     expect(body.querySelector('a.lnk')!.getAttribute('href')).toBe('/access/roles/disaster');
     // The level filter.
     click('Head', '.seg button');

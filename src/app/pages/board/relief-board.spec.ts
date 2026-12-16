@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
+import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { Disaster, PinnedDisasters } from '../../core/disasters-api';
 import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
@@ -42,15 +43,21 @@ const who: Person = {
   tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View'] } } },
 };
 
+const allowed = { allowed: true, reasons: [] };
+let intake = {
+  context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+  queue: vi.fn().mockResolvedValue({ items: [{}, {}, {}], next_cursor: null }),
+};
 async function render(summary: (q: Record<string, string>) => object = () => SUMMARY, open: Disaster[] = []) {
   const api = { summary: vi.fn((q: Record<string, string>) => Promise.resolve(summary(q))) };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { current: signal(who), signedIn: signal(who), mode: 'api' } },
+      { provide: AccessService, useValue: { current: signal(who), signedIn: signal(who), viewingAs: signal(null), mode: 'api' } },
       { provide: SakunaOverviewApi, useValue: api },
       { provide: PinnedDisasters, useValue: { items: signal(open) } },
       { provide: ReliefStockApi, useValue: { context: vi.fn().mockResolvedValue(null), inventory: vi.fn() } },
+      { provide: ReliefIntakeApi, useValue: intake },
     ],
   });
   const f = TestBed.createComponent(ReliefBoard);
@@ -141,7 +148,33 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     );
     expect(api.summary.mock.calls[1][0]).toEqual(expect.objectContaining({ event_id: 'd1', from: '2026-11-26' }));
     // The flow keeps the week's figures (requests waiting are not counted by disaster).
-    expect(el.textContent).toContain('Waiting for review2');
+    expect(el.textContent).toContain('Family requests waiting3');
+    expect(el.textContent).toContain('Staff drafts to review: 2');
+  });
+
+  it('New-user walk (16 Dec 2026): counts the family requests the Requests tab opens, or says a review assignment is needed', async () => {
+    const counted = await render();
+    await until(
+      () => counted.el.textContent!.includes('Family requests waiting3'),
+      () => counted.f.detectChanges(),
+    );
+    expect(counted.el.querySelector('.bfigs, [aria-label="Key figures"]')?.textContent ?? counted.el.textContent).toContain('5');
+    TestBed.resetTestingModule();
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: { allowed: false, reasons: [] } } }),
+      queue: vi.fn(),
+    };
+    const none = await render();
+    await until(
+      () => none.el.textContent!.includes('You need a review assignment to see them.'),
+      () => none.f.detectChanges(),
+    );
+    expect(intake.queue).not.toHaveBeenCalled();
+    expect(none.el.textContent).toContain('Ask the Super Admin.');
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn().mockResolvedValue({ items: [{}, {}, {}], next_cursor: null }),
+    };
   });
 
   it('an older server without these fields says so; the rest of the page keeps its figures', async () => {

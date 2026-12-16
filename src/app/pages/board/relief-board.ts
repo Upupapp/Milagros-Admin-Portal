@@ -4,6 +4,8 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { ReliefStockApi, InventoryContext, StockLot } from '../../core/relief-stock-api';
+import { ReliefIntakeApi, ASSESSMENT_CONTRACT } from '../../core/relief-intake-api';
+import { plainQty } from '../../core/relief-qty';
 import { ReliefByBarangay, ReliefByItem, SakunaOverviewApi, SakunaSummary, newField, usable } from '../../core/sakuna-analytics-api';
 import { BARANGAYS } from '../../core/barangays';
 import { PinnedDisasters } from '../../core/disasters-api';
@@ -52,8 +54,13 @@ const day = (d: Date) => manilaDay(d);
         <h2 id="rf-h">Relief flow</h2>
         @if (relief(); as r) {
           <ol class="flow">
-            <li class="st1"><span class="n">1</span><span class="fl">Waiting for review</span><b>{{ r.pending_review ?? 'Not recorded' }}</b>
-              @if (r.pending_review === null || r.pending_review === undefined) { <span class="bnote">Not counted for this scope</span> }</li>
+            <li class="st1"><span class="n">1</span><span class="fl">Family requests waiting</span>
+              @if (family(); as f) {
+                @if (f.state === 'counted') { <b>{{ f.count }}</b><a class="bnote" [routerLink]="[base, 'needs']">Open the requests</a> }
+                @else if (f.state === 'no_assignment') { <b>–</b><span class="bnote">You need a review assignment to see them.{{ ' ' }}@if (canAssign()) { <a [routerLink]="['/access/admin-users', access.current().id, 'relief-intake-assignments']" [queryParams]="{ back: 'relief' }">Give myself one</a> } @else { Ask the Super Admin. }</span> }
+                @else { <b>–</b><span class="bnote">Not counted</span> }
+              } @else { <b>…</b> }
+              @if (r.pending_review) { <span class="bnote">Staff drafts to review: {{ r.pending_review }}</span> }</li>
             <li class="arrow" aria-hidden="true"><app-icon name="chevron" [size]="16" /></li>
             <li class="st4"><span class="n">2</span><span class="fl">Released this week</span><b>{{ r.releases_in_range }}</b></li>
           </ol>
@@ -94,7 +101,7 @@ const day = (d: Date) => manilaDay(d);
             <ul class="bars">@for (l of lots(); track l.lot_id) {
               <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · {{ l.lot_code }}</span></span>
                 <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
-                <span class="bv">{{ l.balance.available ?? 'Not recorded' }} <small>free of {{ l.balance.on_hand ?? 'Not recorded' }} {{ l.unit.unit_code }}</small></span>
+                <span class="bv">{{ l.balance.available === null ? 'Not recorded' : q(l.balance.available) }} <small>free of {{ l.balance.on_hand === null ? 'Not recorded' : q(l.balance.on_hand) }} {{ l.unit.unit_code }}</small></span>
                 <span [class]="'tag ' + (l.balance.low_stock ? 'tone-gold' : l.balance.low_stock === false ? 'tone-green' : 'tone-slate')">{{ l.balance.low_stock ? 'Low' : l.balance.low_stock === false ? 'OK' : 'Unknown' }}</span></li>
             }</ul>
             @if (moreWarehouses()) { <p class="bnote">Showing {{ maxWarehouses }} of {{ inv()!.warehouses.length }} warehouses. The inventory has the rest.</p> }
@@ -158,7 +165,21 @@ const day = (d: Date) => manilaDay(d);
   `,
 })
 export class ReliefBoard {
-  private readonly access = inject(AccessService);
+  protected readonly access = inject(AccessService);
+  private readonly intakeApi = inject(ReliefIntakeApi);
+  protected readonly q = plainQty;
+  /**
+   * New-user walk (16 Dec 2026): the family requests the Requests tab opens (Submitted relief needs), counted from that
+   * queue, not the staff-draft count. Without a review assignment none show there, so the board says so and how to fix it.
+   */
+  protected readonly family = signal<{ state: 'counted'; count: string } | { state: 'no_assignment' | 'unknown' } | null>(null);
+  protected readonly canAssign = computed(
+    () =>
+      !!this.access.signedIn() &&
+      this.access.signedIn()?.id === this.access.current().id &&
+      !this.access.viewingAs() &&
+      (can(this.access.current(), 'access', 'Permissions', 'Grant') || can(this.access.current(), 'access', 'Permissions', 'Revoke')),
+  );
   private readonly summaryApi = inject(SakunaOverviewApi);
   private readonly pinned = inject(PinnedDisasters);
   private readonly stockApi = inject(ReliefStockApi);
@@ -186,7 +207,7 @@ export class ReliefBoard {
       s = this.stock(),
       n = (v: number | null | undefined) => (typeof v === 'number' ? String(v) : '–');
     return [
-      { value: n(r?.pending_review), label: 'requests waiting' },
+      { value: this.waitingFigure(), label: 'requests waiting' },
       { value: n(s?.low_stock_lots), label: 'batches below line', tone: s && s.low_stock_lots > 0 ? 'warning' : undefined },
       { value: n(r?.releases_in_range), label: 'releases this week' },
     ];
@@ -197,7 +218,7 @@ export class ReliefBoard {
       r = this.relief();
     return [
       { label: 'Overview', link: BASE, value: 'board' },
-      { label: 'Requests', link: BASE + '/needs', count: r?.pending_review ?? null },
+      { label: 'Requests', link: BASE + '/needs', count: this.waitingCount() },
       ...(c?.view_inventory
         ? [{ label: 'Inventory', link: BASE + '/inventory', count: s && s.low_stock_lots ? s.low_stock_lots + ' low' : null }]
         : []),
@@ -205,6 +226,45 @@ export class ReliefBoard {
       ...(c?.view_ledger ? [{ label: 'Ledger', link: BASE + '/stock-ledger' }] : []),
     ];
   });
+
+  /** Family requests plus staff drafts waiting, as one figure; a dash when neither can be counted. */
+  protected waitingCount(): string | null {
+    const f = this.family(),
+      d = this.relief()?.pending_review;
+    if (f?.state !== 'counted') return typeof d === 'number' && d > 0 ? String(d) : null;
+    const plus = f.count.endsWith('+');
+    const total = parseInt(f.count, 10) + (typeof d === 'number' ? d : 0);
+    return String(total) + (plus ? '+' : '');
+  }
+  protected waitingFigure(): string {
+    return this.waitingCount() ?? '–';
+  }
+  /** Reads the family-request queue, 20 at a time, up to 100. */
+  private async countFamily(epoch: number) {
+    try {
+      const ctx = await this.intakeApi.context();
+      if (epoch !== this.epoch) return;
+      if (!ctx.capabilities.view_queue.allowed) {
+        this.family.set({ state: 'no_assignment' });
+        return;
+      }
+      let count = 0,
+        cursor: string | undefined;
+      for (let page = 0; page < 5; page++) {
+        const r = await this.intakeApi.queue({ contract: ASSESSMENT_CONTRACT, limit: 20, cursor });
+        if (epoch !== this.epoch) return;
+        count += r.items.length;
+        if (!r.next_cursor) {
+          this.family.set({ state: 'counted', count: String(count) });
+          return;
+        }
+        cursor = r.next_cursor;
+      }
+      this.family.set({ state: 'counted', count: count + '+' });
+    } catch {
+      if (epoch === this.epoch) this.family.set({ state: 'unknown' });
+    }
+  }
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.epoch++);
@@ -217,11 +277,13 @@ export class ReliefBoard {
   async load() {
     const epoch = ++this.epoch;
     this.summary.set(null);
+    this.family.set(null);
     this.inv.set(null);
     this.lots.set([]);
     this.error.set('');
     if (!this.canView()) return;
     void this.loadPeriod();
+    void this.countFamily(epoch);
     this.busy.set(true);
     const now = new Date();
     const q: Record<string, string> = { from: day(new Date(now.getTime() - 6 * 86400_000)), to: day(now) };

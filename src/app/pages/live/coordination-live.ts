@@ -490,6 +490,9 @@ export class LiveCoordinationPage {
             .sort((a, b) => a.name.localeCompare(b.name))
         : null,
     );
+    // New-user walk (16 Dec 2026): opened from a person in Admin users (?person=), that person is chosen already.
+    const wanted = this.route.snapshot.queryParamMap?.get('person');
+    if (wanted && !this.person() && this.staffList()?.some((p) => p.id === wanted)) this.choosePerson(wanted);
   }
   /**
    * Flow 4 (16 Dec 2026): Directory access shows, beside where the chosen person can work, their role and what that role

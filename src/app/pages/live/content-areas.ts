@@ -127,7 +127,7 @@ export interface MasterLayout {
   tags?: { label: string; keys: string[]; of: (x: ContentItem) => string[]; none: string };
   /** The detail's icon. */
   icon: string;
-  /** A link at the head's right ("Operational scope review screens"). */
+  /** A link at the head's right ("Emergency contacts: who can do what"). */
   link?: { label: string; to: string };
   search: string;
   pageSize: number;

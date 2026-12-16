@@ -98,10 +98,11 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
             }
             @if (!may('Grant') && !may('Revoke')) { <p class="muted">Changing people needs the Grant or Revoke action on Admin users.</p> }
           }
-          @if (mayOpenOfficeAccess() && !u.super_admin || mayManageIntakeAssignments()) {
+          @if (mayOpenOfficeAccess() && !u.super_admin || mayManageIntakeAssignments() || (mayOpenDirectoryAccess() && !u.super_admin)) {
             <nav class="rel" aria-label="Related pages">
               @if (mayOpenOfficeAccess() && !u.super_admin) {<a routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }"><span>Office assignments</span><app-icon name="chevron" [size]="16" /></a>}
               @if (mayManageIntakeAssignments()) {<a [routerLink]="['/access/admin-users',u.person_id,'relief-intake-assignments']"><span>Manage relief review assignments</span><app-icon name="chevron" [size]="16" /></a>}
+              @if (mayOpenDirectoryAccess() && !u.super_admin) {<a routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id }"><span>Emergency contacts: directory access</span><app-icon name="chevron" [size]="16" /></a>}
             </nav>
           }
           @if (!lockReason(u) && (may('Grant') || may('Revoke'))) {
@@ -266,6 +267,10 @@ export class LiveAdminUsers {
       this.accessSvc.signedIn()?.id === this.me().id &&
       (can(this.me(), 'access', 'Permissions', 'Grant') || can(this.me(), 'access', 'Permissions', 'Revoke'))
     );
+  }
+  /** New-user walk (16 Dec 2026): which emergency contacts a person can see is set in Directory access, opened for them. */
+  protected mayOpenDirectoryAccess() {
+    return canOpenSub(this.me(), 'access', 'permissions') && can(this.me(), 'access', 'Permissions', 'View');
   }
   /** Office assignments live under Access control › Permissions. */
   protected mayOpenOfficeAccess() {

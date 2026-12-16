@@ -142,7 +142,7 @@ describe('FE-06 Command & response board (API builds)', () => {
       Array.from(el.querySelectorAll('select[aria-label="Phase"] option'))
         .map((o) => o.textContent!.replace(/\s+/g, ' ').trim())
         .slice(0, 3),
-    ).toEqual(['All permitted phases (6)', 'Received (app: Submitted) (4)', 'Validated (app: Under Review) (2)']);
+    ).toEqual(['All phases (6)', 'Received (app: Submitted) (4)', 'Validated (app: Under Review) (2)']);
     const panel = el.querySelector('aside.bpanel')!;
     expect(panel.querySelector('h2')?.textContent).toBe('Sample a');
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/a');
@@ -175,7 +175,7 @@ describe('FE-06 Command & response board (API builds)', () => {
       () => fixture.detectChanges(),
     );
     const options = Array.from(el.querySelectorAll('select[aria-label="Phase"] option')).map((o) => o.textContent!.trim());
-    expect(options[0]).toBe('All permitted phases');
+    expect(options[0]).toBe('All phases');
     expect(options.some((t) => /\(\d+\)/.test(t))).toBe(false);
     expect(fixture.componentInstance.error()).toBe('');
   });

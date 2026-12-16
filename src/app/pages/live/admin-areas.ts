@@ -98,7 +98,7 @@ export const A5_AREAS: Record<string, Area> = {
       ],
       tags: { label: 'Access', keys: ['grant'], of: (x) => grantList(x['grant']), none: 'No access yet' },
       icon: 'shield',
-      link: { label: 'Operational scope review screens', to: '/access/roles/disaster' },
+      link: { label: 'Emergency contacts: who can do what', to: '/access/roles/disaster' },
       search: 'Search roles or offices',
       pageSize: 8,
       foot: 'Delete shows only on roles added here.',

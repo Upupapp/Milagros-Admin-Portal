@@ -74,7 +74,7 @@ export interface BannerFigure {
     <!-- FE-16/FE-17 (owner): no row of sub-function pills. It repeated the sidebar, which lists every page of the
          section the person can open (Sakuna's grouped pages keep the shell's group tabs). -->
     @if (tab().key === 'access' && ['roles', 'permissions', 'audit-log'].includes(active())) {
-      <nav class="wrap" aria-label="Operational access review"><a class="btn" [routerLink]="active() === 'roles' ? '/access/roles/disaster' : active() === 'permissions' ? '/access/permissions/operational' : '/access/audit-log/operational'">Operational scope review screens</a></nav>
+      <nav class="wrap" aria-label="Emergency contacts"><a class="btn" [routerLink]="active() === 'roles' ? '/access/roles/disaster' : active() === 'permissions' ? '/access/permissions/operational' : '/access/audit-log/operational'">{{ active() === 'roles' ? 'Emergency contacts: who can do what' : active() === 'permissions' ? 'Emergency contacts: directory access' : 'Emergency contacts: change history' }}</a></nav>
     }
     @if (stats().length) {
       <section class="stats" aria-label="Key figures">
