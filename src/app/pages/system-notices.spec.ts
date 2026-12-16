@@ -243,6 +243,11 @@ describe('which notice links are shown', () => {
     expect(open('/sakuna/advisories-and-alerts/review/a-1')).toBe(false);
     expect(open('/notifications/delivery-log', 'api', sa)).toBe(true);
     expect(open('/notifications/broadcasts')).toBe(false);
+    // A center waiting for approval: its page, or Center readiness for someone with only that (16 Dec 2026).
+    expect(open('/sakuna/centre-profiles/profile/c-1', 'api', sa)).toBe(true);
+    expect(open('/sakuna/centre-readiness/c-1', 'api', sa)).toBe(true);
+    expect(open('/sakuna/centre-readiness/c-1', 'local', sa)).toBe(false);
+    expect(open('/sakuna/centre-readiness/c-1')).toBe(false);
     // A page an API build does not show is never linked there.
     expect(open('/dashboard/reports-and-exports', 'api', sa)).toBe(false);
     expect(open('/dashboard/reports-and-exports', 'local', sa)).toBe(true);

@@ -289,10 +289,8 @@ describe('FE-06 Evacuee monitoring board (API builds)', () => {
       'Identity changed1',
     ]);
     expect(Array.from(el.querySelectorAll('aside.bpanel .bfoot a')).map((a) => a.getAttribute('href'))).toEqual([
-      '/sakuna/evacuee-monitoring/family/r1',
-      '/sakuna/evacuee-monitoring/preparation/r1',
       '/sakuna/evacuee-monitoring/r1/arrival',
-      '/sakuna/evacuee-monitoring/transfer/r1',
+      '/sakuna/evacuee-monitoring/family/r1',
     ]);
     el.querySelectorAll<HTMLButtonElement>('table.blist button.rowpick')[1].click();
     fixture.detectChanges();

@@ -64,7 +64,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. A saved draft is not a submitted request, a check-in or validated evidence. Saving or opening a draft does not send a command, record an arrival, or approve, reserve, promise or deliver relief. Draft history is not a stock movement ledger.',
           'In the sample tools, only recorded arrivals change presence and counts. A draft, a confirmation, a planning fit or an unknown result is not a check-in.',
         ],
-        where: 'Relief references & family drafts, Record arrival, Damage & needs, Sample arrival',
+        where: 'Relief references & family drafts, Check in, Damage & needs, Sample arrival',
       },
       {
         id: 'history',
@@ -220,7 +220,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. Registration, finding a family, identity verification, a QR check, saved preparation, a readiness approval or a planning fit does not record an arrival or change occupancy. Only the arrival screen records who is in a center. A departure preparation does not prove that the family is present or that a valid transfer exists, and missing center authority is not a placement.',
           'The family registry lists registered identities. It is not an evacuation head count, and an empty registry does not mean there are no evacuees.',
         ],
-        where: 'Family registry, Record arrival, Family transfer, Sample arrival',
+        where: 'Family registry, Check in, Family transfer, Sample arrival',
       },
       {
         id: 'family-reference',
@@ -228,7 +228,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         a: [
           'Only which record to open. It is not a signed Resident ID, proof of identity, physical presence, a check-in or approval to admit. Verify each person and record the admission separately.',
         ],
-        where: 'Family registry, Record arrival',
+        where: 'Family registry, Check in',
       },
       {
         id: 'reservations',
@@ -253,7 +253,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           '"No recorded stay" means the registry has no stay record for that person; it does not prove physical absence. An archived or expired admission source does not by itself require anyone to remain, and when a departure is blocked until the records are reconciled, that does not mean the people must stay.',
           'Admission warnings are separate from the exit rules.',
         ],
-        where: 'Record arrival, Record departures, Sample checkout',
+        where: 'Check in, Record departures, Sample checkout',
       },
       {
         id: 'assistance',

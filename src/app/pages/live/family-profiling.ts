@@ -27,8 +27,8 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
 /**
  * Sakuna › Evacuation centres › Evacuee family profiling (Sakuna v2 §5): the LGU's Pre-DisasterProfile template filled by
  * the server with the families recorded present in one centre (or one room). Before download the page shows what the
- * file will hold: counts, the age bands as the template defines them, the people the template's own formulas count
- * differently (Q-25), and the data gaps. A partial file (families outside the person's scope) needs an explicit yes.
+ * file will hold: counts, a card for each age band as the template defines it (Kim, 16 Dec 2026), the people the
+ * template's own formulas count differently (Q-25), and the data gaps. A partial file (families outside the person's scope) needs an explicit yes.
  * No names or personal values are shown here; the file is built and audited by the server.
  */
 @Component({
@@ -36,7 +36,14 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
   imports: [PageFrame, Icon],
   template: `
     <app-page-frame [tab]="tab" active="evacuee-monitoring" title="Evacuee family profiling" [live]="true"
-      desc="The LGU's family profiling form, filled from a center's records." />
+      desc="The LGU's family profiling form, filled from a center's records.">
+      @if (canExport() && (!summary() || canTake())) {
+        <div inBanner class="wrap" style="gap: var(--s-2)">
+          <button type="button" class="btn ghost" [disabled]="!canTake() || printing()" (click)="printRoster()"><app-icon name="print" [size]="16" />{{ printing() ? 'Preparing the roster…' : 'Print roster' }}</button>
+          <button type="button" class="btn light" [disabled]="!canTake() || busy() || (needsPartial() && !partialOk())" (click)="download()"><app-icon name="download" [size]="16" />{{ busy() ? 'Preparing the file…' : 'Download Excel' }}</button>
+        </div>
+      }
+    </app-page-frame>
 
     <div class="fgrid">
       <section class="card stack" style="gap: var(--s-2)" aria-labelledby="fp-c" [attr.aria-busy]="loadingCentres()">
@@ -66,20 +73,19 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
             @for (r of roomOptions(); track r.id) { <option [value]="r.id" [selected]="r.id === roomId()">{{ r.label }}</option> }
           </select></label>
         }
-        @if (summary(); as s) {
+        @if (summary()) {
           <div class="checks">
-            @if (!differences().length && !unbanded()) {
-              <p class="ok"><app-icon name="check" [size]="16" />Template totals match · no one is outside an age band</p>
-            }
-            @if (unbanded()) {
-              <p class="warn"><app-icon name="alert" [size]="16" /><span><b>Not in any band:</b> {{ s.distribution.not_classified.unknown_birthdate }} without a date of birth, {{ s.distribution.not_classified.unknown_sex }} without a recorded sex. Nobody's age or sex is guessed.</span></p>
+            @if (!differences().length && !unbanded() && !gaps().length) {
+              <p class="ok"><app-icon name="check" [size]="16" />Nothing is missing</p>
             }
             @if (differences().length) {
               <div class="warn"><app-icon name="alert" [size]="16" /><span><b>The file's TOTAL row will differ.</b> It keeps the LGU's own formulas. Fixing the form is the LGU's decision.
                 <ul class="plain">@for (d of differences(); track d.code) { <li>{{ d.text }} {{ d.people }} {{ d.people === 1 ? 'person' : 'people' }}.</li> }</ul></span></div>
             }
-            @for (g of gaps(); track g.key) {
-              <p class="warn"><app-icon name="alert" [size]="16" /><span><b>{{ g.value }} with {{ g.text }}.</b> {{ g.text.includes('blank') ? '' : 'Those cells stay blank in the file.' }}</span></p>
+            @if (gaps().length) {
+              <h3><app-icon name="alert" [size]="16" />Missing details</h3>
+              <p class="muted">People whose details stay blank in the file.</p>
+              <dl class="gaps">@for (g of gaps(); track g.key) { <div><dt>{{ g.text }}</dt><dd>{{ g.value }} of {{ summary()!.people }}</dd><dd class="meter" aria-hidden="true"><span [style.width.%]="(g.value / summary()!.people) * 100"></span></dd></div> }</dl>
             }
           </div>
         }
@@ -87,57 +93,74 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
 
       <section class="card stack" style="gap: var(--s-3)" aria-labelledby="fp-s" [attr.aria-busy]="loadingSummary()">
         <div class="shead">
-          <span class="xls" aria-hidden="true">XLS</span><h2 id="fp-s">What the file will hold</h2>
+          <span class="xls" aria-hidden="true">XLS</span><h2 id="fp-s">File preview</h2>
           @if (summary(); as s) {
             <small>Ages as of {{ date(s.as_of) }} · {{ s.rows.rows_needed }} of {{ s.rows.template_rows }} rows@if (s.rows.rows_added) { · {{ s.rows.rows_added }} added in the template's format}</small>
           }
         </div>
         @if (!centreId()) {
-          <p class="muted">Choose a center.</p>
+          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span><h3>Choose a center</h3><p>The people in its file will show here.</p></div>
         } @else if (summaryError()) {
           <p class="note bad" role="alert">{{ summaryError() }}</p>
         } @else if (loadingSummary() && !summary()) {
           <p class="muted" role="status">Loading the summary…</p>
         } @else if (summary(); as s) {
-          <div class="scroll-x"><table class="bands"><caption class="sr-only">Sex and age, as the template's bands define them</caption><thead><tr><th>Age band</th><th>Male</th><th>Female</th></tr></thead>
-            <tbody>@for (b of bands; track b[0]) { <tr><td>{{ b[1] }}</td><td class="num">{{ s.distribution[b[0]].male }}</td><td class="num">{{ s.distribution[b[0]].female }}</td></tr> }</tbody></table></div>
-          <p class="muted">{{ s.families }} {{ s.families === 1 ? 'family' : 'families' }}, {{ s.people }} {{ s.people === 1 ? 'person' : 'people' }}@if (s.rooms.length) { · @for (r of s.rooms; track $index; let last = $last) { {{ r.label || 'Room not recorded' }}: {{ r.people }}{{ last ? '' : ', ' }} }}@if (s.withheld_families) { · {{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} ({{ s.withheld_people }} {{ s.withheld_people === 1 ? 'person' : 'people' }}) outside your scope left out}</p>
+          @if (s.people) {
+            <div class="who">
+              <p class="total"><b>{{ s.people }}</b><span>{{ s.people === 1 ? 'person' : 'people' }}<br />in {{ s.families }} {{ s.families === 1 ? 'family' : 'families' }}</span></p>
+              @if (male() + female()) {
+                <div class="split">
+                  <p><span class="m">Male {{ male() }}</span><span class="f">Female {{ female() }}</span></p>
+                  <div class="bar" aria-hidden="true">@if (male()) { <i class="m" [style.flex-grow]="male()"></i> }@if (female()) { <i class="f" [style.flex-grow]="female()"></i> }</div>
+                </div>
+              }
+            </div>
+            <ul class="ages" aria-label="People by age group">
+              @for (g of groups(); track g.key) {
+                <li [class.none]="!g.total">
+                  <b class="n">{{ g.total }}</b>
+                  <svg class="fig" [attr.viewBox]="g.key === 'senior_60_plus' ? '0 0 30 36' : '4 0 16 36'" [attr.height]="g.tall" aria-hidden="true"><circle cx="12" cy="6" r="5" /><path d="M5 17a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v8h-3v10H8V25H5z" />@if (g.key === 'senior_60_plus') { <path class="cane" d="M22 35V21a2.5 2.5 0 0 1 5 0" /> }</svg>
+                  <span class="g">{{ g.name }}</span><small>{{ g.ages }}</small>
+                  <span class="mf">@if (g.total) { <span [class.m]="g.male">{{ g.male }} male</span><span [class.f]="g.female">{{ g.female }} female</span> } @else { <span>No one</span> }</span>
+                </li>
+              }
+              @if (unbanded()) {
+                <li class="out"><b class="n">{{ unbanded() }}</b><app-icon class="fig" name="alert" [size]="20" /><span class="g">Not in a group</span><small>{{ outside() }}</small></li>
+              }
+            </ul>
+          }
+          @if (s.people && (s.rooms.length || s.withheld_families)) {
+            <ul class="rooms" aria-label="People by room">
+              @for (r of s.rooms; track $index) { <li>{{ r.label || 'Room not recorded' }}: {{ r.people }}</li> }
+              @if (s.withheld_families) { <li>{{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} ({{ s.withheld_people }} {{ s.withheld_people === 1 ? 'person' : 'people' }}) outside your scope left out</li> }
+            </ul>
+          }
+          <div class="foot">
+            @if (nothingInScope()) {
+              <!-- Nobody the person may see is present: no file can be made, so no tick and no button (QA follow-up). -->
+              <p class="note warn" role="status">No one in your scope is recorded present here@if (s.withheld_families) {; the {{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} there {{ s.withheld_families === 1 ? 'is' : 'are' }} outside your scope}. There is nothing to export.</p>
+            } @else if (!canExport()) {
+              <p class="note warn" role="status">Downloading this file or printing the roster needs "Export reports" on Evacuee monitoring, which your access does not include. Who may export personal data is an LGU decision.</p>
+            } @else if (!s.export.allowed && !s.export.needs_partial_confirmation) {
+              <p class="note warn" role="status">The file cannot be made: {{ reasonsText(s.export.reasons) }}.</p>
+            } @else {
+              @if (needsPartial()) {
+                <label class="tick"><input type="checkbox" [checked]="partialOk()" (change)="partialOk.set($any($event.target).checked)" />
+                  I understand the file leaves out {{ s.withheld_families || withheld().families }} {{ (s.withheld_families || withheld().families) === 1 ? 'family' : 'families' }} outside my scope, and its name will end in "-PARTIAL".</label>
+              }
+              <p class="priv"><app-icon name="lock" [size]="18" />Personal data. Keep on LGU devices, share only as needed, destroy printed copies after use. Every download is logged.</p>
+            }
+            @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
+            @if (downloadError()) { <p class="note bad" role="alert">{{ downloadError() }}</p> }
+            @if (printError()) { <p class="note bad" role="alert">{{ printError() }}</p> }
+          </div>
         }
       </section>
     </div>
-
-    @if (summary(); as s) {
-      <section class="card dbar" aria-labelledby="fp-d">
-        <h2 id="fp-d" class="sr-only">Download</h2>
-        @if (nothingInScope()) {
-          <!-- Nobody the person may see is present: no file can be made, so no tick and no button (QA follow-up). -->
-          <p class="note warn" role="status">No one in your scope is recorded present here@if (s.withheld_families) {; the {{ s.withheld_families }} {{ s.withheld_families === 1 ? 'family' : 'families' }} there {{ s.withheld_families === 1 ? 'is' : 'are' }} outside your scope}. There is nothing to export.</p>
-        } @else if (!canExport()) {
-          <p class="note warn" role="status">Downloading this file or printing the roster needs "Export reports" on Evacuee monitoring, which your access does not include. Who may export personal data is an LGU decision.</p>
-        } @else if (!s.export.allowed && !s.export.needs_partial_confirmation) {
-          <p class="note warn" role="status">The file cannot be made: {{ reasonsText(s.export.reasons) }}.</p>
-        } @else {
-          @if (s.export.needs_partial_confirmation || partialAsked()) {
-            <label class="tick"><input type="checkbox" [checked]="partialOk()" (change)="partialOk.set($any($event.target).checked)" />
-              I understand the file leaves out {{ s.withheld_families || withheld().families }} {{ (s.withheld_families || withheld().families) === 1 ? 'family' : 'families' }} outside my scope, and its name will end in "-PARTIAL".</label>
-          }
-          <div class="drow">
-            <p class="priv"><app-icon name="lock" [size]="18" />Personal data. Keep on LGU devices, share only as needed, destroy printed copies after use. Every download is logged.</p>
-            <div class="wrap" style="gap: var(--s-2)">
-              <button type="button" class="btn" [disabled]="printing()" (click)="printRoster()"><app-icon name="print" [size]="16" />{{ printing() ? 'Preparing the roster…' : 'Print roster' }}</button>
-              <button type="button" class="btn primary" [disabled]="busy() || ((s.export.needs_partial_confirmation || partialAsked()) && !partialOk())" (click)="download()">{{ busy() ? 'Preparing the file…' : 'Download Excel (.xlsx)' }}</button>
-            </div>
-          </div>
-        }
-        @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
-        @if (downloadError()) { <p class="note bad" role="alert">{{ downloadError() }}</p> }
-        @if (printError()) { <p class="note bad" role="alert">{{ printError() }}</p> }
-      </section>
-    }
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
-    .fgrid { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: var(--s-3); align-items: start; }
+    .fgrid { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: var(--s-3); align-items: stretch; }
     .fgrid > .card { margin: 0; min-width: 0; }
     .clist { display: flex; flex-direction: column; gap: var(--s-2); }
     .crow { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; }
@@ -153,20 +176,48 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
     .checks .ok { color: var(--brand-700); }
     .checks .warn { background: var(--gold-50); color: var(--gold-800); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); }
     .checks b { font-weight: 500; }
+    .checks h3 { margin: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .checks h3 app-icon { color: var(--gold-800); }
+    .checks .muted { margin: 0; font-size: var(--fs-sm); }
+    .gaps { margin: 0; font-size: var(--fs-sm); }
+    .gaps > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1) var(--s-3); padding: var(--s-1) 0; }
+    .gaps dt { color: var(--text); }
+    .gaps dd { flex: none; margin: 0; font-weight: 600; color: var(--ink); }
+    .gaps .meter { flex: 0 0 100%; height: 8px; border-radius: var(--r-pill); background: var(--gold-50); overflow: hidden; }
+    .meter span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--gold-600); }
     .checks app-icon { flex: none; margin-top: var(--s-0); }
     .shead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .shead h2 { margin: 0; }
     .shead small { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
     .xls { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-sm); background: var(--brand-50); color: var(--brand-700); display: grid; place-items: center; font-size: var(--fs-2xs); font-weight: 600; }
-    .bands { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); border: 1px solid var(--line); }
-    .bands th, .bands td { text-align: left; padding: var(--s-1) var(--s-3); border-top: 1px solid var(--line); }
-    .bands td + td, .bands th + th { border-left: 1px solid var(--line); width: 22%; }
-    .bands th { background: var(--paper); font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
+    .who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); }
+    .total { margin: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); line-height: 1.3; color: var(--text); }
+    .total b { font-size: var(--fs-4xl); line-height: 1; font-weight: 700; color: var(--ink); }
+    .split { flex: 1 1 14rem; min-width: 0; }
+    .split p { margin: 0 0 var(--s-1); display: flex; justify-content: space-between; gap: var(--s-3); font-size: var(--fs-md); font-weight: 600; }
+    .split p .m { color: var(--brand-700); } .split p .f { color: var(--purple-700); }
+    .bar { display: flex; gap: var(--s-0); height: 12px; border-radius: var(--r-pill); overflow: hidden; }
+    .bar i { flex: 0 1 0; min-width: 4px; } .bar .m { background: var(--brand); } .bar .f { background: var(--purple); }
+    .ages, .rooms { list-style: none; margin: 0; padding: 0; }
+    .ages { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(8.5rem, (100% - 3 * var(--s-2)) / 4), 1fr)); gap: var(--s-2); }
+    .ages li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; padding: var(--s-3); border: 1px solid var(--brand-100); border-radius: var(--r-md); background: var(--brand-wash); }
+    .ages .n { font-size: var(--fs-3xl); line-height: 1.2; font-weight: 700; color: var(--ink); }
+    .ages .fig { align-self: end; fill: currentColor; color: var(--slate); } .ages .cane { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+    .ages .g { grid-column: 1 / -1; margin-top: var(--s-1); font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .ages small { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--muted); }
+    .mf { grid-column: 1 / -1; margin-top: var(--s-2); display: flex; flex-wrap: wrap; gap: var(--s-1); }
+    .mf span { padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+    .mf .m { background: var(--brand-100); color: var(--brand-700); } .mf .f { background: color-mix(in srgb, var(--purple) 16%, var(--white)); color: var(--purple-700); }
+    .ages .none { border-style: dashed; border-color: var(--line); background: var(--white); } .none .n, .none .g { color: var(--muted); font-weight: 500; } .none .fig { opacity: 0.4; }
+    .ages .out { border-color: var(--gold-300); background: var(--gold-50); } .out .n, .out .g, .out small, .out .fig { color: var(--gold-800); } .ages .out .fig { align-self: center; fill: none; }
+    .rooms { display: flex; flex-wrap: wrap; gap: var(--s-2); } .rooms li { padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--paper); color: var(--text); font-size: var(--fs-sm); }
+    .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); padding-block: var(--s-8); text-align: center; }
+    .empty h3, .empty p { margin: 0; } .empty p { color: var(--muted); }
+    .ring { display: grid; place-items: center; width: 5.5rem; height: 5.5rem; margin: var(--s-2); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand); box-shadow: 0 0 0 10px var(--brand-wash); }
     .plain { margin: var(--s-1) 0 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); }
     .tick { display: flex; align-items: flex-start; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); }
-    .dbar { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
-    .drow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
-    .priv { margin: 0; display: flex; align-items: center; gap: var(--s-2); max-width: 40rem; font-size: var(--fs-sm); color: var(--text); }
+    .foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+    .priv { margin: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); }
     .priv app-icon { flex: none; color: var(--gold-800); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; }
     .note.ok { background: var(--green-50); color: var(--green); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
@@ -180,7 +231,6 @@ export class FamilyProfiling {
   private readonly evac = inject(EvacuationApi);
   private readonly refs = inject(CentreProfilesApi);
   readonly tab = tabByKey('sakuna')!;
-  readonly bands = BANDS;
   readonly date = fmtDate;
   readonly centres = signal<ProfilingCentre[]>([]);
   readonly loadingCentres = signal(false);
@@ -205,6 +255,12 @@ export class FamilyProfiling {
     const s = this.summary();
     return !!s && (s.people === 0 || s.export.reasons.includes('PROFILING_EMPTY'));
   });
+  /** A file can be made for the people chosen, whole or with a yes to a partial one. */
+  readonly canTake = computed(() => {
+    const e = this.summary()?.export;
+    return !!e && this.canExport() && !this.nothingInScope() && (e.allowed || e.needs_partial_confirmation);
+  });
+  readonly needsPartial = computed(() => !!this.summary()?.export.needs_partial_confirmation || this.partialAsked());
   /** Rooms the server names with an id (a whole-centre file is always possible). */
   readonly roomOptions = signal<{ id: string; label: string }[]>([]);
   readonly differences = computed(() =>
@@ -212,15 +268,30 @@ export class FamilyProfiling {
       .filter((d) => d.people > 0)
       .map((d) => ({ ...d, text: DIFFERENCE_TEXT[d.code] ?? d.code })),
   );
+  /** Each age group with its people, the sexes added up (the file keeps them apart). */
+  readonly groups = computed(() => {
+    const d = this.summary()?.distribution;
+    return d ? BANDS.map((b) => ({ ...b, ...d[b.key], total: d[b.key].male + d[b.key].female })) : [];
+  });
+  readonly male = computed(() => this.groups().reduce((n, g) => n + g.male, 0));
+  readonly female = computed(() => this.groups().reduce((n, g) => n + g.female, 0));
   /** People the template's bands cannot hold: no date of birth or no recorded sex. */
   readonly unbanded = computed(() => {
     const n = this.summary()?.distribution.not_classified;
     return n ? n.unknown_birthdate + n.unknown_sex : 0;
   });
+  readonly outside = computed(() => {
+    const n = this.summary()?.distribution.not_classified;
+    if (!n) return '';
+    if (!n.unknown_sex) return 'No date of birth on record';
+    if (!n.unknown_birthdate) return 'No sex on record';
+    return n.unknown_birthdate + ' with no date of birth, ' + n.unknown_sex + ' with no sex on record';
+  });
   readonly gaps = computed(() =>
     Object.entries(this.summary()?.data_gaps ?? {})
       .filter(([, v]) => v > 0)
-      .map(([key, value]) => ({ key, value, text: GAP_TEXT[key] ?? key })),
+      .map(([key, value]) => ({ key, value, text: GAP_TEXT[key] ?? key }))
+      .sort((a, b) => b.value - a.value),
   );
 
   private sEpoch = 0;

@@ -206,3 +206,32 @@ select {
   color: inherit;
   font: inherit;
 }
+
+/* Nothing to show (Kim, 16 Dec 2026): an icon, one short line, and the way forward if there is one. */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  padding-block: var(--s-8);
+  text-align: center;
+}
+.empty h2,
+.empty h3,
+.empty p {
+  margin: 0;
+}
+.empty p {
+  color: var(--muted);
+}
+.ring {
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  margin: var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--brand-50);
+  color: var(--brand);
+  box-shadow: 0 0 0 10px var(--brand-wash);
+}

@@ -8,14 +8,22 @@ import { Injectable, signal } from '@angular/core';
  */
 export type ToastTone = 'success' | 'info' | 'error';
 
+/** One thing to do about the message, such as Undo. Pressing it closes the toast. */
+export interface ToastAction {
+  readonly label: string;
+  readonly run: () => void;
+}
 export interface Toast {
   readonly id: number;
   readonly tone: ToastTone;
   readonly text: string;
+  readonly action?: ToastAction;
 }
 
 /** How long a toast stays, in milliseconds. An error stays a little longer. */
 export const TOAST_MS: Record<ToastTone, number> = { success: 4500, info: 4500, error: 7000 };
+/** A toast with a button stays longer, so there is time to read it and press. */
+export const TOAST_ACTION_MS = 10000;
 /** At most this many are shown; a newer one pushes the oldest out. */
 export const TOAST_MAX = 3;
 
@@ -34,8 +42,8 @@ export class Toasts {
   /** Oldest first, so the newest sits at the bottom of the stack. */
   readonly list = this.shown.asReadonly();
 
-  success(text: string) {
-    return this.show('success', text);
+  success(text: string, action?: ToastAction) {
+    return this.show('success', text, action);
   }
   info(text: string) {
     return this.show('info', text);
@@ -44,17 +52,17 @@ export class Toasts {
     return this.show('error', text);
   }
 
-  show(tone: ToastTone, text: string): number {
+  show(tone: ToastTone, text: string, action?: ToastAction): number {
     const t = text.trim();
     if (!t) return 0;
     const id = ++this.seq;
     // The same words again (a second click) replace the first, so the stack does not fill with copies.
     const fresh = this.shown().filter((x) => x.text !== t || x.tone !== tone);
     for (const x of this.shown()) if (!fresh.includes(x)) this.stop(x.id);
-    fresh.push({ id, tone, text: t });
+    fresh.push({ id, tone, text: t, ...(action && { action }) });
     while (fresh.length > TOAST_MAX) this.stop(fresh.shift()!.id);
     this.shown.set(fresh);
-    this.timers.set(id, { left: TOAST_MS[tone], started: 0, handle: null });
+    this.timers.set(id, { left: action ? TOAST_ACTION_MS : TOAST_MS[tone], started: 0, handle: null });
     if (!this.holds.size) this.run(id);
     return id;
   }

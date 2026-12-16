@@ -1,0 +1,627 @@
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
+import { until } from '../../../testing/until';
+import { AccessService, Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
+import { API_CONFIG } from '../../core/api-config';
+import { CentreProfilesApi } from '../../core/centre-profiles-api';
+import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
+import { EvacIdentity, EvacuationApi } from '../../core/evacuation-api';
+import { NAArriveBody, NADraft, NADraftBody, NAKey, NASelection, NormalArrivalApi } from '../../core/normal-arrival-api';
+import { VulnerabilityApi } from '../../core/vulnerability-api';
+import { CheckInPage } from './check-in';
+import { blockingReasons, checkInReason, matchParts } from './check-in-copy';
+
+const actor = { user_id: 'staff-user', person_id: 'staff-person' },
+  stamp = '2026-12-16T02:00:00.000Z',
+  people = [
+    { member_id: 'juan', name: 'Juan Sample', is_head: true },
+    { member_id: 'ana', name: 'Ana Sample', is_head: false },
+  ];
+const EVAC = ['View', 'View evacuee needs', 'Register evacuees', 'Manage evacuation'];
+function person(evac = EVAC, needs = true): Person {
+  return {
+    id: 'staff-person',
+    name: 'Sample staff',
+    role: 'Evacuation staff',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: {
+      sakuna: {
+        subs: ['evacuee-monitoring', 'centre-profiles', 'centre-readiness'],
+        items: { 'Evacuee monitoring': evac, 'Centre profiles': ['View'], 'Centre readiness': ['View'] },
+      },
+      residents: {
+        subs: ['household-vulnerability', 'resident-registry'],
+        items: needs ? { 'Household vulnerability': ['View', 'Edit'] } : { 'Household vulnerability': ['View'] },
+      },
+    },
+  } as Person;
+}
+const none = { status: 'none', help: '' },
+  unknown = { status: 'unknown', help: '' };
+
+/** The server as the page meets it: one family of two, one center with one room, and what each step changes. */
+function server() {
+  const s = {
+    version: 1,
+    inside: [] as string[],
+    needs: new Map<string, Record<string, { status: string; help: string }>>(
+      people.map((p) => [p.member_id, { medical: unknown, mobility: none, assisted: none }]),
+    ),
+    draft: null as NADraft | null,
+    roomReasons: [] as string[],
+    receipts: new Map<string, unknown>(),
+  };
+  const counts = () => ({ present: s.inside.length, present_families: s.inside.length ? 1 : 0, reserved: 0, reserved_families: 0 });
+  const needsOf = (id: string) => {
+    const n = s.needs.get(id)!;
+    return { member_id: id, mobility: n['mobility'].status, medical: n['medical'].status, assisted: n['assisted'].status };
+  };
+  const selection = (ids: string[]): NASelection => ({
+    aggregate_id: 'reg-1',
+    aggregate_version: s.version,
+    family_id: 'family-1',
+    family_barangay_id: 'barangay',
+    identity_fingerprint: 'a'.repeat(64),
+    needs_revision: 1,
+    member_ids: ids,
+    members: ids.map((member_id) => ({ member_id, label: people.find((p) => p.member_id === member_id)!.name })),
+    placement: { centre_id: 'centre-1', room_id: 'room-1' },
+    centre_label: 'Sample hall',
+    room_label: 'Main room',
+    sources: [
+      {
+        centre_id: 'centre-1',
+        configuration_id: 'configuration',
+        profile_revision: 1,
+        configuration_version: 1,
+        inventory_revision: 1,
+        dependency_revision: 1,
+        policy_revision: 1,
+        declaration_id: 'declaration',
+        declaration_version: 2,
+        material_version: 1,
+        decision_id: 'decision',
+        source_hash: 'b'.repeat(64),
+        opening_generation: 1,
+        counter_id: 'counter',
+        counter_version: 1,
+        population_hash: 'c'.repeat(64),
+      },
+    ],
+  });
+  const current = () => ({
+    contract: 'S06-ARRIVAL-1',
+    actor,
+    aggregate: {
+      id: 'reg-1',
+      version: s.version,
+      created_at: stamp,
+      updated_at: stamp,
+      family_id: 'family-1',
+      household_id: 'household',
+      owner_account_id: 'account',
+      owner_user_id: 'citizen',
+      barangay_id: 'barangay',
+      office_id: 'office',
+      state: {
+        stays: s.inside.map((member_id) => ({
+          member_id,
+          family_id: 'family-1',
+          state: 'present',
+          placement: { centre_id: 'centre-1', room_id: 'room-1' },
+        })),
+        transfers: [],
+      },
+    },
+    display: { family_name: 'Sample', members: people },
+    drafts: s.draft ? [s.draft] : [],
+    draft_conflicts: [],
+    counters: [],
+    authority: { available: false, reasons: ['ARRIVAL_OPTIONS_REQUIRED'] },
+    capabilities: { arrival: true, transfer: false, checkout: false },
+    server_time: stamp,
+  });
+  const outcome = (kind: string, body: NAKey, d: NADraft, confirmation_id: string | null) => ({
+    original: {
+      namespace: 'S06-ARRIVAL-1',
+      client_uuid: body.client_uuid,
+      attempt_id: body.attempt_id,
+      kind,
+      actor_user_id: actor.user_id,
+      acting_person_id: actor.person_id,
+      aggregate_id: 'reg-1',
+      aggregate_version: s.version,
+      family_id: 'family-1',
+      office_id: 'office',
+      draft_id: d.id,
+      draft_version: d.version,
+      confirmation_id,
+      selection: d.selection,
+      selection_hash: d.selection_hash,
+      counter_results:
+        kind === 'arrive' ? [{ centre_id: 'centre-1', opening_generation: 1, counter_version: 2, counts: { ...counts(), rooms: [] } }] : [],
+      recorded_at: stamp,
+    },
+    current: current(),
+  });
+  const arrivals = {
+    context: vi.fn(async () => ({
+      contract: 'S06-ARRIVAL-1',
+      actor,
+      office_ids: ['office'],
+      operations: { registry: true, draft: true, confirm: true, arrive: true, transfer: false, checkout: false },
+      own_read_contract: 'S06-OWN-ARRIVAL-1',
+      legacy_operational_family: 'update_required',
+      source_checked: false,
+      server_time: stamp,
+    })),
+    current: vi.fn(async () => current()),
+    options: vi.fn(async (_id: string, ids: string[]) => {
+      const reasons = [
+        ...s.roomReasons,
+        ...(ids.some((id) => Object.values(s.needs.get(id)!).some((n) => n.status === 'unknown')) ? ['ARRIVAL_NEEDS_UNKNOWN'] : []),
+      ];
+      return {
+        contract: 'S06-ARRIVAL-1',
+        aggregate_id: 'reg-1',
+        aggregate_version: s.version,
+        identity_fingerprint: 'a'.repeat(64),
+        needs_revision: 1,
+        selected_needs: ids.map(needsOf),
+        members: people,
+        items: [
+          {
+            centre_id: 'centre-1',
+            label: 'Sample hall',
+            available: !reasons.length,
+            reasons: [],
+            person_limit: 10,
+            counts: { ...counts(), rooms: [] },
+            rooms: [
+              {
+                room_id: 'room-1',
+                label: 'Main room',
+                ready: 'yes',
+                accessible: 'yes',
+                medical: 'yes',
+                assisted: 'yes',
+                available: !reasons.length,
+                reasons,
+                person_limit: 10,
+                ...counts(),
+                selection: reasons.length ? null : selection(ids),
+                selection_hash: reasons.length ? null : 'd'.repeat(64),
+              },
+            ],
+          },
+        ],
+        next_cursor: null,
+        complete_page: true,
+        server_time: stamp,
+      };
+    }),
+    draft: vi.fn(async (_id: string, body: NADraftBody) => {
+      s.draft = {
+        id: 'draft-' + s.version,
+        version: 1,
+        created_at: stamp,
+        updated_at: stamp,
+        aggregate_id: 'reg-1',
+        actor_user_id: actor.user_id,
+        purpose: 'arrival',
+        member_ids: body.selection.member_ids,
+        placement: body.selection.placement,
+        aggregate_version: s.version,
+        selection_revision: 1,
+        confirmation: null,
+        consumed_at: null,
+        selection: body.selection,
+        selection_hash: 'd'.repeat(64),
+      } as NADraft;
+      return outcome('draft', body, s.draft, null);
+    }),
+    confirm: vi.fn(async (_id: string, body: NAKey) => {
+      s.draft = {
+        ...s.draft!,
+        version: 2,
+        confirmation: { token_id: 'token', expires_at: new Date(Date.now() + 120_000).toISOString() },
+      };
+      return outcome('confirm', body, s.draft, 'token');
+    }),
+    arrive: vi.fn(async (_id: string, body: NAArriveBody) => {
+      s.draft = { ...s.draft!, version: 3, consumed_at: stamp };
+      s.inside.push(...s.draft.member_ids);
+      s.version++;
+      const o = outcome('arrive', body, s.draft, body.confirmation_id);
+      s.receipts.set(body.client_uuid, o);
+      return o;
+    }),
+    receipt: vi.fn(async (uuid: string) => {
+      const o = s.receipts.get(uuid);
+      if (!o) throw new ApiError(404, 'NOT_FOUND', 'none');
+      return o;
+    }),
+  };
+  const bundle = () => ({
+    state: {
+      family_id: 'family-1',
+      version: 1,
+      members: people.map((p) => ({ individual_id: p.member_id, ...s.needs.get(p.member_id)! })),
+    },
+  });
+  const needs = {
+    family: vi.fn(async () => bundle()),
+    save: vi.fn(async (_id: string, body: { members: { individual_id: string }[] }) => {
+      for (const { individual_id, ...n } of body.members) s.needs.set(individual_id, n as never);
+      return bundle();
+    }),
+  };
+  return { s, arrivals, needs };
+}
+const identity = (over: Partial<EvacIdentity> = {}): EvacIdentity => ({
+  family_id: 'family-1',
+  household_id: 'household',
+  member_ids: people.map((p) => p.member_id),
+  fingerprint: 'a',
+  display: { family_name: 'Sample', members: people },
+  identity: 'manual_confirmation_required',
+  registration: null,
+  arrival_confirmed: false,
+  admission_authorized: false,
+  ...over,
+});
+
+describe('check-in page (Kim, 16 Dec 2026)', () => {
+  let f: ComponentFixture<CheckInPage>, page: CheckInPage, api: ReturnType<typeof server>;
+  const current = signal(person()),
+    signedIn = signal<Person | null>(person()),
+    viewingAs = signal<string | null>(null);
+  let evacuation: Record<'offices' | 'identities' | 'identity' | 'register', ReturnType<typeof vi.fn>>;
+  let status: string, approved: boolean, inside: Pick<RView, 'basis' | 'families_inside'>;
+  const el = () => f.nativeElement as HTMLElement;
+  const text = () => el().textContent!.replace(/\s+/g, ' ');
+  const tick = () => f.detectChanges();
+  const button = (label: string | RegExp) =>
+    Array.from(el().querySelectorAll('button')).find((b) =>
+      typeof label === 'string' ? b.textContent!.trim() === label : label.test(b.textContent!.trim()),
+    ) as HTMLButtonElement | undefined;
+  const shows = (what: string | RegExp) => until(() => (typeof what === 'string' ? text().includes(what) : what.test(text())), tick);
+
+  async function open(url: { id?: string; center?: string } = { center: 'centre-1' }) {
+    TestBed.configureTestingModule({
+      imports: [CheckInPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter: signal('ALL'), mode: 'api' } },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
+        { provide: NormalArrivalApi, useValue: api.arrivals },
+        { provide: VulnerabilityApi, useValue: api.needs },
+        { provide: EvacuationApi, useValue: evacuation },
+        {
+          provide: CentreProfilesApi,
+          useValue: {
+            list: async () => ({
+              items: [
+                { id: 'centre-1', state: { profile: { name: 'Sample hall' } } },
+                { id: 'centre-2', state: { profile: { name: 'Sample gym' } } },
+              ],
+              next_cursor: null,
+            }),
+            get: async (id: string) => ({
+              id,
+              state: { profile: { name: id === 'centre-1' ? 'Sample hall' : 'Sample gym', reported_status: status } },
+            }),
+          },
+        },
+        {
+          provide: CentreReadinessApi,
+          useValue: {
+            get: async (id: string) => ({
+              centre: { id, name: 'Sample hall' },
+              ...inside,
+              counter: { counts: { present: 0, reserved: 0 } },
+              declaration: approved ? { state: 'approved', material: { centre_limit: 10 } } : null,
+              applicability: { available: approved, reasons: [] },
+            }),
+          },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: new BehaviorSubject(convertToParamMap(url.id ? { id: url.id } : {})),
+            queryParamMap: new BehaviorSubject(convertToParamMap(url.center ? { center: url.center } : {})),
+          },
+        },
+      ],
+    });
+    f = TestBed.createComponent(CheckInPage);
+    page = f.componentInstance;
+    tick();
+  }
+  async function openFamily() {
+    await open({ id: 'reg-1', center: 'centre-1' });
+    await shows('Tick who is here');
+  }
+  const ready = () => until(() => !page.reading() && !!page.room(), tick);
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    current.set(person());
+    signedIn.set(current());
+    viewingAs.set(null);
+    status = 'Open';
+    approved = true;
+    inside = { basis: null };
+    api = server();
+    evacuation = {
+      offices: vi.fn(async () => ({ items: [{ id: 'office', name: 'Sample office' }], next_cursor: null })),
+      identities: vi.fn(async () => ({ items: [identity()], next_cursor: null, unavailable: 0 })),
+      identity: vi.fn(async () => identity({ registration: { id: 'reg-1', present_member_ids: [] } })),
+      register: vi.fn(async () => ({ snapshot: { id: 'reg-1' } })),
+    };
+  });
+
+  it('asks which center once, then remembers it on this computer for this person', async () => {
+    await open({});
+    await shows('Which center are you at?');
+    page.chooseCentre('centre-1');
+    await shows('Find the family');
+    await shows('Sample hall · 10 places free');
+    f.destroy();
+    TestBed.resetTestingModule();
+    await open({});
+    await shows('Sample hall');
+    expect(page.centreId()).toBe('centre-1');
+  });
+
+  it('finds a family by any member, marks the match, registers it and opens it in one click', async () => {
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.type('ana');
+    await shows('Juan (head), Ana · not checked in');
+    expect(evacuation['identities'].mock.calls[0].slice(0, 2)).toEqual(['office', undefined]);
+    expect(evacuation['identities'].mock.calls[0][4]).toBe('ana');
+    expect(el().querySelector('.mk')!.textContent).toBe('Ana');
+    button('Check in')!.click();
+    await shows('Tick who is here');
+    expect(evacuation['register']).toHaveBeenCalledTimes(1);
+    expect(evacuation['register'].mock.calls[0].slice(0, 2)).toEqual(['family-1', 'office']);
+    expect(text()).toContain('Sample family');
+  });
+
+  it('says who is already inside, and offers no check-in when everyone is or another office registered them', async () => {
+    const part = identity({ registration: { id: 'reg-1', present_member_ids: ['juan'] } });
+    evacuation['identities'].mockResolvedValue({ items: [part], next_cursor: null });
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.type('sample');
+    await shows('1 of 2 checked in');
+    expect(page.canOpen(part)).toBe(true);
+    const all = identity({ registration: { id: 'reg-1', present_member_ids: ['juan', 'ana'] } }),
+      other = identity({ registration: { id: null, present_member_ids: [] } });
+    expect([page.stateOf(all), page.canOpen(all)]).toEqual(['checked in', false]);
+    expect(page.stateOf(other)).toBe('registered by another office, so only that office can check them in');
+    expect(page.canOpen(other)).toBe(false);
+  });
+
+  it('a name nobody has says so; Add family needs the access that adds a resident', async () => {
+    evacuation['identities'].mockResolvedValue({ items: [], next_cursor: null });
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.type('Nobody');
+    await shows('No family found for “Nobody”');
+    expect(button('Add family')).toBeUndefined();
+    expect(text()).toContain('ask an administrator to add them.');
+  });
+
+  it('records an arrival on one page: needs, the in-person confirmation and how it was checked are all still sent', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    await ready();
+    tick();
+    button(/^Record arrival/)!.click();
+    await shows('Before you record: say if anyone needs help, write how you checked who they are, tick that they are here in person.');
+    expect(api.arrivals.draft).not.toHaveBeenCalled();
+    page.openNeeds('juan');
+    page.setNeed('medical', { status: 'required' });
+    page.saveNeeds();
+    expect(page.needsProblem()).toBe('Medical support: say what help is needed.');
+    page.setNeed('medical', { help: 'Daily medicine' });
+    page.saveNeeds();
+    await shows('Medical support: Daily medicine');
+    page.source.set('Barangay ID shown');
+    page.inPerson.set(true);
+    tick();
+    expect(button(/^Record arrival/)!.textContent!.trim()).toBe('Record arrival · 1 person');
+    button(/^Record arrival/)!.click();
+    await shows('Sample checked in');
+    // Only the person ticked is written, with what was typed.
+    expect(api.needs.save.mock.calls[0][1].members).toEqual([
+      { individual_id: 'juan', medical: { status: 'required', help: 'Daily medicine' }, mobility: none, assisted: none },
+    ]);
+    expect(api.arrivals.confirm.mock.calls[0][1]).toMatchObject({ physical_confirmed: true, manual_source: 'Barangay ID shown' });
+    expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
+    expect(text()).toContain('Juan · Main room');
+    expect(text()).toContain('Now inside: 1 person, 1 family · 9 places free');
+    // The rest of the family is one click away, already ticked.
+    button('Check in Ana')!.click();
+    await shows('Checked in at Sample hall');
+    expect(page.picked()).toEqual(['ana']);
+  });
+
+  it('"No one needs help" is said about the people ticked then: ticking another asks again', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    page.noneNeeds.set(true);
+    page.tick('ana', true);
+    expect(page.noneNeeds()).toBe(false);
+    page.inPerson.set(true);
+    page.tick('ana', false);
+    expect(page.inPerson()).toBe(false);
+  });
+
+  it('pressed before the rooms are read: says so, sends nothing, and the message goes once they are', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    page.noneNeeds.set(true);
+    page.source.set('Barangay ID shown');
+    page.inPerson.set(true);
+    void page.record();
+    expect(page.problem()).toContain('The rooms are still being read');
+    expect(api.arrivals.draft).not.toHaveBeenCalled();
+    await ready();
+    expect(page.problem()).toBe('');
+    void page.record();
+    await shows('Sample checked in');
+    expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
+  });
+
+  it('a reply that never came is checked, not sent again', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    await ready();
+    page.noneNeeds.set(true);
+    page.source.set('Barangay ID shown');
+    page.inPerson.set(true);
+    const real = api.arrivals.arrive.getMockImplementation()!;
+    api.arrivals.arrive.mockImplementationOnce(async (id, body) => {
+      await real(id, body);
+      throw new ApiError(0, 'NETWORK', 'lost');
+    });
+    await page.record();
+    await shows('An earlier check-in didn’t finish clearly');
+    await page.record();
+    expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
+    button('Check what was saved')!.click();
+    await shows('Sample checked in');
+    expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why no room can take them, and keeps what was typed after a refusal', async () => {
+    api.s.roomReasons = ['ARRIVAL_CAPACITY'];
+    await openFamily();
+    page.tick('juan', true);
+    await shows('Full: these people would pass the person limit.');
+    page.noneNeeds.set(true);
+    page.source.set('Barangay ID shown');
+    page.inPerson.set(true);
+    await page.record();
+    expect(page.problem()).toBe('Full: these people would pass the person limit.');
+    expect(page.source()).toBe('Barangay ID shown');
+    expect(api.arrivals.draft).not.toHaveBeenCalled();
+  });
+
+  it('needs nobody here may record stop the arrival, with who can do it', async () => {
+    current.set(person(EVAC, false));
+    signedIn.set(current());
+    await openFamily();
+    page.tick('juan', true);
+    await ready();
+    page.source.set('Barangay ID shown');
+    page.inPerson.set(true);
+    await page.record();
+    expect(page.problem()).toBe('Their needs have to be recorded first, by someone with Household vulnerability access.');
+    expect(api.needs.save).not.toHaveBeenCalled();
+  });
+
+  it.each(['Full', 'Closed'])('a center marked %s warns first, and staff may go on', async (marked) => {
+    status = marked;
+    await open();
+    await shows('Sample hall is marked ' + marked);
+    expect(el().querySelector('#ci-find')).toBeNull();
+    button('Continue')!.click();
+    await shows('Find the family');
+  });
+
+  /** Two families: everyone of Abad is here, and Ana of Sample is not. */
+  const twoInside = () =>
+    ({
+      basis: {
+        counts: { present: 3, reserved: 0 },
+        rooms: [{ room_id: 'room-1', name: 'Main room' }],
+        present: [
+          { aggregate_id: 'reg-0', member_id: 'x', room_id: 'room-1', label: 'Liza Abad' },
+          { aggregate_id: 'reg-0', member_id: 'y', room_id: 'room-1', label: 'Teo Abad' },
+          { aggregate_id: 'reg-1', member_id: 'juan', room_id: 'room-1', label: 'Juan Sample' },
+        ],
+      },
+      families_inside: [
+        { aggregate_id: 'reg-0', family_id: 'f0', family_name: 'Abad', members: 2, not_checked_in: [] },
+        { aggregate_id: 'reg-1', family_id: 'family-1', family_name: 'Sample', members: 2, not_checked_in: ['Ana Sample'] },
+      ],
+    }) as unknown as typeof inside;
+  const hereRows = () =>
+    Array.from(el().querySelectorAll('[aria-labelledby="ci-now"] li')).map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
+
+  it('lists the families already here under the search, whoever has someone missing first (Kim, 16 Dec 2026)', async () => {
+    inside = twoInside();
+    await open();
+    await shows('Here now 2 families, 3 people');
+    expect(hereRows()).toEqual(['SSampleJuan · Main room1 of 2 hereCheck in Ana', 'AAbadLiza, Teo · Main roomAll hereCheck out']);
+    expect(el().querySelector('[aria-labelledby="ci-now"] a')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring/checkout/reg-0');
+    // Search results take its place, and it comes back when the search is cleared.
+    page.type('ana');
+    tick();
+    expect(hereRows()).toEqual([]);
+    page.type('');
+    tick();
+    expect(hereRows()).toHaveLength(2);
+    button('Check in Ana')!.click();
+    await shows('Tick who is here');
+  });
+
+  it('says when no one is here yet, and shows no list to someone who may not see the people inside', async () => {
+    inside = { basis: { counts: { present: 0, reserved: 0 }, rooms: [], present: [] } as never, families_inside: [] };
+    await open();
+    await shows('No one is here yet.');
+    f.destroy();
+    TestBed.resetTestingModule();
+    inside = { basis: null };
+    await open();
+    await shows('Sample hall · 10 places free');
+    expect(text()).not.toContain('Here now');
+  });
+
+  it('reads the list again for the next family', async () => {
+    inside = { basis: { counts: { present: 0, reserved: 0 }, rooms: [], present: [] } as never, families_inside: [] };
+    await open();
+    await shows('No one is here yet.');
+    inside = twoInside();
+    await page.searchAgain();
+    await shows('Here now 2 families, 3 people');
+  });
+
+  it('says before any search that the center has no approval', async () => {
+    approved = false;
+    await open();
+    await shows('Not open for check-in yet: the MDRRMO has not approved its readiness.');
+  });
+
+  it('opens only for the person’s own account with both views; viewing as someone else reads nothing', async () => {
+    viewingAs.set('other');
+    await open();
+    tick();
+    expect(text()).toContain('You can’t check in families');
+    expect(evacuation['offices']).not.toHaveBeenCalled();
+  });
+});
+
+describe('check-in wording', () => {
+  it('marks the typed letters whatever the case or accents', () => {
+    expect(matchParts('Peña', 'pen')).toEqual([
+      { text: 'Peñ', hit: true },
+      { text: 'a', hit: false },
+    ]);
+    expect(matchParts('Ana', 'x')).toEqual([{ text: 'Ana', hit: false }]);
+  });
+  it('never shows a server code, and leaves out what the page asks itself', () => {
+    expect(checkInReason('SOME_NEW_CODE')).toContain('Choose another center');
+    expect(checkInReason('Plain words')).toBe('Plain words');
+    expect(blockingReasons(['ARRIVAL_NEEDS_UNKNOWN', 'ARRIVAL_SUPPORT'])).toEqual(['ARRIVAL_SUPPORT']);
+  });
+});

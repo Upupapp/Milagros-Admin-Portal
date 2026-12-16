@@ -28,6 +28,11 @@ export interface EvacIdentity {
   identity: 'verified_account' | 'manual_confirmation_required' | 'verified_resident_qr';
   /** False for a family with no resident app sign-in (backend, owner decision 10 Dec 2026); older servers omit it. */
   app_sign_in?: boolean;
+  /**
+   * The family's evacuation registration and who is checked in (backend, 16 Dec 2026); null when not registered. `id` is
+   * null when another office registered them. Older servers omit it.
+   */
+  registration?: { id: string | null; present_member_ids: string[] } | null;
   arrival_confirmed: false;
   admission_authorized: false;
 }

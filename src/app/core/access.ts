@@ -211,6 +211,18 @@ const API_HIDDEN_SUBS: Readonly<Record<string, readonly string[]>> = {
   'app-content': ['app-text-and-labels'],
   access: ['scopes'],
 };
+/** Sakuna sub functions that only an API build has: their pages are not in the tab list, but they open and can be linked. */
+export const API_SAKUNA_SUBS: readonly string[] = [
+  'centre-profiles',
+  'centre-configuration',
+  'centre-administrative-review',
+  'evacuation-planning',
+  'synthetic-arrival',
+  'synthetic-checkout',
+  'evacuee-monitoring',
+  'centre-readiness',
+  'coordination-directory',
+];
 export const apiHidden = (tabKey: string, slug: string) => API_HIDDEN_SUBS[tabKey]?.includes(slug) ?? false;
 const WITHHELD = Object.entries(API_HIDDEN_SUBS).flatMap(([tab, subs]) => subs.map((s) => tab + '/' + s));
 /**

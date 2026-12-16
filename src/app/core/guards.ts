@@ -1,6 +1,6 @@
 import { Injector, inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
-import { AccessService, apiHidden, apiHiddenPage, can, canManageChats, canOpenChats, canOpenSub } from './access';
+import { API_SAKUNA_SUBS, AccessService, apiHidden, apiHiddenPage, can, canManageChats, canOpenChats, canOpenSub } from './access';
 import { tabByKey } from './nav';
 import { canOpenOverview, isOverviewTab } from './overview';
 import { SAKUNA_GROUPS, canOpenSakunaFaq, landingTabs } from './sakuna-groups';
@@ -71,20 +71,7 @@ export const subGuard: CanActivateFn = (route) => {
   const tab = route.paramMap.get('tab') ?? (route.data['tab'] as string);
   const sub = route.paramMap.get('sub') ?? (route.data['sub'] as string);
   const known =
-    tabByKey(tab)?.subs.some((s) => s.slug === sub) ||
-    (access.mode === 'api' &&
-      tab === 'sakuna' &&
-      [
-        'centre-profiles',
-        'centre-configuration',
-        'centre-administrative-review',
-        'evacuation-planning',
-        'synthetic-arrival',
-        'synthetic-checkout',
-        'evacuee-monitoring',
-        'centre-readiness',
-        'coordination-directory',
-      ].includes(sub));
+    tabByKey(tab)?.subs.some((s) => s.slug === sub) || (access.mode === 'api' && tab === 'sakuna' && API_SAKUNA_SUBS.includes(sub));
   // A sub function an API build does not show (API_HIDDEN_SUBS) is not there at all, for everyone; nor is the sub
   // function's own page when only that page is hidden (API_HIDDEN_PAGES: the route is `:tab/:sub`).
   const ownPage = route.paramMap.has('sub') && !route.paramMap.has('id');

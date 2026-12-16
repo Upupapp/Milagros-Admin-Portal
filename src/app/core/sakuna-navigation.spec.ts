@@ -154,7 +154,8 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
     expect(at('/sakuna/evacuation-centres/not-available')).toBe('evacuation-centres › Centers');
     expect(at('/sakuna/evacuation-centres/map')).toBe('evacuation-centres › Map');
     expect(at('/sakuna/centre-originals/originals')).toBe('evacuation-centres › Configuration');
-    expect(at('/sakuna/evacuee-monitoring/x/arrival')).toBe('evacuation-centres › Evacuees');
+    expect(at('/sakuna/evacuee-monitoring/x/arrival')).toBe('evacuation-centres › Centers');
+    expect(at('/sakuna/evacuee-monitoring/checkin')).toBe('evacuation-centres › Centers');
     expect(at('/sakuna/evacuee-monitoring/receiving')).toBe('evacuation-centres › Receiving');
     expect(at('/sakuna/evacuation-centres/family-profiling')).toBe('evacuation-centres › Family profiling');
     expect(at('/sakuna/synthetic-checkout/checkout')).toBe('evacuation-centres › Sample checkout');

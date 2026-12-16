@@ -9,11 +9,13 @@ import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NORMAL_TRANSFER_CONTRACT as C } from '../../core/normal-transfer-types';
 import type { Context, Inbox } from '../../core/normal-transfer-types';
 import { transferStateText } from '../../core/normal-transfer-presentation';
-import { OfficeAssignmentHint } from './office-access';
+import { officeAccessGate } from '../../core/office-access-api';
+import { Icon } from '../../core/ui';
+import { OFFICE_ACCESS_PATH } from './office-access';
 
 @Component({
   selector: 'app-normal-transfer-inbox',
-  imports: [ManilaPipe, FormsModule, RouterLink, OfficeAssignmentHint],
+  imports: [ManilaPipe, FormsModule, RouterLink, Icon],
   templateUrl: './normal-transfer-inbox.html',
   styleUrl: './normal-transfer.css',
 })
@@ -37,6 +39,9 @@ export class NormalTransferInbox {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly stateText = transferStateText;
+  /** Office assignments opens only for someone who may give them. */
+  readonly mayAssign = computed(() => officeAccessGate(this.access.current()) === 'ok');
+  readonly assignPath = OFFICE_ACCESS_PATH;
   private epoch = 0;
   private controller = new AbortController();
 

@@ -1,14 +1,14 @@
 <app-page-frame [tab]="tab" active="evacuee-monitoring" [board]="true" [live]="true" [title]="title" [figures]="figures()" icon="home"
   desc="Family identities, preparation and assistance.">
-  @if(can('Register evacuees')&&view!=='identity'){<a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="plus" [size]="16" />Register or check in a family</a>}
+  @if(can('Register evacuees')){<a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="plus" [size]="16" />Check in a family</a>}
 </app-page-frame>
 <app-board-tabs label="Evacuation centers sections" [tabs]="chips()" selected="/sakuna/evacuee-monitoring" />
 @if(working()){<p role="status">Working…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}
-@if(view==='unavailable'){<section class="card stack"><h2>Arrival, transfer and checkout aren’t done on this page</h2><p>Open a family and use Check arrival, Review family transfer or Check out there.</p></section>}
+@if(view==='unavailable'){<section class="card stack"><h2>Arrival, transfer and checkout aren’t done on this page</h2><p>Use Check in a family, or open a family for Review family transfer or Check out.</p></section>}
 @if(pendingRef();as p){<section class="note warn stack"><h2>{{conflict()?'Someone saved a newer version · your changes are kept':'An earlier save didn’t finish clearly · check it before saving again'}}</h2><p class="reference">{{w(p.kind)}}</p><p>What you type here stays only on this screen. Reloading or switching accounts clears it. Only the reference number is remembered in this tab.</p>@if(canRetry()){<button class="btn" [disabled]="busy()" (click)="retry()">Try the same save again</button>}@if(recoverySupported()){<button class="btn" [disabled]="busy()||access.viewingAs()" (click)="recover()">Check what was saved</button>}@else{<p>A save reference can only check assistance. A registration or plan can be saved again with the same details before you leave this page. If those details were cleared, check the family registry or the saved plan with an administrator.</p>}</section>}
 @if(view==='registry'){<app-evacuee-needs />}@if(view==='registry'&&!canOpenCentreDirectory()){<app-centre-summary />}@if(view==='registry'){<div [class.bsplit]="rows().length>0">
   <section class="bcard" aria-labelledby="ev-h" [attr.aria-busy]="busy()||listing()">
-    <div class="bhead"><h2 id="ev-h">Registered identities @if(listed()){<span class="bnote">{{rows().length}} shown</span>}</h2></div>
+    <div class="bhead"><h2 id="ev-h">Registered identities @if(listed()){<span class="bnote">{{rows().length}} shown</span>}</h2><button type="button" class="btn small" [disabled]="busy()" (click)="refreshRegistry()">Refresh</button></div>
     @if(rows().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Registered identities</caption>
       <thead><tr><th>Family</th><th>Status</th><th class="r">Last checked</th></tr></thead>
       <tbody>@for(c of rows();track c.aggregate.id){
@@ -18,10 +18,10 @@
           <td class="r">{{when(c.server_time)}}</td>
         </tr>}</tbody>
     </table></div>}@else if(listed()){<p>No families registered in your area yet.</p><app-office-assignment-hint domain="evacuation" />}@else if(listing()){<p class="muted" role="status">Loading families…</p>}
-    <div class="bfoot">@if(next()){<button class="btn" [disabled]="busy()" (click)="refreshRegistry(true)">Show more families</button>}<button class="btn" [disabled]="busy()" (click)="refreshRegistry()">Refresh</button></div>
+    @if(next()){<div class="bfoot"><button type="button" class="btn" [disabled]="busy()" (click)="refreshRegistry(true)">Show more families</button></div>}
   </section>
   @if(rows().length){<aside class="bcard bpanel" aria-label="Selected family">
-    @if(picked();as c){
+    @if(picked();as c){<div class="pin">
       <div class="wrap"><span [class]="'tag dot tone-'+(c.identity_current?'green':'gold')">{{c.identity_current?'Family details are up to date':'The family’s details changed; check them before doing anything else'}}</span></div>
       <h2>{{c.display.family_name}}</h2>
       <p class="bnote">{{c.office.name}} · last checked {{when(c.server_time)}}</p>
@@ -30,42 +30,10 @@
         <div><dt>Family head</dt><dd>{{head(c)}}</dd></div>
       </dl>
       <p class="loc">{{stateText(c)}}</p>
-      <div class="bfoot"><a class="btn primary" [routerLink]="['/sakuna/evacuee-monitoring/family',c.aggregate.id]">Open family registry <app-icon name="arrow" [size]="16" /></a>
-        @if(can('Manage evacuation')){<a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/preparation',c.aggregate.id]">Plan arrival or departure (nothing is recorded)</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring',c.aggregate.id,'arrival']">Check arrival</a>@if(present(c)&&canCheckout()){<a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/checkout',c.aggregate.id]">Check out</a>}<a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/transfer',c.aggregate.id]">Review family transfer</a>}</div>
-    }@else{<p class="bempty">Choose a family to see its status and next steps.</p>}
+      <div class="bfoot next">@for(s of nextSteps(c);track s.text;let main=$first){<a [class]="main?'btn primary':'btn soft'" [routerLink]="s.link">{{s.text}}</a>}</div>
+    </div>}@else{<p class="bempty">Choose a family to see its status and next steps.</p>}
   </aside>}
 </div>}
-@if(view==='identity'){
-<!-- Owner's pick (Family lookup B, 8 Dec 2026): one search box for a reference or a family name, Scan QR and QR image beside it; matches on the left, the identity review on the right. -->
-<section class="bcard lfind" aria-label="Find the family">
- <div class="lrow"><label class="lfield">Office<select [disabled]="busy()||!!pendingRef()" [ngModel]="office()" (ngModelChange)="chooseOffice($event)"><option value="">Choose your office</option>@for(o of offices();track o.id){<option [value]="o.id">{{o.name}}</option>}</select></label>@if(officeNext()){<button type="button" class="btn link" [disabled]="busy()||!!pendingRef()" (click)="loadOffices()">More offices</button>}<span class="grow"></span><button type="button" class="btn small" [disabled]="busy()||!!pendingRef()" (click)="refreshIdentityAccess()">Reload</button>@if(office()){<button type="button" class="btn small" [disabled]="busy()||!!pendingRef()" (click)="clearLocator()">Clear</button>}</div>
- @if(locateBlocked();as why){<p class="notice warn" role="note">{{why}}</p>}
- @if(office()){
- <div class="sbox" [class.off]="!canLocate()"><label class="sinput"><span class="sr-only">Family reference or family name</span><app-icon name="search" [size]="16" /><input name="family-record" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" placeholder="Reference, family ID or family name" [disabled]="busy()||!!pendingRef()||!canLocate()" [ngModel]="locator()" (ngModelChange)="updateLocator($event)" (keydown.enter)="check()" /></label><app-family-record-capture [compact]="true" [context]="office()+':'+locatorEpoch()" [disabled]="busy()||!!pendingRef()||!canLocate()" (decoded)="scannedLocator($event)"/><button type="button" class="btn primary" [disabled]="busy()||!!pendingRef()||!canLocate()||!locator()" (click)="check()">Check</button></div>
- <p class="fine">Family reference or family name. Relief references and Resident ID codes don’t work here.</p>
- @if(locatorNotice()){<p role="status" class="fine">{{locatorNotice()}}</p>}
- }
-</section>
-@if(office()){<div class="lsplit">
- <section class="bcard" aria-labelledby="lf-h"><div class="lhead"><h2 id="lf-h">Families @if(nameQuery()){<span class="bnote">matching “{{nameQuery()}}”</span>}</h2><button type="button" class="btn link" [disabled]="busy()||!!pendingRef()" (click)="loadIdentities()">Refresh</button></div>
-  <ul class="flist">@for(f of familyMatches();track f.family_id){<li><button type="button" class="fpick" [class.on]="identity()?.family_id===f.family_id" [attr.aria-pressed]="identity()?.family_id===f.family_id" [attr.aria-label]="'Review '+f.display.family_name" [disabled]="busy()||!!pendingRef()" (click)="chooseFamily(f.family_id,nameQuery())"><span class="dot" aria-hidden="true"></span><span class="t">{{f.display.family_name}}</span><span class="s">@if(headName(f);as head){Head: {{head}} · }{{plural(f.display.members.length, 'current member', 'current members')}}@if(f.app_sign_in===false){ · No app account}</span></button></li>}</ul>
-  @if(identitiesFailed()){<p class="fine bad" role="alert">The family list didn’t load (the reason is at the top of the page). Refresh to try again, or check a reference.</p>}
-  @else if(!familyMatches().length){<p class="fine">{{noMatchText()}}</p>@if(nameQuery()&&moreToRead()){<button type="button" class="btn link" [disabled]="busy()||!!pendingRef()||!canLocate()" (click)="searchFamilies()">{{searchNote()?'Search further':'Search all families'}}</button>}}
-  @if(nameQuery()&&familyMatches().length&&searchNote()){<p class="fine" role="status">{{searchNote()}}</p>}
-  @if(identitiesUnavailable();as n){<p class="fine">@if(identityNext()){So far, }{{n===1?'1 family is':n+' families are'}} not listed because {{n===1?'it':'they'}} can’t be registered as {{n===1?'it stands':'they stand'}}: a blocked or turned-off account, or a household record to correct. Check a reference to see why.</p>}
-  @if(moreToRead()){<button type="button" class="btn link" [disabled]="busy()||!!pendingRef()" (click)="loadIdentities(true)">More families</button>}
-  <p class="fine hint">QR image is read on this device; it is not uploaded.</p>
- </section>
- <section class="bcard" aria-labelledby="li-h">@if(identity();as f){<div class="lhead"><h2 id="li-h" tabindex="-1">Review family identity</h2><span [class]="'pill plain tone-'+(f.identity==='manual_confirmation_required'?'gold':'green')">{{f.identity==='manual_confirmation_required'?'Confirm who they are in person':f.identity==='verified_resident_qr'?'Checked with the resident’s QR code':'Linked to a verified app account'}}</span></div>@if(f.app_sign_in===false){<p class="fine">No Milagros app account: this family was added by staff or imported. Confirm who they are in person. They won’t get updates in the app.</p>}
-  <h3 class="fname">{{f.display.family_name}}</h3>
-  <ul class="chips">@for(m of f.display.members;track m.member_id){<li>{{m.name}}{{m.is_head?' · family head':''}}</li>}</ul>
-  <p class="fine">People, room and needs are chosen later, when you record the arrival.</p>
-  @if(familyExists()){<div class="note warn" role="alert"><p>This family is already registered, so nothing new was recorded.@if(registryMatch();as existing){ Its registration is at {{existing.office.name}}.}@else if(registryChecked()){ Its registration is outside your offices: ask the office that registered it.}</p>@if(registryMatch();as existing){<a class="btn primary" [routerLink]="['/sakuna/evacuee-monitoring/family',existing.aggregate.id]">Open its registration</a>}</div>}
-  <div class="lrow">@if(!registryChecked()&&!familyExists()){@if(busy()){<p class="fine" role="status">Checking if this family is already registered…</p>}@else{<button class="btn" [disabled]="!!pendingRef()||!canLocate()" (click)="findRegistry()">Check if this family is already registered</button>}}@if(!familyExists()){@if(registryMatch();as existing){<p class="fine">Already registered · {{existing.office.name}}.</p>}@else if(registryChecked()){<p class="fine">Not registered yet.</p>}}</div>
-  @if(!familyExists()){<div class="lact">@if(registryMatch();as existing){<a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/family',existing.aggregate.id]">Open family registry</a>@if(can('Manage evacuation')&&!present(existing)){<a class="btn primary" [routerLink]="['/sakuna/evacuee-monitoring',existing.aggregate.id,'arrival']">Check in</a>}}@else{@if(can('Manage evacuation')){<button class="btn" [disabled]="busy()||!canWrite('Register evacuees')" (click)="registerReviewed(false)">Register only</button><button class="btn primary" [disabled]="busy()||!canWrite('Register evacuees')" (click)="registerReviewed(true)">Register and check in</button>}@else{<button class="btn primary" [disabled]="busy()||!canWrite('Register evacuees')" (click)="registerReviewed(false)">Register this family</button>}}</div>}
- }@else{<h2 id="li-h" class="sr-only">Review family identity</h2><p class="bempty">Choose a family on the left, or check a reference.</p>}</section>
-</div>}
-}
 @if(view==='family'||view==='preparation'){
 <!-- Owner's pick (Family registry A, 8 Dec 2026): the family card with its members and the three next steps on the left; assistance, requests and history stacked on the right. -->
 <div class="fsplit">@if(record();as c){<aside class="bcard fam" aria-labelledby="fam-h"><div class="lhead"><h2 id="fam-h">{{c.display.family_name}}</h2><button type="button" class="btn small" [disabled]="busy()" (click)="refreshFamily()" title="Reloads saved information and clears unsaved input.">Refresh</button></div>
@@ -81,7 +49,7 @@
   @if(n.resident.length){<h4>What the family said</h4><dl class="nfacts">@for(r of n.resident;track r.label){<dt>{{r.label}}</dt><dd>{{r.value}}</dd>}</dl>}
   @if(n.planned.length){<h4>Staff plan</h4><dl class="nfacts">@for(r of n.planned;track r.label){<dt>{{r.label}}</dt><dd>{{r.value}}</dd>}</dl>}
   <p class="fine">{{n.checked}}@if(n.updatedAt){ · updated {{when(n.updatedAt)}}}</p></details>}}
- @if(can('Manage evacuation')&&view==='family'){<div class="fsteps">@if(present(c)&&canCheckout()){<a class="btn primary" [routerLink]="['/sakuna/evacuee-monitoring/checkout',c.aggregate.id]">Check out</a>}<a class="btn" [class.primary]="!(present(c)&&canCheckout())" [routerLink]="['/sakuna/evacuee-monitoring',c.aggregate.id,'arrival']">Check arrival</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/preparation',c.aggregate.id]">Plan arrival or departure (nothing is recorded)</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/transfer',c.aggregate.id]">Review family transfer</a></div>}</aside>}
+ @if(can('Manage evacuation')&&view==='family'){<div class="fsteps">@if(present(c)&&canCheckout()){<a class="btn primary" [routerLink]="['/sakuna/evacuee-monitoring/checkout',c.aggregate.id]">Check out</a>}<a class="btn" [class.primary]="!(present(c)&&canCheckout())" [routerLink]="['/sakuna/evacuee-monitoring',c.aggregate.id,'arrival']">Check in</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/preparation',c.aggregate.id]">Plan arrival or departure (nothing is recorded)</a><a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/transfer',c.aggregate.id]">Review family transfer</a></div>}</aside>}
 <div class="bmain">
 @if(record();as c){
 @if(view==='preparation'){<section class="bcard stack"><h2>Plan only</h2><p class="fine">Nothing is recorded at a center: no room, transfer, check-in or headcount change.</p>@if(preparation();as d){<p class="reference">Plan saved. Bookmark this page to see it again later.</p>}

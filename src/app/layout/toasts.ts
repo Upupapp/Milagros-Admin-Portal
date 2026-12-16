@@ -18,6 +18,7 @@ import { Icon } from '../core/ui';
         <div class="tw" animate.leave="leaving"><div [class]="'toast ' + t.tone" (mouseenter)="hold('hover', true)" (mouseleave)="hold('hover', false)" (focusin)="hold('focus', true)" (focusout)="hold('focus', false)">
           <span class="ic" aria-hidden="true"><app-icon [name]="icon(t)" [size]="16" /></span>
           <p>{{ t.text }}</p>
+          @if (t.action; as a) { <button type="button" class="act" (click)="act(t)">{{ a.label }}</button> }
           <button type="button" class="x" aria-label="Close this message" (click)="close(t)"><app-icon name="close" [size]="16" /></button>
         </div></div>
       }
@@ -69,6 +70,8 @@ import { Icon } from '../core/ui';
     .error { border-color: var(--rose-50); }
     .error .ic { background: var(--rose-50); color: var(--rose); }
     p { flex: 1 1 auto; min-width: 0; margin: 0; padding: var(--s-1) 0; font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+    .act { flex: none; min-height: var(--ctl-sm); padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+    .act:hover { background: var(--brand-50); }
     .x { flex: none; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
     .x:hover { background: var(--slate-50); color: var(--ink); }
     @keyframes toast-in {
@@ -105,6 +108,10 @@ export class ToastHost implements OnDestroy {
   }
   protected hold(why: 'hover' | 'focus', on: boolean) {
     this.toasts.hold(why, on);
+  }
+  protected act(t: Toast) {
+    this.close(t);
+    t.action?.run();
   }
   /** The toast goes; its button with it, so the pointer and focus are no longer on the stack. */
   protected close(t: Toast) {

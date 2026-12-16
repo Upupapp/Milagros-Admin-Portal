@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { AccessService, Person, apiHidden, apiHiddenPage, canOpenSub } from './access';
+import { API_SAKUNA_SUBS, AccessService, Person, apiHidden, apiHiddenPage, canOpenSub } from './access';
 import { ApiClient, ApiError, describeError } from './api-client';
 import { canReadDisasters } from './disasters-api';
 import { canImportResidents, canImportSakuna, canImportTulong } from './imports-api';
@@ -105,7 +105,8 @@ export function noticeLinkOpens(p: Person, link: string | null | undefined, mode
   if (sub === 'imports' && IMPORTS[tab]) return mode === 'api' && IMPORTS[tab](p);
   // A disaster's own page (API builds) opens for anyone who can open one of the Sakuna pages that list disasters.
   if (tab === 'sakuna' && sub === 'disasters') return mode === 'api' && canReadDisasters(p);
-  if (!sub || !tabByKey(tab)?.subs.some((s) => s.slug === sub)) return false;
+  const known = tabByKey(tab)?.subs.some((s) => s.slug === sub) || (mode === 'api' && tab === 'sakuna' && API_SAKUNA_SUBS.includes(sub));
+  if (!sub || !known) return false;
   if (mode === 'api' && (apiHidden(tab, sub) || (!rest.length && apiHiddenPage(tab, sub)))) return false;
   return canOpenSub(p, tab, sub);
 }

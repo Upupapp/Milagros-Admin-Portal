@@ -8,7 +8,7 @@ import { QrReader } from '../core/qr-reader';
  @if(compact()){
  <!-- Family lookup B (owner, 8 Dec 2026): Scan QR and QR image as two buttons beside the search box; the camera and the messages open under it. -->
  <button type="button" class="btn" [disabled]="disabled()||(working()&&!active())" [attr.aria-pressed]="active()" (click)="active()?stop():start()">{{active()?'Stop camera':'Scan QR'}}</button>
- <button type="button" class="btn" [disabled]="disabled()||working()||active()" (click)="file.click()">QR image</button>
+ @if(!imageAfterFailure()||(message()&&!active())){<button type="button" class="btn" [disabled]="disabled()||working()||active()" (click)="file.click()">QR image</button>}
  <input #file type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Read a QR image on this device" [disabled]="disabled()||working()||active()" (change)="readImage($event)" />
  <div class="extra" [hidden]="!active()&&!working()&&!message()">
   <video #preview muted playsinline [hidden]="!active()" aria-label="Family record camera preview"></video>
@@ -38,6 +38,8 @@ export class FamilyRecordCapture {
   readonly disabled = input(false);
   /** Two buttons for a search row (Scan QR, QR image) instead of the card. */
   readonly compact = input(false);
+  /** Only Scan QR until the camera can't be used; QR image then shows as the other way in (Kim, 16 Dec 2026). */
+  readonly imageAfterFailure = input(false);
   readonly context = input('');
   readonly decoded = output<string>();
   readonly active = signal(false);
