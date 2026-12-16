@@ -1352,14 +1352,14 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
   });
   it('E2E (11 Dec 2026): closing a report no team was sent to asks why there is no proof before the send', async () => {
     const reviewed = { ...caseAt('received', null), triage: { decision: 'not_actionable' } } as unknown as CommandCase;
-    const { fixture, el, page } = await render(['View', 'Respond'], reviewed, 'closure', '#closure-wait');
+    const { fixture, el, page } = await render(['View', 'Respond'], reviewed, 'closure', '#closure-exception-why');
     expect(el.querySelector('#closure-exception-why')!.textContent).toBe('No team was sent, so say why there is no proof of a response.');
     expect(el.querySelector('textarea[required][aria-describedby="closure-exception-why"]')).not.toBeNull();
-    expect(el.querySelector('#closure-wait')!.textContent).toBe(
-      'Fill in “Why some proof is missing” first. No team was sent, so say why there is no proof of a response.',
-    );
+    // Owner (17 Dec 2026): said once, under its own field; the note above the form does not repeat it.
+    expect(el.querySelector('#closure-wait')).toBeNull();
     const send = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Send for approval')!;
     expect(send.disabled).toBe(true);
+    expect(send.getAttribute('aria-describedby')).toBe('closure-exception-why');
     page.setClosure('exception', 'Synthetic: nothing a response team could act on.');
     fixture.detectChanges();
     expect(send.disabled).toBe(false);
@@ -2200,7 +2200,7 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     });
 
   it('keeps every intake field and option, what happened on the left and who, where and the location on the right', async () => {
-    const { el } = await render('intake');
+    const { el, page, fixture } = await render('intake');
     const card = el.querySelector('details.intake')!;
     expect(card.querySelector('summary h2')!.textContent).toBe('Add a report from a call or a visit');
     const [left, right] = Array.from(card.querySelectorAll('.icols > .icol'));
@@ -2217,17 +2217,20 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     ]);
     expect(left.querySelector('p.fnote')).toBeNull();
     expect(right.querySelector('h3')!.textContent).toBe('Who and where');
+    // Owner (17 Dec 2026): no disaster is recorded here, so there is no Disaster field that could only say "Not linked".
     expect(labels(right)).toEqual([
       'Office handling it',
       'Barangay',
       'How it came in',
-      'Disaster (Optional)',
       'Who reported it',
       'Place or landmark',
       'Where the position came from',
       'Latitude',
       'Longitude',
     ]);
+    page.events.set([{ id: 'e1', version: 1, name: 'Synthetic typhoon', started_on: '2026-12-13' }]);
+    fixture.detectChanges();
+    expect(labels(right)).toContain('Disaster (Optional)');
     const source = Array.from(right.querySelectorAll('label.field')).find((l) => l.textContent!.startsWith('How it came in'))!;
     expect(Array.from(source.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
       'A call to the hotline',

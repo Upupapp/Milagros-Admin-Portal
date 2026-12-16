@@ -402,11 +402,29 @@ fieldset.plain {
 .pagehead .back:hover {
   color: var(--brand-700);
 }
+/* Owner (17 Dec 2026, "put this in one row only"): title, pills and reference on one line. A title too long for the row
+   ends in "…" (the whole title shows on hover); only a phone-sized screen lets the row wrap. */
 .ctitle {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--s-2) var(--s-3);
+  min-width: 0;
+}
+.ctitle h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .ctitle {
+    flex-wrap: wrap;
+  }
+  .ctitle h1 {
+    white-space: normal;
+  }
 }
 /* E2E round 7 (11 Dec 2026): the type, rating and phase pills stay together beside the title; the phase pill no longer
    drops onto a line of its own. A long title wraps inside its own space. */
@@ -416,8 +434,8 @@ fieldset.plain {
   align-items: center;
   gap: var(--s-2);
 }
-/* One row (designer, 15 Dec 2026): title, pills, reference and time, and the resident's app status. The title is never
-   cut: when the screen is too narrow for the whole row, the reference and the app status move under it. */
+/* One row (designer, 15 Dec 2026; owner, 17 Dec 2026): the pills and the reference keep their full width; the title
+   gives way first. */
 .ctitle .csub {
   white-space: nowrap;
 }
@@ -895,14 +913,16 @@ textarea.note {
   white-space: nowrap;
 }
 /* A wide team card lays its parts on one shared grid, so the counts and the readiness tags form straight, left-aligned
-   columns from card to card; a row with no count leaves its column empty. Narrow cards keep the wrapping row. */
+   columns from card to card; a row with no count leaves its column empty. Narrow cards keep the wrapping row.
+   Owner (17 Dec 2026): "Ready · checked yesterday" ran over "1 of 1 free". The tag and count columns are wide enough for
+   their usual words, so they still line up from card to card, and grow for longer words instead of overlapping. */
 .team {
   container: team / inline-size;
 }
 @container team (min-width: 600px) {
   .team .trow {
     display: grid;
-    grid-template-columns: var(--s-5) var(--ctl-lg) minmax(0, 1fr) 10.5rem 6rem var(--ctl);
+    grid-template-columns: var(--s-5) var(--ctl-lg) minmax(0, 1fr) minmax(13rem, max-content) minmax(6.5rem, max-content) var(--ctl);
     column-gap: var(--s-2);
   }
   .team .trow > input {

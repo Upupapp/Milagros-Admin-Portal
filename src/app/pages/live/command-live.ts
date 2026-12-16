@@ -48,6 +48,9 @@ import {
   emptyCommandTriage,
 } from '../../core/command-api';
 import { typeLabel } from '../../core/incident-register-api';
+import { canReadDisasters as readsDisasters } from '../../core/disasters-api';
+import { AdminPermissionsApi } from '../../core/admin-permissions-api';
+import { PersonChoice, PersonPick } from '../person-pick';
 import { plainKey } from '../../core/plain-words';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { CommandFieldsEditor } from './command-fields';
@@ -382,6 +385,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
 @Component({
   selector: 'app-live-command',
   imports: [
+    PersonPick,
     RowOpen,
     PlainRecord,
     ManilaPipe,
@@ -586,18 +590,25 @@ export class LiveCommandPage {
     if (this.view === 'resource-edit' && this.resource()?.name) return this.resource()!.name;
     return this.titles[this.view];
   });
+  /** Owner (17 Dec 2026): the type's pill only when the title does not already start with the type ("Flooding · …"). */
+  typeTagShown(): boolean {
+    const b = this.bundle();
+    if (!b) return false;
+    const type = this.typeLabel(b.incident.assessment.type).toLowerCase(),
+      title = (this.frameTitle() ?? '').toLowerCase();
+    return !!type && !title.startsWith(type.split(' / ')[0]);
+  }
   readonly frameDesc = computed(() => {
     const b = this.bundle();
     if (!this.caseView || !b) return this.desc;
-    // One row (designer, 15 Dec 2026): the barangay only when the title doesn't already name it, the source only for a
-    // report staff entered (a resident's report shows its app status in its own pill), and a short date.
+    // One row (designer, 15 Dec 2026): the barangay only when the title doesn't already name it, and the source only for
+    // a report staff entered. Owner (17 Dec 2026, "put this in one row only"): no date here; step 1 says when it came in.
     const i = b.incident,
       title = this.frameTitle() ?? '';
     return [
       i.ref,
       ...(i.barangay && !title.includes(i.barangay) ? ['Brgy. ' + i.barangay] : []),
       ...(i.intake_source === 'citizen' ? [] : [this.intakeSourceLabel(i.intake_source)]),
-      dayTime(i.created_at),
     ].join(' · ');
   });
   /** The banner's next-step button: the screen the incident's phase calls for, when the person holds that action. */
@@ -1637,6 +1648,8 @@ export class LiveCommandPage {
   readonly time = dateTime;
   /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */
   readonly typeLabel = typeLabel;
+  /** The "Start one on the Disasters page" link shows only to someone who can open that page. */
+  readonly canReadDisasters = computed(() => readsDisasters(this.access.current()));
   /** Sakuna v2 (contract v1.1): a resident reporter's name and mobile, read only on request and refused while the LGU decides (Q-17). */
   readonly reporterContact = signal<{ id: string; name: string; mobile: string | null } | null>(null);
   readonly reporterNote = signal('');
@@ -2183,6 +2196,11 @@ export class LiveCommandPage {
     // E2E (11 Dec 2026): said before the press, so the server's refusal is not the first time staff hear of it.
     return 'Fill in “Why some proof is missing” first. ' + this.exceptionNeed();
   }
+  /** Owner (17 Dec 2026): when only the proof reason is missing, its own field says so; the note above the form does not repeat it. */
+  closureWaitShown(): string {
+    const why = this.closureWait();
+    return why.startsWith('Fill in “Why some proof is missing”') ? '' : why;
+  }
   /** Closure can be proposed at this phase: the response has started, or a received report was reviewed as a duplicate or not actionable. */
   private closureOpen() {
     const i = this.bundle()?.incident;
@@ -2573,7 +2591,9 @@ export class LiveCommandPage {
       this.eventCursor.set(events.next_cursor);
       this.officeId.set(context.offices[0]?.id || '');
       this.barangayId.set(this.context()!.barangays[0]?.id || '');
-      this.resourceFields.update((r) => ({ ...r, office_id: this.officeId(), barangay_ids: this.barangayId() ? [this.barangayId()] : [] }));
+      // Owner (17 Dec 2026): a new team starts in the MDRRMO, like a new report, when the person has it.
+      const teamOffice = context.offices.find((o) => /disaster risk reduction/i.test(o.name))?.id ?? this.officeId();
+      this.resourceFields.update((r) => ({ ...r, office_id: teamOffice, barangay_ids: this.barangayId() ? [this.barangayId()] : [] }));
       // QA (10 Dec 2026): staff intake starts on "Choose…" for office and barangay, so an SOS is never filed under the
       // first barangay on the list by mistake. A person with only one office or barangay gets it filled in.
       if (this.view === 'intake') {
@@ -2608,6 +2628,7 @@ export class LiveCommandPage {
         void this.phaseTotals();
         await this.loadCases();
       } else if (this.view === 'resources') await this.openOnResources(epoch);
+      if (this.view === 'resource-edit' && epoch === this.epoch) void this.loadStaffChoices(epoch);
     } catch (e) {
       if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') this.handle(e);
     } finally {
@@ -2820,6 +2841,14 @@ export class LiveCommandPage {
     );
     for (const { r } of rows) void this.resolveRoster(r);
     if (this.dispatchLead() && !this.dispatchPeople().includes(this.dispatchLead())) this.dispatchLead.set('');
+    this.defaultLead();
+  }
+  /** Owner (17 Dec 2026): the team lead starts as the lead of the first team ticked (every team has one), not picked by hand. */
+  private defaultLead() {
+    if (this.dispatchLead()) return;
+    const first = this.selectedResources()[0],
+      lead = first && this.resources().find((x) => x.resource.id === first.resource_id)?.resource.lead_person_id;
+    if (lead && this.dispatchPeople().includes(lead)) this.dispatchLead.set(lead);
   }
   /**
    * QA (1 Dec 2026): the resources screen opens on the first barangay (A to Z) that has resources, not on an empty one.
@@ -3120,6 +3149,7 @@ export class LiveCommandPage {
         : rows.filter((x) => x.resource_id !== r.resource.id),
     );
     this.dispatchLead.set('');
+    this.defaultLead();
     this.suitability.set(false);
     this.resetChecks('dispatch-');
     if (value) void this.resolveRoster(r);
@@ -3736,7 +3766,9 @@ export class LiveCommandPage {
     this.readinessTimesEdited.set(false);
   }
   setResource<K extends keyof CommandResourceFields>(key: K, value: CommandResourceFields[K]) {
+    const officeChanged = key === 'office_id' && value !== this.resourceFields().office_id;
     this.resourceFields.update((r) => ({ ...r, [key]: value }));
+    if (officeChanged && this.view === 'resource-edit') void this.loadStaffChoices();
     this.readiness.update((r) => ({ ...r, roster_checked: false, equipment_checked: false, comms_checked: false }));
     this.resetChecks('resource-check-');
   }
@@ -3837,6 +3869,88 @@ export class LiveCommandPage {
   openTeamCheck() {
     if (!this.resourceStatus()?.readiness_current && this.readiness().state !== 'available') this.setReadiness('state', 'available');
     this.checkOpen.set(true);
+  }
+  private readonly adminUsers = inject(AdminPermissionsApi);
+  private readonly staffList = signal<PersonChoice[]>([]);
+  readonly staffLoading = signal(false);
+  /** What the People pickers offer: the staff found for this office, the person using the page, and anyone already on the team. */
+  readonly staffChoices = computed<PersonChoice[]>(() => {
+    const f = this.resourceFields(),
+      names = this.people(),
+      out = new Map<string, PersonChoice>(this.staffList().map((c) => [c.id, c]));
+    const me = this.context()?.person_id;
+    if (me) out.set(me, { id: me, name: out.get(me)?.name || names[f.office_id + '|' + me] || this.access.current().name, note: 'You' });
+    // Someone already on the team under another spelling of their ID is not listed twice.
+    const listed = new Set([...out.values()].map((c) => c.name));
+    for (const id of [f.lead_person_id, ...f.member_person_ids]) {
+      const name = id ? names[f.office_id + '|' + id] : '';
+      if (id && name && !out.has(id) && !listed.has(name)) out.set(id, { id, name });
+    }
+    return [...out.values()];
+  });
+  /**
+   * Owner (17 Dec 2026, "a dropdown here instead of just entering staff id"): the staff the People pickers offer. Staff
+   * accounts come from Admin users when the person may open it, and from the teams serving the same barangays. Each is
+   * checked against the team's office the way the server checks a responder, so only staff who can be on this office's
+   * team are offered.
+   */
+  async loadStaffChoices(epoch = this.epoch) {
+    const office = this.resourceFields().office_id;
+    if (!office) return;
+    this.staffLoading.set(true);
+    const found = new Map<string, string>();
+    try {
+      const me = this.access.current();
+      if (me.superAdmin || canOpenSub(me, 'access', 'admin-users')) {
+        let cursor: string | undefined;
+        for (let page = 0; page < 10; page++) {
+          const r = await this.adminUsers.users(cursor, this.controller?.signal);
+          for (const u of r.items) if (!u.disabled_at && u.person_id) found.set(u.person_id, u.role || '');
+          if (!r.next_cursor) break;
+          cursor = r.next_cursor;
+        }
+      }
+    } catch {
+      // Not allowed or not reachable: the teams below still give a list.
+    }
+    try {
+      for (const b of this.resourceFields().barangay_ids.slice(0, 3)) {
+        const r = await this.api.resources(b, undefined, this.controller?.signal);
+        for (const x of r.items)
+          for (const id of [x.resource.lead_person_id, ...x.resource.member_person_ids]) if (id && !found.has(id)) found.set(id, '');
+      }
+    } catch {
+      // The list is a help, never a blocker: typing a staff ID still works.
+    }
+    if (epoch !== this.epoch) return;
+    const ids = [...found.keys()].slice(0, 120),
+      ok: PersonChoice[] = [];
+    for (let i = 0; i < ids.length; i += 6) {
+      await Promise.all(
+        ids.slice(i, i + 6).map(async (id) => {
+          try {
+            const p = await this.api.person(id, office, this.controller?.signal);
+            ok.push({ id: p.person_id, name: p.name, ...(found.get(id) ? { note: found.get(id) } : {}) });
+            this.people.update((all) => ({ ...all, [office + '|' + id]: p.name, [office + '|' + p.person_id]: p.name }));
+          } catch {
+            // Not a responder for this office: left off the list.
+          }
+        }),
+      );
+      if (epoch !== this.epoch) return;
+    }
+    this.staffList.set(ok);
+    this.staffLoading.set(false);
+  }
+  /** A team lead picked from the list. */
+  chooseLead(id: string) {
+    this.leadDraft.set(id);
+    return this.setLead();
+  }
+  /** A member picked from the list. */
+  pickMember(id: string) {
+    this.memberDraft.set(id);
+    return this.addMember();
   }
   /** A new team lead by staff ID: on the team too, and looked up at once. */
   async setLead() {

@@ -99,6 +99,8 @@ const TYPE_ICON: Record<string, string> = {
               @for (t of types; track t[0]) { <option [value]="t[0]" [selected]="filters().type === t[0]">{{ t[1] }}</option> }
             </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
           </label>
+          <!-- Owner (17 Dec 2026): with no disaster recorded the filter could only say "not linked", so it shows once there is one. -->
+          @if (disasters().length || filters().event_id) {
           <label class="fp"><span class="pl">Disaster</span>
             <select [value]="filters().event_id ?? ''" (change)="setDisaster($any($event.target).value)">
               <option value="" [selected]="!filters().event_id">All reports</option>
@@ -107,6 +109,7 @@ const TYPE_ICON: Record<string, string> = {
               @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="filters().event_id === d.id">{{ d.name }}</option> }
             </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
           </label>
+          }
           <h3>Received between</h3>
           <div class="dates" role="group" aria-label="Received between">
             <label class="fp"><span class="pl">From</span><input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>

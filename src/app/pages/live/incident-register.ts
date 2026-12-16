@@ -85,6 +85,8 @@ export interface DisasterName {
           @for (t of types; track t[0]) { <option [value]="t[0]" [selected]="filters().type === t[0]">{{ t[1] }}</option> }
         </select>
       </label>
+      <!-- Owner (17 Dec 2026): with no disaster recorded the filter could only say "not linked", so it shows once there is one. -->
+      @if (disasters().length || filters().event_id) {
       <label class="pick"><span class="sr-only">Disaster</span>
         <select [value]="filters().event_id ?? ''" (change)="setDisaster($any($event.target).value)">
           <option value="" [selected]="!filters().event_id">All reports</option>
@@ -93,6 +95,7 @@ export interface DisasterName {
           @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="filters().event_id === d.id">{{ d.name }}</option> }
         </select>
       </label>
+      }
       <label class="pick date">From<input type="date" [value]="filters().from ?? ''" [max]="filters().to || null" (change)="set({ from: $any($event.target).value })" /></label>
       <label class="pick date">To<input type="date" [value]="filters().to ?? ''" [min]="filters().from || null" (change)="set({ to: $any($event.target).value })" /></label>
       <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search reports</span>
