@@ -101,18 +101,8 @@ import { ToastHost } from './toasts';
               <app-icon name="chat" />@if (chatUnread()) { <span>{{ chatUnread() }}</span> }
             </a>
           }
-          @if (access.signedIn()?.superAdmin) {
-            <label class="field viewas">
-              <span class="sr-only">View the portal as</span>
-              <span class="avatar tone-brand">{{ myInitials() }}</span>
-              <!-- UI review FE-01 (3 Dec 2026): each option says whether it is selected. A [value] on the select was set before its options existed, so the browser showed the first person. -->
-              <select (change)="viewAs($any($event.target).value, $any($event.target))" [title]="access.current().name + ' · ' + access.current().role">
-                @for (p of access.all(); track p.id) { <option [value]="p.id" [selected]="p.id === access.current().id">{{ p.name }}</option> }
-              </select>
-            </label>
-          } @else {
-            <div class="me" [title]="access.current().name + ' · ' + access.current().role"><span class="avatar tone-brand">{{ myInitials() }}</span><div class="who"><b>{{ access.current().name }}</b><small>{{ access.current().role }}</small></div></div>
-          }
+          <!-- Owner (17 Dec 2026): no "view the portal as" dropdown on the account pill; everyone sees their own name and role. -->
+          <div class="me" [title]="access.current().name + ' · ' + access.current().role"><span class="avatar tone-brand">{{ myInitials() }}</span><div class="who"><b>{{ access.current().name }}</b><small>{{ access.current().role }}</small></div></div>
           <button type="button" class="btn small" (click)="signOut()">Sign out</button>
         </header>
         @if (access.viewingAs()) {
@@ -192,12 +182,9 @@ import { ToastHost } from './toasts';
     .grow { flex: 1 1 0; min-width: 0; }
     .field { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--brand); background: var(--brand-50); color: var(--brand-700); }
     .field select { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 210px; cursor: pointer; text-overflow: ellipsis; --chev: var(--brand-700); --chev-x: var(--s-0); }
-    .viewas { border-color: var(--muted); background: var(--white); color: var(--ink); padding-left: var(--s-1); }
     .menu { display: none; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); align-items: center; gap: var(--s-2); cursor: pointer; }
     @media (max-width: 1099px) {
       .me .who { display: none; }
-      .viewas { position: relative; padding: 0 var(--s-1); }
-      .viewas select { position: absolute; inset: 0; width: 100%; max-width: none; opacity: 0; }
     }
     @media (max-width: 760px) {
       .side { display: none; max-width: none; flex-basis: 100%; }
@@ -211,9 +198,9 @@ import { ToastHost } from './toasts';
     @media (max-width: 600px) {
       .grow { display: none; }
       .menu { margin-right: auto; }
-      .top > .field:not(.viewas) { order: 8; }
+      .top > .field { order: 8; }
       .gsearch { order: 9; flex: 1 1 0; min-width: 0; max-width: none; }
-      .top > .field:not(.viewas) { min-width: 0; flex: 0 1 auto; }
+      .top > .field { min-width: 0; flex: 0 1 auto; }
       .field select { max-width: 160px; }
     }
     main { padding: var(--s-4) var(--s-5) var(--s-7); display: flex; flex-direction: column; gap: var(--s-3); } main:focus { outline: none; }

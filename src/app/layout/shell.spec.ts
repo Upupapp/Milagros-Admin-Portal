@@ -124,26 +124,22 @@ describe('the portal shell', () => {
     expect(steps.every((b) => b.disabled)).toBe(true);
   });
 
-  it('shows the person in view on the account pill, and the selected option is always the person in view (UI review FE-01)', async () => {
+  it('shows the person in view on the account pill, with no "view as" dropdown (owner, 17 Dec 2026)', async () => {
     const { harness, access } = await open('/');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
-    const pill = () => body.querySelector<HTMLSelectElement>('.viewas select')!;
-    expect(pill().value).toBe(access.current().id);
-    expect(pill().selectedOptions[0].textContent).toBe('Super Admin');
+    const pill = () => body.querySelector<HTMLElement>('header.top .me')!;
+    expect(body.querySelector('header.top .viewas, header.top .me select')).toBeNull();
+    expect(pill().querySelector('b')!.textContent).toBe('Super Admin');
+    // A view set elsewhere still shows on the pill, with the way back to one's own view under the bar.
     await access.viewAs('mswdo2');
     harness.detectChanges();
-    expect(pill().value).toBe('mswdo2');
-    expect(
-      Array.from(pill().options)
-        .filter((o) => o.selected)
-        .map((o) => o.value),
-    ).toEqual([access.current().id]);
+    expect(pill().querySelector('b')!.textContent).toBe(access.current().name);
     expect(body.querySelector('.viewing')!.textContent).toContain('You are viewing the portal as');
     await access.viewAs('sa');
     harness.detectChanges();
-    expect(pill().value).toBe('sa');
-    expect(pill().selectedOptions[0].textContent).toBe('Super Admin');
+    expect(pill().querySelector('b')!.textContent).toBe('Super Admin');
+    expect(body.querySelector('.viewing')).toBeNull();
   });
 });
 

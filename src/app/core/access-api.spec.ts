@@ -301,7 +301,7 @@ describe('access from the server (API mode)', () => {
     expect(tabKeys(access)).toHaveLength(14);
   });
 
-  it('says so when switching view fails, and the picker stays on the person in view', async () => {
+  it('keeps the person in view when switching view fails, and the account pill has no picker (owner, 17 Dec 2026)', async () => {
     const access = setup();
     const harness = await RouterTestingHarness.create();
     await access.signInWithPassword('sa@milagros-admin.test', 'demo');
@@ -311,25 +311,12 @@ describe('access from the server (API mode)', () => {
       c.path.startsWith('/staff/view-as/') ? { status: 503, body: { error: { code: 'INTERNAL', message: 'down' } } } : undefined,
     );
     const body = harness.routeNativeElement!.ownerDocument.body;
-    const picker = body.querySelector('.viewas select') as HTMLSelectElement;
-    picker.value = 'mswdo2';
-    picker.dispatchEvent(new Event('change'));
-    await until(
-      () => !!body.querySelector('p.viewing[role=alert]'),
-      () => harness.detectChanges(),
-    );
-    expect(body.querySelector('p.viewing[role=alert]')!.textContent).toContain(
-      "Couldn't switch the view. Something went wrong on the server",
-    );
-    expect(picker.value).toBe('sa');
+    expect(body.querySelector('.viewas, header.top .me select')).toBeNull();
+    await access.viewAs('mswdo2').catch(() => undefined);
+    harness.detectChanges();
     expect(access.viewingAs()).toBe(false);
-    expect(Array.from(picker.options).map((o) => o.textContent!.trim())).toEqual([
-      'Super Admin',
-      'MSWDO Staff 2',
-      'Brgy. Tawad Staff 1',
-      'Content Editor 1',
-      'Auditor',
-    ]);
+    expect(access.current().id).toBe('sa');
+    expect(body.querySelector('header.top .me b')!.textContent).toBe('Super Admin');
   });
 
   it('takes the barangay limit from the server’s sidebar', async () => {

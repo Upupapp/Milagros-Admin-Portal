@@ -76,14 +76,14 @@ describe('signing in', () => {
     expect(router.url).toBe('/sign-in');
   });
 
-  it('lets only the Super Admin view the portal as someone else', async () => {
+  it('lets only the Super Admin view the portal as someone else, with no dropdown for it on the bar (owner, 17 Dec 2026)', async () => {
     const staff = await start('mswdo2');
     expect(staff.q('.viewas select')).toHaveLength(0);
     staff.access.viewAs('sa');
     expect(staff.access.current().id).toBe('mswdo2');
     TestBed.resetTestingModule();
     const sa = await start('sa');
-    expect(sa.q('.viewas select')).toHaveLength(1);
+    expect(sa.q('.viewas select')).toHaveLength(0);
     sa.access.viewAs('viewer');
     sa.harness.detectChanges();
     expect(text(sa.q('.viewing')[0])).toContain('viewing the portal as Auditor');
