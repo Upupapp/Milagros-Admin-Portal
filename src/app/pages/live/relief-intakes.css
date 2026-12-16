@@ -431,8 +431,26 @@ form > .btn {
 .find {
   display: grid;
 }
+.filt {
+  display: grid;
+  gap: var(--s-2);
+}
+/* With no request open the list is the page: search, the status choice and the program sit in one row. */
+.split:not(.picked) .filt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.split:not(.picked) .find {
+  flex: 2 1 16rem;
+}
+.split:not(.picked) .prog-filter {
+  flex: 1 1 12rem;
+}
 .segbar.show {
   justify-self: start;
+  flex: none;
 }
 .segbar.show > button {
   min-height: var(--ctl-sm);

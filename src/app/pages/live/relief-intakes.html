@@ -10,13 +10,13 @@
  <div class="split" [class.picked]="!!id()">
   <aside class="card side" aria-label="Relief requests">
    <div class="sidehead"><h1>Relief requests</h1>@if(list.page();as page){<span class="count">{{page.items.length}}{{page.next_cursor?'+':''}}</span>}</div>
-   <form class="find" role="search" (ngSubmit)="search()"><input type="search" maxlength="100" name="query" aria-label="Search by family name" placeholder="Search a family" [ngModel]="list.filter().query" (ngModelChange)="setFilter('query',$event)" [disabled]="list.busy()"/></form>
+   <div class="filt"><form class="find" role="search" (ngSubmit)="search()"><input type="search" maxlength="100" name="query" aria-label="Search by family name" placeholder="Search a family" [ngModel]="list.filter().query" (ngModelChange)="setFilter('query',$event)" [disabled]="list.busy()"/></form>
    <div class="segbar show" role="group" aria-label="Show requests">
     <button type="button" [class.on]="list.filter().stage===''" [attr.aria-pressed]="list.filter().stage===''" [disabled]="list.busy()" (click)="setFilter('stage','')">All</button>
     <button type="button" [class.on]="list.filter().stage==='requested'" [attr.aria-pressed]="list.filter().stage==='requested'" [disabled]="list.busy()" (click)="setFilter('stage','requested')">New</button>
     <button type="button" [class.on]="list.filter().stage==='under_review'" [attr.aria-pressed]="list.filter().stage==='under_review'" [disabled]="list.busy()" (click)="setFilter('stage','under_review')">Under review</button>
    </div>
-   @if(programs().length>1||hasOverall()){<label class="prog-filter"><span class="sr-only">Program</span><select name="program" [ngModel]="list.filter().program" (ngModelChange)="setFilter('program',$event)" [disabled]="list.busy()"><option value="">All your programs</option>@if(hasOverall()){<option value="unassigned">No program yet</option>}@for(program of programs();track program.key){<option [value]="program.key">{{program.label}}</option>}</select></label>}
+   @if(programs().length>1||hasOverall()){<label class="prog-filter"><span class="sr-only">Program</span><select name="program" [ngModel]="list.filter().program" (ngModelChange)="setFilter('program',$event)" [disabled]="list.busy()"><option value="">All your programs</option>@if(hasOverall()){<option value="unassigned">No program yet</option>}@for(program of programs();track program.key){<option [value]="program.key">{{program.label}}</option>}</select></label>}</div>
    @if(list.error()&&list.context()){<p class="notice bad" role="alert">{{list.error()}}</p>}
    @if(list.busy()&&!rows().length){<p class="muted" role="status">Loading requests…</p>}
    <ul class="rows">@for(row of rows();track row.intake.id){<li><a class="row" [class.on]="row.intake.id===id()" [attr.aria-current]="row.intake.id===id()?'page':null" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]">
