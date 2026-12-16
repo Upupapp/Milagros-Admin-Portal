@@ -147,9 +147,11 @@ describe("an incident report's Chat screen in Command & response", () => {
     const t = open('resident-user');
     await until(() => text(t.el).includes('still flooded'), t.tick);
     expect(t.api.get).toHaveBeenCalledWith('/staff/command-incidents/inc-1/chat', { query: { after: undefined } });
-    const steps = t.el.querySelector('nav[aria-label="Selected incident screens"]')!;
-    expect(text(steps.querySelector('a.on'))).toBe('Chat');
-    expect(steps.querySelector('a.on')!.getAttribute('href')).toBe('/sakuna/command-and-response/chat/inc-1');
+    // Redesign A (16 Dec 2026): Chat is a button in the header, marked while open; the steps list makes way for it.
+    const chat = t.el.querySelector('.pagehead .phact a.on')!;
+    expect(text(chat)).toBe('Chat');
+    expect(chat.getAttribute('href')).toBe('/sakuna/command-and-response/chat/inc-1');
+    expect(t.el.querySelector('ol.csteps')).toBeNull();
     expect(text(t.el.querySelector('.pagehead .csub'))).toContain('IR-2026-0001');
     expect(t.el.querySelector('aside.bpanel[aria-label="Selected report"]')).not.toBeNull();
     expect(text(t.el)).toContain('For emergencies call 911.');

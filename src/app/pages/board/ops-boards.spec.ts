@@ -207,11 +207,11 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(el.querySelector('.pagehead .csub')?.textContent).toContain('IR-2026-0010');
     expect(el.querySelector('.pagehead a.back')?.getAttribute('href')).toBe('/sakuna/incident-reports');
     expect(el.querySelector('app-board-tabs')).toBeNull();
-    const steps = el.querySelector('nav[aria-label="Selected incident screens"]')!;
-    expect(steps.querySelector('a.on')?.getAttribute('href')).toBe('/sakuna/command-and-response/incident/a');
-    // The six workflow screens, then the report's chat with its resident (23 Nov 2026).
-    expect(steps.querySelectorAll('a')).toHaveLength(7);
-    expect(steps.querySelectorAll('a')[6].getAttribute('href')).toBe('/sakuna/command-and-response/chat/a');
+    // Redesign A (16 Dec 2026): the six workflow steps one under the other, the report open; its chat is in the header.
+    const steps = el.querySelectorAll('ol.csteps > li.cstep');
+    expect(steps).toHaveLength(6);
+    expect(steps[0].classList).toContain('open');
+    expect(el.querySelector('.pagehead .phact a[href="/sakuna/command-and-response/chat/a"]')).not.toBeNull();
   });
 });
 
