@@ -6,7 +6,7 @@ import { NavHistory } from '../core/nav-history';
 /**
  * A page's back link (owner, 10 Dec 2026, and 14 Dec 2026: "if I ever click on a button like this, it will go back
  * to the previous page where I was able to access the current page"). A click returns to the portal page the person
- * came from; opened straight from an address, a bookmark or after a reload there is no such page, so it opens
+ * came from; opened straight from an address or a bookmark there is no such page, so it opens
  * `appBackLink` (with `backQuery`) instead. The `href` is always that fallback, so a new tab, a copied link and the
  * link walk lead somewhere the person can open. `label()` names the page a click returns to, so the link never says
  * one page and opens another:

@@ -9,6 +9,8 @@ class Blank {}
 
 /** Owner (14 Dec 2026): the trail of pages a back link returns along, as the browser's Back button would. */
 describe('NavHistory', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
   function setup() {
     TestBed.configureTestingModule({
       providers: [
@@ -51,6 +53,54 @@ describe('NavHistory', () => {
     await router.navigateByUrl('/list');
     await router.navigateByUrl('/advisory');
     await router.navigateByUrl('/advisory?step=Withdraw');
+    expect(history.previous()?.url).toBe('/list');
+  });
+
+  /** A reload starts the app again in the same tab. */
+  function reload() {
+    TestBed.resetTestingModule();
+    return setup();
+  }
+
+  it('a reload keeps the page the person came from, and the pages before it (Kim, 17 Dec 2026)', async () => {
+    const first = setup();
+    await first.router.navigateByUrl('/list');
+    await first.router.navigateByUrl('/advisory');
+    await first.router.navigateByUrl('/coverage?step=1');
+    const { history, router } = reload();
+    await router.navigateByUrl('/coverage?step=1');
+    expect(history.previous()).toEqual({ url: '/advisory', title: 'Advisory' });
+    expect(history.back()).toBe(true);
+    await until(() => router.url === '/advisory');
+    expect(history.previous()?.url).toBe('/list');
+  });
+
+  it('another address opened in the same tab starts fresh', async () => {
+    const first = setup();
+    await first.router.navigateByUrl('/list');
+    await first.router.navigateByUrl('/advisory');
+    const { history, router } = reload();
+    await router.navigateByUrl('/coverage');
+    expect(history.previous()).toBeNull();
+  });
+
+  it('signing out forgets the pages, also after a reload', async () => {
+    const { history, router } = setup();
+    await router.navigateByUrl('/list');
+    await router.navigateByUrl('/advisory');
+    await router.navigateByUrl('/sign-in');
+    await router.navigateByUrl('/coverage');
+    expect(history.previous()).toBeNull();
+    const again = reload();
+    await again.router.navigateByUrl('/coverage');
+    expect(again.history.previous()).toBeNull();
+  });
+
+  it('works when what is stored cannot be read', async () => {
+    sessionStorage.setItem('milagros-admin.nav-trail.v1', '{broken');
+    const { history, router } = setup();
+    await router.navigateByUrl('/list');
+    await router.navigateByUrl('/advisory');
     expect(history.previous()?.url).toBe('/list');
   });
 
