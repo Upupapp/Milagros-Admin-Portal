@@ -3043,6 +3043,15 @@ export class LiveCommandPage {
         ],
       }));
   }
+  /** The "Some details need fixing" message is already listed above the step's button, so the top of the page skips it. */
+  errorShownInline() {
+    const e = this.error();
+    return (
+      e.startsWith('Some details need fixing.') &&
+      ((this.view === 'validate' && this.verifyTried() && this.triageProblems().length > 0) ||
+        (this.view === 'dispatch' && this.dispatchTried() && this.dispatchProblems().length > 0))
+    );
+  }
   /** Set after a save was refused for missing details, so the list shows above the button. */
   readonly verifyTried = signal(false);
   private invalidateChecks(target: 'triage' | 'resource') {

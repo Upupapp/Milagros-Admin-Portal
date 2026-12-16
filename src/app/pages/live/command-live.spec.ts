@@ -1794,8 +1794,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(invalid('.sendpart select')).toBe('false');
     click(card as HTMLElement, 'Send the team');
     fixture.detectChanges();
-    const alert = el.querySelector('p.note.bad[role="alert"]')!;
-    expect(alert.textContent).toContain('Some details need fixing. Nothing was sent; your entries are kept.');
+    // Owner (16 Dec 2026): what is missing is listed in an alert right above Send, not repeated at the top of the page.
+    const alert = card.querySelector('ul.vmissing[role="alert"]')!;
+    expect(alert.textContent).toContain('Still needed before sending:');
+    expect(el.querySelector('p.note.bad[role="alert"]')).toBeNull();
     expect(invalid('.team input[type="checkbox"]')).toBe('true');
     expect(invalid('.sendpart select')).toBe('true');
     expect(invalid('.sendpart textarea[required]')).toBe('true');
