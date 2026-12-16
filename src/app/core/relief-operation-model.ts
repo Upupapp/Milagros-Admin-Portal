@@ -175,7 +175,7 @@ export class ReliefOperationModel {
       !exactDecimalValid(selection.quantity, item.unit.precision)
     ) {
       this.conflict.set(true);
-      this.error.set('The selected mapping no longer matches the current assessment sources. Refresh and review.');
+      this.error.set('The program details changed. Reload and choose the program again.');
       return false;
     }
     const p: OperationPending = {

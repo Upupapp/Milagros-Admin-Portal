@@ -251,7 +251,7 @@ function seedFacts(): ReportFact[] {
       situation: '/sakuna/command-and-response/queue',
       vulnerability: '/residents/household-vulnerability',
       evacuation: '/sakuna/evacuee-monitoring',
-      relief: '/sakuna/relief-and-logistics/overview',
+      relief: '/sakuna/relief-and-logistics',
       damage: '/sakuna/damage-and-needs',
     };
     rows.push({

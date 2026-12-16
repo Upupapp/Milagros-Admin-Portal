@@ -140,7 +140,7 @@
                 <div class="rgrid2">
                   <label class="rfield"
                     >Warehouse<select [ngModel]="warehouse()" (ngModelChange)="filters($event, item())" [disabled]="locked()">
-                      <option value="">Choose warehouse</option>
+                      <option value="">Choose a warehouse</option>
                       @for (w of c.warehouses; track w.id) {
                         <option [value]="w.id">{{ w.name }}</option>
                       }

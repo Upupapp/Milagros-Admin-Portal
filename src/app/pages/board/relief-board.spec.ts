@@ -183,8 +183,8 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
   it('an older server without these fields says so; the rest of the page keeps its figures', async () => {
     const { relief_by_barangay: _b, relief_by_item: _i, ...older } = SUMMARY.relief.data;
     const { card, el } = await render(() => ({ ...SUMMARY, relief: ok(older) }));
-    expect(card('rb-h').textContent).toContain('Releases by barangay need the latest server.');
-    expect(card('ri-h').textContent).toContain('Releases by item need the latest server.');
+    expect(card('rb-h').textContent).toContain('Releases by barangay can’t be shown yet.');
+    expect(card('ri-h').textContent).toContain('Releases by item can’t be shown yet.');
     expect(el.textContent).toContain('Released this week4');
   });
 });

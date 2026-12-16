@@ -205,7 +205,7 @@ describe('empty batch creation and current identity safety', () => {
     expect(s.page.notice()).toContain('It is not clear which earlier request made it');
     s.api.current.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'Missing'));
     await s.page.readCurrent();
-    expect(s.page.error()).toContain('not proof');
+    expect(s.page.error()).toContain('It may still have been created');
     await s.page.submit();
     expect(s.api.create).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(s.page.pending()?.body)).toBe(frozen);

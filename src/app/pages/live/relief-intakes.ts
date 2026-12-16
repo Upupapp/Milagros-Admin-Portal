@@ -12,6 +12,8 @@ import type { DecisionDetailR2 } from '../../core/relief-coverage-extension';
 import { ReliefIntakeAssessmentModel } from '../../core/relief-intake-assessment';
 import type { AssessmentFilter } from '../../core/relief-intake-assessment';
 import { distributionPhaseLabel } from '../../core/relief-distribution-view';
+import { handOutPrograms, readProgramRules } from '../../core/relief-program-summary';
+import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
 import { plainQty } from '../../core/relief-qty';
 import { reasonText } from '../../core/relief-reason-text';
@@ -160,6 +162,8 @@ export class ReliefIntakesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly coverageApi = inject(ReliefCoverageApi);
+  private readonly operations = inject(ReliefOperationsApi);
+  private reliefRead: AbortController | null = null;
   private readonly params = toSignal(this.route.paramMap);
   private readonly storage = {
     getItem: (key: string) => sessionStorage.getItem(key),
@@ -196,11 +200,27 @@ export class ReliefIntakesPage {
   readonly hasOverall = computed(
     () => this.list.context()?.assignments.some((assignment) => assignment.scope.kind === 'tulong_overall') ?? false,
   );
-  readonly programs = computed(() => {
+  /** The programs the person reviews, from their assignments (every Tulong program, for the Super Admin). */
+  private readonly assignedPrograms = computed(() => {
     const programs = new Map<string, string>();
     for (const assignment of this.list.context()?.assignments ?? [])
       if (assignment.scope.kind === 'program') programs.set(assignment.scope.program.key, assignment.scope.program.label);
     return [...programs].map(([key, label]) => ({ key, label }));
+  });
+  /** Program keys with a published relief rule, once read; null until then (owner, 17 Dec 2026). */
+  private readonly reliefKeys = signal<Set<string> | null>(null);
+  /**
+   * The program filter: only programs that give relief (residents can ask only for those), plus any program a listed
+   * request already has. Every other Tulong program (AICS, TESDA, PWD…) is not a relief program and is left out.
+   */
+  readonly programs = computed(() => {
+    const keys = this.reliefKeys(),
+      listed = new Set(
+        this.rows()
+          .map((r) => r.program?.key)
+          .filter((k): k is string => !!k),
+      );
+    return keys ? this.assignedPrograms().filter((p) => keys.has(p.key) || listed.has(p.key)) : this.assignedPrograms();
   });
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.intake_id !== this.id());
   /** The last list and request shown, kept on screen while a fresh copy loads after a save. */
@@ -279,7 +299,19 @@ export class ReliefIntakesPage {
       this.model.conflict();
       untracked(() => this.reviewed.set(false));
     });
+    effect(() => {
+      const programs = this.assignedPrograms();
+      untracked(() => {
+        this.reliefRead?.abort();
+        if (!programs.length || !this.enabled) return;
+        const controller = (this.reliefRead = new AbortController());
+        void readProgramRules(this.operations, programs, controller.signal).then((list) => {
+          if (!controller.signal.aborted) this.reliefKeys.set(new Set(handOutPrograms(list).map((p) => p.key)));
+        });
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
+      this.reliefRead?.abort();
       this.decisionEpoch++;
       this.model.destroy();
       this.list.destroy();

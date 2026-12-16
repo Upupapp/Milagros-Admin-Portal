@@ -64,7 +64,7 @@ const day = (d: Date) => manilaDay(d);
         <a class="bcard go lift rise d2" [routerLink]="[base, 'stock-ledger']" aria-labelledby="rb-h" [attr.aria-busy]="pBusy()">
           <div class="bhead"><h2 id="rb-h">Releases by barangay</h2>@if (byBrgy(); as rows) { <span class="bnote">{{ brgyLine() }}</span> }</div>
           @if (pError()) { <p class="bempty" role="alert">{{ pError() }}</p> }
-          @else if (byBrgySrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <p class="bempty" role="status">Releases by barangay need the latest server.</p> }
+          @else if (byBrgySrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <p class="bempty" role="status">Releases by barangay can’t be shown yet.</p> }
           @else if (byBrgy(); as rows) {
             @if (rows.length) {
               <table class="blist rb"><caption class="sr-only">Releases by barangay, {{ periodWords() }}</caption>
@@ -79,7 +79,7 @@ const day = (d: Date) => manilaDay(d);
         </a>
         <a class="bcard go lift rise d2" [routerLink]="[base, 'stock-ledger']" aria-labelledby="ri-h">
           <h2 id="ri-h">By item</h2>
-          @if (byItemSrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <p class="bempty" role="status">Releases by item need the latest server.</p> }
+          @if (byItemSrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <p class="bempty" role="status">Releases by item can’t be shown yet.</p> }
           @else if (byItem(); as items) {
             @if (items.length) {
               <ul class="items">@for (i of items; track i.item + i.unit) { <li><span>{{ i.item }}</span><b>{{ qty(i.quantity) }} <small>{{ i.unit }}</small></b></li> }</ul>

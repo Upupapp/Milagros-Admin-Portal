@@ -440,7 +440,7 @@ export class StockBatchCreatePage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && e.status === 404)
-          this.error.set('Current reference not found or visible. This is not proof of noncommit; creation remains blocked.');
+          this.error.set('We couldn’t find the new batch yet. It may still have been created: check Stock before making it again.');
         else this.handle(e);
       }
     } finally {

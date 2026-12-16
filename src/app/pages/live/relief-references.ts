@@ -805,7 +805,7 @@ export class ReliefReferencesPanel {
     this.key = null;
     this.error.set('');
     this.invalid.set([]);
-    this.notice.set('The unconfirmed request was set aside. Check the saved records before sending it again.');
+    this.notice.set('We couldn’t confirm your last change. Check the list before saving it again.');
   }
 
   /** Opens a record for editing from its current server copy. */

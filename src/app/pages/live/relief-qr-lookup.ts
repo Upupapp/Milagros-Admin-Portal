@@ -79,7 +79,7 @@ const LIST_PAGES = 5;
                     >Relief cycle<select name="cycle" required [ngModel]="model.cycle()" (ngModelChange)="setCycle($event)" [disabled]="model.busy()">
                       <option value="">Choose a cycle</option>
                       @for (o of cycleOptions(); track o.id) {
-                        <option [value]="o.id">{{ o.label }}</option>
+                        <option [value]="o.id">{{ o.label }}{{ o.open ? '' : ' · closed' }}</option>
                       }
                     </select></label
                   >

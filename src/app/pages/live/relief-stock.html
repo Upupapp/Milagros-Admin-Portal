@@ -28,7 +28,7 @@
   <h2 id="pending-heading">Check your last stock entry</h2>
   <p>The connection dropped before the server replied, so this entry may already be saved. Check it before you record anything else.</p>
   <p>
-    {{ p.kind === 'opening' ? 'Opening count' : 'Stock received' }} · quantity {{ p.body.fields.quantity }} · occurred {{
+    {{ p.kind === 'opening' ? 'Starting count' : 'Stock received' }} · quantity {{ p.body.fields.quantity }} · occurred {{
     when(p.body.fields.occurred_at) }}
   </p>
   <p>Source: {{ p.body.fields.source }} · reason: {{ p.body.fields.reason }}</p>
@@ -44,7 +44,7 @@
 } @if (canView() && !context() && !busy()) {
 <section class="rcard">
   <h2>Stock service unavailable</h2>
-  <p>No stock quantities or successful movements are inferred.</p>
+  <p>Try again in a moment.</p>
   <div class="racts"><button class="btn" (click)="load()">Retry stock access</button></div>
 </section>
 }
@@ -150,13 +150,13 @@
                   @if (s.opening.state === 'unknown') {
                   <p
                     class="goldtx"
-                    title="Stock received can’t give a true balance until someone records the first count and where it came from."
+                    title="Add stock to this batch after its starting count is entered."
                   >
-                    Opening count unknown
+                    No starting count yet
                   </p>
                   } @else {
                   <p>
-                    Opening count {{ quantity(s.opening.declaration.quantity) }} {{ s.opening.declaration.unit.unit_code }} · {{
+                    Starting count {{ quantity(s.opening.declaration.quantity) }} {{ s.opening.declaration.unit.unit_code }} · {{
                     when(s.opening.declaration.occurred_at) }}
                   </p>
                   } @for (r of s.receive.reasons; track r) { @if (r !== 'OPENING_UNKNOWN') {
@@ -216,14 +216,14 @@
   </dl>
   @if (l.opening.state === 'unknown') {
   <aside class="rnote warn">
-    <h3>Opening balance unknown</h3>
-    <p>Stock received can’t give a true balance until someone records the first count and where it came from.</p>
+    <h3>This batch has no starting count yet</h3>
+    <p>Count what is in it now and enter that first. New deliveries are added on top of it.</p>
     @if (context()?.capabilities?.declare_opening && view === 'stock-receive') {
     <div class="racts">
-      <button class="btn" [disabled]="locked() || busy()" (click)="changeMode('opening')">Declare opening count</button>
+      <button class="btn" [disabled]="locked() || busy()" (click)="changeMode('opening')">Enter the starting count</button>
     </div>
     } @else {
-    <p>Ask a staff member with Declare opening stock access to record the count.</p>
+    <p>Ask someone who can enter starting counts to do it.</p>
     }
   </aside>
   } @else {
@@ -247,13 +247,13 @@
 <section class="rcard">
   <h2>Someone changed this stock · your entries are kept</h2>
   <p>No automatic conversion or version update is applied to your entered quantity.</p>
-  <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="compare()">Compare current batch</button></div>
+  <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="compare()">Refresh the batch</button></div>
   @if (latest(); as n) {
-  <p>Reviewed batch · {{ quantity(l.balance.on_hand) }} {{ l.unit.unit_code }}</p>
-  <p>Current batch · {{ quantity(n.balance.on_hand) }} {{ n.unit.unit_code }} / precision {{ n.unit.precision }}</p>
+  <p>When you started · {{ quantity(l.balance.on_hand) }} {{ l.unit.unit_code }} on hand</p>
+  <p>Now · {{ quantity(n.balance.on_hand) }} {{ n.unit.unit_code }} on hand</p>
   <p>Your quantity: {{ input().quantity }} · source {{ input().source }}</p>
   <div class="racts">
-    <button class="btn" [disabled]="!!pending()" (click)="adopt()">Use the current batch and check my entries</button>
+    <button class="btn" [disabled]="!!pending()" (click)="adopt()">Use these numbers and check my entry</button>
   </div>
   }
 </section>
@@ -272,7 +272,7 @@
   <fieldset [disabled]="locked() || busy() || !canWrite() || storageError()">
     <div class="rgrid2">
       <label class="rfield"
-        >{{ mode() === 'opening' ? 'Opening count' : 'Quantity received' }} ({{ l.unit.unit_code }})
+        >{{ mode() === 'opening' ? 'Starting count' : 'Quantity received' }} ({{ l.unit.unit_code }})
         <span class="runit"
           ><input
             name="quantity"
@@ -339,7 +339,7 @@
     </div>
   </fieldset>
   @if (!canWrite()) {
-  <p class="rhint">Your own identity and the corresponding stock action permission are required.</p>
+  <p class="rhint">Stock opens with your own staff account and access to this warehouse.</p>
   }
 </form>
 } @if (outcome(); as o) {

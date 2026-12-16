@@ -208,7 +208,7 @@ describe('normal stock command safety', () => {
     api.recover.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'Not found'));
     await page.recover();
     expect(page.pending()).toEqual(original);
-    expect(page.error()).toContain('does not prove');
+    expect(page.error()).toContain('It may still be saved');
     await page.submit();
     expect(api.receive).toHaveBeenCalledTimes(1);
     expect(api.opening).not.toHaveBeenCalled();
@@ -605,7 +605,7 @@ describe('Final-QA L-1 and L-3: a refused opening count', () => {
     await page.submit();
     expect(api.opening).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Opening count (kg): enter a number with up to 3 decimal places; zero is allowed. Delivery proof: fill this in.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Starting count (kg): enter a number with up to 3 decimal places; zero is allowed. Delivery proof: fill this in.',
     );
     expect(page.input().confirmed).toBe(true);
     page.set('quantity', '10');
@@ -697,7 +697,7 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
     text();
     const exp = el.querySelector('tr.exp')!;
     expect(exp.textContent).toContain('On hand');
-    expect(exp.textContent).toContain('Opening count unknown');
+    expect(exp.textContent).toContain('No starting count yet');
     expect(exp.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?lot=lot');
     expect(el.querySelector('app-page-frame a.btn.ghost')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-adjust?lot=lot');
     expect(el.querySelector('.rowbtn')!.getAttribute('aria-expanded')).toBe('true');

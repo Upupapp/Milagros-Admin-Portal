@@ -191,9 +191,9 @@ export class StockCorrectionPage {
         {
           ACTION_REQUIRED: 'Current Adjust stock action is required',
           ASSIGNMENT_REQUIRED: 'Explicit office and warehouse assignment is required, including for administrators',
-          OPENING_UNKNOWN: 'An opening count must be declared first',
+          OPENING_UNKNOWN: 'Enter this batch’s starting count first',
           REFERENCE_INACTIVE: 'Item or warehouse is inactive',
-          UNIT_CHANGED: 'Current item and original lot unit differ',
+          UNIT_CHANGED: 'The item’s unit changed. Refresh the batch.',
         } as Record<string, string>
       )[code] ?? code
     );
@@ -380,7 +380,7 @@ export class StockCorrectionPage {
       return true;
     } catch {
       this.storageError.set(true);
-      this.error.set('Original result is available, but submitted status could not be cleared. Another correction remains blocked.');
+      this.error.set('The count was saved, but this browser couldn’t clear it. Reload the page before the next count.');
       return false;
     }
   }

@@ -165,7 +165,7 @@ import { BackLink } from '../back-link';
           (action)="dispatch($event)"
         />
         @if (model.context()?.history_complete === false) {
-          <p class="notice">The loaded accountability history is incomplete. Missing entries are not inferred.</p>
+          <p class="notice">Some older history couldn’t be loaded.</p>
         }
       }
       @if (model.original(); as original) {

@@ -218,10 +218,10 @@ export class ReliefStockPage {
     return (
       (
         {
-          OPENING_UNKNOWN: 'Opening count has not been declared',
+          OPENING_UNKNOWN: 'No starting count yet',
           ACTION_REQUIRED: 'Stock action permission required',
           REFERENCE_INACTIVE: 'Item or warehouse is inactive',
-          UNIT_CHANGED: 'Item unit or revision changed; review current data',
+          UNIT_CHANGED: 'The item changed. Refresh and check it.',
           EXPIRY_UNKNOWN: 'Expiry needs clarification',
           EXPIRED: 'Batch has expired',
           RECORDING_UNAVAILABLE: 'Stock recording service is unavailable',
@@ -410,7 +410,7 @@ export class ReliefStockPage {
       out: string[] = [];
     if (!exactDecimalValid(d.quantity, lot.unit.precision, opening))
       out.push(
-        `${opening ? 'Opening count' : 'Quantity received'} (${lot.unit.unit_code}): enter ${lot.unit.precision ? `a number with up to ${lot.unit.precision} decimal places` : 'a whole number'}${opening ? '; zero is allowed' : ', more than zero'}.`,
+        `${opening ? 'Starting count' : 'Quantity received'} (${lot.unit.unit_code}): enter ${lot.unit.precision ? `a number with up to ${lot.unit.precision} decimal places` : 'a whole number'}${opening ? '; zero is allowed' : ', more than zero'}.`,
       );
     if (!d.occurred_at || !Number.isFinite(time)) out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'}: fill this in.`);
     else if (time > Date.now()) out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'}: it cannot be in the future.`);
@@ -554,9 +554,7 @@ export class ReliefStockPage {
       return true;
     } catch {
       this.storageError.set(true);
-      this.error.set(
-        'The kept entry is unreadable or changed. It cannot be retried or replaced; the original result must be checked first.',
-      );
+      this.error.set('Your last entry couldn’t be read back. Check whether it was saved before entering anything else.');
       return false;
     }
   }
@@ -679,9 +677,7 @@ export class ReliefStockPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && e.status === 404)
-          this.error.set(
-            'Original result not found or not visible. This does not prove the entry was not recorded. The original details and reference are still kept.',
-          );
+          this.error.set('We couldn’t find your last entry yet. It may still be saved: check the stock history before entering it again.');
         else this.handle(e);
       }
     } finally {
