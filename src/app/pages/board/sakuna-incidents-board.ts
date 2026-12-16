@@ -185,14 +185,13 @@ const TYPE_ICON: Record<string, string> = {
               [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
           }
           @if (rows().length) {
-            <div class="scroll-x"><table class="blist" style="min-width: 740px"><caption class="sr-only">Reports</caption>
-              <thead><tr><th><span class="sr-only">Type</span></th><th>Report</th><th>Source</th><th>Disaster</th><th>Step</th><th class="r">Waiting</th></tr></thead>
+            <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Reports</caption>
+              <thead><tr><th><span class="sr-only">Type</span></th><th>Report</th><th>Disaster</th><th>Step</th><th class="r">Waiting</th></tr></thead>
               <tbody>@for (x of rows(); track x.kind + x.id) {
                 <tr [class.on]="isPicked(x)" (click)="pick(x)" [appRowOpen]="route(x)">
                   <td class="ic"><span [class]="'ico tone-' + sevTone(x)" aria-hidden="true"><app-icon [name]="icon(x)" [size]="16" /></span></td>
                   <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.title || 'Untitled' }}</span></button>
-                    <span class="s"><a class="ref" [routerLink]="route(x)" (click)="$event.stopPropagation()">{{ x.ref }}</a> · {{ x.barangay || 'Barangay not recorded' }} · {{ typeLabel(x.type) }}</span></td>
-                  <td><span [class]="'tag tone-' + sourceTone(x)">{{ sourceLabel(x) }}</span></td>
+                    <span class="s"><a class="ref" [routerLink]="route(x)" (click)="$event.stopPropagation()">{{ x.ref }}</a> · {{ x.barangay || 'Barangay not recorded' }} · {{ typeLabel(x.type) }} · {{ sourceLabel(x) }}</span></td>
                   <td class="disaster">{{ disasterLabel(x) }}</td>
                   <td class="stp">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
                   <td class="r">@if (x.phase !== 'closed' && x.phase !== 'legacy_closed' && x.legacy_status !== 'Closed') { <span class="w">{{ waited(x.received_at) }}</span> }@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> }</td>
