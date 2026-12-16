@@ -60,6 +60,12 @@ export class NormalCheckoutPage {
   readonly finalReviewed = signal(false);
   /** The one button is running its steps: what staff wrote and ticked stays until they are done. */
   readonly recording = signal(false);
+  /**
+   * Two staff on one family (Kim, 17 Dec 2026): what changed, said at the top of the page with the newest records already
+   * loaded. `retry` only when they could not be loaded.
+   */
+  readonly changed = signal<{ title: string; text: string; retry: boolean } | null>(null);
+  private refused: { version: number; members: string[] } | null = null;
   readonly now = signal(Date.now());
   readonly aggregateId = computed(() => this.params()?.get('id') ?? '');
   readonly actual = computed(
@@ -85,10 +91,15 @@ export class NormalCheckoutPage {
       who = !names.length ? 'they have' : names.length === 1 ? names[0] + ' has' : `these ${names.length} people have`;
     return `I checked in person that ${who} left.`;
   });
-  readonly staying = computed(() => {
+  /** Who is still inside and not leaving, and who had already left (Kim, 17 Dec 2026): two different answers in the Summary. */
+  readonly staying = computed(() => this.others((state) => state === 'present' || state === 'in_transit'));
+  readonly leftEarlier = computed(() => this.others((state) => state === 'departed'));
+  private others(is: (state: string | undefined) => boolean) {
     const chosen = this.model.selected();
-    return (this.model.current()?.display.members ?? []).filter((m) => !chosen.includes(m.member_id)).map((m) => m.name);
-  });
+    return (this.model.current()?.display.members ?? [])
+      .filter((m) => !chosen.includes(m.member_id) && is(this.stay(m.member_id)?.state))
+      .map((m) => m.name);
+  }
   /** The one recorded room every present member is in, or null when they are in different rooms (or none is present). */
   readonly commonPlace = computed(() => {
     const places = (this.model.current()?.aggregate.state.stays ?? [])
@@ -149,6 +160,8 @@ export class NormalCheckoutPage {
       .filter((d) => d.id !== shown && !seen.has(d.id) && !!seen.add(d.id))
       .sort((a, b) => (b.consumed_at ?? '9999').localeCompare(a.consumed_at ?? '9999'));
   });
+  readonly unusedDrafts = computed(() => this.savedDrafts().filter((d) => !d.consumed_at));
+  readonly earlierDepartures = computed(() => this.savedDrafts().filter((d) => !!d.consumed_at));
   /** "Expires 10:16 AM · 1 min 40 s left", then "Expired at 10:16 AM": the server holds a confirmation for 2 minutes. */
   expiryText(at: string) {
     const left = timeLeft(at, this.now());
@@ -323,6 +336,7 @@ export class NormalCheckoutPage {
     this.model.destroy();
     this.starting.set(false);
     this.startError.set('');
+    this.changed.set(null);
     this.stepsOpen.set(false);
     this.clearPhysical();
     if (!allowed || !this.enabled || !this.aggregateId()) return;
@@ -384,6 +398,7 @@ export class NormalCheckoutPage {
   }
   chooseMember(id: string, on: boolean) {
     this.clearPhysical();
+    this.changed.set(null);
     this.model.toggleMember(id, on);
     this.readRoomSoon();
   }
@@ -400,8 +415,68 @@ export class NormalCheckoutPage {
     if (!wanted()) return;
     this.readTimer = setTimeout(() => {
       this.reading.set(false);
-      if (wanted()) void this.model.reviewOptions();
+      if (wanted()) void this.readRoom();
     }, 500);
+  }
+  /** Someone else may have checked them out since the page was opened: they are unticked, and the page says so. */
+  async readRoom() {
+    const epoch = this.epoch,
+      chosen = this.model.selected();
+    await this.model.reviewOptions();
+    if (epoch !== this.epoch) return;
+    const gone = this.goneText(chosen);
+    if (gone) this.say('Someone else just updated this family', gone + ' ' + this.nextText());
+  }
+  /** "Sample Child Cruz already left.": only the people who were ticked and no longer are. */
+  private goneText(chosen: string[]) {
+    const off = chosen.filter((id) => !this.model.selected().includes(id)),
+      names = (ids: string[]) => ids.map((id, i) => (!i ? '' : i === ids.length - 1 ? ' and ' : ', ') + this.memberName(id)).join(''),
+      left = off.filter((id) => this.stay(id)?.state === 'departed'),
+      moved = off.filter((id) => !left.includes(id));
+    return [
+      left.length ? names(left) + ' already left.' : '',
+      moved.length ? names(moved) + ' can’t be checked out from this room now.' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+  private nextText() {
+    return this.stillHere().length ? 'Check who is leaving, then confirm again.' : 'No one is left to check out.';
+  }
+  private say(title: string, text: string, retry = false) {
+    this.changed.set({ title, text, retry });
+    afterNextRender(
+      () => {
+        const note = this.host.nativeElement.querySelector<HTMLElement>('#nc-changed');
+        note?.focus({ preventScroll: true });
+        note?.scrollIntoView?.({ block: 'center' });
+      },
+      { injector: this.injector },
+    );
+  }
+  /** The refused departure stays refused: only the newest records are read, and staff confirm again. */
+  async loadNewest() {
+    const was = this.refused,
+      epoch = this.epoch;
+    if (!was) return;
+    this.clearPhysical();
+    await this.model.renew();
+    if (epoch !== this.epoch) return;
+    const c = this.model.current();
+    if (!c) return this.changed.set(null);
+    if (this.model.conflict())
+      return this.say(
+        'Your departure was not recorded',
+        'The newest records could not be loaded. Check your connection, then try again.',
+        true,
+      );
+    this.refused = null;
+    if (c.aggregate.version === was.version)
+      return this.say('Your departure was not recorded', 'The newest records are loaded. ' + this.nextText());
+    this.say(
+      'Someone else just updated this family',
+      ['Your departure was not recorded.', this.goneText(was.members), this.nextText()].filter(Boolean).join(' '),
+    );
   }
   note(field: 'reported_destination' | 'follow_up_note', status: '' | 'recorded' | 'not_known_or_not_provided', detail = '') {
     this.clearPhysical();
@@ -498,6 +573,8 @@ export class NormalCheckoutPage {
     const source = this.manualSource().trim(),
       epoch = this.epoch,
       on = () => epoch === this.epoch && this.canManage() && !this.model.error() && !this.model.locked();
+    this.refused = { version: this.model.current()!.aggregate.version, members: this.model.selected() };
+    this.changed.set(null);
     this.recording.set(true);
     this.model.error.set('');
     try {
@@ -513,6 +590,7 @@ export class NormalCheckoutPage {
       if (epoch === this.epoch) {
         this.physicalDeparture.set(false);
         if (this.departed()) this.clearPhysical();
+        if (this.model.conflict() && this.model.current()) await this.loadNewest();
       }
     }
   }
@@ -539,6 +617,7 @@ export class NormalCheckoutPage {
   }
   async prepareAnother() {
     if (!this.canPrepareAnother()) return;
+    this.changed.set(null);
     this.clearPhysical();
     await this.model.refresh();
   }

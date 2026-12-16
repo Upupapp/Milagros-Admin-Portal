@@ -234,7 +234,6 @@ export class NormalCheckoutModel {
   readonly context = signal<NCContext | null>(null);
   readonly current = signal<NCCurrent | null>(null);
   readonly options = signal<NCOptions | null>(null);
-  readonly latest = signal<NCCurrent | null>(null);
   readonly draft = signal<NCDraft | null>(null);
   readonly pending = signal<NCPending | null>(null);
   readonly outcomes = signal<NCOutcome[]>([]);
@@ -276,7 +275,6 @@ export class NormalCheckoutModel {
   private aggregate = '';
   private epoch = 0;
   private controller = new AbortController();
-  private latestOptions: NCOptions | null = null;
   constructor(
     private api: NormalCheckoutApi,
     private storage: NCStorage,
@@ -294,8 +292,6 @@ export class NormalCheckoutModel {
     this.context.set(null);
     this.current.set(null);
     this.options.set(null);
-    this.latest.set(null);
-    this.latestOptions = null;
     this.draft.set(null);
     this.confirmation.set(null);
     this.selected.set([]);
@@ -435,7 +431,7 @@ export class NormalCheckoutModel {
       ]),
     ];
   }
-  private checkOptions(o: NCOptions, c: NCCurrent) {
+  private checkOptions(o: NCOptions, c: NCCurrent, members: string[]) {
     if (
       !keys(
         o,
@@ -444,7 +440,7 @@ export class NormalCheckoutModel {
       o.contract !== C ||
       o.aggregate_id !== this.aggregate ||
       o.aggregate_version !== c.aggregate.version ||
-      !same(o.member_ids, this.selected()) ||
+      !same(o.member_ids, members) ||
       o.complete !== true ||
       !authority(o.authority) ||
       !validCheckoutCounters(o) ||
@@ -462,7 +458,7 @@ export class NormalCheckoutModel {
         s.aggregate_id !== this.aggregate ||
         s.aggregate_version !== c.aggregate.version ||
         s.family_id !== c.aggregate.family_id ||
-        !same(s.member_ids, this.selected()) ||
+        !same(s.member_ids, members) ||
         !same(
           s.sources,
           o.counter_reads.map((r) => r.binding),
@@ -535,7 +531,6 @@ export class NormalCheckoutModel {
       this.confirmation.set(null);
       this.selected.set([]);
       this.departure.set(blank());
-      this.latest.set(null);
       this.conflict.set(false);
     } catch (e) {
       if (epoch === this.epoch) this.fail(e);
@@ -567,23 +562,53 @@ export class NormalCheckoutModel {
   }
   async reviewOptions() {
     if (this.locked() || !this.selected().length) return;
+    await this.readNewest();
+  }
+  /**
+   * After a refused departure (Kim, 17 Dec 2026): the newest records replace the old ones, so nothing stays locked. The
+   * refused draft is dropped and nothing is sent. When they can't be read, `conflict` stays on and this can be tried again.
+   */
+  async renew() {
+    if (this.busy() || this.pending() || this.storageError()) return;
+    await this.readNewest(true);
+  }
+  /** Reads the family, then the room of the people chosen. Anyone who can't be checked out anymore is no longer chosen. */
+  private async readNewest(afterRefusal = false) {
     const epoch = this.epoch;
     this.busy.set(true);
     try {
-      const c = await this.api.current(this.aggregate, this.controller.signal),
-        o = await this.api.options(this.aggregate, [...this.selected()], this.controller.signal);
+      const c = await this.api.current(this.aggregate, this.controller.signal);
       if (epoch !== this.epoch) return;
       await this.checkCurrent(c);
       if (epoch !== this.epoch) return;
-      this.checkOptions(o, c);
+      const members = this.stillChosen(c),
+        o = members.length ? await this.api.options(this.aggregate, [...members], this.controller.signal) : null;
+      if (epoch !== this.epoch) return;
+      if (o) this.checkOptions(o, c, members);
+      this.error.set('');
       this.current.set(c);
+      this.selected.set(members);
       this.options.set(o);
       this.confirmation.set(null);
+      if (afterRefusal) {
+        this.draft.set(null);
+        this.conflict.set(false);
+      }
     } catch (e) {
       if (epoch === this.epoch) this.fail(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** The chosen people who are still present, not in a transfer, and in one room. */
+  private stillChosen(c: NCCurrent) {
+    const { stays, transfers } = c.aggregate.state,
+      place = (member: string) => stays.find((s) => s.member_id === member && s.state === 'present')?.placement,
+      here = this.selected().filter(
+        (member) =>
+          !!place(member) && !transfers.some((t) => ['reserved', 'in_transit'].includes(t.state) && t.member_ids.includes(member)),
+      );
+    return here.filter((member) => same(place(member), place(here[0])));
   }
   resumeDraft(draftId: string) {
     if (this.locked()) return;
@@ -598,39 +623,6 @@ export class NormalCheckoutModel {
     );
     this.options.set(null);
     this.confirmation.set(null);
-  }
-  async compare() {
-    if (this.busy() || this.pending()) return;
-    const epoch = this.epoch;
-    this.busy.set(true);
-    try {
-      const c = await this.api.current(this.aggregate, this.controller.signal);
-      if (epoch !== this.epoch) return;
-      await this.checkCurrent(c);
-      if (epoch !== this.epoch) return;
-      const o = this.selected().length ? await this.api.options(this.aggregate, [...this.selected()], this.controller.signal) : null;
-      if (epoch !== this.epoch) return;
-      if (o) this.checkOptions(o, c);
-      this.latest.set(c);
-      this.latestOptions = o;
-      this.confirmation.set(null);
-      this.conflict.set(true);
-    } catch (e) {
-      if (epoch === this.epoch) this.fail(e);
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
-  }
-  adopt() {
-    if (this.busy() || this.pending() || !this.latest()) return;
-    this.error.set('');
-    this.current.set(this.latest());
-    this.options.set(this.latestOptions);
-    this.latest.set(null);
-    this.latestOptions = null;
-    this.draft.set(null);
-    this.confirmation.set(null);
-    this.conflict.set(false);
   }
   async save() {
     const o = this.options(),

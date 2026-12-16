@@ -549,7 +549,10 @@ describe('normal checkout page deliberate staff boundaries', () => {
     ]);
     expect(el.querySelector('.cgrid > aside.csum h2')!.textContent).toBe('Summary');
     expect(row('Leaving')).toBe('0 of 3');
-    expect(row('Stays')).toBe('Sample head, Sample child, Sample elder');
+    // Stays is only who is still inside; who already left has its own row (Kim, 17 Dec 2026).
+    expect(row('Stays')).toBe('Sample head, Sample child');
+    expect(row('Left earlier')).toBe('Sample elder');
+    expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent)).not.toContain('Refresh');
     // Everyone present is in one room: the summary names it once and the rows don't repeat it.
     expect(row('Room')).toBe('Recorded center and room');
     expect(row('Room now')).toBe('2 present / 1 family');
@@ -561,12 +564,13 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(page.model.selected()).toEqual(['a']);
     expect(row('Leaving')).toBe('1 of 3Sample head');
     expect(Array.from(el.querySelectorAll('aside.csum .lchip')).map((x) => x.textContent)).toEqual(['Sample head']);
-    expect(row('Stays')).toBe('Sample child, Sample elder');
+    expect(row('Stays')).toBe('Sample child');
     boxes[1].click();
     fixture.detectChanges();
     expect(row('Leaving')).toBe('2 of 3Sample headSample child');
     expect(Array.from(el.querySelectorAll('aside.csum .lchip')).map((x) => x.textContent)).toEqual(['Sample head', 'Sample child']);
-    expect(row('Stays')).toBe('Sample elder');
+    expect(row('Stays')).toBe('None');
+    expect(row('Left earlier')).toBe('Sample elder');
     page.model.options.set({ source, counter_reads: c.counter_reads, authority: c.authority } as unknown as NCOptions);
     fixture.detectChanges();
     // E2E 11 Dec 2026: "· read only" beside the room, though nothing in the summary can be changed.
@@ -626,8 +630,8 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent)).not.toContain('Check the room again');
     expect(el.querySelector('#nc-confirm ~ fieldset, section[aria-labelledby="nc-confirm"] fieldset')).toBeNull();
     // The draft the receipt shows is not listed again; the older one is listed once, dated, with nothing to press.
-    const lines = Array.from(el.querySelectorAll('.drafts .dline')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
-    expect(lines).toEqual(['1 person · departure recorded 10 Dec 2026, 9:00 AM']);
+    const lines = Array.from(el.querySelectorAll('.drafts > *')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
+    expect(lines).toEqual(['Earlier departures', 'Sample elder · 10 Dec 2026, 9:00 AM']);
     expect(el.querySelector('.drafts button')).toBeNull();
     expect(el.textContent).not.toMatch(/consumed/i);
   });
@@ -838,6 +842,95 @@ describe('normal checkout page deliberate staff boundaries', () => {
       // A new try needs a new tick; what was written stays.
       expect(page.physicalDeparture()).toBe(false);
       expect(page.manualSource()).toBe('Saw them leave');
+    });
+    const note = () => (fixture.nativeElement as HTMLElement).querySelector('#nc-changed');
+    /** The server refuses the first step; what is read next is what another staff member left. */
+    async function refused(after: (c: NCCurrent) => void, fail = false) {
+      await ready();
+      vi.spyOn(page.model, 'save').mockImplementation(async () => {
+        page.model.error.set('Refused');
+        page.model.conflict.set(true);
+      });
+      const renew = vi.spyOn(page.model, 'renew').mockImplementation(async () => {
+        if (fail) return;
+        const c = presentCurrent();
+        after(c);
+        page.model.current.set(c);
+        page.model.selected.set(page.model.selected().filter((id) => page.stay(id)?.state === 'present'));
+        page.model.error.set('');
+        page.model.conflict.set(false);
+      });
+      wrote('Saw them leave');
+      page.physicalDeparture.set(true);
+      await page.record();
+      fixture.detectChanges();
+      return renew;
+    }
+    const childLeft = (c: NCCurrent) => {
+      c.aggregate.version++;
+      c.aggregate.state.stays[1] = { ...c.aggregate.state.stays[1], state: 'departed', placement: null };
+    };
+    it('someone else changed the family first: says who left, keeps the others ticked and asks again (Kim, 17 Dec 2026)', async () => {
+      await refused(childLeft);
+      expect(note()!.textContent).toBe(
+        'Someone else just updated this familyYour departure was not recorded. Sample child already left. Check who is leaving, then confirm again.',
+      );
+      expect(note()!.querySelector('button')).toBeNull();
+      expect((fixture.nativeElement as HTMLElement).querySelector('.warning')).toBeNull();
+      expect(page.model.selected()).toEqual(['a']);
+      expect(page.manualSource()).toBe('');
+      expect(page.physicalDeparture()).toBe(false);
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Latest records');
+      page.chooseMember('a', false);
+      fixture.detectChanges();
+      expect(note()).toBeNull();
+    });
+    it('does not blame someone else when the family did not change', async () => {
+      await refused(() => undefined);
+      expect(note()!.textContent).toBe(
+        'Your departure was not recordedThe newest records are loaded. Check who is leaving, then confirm again.',
+      );
+    });
+    it('offers Try again only when the newest records could not be loaded', async () => {
+      const renew = await refused(childLeft, true);
+      expect(note()!.textContent).toContain('The newest records could not be loaded.');
+      const again = note()!.querySelector('button')!;
+      expect(again.textContent).toBe('Try again');
+      again.click();
+      await fixture.whenStable();
+      expect(renew).toHaveBeenCalledTimes(2);
+    });
+    it('says so when someone ticked had already left before anything was sent', async () => {
+      await ready();
+      vi.spyOn(page.model, 'reviewOptions').mockImplementation(async () => {
+        const c = presentCurrent();
+        childLeft(c);
+        page.model.current.set(c);
+        page.model.selected.set(['a']);
+      });
+      await page.readRoom();
+      fixture.detectChanges();
+      expect(note()!.textContent).toBe(
+        'Someone else just updated this familySample child already left. Check who is leaving, then confirm again.',
+      );
+    });
+    it('lists a draft not used yet under Saved drafts, apart from earlier departures', async () => {
+      await ready();
+      const c = presentCurrent(),
+        d = { consumed_at: null, selection, departure: {}, confirmation: null };
+      c.drafts = [
+        { ...d, id: 'unused' },
+        { ...d, id: 'done', consumed_at: '2026-12-10T01:00:00.000Z' },
+      ] as unknown as NCDraft[];
+      page.model.current.set(c);
+      fixture.detectChanges();
+      const blocks = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.drafts')).map((b) =>
+        Array.from(b.children).map((x) => x.textContent!.replace(/\s+/g, ' ').trim()),
+      );
+      expect(blocks).toEqual([
+        ['Earlier departures', 'Sample head, Sample child · 10 Dec 2026, 9:00 AM'],
+        ['Saved drafts', '2 people · not used yetReview draft'],
+      ]);
     });
     it('changing a note clears the tick', async () => {
       await ready();

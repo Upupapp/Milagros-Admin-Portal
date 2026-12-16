@@ -469,12 +469,24 @@ details > summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.btn.link {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--brand-700);
-  font-weight: 500;
+/* Someone else updated the family first (Kim, 17 Dec 2026): said once, at the top. */
+.changed {
+  display: grid;
+  gap: var(--s-1);
+  margin-bottom: var(--s-4);
+  padding: var(--s-4);
+  border: 1px solid var(--gold-300);
+  border-radius: var(--r-xl);
+  background: var(--gold-50);
+  color: var(--gold-800);
+}
+.changed b {
+  font-weight: 600;
+}
+.changed .btn {
+  justify-self: start;
+  margin-top: var(--s-2);
+}
+.changed:focus-visible {
+  outline: none;
 }

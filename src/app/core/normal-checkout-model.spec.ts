@@ -608,10 +608,11 @@ describe('checkout first-dispatch rejection proof', () => {
     expect(f.store.size).toBe(0);
     expect(m.conflict()).toBe(true);
     expect(m.canSave()).toBe(false);
-    await m.compare();
-    expect(m.latest()).not.toBeNull();
-    m.adopt();
+    await m.renew();
     expect(m.conflict()).toBe(false);
+    expect(m.error()).toBe('');
+    expect(m.selected()).toEqual(f.members.slice(0, 1));
+    expect(m.canSave()).toBe(true);
     expect(f.calls.save).toHaveLength(1);
     m.destroy();
   });
@@ -910,8 +911,49 @@ function uuidForErrorTest() {
   return '00000000-0000-4000-8000-000000009999';
 }
 
-describe('checkout deliberate current adoption clears old validated-read warning', () => {
-  it('keeps the warning through compare and clears it only when that validated current is adopted', async () => {
+describe('the newest records after a refused departure (Kim, 17 Dec 2026)', () => {
+  it('drops people who already left, keeps the others chosen, and unlocks', async () => {
+    const f = checkoutFixture(),
+      [first, second] = f.members,
+      m = await ready(f, [first, second]);
+    m.conflict.set(true);
+    f.editCurrent((c) => {
+      c.aggregate.version++;
+      c.aggregate.state.stays = c.aggregate.state.stays.map((s) =>
+        s.member_id === first ? { ...s, state: 'departed' as const, placement: null } : s,
+      );
+    });
+    await m.renew();
+    expect(m.error()).toBe('');
+    expect(m.selected()).toEqual([second]);
+    expect(m.options()?.member_ids).toEqual([second]);
+    expect(m.locked()).toBe(false);
+    expect(m.canSave()).toBe(true);
+    expect(m.departure().reported_destination.detail).toBe('GENERATED stated destination');
+    expect(f.calls.save).toHaveLength(0);
+    m.destroy();
+  });
+  it('stays locked when they cannot be read, and works when tried again', async () => {
+    const f = checkoutFixture(),
+      m = await ready(f),
+      read = f.api.current.bind(f.api);
+    m.conflict.set(true);
+    f.api.current = async () => {
+      throw new ApiError(503, 'GENERATED_UNAVAILABLE', 'unavailable');
+    };
+    await m.renew();
+    expect(m.conflict()).toBe(true);
+    expect(m.canSave()).toBe(false);
+    f.api.current = read;
+    await m.renew();
+    expect(m.conflict()).toBe(false);
+    expect(m.canSave()).toBe(true);
+    m.destroy();
+  });
+});
+
+describe('checkout validated current clears old validated-read warning', () => {
+  it('keeps the warning until the records are read and checked again', async () => {
     const f = checkoutFixture(),
       m = await ready(f),
       read = f.api.current.bind(f.api);
@@ -921,12 +963,8 @@ describe('checkout deliberate current adoption clears old validated-read warning
     await m.refresh();
     expect(m.error()).not.toBe('');
     f.api.current = read;
-    await m.compare();
-    expect(m.latest()).not.toBeNull();
-    expect(m.error()).not.toBe('');
-    m.adopt();
+    await m.renew();
     expect(m.error()).toBe('');
-    expect(m.latest()).toBeNull();
     expect(m.confirmation()).toBeNull();
     expect(f.calls.save).toHaveLength(0);
     m.destroy();
