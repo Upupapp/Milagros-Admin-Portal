@@ -17,8 +17,41 @@ export class RowOpen {
   protected open(e: MouseEvent) {
     const to = this.appRowOpen();
     if (!to || (e.target as HTMLElement | null)?.closest?.('a, input, select, textarea, label')) return;
+    // Handled here: the app-wide double-click (rowDoubleClickTarget) leaves this row alone.
+    e.stopPropagation();
     window.getSelection?.()?.removeAllRanges();
     const queryParams = this.appRowOpenQuery() ?? undefined;
     void (typeof to === 'string' ? this.router.navigateByUrl(to) : this.router.navigate([...to], { queryParams })).catch(() => {});
   }
+}
+
+/**
+ * Owner (16 Dec 2026): "people are used to double-clicking a row which opens something", on every list in the portal.
+ * For a table row without its own `appRowOpen`, a double click opens the first page the row links to inside the portal
+ * (its reference or name link). Not a download, a new tab, a mail or phone link, or a double click on a control.
+ */
+export function rowDoubleClickTarget(target: EventTarget | null): string | null {
+  const el = target as HTMLElement | null;
+  if (!el?.closest || el.closest('a, button, input, select, textarea, label, summary, [contenteditable="true"]')) return null;
+  const row = el.closest('tbody tr, [role="row"]');
+  if (!row) return null;
+  for (const a of Array.from(row.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
+    const href = a.getAttribute('href') ?? '';
+    if (href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/api/') && !a.hasAttribute('download') && a.target !== '_blank')
+      return href;
+  }
+  return null;
+}
+
+/** A row with no link but its own Open, View or Review button: that button (pressed for the double click). */
+export function rowDoubleClickButton(target: EventTarget | null): HTMLButtonElement | null {
+  const el = target as HTMLElement | null;
+  if (!el?.closest || el.closest('a, button, input, select, textarea, label, summary, [contenteditable="true"]')) return null;
+  const row = el.closest('tbody tr, [role="row"]');
+  if (!row) return null;
+  return (
+    Array.from(row.querySelectorAll<HTMLButtonElement>('button:not([disabled])')).find((b) =>
+      /^(open|view|review)\b/i.test((b.textContent ?? '').trim()),
+    ) ?? null
+  );
 }
