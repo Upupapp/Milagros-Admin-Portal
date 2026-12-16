@@ -269,3 +269,21 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
     expect(text).not.toContain('Your earlier decision was recorded');
   });
 });
+
+describe('New-user walk (16 Dec 2026): a grey Save says what is missing', () => {
+  it('names the next missing thing, ending with the review box', async () => {
+    const { fixture, page } = await setup();
+    const why = () => (fixture.nativeElement as HTMLElement).querySelector('p.notice[role=status]')?.textContent ?? '';
+    expect(page.decideBlocker()).toBe('Choose Approve or Decline.');
+    page.update('decision', 'decline');
+    expect(page.decideBlocker()).toBe('Write the reason the resident will see.');
+    page.update('citizenReason', 'SYNTHETIC reason');
+    expect(page.decideBlocker()).toBe('Tick the box to say you checked the request.');
+    fixture.detectChanges();
+    expect(why()).toContain('Not ready to save: Tick the box');
+    page.reviewed.set(true);
+    expect(page.decideBlocker()).toBe('');
+    page.update('decision', 'approve');
+    expect(page.decideBlocker()).toBe('Approve opens once the checks above are done.');
+  });
+});

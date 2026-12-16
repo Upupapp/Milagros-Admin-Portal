@@ -179,6 +179,27 @@ export class ReliefCoverageEditor {
       this.reviewedRegister() &&
       (this.reviewResult() !== 'confirmed_no_records' || !this.hasKnownRecords()),
   );
+  /**
+   * New-user walk (16 Dec 2026): a grey Save button never leaves the person guessing. The first thing still missing,
+   * in the order the page asks for it; empty when Save is ready or locked for a reason shown elsewhere.
+   */
+  readonly reviewBlocker = computed(() => {
+    const c = this.context();
+    if (this.locked() || !c.capabilities.review.allowed) return '';
+    if (c.gaps_complete !== true) return 'Some checks could not be read. Press Reload lists.';
+    if (!this.sourcePagesComplete() || !this.entryPagesComplete()) return 'Show all lists and records above first.';
+    const down = this.sources().filter((x) => x.status === 'unavailable');
+    if (down.length) return 'A list can’t be read right now. Try again later or press Reload lists.';
+    const open = c.gaps.find((x) => x.resolution !== 'review_source');
+    if (open) return this.text(open.code) + ' Fix this first.';
+    if (!this.reviewResult()) return 'Choose what you found.';
+    if (this.reviewResult() === 'confirmed_no_records' && this.hasKnownRecords())
+      return 'A list shows relief for this family, so choose “Matched the records found”.';
+    if (!this.reviewReference().trim()) return 'Write a note or proof of your check.';
+    if (this.reviewReference().length > 2000) return 'Keep the note under 2,000 characters.';
+    if (!this.reviewedRegister()) return 'Tick the box to say you checked every list.';
+    return '';
+  });
   private stamp(c: CoverageContextR3) {
     return JSON.stringify([
       c.actor,

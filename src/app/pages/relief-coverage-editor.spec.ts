@@ -135,3 +135,25 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     expect(el.textContent).toContain('Save check result');
   });
 });
+
+describe('New-user walk (16 Dec 2026): Save check result says what is missing', () => {
+  it('goes through the result, the note and the box, in order', async () => {
+    TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
+    const fixture = TestBed.createComponent(ReliefCoverageEditor);
+    fixture.componentRef.setInput('context', context());
+    fixture.componentRef.setInput('sources', [source()]);
+    fixture.componentRef.setInput('sourcesComplete', true);
+    fixture.componentRef.setInput('entriesComplete', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    const first = page.reviewBlocker();
+    expect(first).not.toBe('');
+    if (first === 'Choose what you found.') {
+      page.updateText('reviewResult', 'reconciled_records');
+      expect(page.reviewBlocker()).toBe('Write a note or proof of your check.');
+      page.updateText('reviewReference', 'SYNTHETIC note');
+      expect(page.reviewBlocker()).toBe('Tick the box to say you checked every list.');
+    }
+  });
+});

@@ -1,3 +1,4 @@
+import { plainQty } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -88,6 +89,25 @@ export class ReliefDecisionEditor {
       ((f.decision === 'approve' && this.mayApprove() && this.quantityValid()) ||
         (f.decision === 'decline' && this.mayDecline() && !!f.citizenReason.trim()))
     );
+  });
+  /** New-user walk (16 Dec 2026): what is still missing before Save, in plain words; empty when ready. */
+  readonly decideBlocker = computed(() => {
+    const f = this.form();
+    if (this.locked()) return '';
+    if (!f.decision) return 'Choose Approve or Decline.';
+    if (f.decision === 'approve' && !this.mayApprove()) return 'Approve opens once the checks above are done.';
+    if (f.decision === 'approve' && !this.quantityValid()) {
+      const m = this.context().mapping;
+      return m
+        ? `Enter the approved quantity: ${plainQty(m.line.quantity)} ${m.line.item.unit.unit_code}, as on the Program step.`
+        : 'Choose a program first.';
+    }
+    if (f.decision === 'decline' && !this.mayDecline()) return 'Declining is not open for this request.';
+    if (f.decision === 'decline' && !f.citizenReason.trim()) return 'Write the reason the resident will see.';
+    if (f.note && !this.noteAllowed()) return 'Remove the staff note: your role can’t add one.';
+    if (f.note.length > 2000 || f.reference.length > 2000 || f.citizenReason.length > 2000) return 'Keep each text under 2,000 characters.';
+    if (!this.reviewed()) return 'Tick the box to say you checked the request.';
+    return '';
   });
   // The stamp leaves out the time-bound binding and read times, so a renewal keeps the reviewer's entries (F-3).
   private stamp(c: DecisionDetailR2) {
