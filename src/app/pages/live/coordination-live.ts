@@ -499,6 +499,8 @@ export class LiveCoordinationPage {
    * lets them do in the directory, so "View only" is never a mystery: the role decides what, this page decides which.
    */
   readonly chosenStaff = computed(() => this.staffList()?.find((p) => p.id === this.person()) ?? null);
+  /** Redesign A (16 Dec 2026): opened from a person's page in Admin users, a link leads back to them. */
+  readonly fromUser = this.route.snapshot.queryParamMap?.get('back') === 'user';
   canDoText(p: { opens?: boolean; actions?: string[] }) {
     if (!p.actions) return '';
     if (!p.opens || !p.actions.includes('View')) return "Can't open the directory: their role doesn't include it.";

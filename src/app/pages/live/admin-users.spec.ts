@@ -53,8 +53,11 @@ describe('A5 admin users (API mode)', () => {
     expect(text()).toContain("The Super Admin's access cannot be changed here.");
     click('MSWDO Staff 2', 'td button');
     expect(text()).toContain('Brgy. Tawad, Bacolod');
-    expect(body.querySelector('a[href="/access/permissions/office-access?person=mswdo2"]')?.textContent?.trim()).toBe('Office assignments');
-    click('Give a role');
+    // Redesign A: one row per thing they can do, each with what they have now and one Change.
+    expect(body.querySelector('a[href="/access/permissions/office-access?person=mswdo2"]')?.getAttribute('aria-label')).toBe(
+      'Change the office assignments of MSWDO Staff 2',
+    );
+    click('Change', 'button[aria-label="Change the role of MSWDO Staff 2"]');
     await settle(() => body.querySelectorAll('[role=alertdialog] option').length > 1);
     const sel = body.querySelector<HTMLSelectElement>('[role=alertdialog] select')!;
     sel.value = 'desk-clerk';
@@ -63,7 +66,7 @@ describe('A5 admin users (API mode)', () => {
     confirm();
     await settle(() => text().includes('now has the role Desk clerk.'));
     expect(calls('/staff/users/u-m2/apply-role', 'POST')[0].body).toEqual({ role_key: 'desk-clerk', expected_version: 1 });
-    click('Change barangays');
+    click('Change', 'button[aria-label="Change the barangays of MSWDO Staff 2"]');
     const lgu = Array.from(body.querySelectorAll<HTMLInputElement>('[role=alertdialog] input[type=radio]'))[0];
     lgu.checked = true;
     lgu.dispatchEvent(new Event('change'));

@@ -525,7 +525,9 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     x.page.choosePerson('ed');
     await x.settle(() => !!x.el.querySelector('.cando'));
     const dd = Array.from(x.el.querySelectorAll('.cando dd')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
-    expect(dd).toEqual(['Content editor', 'See contacts only (view only).', 'Barangay Tawad and MDRRMO (set below)']);
+    // Redesign A: which contacts is said once, in the Now line above, not again here.
+    expect(dd).toEqual(['Content editor', 'See contacts only (view only).']);
+    expect(x.el.querySelector('.now')!.textContent).toContain('Barangay Tawad and MDRRMO');
     expect(x.page.canDoText({ opens: true, actions: mdrrmo.tabs.sakuna.items['Coordination directory'] })).toBe(
       'See contacts, Add and change contacts, See private details.',
     );

@@ -489,6 +489,7 @@
 </section>
 } @if(view==='matrix'){
 <section class="card stack access">
+  @if(fromUser&&chosenStaff();as p){<a class="back" routerLink="/access/admin-users" [queryParams]="{ person: p.id }"><app-icon name="back" [size]="14" />Back to {{p.name}}</a>}
   <p class="muted">
     Choose which contacts a staff member can see and change in the coordination directory. What they can do with them (edit, verify,
     publish) comes from their role.
@@ -519,7 +520,6 @@
     <dl>
       <div><dt>Role</dt><dd>{{p.role}}</dd></div>
       <div><dt>In the directory, their role lets them</dt><dd>{{canDoText(p)}}</dd></div>
-      <div><dt>Which contacts</dt><dd>{{a.scope?scopeText(a.scope):'None yet'}} (set below)</dd></div>
     </dl>
     <p class="phint">What they can do comes from their role, given in Admin users. This page only sets which contacts.</p>
     @if(canSeeAs()){<button type="button" class="btn" [disabled]="busy()" (click)="seeAs(p.id)">See the directory as {{p.name}}</button>}
