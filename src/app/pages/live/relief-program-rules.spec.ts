@@ -152,7 +152,7 @@ describe('ReliefProgramRulesPage', () => {
     } as never);
     x.render();
     const rows = [...x.el().querySelectorAll('tbody tr')];
-    expect(rows.map((r) => r.querySelector('td')!.textContent!.trim())).toEqual(['This program', 'All of Tulong', 'None']);
+    expect(rows.map((r) => r.querySelector('td.asg')!.textContent!.trim())).toEqual(['This program', 'All of Tulong', 'None']);
     const closed = rows[2]!;
     expect(closed.querySelector('.why')?.textContent).toContain('An assignment is required.');
     expect(closed.querySelector('a.btn')).toBeNull();

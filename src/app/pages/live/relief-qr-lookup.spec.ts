@@ -52,9 +52,11 @@ async function setup(
     query?: string;
     listsFail?: boolean;
     cycleItems?: Record<string, unknown>[];
+    page?: typeof programPage;
+    rules?: (key: string) => Promise<unknown>;
   } = {},
 ) {
-  const programs = opts.listsFail ? vi.fn().mockRejectedValue(new Error('refused')) : vi.fn().mockResolvedValue(programPage),
+  const programs = opts.listsFail ? vi.fn().mockRejectedValue(new Error('refused')) : vi.fn().mockResolvedValue(opts.page ?? programPage),
     cycles = opts.listsFail
       ? vi.fn().mockRejectedValue(new Error('refused'))
       : vi.fn().mockResolvedValue(opts.cycleItems ? { ...cyclePage, items: opts.cycleItems } : cyclePage);
@@ -74,7 +76,7 @@ async function setup(
       },
       { provide: ReliefQrApi, useValue: {} },
       { provide: ReliefPhysicalApi, useValue: {} },
-      { provide: ReliefOperationsApi, useValue: { programs } },
+      { provide: ReliefOperationsApi, useValue: { programs, ...(opts.rules ? { rules: vi.fn(opts.rules) } : {}) } },
       { provide: ReliefApi, useValue: { cycles } },
     ],
   });
@@ -179,6 +181,43 @@ describe('ReliefQrLookupPage', () => {
     expect(text).toContain('Sample relief cycle · SAMPLE-RELIEF-R2');
     expect(text).toContain('Kept for every family you scan');
     expect(x.el().querySelector('select[name=cycle]')).toBeNull();
+  });
+
+  it('offers only programs with a published relief rule, and fills in that rule’s cycle (owner, 17 Dec 2026)', async () => {
+    const row = (key: string, label: string) => ({
+      program: { key, label },
+      applicable_assignment: null,
+      can_open: { allowed: true, reasons: [] },
+    });
+    const published = (key: string) => ({
+      head: {
+        active: {
+          material: {
+            cycle_id: cycle2,
+            items: [{ item_id: 'i1', unit: { unit_code: 'pack', precision: 0 }, quantity_rule: { kind: 'exact', amount: '1' } }],
+            coverage: { unit: 'canonical_family', repeat: 'once_per_cycle' },
+          },
+        },
+      },
+      options: { items: [{ id: 'i1', label: 'Family food pack' }] },
+      program: { key },
+    });
+    const x = await setup({
+      cycleItems: twoCycles,
+      page: {
+        ...programPage,
+        items: [
+          row('tulong_medical', 'Medical Assistance (AICS)'),
+          row('tulong_food', 'Food / Relief Assistance'),
+          row('tesda', 'TESDA Skills Training Registration'),
+        ],
+      },
+      rules: async (key) => (key === 'tulong_food' ? published(key) : { head: { active: null }, options: { items: [] } }),
+    });
+    await listed(x);
+    expect(x.page.programs()?.map((p) => p.label)).toEqual(['Food / Relief Assistance']);
+    expect(x.page.model.program()).toBe('tulong_food');
+    expect(x.page.model.cycle()).toBe(cycle2);
   });
 
   it('never chooses a closed or switched-off cycle for staff', async () => {

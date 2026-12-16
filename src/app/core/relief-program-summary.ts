@@ -1,0 +1,66 @@
+import type { ReliefOperationsApi } from './relief-operations-api';
+import type { RuleContext } from './relief-operations-types';
+import { plainQty } from './relief-qty';
+
+/**
+ * Owner (17 Dec 2026, "why is other tulong programs like aics are here if this is in relief?"): every Tulong program
+ * can be given a relief rule, so the Program rules list holds all of them. Only a program with a published rule gives
+ * relief, so Hand out offers only those, and the Program rules list says which ones give relief and what.
+ */
+export interface ProgramRuleSummary {
+  key: string;
+  label: string;
+  /** published: gives relief now; none: no published rule; unknown: its rule could not be read. */
+  state: 'published' | 'none' | 'unknown';
+  /** "1 pack of Family food pack per family, once per relief cycle", or '' without a published rule. */
+  summary: string;
+  /** The relief cycle the published rule uses. */
+  cycleId: string | null;
+}
+
+/** What a published rule gives, in one plain line. */
+export function ruleSummary(context: RuleContext): string {
+  const active = context.head?.active,
+    item = active?.material.items[0];
+  if (!active || !item) return '';
+  const label = context.options.items.find((i) => i.id === item.item_id)?.label ?? 'the item',
+    amount = plainQty(item.quantity_rule.amount) + ' ' + item.unit.unit_code,
+    who = active.material.coverage.unit === 'canonical_person' ? 'person' : 'family',
+    often = active.material.coverage.repeat === 'once_per_cycle' ? 'once per relief cycle' : 'more than once, up to that amount';
+  return `${item.quantity_rule.kind === 'maximum' ? 'Up to ' : ''}${amount} of ${label} per ${who}, ${often}`;
+}
+
+/** Reads each program's rule, four at a time. A program whose rule can't be read is `unknown`, never hidden as `none`. */
+export async function readProgramRules(
+  api: Pick<ReliefOperationsApi, 'rules'>,
+  programs: { key: string; label: string }[],
+  signal?: AbortSignal,
+): Promise<ProgramRuleSummary[]> {
+  const out: ProgramRuleSummary[] = programs.map((p) => ({ ...p, state: 'unknown', summary: '', cycleId: null }));
+  let next = 0;
+  const worker = async () => {
+    while (next < programs.length && !signal?.aborted) {
+      const i = next++;
+      try {
+        const context = await api.rules(programs[i]!.key, signal),
+          active = context.head?.active ?? null;
+        out[i] = {
+          ...out[i]!,
+          state: active ? 'published' : 'none',
+          summary: ruleSummary(context),
+          cycleId: active?.material.cycle_id ?? null,
+        };
+      } catch {
+        // Left as unknown: a failed read is not a sign the program gives no relief.
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, programs.length) }, worker));
+  return out;
+}
+
+/** The programs Hand out offers: those that give relief. If none could be confirmed but some couldn't be read, all of them. */
+export function handOutPrograms(list: ProgramRuleSummary[]): ProgramRuleSummary[] {
+  const published = list.filter((p) => p.state === 'published');
+  return published.length || !list.some((p) => p.state === 'unknown') ? published : list;
+}

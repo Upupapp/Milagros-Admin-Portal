@@ -11,6 +11,7 @@ import { ReliefQrCapture } from '../relief-qr-capture';
 import { ReliefQrResult } from '../relief-qr-result';
 import { ReliefPhysicalPage } from './relief-physical';
 import { ReliefApi } from '../../core/relief-api';
+import { handOutPrograms, readProgramRules } from '../../core/relief-program-summary';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
@@ -224,6 +225,8 @@ export class ReliefQrLookupPage {
     return this.cycles()?.find((o) => o.id === v)?.label ?? v;
   });
   private lists: AbortController | null = null;
+  /** Each relief program's published cycle: choosing the program fills in its cycle. */
+  private ruleCycles = new Map<string, string>();
   canOpen() {
     return (
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
@@ -276,7 +279,10 @@ export class ReliefQrLookupPage {
         if (!page.next_cursor) break;
         cursor = page.next_cursor;
       }
-      return out;
+      // Only programs with a published relief rule give relief, so only they are offered here (owner, 17 Dec 2026).
+      const rules = handOutPrograms(await readProgramRules(this.operations, out, signal));
+      this.ruleCycles = new Map(rules.filter((r) => r.cycleId).map((r) => [r.key, r.cycleId!]));
+      return rules.map(({ key, label }) => ({ key, label }));
     })();
     const cycles = (async () => {
       const out: { id: string; label: string; open: boolean }[] = [];
@@ -324,6 +330,7 @@ export class ReliefQrLookupPage {
         : (saved?.program ?? '');
       if (pick) this.model.update('program', pick);
     }
+    this.fillCycle(false);
     if (!this.model.cycle()) {
       const open = cycles?.filter((o) => o.open) ?? [];
       const pick = cycles
@@ -351,8 +358,14 @@ export class ReliefQrLookupPage {
   }
   setProgram(value: string) {
     this.model.update('program', value);
+    this.fillCycle(true);
     this.remember();
     this.auto();
+  }
+  /** The cycle of the chosen program's published rule, when it is in the cycle list (always, or only if none is chosen). */
+  private fillCycle(replace: boolean) {
+    const id = this.ruleCycles.get(this.model.program());
+    if (id && (replace || !this.model.cycle()) && this.cycles()?.some((o) => o.id === id)) this.model.update('cycle', id);
   }
   setCycle(value: string) {
     this.model.update('cycle', value);

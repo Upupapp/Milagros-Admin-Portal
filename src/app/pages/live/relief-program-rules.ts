@@ -14,6 +14,7 @@ import type { Assignment } from '../../core/relief-intake-types';
 import { Icon } from '../../core/ui';
 import { RowOpen } from '../row-open';
 import { SavedCard } from '../saved-card';
+import { readProgramRules, type ProgramRuleSummary } from '../../core/relief-program-summary';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { BackLink } from '../back-link';
 @Component({
@@ -80,20 +81,35 @@ import { BackLink } from '../back-link';
                   <caption class="sr-only">
                     Relief programs
                   </caption>
-                  <colgroup><col class="c1" /><col class="c2" /><col /><col class="c4" /></colgroup>
+                  <colgroup><col class="c1" /><col class="cg" /><col class="c2" /><col class="c3" /><col class="c4" /></colgroup>
                   <thead>
                     <tr>
                       <th scope="col">Program</th>
+                      <th scope="col">What families get</th>
                       <th scope="col">You change it through</th>
                       <th scope="col">Can you change it?</th>
                       <th scope="col"><span class="sr-only">Open</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    @for (row of page.items; track row.program.key) {
+                    @for (row of listRows(); track row.program.key) {
                       <tr [appRowOpen]="row.can_open.allowed ? ['/sakuna/relief-and-logistics/program-rules', row.program.key] : null">
                         <th scope="row">{{ row.program.label }}</th>
-                        <td [class.none]="!row.applicable_assignment">{{ assignment(row.applicable_assignment) }}</td>
+                        <td class="gives"><div class="gv">
+                          @switch (gives().get(row.program.key)?.state) {
+                            @case ('published') {
+                              <span class="pill tone-green">Gives relief</span><span class="gl">{{ gives().get(row.program.key)!.summary }}</span>
+                            }
+                            @case ('none') {
+                              <span class="none">Not set up for relief</span>
+                            }
+                            @default {
+                              <span class="none">{{ row.can_open.allowed && gives().size === 0 ? 'Checking…' : '—' }}</span>
+                            }
+                          }
+                          </div>
+                        </td>
+                        <td class="asg" [class.none]="!row.applicable_assignment">{{ assignment(row.applicable_assignment) }}</td>
                         <td>
                           <div class="rules">
                             @if (row.can_open.allowed) {
@@ -170,14 +186,14 @@ import { BackLink } from '../back-link';
   styles: [
     RELIEF_STYLES,
     `.tcard{padding:var(--s-3) 0;gap:0}
-    table{min-width:44rem;table-layout:fixed}col.c1{width:30%}col.c2{width:11rem}col.c4{width:6rem}th,td{padding:var(--s-3) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
+    table{min-width:56rem;table-layout:fixed}col.c1{width:22%}col.c2{width:10rem}col.c3{width:9rem}col.c4{width:6rem}th,td{padding:var(--s-3) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
     th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
     thead th{padding-top:0;font-size:var(--fs-xs);font-weight:500;color:var(--muted)}
     tbody tr{border-top:1px solid var(--line)}tbody th{font-weight:500;color:var(--ink);overflow-wrap:anywhere}
     td.none{color:var(--muted)}td.act{text-align:right;white-space:nowrap}td.act .rlink{min-height:0;height:auto;padding:0}
     .rules{display:flex;align-items:center;gap:var(--s-2);min-width:0}.rules .pill{flex:none}
     .rules{align-items:flex-start}.why{min-width:0;color:var(--muted);font-size:var(--fs-sm);overflow-wrap:anywhere}
-    tbody tr[appRowOpen]{cursor:pointer}tbody tr:hover{background:var(--paper)}td.act .btn{min-height:var(--ctl-sm)}
+    tbody tr[appRowOpen]{cursor:pointer}td.gives .gv{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-1) var(--s-2)}td.gives .gl{color:var(--text)}td.gives .none{color:var(--muted)}tbody tr:hover{background:var(--paper)}td.act .btn{min-height:var(--ctl-sm)}
     .tcard .rfoot{padding:var(--s-3) var(--s-4) 0}
     .emptyrow{flex-direction:row;align-items:center;gap:var(--s-3);color:var(--muted)}.emptyrow h2{font-size:var(--fs-md)}
     .emptyrow>div{display:flex;flex-direction:column;gap:var(--s-0)}.emptyrow .sp{flex:1 1 auto}`,
@@ -199,8 +215,9 @@ export class ReliefProgramRulesPage {
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
   );
+  private readonly operations = inject(ReliefOperationsApi);
   readonly model = new ReliefRuleModel(
-    inject(ReliefOperationsApi),
+    this.operations,
     {
       getItem: (k) => sessionStorage.getItem(k),
       setItem: (k, v) => sessionStorage.setItem(k, v),
@@ -212,7 +229,16 @@ export class ReliefProgramRulesPage {
     const c = this.model.context();
     return c ? projectRules(c, this.access.current().name) : null;
   });
-  /** The program whose full reason is open (the "Details" of a program that is not open to the person). */
+  /** What each program gives now, read from its rule (owner, 17 Dec 2026: which Tulong programs are relief). */
+  readonly gives = signal<Map<string, ProgramRuleSummary>>(new Map());
+  /** Programs that give relief first, then the rest in the server's order. */
+  readonly listRows = computed(() => {
+    const items = this.model.programs()?.items ?? [],
+      g = this.gives(),
+      rank = (key: string) => (g.get(key)?.state === 'published' ? 0 : 1);
+    return [...items].sort((a, b) => rank(a.program.key) - rank(b.program.key));
+  });
+  private givesRead: AbortController | null = null;
   canOpen() {
     return (
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
@@ -239,7 +265,23 @@ export class ReliefProgramRulesPage {
         if (allowed && this.enabled) void this.model.initialize(this.access.current().id, key || undefined);
       });
     });
-    inject(DestroyRef).onDestroy(() => this.model.destroy());
+    effect(() => {
+      const page = this.model.programs(),
+        listing = !this.key();
+      untracked(() => {
+        this.givesRead?.abort();
+        if (!page || !listing) return;
+        const controller = (this.givesRead = new AbortController()),
+          open = page.items.filter((r) => r.can_open.allowed).map((r) => ({ key: r.program.key, label: r.program.label }));
+        void readProgramRules(this.operations, open, controller.signal).then((list) => {
+          if (!controller.signal.aborted) this.gives.set(new Map(list.map((r) => [r.key, r])));
+        });
+      });
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.givesRead?.abort();
+      this.model.destroy();
+    });
   }
   refresh() {
     if (!this.canView() || !this.enabled) return;

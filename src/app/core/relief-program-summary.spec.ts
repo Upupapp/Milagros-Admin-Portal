@@ -1,0 +1,53 @@
+import { describe, expect, it, vi } from 'vitest';
+import { handOutPrograms, readProgramRules, ruleSummary } from './relief-program-summary';
+import type { RuleContext } from './relief-operations-types';
+
+const context = (active: boolean, kind: 'exact' | 'maximum' = 'exact', repeat = 'once_per_cycle') =>
+  ({
+    head: active
+      ? {
+          active: {
+            material: {
+              cycle_id: 'c1',
+              items: [{ item_id: 'i1', unit: { unit_code: 'pack', precision: 0 }, quantity_rule: { kind, amount: '1' } }],
+              coverage: { unit: 'canonical_family', repeat },
+            },
+          },
+        }
+      : { active: null },
+    options: { items: [{ id: 'i1', label: 'Family food pack' }] },
+  }) as unknown as RuleContext;
+
+describe('relief program summary', () => {
+  it('says what a published rule gives in one plain line', () => {
+    expect(ruleSummary(context(true))).toBe('1 pack of Family food pack per family, once per relief cycle');
+    expect(ruleSummary(context(true, 'maximum', 'within_published_quantity_cap'))).toBe(
+      'Up to 1 pack of Family food pack per family, more than once, up to that amount',
+    );
+    expect(ruleSummary(context(false))).toBe('');
+  });
+
+  it('marks each program published, none or unknown, and Hand out keeps only the published ones', async () => {
+    const rules = vi.fn(async (key: string) => {
+      if (key === 'broken') throw new Error('refused');
+      return context(key === 'food');
+    });
+    const list = await readProgramRules({ rules } as never, [
+      { key: 'food', label: 'Food / Relief Assistance' },
+      { key: 'medical', label: 'Medical Assistance (AICS)' },
+      { key: 'broken', label: 'Sample program' },
+    ]);
+    expect(list.map((p) => [p.key, p.state, p.cycleId])).toEqual([
+      ['food', 'published', 'c1'],
+      ['medical', 'none', null],
+      ['broken', 'unknown', null],
+    ]);
+    expect(handOutPrograms(list).map((p) => p.key)).toEqual(['food']);
+  });
+
+  it('offers every program when none could be confirmed because the rules could not be read', () => {
+    const unknown = [{ key: 'a', label: 'A', state: 'unknown' as const, summary: '', cycleId: null }];
+    expect(handOutPrograms(unknown)).toEqual(unknown);
+    expect(handOutPrograms([{ ...unknown[0]!, state: 'none' }])).toEqual([]);
+  });
+});
