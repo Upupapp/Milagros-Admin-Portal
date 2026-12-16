@@ -116,7 +116,12 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
       rule_id: p.publication.id,
       rule_version: p.publication.revision,
       cycle: { id: p.cycle.id, label: p.cycle.label },
-      items: p.items.map((i) => ({ id: i.id, label: i.label, unit: i.unit })),
+      items: p.items.map((i) => ({
+        id: i.id,
+        label: i.label,
+        unit: i.unit,
+        rule: p.publication.material.items.find((x) => x.item_id === i.id)?.quantity_rule ?? null,
+      })),
     })),
     mapped: m
       ? {

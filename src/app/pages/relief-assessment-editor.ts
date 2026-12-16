@@ -21,7 +21,8 @@ export interface ReliefAssessmentContext {
     rule_id: string;
     rule_version: number;
     cycle: { id: string; label: string };
-    items: { id: string; label: string; unit: Unit }[];
+    /** rule: the published amount for this item, used to fill in the quantity (owner, 17 Dec 2026: fill in what can be). */
+    items: { id: string; label: string; unit: Unit; rule?: { kind: 'exact' | 'maximum'; amount: string } | null }[];
   }[];
   mapped: { program_key: string; rule_version: number; cycle_id: string; item_id: string; unit: Unit; quantity: string } | null;
   identity: { status: 'current' | 'needs_verification'; source_label: string | null; checked_at: string | null; reasons: string[] };
@@ -135,6 +136,11 @@ export class ReliefAssessmentEditor {
       this.programKey.set(programs[0].key);
       if (programs[0].items.length === 1) this.itemId.set(programs[0].items[0].id);
     }
+    this.quantity.set(this.ruleQuantity());
+  }
+  /** The amount the program rule gives for the chosen item: a fixed amount, or the most it allows. */
+  private ruleQuantity() {
+    return this.program()?.items.find((i) => i.id === this.itemId())?.rule?.amount ?? '';
   }
   adopt() {
     if (this.busy() || this.uncertain() || this.conflict()) return;
@@ -165,14 +171,14 @@ export class ReliefAssessmentEditor {
     // A program with one item has it chosen at once (Flow 3 walk, 17 Dec 2026).
     const items = this.program()?.items ?? [];
     this.itemId.set(items.length === 1 ? items[0].id : '');
-    this.quantity.set('');
+    this.quantity.set(this.ruleQuantity());
     this.dirty.set(true);
     this.reviewed.set(false);
   }
   chooseItem(value: string) {
     if (this.locked()) return;
     this.itemId.set(value);
-    this.quantity.set('');
+    this.quantity.set(this.ruleQuantity());
     this.dirty.set(true);
     this.reviewed.set(false);
   }

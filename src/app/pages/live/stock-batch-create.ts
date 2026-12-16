@@ -1,4 +1,5 @@
 import { SavedCard } from '../saved-card';
+import { nextBatchCode } from '../../core/relief-cycle-code';
 import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -254,6 +255,8 @@ export class StockBatchCreatePage {
     this.review.set(false);
     this.error.set('');
   }
+  /** The batch code last filled in, so a code the person typed is never replaced. */
+  private autoCode = '';
   async select(warehouse: string, item: string) {
     if (this.pending() || this.busy() || this.writing()) return;
     this.form.update((f) => ({ ...f, warehouse, item }));
@@ -274,6 +277,19 @@ export class StockBatchCreatePage {
         throw new ApiError(409, 'REFERENCE_MISMATCH', 'Current warehouse and item do not match');
       this.warehouse.set(w);
       this.item.set(i);
+      // The batch code follows this item's newest batch in this warehouse (owner, 17 Dec 2026: fill in what can be).
+      const prev = this.autoCode;
+      if (!this.form().code.trim() || this.form().code === prev) {
+        let codes: string[] = [];
+        try {
+          codes = (await this.stock.inventory(warehouse, item, undefined, this.controller?.signal)).items.map((l) => l.lot_code);
+        } catch {
+          // No list: the code starts from the item's initials.
+        }
+        if (epoch !== this.epoch) return;
+        this.autoCode = nextBatchCode(codes, i.name);
+        if (!this.form().code.trim() || this.form().code === prev) this.form.update((f) => ({ ...f, code: this.autoCode }));
+      }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {

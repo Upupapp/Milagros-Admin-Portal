@@ -89,6 +89,15 @@ export class ReliefCoverageEditor {
   readonly voidEffectiveAt = signal('');
   readonly reviewResult = signal<'' | 'confirmed_no_records' | 'reconciled_records'>('');
   readonly reviewReference = signal('');
+  /** The note filled in for the chosen result. */
+  readonly autoNote = computed(() =>
+    this.result() === 'confirmed_no_records'
+      ? 'Checked the family and center relief lists in the portal: no relief recorded for this family in this cycle.'
+      : this.result() === 'reconciled_records'
+        ? 'Checked the family and center relief lists in the portal: the relief recorded for this family in this cycle is matched.'
+        : '',
+  );
+  private lastAutoNote = '';
   readonly reviewedFact = signal(false);
   readonly reviewedRegister = signal(false);
   /**
@@ -230,6 +239,15 @@ export class ReliefCoverageEditor {
     ]);
   }
   constructor() {
+    // Owner (17 Dec 2026, "fill in what can be"): the note says what the chosen result means, ready to save; staff can change it.
+    effect(() => {
+      const note = this.autoNote();
+      untracked(() => {
+        const now = this.reviewReference();
+        if (!now || now === this.lastAutoNote) this.reviewReference.set(note);
+        this.lastAutoNote = note;
+      });
+    });
     effect(() => {
       const stamp = this.stamp(this.context());
       untracked(() => {
@@ -264,7 +282,9 @@ export class ReliefCoverageEditor {
     this.voidReference.set('');
     this.voidEffectiveAt.set('');
     this.reviewResult.set('');
-    this.reviewReference.set('');
+    // The note for the result chosen for them (Matched, when the portal already holds relief), ready to save.
+    this.lastAutoNote = untracked(() => this.autoNote());
+    this.reviewReference.set(this.lastAutoNote);
     this.reviewedFact.set(false);
     this.reviewedRegister.set(false);
     this.dirty.set(false);

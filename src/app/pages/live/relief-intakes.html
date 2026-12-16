@@ -12,9 +12,7 @@
    <div class="sidehead"><h2>Relief requests</h2>@if(list.page();as page){<span class="count">{{page.items.length}}{{page.next_cursor?'+':''}}</span>}</div>
    <div class="filt"><form class="find" role="search" (ngSubmit)="search()"><input type="search" maxlength="100" name="query" aria-label="Search by family name" placeholder="Search a family" [ngModel]="list.filter().query" (ngModelChange)="setFilter('query',$event)" [disabled]="list.busy()"/></form>
    <div class="segbar show" role="group" aria-label="Show requests">
-    <button type="button" [class.on]="list.filter().stage===''" [attr.aria-pressed]="list.filter().stage===''" [disabled]="list.busy()" (click)="setFilter('stage','')">All</button>
-    <button type="button" [class.on]="list.filter().stage==='requested'" [attr.aria-pressed]="list.filter().stage==='requested'" [disabled]="list.busy()" (click)="setFilter('stage','requested')">New</button>
-    <button type="button" [class.on]="list.filter().stage==='under_review'" [attr.aria-pressed]="list.filter().stage==='under_review'" [disabled]="list.busy()" (click)="setFilter('stage','under_review')">Under review</button>
+    @for(chip of stageChips;track chip.key){<button type="button" [class.on]="list.filter().stage===chip.key" [attr.aria-pressed]="list.filter().stage===chip.key" [disabled]="list.busy()" (click)="setFilter('stage',chip.key)">{{chip.label}}</button>}
    </div>
    @if(programs().length>1||hasOverall()){<label class="prog-filter"><span class="sr-only">Program</span><select name="program" [ngModel]="list.filter().program" (ngModelChange)="setFilter('program',$event)" [disabled]="list.busy()"><option value="">All your programs</option>@if(hasOverall()){<option value="unassigned">No program yet</option>}@for(program of programs();track program.key){<option [value]="program.key">{{program.label}}</option>}</select></label>}</div>
    @if(list.error()&&list.context()){<p class="notice bad" role="alert">{{list.error()}}</p>}
@@ -25,7 +23,7 @@
     <thead><tr><th scope="col">Family and request</th><th scope="col">Program</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
     <tbody>@for(row of rows();track row.intake.id){<tr [appRowOpen]="['/sakuna/relief-and-logistics/needs',row.intake.id]">
      <td class="famcell"><a [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]">{{row.family.family_name}}</a><span class="needline" [attr.title]="row.intake.need">{{row.intake.need}}</span></td>
-     <td class="muted">{{row.program?.label??'Not chosen yet'}}</td>
+     <td class="muted">{{row.program?.label??(row.intake.stage==='requested'||row.intake.stage==='under_review'?'Not chosen yet':'Chosen in the review')}}</td>
      <td><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage)}}</span></td>
      <td class="when">{{sentAt(row.intake)}}</td>
      <td class="act"><a class="btn small" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [attr.aria-label]="'Open the request of the ' + row.family.family_name + ' family'">Open</a></td>
@@ -37,7 +35,7 @@
     <span class="rmeta">@if(row.program){ {{row.program.label}} · }sent {{sentAt(row.intake)}}</span>
    </a></li>}@empty{@if(!list.busy()){<li class="none">{{list.applied().stage||list.applied().program||list.applied().query?'No requests match.':'No requests are waiting.'}}</li>}}</ul>}
    @if(nextCursor()){<button type="button" class="btn small more" [disabled]="list.busy()" (click)="list.loadQueue(nextCursor()!)">Show more requests</button>}
-   <div class="handoff"><p>Approved families leave this list. On hand-out day, scan the family's QR code.</p><a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Scan a QR code</a></div>
+   <div class="handoff"><p>{{list.historyUnavailable()?'Approved, given out and closed requests will show under their tabs once the server update is in. On hand-out day, scan the family\'s QR code.':'Approved, given out and closed requests are under their tabs. On hand-out day, scan the family\'s QR code.'}}</p><a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Scan a QR code</a></div>
   </aside>
   @if(id()){<div class="main">
    @if(model.error()&&!detail()){<p class="notice bad" role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}

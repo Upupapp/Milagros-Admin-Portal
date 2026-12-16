@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bump, nextCycleCode, nextCycleName } from './relief-cycle-code';
+import { bump, nextBatchCode, nextCycleCode, nextCycleName } from './relief-cycle-code';
 
 const cycle = (code: string, name: string, opens_at: string) => ({ code, name, opens_at });
 
@@ -33,5 +33,12 @@ describe('next relief cycle code and name', () => {
     expect(nextCycleCode([cycle('TYPHOON', 'Typhoon relief', '2026-12-01T00:00:00Z')], new Date('2026-12-16T20:00:00Z'))).toBe(
       'CYCLE-2026-12-01',
     );
+  });
+
+  it('fills a new batch code from the item’s newest batch, or its initials and the month', () => {
+    expect(nextBatchCode(['FFP-2026-12-A'], 'Family food pack')).toBe('FFP-2026-12-B');
+    expect(nextBatchCode(['RICE-07'], 'Rice')).toBe('RICE-08');
+    expect(nextBatchCode([], 'Family food pack', new Date('2026-12-16T20:00:00Z'))).toBe('FFP-2026-12-A');
+    expect(nextBatchCode(['FFP-2026-12-A', 'FFP-2026-12-B'], 'Family food pack')).toBe('FFP-2026-12-C');
   });
 });

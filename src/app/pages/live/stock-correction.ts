@@ -337,6 +337,9 @@ export class StockCorrectionPage {
         this.selected.set(l);
         // As on Receive stock: the count time starts at now, and can be changed.
         if (!this.input().occurred) this.input.update((d) => ({ ...d, occurred: new Date(Date.now() - 1000).toISOString() }));
+        // Who counted starts as this person; they add how, or change it.
+        if (!this.input().source)
+          this.input.update((d) => ({ ...d, source: 'Counted by ' + (this.access.signedIn()?.name || this.access.current().name) }));
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);

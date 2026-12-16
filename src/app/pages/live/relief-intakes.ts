@@ -342,6 +342,14 @@ export class ReliefIntakesPage {
       if (epoch === this.decisionEpoch) this.decisionFor.set(id);
     }
   }
+  /** To review is the work queue; the others are the records of every submitted request (owner, 17 Dec 2026). */
+  readonly stageChips: { key: AssessmentFilter['stage']; label: string }[] = [
+    { key: '', label: 'To review' },
+    { key: 'approved', label: 'Approved' },
+    { key: 'given_out', label: 'Given out' },
+    { key: 'closed', label: 'Declined or cancelled' },
+    { key: 'all', label: 'All' },
+  ];
   setFilter(key: keyof AssessmentFilter, value: string) {
     if (this.list.busy()) return;
     this.list.filter.update((filter) => ({ ...filter, [key]: value }));

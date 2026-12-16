@@ -562,7 +562,40 @@ export class ReliefReferencesPanel {
     this.error.set('');
     this.notice.set('');
     this.invalid.set([]);
+    this.fillCommon(kind);
     if (kind === 'cycle') this.fillCycle();
+  }
+  /**
+   * Owner (17 Dec 2026, "bakit kailangan ko pa magfill up kung saan saan nang paulit ulit"): a new warehouse, item or
+   * cycle starts filled in where it can: the office when there is one to choose (or the newest cycle's), where the
+   * details come from (this person, in the portal), checked now, check again by the cycle's closing (or in a year),
+   * and a new cycle opens now and closes when the newest cycle closes (or in three months). All stay editable.
+   */
+  private fillCommon(kind: ReliefReferenceKind) {
+    const now = Date.now(),
+      offices = this.offices(),
+      newestCycle = [...this.cycles()].sort((a, b) => Date.parse(b.opens_at) - Date.parse(a.opens_at))[0],
+      office =
+        offices.length === 1
+          ? offices[0]!.id
+          : kind === 'cycle' && newestCycle && offices.some((o) => o.id === newestCycle.office_id)
+            ? newestCycle.office_id
+            : '',
+      closes =
+        kind === 'cycle'
+          ? newestCycle && Date.parse(newestCycle.closes_at) > now
+            ? newestCycle.closes_at
+            : new Date(now + 90 * 86400_000).toISOString()
+          : '',
+      name = this.access.signedIn()?.name || this.access.current().name;
+    this.draft.update((d) => ({
+      ...d,
+      office_id: d.office_id || office,
+      source: d.source || 'Entered in the admin portal by ' + name,
+      checked_at: d.checked_at || new Date(now - 60_000).toISOString(),
+      expires_at: d.expires_at || (kind === 'cycle' ? closes : new Date(now + 365 * 86400_000).toISOString()),
+      ...(kind === 'cycle' ? { opens_at: d.opens_at || new Date(now - 60_000).toISOString(), closes_at: d.closes_at || closes } : {}),
+    }));
   }
   /** The code and name last filled in for a new cycle: refilled when the office changes, unless the person typed their own. */
   private autoCycle = { code: '', name: '' };

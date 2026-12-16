@@ -88,7 +88,7 @@ export type StaffDetail = {
 };
 export type StaffQueueQuery = {
   contract: 'S07-ASSESSMENT-1';
-  stage?: 'requested' | 'under_review';
+  stage?: 'requested' | 'under_review' | 'approved' | 'given_out' | 'closed' | 'all';
   program_key?: string;
   unassigned_only?: true;
   q?: string;

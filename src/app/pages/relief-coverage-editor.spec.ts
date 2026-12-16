@@ -193,6 +193,8 @@ describe('Flow 3 walk (17 Dec 2026): relief the portal already counts', () => {
     expect(page.result()).toBe('reconciled_records');
     const matched = el.querySelector<HTMLInputElement>('input[value="reconciled_records"]')!;
     expect(matched.checked).toBe(true);
-    expect(page.reviewBlocker()).toBe('Write a note or proof of your check.');
+    // Owner (17 Dec 2026, "fill in what can be"): the note is written for the chosen result; only the tick is left.
+    expect(page.reviewReference()).toContain('the relief recorded for this family in this cycle is matched');
+    expect(page.reviewBlocker()).toContain('Tick the box');
   });
 });

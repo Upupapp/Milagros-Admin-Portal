@@ -274,6 +274,15 @@ export class ReliefPhysicalEditor {
       ? (this.options()?.items.find((r) => key(r) === this.handLot()) ?? null)
       : null;
   });
+  /** Hand over now starts with the only stock batch and the only family member chosen (owner, 17 Dec 2026). */
+  private readonly handDefaults = effect(() => {
+    const rows = this.handRows(),
+      people = this.context().recipients;
+    untracked(() => {
+      if (!this.handLot() && rows.length === 1) this.handLot.set(rows[0]!.lot_id + '|' + rows[0]!.warehouse.id);
+      if (!this.handRecipient() && people.length === 1) this.handRecipient.set(people[0]!.member_id);
+    });
+  });
   readonly canHandOver = computed(
     () =>
       !this.locked() &&
@@ -355,6 +364,17 @@ export class ReliefPhysicalEditor {
     if (this.locked() || !this.context().capabilities[kind].allowed) return;
     this.clear();
     this.kind.set(kind);
+    // Owner (17 Dec 2026, "fill in what can be"): the time starts at now, the only family member is chosen, and a
+    // receipt starts as everything released, usable. Staff change only what differs, then tick the checks.
+    if (['release', 'deliver', 'receive'].includes(kind)) this.occurredAt.set(reliefLocalTime(new Date(Date.now() - 1000).toISOString()));
+    const people = this.context().recipients;
+    if (people.length === 1) this.recipient.set(people[0]!.member_id);
+    const issued = this.context().release?.quantity;
+    if (kind === 'receive' && issued) {
+      this.usable.set(issued);
+      this.damaged.set('0');
+      this.missing.set('0');
+    }
     this.dirty.set(true);
     this.baseline = this.stamp();
     this.reviewedContext.set(this.context());

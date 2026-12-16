@@ -32,7 +32,8 @@ export interface AssessmentStorage {
   removeItem(key: string): void;
 }
 export interface AssessmentFilter {
-  stage: '' | 'requested' | 'under_review';
+  /** '' is the work queue (New and Under review); the groups list every submitted request for the records. */
+  stage: '' | 'requested' | 'under_review' | 'approved' | 'given_out' | 'closed' | 'all';
   program: string;
   query: string;
 }
@@ -68,6 +69,16 @@ const failure = () =>
     'ASSESSMENT_RESPONSE_UNVERIFIED',
     'The current assessment records could not be verified. Refresh and review before another action.',
   );
+/** The request stages each list filter shows (owner, 17 Dec 2026: "the admin should still have records of all requests"). */
+export const STAGE_GROUPS: Record<Exclude<AssessmentFilter['stage'], ''>, string[]> = {
+  requested: ['requested'],
+  under_review: ['under_review'],
+  approved: ['approved', 'reserved'],
+  given_out: ['released', 'delivery_recorded', 'received'],
+  closed: ['declined', 'cancelled'],
+  all: ['requested', 'under_review', 'approved', 'reserved', 'released', 'delivery_recorded', 'received', 'declined', 'cancelled'],
+};
+const OLD_SERVER_STAGES: AssessmentFilter['stage'][] = ['approved', 'given_out', 'closed', 'all'];
 const emptyFilter = (): AssessmentFilter => ({ stage: '', program: '', query: '' });
 
 /** Staff need triage only. No rule evaluation, eligibility, approval or stock mutation. */
@@ -79,6 +90,8 @@ export class ReliefIntakeAssessmentModel {
   readonly original = signal<T.AssessmentOriginal | null>(null);
   readonly pending = signal<AssessmentPending | null>(null);
   readonly filter = signal<AssessmentFilter>(emptyFilter());
+  /** True once the server refused the Approved, Given out, Closed or All filter: it doesn't list past requests yet. */
+  readonly historyUnavailable = signal(false);
   readonly applied = signal<AssessmentFilter>(emptyFilter());
   readonly busy = signal(false);
   readonly conflict = signal(false);
@@ -370,7 +383,7 @@ export class ReliefIntakeAssessmentModel {
       for (const item of page.items) {
         this.checkEntry(item);
         if (
-          (filters.stage && item.intake.stage !== filters.stage) ||
+          (filters.stage && !STAGE_GROUPS[filters.stage].includes(item.intake.stage)) ||
           (filters.program === 'unassigned' && item.program !== null) ||
           (filters.program && filters.program !== 'unassigned' && item.program?.key !== filters.program)
         )
@@ -379,6 +392,19 @@ export class ReliefIntakeAssessmentModel {
       this.page.set(page);
       this.applied.set(filters);
     } catch (error) {
+      // A server without the record filters refuses them: say so in plain words and go back to the open requests.
+      if (
+        epoch === this.epoch &&
+        OLD_SERVER_STAGES.includes(filters.stage) &&
+        error instanceof ApiError &&
+        error.code === 'VALIDATION_FAILED'
+      ) {
+        this.filter.update((f) => ({ ...f, stage: '' }));
+        this.historyUnavailable.set(true);
+        this.busy.set(false);
+        void this.loadQueue();
+        return;
+      }
       if (epoch === this.epoch) this.fail(error);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);

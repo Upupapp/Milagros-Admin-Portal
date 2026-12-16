@@ -184,3 +184,12 @@ textarea:disabled {
 .rlinkbtn:hover {
   text-decoration: underline;
 }
+/* Choose the program (17 Dec 2026): the relief cycle comes from the program's rule, and says so. */
+.cyclefrom {
+  display: grid;
+  gap: var(--s-0);
+  margin: 0;
+}
+.cyclefrom .muted {
+  font-size: var(--fs-sm);
+}

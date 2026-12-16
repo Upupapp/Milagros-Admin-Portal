@@ -142,11 +142,13 @@ describe('normal physical action presentation boundaries', () => {
     page.submit();
     expect(emit).not.toHaveBeenCalled();
   });
-  it('requires explicit zeros and exact usable/damaged/missing conservation with no rounding', async () => {
+  it('starts a receipt as everything released, usable, and still needs exact usable/damaged/missing conservation', async () => {
     const { page } = await setup(physicalFixture('released'));
     receiptFields(page);
-    expect([page.usable(), page.damaged(), page.missing()]).toEqual(['', '', '']);
-    page.update('usable', '1.000');
+    // Owner (17 Dec 2026, "fill in what can be"): the released amount, usable, with zero damaged and missing.
+    expect([page.usable(), page.damaged(), page.missing()]).toEqual(['1.000', '0', '0']);
+    expect(page.receiptValid()).toBe(true);
+    page.update('damaged', '');
     expect(page.receiptValid()).toBe(false);
     page.update('damaged', '0.000');
     page.update('missing', '0.001');
