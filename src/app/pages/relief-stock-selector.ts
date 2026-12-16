@@ -1,3 +1,4 @@
+import { batchName } from '../core/relief-batch-name';
 import { plainQty } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../core/dates';
@@ -31,6 +32,8 @@ export type StockSelectionIntent =
   styleUrl: './relief-rule-editor.css',
 })
 export class ReliefStockSelector {
+  /** A batch's name as staff say it. */
+  readonly batchName = batchName;
   /** Server reasons in plain words, chosen by code (never the server's message). */
   readonly text = reasonText;
   readonly details = reasonDetailTexts;

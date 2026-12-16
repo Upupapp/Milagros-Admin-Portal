@@ -10,8 +10,11 @@ import { ReliefByBarangay, ReliefByItem, SakunaOverviewApi, SakunaSummary, newFi
 import { BARANGAYS } from '../../core/barangays';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { Icon } from '../../core/ui';
-import { BannerFigure, PageFrame } from '../page-frame';
-import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
+import { BannerFigure } from '../page-frame';
+import { BOARD_STYLES } from './board-kit';
+import { ReliefTabs } from '../live/relief-kit';
+import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-api';
+import { startReviewing } from '../../core/relief-review-start';
 import { manilaDay } from '../../core/dates';
 import { InfoTip } from '../info-tip';
 
@@ -28,26 +31,21 @@ const day = (d: Date) => manilaDay(d);
  */
 @Component({
   selector: 'app-relief-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, InfoTip],
+  imports: [ReliefTabs, RouterLink, Icon, InfoTip],
   template: `
-    <app-page-frame [tab]="tab" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()"
-      desc="Relief requests, stock and releases.">
+    <!-- Owner's pick A (17 Dec 2026): the same banner and four tabs as every relief page; the period sits at the tabs' right. -->
+    <app-relief-tabs active="overview" [figures]="figures()" [stock]="inv() ? !!inv()!.capabilities?.view_inventory : undefined" [counts]="tabCounts()">
       @if (canView()) { <a inBanner class="btn light" [routerLink]="[base, 'needs']"><app-icon name="mail" [size]="16" />Review requests</a> }
       @if (inv()?.capabilities?.receive_stock) { <a inBanner class="btn ghost" [routerLink]="[base, 'stock-receive']"><app-icon name="download" [size]="16" />Receive stock</a> }
-    </app-page-frame>
-    <!-- Board 5 (owner, 30 Nov 2026): where relief went, by barangay and by item, for the chosen period. The period
-         sits on the tabs row (owner, 11 Dec 2026), not on a row of its own. -->
-    <div class="viewrow">
-      <app-board-tabs label="Relief views" [tabs]="views()" selected="board" />
       @if (canView()) {
-        <div class="vfields filters" role="group" aria-label="Releases">
+        <div reliefAside class="vfields filters" role="group" aria-label="Releases">
           <label class="vfield"><span>Releases</span><select [value]="period()" (change)="setPeriod($any($event.target).value)">
           @for (p of periods; track p.key) { <option [value]="p.key" [selected]="p.key === period()">{{ p.label }}</option> }
           @for (d of disasters(); track d.id) { <option [value]="'event:' + d.id" [selected]="period() === 'event:' + d.id">{{ d.name }}</option> }
         </select></label>
         </div>
       }
-    </div>
+    </app-relief-tabs>
     @if (canView()) {
       @if (error()) { <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
       <section class="bcard rise d1" aria-labelledby="rf-h">
@@ -57,7 +55,7 @@ const day = (d: Date) => manilaDay(d);
             <li class="st1"><span class="n">1</span><span class="fl">Family requests waiting</span>
               @if (family(); as f) {
                 @if (f.state === 'counted') { <b>{{ f.count }}</b><a class="bnote" [routerLink]="[base, 'needs']">Open the requests</a> }
-                @else if (f.state === 'no_assignment') { <b>–</b><span class="bnote">You need a review assignment to see them.{{ ' ' }}@if (canAssign()) { <a [routerLink]="['/access/admin-users', access.current().id, 'relief-intake-assignments']" [queryParams]="{ back: 'relief' }">Give myself one</a> } @else { Ask the Super Admin. }</span> }
+                @else if (f.state === 'no_assignment') { @if (canAssign()) { <span class="bnote">Only reviewers see them.</span><button type="button" class="btn small primary" [disabled]="starting()" (click)="startReviewing()">{{ starting() ? 'Starting' : 'Start reviewing requests' }}</button>@if (startError()) { <span class="bnote" role="alert">{{ startError() }}</span> } } @else { <b>–</b><span class="bnote">Only reviewers see them. Ask the Super Admin to make you one.</span> } }
                 @else { <b>–</b><span class="bnote">Not counted</span> }
               } @else { <b>…</b> }
               @if (r.pending_review) { <span class="bnote">Staff drafts to review: {{ r.pending_review }}</span> }</li>
@@ -212,20 +210,28 @@ export class ReliefBoard {
       { value: n(r?.releases_in_range), label: 'releases this week' },
     ];
   });
-  protected readonly views = computed<BoardTab[]>(() => {
-    const c = this.inv()?.capabilities,
-      s = this.stock(),
-      r = this.relief();
-    return [
-      { label: 'Overview', link: BASE, value: 'board' },
-      { label: 'Requests', link: BASE + '/needs', count: this.waitingCount() },
-      ...(c?.view_inventory
-        ? [{ label: 'Inventory', link: BASE + '/inventory', count: s && s.low_stock_lots ? s.low_stock_lots + ' low' : null }]
-        : []),
-      { label: 'Handoff', link: BASE + '/distribution-lookup' },
-      ...(c?.view_ledger ? [{ label: 'Ledger', link: BASE + '/stock-ledger' }] : []),
-    ];
+  /** The counts beside the tabs: requests waiting, and batches below their low-stock line. */
+  protected readonly tabCounts = computed(() => {
+    const s = this.stock();
+    return { requests: this.waitingCount(), stock: s && s.low_stock_lots ? s.low_stock_lots + ' low' : null };
   });
+  private readonly assignments = inject(ReliefIntakeAssignmentApi);
+  protected readonly starting = signal(false);
+  protected readonly startError = signal('');
+  /** Owner (17 Dec 2026): one press makes the Super Admin a reviewer for all of Tulong; the figures are read again. */
+  protected async startReviewing() {
+    if (this.starting()) return;
+    this.starting.set(true);
+    this.startError.set('');
+    try {
+      await startReviewing(this.assignments, this.access.current().id);
+      await this.load();
+    } catch (e) {
+      this.startError.set(describeError(e));
+    } finally {
+      this.starting.set(false);
+    }
+  }
 
   /** Family requests plus staff drafts waiting, as one figure; a dash when neither can be counted. */
   protected waitingCount(): string | null {

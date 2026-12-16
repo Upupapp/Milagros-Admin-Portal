@@ -97,7 +97,7 @@ const TEXT: Record<string, string> = {
   COVERAGE_ALREADY_ALLOCATED: "This family already received relief in this cycle, up to the program's limit.",
   ASSISTANCE_RECONCILIATION_REQUIRED: 'Some relief already given is not on a relief list yet. Add it to the family or center list first.',
   COVERAGE_ASSISTANCE_UNRECONCILED: 'Match every earlier relief record to a relief list first, then try again.',
-  COVERAGE_RECORDS_EXIST: 'Relief records were found for this family, so choose "Matched the records found".',
+  COVERAGE_RECORDS_EXIST: 'Relief records were found for this family, so choose "Matched the records".',
   COVERAGE_ASSISTANCE_KEY: 'Choose an earlier relief record from the list shown, for the same program.',
   COVERAGE_CORRECTION_REQUIRED: 'Choose whether to replace or remove the record.',
   COVERAGE_CORRECTION_TARGET: 'A correction must stay on the same relief record.',

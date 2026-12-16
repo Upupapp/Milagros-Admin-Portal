@@ -166,11 +166,11 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     };
     const none = await render();
     await until(
-      () => none.el.textContent!.includes('You need a review assignment to see them.'),
+      () => none.el.textContent!.includes('Only reviewers see them.'),
       () => none.f.detectChanges(),
     );
     expect(intake.queue).not.toHaveBeenCalled();
-    expect(none.el.textContent).toContain('Ask the Super Admin.');
+    expect(none.el.textContent).toContain('Ask the Super Admin to make you one.');
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
       queue: vi.fn().mockResolvedValue({ items: [{}, {}, {}], next_cursor: null }),

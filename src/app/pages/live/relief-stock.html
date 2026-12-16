@@ -1,29 +1,15 @@
-<header class="rhead">
-  <h1>{{ title }}</h1>
-  @if (context(); as c) {
-  <span
-    class="pill"
-    [class.tone-green]="c.dependencies.stock_recording === 'available'"
-    [class.tone-gold]="c.dependencies.stock_recording !== 'available'"
-    >Stock recording: {{ plain(c.dependencies.stock_recording) }}</span
+@if (canView()) {
+<!-- Owner's pick A (17 Dec 2026): the Stock tab under the shared relief banner, with its two tasks as the banner's buttons. -->
+<app-relief-tabs active="stock" [sub]="view === 'inventory' ? 'stock' : ''">
+  @if (context()?.capabilities?.receive_stock) {
+  <a inBanner class="btn light" [routerLink]="link('stock-receive')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
+    ><app-icon name="download" [size]="16" />Receive stock</a
   >
   }
-  <span class="sp"></span>
-  @if (view === 'inventory' && canView()) {
-  <div class="acts">
-    <a class="btn primary" [routerLink]="link('stock-receive')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
-      ><app-icon name="download" [size]="16" />Receive stock</a
-    >
-  </div>
-  }
-</header>
-@if (canView()) {
-<app-relief-tabs
-  [active]="view === 'stock-ledger' ? 'ledger' : 'inventory'"
-  [sub]="view === 'stock-receive' ? 'receive' : view === 'inventory' ? 'stock' : ''"
-  [row]="view !== 'stock-ledger'"
-  [menu]="true"
-/>
+  <a inBanner class="btn ghost" [routerLink]="link('stock-adjust')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
+    ><app-icon name="edit" [size]="16" />Correct a count</a
+  >
+</app-relief-tabs>
 } @if (error()) {
 <p class="rnote bad" role="alert" data-reveal tabindex="-1">{{ error() }}</p>
 } @if (notice()) {
@@ -62,14 +48,14 @@
   <div class="racts"><button class="btn" (click)="load()">Retry stock access</button></div>
 </section>
 }
-<div class="rsplit stockgrid" [class.solo]="view !== 'inventory' || !context()">
+<div class="rsplit stockgrid" [class.solo]="view !== 'inventory' || !context() || !catalogueShown()">
   @if (context(); as c) { @if (!c.capabilities.view_inventory) {
   <section class="rcard">
     <h2>Inventory permission required</h2>
     <p>Your current access does not include the stock inventory.</p>
   </section>
   } @else {
-  <section class="rcard tcard">
+  <section class="rcard tcard" [hidden]="view === 'stock-ledger' && !!selected()">
     <h2 class="sr-only">Choose warehouse and item</h2>
     <div class="filters">
       <label class="rfield wh"
@@ -114,7 +100,7 @@
         </thead>
         <tbody>
           @for (l of lots(); track l.lot_id) {
-          <tr class="lot" [class.on]="selected()?.lot_id === l.lot_id" (click)="pick(l.lot_id)">
+          <tr class="lot" [class.on]="selected()?.lot_id === l.lot_id" (click)="pick(l.lot_id)" [appRowOpen]="view === 'inventory' ? link('stock-ledger') : null" [appRowOpenQuery]="{ lot: l.lot_id }">
             <th scope="row">
               <button
                 type="button"
@@ -126,7 +112,7 @@
               >
                 {{ l.item.name }}
               </button>
-              <span class="rmono">{{ l.lot_code }}</span>
+              <span class="rmono">{{ batchName(l.lot_code) }}</span>
             </th>
             <td class="num">{{ quantity(l.balance.on_hand) }}</td>
             <td class="num">{{ quantity(l.balance.reserved) }}</td>
@@ -191,19 +177,20 @@
     </div>
     @if (cursor()) {
     <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="inventory(true)">Load more batches</button></div>
-    } } @if (checked()) {
-    <p class="rhint rfoot">Read {{ when(checked()) }}. Read again after another staff member records a movement.</p>
-    } @if (view === 'stock-ledger' && lots().length > 1 && !selected()) {
-    <p class="rhint">Choose a batch to see its movements: received, held for a family and issued.</p>
+    } } @if (view === 'stock-ledger' && lots().length > 1 && !selected()) {
+    <p class="rhint">Choose a batch to see its history: received, held for a family and handed out.</p>
+    } @else if (view === 'inventory' && lots().length) {
+    <p class="rhint">Double-click a batch to see its history.</p>
     }
   </section>
-  } } @if (view === 'inventory' && canView()) {
+  } } @if (view === 'inventory' && canView() && catalogueShown()) {
   <app-relief-references id="relief-references" (changed)="referencesChanged()" />
   }
 </div>
 @if (selected(); as l) { @if (view !== 'inventory') {
 <section class="rcard">
-  <h2>{{ l.item.name }} · {{ l.lot_code }}</h2>
+  @if (view === 'stock-ledger') { <a class="rlink" [routerLink]="link('inventory')"><app-icon name="back" [size]="14" />All stock</a> }
+  <h2>{{ l.item.name }} · {{ batchName(l.lot_code) }}</h2>
   <p>
     {{ l.warehouse.name }} · unit {{ l.unit.unit_code }} · {{ l.unit.precision ? l.unit.precision + ' decimal places' : 'whole numbers' }}
   </p>

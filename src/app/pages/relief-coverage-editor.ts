@@ -6,7 +6,7 @@ import { exactDecimalValid } from '../core/relief-stock-api';
 import type * as T from '../core/relief-coverage-types';
 import type { AddCoverageEntryR2, CorrectCoverageEntryR2 } from '../core/relief-coverage-extension';
 import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
-import { distributionPhaseLabel } from '../core/relief-distribution-view';
+import { distributionPhaseLabel, type DistributionPhase } from '../core/relief-distribution-view';
 import { reasonText } from '../core/relief-reason-text';
 import { Icon } from '../core/ui';
 import { reliefStageTone } from './relief-steps';
@@ -115,6 +115,15 @@ export class ReliefCoverageEditor {
   readonly entryPagesComplete = computed(() => this.entriesComplete() && this.entries().length === this.context().entry_count);
   readonly hasCurrentEntries = computed(() => this.entries().some((x) => x.state === 'current'));
   readonly hasKnownRecords = computed(() => coverageHasKnownRecords(this.entries(), this.sources()));
+  /**
+   * Flow 3 walk (17 Dec 2026): relief the portal already counts for this family in this cycle (another request, or a
+   * center hand-out). Shown under "Relief already recorded", so that card never says "none" while a list has some.
+   */
+  readonly portalRelief = computed(() =>
+    this.sources().filter((s) => s.kind === 'authoritative_system' && s.reference !== null && s.reference !== 'normal-local-S05-S06'),
+  );
+  /** With relief already known, "Matched the records" is the only result that can be saved, so it is chosen already. */
+  readonly result = computed(() => this.reviewResult() || (this.hasKnownRecords() ? 'reconciled_records' : ''));
   /** What is still to do. Inside the request page, "past relief is not checked yet" is the step itself, so it is left out. */
   readonly gaps = computed(() =>
     this.embedded() ? this.context().gaps.filter((g) => g.code !== 'COVERAGE_REVIEW_REQUIRED') : this.context().gaps,
@@ -180,11 +189,11 @@ export class ReliefCoverageEditor {
       this.entryPagesComplete() &&
       this.sources().every((x) => x.status !== 'unavailable') &&
       this.context().gaps.every((x) => x.resolution === 'review_source') &&
-      !!this.reviewResult() &&
+      !!this.result() &&
       !!this.reviewReference().trim() &&
       this.reviewReference().length <= 2000 &&
       this.reviewedRegister() &&
-      (this.reviewResult() !== 'confirmed_no_records' || !this.hasKnownRecords()),
+      (this.result() !== 'confirmed_no_records' || !this.hasKnownRecords()),
   );
   /**
    * New-user walk (16 Dec 2026): a grey Save button never leaves the person guessing. The first thing still missing,
@@ -199,9 +208,9 @@ export class ReliefCoverageEditor {
     if (down.length) return 'A list can’t be read right now. Try again later or press Reload lists.';
     const open = c.gaps.find((x) => x.resolution !== 'review_source');
     if (open) return this.text(open.code) + ' Fix this first.';
-    if (!this.reviewResult()) return 'Choose what you found.';
-    if (this.reviewResult() === 'confirmed_no_records' && this.hasKnownRecords())
-      return 'A list shows relief for this family, so choose “Matched the records found”.';
+    if (!this.result()) return 'Choose what you found.';
+    if (this.result() === 'confirmed_no_records' && this.hasKnownRecords())
+      return 'A list shows relief for this family, so choose “Matched the records”.';
     if (!this.reviewReference().trim()) return 'Write a note or proof of your check.';
     if (this.reviewReference().length > 2000) return 'Keep the note under 2,000 characters.';
     if (!this.reviewedRegister()) return 'Tick the box to say you checked every list.';
@@ -390,7 +399,7 @@ export class ReliefCoverageEditor {
         ...this.expected(),
         expected_source_inventory_hash: this.context().source_inventory_hash,
         reviewed_sources: this.sources().map((x) => ({ source_id: x.source_id, source_version: x.source_version })),
-        result: this.reviewResult() as 'confirmed_no_records' | 'reconciled_records',
+        result: this.result() as 'confirmed_no_records' | 'reconciled_records',
         reference: this.reviewReference().trim(),
       },
     });
@@ -401,6 +410,26 @@ export class ReliefCoverageEditor {
       reviewed_family_register: 'Family relief list',
       reviewed_centre_register: 'Evacuation center relief list',
     }[kind];
+  }
+  /** A list's name in plain words; the portal's own lists are told apart instead of all reading "Portal records". */
+  listName(s: T.CoverageSource) {
+    if (s.kind !== 'authoritative_system') return this.sourceKind(s.kind) + (s.centre ? ' · ' + s.centre.label : '');
+    if (s.reference === 'normal-local-S05-S06') return 'Family and center history';
+    const claim = /^(\w+) · ([^;]+);/.exec(s.provenance_label ?? '');
+    if (claim) return 'Relief from another request';
+    if ((s.provenance_label ?? '').startsWith('S06 assistance')) return 'Relief given at a center';
+    return this.sourceKind(s.kind);
+  }
+  /** What a portal record holds, such as "1.25 kg · Approved", or empty when the list does not say. */
+  portalAmount(s: T.CoverageSource) {
+    const claim = /^(\w+) · ([^;]+);/.exec(s.provenance_label ?? '');
+    if (!claim) return '';
+    const state = this.stageLabel(claim[1] as DistributionPhase);
+    const amount = claim[2]
+      .trim()
+      .replace(/^(\d+\.\d*?)0+(?= )/, '$1')
+      .replace(/\.(?= )/, '');
+    return amount + ' · ' + (state ?? claim[1]);
   }
   sourceStatus(status: T.CoverageSource['status']) {
     return { available: 'Ready', unavailable: 'Cannot be read', unreviewed: 'Not checked yet' }[status];

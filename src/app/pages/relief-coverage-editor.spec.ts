@@ -157,3 +157,42 @@ describe('New-user walk (16 Dec 2026): Save check result says what is missing', 
     }
   });
 });
+
+describe('Flow 3 walk (17 Dec 2026): relief the portal already counts', () => {
+  const claim = (): CoverageSource => ({
+    ...source(),
+    source_id: id(9),
+    label: 'Existing shared canonical coverage claim',
+    kind: 'authoritative_system',
+    reference: id(10),
+    status: 'available',
+    provenance_label: 'approved · 1.250 kg; structured normal allocation already counted, do not duplicate it as a register fact',
+  });
+  async function setup() {
+    TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
+    const fixture = TestBed.createComponent(ReliefCoverageEditor);
+    const c = context();
+    c.sources.items = [claim(), source()];
+    c.source_count = 2;
+    fixture.componentRef.setInput('context', c);
+    fixture.componentRef.setInput('sources', [claim(), source()]);
+    fixture.componentRef.setInput('sourcesComplete', true);
+    fixture.componentRef.setInput('entriesComplete', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { fixture, page: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('names it plainly, shows it under relief already recorded, and chooses "Matched the records" already', async () => {
+    const { page, el } = await setup();
+    const rows = [...el.querySelectorAll('.rows tbody tr th')].map((r) => r.textContent?.trim());
+    expect(rows[0]).toBe('Relief from another request · 1.25 kg · Approved');
+    expect(el.textContent).not.toContain('Portal records');
+    expect(el.textContent).not.toContain('No relief recorded for this family yet.');
+    expect(el.querySelector('.entry h3')?.textContent).toContain('Relief from another request · 1.25 kg · Approved');
+    expect(page.result()).toBe('reconciled_records');
+    const matched = el.querySelector<HTMLInputElement>('input[value="reconciled_records"]')!;
+    expect(matched.checked).toBe(true);
+    expect(page.reviewBlocker()).toBe('Write a note or proof of your check.');
+  });
+});

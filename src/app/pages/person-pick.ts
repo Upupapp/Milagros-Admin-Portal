@@ -1,6 +1,9 @@
 import { Component, computed, ElementRef, inject, input, output, signal } from '@angular/core';
 import { Icon } from '../core/ui';
 
+/** A staff ID as words: a long one (a generated ID) by its last four characters, as staff would read it out. */
+export const staffIdWords = (id: string) => (id.length > 12 ? 'Staff ID ending ' + id.slice(-4).toUpperCase() : 'Staff ID ' + id);
+
 /** One staff member the picker can offer: their staff ID, their name and, when known, a short line under it. */
 export interface PersonChoice {
   id: string;
@@ -172,7 +175,7 @@ export class PersonPick {
     for (const c of this.choices()) names.set(c.name, (names.get(c.name) ?? 0) + 1);
     // Two staff with the same name are told apart by their staff ID.
     return this.choices()
-      .map((c) => ((names.get(c.name) ?? 0) > 1 ? { ...c, note: (c.note ? c.note + ' · ' : '') + 'Staff ID ' + c.id } : c))
+      .map((c) => ((names.get(c.name) ?? 0) > 1 ? { ...c, note: (c.note ? c.note + ' · ' : '') + staffIdWords(c.id) } : c))
       .filter((c) => !taken.has(c.id))
       .filter((c) => words.every((w) => (c.name + ' ' + (c.note ?? '') + ' ' + c.id).toLowerCase().includes(w)))
       .slice()

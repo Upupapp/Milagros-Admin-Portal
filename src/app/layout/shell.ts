@@ -102,7 +102,7 @@ import { ToastHost } from './toasts';
             </a>
           }
           <!-- Owner (17 Dec 2026): no "view the portal as" dropdown on the account pill; everyone sees their own name and role. -->
-          <div class="me" [title]="access.current().name + ' · ' + access.current().role"><span class="avatar tone-brand">{{ myInitials() }}</span><div class="who"><b>{{ access.current().name }}</b><small>{{ access.current().role }}</small></div></div>
+          <div class="me" [title]="access.current().name + ' · ' + access.current().role"><span class="avatar tone-brand">{{ myInitials() }}</span><div class="who"><b>{{ access.current().name }}</b>@if (access.current().role !== access.current().name) { <small>{{ access.current().role }}</small> }</div></div>
           <button type="button" class="btn small" (click)="signOut()">Sign out</button>
         </header>
         @if (access.viewingAs()) {

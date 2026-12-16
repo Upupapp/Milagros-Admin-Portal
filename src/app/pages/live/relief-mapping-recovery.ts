@@ -12,8 +12,9 @@ import { ReliefTabs } from './relief-kit';
   selector: 'app-relief-mapping-recovery',
   imports: [ManilaPipe, RouterLink, ReliefTabs],
   template: `
-<header class="rhead"><h1>Find an earlier program choice</h1></header>
-@if(allowed()&&enabled){<app-relief-tabs active="requests" [row]="true" [menu]="true" />}
+@if(allowed()&&enabled){<app-relief-tabs active="requests" />}
+
+<header class="rhead"><h2>Find an earlier program choice</h2></header>
 @if(!allowed()||!enabled){<p role="status">Use your own authorized relief staff account on the live system.</p>}@else{
 @if(model.busy()){<p role="status">Checking your access…</p>}
 @if(model.error()){<p role="alert">{{model.error()}}</p>}

@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { ManilaPipe } from '../core/dates';
 import type { ReliefQrResolution } from '../core/relief-qr';
 import { reliefQrReason } from '../core/relief-qr-copy';
@@ -32,13 +32,11 @@ const approvalText: Record<ReliefQrResolution['approval_source'], string> = {
   template: `
  <section class="card stack" aria-labelledby="qr-result-title">
   <h2 id="qr-result-title">{{labels[result().result]}}</h2>
-  <p>Checked {{result().server_time|manila}}.</p>
-  <dl class="facts"><div><dt>Program</dt><dd>{{result().program.label}}</dd></div><div><dt>Relief cycle</dt><dd>{{result().cycle.label}}</dd></div><div><dt>Request status</dt><dd>{{stage(result().intake.stage)}}</dd></div><div><dt>Approval</dt><dd>{{approval(result().approval_source)}}</dd></div><div><dt>Relief status</dt><dd>{{stage(result().claim.state)}}</dd></div></dl>
-  @if(result().recipient;as recipient){<h3>Account owner on this request</h3><p>{{recipient.label}}</p><p>Before you hand anything over, check the ID of the person in front of you.</p>}
+  <dl class="facts">@if(result().recipient;as recipient){<div><dt>Account owner</dt><dd><b>{{recipient.label}}</b></dd></div>}<div><dt>Status</dt><dd>{{stage(result().claim.state)}}@if(result().approval_source!=='current'){ · {{approval(result().approval_source)}}}</dd></div></dl>
+  @if(result().recipient){<p class="notice">Check the ID of the person collecting before you hand anything over.</p>}
   @else{<p>We could not match this code to a family member. Check the resident's ID and record before you go on.</p>}
-  @for(reason of result().reasons;track $index){<p class="notice">{{reasonText(reason)}}</p>}
-  <p>Looking up a code does not change anything. Nothing is approved, set aside or handed out yet.</p>
-  @if(result().capabilities.open_physical&&result().recipient){<button type="button" class="btn primary" (click)="open.emit()">Go to hand-out steps</button>}
+  @for(reason of shownReasons();track $index){<p class="notice">{{reasonText(reason)}}</p>}
+  @if(result().capabilities.open_physical&&result().recipient&&!opened()){<button type="button" class="btn primary" (click)="open.emit()">ID checked: show the hand-out steps</button>}
  </section>
  `,
   styleUrl: './relief-rule-editor.css',
@@ -46,7 +44,11 @@ const approvalText: Record<ReliefQrResolution['approval_source'], string> = {
 })
 export class ReliefQrResult {
   readonly result = input.required<ReliefQrResolution>();
+  /** The hand-out steps already show below, so the button that opens them is hidden. */
+  readonly opened = input(false);
   readonly open = output<void>();
+  /** Flow 3 walk (17 Dec 2026): the ID check is said once, above, so its server reason is not repeated. */
+  readonly shownReasons = computed(() => this.result().reasons.filter((r) => r !== 'RELIEF_QR_STAFF_VERIFICATION_REQUIRED'));
   readonly labels = qrResultLabels;
   readonly reasonText = reliefQrReason;
   stage(code: string) {

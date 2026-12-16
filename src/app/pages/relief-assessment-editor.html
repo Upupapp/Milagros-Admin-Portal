@@ -11,7 +11,7 @@
  <details><summary>Reference for support</summary><p>Request version {{c.request.version}}</p></details></section>}
 @for(reason of c.capabilities.reasons;track $index){<p class="notice">{{reason}}</p>}
 <section class="card stack">@if(!embedded()){<h2>Program, item and quantity</h2>}
- @if(!c.programs.length){<p class="notice">No program is ready for this request yet. The request stays saved. Ask the staff assigned to the program's rules to publish them.</p>}
+ @if(!c.programs.length){<p class="notice">No program is open to you yet. A program shows here once its rules are published and you have access to its office. The request stays saved.@if(superAdmin()){ <a [routerLink]="['/access/permissions/office-access']" [queryParams]="{domain:'relief',person:me()}">Give yourself access to the relief offices</a>.}@else{ Ask the Super Admin for access to the program's office.}</p>}
 @if(saved();as choice){@if(!editing()){<article class="entry saved-choice stack"><div class="head"><h3>Saved program choice</h3><span class="pill tone-green">Saved</span></div>
   <dl class="facts"><div><dt>Program</dt><dd>{{choice.program}}</dd></div>@if(choice.cycle){<div><dt>Relief cycle</dt><dd>{{choice.cycle}}</dd></div>}@if(choice.item){<div><dt>Item</dt><dd>{{choice.item}}</dd></div>}<div><dt>Quantity</dt><dd>{{choice.quantity}}</dd></div>@if(savedAt()){<div><dt>Saved</dt><dd>{{savedAt()|manila:'exact'}}</dd></div>}</dl>
   <details><summary>Reference for support</summary><p>Rules version {{choice.ruleVersion}} · item version {{choice.itemVersion}}</p>@if(savedRef()){<code>{{savedRef()}}</code>}</details>

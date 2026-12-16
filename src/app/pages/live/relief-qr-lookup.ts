@@ -22,11 +22,8 @@ const LIST_PAGES = 5;
   selector: 'app-live-relief-qr-lookup',
   imports: [FormsModule, ReliefQrCapture, ReliefQrResult, ReliefPhysicalPage, Icon, ReliefTabs],
   template: `
-    <header class="rhead">
-      <h1>QR distribution lookup</h1>
-    </header>
     @if (canOpen()) {
-      <app-relief-tabs active="handoff" sub="lookup" [menu]="true" />
+      <app-relief-tabs active="handoff" sub="lookup" />
     }
     @if (!allowed() || !enabled) {
       <p class="rnote" role="status">Sign in with your own relief staff account on the live system to look up QR codes. No lookup is available here.</p>
@@ -51,7 +48,7 @@ const LIST_PAGES = 5;
           } @else {
             <fieldset class="hpick">
               <legend>This hand-out</legend>
-              <p class="rhint">Choose the program and relief cycle once. They stay the same for every family you scan.</p>
+              <p class="rhint">Set it once. It stays the same for every family you scan.</p>
               <div class="rgrid2">
                 @if (programs(); as list) {
                   <label class="rfield"
@@ -120,7 +117,7 @@ const LIST_PAGES = 5;
               autocomplete="off"
               spellcheck="false"
               autocapitalize="off"
-              placeholder="MLG-RD1.… from the resident’s QR code"
+              placeholder="Scan or type the code on the family’s relief QR"
               [ngModel]="model.reference()"
               name="reference"
               (ngModelChange)="setReference($event)"
@@ -128,13 +125,12 @@ const LIST_PAGES = 5;
               required
               aria-describedby="reference-help"
           /></label>
-          <p id="reference-help" class="rhint">
-            Scan the code, or type or paste the whole MLG-RD1 code. The family is looked up as soon as the code is complete. Resident ID QR
-            codes don’t work here.
-          </p>
+          <p id="reference-help" class="rhint">Use the QR on the family’s relief request, not their Resident ID.</p>
           <div class="racts">
             <button class="btn primary" type="submit" [disabled]="model.busy() || !!model.result()">Look up</button>
-            <button class="btn" type="button" (click)="next()">{{ model.result() || model.error() ? 'Next family' : 'Clear' }}</button>
+            @if (!model.physicalOpen()) {
+              <button class="btn" type="button" (click)="next()">{{ model.result() || model.error() ? 'Next family' : 'Clear' }}</button>
+            }
           </div>
           <div class="result">
             @if (model.busy()) {
@@ -144,7 +140,7 @@ const LIST_PAGES = 5;
               <p class="rnote bad" role="alert">{{ model.error() }}</p>
             }
             @if (model.result(); as result) {
-              <app-relief-qr-result [result]="result" (open)="model.open()" />
+              <app-relief-qr-result [result]="result" [opened]="model.physicalOpen()" (open)="model.open()" />
             } @else if (!model.busy() && !model.error()) {
               <p class="empty"><app-icon name="info" [size]="16" />The request, the family member and the hand-out steps show here after a lookup.</p>
             }
@@ -153,12 +149,13 @@ const LIST_PAGES = 5;
       </div>
       @if (model.result(); as result) {
         @if (model.physicalOpen() && model.binding(); as binding) {
-          <section class="rcard">
-            <h2>Hand out the relief</h2>
-            <p>
-              Check the person's identity face to face, then record each step below. Everything is checked again when you save.
-            </p>
-            <app-live-relief-physical [lookupIntakeId]="result.intake.id" [distributionReference]="binding" [lookupRecipient]="result.recipient" />
+          <section class="rcard" aria-label="Hand out the relief">
+            <app-live-relief-physical
+              [lookupIntakeId]="result.intake.id"
+              [distributionReference]="binding"
+              [lookupRecipient]="result.recipient"
+              [embedded]="true"
+            />
             <div class="nextfam">
               <span>Done with this family?</span>
               <button class="btn" type="button" (click)="next(true)">Next family</button>
@@ -290,7 +287,8 @@ export class ReliefQrLookupPage {
         for (const c of page.items)
           out.push({
             id: c.id,
-            label: c.name + ' · ' + c.code,
+            // Flow 3 walk (17 Dec 2026): a code that is only a long ID is left out; staff know a cycle by its name.
+            label: !c.code || c.code === c.name || /^[0-9a-f-]{20,}$/i.test(c.code) ? c.name : c.name + ' · ' + c.code,
             // Open now: not switched off, and today falls between its opening and closing dates.
             open: c.active !== false && !(Date.parse(c.opens_at) > now) && !(Date.parse(c.closes_at) < now),
           });

@@ -1,4 +1,6 @@
-import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessService } from '../core/access';
 import { Icon } from '../core/ui';
 import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -48,11 +50,15 @@ export type AssessmentEditorIntent =
 @Component({
   selector: 'app-relief-assessment-editor',
   host: { '[class.embedded]': 'embedded()' },
-  imports: [ManilaPipe, FormsModule, Icon],
+  imports: [ManilaPipe, FormsModule, Icon, RouterLink],
   templateUrl: './relief-assessment-editor.html',
   styleUrl: './relief-rule-editor.css',
 })
 export class ReliefAssessmentEditor {
+  private readonly accessService = inject(AccessService);
+  /** The Super Admin, signed in as themselves, can give themselves access to a program's office (17 Dec 2026). */
+  protected readonly superAdmin = computed(() => !!this.accessService.signedIn()?.superAdmin && !this.accessService.viewingAs());
+  protected readonly me = computed(() => this.accessService.current().id);
   readonly context = input.required<ReliefAssessmentContext>();
   /** Redesign A (16 Dec 2026): inside the request page's step card, which already names the family and the step. */
   readonly embedded = input(false);
@@ -123,6 +129,12 @@ export class ReliefAssessmentEditor {
     this.reviewed.set(false);
     this.dirty.set(false);
     this.changed.set(false);
+    // Flow 3 walk (17 Dec 2026): with one program open, it is chosen already, and so is its item when it has one.
+    const programs = this.context().programs;
+    if (programs.length === 1) {
+      this.programKey.set(programs[0].key);
+      if (programs[0].items.length === 1) this.itemId.set(programs[0].items[0].id);
+    }
   }
   adopt() {
     if (this.busy() || this.uncertain() || this.conflict()) return;
@@ -150,7 +162,9 @@ export class ReliefAssessmentEditor {
   chooseProgram(value: string) {
     if (this.locked()) return;
     this.programKey.set(value);
-    this.itemId.set('');
+    // A program with one item has it chosen at once (Flow 3 walk, 17 Dec 2026).
+    const items = this.program()?.items ?? [];
+    this.itemId.set(items.length === 1 ? items[0].id : '');
     this.quantity.set('');
     this.dirty.set(true);
     this.reviewed.set(false);

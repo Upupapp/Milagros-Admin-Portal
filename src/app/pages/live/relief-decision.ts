@@ -16,7 +16,7 @@ import { Icon } from '../../core/ui';
   host: { '[class.embedded]': 'embedded()' },
   imports: [RouterLink, ReliefDecisionEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
-@if(canView()&&enabled&&!embedded()){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
+@if(canView()&&enabled&&!embedded()){<app-relief-tabs active="requests" sub="needs" />}
 @if(!embedded()){<app-relief-steps [id]="id()" current="decision" [stage]="model.context()?.intake?.stage??(model.needsProgram()?'under_review':null)" [mapped]="model.context()?true:model.needsProgram()?false:null">@if(model.context()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>}
 @if(!canView()||!enabled){<p role="status">This page needs current relief access on the live system.</p>}@else{
 @if(model.busy()&&!model.context()){<p role="status">Loading the request…</p>}

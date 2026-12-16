@@ -1,6 +1,11 @@
 import { Component, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../core/ui';
+import { tabByKey } from '../../core/nav';
+import { BannerFigure, PageFrame } from '../page-frame';
+import { AccessService } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 
 const BASE = '/sakuna/relief-and-logistics';
 
@@ -20,7 +25,9 @@ export function officeShortName(name: string) {
     .join('');
 }
 
-export type ReliefTabKey = 'overview' | 'requests' | 'inventory' | 'handoff' | 'ledger';
+export type ReliefTabKey = 'overview' | 'requests' | 'stock' | 'handoff';
+/** Older tab names some pages still pass: Inventory and Ledger are both the Stock tab now (owner's pick A, 17 Dec 2026). */
+export type ReliefTabInput = ReliefTabKey | 'inventory' | 'ledger';
 /** One page of the relief section: its words, its route under the section, and an optional fragment or query. */
 export interface ReliefPageLink {
   key: string;
@@ -28,57 +35,66 @@ export interface ReliefPageLink {
   path: string;
   fragment?: string;
 }
-/** The pages inside each relief tab, in the order of the sub-row and the "All relief pages" menu. */
-export const RELIEF_PAGES: { group: 'requests' | 'inventory' | 'handoff'; heading: string; pages: ReliefPageLink[] }[] = [
+/**
+ * The relief pages that are not one of the four tabs, in the More menu (owner's pick A, 17 Dec 2026). The tabs' own
+ * pages (Requests, Stock, Hand out) and the Stock banner's "Receive stock" and "Correct a count" are not repeated here.
+ */
+export const RELIEF_PAGES: { group: 'requests' | 'stock'; heading: string; pages: ReliefPageLink[] }[] = [
   {
     group: 'requests',
     heading: 'Requests',
     pages: [
-      { key: 'needs', label: 'Submitted needs', path: 'needs' },
+      { key: 'rules', label: 'Program rules', path: 'program-rules' },
       { key: 'drafts', label: 'Family drafts', path: 'request' },
       { key: 'reviews', label: 'Staff draft reviews', path: 'approval' },
-      { key: 'rules', label: 'Program rules', path: 'program-rules' },
     ],
   },
   {
-    group: 'inventory',
-    heading: 'Inventory',
+    group: 'stock',
+    heading: 'Stock',
     pages: [
-      { key: 'stock', label: 'Stock', path: 'inventory' },
-      { key: 'receive', label: 'Receive stock', path: 'stock-receive' },
-      { key: 'correction', label: 'Count correction', path: 'stock-adjust' },
-      { key: 'batch', label: 'New empty batch', path: 'batch-create' },
       { key: 'setup', label: 'Warehouses, items & cycles', path: 'inventory', fragment: 'relief-references' },
+      { key: 'batch', label: 'New empty batch', path: 'batch-create' },
     ],
   },
-  { group: 'handoff', heading: 'Handoff', pages: [{ key: 'lookup', label: 'QR distribution lookup', path: 'distribution-lookup' }] },
 ];
+const DESC: Record<ReliefTabKey, string> = {
+  overview: 'Relief requests, stock and releases.',
+  requests: 'Families’ requests for relief. Open one to review it, step by step.',
+  stock: 'What each warehouse holds, and every change to it.',
+  handoff: 'Scan a family’s relief QR to hand out what was approved.',
+};
 
 /**
- * Round 5 (owner's picks for the relief boards 32–37): the relief section's own tab row, the same five tabs as the
- * Relief & logistics board (Overview, Requests, Inventory, Handoff, Ledger), shared by every relief page so the old rows
- * of link pills are gone. `sub` adds the quieter row of the pages inside the active tab; `menu` adds one "All relief
- * pages" menu at the right. Pages only show it to people with relief View, which every relief page needs; `stock`
- * false (no stock recording on this server) leaves out Inventory and Ledger, as the board does.
+ * Owner's pick A (17 Dec 2026, "standardize/centralize the ui"): every relief page opens under the same green banner and
+ * the same four tabs, Overview, Requests, Stock and Hand out, as Command & response does. A page puts its buttons in
+ * the banner (`inBanner`) and anything that belongs at the right of the tabs (the Overview's period) in `reliefAside`.
+ * The pages that are not tabs sit in one More menu. `stock` false (no stock recording on this server) leaves out the
+ * Stock tab and its pages.
  */
 @Component({
   selector: 'app-relief-tabs',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, PageFrame],
   host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'open.set(false)' },
   template: `
+    <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()" [desc]="desc()">
+      <ng-container ngProjectAs="[inBanner]"><ng-content select="[inBanner]" /></ng-container>
+    </app-page-frame>
     <div class="rtrow">
       <nav class="rtabs segbar" aria-label="Relief views">
         @for (t of tabs(); track t.key) {
-          <a [routerLink]="t.link" [class.on]="t.key === active()" [attr.aria-current]="t.key === active() ? 'page' : null">{{ t.label }}</a>
+          <a [routerLink]="t.link" [class.on]="t.key === tab()" [attr.aria-current]="t.key === tab() ? 'page' : null">{{ t.label }}@if (t.count) { <span class="n">{{ t.count }}</span> }</a>
         }
       </nav>
-      @if (menu()) {
+      <span class="sp"></span>
+      <ng-content select="[reliefAside]" />
+      @if (groups().length) {
         <div class="rmenu">
           <button type="button" class="btn small" [class.open]="open()" [attr.aria-expanded]="open()" aria-controls="relief-pages" (click)="open.set(!open())">
-            <app-icon name="list" [size]="16" />All relief pages
+            <app-icon name="list" [size]="16" />More
           </button>
           @if (open()) {
-            <div class="rpop" id="relief-pages" role="group" aria-label="All relief pages">
+            <div class="rpop" id="relief-pages" role="group" aria-label="More relief pages">
               @for (g of groups(); track g.group) {
                 <p class="rgh">{{ g.heading }}</p>
                 @for (p of g.pages; track p.key) {
@@ -92,20 +108,15 @@ export const RELIEF_PAGES: { group: 'requests' | 'inventory' | 'handoff'; headin
         </div>
       }
     </div>
-    @if (subRow(); as row) {
-      <nav class="rsub" [attr.aria-label]="row.heading + ' pages'">
-        @for (p of row.pages; track p.key) {
-          <a [routerLink]="base + '/' + p.path" [fragment]="p.fragment" [class.on]="p.key === sub()" [attr.aria-current]="p.key === sub() ? 'page' : null">{{ p.label }}</a>
-        }
-      </nav>
-    }
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .rtrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    /* Picker B: the five relief tabs are one segmented bar (global .segbar). */
+    /* Picker B: the four relief tabs are one segmented bar (global .segbar). */
     .rtabs { min-width: 0; }
-    .rmenu { position: relative; margin-left: auto; }
+    .rtabs .n { margin-left: var(--s-1); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-xs); font-weight: 500; }
+    .sp { flex: 1 1 auto; }
+    .rmenu { position: relative; }
     .rmenu .btn { display: inline-flex; align-items: center; gap: var(--s-2); }
     .rmenu .btn.open { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
     .rpop { position: absolute; right: 0; top: calc(100% + var(--s-1)); z-index: 20; width: 16rem; padding: var(--s-2); background: var(--white); border: 1px solid var(--line);
@@ -115,40 +126,46 @@ export const RELIEF_PAGES: { group: 'requests' | 'inventory' | 'handoff'; headin
       color: var(--text); font-size: var(--fs-sm); text-decoration: none; }
     .rpop a:hover { background: var(--paper); }
     .rpop a.on { background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
-    .rsub { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); border-bottom: 1px solid var(--line); }
-    .rsub a { padding: var(--s-1) 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; white-space: nowrap; }
-    .rsub a:hover { color: var(--ink); }
-    .rsub a.on { color: var(--brand-700); border-bottom-color: var(--brand); }
   `,
 })
 export class ReliefTabs {
-  readonly active = input.required<ReliefTabKey>();
-  /** The page that is open, by its key in {@link RELIEF_PAGES}: marks it in the sub-row and the menu. */
+  readonly active = input.required<ReliefTabInput>();
+  /** The page that is open, by its key in {@link RELIEF_PAGES}: marks it in the More menu. */
   readonly sub = input('');
-  /** Show the sub-row of the active tab's pages. */
-  readonly row = input(false);
-  /** Show the "All relief pages" menu. */
-  readonly menu = input(false);
-  /** False when the server has no stock recording: Inventory and Ledger are left out (as on the board). */
+  /** False when the server has no stock recording: the Stock tab and its pages are left out. */
   readonly stock = input<boolean | undefined>(undefined);
+  /** The banner's figures (the Overview's). */
+  readonly figures = input<BannerFigure[]>([]);
+  /** A count beside a tab, such as the requests waiting. */
+  readonly counts = input<Partial<Record<ReliefTabKey, string | number | null>>>({});
   protected readonly base = BASE;
+  protected readonly sakuna = tabByKey('sakuna')!;
   protected readonly open = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** The tab to mark: Inventory and Ledger pages are the Stock tab. */
+  readonly tab = computed<ReliefTabKey>(() => {
+    const a = this.active();
+    return a === 'inventory' || a === 'ledger' ? 'stock' : a;
+  });
+  protected readonly desc = computed(() => DESC[this.tab()]);
   protected readonly tabs = computed(() => {
-    const stock = this.stock() !== false;
+    const stock = this.stock() !== false,
+      n = this.counts();
     return [
-      { key: 'overview', label: 'Overview', link: BASE },
-      { key: 'requests', label: 'Requests', link: BASE + '/needs' },
-      ...(stock ? [{ key: 'inventory', label: 'Inventory', link: BASE + '/inventory' }] : []),
-      { key: 'handoff', label: 'Handoff', link: BASE + '/distribution-lookup' },
-      ...(stock ? [{ key: 'ledger', label: 'Ledger', link: BASE + '/stock-ledger' }] : []),
+      { key: 'overview', label: 'Overview', link: BASE, count: n.overview ?? null },
+      { key: 'requests', label: 'Requests', link: BASE + '/needs', count: n.requests ?? null },
+      ...(stock ? [{ key: 'stock', label: 'Stock', link: BASE + '/inventory', count: n.stock ?? null }] : []),
+      { key: 'handoff', label: 'Hand out', link: BASE + '/distribution-lookup', count: n.handoff ?? null },
     ];
   });
-  protected readonly groups = computed(() => (this.stock() === false ? RELIEF_PAGES.filter((g) => g.group !== 'inventory') : RELIEF_PAGES));
-  /** The pages of the active tab, when it holds more than one (Handoff's one page needs no row under it). */
-  protected readonly subRow = computed(() => {
-    const group = this.row() ? this.groups().find((g) => g.group === this.active()) : undefined;
-    return group && group.pages.length > 1 ? group : null;
+  private readonly access = inject(AccessService);
+  private readonly config = inject(API_CONFIG);
+  /** Groups for the More menu: no Stock pages without stock recording, and no catalogue link for someone who cannot edit it. */
+  protected readonly groups = computed(() => {
+    const catalogue = reliefCatalogueShown(this.access, this.config);
+    return RELIEF_PAGES.filter((g) => this.stock() !== false || g.group !== 'stock')
+      .map((g) => ({ ...g, pages: g.pages.filter((p) => p.key !== 'setup' || catalogue) }))
+      .filter((g) => g.pages.length);
   });
   protected outside(e: Event) {
     if (this.open() && !this.host.contains(e.target as Node)) this.open.set(false);

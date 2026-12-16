@@ -6,7 +6,7 @@
   <p class="rhint">Adding or editing warehouses, items and relief cycles needs Relief &amp; logistics with the Manage relief catalog action, on your own account (not while viewing as someone else).</p>
  }@else{
   @if(error()){<p id="ref-error" class="rnote bad" role="alert">{{error()}}</p>}@if(notice()){<p class="rnote" role="status">{{notice()}}</p>}
-  @if(busy()||writing()){<p role="status" aria-live="polite" class="rhint">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
+  <!-- 17 Dec 2026: the reading line shows only until the lists first arrive; it stayed on screen beside them. -->@if((busy()&&!context())||writing()){<p role="status" aria-live="polite" class="rhint">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
   @if(!context()&&!busy()){<p>Your relief access could not be read.</p><button type="button" class="btn small" (click)="load()">Try again</button>}
   @if(context()){
    <div class="seg segbar fill" role="group" aria-label="Record lists">@for(k of kinds;track k){<button type="button" [attr.aria-pressed]="list()===k" (click)="list.set(k)">{{listLabel[k]}} · {{count(k)}}</button>}</div>
@@ -19,15 +19,7 @@
      @if(cycleCursor()){<button type="button" class="btn small" [disabled]="busy()" (click)="moreCycles()">Load more cycles</button>}
     }
    }
-   <div class="racts"><button type="button" class="rlink" [attr.aria-expanded]="lookupOpen()" (click)="lookupOpen.set(!lookupOpen())"><app-icon name="search" [size]="14" />Open by ID</button><span class="sp"></span>@if(!formShown()){<button type="button" class="btn small" [disabled]="formLocked()" (click)="startNew()"><app-icon name="plus" [size]="14" />New {{kindLabel[list()].toLowerCase()}}</button>}</div>
-   @if(lookupOpen()){
-    <form class="sub" (ngSubmit)="lookup()" aria-label="Open a warehouse or item by ID">
-     <p class="rhint">For a warehouse not yet assigned to you, or an item outside these lists.</p>
-     <div class="racts"><label class="rfield">Type<select name="ref-lookup-kind" [ngModel]="lookupKind()" (ngModelChange)="lookupKind.set($event)"><option value="warehouse">Warehouse</option><option value="item">Item</option></select></label><label class="rfield grow">Record ID<input name="ref-lookup-id" maxlength="36" autocomplete="off" [ngModel]="lookupId()" (ngModelChange)="lookupId.set($event)" /></label></div>
-     <div class="racts"><button class="btn small" type="submit" [disabled]="busy()||writing()">Open record</button></div>
-     @if(found();as f){<div class="rnote" aria-label="Opened record"><h3>{{kindLabel[f.kind]}}: {{f.record.name}}</h3><ng-container *ngTemplateOutlet="details;context:{$implicit:f}" /><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit(f.kind,f.record.id)">Edit</button></div>}
-    </form>
-   }
+   <div class="racts"><span class="sp"></span>@if(!formShown()){<button type="button" class="btn small" [disabled]="formLocked()" (click)="startNew()"><app-icon name="plus" [size]="14" />New {{kindLabel[list()].toLowerCase()}}</button>}</div>
    @if(pending();as p){
     <section class="rnote warn" aria-labelledby="references-pending"><h3 id="references-pending">{{kindLabel[p.kind]}} {{p.op==='edit'?'change':''}} not confirmed</h3>
      <p>"{{p.body.data.name}}" was sent, but no clear answer came back. Check it before doing anything else.</p>

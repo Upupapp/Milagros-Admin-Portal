@@ -1,3 +1,4 @@
+import { batchName } from '../core/relief-batch-name';
 import { plainQty } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../core/dates';
@@ -64,6 +65,8 @@ const ref = (value: { id: string; version: number }) => ({ id: value.id, version
   styleUrl: './relief-rule-editor.css',
 })
 export class ReliefPhysicalEditor {
+  /** A batch's name as staff say it. */
+  readonly batchName = batchName;
   readonly context = input.required<T.B2Context>();
   readonly options = input<T.B2StockOptions | null>(null);
   readonly busy = input(false);

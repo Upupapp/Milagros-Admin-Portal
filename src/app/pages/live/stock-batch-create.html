@@ -1,9 +1,9 @@
-<header class="rhead">
-  <h1>Create inventory batch</h1>
-</header>
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="batch" [row]="true" [menu]="true" />
+  <app-relief-tabs active="inventory" sub="batch" />
 }
+<header class="rhead">
+  <h2>Create inventory batch</h2>
+</header>
 @if (error()) {
   <p class="rnote bad" role="alert">{{ error() }}</p>
 }

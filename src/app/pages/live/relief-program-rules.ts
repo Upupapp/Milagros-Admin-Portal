@@ -18,9 +18,13 @@ import { BackLink } from '../back-link';
   selector: 'app-live-relief-program-rules',
   imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs],
   template: `
+    @if (canOpen()) {
+      <app-relief-tabs active="requests" sub="rules" />
+    }
+
     @if (!key()) {
       <header class="rhead">
-        <h1>Relief program rules</h1>
+        <h2>Relief program rules</h2>
         <span class="lead">Open a program to set its rules.</span>
         <span class="sp"></span>
         @if (canView() && enabled && model.programs()?.items?.length !== 0) {
@@ -31,9 +35,6 @@ import { BackLink } from '../back-link';
       <header class="rhead">
         <a class="rlink" appBackLink="/sakuna/relief-and-logistics/program-rules" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('All programs') }}</a>
       </header>
-    }
-    @if (canOpen()) {
-      <app-relief-tabs active="requests" sub="rules" [row]="true" [menu]="true" />
     }
     @if (!canView() || !enabled) {
       <p class="rnote" role="status">Viewing program settings requires current relief access on the live system.</p>

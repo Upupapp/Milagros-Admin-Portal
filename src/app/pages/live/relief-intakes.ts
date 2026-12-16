@@ -18,6 +18,9 @@ import { needsProgram } from '../../core/relief-needs-program';
 import { Icon } from '../../core/ui';
 import { reliefAppWord, reliefStageTone } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
+import { describeError } from '../../core/api-client';
+import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-api';
+import { startReviewing } from '../../core/relief-review-start';
 import { ReliefOperationPage } from './relief-operation';
 import { ReliefCoveragePage } from './relief-coverage';
 import { ReliefDecisionPage } from './relief-decision';
@@ -312,6 +315,23 @@ export class ReliefIntakesPage {
   }
   search() {
     void this.list.loadQueue();
+  }
+  private readonly assignments = inject(ReliefIntakeAssignmentApi);
+  readonly starting = signal(false);
+  readonly startError = signal('');
+  /** Owner (17 Dec 2026): one press makes the person a reviewer for all of Tulong, and the list is read again. */
+  async startReviewing() {
+    if (this.starting()) return;
+    this.starting.set(true);
+    this.startError.set('');
+    try {
+      await startReviewing(this.assignments, this.access.current().id);
+      this.refresh();
+    } catch (e) {
+      this.startError.set(describeError(e));
+    } finally {
+      this.starting.set(false);
+    }
   }
   /** Reloads the open request (or the list, when none is open). */
   refresh() {

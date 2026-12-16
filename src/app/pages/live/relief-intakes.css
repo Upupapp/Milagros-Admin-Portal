@@ -413,7 +413,7 @@ form > .btn {
   align-items: center;
   gap: var(--s-2);
 }
-.sidehead h1 {
+.sidehead h2 {
   margin: 0;
   font-size: var(--fs-xl);
 }

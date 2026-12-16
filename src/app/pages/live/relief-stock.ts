@@ -1,9 +1,11 @@
 import { plainQty } from '../../core/relief-qty';
+import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { ApiError, describeError } from '../../core/api-client';
 import type { FieldLabels } from '../../core/api-client';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
@@ -25,6 +27,7 @@ import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
+import { RowOpen } from '../row-open';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
 
@@ -90,7 +93,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
 
 @Component({
   selector: 'app-relief-stock',
-  imports: [FormsModule, RouterLink, ReliefReferencesPanel, OfficeAssignmentHint, Icon, ReliefTabs, StockHistory],
+  imports: [FormsModule, RouterLink, ReliefReferencesPanel, OfficeAssignmentHint, Icon, ReliefTabs, StockHistory, RowOpen],
   templateUrl: './relief-stock.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
@@ -156,6 +159,8 @@ export class ReliefStockPage {
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
   );
   readonly actor = computed(() => JSON.stringify([this.access.signedIn()?.id, this.access.current().id, this.access.viewingAs()]));
+  /** The warehouses, items & cycles card shows only to someone who can edit them: `core/relief-catalogue-access.ts`. */
+  readonly catalogueShown = computed(() => reliefCatalogueShown(this.access, this.config));
   readonly canWrite = computed(
     () =>
       !this.access.viewingAs() &&
@@ -198,6 +203,8 @@ export class ReliefStockPage {
     }
     void this.choose(id);
   }
+  /** A batch's code as staff say it: `core/relief-batch-name.ts`. */
+  readonly batchName = batchName;
   quantity(value: string | null) {
     return value === null ? 'Unknown' : plainQty(value);
   }

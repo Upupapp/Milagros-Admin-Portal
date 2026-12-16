@@ -181,3 +181,30 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     expect(el.querySelector('select')).toBeNull();
   });
 });
+describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
+  async function setup(c: ReliefAssessmentContext) {
+    TestBed.configureTestingModule({ imports: [ReliefAssessmentEditor] });
+    const fixture = TestBed.createComponent(ReliefAssessmentEditor);
+    fixture.componentRef.setInput('context', c);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture.componentInstance;
+  }
+  it('picks the only program and its only item, but leaves the quantity to staff', async () => {
+    const page = await setup(context());
+    expect(page.programKey()).toBe('generated-program');
+    expect(page.itemId()).toBe('generated-item');
+    expect(page.quantity()).toBe('');
+  });
+  it('leaves the item open when the program has more than one', async () => {
+    const c = context();
+    c.programs[0].items.push({
+      id: 'generated-item-2',
+      label: 'SYNTHETIC item 2',
+      unit: { unit_code: 'kg', precision: 3, item_version: 1 },
+    });
+    const page = await setup(c);
+    expect(page.programKey()).toBe('generated-program');
+    expect(page.itemId()).toBe('');
+  });
+});

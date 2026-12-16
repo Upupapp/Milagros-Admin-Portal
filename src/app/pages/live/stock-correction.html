@@ -1,9 +1,9 @@
-<header class="rhead">
-  <h1>Correct a stock count</h1>
-</header>
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="correction" [row]="true" [menu]="true" />
+  <app-relief-tabs active="inventory" sub="correction" />
 }
+<header class="rhead">
+  <h2>Correct a stock count</h2>
+</header>
 @if (error()) {
   <p class="rnote bad" role="alert">{{ error() }}</p>
 }

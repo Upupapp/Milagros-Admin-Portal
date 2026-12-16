@@ -1,15 +1,15 @@
-@if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
+@if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" />}
 @if(!enabled){<p class="notice" role="status">Submitted-need assessment is unavailable.</p>}
 @else if(!canView()){<p class="notice" role="status">Sign in with your own staff account to see submitted needs.</p>}
 @else{
  @if(list.error()&&!list.context()){<p class="notice bad" role="alert">{{list.error()}}</p><button type="button" class="btn" (click)="refresh()">Try again</button>}
  @if(context();as context){@if(!context.capabilities.view_queue.allowed){
-  @if(canAssign()){<section class="card nextcard"><div><h2>First, give yourself a review assignment</h2><p>Requests show here only to staff assigned to review them. Assign yourself to the program, or to all of Tulong to also see requests with no program yet.</p></div><a class="btn primary" [routerLink]="['/access/admin-users',access.current().id,'relief-intake-assignments']" [queryParams]="{back:'relief'}">Give myself a review assignment<app-icon name="arrow" [size]="16"/></a></section>}
+  @if(canAssign()){<section class="card nextcard"><div><h2>Start reviewing requests</h2><p>Only staff who review requests can see them. One press makes you a reviewer for every Tulong program, and the requests show here.</p>@if(startError()){<p class="notice bad" role="alert">{{startError()}}</p>}</div><button type="button" class="btn primary" [disabled]="starting()" (click)="startReviewing()">{{starting()?'Starting':'Start reviewing requests'}}<app-icon name="arrow" [size]="16"/></button></section>}
   @else{<section class="card stack"><h2>You need a review assignment</h2>@for(reason of context.capabilities.view_queue.reasons;track $index){<p>{{text(reason.code)}}</p>}<p>Requests without a program are shown only to staff assigned to all of Tulong.</p></section>}
  }@else{
  <div class="split" [class.picked]="!!id()">
   <aside class="card side" aria-label="Relief requests">
-   <div class="sidehead"><h1>Relief requests</h1>@if(list.page();as page){<span class="count">{{page.items.length}}{{page.next_cursor?'+':''}}</span>}</div>
+   <div class="sidehead"><h2>Relief requests</h2>@if(list.page();as page){<span class="count">{{page.items.length}}{{page.next_cursor?'+':''}}</span>}</div>
    <div class="filt"><form class="find" role="search" (ngSubmit)="search()"><input type="search" maxlength="100" name="query" aria-label="Search by family name" placeholder="Search a family" [ngModel]="list.filter().query" (ngModelChange)="setFilter('query',$event)" [disabled]="list.busy()"/></form>
    <div class="segbar show" role="group" aria-label="Show requests">
     <button type="button" [class.on]="list.filter().stage===''" [attr.aria-pressed]="list.filter().stage===''" [disabled]="list.busy()" (click)="setFilter('stage','')">All</button>

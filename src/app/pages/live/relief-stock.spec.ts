@@ -679,17 +679,13 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
       () => !page.busy() && page.lots().length === 1,
       () => fixture.detectChanges(),
     );
-    const head = el.querySelector('.rhead')!;
-    // 15 Dec 2026: Count correction and New empty batch sit in the row under the tabs; the head keeps Receive stock.
-    expect([...head.querySelectorAll('a')].map((a) => a.textContent!.trim())).toEqual(['Receive stock']);
-    expect([...el.querySelectorAll('app-relief-tabs .rsub a')].map((a) => a.textContent!.trim())).toEqual([
-      'Stock',
-      'Receive stock',
-      'Count correction',
-      'New empty batch',
-      'Warehouses, items & cycles',
-    ]);
-    expect(text()).toContain('Stock recording: Available');
+    // Owner's pick A (17 Dec 2026): Receive stock and Correct a count are the banner's buttons; no row of pages under
+    // the tabs, and no "Stock recording" pill.
+    // Without Receive stock permission the banner offers only the count correction (no button that leads nowhere).
+    expect([...el.querySelectorAll('app-page-frame a.btn')].map((a) => a.textContent!.trim())).toEqual(['Correct a count']);
+    expect(el.querySelector('app-relief-tabs .rsub')).toBeNull();
+    expect(text()).not.toContain('Stock recording');
+    expect(text()).toContain('Double-click a batch to see its history.');
     expect(el.querySelector('tr.exp')).toBeNull();
     (el.querySelector('.rowbtn') as HTMLButtonElement).click();
     await until(
@@ -701,7 +697,7 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
     expect(exp.textContent).toContain('On hand');
     expect(exp.textContent).toContain('Opening count unknown');
     expect(exp.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?lot=lot');
-    expect(head.querySelector('a.primary')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?lot=lot');
+    expect(el.querySelector('app-page-frame a.btn.ghost')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-adjust?lot=lot');
     expect(el.querySelector('.rowbtn')!.getAttribute('aria-expanded')).toBe('true');
     page.pick('lot');
     text();

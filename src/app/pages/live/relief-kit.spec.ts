@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RELIEF_PAGES, ReliefTabs } from './relief-kit';
@@ -11,62 +12,79 @@ function render(inputs: Record<string, unknown>) {
   return { fixture, el, links: (sel: string) => [...el.querySelectorAll<HTMLAnchorElement>(sel)] };
 }
 
-describe('the shared relief tab row', () => {
-  it('shows the five relief tabs, marking the open one', () => {
-    const x = render({ active: 'inventory' });
+@Component({
+  imports: [ReliefTabs],
+  template: `<app-relief-tabs active="stock"><a inBanner class="btn light" href="#">Receive stock</a><span reliefAside class="aside">Period</span></app-relief-tabs>`,
+})
+class WithActions {}
+
+describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', () => {
+  it('opens every relief page under one banner, with four tabs and the open one marked', () => {
+    const x = render({ active: 'stock' });
+    expect(x.el.querySelector('app-page-frame h1')!.textContent).toContain('Relief & logistics');
     const tabs = x.links('.rtabs a');
-    expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Inventory', 'Handoff', 'Ledger']);
+    expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Stock', 'Hand out']);
     expect(tabs.map((a) => a.getAttribute('href'))).toEqual([
       '/sakuna/relief-and-logistics',
       '/sakuna/relief-and-logistics/needs',
       '/sakuna/relief-and-logistics/inventory',
       '/sakuna/relief-and-logistics/distribution-lookup',
-      '/sakuna/relief-and-logistics/stock-ledger',
     ]);
     expect(tabs[2]!.getAttribute('aria-current')).toBe('page');
     expect(x.el.querySelector('.rsub')).toBeNull();
-    expect(x.el.querySelector('.rmenu')).toBeNull();
   });
 
-  it('shows no row of pages under a tab that holds one page (Handoff), 15 Dec 2026', () => {
-    const x = render({ active: 'handoff', sub: 'lookup', row: true, menu: true });
-    expect(x.el.querySelector('.rsub')).toBeNull();
-    expect(x.el.querySelector('.rmenu')).not.toBeNull();
+  it('marks Stock for the older Inventory and Ledger pages, and says what each tab is for', () => {
+    for (const active of ['inventory', 'ledger']) {
+      const x = render({ active });
+      expect(x.links('.rtabs a[aria-current="page"]').map((a) => a.textContent!.trim())).toEqual(['Stock']);
+      expect(x.el.textContent).toContain('What each warehouse holds, and every change to it.');
+      TestBed.resetTestingModule();
+    }
+    const h = render({ active: 'handoff' });
+    expect(h.el.textContent).toContain('Scan a family’s relief QR to hand out what was approved.');
   });
 
-  it('lists the Requests tab’s four pages under it', () => {
-    const x = render({ active: 'requests', sub: 'reviews', row: true });
-    expect(x.links('.rsub a').map((a) => a.textContent!.trim())).toEqual([
-      'Submitted needs',
-      'Family drafts',
-      'Staff draft reviews',
-      'Program rules',
+  it('puts the page’s buttons in the banner and its aside at the right of the tabs', () => {
+    TestBed.configureTestingModule({ imports: [WithActions], providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(WithActions);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-page-frame a.btn.light')!.textContent).toBe('Receive stock');
+    expect(el.querySelector('.rtrow .aside')!.textContent).toBe('Period');
+  });
+
+  it('shows a count beside a tab', () => {
+    const x = render({ active: 'overview', counts: { requests: 3, stock: '1 low' } });
+    expect(x.links('.rtabs a').map((a) => [a.firstChild!.textContent!.trim(), a.querySelector('.n')?.textContent ?? ''])).toEqual([
+      ['Overview', ''],
+      ['Requests', '3'],
+      ['Stock', '1 low'],
+      ['Hand out', ''],
     ]);
-    expect(x.links('.rsub a.on').map((a) => a.textContent!.trim())).toEqual(['Staff draft reviews']);
   });
 
-  it('leaves out Inventory and Ledger when the server has no stock recording', () => {
+  it('leaves out Stock and its pages when the server has no stock recording', () => {
     const x = render({ active: 'requests', stock: false });
-    expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Handoff']);
+    expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out']);
+    (x.el.querySelector('.rmenu button') as HTMLButtonElement).click();
+    x.fixture.detectChanges();
+    expect(x.links('.rpop a').map((a) => a.textContent!.trim())).toEqual(['Program rules', 'Family drafts', 'Staff draft reviews']);
   });
 
-  it('adds the quieter row of the open tab’s pages', () => {
-    const x = render({ active: 'inventory', sub: 'correction', row: true });
-    const sub = x.links('.rsub a');
-    expect(sub.map((a) => a.textContent!.trim())).toEqual(RELIEF_PAGES.find((g) => g.group === 'inventory')!.pages.map((p) => p.label));
-    expect(sub.find((a) => a.classList.contains('on'))!.textContent!.trim()).toBe('Count correction');
-    expect(sub.at(-1)!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory#relief-references');
-  });
-
-  it('opens one "All relief pages" menu, and closes it on Escape or a click outside', () => {
-    const x = render({ active: 'requests', sub: 'drafts', menu: true });
+  it('keeps the other relief pages in one More menu, which closes on Escape or a click outside', () => {
+    const x = render({ active: 'requests', sub: 'drafts' });
     const button = x.el.querySelector('.rmenu button') as HTMLButtonElement;
+    expect(button.textContent!.trim()).toBe('More');
     expect(button.getAttribute('aria-expanded')).toBe('false');
     button.click();
     x.fixture.detectChanges();
     const items = x.links('.rpop a');
-    expect(items.length).toBe(RELIEF_PAGES.reduce((n, g) => n + g.pages.length, 0));
+    // Flow 3 walk (17 Dec 2026): the catalogue link shows only to someone who can edit it, never in the sample build.
+    expect(items.length).toBe(RELIEF_PAGES.reduce((n, g) => n + g.pages.length, 0) - 1);
     expect(items.find((a) => a.getAttribute('aria-current') === 'page')!.textContent).toContain('Family drafts');
+    expect(items.some((a) => a.getAttribute('href')!.endsWith('#relief-references'))).toBe(false);
+    expect(items.at(-1)!.textContent!.trim()).toBe('New empty batch');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     x.fixture.detectChanges();
     expect(x.el.querySelector('.rpop')).toBeNull();
