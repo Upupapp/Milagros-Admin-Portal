@@ -83,12 +83,8 @@ const TYPE_ICON: Record<string, string> = {
         <label class="fp"><span class="pl">Phase</span>
           <select [value]="statusValue()" (change)="setStatus($any($event.target).value)">
             <option value="">Any phase</option>
-            <optgroup label="Command & response">
-              @for (p of phases; track p[0]) { <option [value]="'phase:' + p[0]" [selected]="statusValue() === 'phase:' + p[0]">{{ p[1] }}</option> }
-            </optgroup>
-            <optgroup label="Older app reports">
-              @for (s of legacyStatuses; track s) { <option [value]="'legacy:' + s" [selected]="statusValue() === 'legacy:' + s">{{ s }}</option> }
-            </optgroup>
+            <!-- Owner (16 Dec 2026): the six phases only; Milagros has no older-app reports, so their group is gone. -->
+            @for (p of phases; track p[0]) { <option [value]="'phase:' + p[0]" [selected]="statusValue() === 'phase:' + p[0]">{{ p[1] }}</option> }
           </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
         </label>
         <label class="fp"><span class="pl">Source</span>

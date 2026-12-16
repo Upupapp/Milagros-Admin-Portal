@@ -238,7 +238,6 @@ export class LiveIncidentRegister {
     ['', 'All sources'],
     ['resident', 'Residents (app)'],
     ['staff', 'Staff'],
-    ['legacy', 'Older app'],
     ['imported', 'Imported'],
   ];
   readonly phases = PHASE_CHOICES;

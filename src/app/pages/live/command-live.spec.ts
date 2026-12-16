@@ -690,7 +690,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     page.verify();
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Severity: choose a level other than Unknown. Who confirmed it: say who or what confirmed the report. Note for staff: add your notes. Needs: add at least one. Before saving, I checked · Duplicates: tick this box. Before saving, I checked · Source: tick this box. Before saving, I checked · Needs: tick this box.',
+      'Some details need fixing. Nothing was sent; your entries are kept. Severity: choose how serious it is. Who confirmed it: say who or what confirmed the report. Note for staff: add your notes. Before saving, I checked · Duplicates: tick this box. Before saving, I checked · Source: tick this box. Before saving, I checked · Needs: tick this box.',
     );
     expect(page.triage().location_reviewed).toBe(true);
     ticked(page);
@@ -1248,7 +1248,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(el.querySelector('#cl-disaster-now')).not.toBeNull();
   });
-  it('Res-A: a team out on an incident is locked with one banner, and the check shows its 24-hour window', async () => {
+  it('Res-A, team page A: a team out on an incident is locked with one banner, and its check cannot be opened', async () => {
     const checked = Date.now() - 3_600_000;
     const resource = {
       id: 'a',
@@ -1274,23 +1274,25 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       },
       readiness_fingerprint: null,
     };
-    const { fixture, el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', 'fieldset.rcheck', {
+    const { fixture, el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', '.tside', {
       getResource: vi.fn().mockResolvedValue({ resource, readiness_current: true, reason: null, available_quantity: 0 }),
       resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     });
     const bar = el.querySelector('.lockbar[role="status"]')!;
     expect(bar.textContent).toContain('In use on an incident. Release it there to edit or recheck.');
-    const check = el.querySelector<HTMLFieldSetElement>('fieldset.rcheck')!;
+    const main = el.querySelector<HTMLFieldSetElement>('fieldset.tmain')!;
     await until(
-      () => check.disabled,
+      () => main.disabled,
       () => fixture.detectChanges(),
     );
-    expect(el.querySelector<HTMLFieldSetElement>('fieldset.twocol')!.disabled).toBe(true);
-    expect(check.querySelector('.rlegend b')!.textContent).toBe('Ready for 12 h 0 m');
-    expect(words(check.querySelectorAll('.chips .chk'))).toEqual(['Roster', 'Equipment', 'Communications']);
+    expect(el.querySelector('.tside .tag')!.textContent).toContain('Out on an incident');
+    const open = Array.from(el.querySelectorAll<HTMLButtonElement>('.tside button')).find((x) =>
+      x.textContent?.includes('Check readiness'),
+    )!;
+    expect(open.disabled).toBe(true);
+    expect(page.readinessWindow()!.text).toBe('Ready for 12 h 0 m');
     page.readiness.update((r) => ({ ...r, source: 'Changed', expires_at: new Date(checked + 30 * 3_600_000).toISOString() }));
-    fixture.detectChanges();
-    expect(check.querySelector('.rwin.bad .rlegend b')!.textContent).toBe('Longer than 24 hours');
+    expect(page.readinessWindow()!.text).toBe('Longer than 24 hours');
     page.discardReadiness();
     fixture.detectChanges();
     expect(page.readiness().source).toBe('Sample roll call');
@@ -1618,7 +1620,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       };
       return now;
     });
-    const { fixture, el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', 'fieldset.rcheck', {
+    const { fixture, el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', '.tside', {
       getResource: vi.fn(async () => ({
         resource: now,
         readiness_current: now !== base,
@@ -1647,10 +1649,12 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       })),
       readiness,
     });
-    const check = el.querySelector('fieldset.rcheck')!;
-    // Two labels, two names: the check's time, and what was checked.
-    expect(check.querySelector('.formgrid label.field')!.firstChild!.textContent).toBe('Checked at');
-    expect(check.querySelector('#rc-checked')!.textContent).toBe('What was checked');
+    page.openTeamCheck();
+    fixture.detectChanges();
+    const check = el.querySelector('fieldset.tcheck')!;
+    // Two labels, two names: the check's time (folded under "Checked earlier?"), and what was checked.
+    expect(check.querySelector('.ttime label.field')!.firstChild!.textContent).toBe('Checked at');
+    expect(check.querySelector('#rc-checked')!.textContent).toBe('I checked');
     // The expiry is the bar's "24 h limit" itself.
     const d = page.readiness();
     expect(Date.parse(d.expires_at) - Date.parse(d.checked_at)).toBe(24 * 3_600_000);
@@ -1675,13 +1679,12 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     // After the save the check shows what was saved: its ticks stay, and its history names them.
     expect(page.readiness()).toMatchObject({ roster_checked: true, equipment_checked: true, comms_checked: true });
     await until(
-      () =>
-        check.querySelectorAll('.chips input:checked').length === 3 && (el.textContent ?? '').includes('Roster, Equipment, Communications'),
+      () => (el.textContent ?? '').includes('Roster, Equipment, Communications'),
       () => fixture.detectChanges(),
     );
-    expect(el.textContent).toContain('What was checkedRoster, Equipment, Communications · confirmed by Sample roll call');
+    expect(el.textContent).toContain('Roster, Equipment, Communications · confirmed by Sample roll call');
     // The way back to dispatch is on a line of its own, not run into the sentence before it.
-    const note = check.querySelector('.note.ok')!;
+    const note = el.querySelector('.tside .note.ok')!;
     expect(note.textContent).toContain('Readiness check for Sample rescue team saved. Go back to dispatch to send it.');
     expect(note.querySelector('br + a')!.textContent).toBe('Back to dispatch');
   });
@@ -1844,7 +1847,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(Array.from(form.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual([]);
     expect(form.querySelector('label.filepick')).toBeNull();
   });
-  it('E2E round 9: a readiness time is to the minute in its field, and said in words beside it as the window says it', async () => {
+  it('E2E round 9: a readiness time is to the minute in its field', async () => {
     const changed = new Date(Date.now() - 2 * 3_600_000).toISOString();
     const resource = {
       id: 'a',
@@ -1864,7 +1867,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       readiness: null,
       readiness_fingerprint: null,
     };
-    const { el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', 'fieldset.rcheck', {
+    const { el, page, fixture } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', '.tside', {
       getResource: vi.fn(async () => ({
         resource,
         readiness_current: false,
@@ -1873,16 +1876,17 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       })),
       resourceHistory: vi.fn(async () => ({ items: [], next_cursor: null })),
     });
-    const check = el.querySelector('fieldset.rcheck')!;
+    page.openTeamCheck();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const check = el.querySelector('fieldset.tcheck')!;
     const inputs = Array.from(check.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]'));
     expect(inputs.length).toBe(2);
     for (const input of inputs) {
       expect(input.getAttribute('step')).toBe('60');
       expect(input.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     }
-    const said = Array.from(check.querySelectorAll('.formgrid .hint.inwords')).map((h) => h.textContent);
-    expect(said[0]).toBe(page.readinessWindow()!.start);
-    expect(said[1]).toBe(page.readinessWindow()!.limit);
   });
   it('E2E round 9: a closure decision the viewer recorded names them, with “(you)” after the name', async () => {
     const closed = closedCase();

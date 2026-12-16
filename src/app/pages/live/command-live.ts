@@ -204,6 +204,17 @@ export function unitWord(n: number, unit: string): string {
 export function unitCount(n: number, unit: string): string {
   return n + ' ' + unitWord(n, unit);
 }
+/** The need a validated report starts with, by its type (staff can change it). */
+const NEED_FOR_TYPE: Record<string, CommandNeed['capability']> = {
+  sos: 'rescue',
+  rescue: 'rescue',
+  flood: 'rescue',
+  landslide: 'rescue',
+  fire: 'fire',
+  medical: 'medical',
+  road: 'assessment',
+  other: 'general',
+};
 /** One line of an incident's timeline (Timeline A, 16 Dec 2026). */
 export interface TimelineEvent {
   id: string;
@@ -801,6 +812,8 @@ export class LiveCommandPage {
     ['not_actionable', 'Not actionable'],
   ] as const;
   readonly severities: CommandSeverity[] = ['unknown', 'low', 'moderate', 'high', 'critical'];
+  /** Owner (16 Dec 2026): the Severity row offers the four levels only; none is picked until staff choose one. */
+  readonly severityChoices: CommandSeverity[] = ['low', 'moderate', 'high', 'critical'];
   readonly responseActions = [
     ['update', 'Update'],
     ['en_route', 'En route'],
@@ -2620,6 +2633,11 @@ export class LiveCommandPage {
           // preselected, so an SOS opened on the wrong answer).
           { ...emptyCommandTriage(), decision: '' as CommandTriage['decision'] },
     );
+    // Owner (16 Dec 2026): a report waiting for more information opens with no decision picked, so staff choose again
+    // (Validate to move on) instead of saving "needs more info" a second time. The rest of the saved review stays.
+    if (b.incident.triage?.decision === 'needs_information')
+      this.triage.update((t) => ({ ...t, decision: '' as CommandTriage['decision'] }));
+    this.verifyTried.set(false);
     this.response.set(responseDraft());
     // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
     if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
@@ -3010,7 +3028,23 @@ export class LiveCommandPage {
   // a change to the assessment itself (setFields) still clears them.
   setTriage<K extends keyof CommandTriage>(key: K, value: CommandTriage[K]) {
     this.triage.update((t) => ({ ...t, [key]: value, ...(key === 'decision' && value !== 'duplicate' ? { duplicate_of: null } : {}) }));
+    // Owner (16 Dec 2026): Validate needs at least one need; choosing it starts one from the report's type and people,
+    // which staff can change, so the step does not stop on an empty list.
+    const i = this.bundle()?.incident;
+    if (key === 'decision' && value === 'validate' && i && !this.triage().requirements.length)
+      this.triage.update((t) => ({
+        ...t,
+        requirements: [
+          {
+            capability: NEED_FOR_TYPE[i.assessment?.type ?? ''] ?? 'general',
+            quantity: Math.max(1, i.assessment?.people ?? 1),
+            unit: 'persons',
+          },
+        ],
+      }));
   }
+  /** Set after a save was refused for missing details, so the list shows above the button. */
+  readonly verifyTried = signal(false);
   private invalidateChecks(target: 'triage' | 'resource') {
     if (target === 'resource') {
       this.resetChecks('resource-check-');
@@ -3040,7 +3074,7 @@ export class LiveCommandPage {
     const t = this.triage(),
       out: string[] = [];
     // QA (1 Dec 2026): every missing required field at once, in the form's order, not one per try.
-    if (t.decision === 'validate' && t.severity === 'unknown') out.push('Severity: choose a level other than Unknown.');
+    if (t.decision === 'validate' && t.severity === 'unknown') out.push('Severity: choose how serious it is.');
     if (!t.source?.trim()) out.push('Who confirmed it: say who or what confirmed the report.');
     if (!t.notes?.trim()) out.push('Note for staff: add your notes.');
     if (t.decision === 'duplicate' && !t.duplicate_of) out.push('Duplicate of incident: give the incident this report repeats.');
@@ -3056,8 +3090,8 @@ export class LiveCommandPage {
     if (!b) return;
     const problems = this.triageProblems();
     if (problems.length) {
+      this.verifyTried.set(true);
       this.error.set(['Some details need fixing. Nothing was sent; your entries are kept.', ...problems].join(' '));
-      this.reveal();
       return;
     }
     const triage = structuredClone(this.triage());
@@ -3223,6 +3257,12 @@ export class LiveCommandPage {
       .map((n) => ({ capability: n.capability, unit: n.unit, needed: n.quantity, selected: have.get(n.capability + ':' + n.unit) ?? 0 }))
       .filter((s) => s.selected < s.needed);
   }
+  /** "medical (needs 1 person, chosen 0)": the needs the ticked teams fall short of, in words. */
+  coverageWords(): string {
+    return this.coverageShortfalls()
+      .map((s) => this.shortfallPart(s.capability, s.unit, s.needed, s.selected))
+      .join('; ');
+  }
   /** Dispatch was pressed with something missing: the fields it names are marked until they are filled in. */
   readonly dispatchTried = signal(false);
   /** E2E round 9 (11 Dec 2026): a field the "Some details need fixing" message names, marked invalid while it still lacks it. */
@@ -3239,8 +3279,8 @@ export class LiveCommandPage {
     const problems = this.dispatchProblems();
     this.dispatchTried.set(problems.length > 0);
     if (problems.length) {
+      // Owner (16 Dec 2026): the list shows above Send; the page no longer jumps to the top.
       this.error.set(['Some details need fixing. Nothing was sent; your entries are kept.', ...problems].join(' '));
-      this.reveal();
       return;
     }
     const payload = {
@@ -3609,6 +3649,9 @@ export class LiveCommandPage {
     }
   }
   private applyResource(r: CommandResource, status: CommandResourceBundle | null) {
+    // Team page A (16 Dec 2026): the people on the team show by name at once; no "Find" to press.
+    for (const id of new Set([r.lead_person_id, ...r.member_person_ids].filter(Boolean)))
+      if (!this.people()[r.office_id + '|' + id]) void this.resolvePerson(id, r.office_id);
     this.resource.set(structuredClone(r));
     this.resourceStatus.set(status);
     this.resourceFields.set(resourceFields(r));
@@ -3693,6 +3736,77 @@ export class LiveCommandPage {
             : `Ready for ${Math.floor(minutes / 60)} h ${minutes % 60} m`,
     };
   });
+  /** Team page A (owner's pick, 16 Dec 2026): what the team can do is added one chip at a time. */
+  readonly newCap = signal<CommandNeed>({ capability: 'rescue', quantity: 1, unit: 'persons' });
+  setNewCap<K extends keyof CommandNeed>(key: K, value: CommandNeed[K]) {
+    this.newCap.update((c) => ({ ...c, [key]: value }));
+  }
+  addCapability() {
+    const c = this.newCap(),
+      quantity = Math.max(1, Math.floor(Number(c.quantity) || 1)),
+      caps = this.resourceFields().capabilities,
+      at = caps.findIndex((x) => x.capability === c.capability && x.unit === c.unit);
+    // The server takes one row per capability and unit, so adding one already there changes its number.
+    this.setResource(
+      'capabilities',
+      at >= 0 ? caps.map((x, i) => (i === at ? { ...x, quantity } : x)) : [...caps, { capability: c.capability, quantity, unit: c.unit }],
+    );
+    this.newCap.set({ capability: c.capability, quantity: 1, unit: c.unit });
+  }
+  readonly leadEditing = signal(false);
+  readonly leadDraft = signal('');
+  readonly memberDraft = signal('');
+  readonly barangaysOpen = signal(false);
+  readonly checkOpen = signal(false);
+  readonly historyOpen = signal(false);
+  /** Opening a new check starts on "Yes, ready to send" when the saved one has run out; staff change it if not. */
+  openTeamCheck() {
+    if (!this.resourceStatus()?.readiness_current && this.readiness().state !== 'available') this.setReadiness('state', 'available');
+    this.checkOpen.set(true);
+  }
+  /** A new team lead by staff ID: on the team too, and looked up at once. */
+  async setLead() {
+    const id = this.leadDraft().trim();
+    if (!id) return;
+    this.setResource('lead_person_id', id);
+    if (this.resourceFields().kind === 'team')
+      this.setResource('member_person_ids', [...new Set([...this.resourceFields().member_person_ids, id])]);
+    this.leadDraft.set('');
+    this.leadEditing.set(false);
+    await this.resolvePerson(id);
+  }
+  async addMember() {
+    const id = this.memberDraft().trim();
+    if (!id) return;
+    this.setResource('member_person_ids', [...new Set([...this.resourceFields().member_person_ids, id])]);
+    this.memberDraft.set('');
+    await this.resolvePerson(id);
+  }
+  removeMember(id: string) {
+    this.setResource(
+      'member_person_ids',
+      this.resourceFields().member_person_ids.filter((m) => m !== id),
+    );
+  }
+  /** A person on the team by name; while looking up, or when not found, says so. */
+  personShort(id: string): string {
+    const lk = this.personLookup(id);
+    return lk.state === 'found' ? lk.text : lk.state === 'busy' ? 'Looking up…' : id + ' (not found yet)';
+  }
+  /** People on the team the server could not find in this office, said once each. */
+  peopleProblems(): string[] {
+    const f = this.resourceFields();
+    return [...new Set([f.lead_person_id, ...f.member_person_ids].filter(Boolean))]
+      .map((id) => this.personLookup(id))
+      .filter((lk) => lk.state === 'missing')
+      .map((lk) => lk.text);
+  }
+  kindWord(kind: string) {
+    return ({ team: 'Team', vehicle: 'Vehicle', equipment: 'Equipment' } as Record<string, string>)[kind] ?? kind;
+  }
+  waitedAgo(iso: string | null | undefined) {
+    return iso ? waited(iso) + ' ago' : '';
+  }
   /** Res-A: the three ticks of a readiness check, as chips with their icons. */
   readonly readinessChecks = [
     ['roster_checked', 'Roster', 'users'],
@@ -3827,6 +3941,8 @@ export class LiveCommandPage {
           this.resourceRequiresReload.set(true);
         }
         await this.loadResourceHistory();
+        // Team page A: the check folds back to its Readiness card once saved; the note says it was saved.
+        if (check) this.checkOpen.set(false);
         // Flow 2 review (16 Dec 2026): checked from Dispatch, the team list is read again and the team chosen.
         if (check && this.view === 'dispatch') {
           this.checkingTeam.set(null);

@@ -228,6 +228,60 @@ select:not([multiple]):not([size]):not(:has(~ .chev)):not(.datepill select) {
     background-image: none;
   }
 }
+/* Owner (16 Dec 2026): every dropdown's open list is drawn by the portal (rounded, roomy rows, the chosen one in green)
+   instead of the browser's grey list, where the browser supports it (Chrome and Edge); others keep their own list. The
+   closed dropdown keeps the chevron above. */
+@supports (appearance: base-select) {
+  /* !important: some pages set their dropdowns to appearance: none for their own chevron; the list is still ours. */
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select !important;
+  }
+  select:not([multiple]):not([size])::picker-icon {
+    display: none;
+  }
+  /* The chosen value sits in the middle of the box, as the browser's own dropdown drew it. */
+  select:not([multiple]):not([size]) {
+    display: inline-flex;
+    align-items: center;
+  }
+  select::picker(select) {
+    margin-block: var(--s-1);
+    padding: var(--s-1);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--white);
+    box-shadow: var(--shadow);
+  }
+  select option {
+    padding: var(--s-2) var(--s-3);
+    border-radius: var(--r-sm);
+    font-size: var(--fs-sm);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  select option:hover {
+    background: var(--brand-wash);
+  }
+  select option:checked {
+    background: var(--brand-50);
+    color: var(--brand-700);
+    font-weight: 500;
+  }
+  select option::checkmark {
+    color: var(--brand);
+  }
+  select optgroup {
+    font-weight: 500;
+    color: var(--muted);
+  }
+}
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: auto !important;
+  }
+}
 ::selection {
   background: var(--brand-100);
   color: var(--brand-800);
