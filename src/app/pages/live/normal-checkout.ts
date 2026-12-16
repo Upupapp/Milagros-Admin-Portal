@@ -186,6 +186,19 @@ export class NormalCheckoutPage {
       })
     );
   });
+  readonly receiptShown = computed(() => {
+    const r = this.model.receipt();
+    return r?.kind === 'checkout' ? r : null;
+  });
+  /** Family members who can still be checked out: present, in a recorded room, and not in a transfer. */
+  readonly stillHere = computed(() =>
+    (this.model.current()?.display.members ?? []).filter((m) => {
+      const s = this.stay(m.member_id);
+      return s?.state === 'present' && !!s.placement && !this.lockedMember(m.member_id);
+    }),
+  );
+  /** Only once a departure is recorded: while the form is open, its own list is where they are ticked. */
+  readonly restShown = computed(() => this.canPrepareAnother() && !!this.model.draft()?.consumed_at);
   readonly knownEmptyPresentSet = computed(() => {
     const c = this.model.current();
     return (
@@ -514,6 +527,15 @@ export class NormalCheckoutPage {
   }
   async recover() {
     if (!this.pendingElsewhere()) await this.model.recover();
+  }
+  /** "Check out Armando Cruz" / "Check out the others": a clean form with them ticked. Nothing is sent until it is confirmed. */
+  async checkOutRest() {
+    if (!this.restShown()) return;
+    await this.prepareAnother();
+    if (this.model.error() || this.model.draft()) return;
+    for (const m of this.stillHere()) if (this.eligible(m.member_id)) this.model.toggleMember(m.member_id, true);
+    this.readRoomSoon();
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('#nc-people')?.focus(), { injector: this.injector });
   }
   async prepareAnother() {
     if (!this.canPrepareAnother()) return;

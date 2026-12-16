@@ -618,7 +618,11 @@ describe('normal checkout page deliberate staff boundaries', () => {
       'Departures recorded 11 Dec 2026, 10:15 AM. The receipt is below.',
     );
     expect(recordButton()).toBeUndefined();
-    expect(el.textContent).toContain('Departure receipt');
+    // One short card (Kim, 17 Dec 2026); everyone in the family is out, so there is no one left to offer.
+    const card = el.querySelector('.receipt')!;
+    expect(card.querySelector('h2')!.textContent).toBe('2 people checked out');
+    expect(card.querySelector('details')!.textContent).toContain('Going to: Sample relative’s houseFollow-up: not given');
+    expect(card.querySelector('.rest')).toBeNull();
     expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent)).not.toContain('Check the room again');
     expect(el.querySelector('#nc-confirm ~ fieldset, section[aria-labelledby="nc-confirm"] fieldset')).toBeNull();
     // The draft the receipt shows is not listed again; the older one is listed once, dated, with nothing to press.
@@ -626,6 +630,61 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(lines).toEqual(['1 person · departure recorded 10 Dec 2026, 9:00 AM']);
     expect(el.querySelector('.drafts button')).toBeNull();
     expect(el.textContent).not.toMatch(/consumed/i);
+  });
+  it('the receipt says who is still here, and its button opens a clean form with them ticked (Kim, 17 Dec 2026)', async () => {
+    await setup(true, false, true);
+    const after = presentCurrent(),
+      selection = { member_ids: ['a'], source },
+      departure = {
+        reported_destination: { status: 'not_known_or_not_provided', detail: '' },
+        follow_up_note: { status: 'not_known_or_not_provided', detail: '' },
+      };
+    after.aggregate.state.stays = after.aggregate.state.stays.map((s) =>
+      s.member_id === 'a' ? { ...s, state: 'departed' as const, placement: null } : s,
+    );
+    const draft = { id: 'draft', consumed_at: '2026-12-11T02:15:00.000Z', confirmation: null, selection, departure } as unknown as NCDraft,
+      result = (reserved: number) => [{ centre_id: 'c', counts: { present: 12, present_families: 4, reserved, reserved_families: 1 } }],
+      show = (counter_results: unknown) => {
+        page.model.current.set(after);
+        page.model.selected.set(['a']);
+        page.model.draft.set(draft);
+        page.model.outcomes.set([
+          {
+            original: {
+              draft_id: 'draft',
+              selection,
+              departure,
+              counter_results,
+              kind: 'checkout',
+              recorded_at: '2026-12-11T02:15:00.000Z',
+            },
+            current: after,
+          },
+        ] as unknown as NCOutcome[]);
+        fixture.detectChanges();
+        return (fixture.nativeElement as HTMLElement).querySelector('.receipt')!;
+      };
+    expect(show(result(2)).textContent).toContain('Still in the center: 12 people, 4 families · 2 places held');
+    const card = show(result(0));
+    expect(card.textContent).not.toContain('held');
+    expect(card.querySelector('h2')!.textContent).toBe('1 person checked out');
+    const left = page.stillHere().map((m) => m.member_id);
+    expect(left.length).toBeGreaterThan(0);
+    expect(card.querySelector('.rest span')!.textContent).toBe(
+      left.length === 1 ? page.stillHere()[0].name + ' is still here.' : left.length + ' people are still here.',
+    );
+    vi.spyOn(page.model, 'refresh').mockImplementation(async () => {
+      page.model.draft.set(null);
+      page.model.error.set('');
+      page.model.selected.set([]);
+    });
+    card.querySelector<HTMLButtonElement>('.rest button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.model.selected()).toEqual(left);
+    expect(page.physicalDeparture()).toBe(false);
+    // The form is open again: its own list is where people are ticked.
+    expect((fixture.nativeElement as HTMLElement).querySelector('.receipt .rest')).toBeNull();
   });
   it('how they checked is a checklist: several answers are saved together, and Others needs its text (Kim, 17 Dec 2026)', async () => {
     await setup(true, false, true);

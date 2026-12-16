@@ -52,6 +52,8 @@ textarea {
 }
 .check input {
   flex: none;
+  /* Level with the first line of its sentence. */
+  margin: calc((1lh - 1.2rem) / 2) 0 0;
   width: 1.2rem;
   height: 1.2rem;
   accent-color: var(--brand);
@@ -285,6 +287,31 @@ summary {
   gap: var(--s-3);
 }
 .snav .btn {
+  align-self: center;
+}
+#nc-people:focus-visible {
+  outline: none;
+}
+.rhead {
+  display: grid;
+  gap: var(--s-1);
+}
+.receipt p {
+  margin: 0;
+}
+.receipt b {
+  font-weight: 600;
+}
+.rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.rest .btn {
   align-self: center;
 }
 .counts p,
