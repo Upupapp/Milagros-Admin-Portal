@@ -234,7 +234,8 @@ describe('stock correction original/current and command protection', () => {
       lot_after_version: 3,
     });
     expect(s.page.outcome()?.current.lot_version).toBe(6);
-    expect(s.page.notice()).toContain('No stock movement');
+    expect(s.page.notice()).toBe('');
+    expect(s.page.outcome()?.original.changed).toBe(false);
   });
   it('blocks below-held counts and allows counting unknown expiry without claiming it issuable', async () => {
     const s = setup();

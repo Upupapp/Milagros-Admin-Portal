@@ -496,11 +496,8 @@ export class StockCorrectionPage {
     this.review.set(false);
     this.conflict.set(false);
     this.toasts.success(result.original.changed ? 'Stock correction recorded.' : 'Count recorded with no stock change.');
-    this.notice.set(
-      result.original.changed
-        ? "Correction recorded. The original (it can't be changed) and the current stock are shown below."
-        : 'Count recorded with no stock change. No stock movement was made.',
-    );
+    // The saved card says what was saved; the toast confirms it. No second line above.
+    this.notice.set('');
     if (this.context()?.capabilities.view_ledger) await this.readLedger();
   }
   async sendOriginal() {
