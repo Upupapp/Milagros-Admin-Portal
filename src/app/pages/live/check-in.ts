@@ -63,6 +63,15 @@ const SEARCH_PAGES = 40;
 const SEARCH_WAIT = 300;
 const READ_WAIT = 150;
 /** Said when Record arrival is pressed before a room shows; it goes away once the rooms are read. */
+const OTHER_CHECK = 'Others';
+const ID_CHECKS = [
+  'Barangay ID shown',
+  'National ID shown',
+  'Other government ID shown',
+  'Resident ID shown in the app',
+  'A barangay official knows them',
+  OTHER_CHECK,
+];
 const ROOMS_READING = 'The rooms are still being read. Try again in a moment.';
 /** An error this page worded itself, shown as it is. */
 const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.message : describeError(e));
@@ -210,7 +219,13 @@ export class CheckInPage {
   readonly picked = signal<string[]>([]);
   readonly reading = signal(false);
   readonly roomChoice = signal('');
-  readonly source = signal('');
+  /** The choice in "How you checked who they are" (Kim, 16 Dec 2026); Others opens a text field. */
+  readonly checks = ID_CHECKS;
+  readonly others = OTHER_CHECK;
+  readonly check = signal('');
+  readonly checkText = signal('');
+  /** What is saved with the arrival: the choice, or what was typed for Others. */
+  readonly source = computed(() => (this.check() === OTHER_CHECK ? this.checkText().trim() : this.check()));
   readonly inPerson = signal(false);
   readonly noneNeeds = signal(false);
   readonly answers = signal<Record<string, Needs>>({});
@@ -616,7 +631,8 @@ export class CheckInPage {
     this.recording.set(false);
     this.picked.set([]);
     this.roomChoice.set('');
-    this.source.set('');
+    this.check.set('');
+    this.checkText.set('');
     this.inPerson.set(false);
     this.noneNeeds.set(false);
     this.answers.set({});
@@ -624,6 +640,12 @@ export class CheckInPage {
     this.closeNeeds();
     this.problem.set('');
     this.done.set(null);
+  }
+  chooseCheck(value: string) {
+    this.check.set(value);
+    this.problem.set('');
+    if (value === OTHER_CHECK) this.focusOn('[name=ci-source-other]');
+    else this.checkText.set('');
   }
   /** Back to the search for the next family. A family opened by its own address leaves that address. */
   async searchAgain() {
@@ -783,7 +805,7 @@ export class CheckInPage {
     const gaps = [
       ...(this.picked().length ? [] : ['tick who is here']),
       ...(this.toAsk().length && !this.noneNeeds() ? ['say if anyone needs help'] : []),
-      ...(this.source().trim() ? [] : ['write how you checked who they are']),
+      ...(this.source() ? [] : [(this.check() ? 'write' : 'choose') + ' how you checked who they are']),
       ...(this.inPerson() ? [] : ['tick that they are here in person']),
     ];
     return gaps.length ? 'Before you record: ' + gaps.join(', ') + '.' : '';

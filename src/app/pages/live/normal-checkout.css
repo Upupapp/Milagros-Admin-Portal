@@ -1,5 +1,8 @@
 :host {
   display: block;
+  box-sizing: border-box;
+  /* The page column is a flex box: without a width the page is only as wide as what it holds. */
+  width: 100%;
   max-width: 1200px;
   margin: auto;
   padding: var(--s-6);
@@ -376,6 +379,11 @@ details > summary {
 .ngrid input:focus-visible,
 .stack > .field > input:focus-visible {
   border-color: var(--brand);
+}
+.ngrid input:disabled,
+.stack > .field > input:disabled {
+  border-color: var(--line);
+  background: var(--slate-50);
 }
 .btn.link {
   min-height: 0;

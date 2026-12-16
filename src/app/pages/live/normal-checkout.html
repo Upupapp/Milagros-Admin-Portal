@@ -36,11 +36,13 @@
 </section>
 
 <section class="card stack" aria-labelledby="nc-notes"><h2 id="nc-notes"><span class="n">2</span> Notes <span class="fine">optional</span></h2>
+@if(formShown()){
 @if(model.options();as o){
 @if(o.source;as s){@if(s.label_source!=='current_lookup'||s.inventory_status!=='current'){<p class="fine">{{s.label_source==='recorded_snapshot'?'Room name as it was recorded':'Current room name'}}</p>}@if(s.inventory_status==='archived'){<p class="notice">This room is archived; no new room is allocated.</p>}}@else{<p class="notice">Recorded source unresolved; no room is made up.</p>}
 @if(o.authority.status!=='available'){<div class="warning"><ul>@for(r of o.authority.reasons;track $index){<li>{{r.detail}}</li>}</ul><p class="fine">Recording is paused until the counts are checked.</p></div>}
 @for(read of o.counter_reads;track read.centre_id){@if(read.status!=='current'||!read.result){<p class="fine">{{centreName(read.centre_id)}}: count not recorded yet</p>}}
-<fieldset class="ngrid" [disabled]="!canManage()||model.locked()||recording()">
+}
+<fieldset class="ngrid" [disabled]="!canManage()||model.locked()||recording()||!model.options()">
 <label class="field">Where they are going<input maxlength="2000" autocomplete="off" [ngModel]="model.departure().reported_destination.detail??''" (ngModelChange)="noteText('reported_destination',$event)" /></label>
 <label class="field">Follow-up needed<input maxlength="2000" autocomplete="off" [ngModel]="model.departure().follow_up_note.detail??''" (ngModelChange)="noteText('follow_up_note',$event)" /></label>
 </fieldset>
@@ -49,10 +51,10 @@
 </section>
 
 <section class="card stack" aria-labelledby="nc-confirm"><h2 id="nc-confirm"><span class="n">3</span> Confirm</h2>
-@if(departed()){<p class="notice">These departures were recorded {{when(model.draft()?.consumed_at!)}}.</p>}@else if(model.options()?.source;as s){
-<fieldset class="stack" [disabled]="!canManage()||model.locked()||recording()"><label class="field">How did you check that they left?<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" name="checked-how" maxlength="2000" autocomplete="off" placeholder="e.g. saw them leave and checked their names" [ngModel]="manualSource()" (ngModelChange)="manualSource.set($event);physicalDeparture.set(false)" /></label>
-<label class="check"><input type="checkbox" name="checked-left" [ngModel]="physicalDeparture()" (ngModelChange)="physicalDeparture.set($event)" /><span>I checked in person that {{leaving().join(', ')}} left {{s.centre_label}} / {{s.room_label}}.</span></label></fieldset>
-<div class="snav"><span class="fine grow">Only the selected people leave.</span><button class="btn primary" type="button" [disabled]="!canRecord()" (click)="record()">{{recording()?'Recording…':'Confirm and record departure'}}</button></div>
+@if(departed()){<p class="notice">These departures were recorded {{when(model.draft()?.consumed_at!)}}.</p>}@else if(formShown()){
+<fieldset class="stack" [disabled]="!canManage()||model.locked()||recording()||!model.options()?.source"><label class="field">How did you check that they left?<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" name="checked-how" maxlength="2000" autocomplete="off" placeholder="e.g. saw them leave and checked their names" [ngModel]="manualSource()" (ngModelChange)="manualSource.set($event);physicalDeparture.set(false)" /></label>
+<label class="check"><input type="checkbox" name="checked-left" [ngModel]="physicalDeparture()" (ngModelChange)="physicalDeparture.set($event)" /><span>@if(model.options()?.source;as s){I checked in person that {{leaving().join(', ')}} left {{s.centre_label}} / {{s.room_label}}.}@else{I checked in person that they left.}</span></label></fieldset>
+<div class="snav"><span class="fine grow">{{model.selected().length?'Only the selected people leave.':'Choose who is leaving first.'}}</span><button class="btn primary" type="button" [disabled]="!canRecord()" (click)="record()">{{recording()?'Recording…':'Confirm and record departure'}}</button></div>
 }@else{<p class="fine">Choose who is leaving first.</p>}
 </section>
 </div>
