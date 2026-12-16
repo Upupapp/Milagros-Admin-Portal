@@ -637,7 +637,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     fixture.detectChanges();
     const box = (name: string) =>
         Array.from(el.querySelectorAll<HTMLLabelElement>('.ways label'))
-          .find((l) => l.textContent!.trim() === name)!
+          .find((l) => l.textContent!.replace('*', '').trim() === name)!
           .querySelector('input')!,
       typed = () => el.querySelector<HTMLInputElement>('[name="checked-how-other"]'),
       press = (name: string) => {
@@ -661,6 +661,8 @@ describe('normal checkout page deliberate staff boundaries', () => {
     press('Others');
     expect(page.physicalDeparture()).toBe(false);
     expect(typed()).not.toBeNull();
+    // Its text is required only while it is ticked, and the star says so.
+    expect(box('Others').closest('label')!.textContent!.trim()).toBe('Others*');
     expect(page.manualSource()).toBe('');
     page.wayText.set('  Their uncle came  ');
     expect(page.manualSource()).toBe('Saw them leave; Checked their names on the list; Their uncle came');
@@ -680,7 +682,8 @@ describe('normal checkout page deliberate staff boundaries', () => {
       off = () => fields().map((f) => f.matches(':disabled')),
       last = () => el.querySelector('.cmain > section:last-child')!.textContent!.replace(/\s+/g, ' ');
     expect(off()).toEqual(Array(8).fill(true));
-    expect(last()).toContain('I checked in person that they left.');
+    expect(last()).toContain('I checked in person that they have left.*');
+    expect(el.querySelector('.plist legend')!.textContent).toContain('Choose the people who are leaving.*');
     expect(last()).toContain('Choose who is leaving first.');
     expect(recordButton().disabled).toBe(true);
     const before = fields();
@@ -689,7 +692,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     fixture.detectChanges();
     expect(off()).toEqual(Array(8).fill(false));
     expect(fields()).toEqual(before);
-    expect(last()).toContain('I checked in person that Sample head left Sample center A (test only) / Sample room 1.');
+    expect(last()).toContain('I checked in person that Sample head has left.*');
     expect(last()).toContain('Only the selected people leave.');
     // With no one left to check out, there is nothing to fill in.
     page.model.options.set(null);
@@ -744,14 +747,13 @@ describe('normal checkout page deliberate staff boundaries', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     }
-    it('needs how it was checked and the tick, names who left and where, then records all three steps in order', async () => {
+    it('needs how it was checked and the tick, says how many left, then records all three steps in order', async () => {
       await ready();
       const el = fixture.nativeElement as HTMLElement,
         tick = el.querySelector('input[name="checked-left"]') as HTMLInputElement,
         sent = steps();
-      expect(tick.closest('label')!.textContent).toContain(
-        'I checked in person that Sample head, Sample child left Sample center A (test only) / Sample room 1.',
-      );
+      expect(tick.closest('label')!.textContent).toContain('I checked in person that these 2 people have left.*');
+      expect(tick.getAttribute('aria-required')).toBe('true');
       expect(recordButton().disabled).toBe(true);
       tick.click();
       fixture.detectChanges();

@@ -454,6 +454,23 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.picked()).toEqual(['ana']);
   });
 
+  it('every item an arrival needs has its red star (Kim, 17 Dec 2026)', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    await ready();
+    tick();
+    const form = el().querySelector('form[aria-labelledby="ci-family"]')!,
+      starred = [...form.querySelectorAll('.req-mark')].map((m) => m.parentElement!.textContent!.replace(/\s+/g, ' ').trim());
+    expect(starred).toEqual([
+      expect.stringContaining('Tick who is here.*'),
+      'Does anyone need help?* (required)',
+      expect.stringMatching(/^(Room|Center)\*/),
+      expect.stringMatching(/^How you checked who they are\*/),
+      'They are here in person, in this room.*',
+    ]);
+    expect(form.querySelector('[name=ci-here]')!.getAttribute('aria-required')).toBe('true');
+  });
+
   it('how they were checked is a choice; Others opens a text field, and what is typed there is what is saved', async () => {
     await openFamily();
     page.tick('juan', true);

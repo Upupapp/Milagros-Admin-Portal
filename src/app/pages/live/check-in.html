@@ -94,11 +94,11 @@
           <section class="card"><p class="note bad" role="alert">{{ model.error() || problem() || 'The family couldn’t be opened.' }}</p>@if (canSearch()) { <div class="foot"><button type="button" class="btn" (click)="searchAgain()">Search again</button></div> }</section>
         } @else {
         <form class="card" (ngSubmit)="record()" aria-labelledby="ci-family">
-          <div class="row"><div class="t grow"><h2 id="ci-family" tabindex="-1">{{ familyTitle() }}</h2><span>{{ canArrive() ? 'Tick who is here. Anyone left out can be checked in later.' : 'Everyone in this family is checked in already.' }}</span></div>
+          <div class="row"><div class="t grow"><h2 id="ci-family" tabindex="-1">{{ familyTitle() }}</h2><span>@if (canArrive()) { Tick who is here.<span class="req-mark" aria-hidden="true">*</span> Anyone left out can be checked in later. } @else { Everyone in this family is checked in already. }</span></div>
           @if (canSearch()) { <button type="button" class="linkish" [disabled]="recording()" (click)="searchAgain()">Search again</button> }</div>
           @if (!canManage()) { <p class="note">You can look, but recording an arrival needs Manage evacuation.</p> }
           <fieldset class="list" [disabled]="recording() || !canManage() || !!pending()">
-            <legend class="sr-only">Who is here</legend>
+            <legend class="sr-only">Who is here{{ canArrive() ? ' (required)' : '' }}</legend>
             @for (m of members(); track m.id) {
               <div class="opt" [class.on]="picked().includes(m.id)" [class.off]="!m.eligible">
                 <label class="who"><input type="checkbox" [name]="'ci-m-' + m.id" [checked]="picked().includes(m.id)" [disabled]="!m.eligible" (change)="tick(m.id, $any($event.target).checked)" /><span class="t"><b>{{ m.name }}</b>@for (n of picked().includes(m.id) ? needLines(m.id) : []; track n) { <span>{{ n }}</span> }</span></label>
@@ -109,19 +109,19 @@
           </fieldset>
           @if (canArrive() && canManage()) {
             @if (unknownPeople().length) {
-              <div class="sec"><h3>Does anyone need help?</h3>
+              <div class="sec"><h3>Does anyone need help?<span class="req-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></h3>
               @if (!canRecordNeeds()) { <p class="note warn">Not recorded yet for {{ plural(unknownPeople().length, 'person', 'people') }}. Ask someone with Household vulnerability access to record it first.</p> }
               @else if (toAsk().length) { <div class="row"><button type="button" [class]="'btn pick' + (noneNeeds() ? ' on' : '')" [attr.aria-pressed]="noneNeeds()" [disabled]="recording()" (click)="noneNeeds.set(!noneNeeds()); problem.set('')">{{ (noneNeeds() ? '✓ ' : '') + 'No one ' + (someNeed() ? 'else ' : '') + 'needs help' }}</button><span class="fine grow">If someone does, click “Add a need” beside their name.</span></div> }
               @else { <p class="fine">Answered for everyone ticked.</p> }</div>
             }
             <div class="sec two">
               @if (centreId()) {
-                <label class="field">Room<select name="ci-room" [disabled]="recording() || !rooms().length" [ngModel]="room()?.id ?? ''" (ngModelChange)="chooseRoom($event)">
+                <label class="field">Room<span class="req-mark" aria-hidden="true">*</span><select name="ci-room" aria-required="true" [disabled]="recording() || !rooms().length" [ngModel]="room()?.id ?? ''" (ngModelChange)="chooseRoom($event)">
                   @if (!room()) { <option value="">{{ !picked().length ? 'Tick who is here first' : reading() ? 'Reading the rooms…' : 'No room can take them' }}</option> }
                   @for (r of rooms(); track r.id) { <option [value]="r.id" [disabled]="r.off">{{ r.name + (r.off ? ' · can’t take them' : r.free === null ? '' : ' · ' + r.free + ' free') }}</option> }
                 </select></label>
               } @else {
-                <label class="field">Center<select name="ci-center-2" [disabled]="recording() || !optionCentres().length" [ngModel]="centreId()" (ngModelChange)="chooseCentre($event)"><option value="" disabled>{{ picked().length ? 'Choose a center' : 'Tick who is here first' }}</option>@for (c of optionCentres(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
+                <label class="field">Center<span class="req-mark" aria-hidden="true">*</span><select name="ci-center-2" aria-required="true" [disabled]="recording() || !optionCentres().length" [ngModel]="centreId()" (ngModelChange)="chooseCentre($event)"><option value="" disabled>{{ picked().length ? 'Choose a center' : 'Tick who is here first' }}</option>@for (c of optionCentres(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
               }
               <div class="how">
                 <label class="field">How you checked who they are<span class="req-mark" aria-hidden="true">*</span><select name="ci-source" aria-required="true" [disabled]="recording()" [ngModel]="check()" (ngModelChange)="chooseCheck($event)">
@@ -135,7 +135,7 @@
             </div>
             @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p> }
             <div class="sec row">
-              <label class="here grow"><input type="checkbox" name="ci-here" [disabled]="recording()" [ngModel]="inPerson()" (ngModelChange)="inPerson.set($event); problem.set('')" />They are here in person, in this room.</label>
+              <label class="here grow"><input type="checkbox" name="ci-here" aria-required="true" [disabled]="recording()" [ngModel]="inPerson()" (ngModelChange)="inPerson.set($event); problem.set('')" /><span>They are here in person, in this room.<span class="req-mark" aria-hidden="true">*</span></span></label>
               <button type="submit" class="btn primary" [disabled]="recording() || !!pending() || model.storageError()">{{ recording() ? 'Recording…' : 'Record arrival' + (picked().length ? ' · ' + plural(picked().length, 'person', 'people') : '') }}</button>
             </div>
             @if (problem() || (!recording() && model.error()); as text) { <p class="note bad" role="alert">{{ text }}</p> }

@@ -79,6 +79,12 @@ export class NormalCheckoutPage {
     const chosen = this.model.selected();
     return (this.model.current()?.display.members ?? []).filter((m) => chosen.includes(m.member_id)).map((m) => m.name);
   });
+  /** What staff confirm (Kim, 17 Dec 2026): short, as the names and the room are in the Summary beside it. */
+  readonly leftStatement = computed(() => {
+    const names = this.leaving(),
+      who = !names.length ? 'they have' : names.length === 1 ? names[0] + ' has' : `these ${names.length} people have`;
+    return `I checked in person that ${who} left.`;
+  });
   readonly staying = computed(() => {
     const chosen = this.model.selected();
     return (this.model.current()?.display.members ?? []).filter((m) => !chosen.includes(m.member_id)).map((m) => m.name);
