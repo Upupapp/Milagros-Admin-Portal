@@ -478,3 +478,43 @@
 .pickrows .btn {
   margin-left: auto;
 }
+/* Flow 4 (16 Dec 2026): what the chosen person can do now: their role, what it allows, and which contacts. */
+.cando {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+.cando dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2) var(--s-4);
+}
+.cando dt {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.cando dd {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.cando .phint {
+  margin: 0;
+}
+.cando .btn {
+  justify-self: start;
+}
+/* The barangays and events already ticked, named above the list, so a long list never hides them. */
+.pick .chosen {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}

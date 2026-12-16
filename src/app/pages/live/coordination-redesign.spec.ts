@@ -352,7 +352,7 @@ const VERSIONS = [version(1, { phone: '09170000000' }), version(2, { phone: '091
 describe('Board 31 A: the contact history as a timeline', () => {
   it('reads when History opens, newest first, with plain verbs, who and their role then, and edits before → after', async () => {
     const { page, el, text, api, settle } = await setup('verify');
-    api.audit.mockResolvedValue({ items: AUDIT, next_cursor: 'n2' });
+    api.audit.mockResolvedValueOnce({ items: AUDIT, next_cursor: 'n2' });
     api.history.mockResolvedValue({ items: VERSIONS, next_cursor: null });
     await settle(() => el.querySelectorAll('.steps a').length === 6);
     expect(api.audit).not.toHaveBeenCalled();
@@ -400,14 +400,14 @@ describe('Board 31 A: the contact history as a timeline', () => {
     sw.click();
     await settle(() => verbs().length === 6);
     expect(tl.querySelector('li.fold')).toBeNull();
-    // Load more history reads the next page; the saved versions stay where they were.
+    // Flow 4 (16 Dec 2026): every page is read before the timeline shows, so the newest edit is on top with no Load more history.
     expect(text()).toContain('Saved contact history');
     expect(text()).toContain('Read saved versions');
-    Array.from(tl.querySelectorAll<HTMLButtonElement>('button'))
-      .find((b) => b.textContent!.trim() === 'Load more history')!
-      .click();
-    await settle(() => api.audit.mock.calls.length === 2);
+    expect(api.audit).toHaveBeenCalledTimes(2);
     expect(api.audit).toHaveBeenLastCalledWith('contact', 'n2', expect.anything(), 50);
+    expect(Array.from(tl.querySelectorAll<HTMLButtonElement>('button')).some((b) => b.textContent!.trim() === 'Load more history')).toBe(
+      false,
+    );
     // The saved versions the timeline read are listed only when the person asks for them.
     await settle(() => !page.busy());
     expect(el.querySelectorAll('article.member').length).toBe(0);
@@ -490,6 +490,46 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     expect(tick(el, 'Barangays', 'Tawad').checked).toBe(true);
     expect(form.textContent).toContain('No disaster events to choose from.');
     expect(form.textContent).not.toContain('comma-separated');
+  });
+
+  it('Flow 4 (16 Dec 2026): Directory access says the role, what it allows in the directory, and which contacts', async () => {
+    const editor = {
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } },
+    };
+    const mdrrmo = {
+      superAdmin: false,
+      tabs: {
+        sakuna: {
+          subs: ['coordination-directory'],
+          items: { 'Coordination directory': ['View', 'Edit coordination contacts', 'View coordination private'] },
+        },
+      },
+    };
+    const officeAccess = {
+      staff: vi.fn().mockResolvedValue([
+        { person_id: 'ed', name: 'Content Editor 1', role: 'Content editor', super_admin: false, disabled_at: null, person: editor },
+        { person_id: 'md', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', super_admin: false, disabled_at: null, person: mdrrmo },
+      ]),
+      references: vi.fn().mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] }),
+    };
+    const x = await setup('matrix', {
+      officeAccess,
+      assignment: {
+        person_id: 'ed',
+        version: 1,
+        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
+      },
+    });
+    await x.settle(() => !!x.el.querySelector('select[name=person]'));
+    x.page.choosePerson('ed');
+    await x.settle(() => !!x.el.querySelector('.cando'));
+    const dd = Array.from(x.el.querySelectorAll('.cando dd')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
+    expect(dd).toEqual(['Content editor', 'See contacts only (view only).', 'Barangay Tawad and MDRRMO (set below)']);
+    expect(x.page.canDoText({ opens: true, actions: mdrrmo.tabs.sakuna.items['Coordination directory'] })).toBe(
+      'See contacts, Add and change contacts, See private details.',
+    );
+    expect(x.page.canDoText({ opens: false, actions: [] })).toContain("Can't open the directory");
   });
 
   it('Directory access: choose a staff member by name, read their access in words, tick and save', async () => {

@@ -3,7 +3,7 @@ import { Component, DestroyRef, Injector, computed, effect, inject, signal, untr
 import { FormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
@@ -19,6 +19,7 @@ import {
   CoordinationReceipt,
   CoordinationAudit,
   CoordinationHistory,
+  CoordinationPage,
   CoordinationAvailability,
   CoordinationChoice,
   PublicCoordinationContact,
@@ -133,7 +134,19 @@ export class LiveCoordinationPage {
   dateKey(k: ContactKey) {
     return k as DateKey;
   }
+  /** Flow 4 (16 Dec 2026): without "See private details" the server blanks these; they read as hidden, not "Not set". */
+  hiddenPrivate(k: ContactKey) {
+    const c = this.context();
+    return (
+      ['private_location', 'source_evidence', 'private_note'].includes(k) &&
+      !!c &&
+      !c.super_admin &&
+      !c.actions.includes('View coordination private') &&
+      this.isUnset(k)
+    );
+  }
   value(k: ContactKey) {
+    if (this.hiddenPrivate(k)) return 'Hidden: needs “See private details” in the role';
     return contactValue(k, this.draft()[k], this.allNames());
   }
   isUnset(k: ContactKey) {
@@ -216,7 +229,7 @@ export class LiveCoordinationPage {
   );
   private readonly injector = inject(Injector);
   /** Directory access: the staff to choose from (Admin users), or null when that list can't be read (type the ID). */
-  readonly staffList = signal<{ id: string; name: string; role: string }[] | null>(null);
+  readonly staffList = signal<{ id: string; name: string; role: string; opens?: boolean; actions?: string[] }[] | null>(null);
   /** Contact history: the contacts found to choose from, the one chosen, and whether only a typed ID works here. */
   readonly contactSearch = signal('');
   readonly contactResults = signal<CoordinationContact[]>([]);
@@ -467,10 +480,38 @@ export class LiveCoordinationPage {
       rows
         ? rows
             .filter((r) => !r.super_admin && !r.disabled_at)
-            .map((r) => ({ id: r.person_id, name: r.name, role: r.role }))
+            .map((r) => ({
+              id: r.person_id,
+              name: r.name,
+              role: r.role,
+              opens: r.person ? !!r.person.tabs['sakuna']?.subs.includes('coordination-directory') : undefined,
+              actions: r.person ? (r.person.tabs['sakuna']?.items['Coordination directory'] ?? []) : undefined,
+            }))
             .sort((a, b) => a.name.localeCompare(b.name))
         : null,
     );
+  }
+  /**
+   * Flow 4 (16 Dec 2026): Directory access shows, beside where the chosen person can work, their role and what that role
+   * lets them do in the directory, so "View only" is never a mystery: the role decides what, this page decides which.
+   */
+  readonly chosenStaff = computed(() => this.staffList()?.find((p) => p.id === this.person()) ?? null);
+  canDoText(p: { opens?: boolean; actions?: string[] }) {
+    if (!p.actions) return '';
+    if (!p.opens || !p.actions.includes('View')) return "Can't open the directory: their role doesn't include it.";
+    const titles = ACTION_GUIDE.filter((g) => p.actions!.includes(g.action)).map((g) => g.title);
+    return titles.length === 1 ? 'See contacts only (view only).' : titles.join(', ') + '.';
+  }
+  /** The Super Admin, in their own view, can check the result as the chosen person. */
+  readonly canSeeAs = computed(() => !!this.access.signedIn()?.superAdmin && !this.access.viewingAs());
+  async seeAs(id: string) {
+    try {
+      await this.access.viewAs(id);
+    } catch (e) {
+      this.notice.set("Couldn't switch the view. " + describeError(e));
+      return;
+    }
+    void this.injector.get(Router).navigateByUrl('/sakuna/hotlines/coordination');
   }
   choosePerson(id: string) {
     this.person.set(id);
@@ -557,8 +598,8 @@ export class LiveCoordinationPage {
     this.historyNext.set(null);
     void this.run(async (g) => {
       const [a, h] = await Promise.all([
-        this.api.audit(c.id, undefined, this.controller?.signal, 50),
-        this.api.history(c.id, undefined, this.controller?.signal, 50).catch(() => null),
+        this.everyPage((cursor) => this.api.audit(c.id, cursor, this.controller?.signal, 50)),
+        this.everyPage((cursor) => this.api.history(c.id, cursor, this.controller?.signal, 50)).catch(() => null),
       ]);
       if (g !== this.generation || this.auditContact()?.id !== c.id) return;
       this.audit.set(a.items);
@@ -568,6 +609,20 @@ export class LiveCoordinationPage {
         this.historyNext.set(h.next_cursor);
       }
     });
+  }
+  /**
+   * Flow 4 (16 Dec 2026): the server lists a contact's audit and saved versions oldest first, 50 at a time, and every
+   * read of the history adds an entry, so the newest edit soon sits on a later page. The history reads every page
+   * (up to 20, 1,000 entries) before it shows, so the newest edit is on top without pressing Load more history.
+   */
+  private async everyPage<T>(read: (cursor?: string) => Promise<CoordinationPage<T>>): Promise<CoordinationPage<T>> {
+    let page = await read();
+    const items = [...page.items];
+    for (let n = 1; page.next_cursor && n < 20; n++) {
+      page = await read(page.next_cursor);
+      items.push(...page.items);
+    }
+    return { ...page, items };
   }
   closeAudit() {
     this.auditContact.set(null);
@@ -612,10 +667,14 @@ export class LiveCoordinationPage {
       const [a, h] = await Promise.all([
         more && !this.auditNext()
           ? null
-          : this.api.audit(id, more ? (this.auditNext() ?? undefined) : undefined, this.controller?.signal, 50),
+          : more
+            ? this.api.audit(id, this.auditNext() ?? undefined, this.controller?.signal, 50)
+            : this.everyPage((cursor) => this.api.audit(id, cursor, this.controller?.signal, 50)),
         more && !this.historyNext()
           ? null
-          : this.api.history(id, more ? (this.historyNext() ?? undefined) : undefined, this.controller?.signal, 50),
+          : more
+            ? this.api.history(id, this.historyNext() ?? undefined, this.controller?.signal, 50)
+            : this.everyPage((cursor) => this.api.history(id, cursor, this.controller?.signal, 50)),
       ]);
       if (g !== this.generation || id !== this.contact()?.id) return;
       if (a) {

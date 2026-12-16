@@ -126,7 +126,11 @@
             {{key==='barangay_ids'?(opts.length>1?'None ticked: a contact for the whole municipality.':'The barangay in your directory
             access.'):'Tick the disaster events this contact serves, if any.'}}
           </p>
-          @if(opts.length){
+          @if(opts.length){ @if(draft()[idsKey(key)].length){
+          <p class="chosen">
+            Chosen: @for(id of draft()[idsKey(key)];track id){<span class="pill plain tone-brand-soft">{{allNames().get(id)??names().get(id)??id}}</span>}
+          </p>
+          }
           <div class="ticks" [class.long]="opts.length>8">
             @for(o of opts;track o.id){<label class="tick"
               ><input
@@ -173,7 +177,11 @@
   <section class="stack details">
     <h2 class="sr-only">Details</h2>
     <p class="viewonly">
-      <app-icon name="lock" [size]="16" /><span><b>View only.</b> Your role can read this contact, not change it.</span>
+      <app-icon name="lock" [size]="16" /><span
+        ><b>View only.</b>{{' '}}@if(access.viewingAs()){{{access.current().name}}’s role can read this contact, not change it. To let them edit,
+        go back to your own view and give them a role that can change contacts in Admin users. Their directory access stays the same.}@else{Your
+        role can read this contact, not change it. The Super Admin can give you a role that can change contacts.}</span
+      >
     </p>
     <div class="groups">
       @for(g of sections;track g.title){
@@ -506,6 +514,17 @@
   <p class="now">
     <app-icon name="pin" [size]="16" /><span><b>Now:</b> {{a.scope?scopeText(a.scope):'nothing yet, so they see no contacts'}}</span>
   </p>
+  @if(chosenStaff();as p){@if(p.actions){
+  <div class="cando" role="group" aria-label="What they can do now">
+    <dl>
+      <div><dt>Role</dt><dd>{{p.role}}</dd></div>
+      <div><dt>In the directory, their role lets them</dt><dd>{{canDoText(p)}}</dd></div>
+      <div><dt>Which contacts</dt><dd>{{a.scope?scopeText(a.scope):'None yet'}} (set below)</dd></div>
+    </dl>
+    <p class="phint">What they can do comes from their role, given in Admin users. This page only sets which contacts.</p>
+    @if(canSeeAs()){<button type="button" class="btn" [disabled]="busy()" (click)="seeAs(p.id)">See the directory as {{p.name}}</button>}
+  </div>
+  }}
   <h2 class="sub">Where they can work</h2>
   <label class="check lgu"
     ><input type="checkbox" name="lgu" [ngModel]="scope().lgu" (ngModelChange)="setLgu($event)" /><span
