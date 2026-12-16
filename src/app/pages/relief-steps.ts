@@ -18,13 +18,104 @@ const DECIDED = ['approved', 'reserved', 'released', 'delivery_recorded', 'in_tr
  * How far a request at this stage has got: the steps before `done` are finished, and the steps up to `reach` can be
  * opened. A declined request ends at the decision. With no stage known yet, every step stays open, as the links did.
  */
-export function reliefProgress(stage: string | null | undefined): { done: number; reach: number } {
+export function reliefProgress(stage: string | null | undefined, mapped: boolean | null = null): { done: number; reach: number } {
   if (!stage) return { done: 0, reach: STEPS.length - 1 };
   if (stage === 'requested') return { done: 0, reach: 0 };
-  if (stage === 'under_review') return { done: 1, reach: 3 };
+  // Flow 3 (16 Dec 2026): Past relief and Decision are checked against the program, so they open once one is chosen.
+  if (stage === 'under_review') return mapped === false ? { done: 1, reach: 1 } : { done: mapped ? 2 : 1, reach: 3 };
   if (stage === 'declined') return { done: 4, reach: 3 };
   if (DECIDED.includes(stage)) return { done: stage === 'received' || stage === 'distributed' ? 5 : 4, reach: 4 };
   return { done: 0, reach: STEPS.length - 1 };
+}
+
+/**
+ * What the resident's app shows once each step is done, in the app's own words (Milagros-Mobile
+ * `ReliefDistributionStatusCard.stageLabel`): staff and residents read the same status.
+ */
+export const RELIEF_STEP_APP: Record<ReliefStep, string> = {
+  request: 'Under review',
+  program: 'Under review',
+  coverage: 'Under review',
+  decision: 'Approved',
+  handout: 'Receipt recorded',
+};
+/** The app's words for a request stage, as the app shows them. */
+export function reliefAppWord(stage: string | null | undefined): string {
+  switch (stage) {
+    case 'requested':
+      return 'Requested';
+    case 'under_review':
+      return 'Under review';
+    case 'approved':
+      return 'Approved';
+    case 'declined':
+      return 'Not approved';
+    case 'reserved':
+      return 'Reserved';
+    case 'released':
+    case 'in_transit':
+      return 'Released';
+    case 'delivery_recorded':
+      return 'Delivery update';
+    case 'received':
+    case 'distributed':
+      return 'Receipt recorded';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return '';
+  }
+}
+/** Where the work on a request is now: the step to do next, or null when nothing is left or it is not known. */
+export function reliefNow(stage: string | null | undefined, mapped: boolean | null = null): ReliefStep | null {
+  switch (stage) {
+    case 'requested':
+      return 'request';
+    case 'under_review':
+      return mapped === false ? 'program' : null;
+    case 'approved':
+    case 'reserved':
+    case 'released':
+    case 'in_transit':
+    case 'delivery_recorded':
+      return 'handout';
+    default:
+      return null;
+  }
+}
+/** One plain line for the page being looked at: what to do here, and what the resident's app shows. */
+export function reliefGuide(current: ReliefStep, stage: string | null | undefined, mapped: boolean | null = null): string {
+  if (!stage) return '';
+  const decided = DECIDED.includes(stage) || stage === 'declined';
+  if (stage === 'declined') return "This request was not approved. The resident's app shows Not approved.";
+  if (stage === 'cancelled') return "This approved relief was cancelled. The resident's app shows Cancelled.";
+  switch (current) {
+    case 'request':
+      if (stage === 'requested')
+        return "Read what the family asked for, then start the review. The resident's app then shows Under review.";
+      if (stage === 'under_review')
+        return mapped
+          ? 'The review has started and a program is chosen. Next: step 3, Past relief.'
+          : 'The review has started. The app shows Under review. Next: step 2, choose a program.';
+      return 'This request is past the review. Next: step 5, Hand-out.';
+    case 'program':
+      if (decided) return 'The program was chosen and the request is decided. Next: step 5, Hand-out.';
+      return mapped
+        ? 'Program chosen. Next: step 3, check past relief.'
+        : 'Choose the program, the item and how many, then save. The app still shows Under review.';
+    case 'coverage':
+      if (decided) return 'Past relief was checked before the decision.';
+      if (mapped === false) return 'This step opens once a program is chosen. Go to step 2, Program.';
+      return 'Check what the family already got in this cycle, so no family gets more than its share. Then go to step 4, Decision.';
+    case 'decision':
+      if (decided) return "Decided. The resident's app shows Approved. Next: step 5, Hand-out.";
+      if (mapped === false) return 'This step opens once a program is chosen. Go to step 2, Program.';
+      return "Approve or decline the request. Approving makes the resident's app show Approved.";
+    case 'handout':
+      if (stage === 'received' || stage === 'distributed')
+        return "Done. The family received the relief and the resident's app shows Receipt recorded.";
+      return 'On hand-out day: reserve the stock, release it, then record what the family received. The app then shows Receipt recorded.';
+  }
 }
 
 /** The colour of a request's status pill: waiting gold, in progress blue, done green, stopped rose, not sent grey. */
@@ -61,17 +152,17 @@ export function reliefStageTone(stage: string | null | undefined): string {
   imports: [RouterLink, Icon],
   template: `<div class="row"><nav aria-label="Steps for this relief request"><ol>
     @for (s of steps(); track s.key; let i = $index) {
-      <li [class.on]="s.key === current()" [class.done]="s.done">
+      <li [class.on]="s.key === current()" [class.done]="s.done" [class.now]="s.now">
         @if (s.key === current()) {
-          <span class="step" aria-current="step"><span class="n">@if (s.done) {<app-icon name="tick" [size]="14" />} @else { {{ i + 1 }} }</span>{{ s.label }}</span>
+          <span class="step" aria-current="step"><span class="n">@if (s.done) {<app-icon name="tick" [size]="14" />} @else { {{ i + 1 }} }</span><span class="txt"><span class="lbl">{{ s.label }}@if (s.now) {<span class="nowtag">Now</span>}</span><span class="app">app: {{ s.app }}</span></span></span>
         } @else if (s.open) {
-          <a class="step" [routerLink]="s.link"><span class="n">@if (s.done) {<app-icon name="tick" [size]="14" />} @else { {{ i + 1 }} }</span>{{ s.label }}@if (s.done) {<span class="sr-only"> (done)</span>}</a>
+          <a class="step" [routerLink]="s.link"><span class="n">@if (s.done) {<app-icon name="tick" [size]="14" />} @else { {{ i + 1 }} }</span><span class="txt"><span class="lbl">{{ s.label }}@if (s.now) {<span class="nowtag">Now</span>}</span><span class="app">app: {{ s.app }}</span></span>@if (s.done) {<span class="sr-only"> (done)</span>}</a>
         } @else {
-          <span class="step later"><span class="n">{{ i + 1 }}</span>{{ s.label }}</span>
+          <span class="step later"><span class="n">{{ i + 1 }}</span><span class="txt"><span class="lbl">{{ s.label }}</span><span class="app">app: {{ s.app }}</span></span><span class="sr-only"> (not yet: {{ s.wait }})</span></span>
         }
       </li>
     }
-  </ol></nav><div class="end"><ng-content /></div></div>`,
+  </ol></nav><div class="end"><ng-content /></div></div>@if (guide()) {<p class="guide" role="note">{{ guide() }}@if (appNow()) { <span class="appnow">Resident's app now: <b>{{ appNow() }}</b></span>}</p>}`,
   styles: `
     :host { display: block; }
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
@@ -85,20 +176,37 @@ export function reliefStageTone(stage: string | null | undefined): string {
     .on .step { background: var(--brand); color: var(--white); font-weight: 500; }
     .on .n { background: var(--white); color: var(--brand-700); }
     .later { color: var(--muted); }
+    .txt { display: inline-grid; line-height: 1.15; text-align: start; }
+    .lbl { display: inline-flex; align-items: center; gap: var(--s-1); }
+    .app { font-size: var(--fs-xs); color: var(--muted); }
+    .on .app { color: var(--white); }
+    .nowtag { display: inline-flex; align-items: center; padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--gold-50); color: var(--ink); font-size: var(--fs-xs); font-weight: 500; }
+    .on .nowtag { background: var(--white); color: var(--brand-700); }
+    .guide { margin: var(--s-2) 0 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--brand-100); color: var(--ink); font-size: var(--fs-md); display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); align-items: baseline; }
+    .appnow { color: var(--muted); }
+    .appnow b { color: var(--ink); font-weight: 500; }
   `,
 })
 export class ReliefSteps {
   readonly id = input.required<string>();
   readonly current = input.required<ReliefStep>();
   readonly stage = input<string | null | undefined>(null);
+  /** Whether a program is chosen (step 2): true, false, or null when this page does not know. */
+  readonly mapped = input<boolean | null>(null);
   protected readonly steps = computed(() => {
-    const p = reliefProgress(this.stage()),
-      at = STEPS.findIndex((s) => s.key === this.current());
+    const p = reliefProgress(this.stage(), this.mapped()),
+      at = STEPS.findIndex((s) => s.key === this.current()),
+      now = reliefNow(this.stage(), this.mapped());
     return STEPS.map((s, i) => ({
       ...s,
       done: i < p.done,
       open: i <= Math.max(p.reach, at),
+      now: s.key === now,
+      app: RELIEF_STEP_APP[s.key],
+      wait: i <= 1 ? 'start the review first' : i <= 3 ? 'choose a program first' : 'approve the request first',
       link: ['/sakuna/relief-and-logistics/needs', this.id(), ...(s.path ? [s.path] : [])],
     }));
   });
+  protected readonly guide = computed(() => reliefGuide(this.current(), this.stage(), this.mapped()));
+  protected readonly appNow = computed(() => reliefAppWord(this.stage()));
 }

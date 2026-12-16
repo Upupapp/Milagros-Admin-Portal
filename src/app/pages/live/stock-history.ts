@@ -1,6 +1,7 @@
 import { Component, input } from '@angular/core';
 import { LedgerEntry, stockLedgerLabel } from '../../core/relief-stock-api';
 import { dateTime } from '../../core/dates';
+import { plainQty } from '../../core/relief-qty';
 
 /**
  * A batch's stock history as one table: when each entry happened (and when it was saved), what happened and how
@@ -29,21 +30,21 @@ import { dateTime } from '../../core/dates';
           @for (e of entries(); track e.movement_id) {
             <tr>
               <td>{{ when(e.occurred_at) }}<small>Saved {{ when(e.recorded_at) }}</small></td>
-              <th scope="row">{{ movementLabel(e.kind) }}<small>{{ e.quantity }} {{ e.unit.unit_code }}</small></th>
+              <th scope="row">{{ movementLabel(e.kind) }}<small>{{ q(e.quantity) }} {{ e.unit.unit_code }}</small></th>
               <td>
-                <b>{{ e.after.on_hand }}</b>
+                <b>{{ q(e.after.on_hand) }}</b>
                 @if (e.before.on_hand !== e.after.on_hand) {
                   <small>was {{ was(e.before.on_hand) }}</small>
                 }
               </td>
               <td>
-                {{ e.after.reserved }}
+                {{ q(e.after.reserved) }}
                 @if (e.before.reserved !== e.after.reserved) {
                   <small>was {{ was(e.before.reserved) }}</small>
                 }
               </td>
               <td>
-                {{ e.after.quarantined }}
+                {{ q(e.after.quarantined) }}
                 @if (e.before.quarantined !== e.after.quarantined) {
                   <small>was {{ was(e.before.quarantined) }}</small>
                 }
@@ -77,7 +78,9 @@ export class StockHistory {
   readonly when = dateTime;
   readonly movementLabel = stockLedgerLabel;
   /** A count before the batch's first count reads "not counted yet", not "Unknown". */
+  /** Flow 3 (16 Dec 2026): amounts as plain numbers, "47" not "47.000". */
+  readonly q = plainQty;
   was(value: string | null) {
-    return value === null ? 'not counted yet' : value;
+    return value === null ? 'not counted yet' : plainQty(value);
   }
 }

@@ -1,3 +1,4 @@
+import { NEEDS_PROGRAM, needsProgram } from './relief-needs-program';
 import { coverageHasKnownRecords } from './relief-coverage-records';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
@@ -41,6 +42,8 @@ export class ReliefCoverageModel {
   readonly conflict = signal(false);
   readonly storageError = signal(false);
   readonly error = signal('');
+  /** The request has no program yet, so this step cannot open: the page points back to step 2. */
+  readonly needsProgram = signal(false);
   readonly sourcesComplete = computed(
     () => !!this.context() && this.sourceCursor() === null && this.sources().length === this.context()!.source_count,
   );
@@ -75,11 +78,12 @@ export class ReliefCoverageModel {
     this.entryCursor.set(null);
   }
   private fail(error: unknown) {
+    this.needsProgram.set(needsProgram(error));
     this.error.set(
       error instanceof ApiError && error.code === 'COVERAGE_COMMAND_UNRESOLVED'
         ? 'The original coverage result is not yet confirmed. Keep its reference; another write remains blocked.'
-        : error instanceof ApiError && error.code === 'MAPPING_REQUIRED'
-          ? 'Complete program assessment mapping before opening this coverage register.'
+        : needsProgram(error)
+          ? NEEDS_PROGRAM
           : error instanceof ApiError && error.status === 503
             ? 'Required coverage sources are unavailable. Missing records are not inferred empty.'
             : error instanceof ApiError

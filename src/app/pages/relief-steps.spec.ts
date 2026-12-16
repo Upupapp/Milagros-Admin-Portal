@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { ReliefSteps, reliefProgress, reliefStageTone } from './relief-steps';
+import { ReliefSteps, reliefAppWord, reliefGuide, reliefNow, reliefProgress, reliefStageTone } from './relief-steps';
 
 describe('Flow 3: the relief request stepper', () => {
   async function render(current: string, stage: string | null) {
@@ -65,5 +65,41 @@ describe('Owner (14 Dec 2026): the page’s buttons sit in the stepper’s row',
     const row = (fixture.nativeElement as HTMLElement).querySelector('.row') as HTMLElement;
     expect(row.querySelector('nav')).not.toBeNull();
     expect(row.querySelector('.end button')?.textContent).toBe('Reload request');
+  });
+});
+
+describe('Flow 3 (16 Dec 2026): the steps bar says what to do and what the app shows', () => {
+  async function render(current: string, stage: string | null, mapped: boolean | null) {
+    TestBed.configureTestingModule({ imports: [ReliefSteps], providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(ReliefSteps);
+    fixture.componentRef.setInput('id', 'intake-1');
+    fixture.componentRef.setInput('current', current);
+    fixture.componentRef.setInput('stage', stage);
+    fixture.componentRef.setInput('mapped', mapped);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('keeps Past relief and Decision closed until a program is chosen, and tags Program as Now', async () => {
+    expect(reliefProgress('under_review', false)).toEqual({ done: 1, reach: 1 });
+    expect(reliefProgress('under_review', true)).toEqual({ done: 2, reach: 3 });
+    const el = await render('request', 'under_review', false);
+    expect(Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
+      '/sakuna/relief-and-logistics/needs/intake-1/assessment',
+    ]);
+    expect(el.querySelector('li.now')?.textContent).toContain('Program');
+    expect(el.querySelector('.later')?.textContent).toContain('not yet: choose a program first');
+  });
+
+  it("names the resident app's status under each step and in the guide line, in the app's words", async () => {
+    expect(reliefNow('approved')).toBe('handout');
+    expect(reliefAppWord('received')).toBe('Receipt recorded');
+    const el = await render('decision', 'approved', true);
+    const apps = Array.from(el.querySelectorAll('.app')).map((a) => a.textContent?.trim());
+    expect(apps).toEqual(['app: Under review', 'app: Under review', 'app: Under review', 'app: Approved', 'app: Receipt recorded']);
+    expect(el.querySelector('.guide')?.textContent).toContain('Next: step 5, Hand-out');
+    expect(el.querySelector('.appnow')?.textContent).toContain('Approved');
+    expect(reliefGuide('handout', 'received')).toContain('Receipt recorded');
   });
 });

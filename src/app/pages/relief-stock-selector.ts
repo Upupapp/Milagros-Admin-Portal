@@ -1,3 +1,4 @@
+import { plainQty } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -130,6 +131,7 @@ export class ReliefStockSelector {
     this.dirty.set(false);
     this.previousSelection.set('');
   }
+  protected readonly q = plainQty;
   chooseWarehouse(value: string) {
     if (this.locked()) return;
     this.warehouse.set(value);

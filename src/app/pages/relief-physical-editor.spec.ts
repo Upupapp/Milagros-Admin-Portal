@@ -313,7 +313,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     const p = physicalStockFixture(c);
     const { fixture, page } = await setup(c);
     const card = () => fixture.nativeElement.querySelector('section.handover') as HTMLElement | null;
-    expect(card()?.querySelector('h2')?.textContent).toBe('Family at the counter? Hand over now');
+    expect(card()?.querySelector('h2')?.textContent).toBe('Family at the counter? Do all three steps at once');
     fixture.componentRef.setInput('options', p);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -399,5 +399,29 @@ describe('Owner (14–15 Dec 2026): under the stepper the hand-out shows its tit
     expect(h1?.textContent).toBe('Reserve stock and hand out relief');
     expect(h1?.classList.contains('sr-only')).toBe(false);
     expect(el.querySelector('h1 + p')).toBeNull();
+  });
+});
+
+describe('Flow 3 (16 Dec 2026): hand-out progress comes first and names the one next step', () => {
+  it('lists reserve, release and receipt with the app word for each, and offers only the next one', async () => {
+    const { fixture, page } = await setup(physicalFixture('released'));
+    const el = fixture.nativeElement as HTMLElement;
+    const progress = el.querySelector('#handout-progress') as HTMLElement;
+    expect(el.querySelector('section.card:nth-of-type(2)')?.id).toBe('handout-progress');
+    expect(Array.from(progress.querySelectorAll('.appw')).map((a) => a.textContent)).toEqual([
+      'app: Reserved',
+      'app: Released',
+      'app: Receipt recorded',
+    ]);
+    expect(page.nextKind()).toBe('receive');
+    expect(Array.from(progress.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual(['Record the receipt']);
+  });
+
+  it('shows amounts without trailing zeros', async () => {
+    const c = physicalFixture();
+    c.approved.quantity = '1.250';
+    const { fixture } = await setup(c);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('1.25 ');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('1.250');
   });
 });

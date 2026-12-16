@@ -217,7 +217,7 @@ describe('stock correction original/current and command protection', () => {
     ]);
     const row = table.querySelector('tbody tr')!.textContent!;
     expect(row).toContain('Physical count correction');
-    expect(row).toContain('was 10.000');
+    expect(row).toContain('was 10');
     expect(row).toContain('Counted after the flood');
     expect(t).not.toMatch(/quarantin/i);
     expect(t).not.toMatch(/· held |Held and/);

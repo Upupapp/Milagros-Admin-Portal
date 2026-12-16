@@ -1,3 +1,4 @@
+import { NEEDS_PROGRAM, needsProgram } from './relief-needs-program';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import { assessmentBodyHash, canonicalAssessmentJSON } from './relief-intake-assessment';
@@ -63,6 +64,8 @@ export class ReliefDecisionModel {
   readonly conflict = signal(false);
   readonly storageError = signal(false);
   readonly error = signal('');
+  /** The request has no program yet, so this step cannot open: the page points back to step 2. */
+  readonly needsProgram = signal(false);
   readonly locked = computed(
     () =>
       this.busy() || this.conflict() || this.storageError() || !!this.pending() || !!this.blockingCoverage() || !!this.blockingMapping(),
@@ -81,13 +84,14 @@ export class ReliefDecisionModel {
     return reliefBPendingKey('decision', this.environment, this.actor!);
   }
   private fail(error: unknown) {
+    this.needsProgram.set(needsProgram(error));
     this.error.set(
       error instanceof ApiError && error.code === 'DECISION_COMMAND_UNRESOLVED'
         ? 'The original decision result is not yet confirmed. Keep its reference; another decision remains blocked.'
         : error instanceof ApiError && error.code === 'DECISION_BINDING_CHANGED'
           ? 'The eligibility check renewed again while this was being sent, so nothing was recorded. Press Compare current decision evidence, then record the decision again.'
-          : error instanceof ApiError && error.code === 'MAPPING_REQUIRED'
-            ? 'Complete program assessment mapping before deciding this request.'
+          : needsProgram(error)
+            ? NEEDS_PROGRAM
             : error instanceof ApiError && error.status === 503
               ? 'Required decision evidence is unavailable. No eligibility or approval is inferred.'
               : error instanceof ApiError

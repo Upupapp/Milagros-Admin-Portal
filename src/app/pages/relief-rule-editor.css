@@ -31,3 +31,21 @@ select:disabled,
 textarea:disabled {
   background: var(--paper);
 }
+/* Flow 3 (16 Dec 2026): a step that cannot open yet points back to the step to finish first, one row. */
+.nextcard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-4);
+}
+.nextcard > div:first-child {
+  flex: 1 1 20rem;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-1);
+}
+.nextcard h2,
+.nextcard p {
+  margin: 0;
+}

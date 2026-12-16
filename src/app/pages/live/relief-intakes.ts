@@ -47,6 +47,12 @@ export class ReliefIntakesPage {
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
   );
+  /** Flow 3 (16 Dec 2026): someone who manages permissions (the Super Admin) can give themselves a review assignment. */
+  readonly canAssign = computed(
+    () =>
+      this.actual() &&
+      (can(this.access.current(), 'access', 'Permissions', 'Grant') || can(this.access.current(), 'access', 'Permissions', 'Revoke')),
+  );
   readonly canReview = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve relief'));
   readonly reviewed = signal(false);
   readonly hasOverall = computed(

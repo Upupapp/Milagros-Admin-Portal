@@ -1,3 +1,4 @@
+import { plainQty } from '../../core/relief-qty';
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -198,11 +199,11 @@ export class ReliefStockPage {
     void this.choose(id);
   }
   quantity(value: string | null) {
-    return value === null ? 'Unknown' : value;
+    return value === null ? 'Unknown' : plainQty(value);
   }
   /** Flow 3 (14 Dec 2026): a count before a batch's first count, in the stock history: "not counted yet", not "Unknown". */
   was(value: string | null) {
-    return value === null ? 'not counted yet' : value;
+    return value === null ? 'not counted yet' : plainQty(value);
   }
   reason(code: string) {
     return (
@@ -309,6 +310,7 @@ export class ReliefStockPage {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    this.openSingle(epoch);
   }
   /** A new warehouse or item changes the choices: read the context again, keeping the current selection. */
   referencesChanged() {
@@ -351,6 +353,12 @@ export class ReliefStockPage {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    if (!more) this.openSingle(epoch);
+  }
+  /** Flow 3 (16 Dec 2026): the Ledger is about movements, so with a single batch its movements open straight away. */
+  private openSingle(epoch: number) {
+    if (epoch === this.epoch && this.view === 'stock-ledger' && this.lots().length === 1 && !this.selected())
+      void this.choose(this.lots()[0]!.lot_id);
   }
   async choose(id: string) {
     if (this.locked() || this.busy()) return;

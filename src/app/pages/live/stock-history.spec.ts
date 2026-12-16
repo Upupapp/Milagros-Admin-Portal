@@ -62,8 +62,8 @@ describe('StockHistory', () => {
     expect(first).toContain('was not counted yet');
     expect(first).not.toContain('Unknown');
     expect(second).toContain('Reserved for a request');
-    expect(second).toContain('2.000 kg');
-    expect(second).toContain('was 0.000');
+    expect(second).toContain('2 kg');
+    expect(second).toContain('was 0');
     expect(second).toContain('From MSWDO');
     expect(second).toContain('Family relief');
   });

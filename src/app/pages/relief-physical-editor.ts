@@ -1,3 +1,4 @@
+import { plainQty } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +17,7 @@ import type { HandOverAt } from '../core/relief-physical-model';
 import { reasonText } from '../core/relief-reason-text';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../core/ui';
-import { reliefStageTone } from './relief-steps';
+import { reliefAppWord, reliefStageTone } from './relief-steps';
 
 type CommandIntent = { [K in T.B2Kind]: { kind: K; fields: PhysicalFields<K> } }[T.B2Kind];
 export type PhysicalEditorIntent =
@@ -313,6 +314,34 @@ export class ReliefPhysicalEditor {
     this.clear();
     this.baseline = this.stamp();
     this.reviewedContext.set(this.context());
+  }
+  /** Flow 3 (16 Dec 2026): amounts as plain numbers, the app's word for the stage, and the one step that is next. */
+  protected readonly q = plainQty;
+  /** Set once the person chose Reserve stock: the page then shows only the step-by-step forms, not the all-at-once card. */
+  readonly stepwise = signal(false);
+  protected readonly appWord = reliefAppWord;
+  readonly nextKind = computed<T.B2Kind | null>(() => {
+    const c = this.context();
+    if (c.cancellation || c.receipt) return null;
+    if (!c.reservation) return 'reserve';
+    if (!c.release) return 'release';
+    if (!c.delivery && c.approved.policy.delivery.distinct_record_required) return 'deliver';
+    return 'receive';
+  });
+  /** Reserve stock: show the batches that can cover the approved amount, under "Stock held for this family". */
+  goReserve() {
+    if (this.locked()) return;
+    this.stepwise.set(true);
+    if (!this.stock()) this.action.emit({ kind: 'stock' });
+    this.reveal('handout-stock');
+  }
+  /** Open the next step's form under "Record a step". */
+  goStep(kind: FormKind) {
+    this.choose(kind);
+    this.reveal('handout-form');
+  }
+  private reveal(id: string) {
+    setTimeout(() => document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
   }
   choose(kind: FormKind) {
     if (this.locked() || !this.context().capabilities[kind].allowed) return;

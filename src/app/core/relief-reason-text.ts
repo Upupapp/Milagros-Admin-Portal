@@ -90,7 +90,7 @@ const TEXT: Record<string, string> = {
   VERSION_CONFLICT: `This record changed since you opened it. ${RELOAD}`,
 
   // Has the family already received relief?
-  COVERAGE_REVIEW_REQUIRED: 'Check every relief list for this family and record the result.',
+  COVERAGE_REVIEW_REQUIRED: 'Past relief is not checked yet. Look through the lists on the Past relief step, then save what you found.',
   COVERAGE_WRITE_UNAVAILABLE: 'You can record this only while the request is under review and every relief list can be read.',
   COVERAGE_STAGE_REQUIRED: 'You can record this only while the request is under review.',
   COVERAGE_MAPPING_REQUIRED: 'Choose a program and item for this request before checking past relief.',
@@ -125,7 +125,8 @@ const TEXT: Record<string, string> = {
   NORMAL_COVERAGE_AUTHORITY_UNAVAILABLE: `Family and evacuation center relief records are not connected yet. ${SYSTEM}`,
 
   // Decision
-  MANUAL_DECISION_UNAVAILABLE: 'The request must be under review and have a program. To approve, the family must also be eligible.',
+  MANUAL_DECISION_UNAVAILABLE:
+    'Approve opens once the checks above are done: a program chosen, past relief checked and the family eligible.',
   DECISION_STAGE_REQUIRED: 'A request gets one decision, while it is under review.',
   DECISION_CONFIGURATION_CHANGED: 'The program or its rules changed. Choose a current program for this request first.',
   DECISION_LINE_CHANGED: 'Approve exactly the item and quantity chosen for this request.',

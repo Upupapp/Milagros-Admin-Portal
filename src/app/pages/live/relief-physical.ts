@@ -19,8 +19,8 @@ import { Icon } from '../../core/ui';
   selector: 'app-live-relief-physical',
   imports: [RouterLink, ManilaPipe, ReliefPhysicalEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
-@if(canView()&&enabled){<app-relief-tabs [active]="lookupIntakeId() ? 'handoff' : 'requests'" [sub]="lookupIntakeId() ? 'lookup' : 'needs'" [menu]="true" />}
-@if(!lookupIntakeId()){<app-relief-steps [id]="id()" current="handout" [stage]="model.context()?.intake?.stage">@if(model.context();as context){<a class="btn" routerLink="/sakuna/relief-and-logistics/distribution-lookup" [queryParams]="{program:context.current_claim.program_key,cycle:context.current_claim.cycle_id}"><app-icon name="qr" [size]="16"/>Look up the family's QR code</a><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload</button>}</app-relief-steps>}
+@if(canView()&&enabled&&!lookupIntakeId()){<app-relief-tabs active="requests" sub="needs" [menu]="true" />}
+@if(!lookupIntakeId()){<app-relief-steps [id]="id()" current="handout" [stage]="model.context()?.intake?.stage" [mapped]="model.context()?true:null">@if(model.context();as context){<a class="btn" routerLink="/sakuna/relief-and-logistics/distribution-lookup" [queryParams]="{program:context.current_claim.program_key,cycle:context.current_claim.cycle_id}"><app-icon name="qr" [size]="16"/>Look up the family's QR code</a><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload</button>}</app-relief-steps>}
 @if(!canView()||!enabled){<p role="status">This page needs current relief access on the live system.</p>}@else{
  @if(lookupError()){<p role="alert">{{lookupError()}}</p>}
  @if(model.busy()&&!model.context()){<p role="status">Loading the records…</p>}
