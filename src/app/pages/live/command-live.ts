@@ -698,6 +698,59 @@ export class LiveCommandPage {
     }
     return null;
   }
+  /** Redesign A (owner's pick, 16 Dec 2026): each step's name in the incident's list of steps, as a thing to do. */
+  readonly stepTitles: Record<string, string> = {
+    incident: 'Report received',
+    validate: 'Check the report',
+    dispatch: 'Send a team',
+    response: 'Team on the way and on site',
+    closure: 'Close the incident',
+    'closure-review': 'Approve the closure',
+  };
+  /** Redesign A: one plain line under each step: what was done, what to do now, or when it opens. */
+  stepLine(stage: string): string {
+    const i = this.bundle()?.incident;
+    if (!i) return '';
+    const d = i.triage?.decision,
+      ss = this.stageState(stage, i.phase, d),
+      order = ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review'],
+      before = order[order.indexOf(stage) - 1];
+    if (ss === 'skipped') return 'Skipped: no team was sent.';
+    if (ss === 'later') return before ? 'Opens after “' + this.stepTitles[before] + '”.' : '';
+    const done = ss === 'done',
+      word = this.noTeamWord(d);
+    switch (stage) {
+      case 'incident':
+        return this.reportGist() + ' · received ' + this.time(i.created_at);
+      case 'validate':
+        return done
+          ? word
+            ? 'Reviewed: ' + word + '. It closes without a team.'
+            : 'Checked. Staff rating: ' + (this.w(i.triage?.severity) || 'not set') + '.'
+          : 'Is the report real? Say how serious it is and what is needed.';
+      case 'dispatch':
+        return done ? 'A team was sent.' : 'Choose a ready team, its lead and the instructions, then send it.';
+      case 'response':
+        return done
+          ? 'The team responded.'
+          : i.phase === 'responding'
+            ? 'The team is on site. Keep posting what it does.'
+            : 'Post En route when the team leaves, then Arrived when it gets there.';
+      case 'closure':
+        return done
+          ? 'Closure sent for approval.'
+          : ss === 'open'
+            ? 'When the work is done, say how it ended and add proof.'
+            : word
+              ? 'Say why no team was sent, then send it for approval.'
+              : 'Say how it ended and add proof, then send it for approval.';
+      case 'closure-review':
+        return done
+          ? 'Closed. The resident’s app shows ' + (this.residentSees(i)?.status ?? 'Completed') + '.'
+          : 'A second MDRRMO officer opens the proof, then approves or sends it back.';
+    }
+    return '';
+  }
   /** E2E round 7: the incident's pill, the review outcome ("Not actionable") while a report waits to close without a team. */
   stateOf(i: Pick<CommandCase, 'phase' | 'triage'>) {
     return incidentState(i.phase, i.triage?.decision);

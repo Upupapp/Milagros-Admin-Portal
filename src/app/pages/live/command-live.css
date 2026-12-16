@@ -1726,3 +1726,135 @@ textarea.note {
   color: var(--ink);
   font-weight: 500;
 }
+/*
+ * Redesign A (owner's pick, 16 Dec 2026): one page per incident. The six steps sit one under the other in the left
+ * column; a finished step is one line with View, the step to do says Continue, and the open step holds its form.
+ */
+.phact .btn.small {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.phact .btn.on {
+  border-color: var(--brand);
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.csteps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.cstep {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--white);
+}
+.cstep.open {
+  border-color: var(--brand-200);
+  box-shadow: var(--shadow-sm);
+}
+.cstep.now.open {
+  border-color: var(--brand);
+}
+.cstep > .shead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--ctl-xl);
+  padding: var(--s-3) var(--s-4);
+}
+.cstep .sn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--s-7);
+  height: var(--s-7);
+  border-radius: 50%;
+  background: var(--slate-50);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.cstep.done .sn {
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.cstep.now .sn,
+.cstep.open:not(.done) .sn {
+  background: var(--brand);
+  color: var(--white);
+}
+.cstep.done.open .sn {
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+.cstep .stx {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-0);
+}
+.cstep .stx h2 {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  color: var(--ink);
+}
+.cstep .stx p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--muted);
+}
+.cstep.done .stx p {
+  color: var(--text);
+}
+.cstep.later .stx h2,
+.cstep.skipped .stx h2 {
+  color: var(--muted);
+}
+.cstep .nowtag {
+  padding: 0 var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--gold-50);
+  color: var(--gold-800);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.cstep > .shead > .btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.cstep > .sbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+/* Inside a step, its parts read as one form: no card inside the step's card. */
+.cstep > .sbody > .card,
+.cstep > .sbody > section.card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.cstep > .sbody > .card + .card {
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}

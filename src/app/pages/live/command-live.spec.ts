@@ -1027,7 +1027,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       .find((b) => b.textContent!.trim().startsWith(name))!
       .click();
   const heads = (el: HTMLElement) => Array.from(el.querySelectorAll('h2')).map((h) => h.textContent!.trim());
-  it('Redesign 2: opens on a plain header with the incident name, a back link and one row of stages', async () => {
+  it('Redesign A: opens on a plain header with the incident name, a back link and its steps one under the other', async () => {
     const { el } = await render(['View', 'Edit'], caseAt('received', null));
     expect(el.querySelector('app-page-frame')).toBeNull();
     expect(el.querySelector('.pagehead h1')!.textContent).toBe('Sample flood report (test)');
@@ -1036,32 +1036,35 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(el.querySelector('.pagehead .ctitle > .csub')).not.toBeNull();
     expect(el.querySelector('.pagehead .csub')!.textContent).not.toContain('Live data');
     expect(el.querySelector('app-page-parts')).toBeNull();
-    const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
-    // A received report: Report is done (a tick), Validate is the step it waits for.
-    // Flow 2 review (16 Dec 2026): each step says what the resident's app shows after it, and "Now" marks where it is.
-    expect(Array.from(nav.querySelectorAll('a.st:not(.tl) .stl')).map((a) => a.textContent!.trim())).toEqual([
-      'Report',
-      'ValidateNow',
-      'Dispatch',
-      'Response',
-      'Closure',
-      'Approval',
+    const steps = el.querySelector('ol.csteps')!;
+    const items = Array.from(steps.querySelectorAll('li.cstep'));
+    // A received report: the report is done (a tick), checking it is the step it waits for; later steps say when they open.
+    expect(items.map((li) => li.querySelector('.stx h2')!.textContent!.trim())).toEqual([
+      'Report received',
+      'Check the reportYour turn',
+      'Send a team',
+      'Team on the way and on site',
+      'Close the incident',
+      'Approve the closure',
     ]);
-    expect(Array.from(nav.querySelectorAll('a.st:not(.tl) .stapp')).map((a) => a.textContent!.trim())).toEqual([
-      'App: Submitted',
-      'App: Under Review',
-      'App: Assigned',
-      'App: Processing',
-      'App: Under Verification',
-      'App: Completed',
+    expect(items.map((li) => ['done', 'now', 'later', 'skipped'].find((c) => li.classList.contains(c)))).toEqual([
+      'done',
+      'now',
+      'later',
+      'later',
+      'later',
+      'later',
     ]);
-    expect(Array.from(nav.querySelectorAll('a.st:not(.tl) .sn')).map((a) => a.textContent!.trim())).toEqual(['', '2', '3', '4', '5', '6']);
-    // One line under the steps says what to do here; the header's button already goes to Validate.
-    expect(el.querySelector('.guide p')!.textContent).toBe('This is what the resident sent. It can’t be changed. Next: Validate.');
-    // This person can't validate, so the header has no button and the line offers the step.
-    expect(el.querySelector('.guide a')!.textContent!.trim()).toBe('Go to Validate');
-    expect(nav.querySelector('a.st.done app-icon')).not.toBeNull();
-    expect(nav.querySelector('button')!.textContent!.trim()).toBe('Timeline');
+    expect(items[0].classList).toContain('open');
+    expect(items[0].querySelector('.sbody')).not.toBeNull();
+    expect(items[0].querySelector('.sn app-icon')).not.toBeNull();
+    expect(items[2].querySelector('.stx p')!.textContent).toBe('Opens after “Check the report”.');
+    // A later step has no button; the step to do says Continue.
+    expect(items[2].querySelector('a.btn')).toBeNull();
+    expect(items[1].querySelector('a.btn.primary')!.textContent!.trim()).toBe('Continue');
+    // Timeline and Chat sit in the header; the next step is not a second button there.
+    expect(el.querySelector('.pagehead .phact button.btn.small')!.textContent!.trim()).toBe('Timeline');
+    expect(el.querySelector('.pagehead a.btn.primary')).toBeNull();
   });
   it('Redesign 2: Correct details swaps the report for its form, and closing it brings the report back', async () => {
     const { fixture, el } = await render(['View', 'Edit'], caseAt('received', null));
@@ -1346,8 +1349,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       'Staff reviewed your report and found nothing a response team can act on, so no team will be sent.',
     );
     expect(pill.textContent).not.toContain('not checked it yet');
-    // The header leads on to closure, not to Validate report.
-    expect(el.querySelector('.pagehead a.btn.primary')!.textContent!.trim()).toBe('Propose closure');
+    // The steps lead on to closure, not to Validate report.
+    expect(el.querySelector('li.cstep.now .stx h2')!.textContent).toContain('Close the incident');
   });
   it('E2E (11 Dec 2026): closing a report no team was sent to asks why there is no proof before the send', async () => {
     const reviewed = { ...caseAt('received', null), triage: { decision: 'not_actionable' } } as unknown as CommandCase;
@@ -1500,22 +1503,21 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const pill = el.querySelector('.pagehead .ctitle .ctags .tag.dot')!;
     expect(pill.textContent).toBe('Not actionable');
     expect(pill.className).toContain('tone-slate');
-    const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
-    const states = Array.from(nav.querySelectorAll('a.st:not(.tl)')).map((a) => [
-      (a.querySelector('.stl')!.textContent! + (a.querySelector('.sr-only')?.textContent ?? '')).replace(/\s+/g, ' ').trim(),
-      ['done', 'now', 'later', 'skipped'].find((s) => a.classList.contains(s)),
+    const items = Array.from(el.querySelectorAll('ol.csteps > li.cstep'));
+    const states = items.map((li) => [
+      (li.querySelector('.stx h2')!.textContent! + ' | ' + li.querySelector('.stx p')!.textContent!).replace(/\s+/g, ' ').trim(),
+      ['done', 'now', 'later', 'skipped'].find((c) => li.classList.contains(c)),
     ]);
     expect(states).toEqual([
-      ['Report', 'done'],
+      [expect.stringContaining('Report received |'), 'done'],
       // E2E round 9 (11 Dec 2026): the not-actionable decision was recorded on Validate, so it is done, not skipped.
-      ['Validate (reviewed: not actionable)', 'done'],
-      ['Dispatch (skipped: no team was sent)', 'skipped'],
-      ['Response (skipped: no team was sent)', 'skipped'],
-      ['ClosureNow', 'now'],
-      ['Approval', 'later'],
+      ['Check the report | Reviewed: not actionable. It closes without a team.', 'done'],
+      ['Send a team | Skipped: no team was sent.', 'skipped'],
+      ['Team on the way and on site | Skipped: no team was sent.', 'skipped'],
+      ['Close the incidentYour turn | Say why no team was sent, then send it for approval.', 'now'],
+      ['Approve the closure | Opens after “Close the incident”.', 'later'],
     ]);
-    expect(nav.querySelectorAll('a.st.skipped app-icon').length).toBe(2);
-    expect(nav.querySelectorAll('a.st')[1].getAttribute('title')).toBe('Reviewed: not actionable');
+    expect(el.querySelectorAll('li.cstep.skipped .sn app-icon').length).toBe(2);
   });
   it('E2E round 7: once its closure is sent, a report closed without a team still names what staff recorded and why proof is missing', async () => {
     const sent = {
@@ -1526,9 +1528,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const { el } = await render(['View', 'Close'], sent, 'closure-review', '.rpanel');
     expect(el.querySelector('section.crev h2')!.textContent).toBe('What staff recorded');
     // Nothing was ticked as done that never happened.
-    const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
-    expect(nav.querySelectorAll('a.st.skipped').length).toBe(2);
-    expect(nav.querySelector('a.st.now')!.textContent).toContain('Approval');
+    expect(el.querySelectorAll('li.cstep.skipped').length).toBe(2);
+    expect(el.querySelector('li.cstep.now')!.textContent).toContain('Approve the closure');
     // The pill shows the phase it is in now.
     expect(el.querySelector('.pagehead .ctags .tag.dot')!.textContent).toBe('Closure review');
   });
@@ -1929,9 +1930,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       expect(tile.querySelector('dd')!.className).not.toContain('good');
       expect(el.querySelectorAll('.rpanel .rdone dd')[0].textContent).toBe('Approved · closed without a response: ' + word);
       expect(el.textContent).not.toContain('closed as resolved');
-      const nav = el.querySelector('nav[aria-label="Selected incident screens"]')!;
-      expect(nav.querySelectorAll('a.st')[1].className).toContain('done');
-      expect(nav.querySelectorAll('a.st.skipped').length).toBe(2);
+      expect(el.querySelectorAll('li.cstep')[1].className).toContain('done');
+      expect(el.querySelectorAll('li.cstep.skipped').length).toBe(2);
       TestBed.resetTestingModule();
     }
   });
