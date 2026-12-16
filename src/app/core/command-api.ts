@@ -285,6 +285,13 @@ export class CommandApi {
       signal,
     });
   }
+  /** Owner (17 Dec 2026): every staff person who can be on a team of this office, by name (GET /staff/command-people). */
+  responders(office_id: string, signal?: AbortSignal) {
+    return this.api.get<{ items: { person_id: string; name: string; role: string | null }[] }>('/staff/command-people', {
+      query: { office_id },
+      signal,
+    });
+  }
   person(id: string, office_id: string, signal?: AbortSignal) {
     return this.api.get<{ person_id: string; name: string }>('/staff/command-people/' + encodeURIComponent(id), {
       query: { office_id },

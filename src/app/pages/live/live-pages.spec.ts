@@ -234,7 +234,7 @@ describe('residents from the server (API mode, A2)', () => {
       .filter((f) => f.disabled)
       .map((f) => f.querySelector('legend')!.textContent!.trim());
     expect(disabledSteps).toEqual(['Valid ID', 'Face check']);
-    click('Reject…');
+    click('Reject');
     expect(body.querySelector('[aria-label="Reject this verification"]')).not.toBeNull();
   });
 
@@ -264,9 +264,9 @@ describe('residents from the server (API mode, A2)', () => {
   });
 
   it('rejects with a reason from the server’s list and what to fix', async () => {
-    const { settle, text, body, click, harness } = await open('sa', '/residents/verification/' + RESIDENT20_VER);
-    await settle(() => text().includes('Reject…'));
-    click('Reject…');
+    const { settle, text, body, click, harness, buttons } = await open('sa', '/residents/verification/' + RESIDENT20_VER);
+    await settle(() => buttons().includes('Reject'));
+    click('Reject');
     // The checks are set aside while rejecting, and the final button is the danger style.
     expect(body.querySelectorAll('label.tick input[type=checkbox]')).toHaveLength(0);
     expect(Array.from(body.querySelectorAll('button')).find((b) => /^Reject and tell/.test(b.textContent!.trim()))!.classList).toContain(
@@ -494,8 +494,8 @@ describe('residents from the server (API mode, A2)', () => {
     expect(calls('/staff/verification/' + RESIDENT20_VER).length).toBe(1);
     expect(calls('/staff/verification-queue')).toHaveLength(0);
     click('Review the verification');
-    await settle(() => text().includes('Ask for more info…'));
-    click('Ask for more info…');
+    await settle(() => text().includes('Ask for more info'));
+    click('Ask for more info');
     const group = body.querySelector('[aria-label="Ask the resident for more information"]')!;
     expect(text()).toContain('Checks are set aside while you ask for more information.');
     const reason = group.querySelector<HTMLInputElement>('input')!;

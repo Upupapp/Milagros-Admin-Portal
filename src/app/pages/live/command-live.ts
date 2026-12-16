@@ -3898,6 +3898,18 @@ export class LiveCommandPage {
     const office = this.resourceFields().office_id;
     if (!office) return;
     this.staffLoading.set(true);
+    // The server's own list of the office's responders, for everyone who may open the team page. A server from before
+    // 17 Dec 2026 does not have it yet; then the list is put together from Admin users and the teams, as before.
+    try {
+      const r = await this.api.responders(office, this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      this.staffList.set(r.items.map((p) => ({ id: p.person_id, name: p.name, ...(p.role ? { note: p.role } : {}) })));
+      this.people.update((all) => ({ ...all, ...Object.fromEntries(r.items.map((p) => [office + '|' + p.person_id, p.name])) }));
+      this.staffLoading.set(false);
+      return;
+    } catch {
+      // Not on this server yet: the older way below.
+    }
     const found = new Map<string, string>();
     try {
       const me = this.access.current();

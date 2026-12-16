@@ -1248,6 +1248,53 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(el.querySelector('#cl-disaster-now')).not.toBeNull();
   });
+  it('Owner (17 Dec 2026): the People pickers offer the office’s staff by name, from the server, to any officer', async () => {
+    const resource = {
+      id: 'a',
+      version: 3,
+      name: 'Sample rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 0,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+      readiness_fingerprint: null,
+    };
+    const responders = vi.fn().mockResolvedValue({
+      items: [
+        { person_id: 'p1', name: 'Sample Team Lead', role: 'MDRRMO staff' },
+        { person_id: 'p2', name: 'Sample Responder', role: 'MDRRMO staff' },
+        { person_id: 'p3', name: 'Sample Responder', role: null },
+      ],
+    });
+    const { fixture, el } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', '.tside', {
+      getResource: vi.fn().mockResolvedValue({ resource, readiness_current: false, reason: null, available_quantity: 1 }),
+      resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      responders,
+    });
+    await until(
+      () => responders.mock.calls.length > 0 && !!el.querySelector('#tc-member'),
+      () => fixture.detectChanges(),
+    );
+    const rows = () => Array.from(el.querySelectorAll('app-person-pick li[role=option]')).map((li) => li.textContent!.trim());
+    await until(
+      () => rows().length === 3,
+      () => {
+        el.querySelector('#tc-member')?.dispatchEvent(new Event('focus'));
+        fixture.detectChanges();
+      },
+    );
+    expect(el.querySelector<HTMLInputElement>('#tc-member')!.placeholder).toBe('Add a member: search by name or enter a staff ID');
+    expect(responders).toHaveBeenCalledWith('office', expect.anything());
+    // The lead is already a member, so only the others are offered, with the person using the page as "You"; two with
+    // one name are told apart by staff ID.
+    expect(rows()).toEqual(['Sample ResponderMDRRMO staff · Staff ID p2', 'Sample ResponderStaff ID p3', 'SyntheticYou']);
+  });
   it('Res-A, team page A: a team out on an incident is locked with one banner, and its check cannot be opened', async () => {
     const checked = Date.now() - 3_600_000;
     const resource = {
@@ -1483,7 +1530,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     });
     const panel = el.querySelector('.railcol .rpanel')!;
     expect(panel.querySelector('h2')!.textContent).toBe('Closure decision');
-    expect(words(panel.querySelectorAll('button'))).not.toContain('Reopen this incident…');
+    expect(words(panel.querySelectorAll('button'))).not.toContain('Reopen this incident');
     expect(panel.querySelector('select')).toBeNull();
   });
   it('E2E round 7 and 9: a report reviewed as not actionable says so in its pill, Validate is done and Dispatch and Response skipped', async () => {

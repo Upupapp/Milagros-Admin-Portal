@@ -106,14 +106,14 @@ const RECORD = '/residents/verification/';
             } @else if (!rejecting()) {
               <div class="wrap" style="gap: var(--s-2)">
                 <button type="button" class="btn primary" [disabled]="!canApprove() || busy()" (click)="approve()">{{ busy() ? 'Saving…' : 'Approve' }}</button>
-                <button type="button" class="btn" [disabled]="busy()" (click)="asking.set(true)">Ask for more info…</button>
-                <button type="button" class="btn danger" [disabled]="busy()" (click)="rejecting.set(true)">Reject…</button>
+                <button type="button" class="btn" [disabled]="busy()" (click)="asking.set(true)">Ask for more info</button>
+                <button type="button" class="btn danger" [disabled]="busy()" (click)="rejecting.set(true)">Reject</button>
               </div>
               @if (!imagesMissing() && !allTicked()) { <p class="muted">Approve needs all {{ d.checks.length }} checks ticked.</p> }
             } @else {
               <div class="note warn stack" style="gap: var(--s-2)" role="group" aria-label="Reject this verification">
                 <label class="field">Reason the resident reads<span class="req-mark" aria-hidden="true">*</span>
-                  <select aria-required="true" (change)="pickReason($any($event.target).value)"><option value="">Choose a reason</option>@for (x of d.rejections; track x.reason) { <option [value]="x.reason" [selected]="reason() === x.reason">{{ x.reason }}</option> }<option value="__other">Another reason…</option></select>
+                  <select aria-required="true" (change)="pickReason($any($event.target).value)"><option value="">Choose a reason</option>@for (x of d.rejections; track x.reason) { <option [value]="x.reason" [selected]="reason() === x.reason">{{ x.reason }}</option> }<option value="__other">Another reason</option></select>
                 </label>
                 @if (other()) { <label class="field">Reason<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" /></label> }
                 <label class="field">What to fix (the resident sees this)<span class="req-mark" aria-hidden="true">*</span><textarea rows="2" aria-required="true" [value]="fixes()" (input)="fixes.set($any($event.target).value)"></textarea></label>

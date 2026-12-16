@@ -126,7 +126,7 @@ type Form = {
             @case (1) {
               <div class="g g2">
                 <label class="field">Barangay<span class="req-mark" aria-hidden="true">*</span><select required aria-required="true" [attr.aria-invalid]="bad('barangay')" (change)="set('barangay', $any($event.target).value)">
-                  @if (barangays.length !== 1) { <option value="">Choose…</option> }
+                  @if (barangays.length !== 1) { <option value="">Choose a barangay</option> }
                   @for (b of barangays; track b) { <option [value]="b" [selected]="f().barangay === b">{{ short(b) }}</option> }
                 </select></label>
                 <label class="field">Purok or sitio<input maxlength="100" autocomplete="off" [value]="f().purok" (input)="set('purok', $any($event.target).value)" placeholder="Optional" /></label>

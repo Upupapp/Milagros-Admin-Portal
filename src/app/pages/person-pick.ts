@@ -148,7 +148,7 @@ export class PersonPick {
   readonly choices = input<readonly PersonChoice[]>([]);
   /** Staff IDs already chosen: not offered again. */
   readonly exclude = input<readonly (string | null | undefined)[]>([]);
-  readonly placeholder = input('Search staff by name');
+  readonly placeholder = input('Search by name or enter a staff ID');
   /** What the box is for, read out by screen readers when there is no visible label (`inputId`). */
   readonly label = input('Find a staff member');
   readonly loading = input(false);
@@ -167,8 +167,12 @@ export class PersonPick {
   /** The staff whose name (or ID) has every typed word, A to Z, not counting those already chosen. */
   readonly shown = computed(() => {
     const words = this.q().trim().toLowerCase().split(/\s+/).filter(Boolean),
-      taken = new Set(this.exclude().filter(Boolean));
+      taken = new Set(this.exclude().filter(Boolean)),
+      names = new Map<string, number>();
+    for (const c of this.choices()) names.set(c.name, (names.get(c.name) ?? 0) + 1);
+    // Two staff with the same name are told apart by their staff ID.
     return this.choices()
+      .map((c) => ((names.get(c.name) ?? 0) > 1 ? { ...c, note: (c.note ? c.note + ' · ' : '') + 'Staff ID ' + c.id } : c))
       .filter((c) => !taken.has(c.id))
       .filter((c) => words.every((w) => (c.name + ' ' + (c.note ?? '') + ' ' + c.id).toLowerCase().includes(w)))
       .slice()
