@@ -502,7 +502,6 @@ export class RequestPage {
   }
   private said(done: string) {
     this.notice.set(done);
-    this.toasts.success(done);
   }
   protected date = fmtDate;
 

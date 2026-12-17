@@ -814,7 +814,6 @@ export class LiveContentBoard {
       if (!current()) return;
       this.picked.set(fresh);
       this.notice.set(a.done);
-      this.toasts.success(a.done);
     } catch (e) {
       if (!current()) return;
       this.acting.set(null);
@@ -856,7 +855,6 @@ export class LiveContentBoard {
       await this.load();
       this.picked.set(saved ? (this.items().find((x) => x.id === saved.id) ?? (saved.id ? saved : null)) : null);
       this.notice.set(done);
-      this.toasts.success(done);
     } catch (e) {
       this.acting.set(null);
       if (e instanceof StaleError || isConflict(e)) {

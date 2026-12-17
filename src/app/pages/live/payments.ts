@@ -257,7 +257,6 @@ export class LivePayments {
       this.refunding.set(null);
       this.confirming.set(null);
       this.notice.set(done);
-      this.toasts.success(done);
     } catch (e) {
       this.refunding.set(null);
       this.confirming.set(null);

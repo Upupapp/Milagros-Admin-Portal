@@ -397,7 +397,11 @@ export class LiveAdminUsers {
     return a === undefined ? 'Reading…' : (a ?? 'Which contacts they can see and change');
   }
   protected contactWords(u: AdminUser) {
-    return contactsFrom(contactActions(u.person?.tabs), contactActions(this.roles().find((r) => r.key === u.role_key)?.grant));
+    const have = contactActions(u.person?.tabs);
+    const from = contactsFrom(have, contactActions(this.roles().find((r) => r.key === u.role_key)?.grant));
+    // They may open contacts but have no area yet, so they still see none: say what to do next.
+    const noArea = this.areas().get(u.person_id)?.startsWith('None yet');
+    return have.includes('View') && noArea ? from + ' Next, choose which contacts with Change.' : from;
   }
   private names() {
     return (this.areaNames ??= Promise.all([
@@ -536,7 +540,6 @@ export class LiveAdminUsers {
       await this.load();
       const done = u.name + ' can now see emergency contacts (view only).';
       this.notice.set(done);
-      this.toasts.success(done);
     } catch (e) {
       this.problem.set("Couldn't let them see the contacts. " + describeError(e));
     } finally {
@@ -638,7 +641,6 @@ export class LiveAdminUsers {
       void this.readArea(this.picked());
       const done = u.name + ' has the role ' + un.fromTitle + ' again, with the same access as before.';
       this.notice.set(done);
-      this.toasts.success(done);
     } catch (e) {
       this.problem.set("Couldn't put the old role back. " + describeError(e));
       await this.load();
@@ -695,7 +697,6 @@ export class LiveAdminUsers {
       this.acting.set(null);
       await this.load();
       this.notice.set(done);
-      this.toasts.success(done);
     } catch (e) {
       this.acting.set(null);
       if (e instanceof ApiError && (e.code === 'VERSION_CONFLICT' || e.status === 404)) {
