@@ -1,4 +1,5 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { AccessService } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { PageData } from '../core/page-data';
@@ -17,16 +18,18 @@ import { WorkBoard } from './work-board';
  */
 @Component({
   selector: 'app-work-queue',
-  imports: [PageFrame, NoticeTabs, WorkBoard, SystemNotices],
+  imports: [PageFrame, NoticeTabs, WorkBoard, SystemNotices, NgTemplateOutlet],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My notifications"
       desc="Open records waiting in your queues." />
-    <app-notice-tabs [(tab)]="view" [waiting]="cards().length" [unread]="notices.summary()?.unread ?? 0" />
+    <app-notice-tabs [(tab)]="view" [waiting]="cards().length" [unread]="notices.summary()?.unread ?? 0">
+      @if (view() === 'work') { @if (board(); as b) { <ng-container [ngTemplateOutlet]="b.bar()" /> } }
+    </app-notice-tabs>
     @if (view() === 'work') {
       <section id="np-work" role="tabpanel" aria-labelledby="nt-work" class="stack panel">
         <h2 class="sr-only">Waiting for action</h2>
         @if (cards().length) {
-          <app-work-board [cards]="cards()" [isNew]="isNew" [lastVisit]="lastVisit()" />
+          <app-work-board [cards]="cards()" [isNew]="isNew" [lastVisit]="lastVisit()" [barOutside]="true" />
         } @else {
           <p class="none">Nothing is waiting on you.</p>
         }
@@ -45,6 +48,8 @@ import { WorkBoard } from './work-board';
   `,
 })
 export class WorkQueue {
+  /** The board below, whose filter bar sits on the tabs row. */
+  protected readonly board = viewChild(WorkBoard);
   private readonly data = inject(PageData);
   private readonly access = inject(AccessService);
   protected readonly notices = inject(StaffNoticesApi);

@@ -8,6 +8,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
+import { holderWords, setRoleHolderNames } from './admin-areas';
 
 describe('A5 admin lists from the server (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -332,5 +333,16 @@ describe('A5 roles (API mode)', () => {
     await settle(() => !!body.querySelector('.note.warn'));
     expect(text()).toContain('Updated');
     expect(text()).toContain('Municipal Social Welfare');
+  });
+});
+
+describe('Roles: who holds a role, in words', () => {
+  afterEach(() => setRoleHolderNames([]));
+  it('names the holders it knows and counts the rest, never showing a record ID', () => {
+    setRoleHolderNames([['p-ce', 'Content Editor 1']]);
+    expect(holderWords([])).toBe('Nobody yet');
+    expect(holderWords(['p-ce'])).toBe('Content Editor 1');
+    expect(holderWords(['p-ce', 'synthetic-staging-admin-20261113'])).toBe('Content Editor 1 and 1 other staff member');
+    expect(holderWords(['x-1', 'x-2'])).toBe('2 staff members');
   });
 });

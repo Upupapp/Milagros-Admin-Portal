@@ -7,6 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
+import { undidTheOneBefore } from './admin-users';
 
 describe('A5 admin users (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -123,5 +124,16 @@ describe('A5 admin users (API mode)', () => {
     confirm();
     await settle(() => text().includes('turned off and signed out'));
     expect(calls('/staff/users/u-m2', 'PATCH').at(-1)!.body).toEqual({ disabled: true, expected_version: 5 });
+  });
+
+  it('counts a role change as a Put back only when it undoes the change just before it', () => {
+    const gave = { at: '2026-12-15T09:23:00Z', before: { roleKey: 'content-editor' }, after: { roleKey: 'mdrrmo-staff' } };
+    const back = { at: '2026-12-15T09:30:00Z', before: { roleKey: 'mdrrmo-staff' }, after: { roleKey: 'content-editor' } };
+    expect(undidTheOneBefore(back, gave)).toBe(true);
+    // Two days later the role is given again: a new change, which Put back may undo.
+    const again = { at: '2026-12-17T02:38:00Z', before: { roleKey: 'content-editor' }, after: { roleKey: 'mdrrmo-staff' } };
+    expect(undidTheOneBefore(again, back)).toBe(false);
+    expect(undidTheOneBefore(again, undefined)).toBe(false);
+    expect(undidTheOneBefore({ ...back, at: undefined }, gave)).toBe(false);
   });
 });

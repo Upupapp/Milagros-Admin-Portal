@@ -12,14 +12,17 @@ import { transferStateText } from '../../core/normal-transfer-presentation';
 import { officeAccessGate } from '../../core/office-access-api';
 import { Icon } from '../../core/ui';
 import { OFFICE_ACCESS_PATH } from './office-access';
+import { PageFrame } from '../page-frame';
+import { tabByKey } from '../../core/nav';
 
 @Component({
   selector: 'app-normal-transfer-inbox',
-  imports: [ManilaPipe, FormsModule, RouterLink, Icon],
+  imports: [ManilaPipe, FormsModule, RouterLink, Icon, PageFrame],
   templateUrl: './normal-transfer-inbox.html',
   styleUrl: './normal-transfer.css',
 })
 export class NormalTransferInbox {
+  protected readonly sakunaTab = tabByKey('sakuna')!;
   readonly access = inject(AccessService);
   private readonly api = inject(NormalTransferApi);
   private readonly config = inject(API_CONFIG);

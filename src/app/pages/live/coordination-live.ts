@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AccessService, canOpenSub } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
@@ -230,7 +230,9 @@ export class LiveCoordinationPage {
   );
   private readonly injector = inject(Injector);
   /** Directory access: the staff to choose from (Admin users), or null when that list can't be read (type the ID). */
-  readonly staffList = signal<{ id: string; name: string; role: string; opens?: boolean; actions?: string[] }[] | null>(null);
+  readonly staffList = signal<{ id: string; userId?: string; name: string; role: string; opens?: boolean; actions?: string[] }[] | null>(
+    null,
+  );
   /** Contact history: the contacts found to choose from, the one chosen, and whether only a typed ID works here. */
   readonly contactSearch = signal('');
   readonly contactResults = signal<CoordinationContact[]>([]);
@@ -506,6 +508,7 @@ export class LiveCoordinationPage {
             .filter((r) => !r.super_admin && !r.disabled_at)
             .map((r) => ({
               id: r.person_id,
+              userId: r.id,
               name: r.name,
               role: r.role,
               opens: r.person ? !!r.person.tabs['sakuna']?.subs.includes('coordination-directory') : undefined,
@@ -525,6 +528,46 @@ export class LiveCoordinationPage {
   readonly chosenStaff = computed(() => this.staffList()?.find((p) => p.id === this.person()) ?? null);
   /** Redesign A (16 Dec 2026): opened from a person's page in Admin users, a link leads back to them. */
   readonly fromUser = this.route.snapshot.queryParamMap?.get('back') === 'user';
+  /** Whether the chosen person can open the emergency contacts at all (unknown counts as yes). */
+  seesContacts(p: { opens?: boolean; actions?: string[] }) {
+    return p.opens !== false && (!p.actions || p.actions.includes('View'));
+  }
+  /** The signed-in person may give access on Staff permissions (and is not looking as someone else). */
+  readonly mayGiveView = computed(() => {
+    const me = this.access.signedIn();
+    if (!me || this.access.viewingAs()) return false;
+    return me.superAdmin || (canOpenSub(me, 'access', 'permissions') && can(me, 'access', 'Permissions', 'Grant'));
+  });
+  /**
+   * Live test (17 Dec 2026): a person whose role can't open the contacts needed the long Staff permissions page, which
+   * also ticked other sections. One button adds only "See contacts" (view only) to what they already have.
+   */
+  async letThemSee(p: { userId?: string; name: string }) {
+    if (!p.userId || this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const client = this.injector.get(ApiClient);
+      const base = '/staff/users/' + encodeURIComponent(p.userId);
+      const u = await client.get<{ version: number; person?: { tabs: Record<string, TabGrant> } }>(base);
+      const tabs: Record<string, TabGrant> = structuredClone(u.person?.tabs ?? {});
+      const sak: TabGrant = tabs['sakuna'] ?? { subs: [], items: {} };
+      const items = sak.items['Coordination directory'] ?? [];
+      tabs['sakuna'] = {
+        subs: sak.subs.includes('coordination-directory') ? sak.subs : [...sak.subs, 'coordination-directory'],
+        items: { ...sak.items, 'Coordination directory': items.includes('View') ? items : [...items, 'View'] },
+      };
+      await client.put(base + '/grants', { tabs, expected_version: u.version });
+      const done = p.name + ' can now see emergency contacts (view only).';
+      this.notice.set(done);
+      this.toasts.success(done);
+      await this.readStaff();
+    } catch (e) {
+      this.error.set(describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
   canDoText(p: { opens?: boolean; actions?: string[] }) {
     if (!p.actions) return '';
     if (!p.opens || !p.actions.includes('View')) return "Can't open emergency contacts: their role doesn't include it.";

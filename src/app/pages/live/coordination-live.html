@@ -123,10 +123,10 @@
         <fieldset class="pick" [attr.aria-label]="labels[key]">
           <legend>{{labels[key]}}</legend>
           <p class="phint">
-            {{key==='barangay_ids'?(opts.length>1?'None ticked: a contact for the whole municipality.':'The barangay in your directory
-            access.'):'Tick the disaster events this contact serves, if any.'}}
+            {{key==='barangay_ids'?(opts.length>1?'None ticked: a contact for the whole municipality.':'The only barangay in your contacts
+            area.'):'Tick the disaster events this contact serves, if any.'}}
           </p>
-          @if(opts.length){ @if(draft()[idsKey(key)].length){
+          @if(opts.length){ @if(draft()[idsKey(key)].length&&opts.length>1){
           <p class="chosen">
             Chosen: @for(id of draft()[idsKey(key)];track id){<span class="pill plain tone-brand-soft">{{allNames().get(id)??names().get(id)??id}}</span>}
           </p>
@@ -378,7 +378,27 @@
     <app-icon name="print" [size]="16" />Print contacts
   </button>
 </app-page-frame>
-<app-board-tabs label="Hotlines sections" [tabs]="chips()" selected="/sakuna/coordination-directory" />
+<!-- One bar (owner, 17 Dec 2026): the sections, the search and the access link on one row. -->
+<div class="viewrow">
+  <app-board-tabs label="Hotlines sections" [tabs]="chips()" selected="/sakuna/coordination-directory" />
+  <div class="vfields">
+    <form class="srch dsearch" role="search" (ngSubmit)="refresh()">
+      <app-icon name="search" [size]="16" /><input
+        type="search"
+        name="search"
+        placeholder="Search contacts"
+        aria-label="Search contacts"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      /><button type="button" class="ibtn" [disabled]="busy()" (click)="refresh()" aria-label="Read again" title="Read again">
+        <app-icon name="rotate" [size]="16" />
+      </button>
+    </form>
+    @if(openAccess('roles')){<a class="lnk" routerLink="/access/roles/disaster"
+      ><app-icon name="shield" [size]="16" />Who can change these</a
+    >}
+  </div>
+</div>
 } @case('roles'){
 <app-page-frame
   [tab]="accessTab"
@@ -402,7 +422,17 @@
   title="Emergency contacts history"
   [live]="true"
   desc="Every change to a contact: who made it, when, and what changed."
-/>
+  >@if(!auditContact()&&!typedAudit()){<form besideTabs class="vfields srch dsearch" role="search" (ngSubmit)="findContacts()">
+    <app-icon name="search" [size]="16" /><input
+      type="search"
+      name="csearch"
+      placeholder="Search contacts by name"
+      aria-label="Search contacts"
+      [ngModel]="contactSearch()"
+      (ngModelChange)="contactSearch.set($event)"
+    /></form
+  >}</app-page-frame
+>
 } } @if(busy()&&view!=='directory'&&view!=='audit'){
 <p role="status" class="muted">Loading…</p>
 }@if(error()){
@@ -410,23 +440,6 @@
 }@if(notice()){
 <p class="note ok" role="status">{{notice()}}</p>
 } @if(view==='directory'){
-<div class="dbar">
-  <form class="srch dsearch" role="search" (ngSubmit)="refresh()">
-    <app-icon name="search" [size]="16" /><input
-      type="search"
-      name="search"
-      placeholder="Search contacts"
-      aria-label="Search contacts"
-      [ngModel]="search()"
-      (ngModelChange)="search.set($event)"
-    /><button type="button" class="ibtn" [disabled]="busy()" (click)="refresh()" aria-label="Read again" title="Read again">
-      <app-icon name="rotate" [size]="16" />
-    </button>
-  </form>
-  <span class="sp"></span>@if(openAccess('roles')){<a class="lnk" routerLink="/access/roles/disaster"
-    ><app-icon name="shield" [size]="16" />Who can see and change these contacts</a
-  >}
-</div>
 <section class="card dtable" [attr.aria-busy]="busy()">
   <h2 class="sr-only">Contacts</h2>
   <div class="scroll-x">
@@ -573,7 +586,7 @@
     <div class="sumhead">
       <span class="av" aria-hidden="true">{{initials(p.name)}}</span>
       <div class="sn"><b>{{p.name}}</b><span class="muted">{{p.role}}</span></div>
-      <span class="sp"></span>@if(canSeeAs()){<button type="button" class="btn" [disabled]="busy()" (click)="seeAs(p.id)">
+      <span class="sp"></span>@if(canSeeAs()&&seesContacts(p)){<button type="button" class="btn" [disabled]="busy()" (click)="seeAs(p.id)">
         <app-icon name="eye" [size]="16" />See the directory as {{p.name}}</button
       >}
     </div>
@@ -581,7 +594,9 @@
       <div>
         <dt>What they can do · comes from their role</dt>
         <dd>{{canDoText(p) || 'Set by their role.'}}</dd>
-        @if(openAccess('admin-users')){<a class="lnk" routerLink="/access/admin-users" [queryParams]="{ person: p.id }">Change the role</a>}
+        @if(!seesContacts(p)&&mayGiveView()&&p.userId){<button type="button" class="btn small" [disabled]="busy()" (click)="letThemSee(p)">
+          <app-icon name="eye" [size]="14" />Let them see contacts (view only)</button
+        >}@if(openAccess('admin-users')){<a class="lnk" routerLink="/access/admin-users" [queryParams]="{ person: p.id }">Change the role</a>}
       </div>
       <div>
         <dt>Which contacts · set on this page</dt>
@@ -730,16 +745,7 @@
   </div>
   <div class="row"><button class="btn primary" [disabled]="busy()||!auditId().trim()" (click)="openTyped()">Show its history</button></div>
   } @else{
-  <form class="srch dsearch" role="search" (ngSubmit)="findContacts()">
-    <app-icon name="search" [size]="16" /><input
-      type="search"
-      name="csearch"
-      placeholder="Search contacts by name"
-      aria-label="Search contacts"
-      [ngModel]="contactSearch()"
-      (ngModelChange)="contactSearch.set($event)"
-    />
-  </form>
+  <h2 class="sr-only">Choose a contact</h2>
   <ul class="pickrows">
     @for(c of contactResults();track c.id){
     <li (dblclick)="openAudit(c)" title="Double-click to open">

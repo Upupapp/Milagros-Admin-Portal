@@ -183,9 +183,9 @@ describe('Board 28 A: the coordination directory as a table', () => {
   it('shows one tab row (the Hotlines group) and links to who can work on the contacts only for someone who can open it', async () => {
     const one = await setup('directory', { person: DIRECTORY_ONLY });
     expect(one.el.querySelector('nav[aria-label="Coordination views"]')).toBeNull();
-    expect(one.el.textContent).not.toContain('Who can see and change these contacts');
+    expect(one.el.textContent).not.toContain('Who can change these');
     one.current.set(SUPER);
-    await one.settle(() => (one.el.textContent ?? '').includes('Who can see and change these contacts'));
+    await one.settle(() => (one.el.textContent ?? '').includes('Who can change these'));
     expect(one.el.querySelector('a[href="/access/roles/disaster"]')).not.toBeNull();
   });
 });

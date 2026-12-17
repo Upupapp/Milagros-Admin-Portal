@@ -465,8 +465,8 @@ export class LivePermissionsPage {
       this.apply(saved);
       this.savedVersion.set(saved.version);
       this.requiresReadback.set(true);
-      this.notice.set('Saved as version ' + saved.version + '. Checking current access…');
-      this.toasts.success('Access saved (version ' + saved.version + ').');
+      this.notice.set('Saved. Checking their access…');
+      this.toasts.success('Access saved.');
       try {
         const current = await this.api.user(t.id, this.controller?.signal);
         if (epoch !== this.epoch) return;
@@ -474,18 +474,12 @@ export class LivePermissionsPage {
           throw new ApiError(409, 'TARGET_MISMATCH', 'Current access belongs to another account');
         this.apply(current);
         this.notice.set(
-          (saved.version === p.body.expected_version
-            ? 'No effective access change. '
-            : 'Changes saved at version ' + saved.version + '. ') +
-            'Current access checked at version ' +
-            current.version +
-            '. Staff should reload their portal to update navigation.',
+          (saved.version === p.body.expected_version ? 'Nothing changed: they already had this access. ' : 'Access saved and checked. ') +
+            'They see the change the next time their portal loads.',
         );
       } catch (e) {
         if (epoch === this.epoch) {
-          this.error.set(
-            'The save was confirmed, but current access could not be verified. Read current access before making another change.',
-          );
+          this.error.set('Saved, but their access could not be read back. Choose them again before making another change.');
           this.requiresReadback.set(true);
           if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
         }

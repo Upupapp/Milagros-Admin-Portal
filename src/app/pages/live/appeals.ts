@@ -30,17 +30,19 @@ type Lane = 'requests' | 'rejected' | 'info';
   selector: 'app-live-appeals',
   imports: [PageFrame, RouterLink, ListState],
   template: `
-    <app-page-frame [tab]="tab" active="rejected-and-appeals" title="Rejected & appeals" [desc]="desc" [live]="true" />
-    @if (kinds().length) {
-      <div class="bar rise">
-        <span class="muted"><span class="n">{{ itemCount() }}</span> {{ itemCount() === 1 ? 'item' : 'items' }}</span>
-        <div class="seg" role="group" aria-label="Show">
-          @for (s of shows; track s[0]) {
-            <button type="button" [class.on]="show() === s[0]" [attr.aria-pressed]="show() === s[0]" (click)="show.set(s[0])">{{ s[1] }}</button>
-          }
+    <app-page-frame [tab]="tab" active="rejected-and-appeals" title="Rejected & appeals" [desc]="desc" [live]="true">
+      <!-- One bar (owner, 17 Dec 2026): Show is a dropdown on the tabs row, with the count. -->
+      @if (kinds().length) {
+        <div besideTabs class="vfields">
+          <span class="muted"><span class="n">{{ itemCount() }}</span> {{ itemCount() === 1 ? 'item' : 'items' }}</span>
+          <label class="vfield"><span>Show</span>
+            <select aria-label="Show" (change)="show.set($any($event.target).value)">
+              @for (s of shows; track s[0]) { <option [value]="s[0]" [selected]="show() === s[0]">{{ s[1] }}</option> }
+            </select>
+          </label>
         </div>
-      </div>
-    }
+      }
+    </app-page-frame>
     <div class="lanes rise d2">
       @if (kinds().length) {
         <section class="lane appeals" aria-labelledby="ap-h" [attr.aria-busy]="loading()">

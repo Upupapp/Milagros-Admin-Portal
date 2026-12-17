@@ -44,13 +44,16 @@
   background: var(--line);
 }
 
-/* Directory: one search box (Enter searches, the arrow reads again), then the table. */
-/* Not a row filter here: the page is a column, so the search keeps its own height. */
+/* Directory: one search box (Enter searches, the arrow reads again) at the right end of the sections row, as tall
+   as the row's other controls. */
 .srch.dsearch {
-  flex: none;
-  width: min(100%, 26rem);
-  min-height: var(--ctl);
-  padding-right: var(--s-1);
+  min-height: var(--ctl-sm);
+  padding-right: var(--s-0);
+}
+.srch.dsearch .ibtn {
+  width: calc(var(--ctl-sm) - var(--s-1));
+  height: calc(var(--ctl-sm) - var(--s-1));
+  border: 0;
 }
 .srch.dsearch input[type='search'] {
   min-height: 0;
@@ -519,13 +522,6 @@
   color: var(--muted);
 }
 
-/* Flow 4 (17 Dec 2026): one look for every page of the flow. The directory's search row, with the link to who can work on it. */
-.dbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-3);
-}
 /* Who can do what: one row per role, a tick per action. */
 table.who th.c,
 table.who td.c {
@@ -632,6 +628,10 @@ details.more[open] > summary {
 }
 .sumrows .lnk {
   font-size: var(--fs-sm);
+  justify-self: start;
+}
+.sumrows .btn {
+  justify-self: start;
 }
 .mode {
   display: grid;

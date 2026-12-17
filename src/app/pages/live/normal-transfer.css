@@ -235,3 +235,10 @@ select {
   color: var(--brand);
   box-shadow: 0 0 0 10px var(--brand-wash);
 }
+
+/* The receiving inbox opens under the shared green banner, so it sits on the page like every other page. */
+.transfer-page.inbox {
+  max-width: none;
+  padding: 0;
+  gap: var(--s-3);
+}

@@ -1,5 +1,8 @@
-<div class="transfer-page">
-  <header class="page-heading"><div><h1>Receiving inbox</h1><p>Review transfers to the receiving centers you’re assigned to.</p></div><nav aria-label="Receiving navigation"><a routerLink="/sakuna/evacuee-monitoring/registry">Family registry</a></nav></header>
+<div class="transfer-page inbox">
+  <!-- Owner (17 Dec 2026): the same green banner as the other Evacuation centers pages, the tabs under it. -->
+  <app-page-frame [tab]="sakunaTab" active="evacuee-monitoring" title="Receiving inbox" desc="Review transfers to the receiving centers you’re assigned to." [live]="true">
+    <a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/registry">Family registry</a>
+  </app-page-frame>
   @if(!enabled){<p class="notice" role="status">Receiving records are unavailable.</p>}
   @else if(!canView()){<p class="notice" role="status">Sign in with your own staff account to see receiving records.</p>}
   @else {

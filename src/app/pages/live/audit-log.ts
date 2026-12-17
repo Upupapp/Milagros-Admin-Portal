@@ -34,19 +34,22 @@ const MAX_READS = 8;
   imports: [PageFrame, ListState, CursorPager, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="audit-log" title="Audit log" [live]="true"
-      desc="Who did what in the portal and the app, newest first. Nothing here can be edited or deleted." />
-    <div class="toolbar rise">
-      <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="What to show">
-        <button type="button" class="filter" [class.on]="!views()" [attr.aria-pressed]="!views()" (click)="views.set(false)">Changes</button>
-        <button type="button" class="filter" [class.on]="views()" [attr.aria-pressed]="views()" (click)="views.set(true)">Changes and views</button>
+      desc="Who did what in the portal and the app, newest first. Nothing here can be edited or deleted.">
+      <div besideTabs class="vfields">
+        <label class="vfield"><span>Show</span>
+          <select aria-label="Show" (change)="views.set($any($event.target).value === 'all')">
+            <option value="changes" [selected]="!views()">Changes</option>
+            <option value="all" [selected]="views()">Changes and views</option>
+          </select>
+        </label>
+        <label class="vfield"><span>Record</span>
+          <select aria-label="Record type" [value]="entity()" (change)="entity.set($any($event.target).value)">
+            <option value="">All records</option>
+            @for (r of records; track r[0]) { <option [value]="r[0]" [selected]="r[0] === entity()">{{ r[1] }}</option> }
+          </select>
+        </label>
       </div>
-      <label class="pick">Record type
-        <select [value]="entity()" (change)="entity.set($any($event.target).value)">
-          <option value="">All records</option>
-          @for (r of records; track r[0]) { <option [value]="r[0]">{{ r[1] }}</option> }
-        </select>
-      </label>
-    </div>
+    </app-page-frame>
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="al-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="al-h">{{ views() ? 'Changes and views' : 'Changes' }}</h2>
@@ -81,8 +84,6 @@ const MAX_READS = 8;
     LIST_STYLES +
     `.note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .nowrap { white-space: nowrap; }
-    .pick { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
-    .pick select { height: var(--ctl-sm); }
     tr.view td { color: var(--muted); }
     .lnk { color: var(--brand-700); font-weight: 500; text-decoration: none; } .lnk:hover { text-decoration: underline; }`,
 })

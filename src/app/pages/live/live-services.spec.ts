@@ -10,6 +10,13 @@ import { fakeServices } from '../../../testing/fake-services';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
 
+/** Rejected & appeals: choose what the Show dropdown on the tabs row shows. */
+function showAppeals(body: HTMLElement, value: string) {
+  const pick = body.querySelector<HTMLSelectElement>('select[aria-label="Show"]')!;
+  pick.value = value;
+  pick.dispatchEvent(new Event('change'));
+}
+
 describe('services from the server (API mode, A3)', () => {
   let api: ReturnType<typeof fakeBackend>;
   let svc: ReturnType<typeof fakeServices>;
@@ -362,12 +369,12 @@ describe('services from the server (API mode, A3)', () => {
   });
 
   it('asks the server for appeals with the appeal filter (v1.1.2)', async () => {
-    const { settle, text, click } = await open('sa', '/residents/rejected-and-appeals');
+    const { settle, text, body } = await open('sa', '/residents/rejected-and-appeals');
     await settle(() => api.calls.some((c) => c.path === '/staff/requests'));
     const qs = () => api.calls.filter((c) => c.path === '/staff/requests').map((c) => new URLSearchParams(c.search));
     expect(qs().every((q) => q.get('appeal') === 'open' && !q.get('status'))).toBe(true);
     await settle(() => text().includes('All rejected'));
-    click('All rejected');
+    showAppeals(body, 'all');
     await settle(() => qs().some((q) => q.get('status') === 'Rejected'));
     expect(qs().some((q) => q.get('appeal') === 'any')).toBe(true);
   });
@@ -457,7 +464,7 @@ describe('services from the server (API mode, A3)', () => {
     expect(info.querySelector('.pill')!.textContent!.trim()).toBe('Info requested');
     expect(info.querySelector('a.btn')!.textContent!.trim()).toBe('Open');
     // All rejected: the first lane takes the rejected requests too, and a request without an appeal opens.
-    click('All rejected');
+    showAppeals(body, 'all');
     await settle(() => words(lane(body, 'Rejected requests and applications')?.querySelector('ul') ?? body).includes('DOK-2026-0003'));
     const plain = Array.from(lane(body, 'Rejected requests and applications').querySelectorAll('li.row')).find((r) =>
       r.textContent!.includes('DOK-2026-0003'),
@@ -536,6 +543,7 @@ describe('services from the server (API mode, A3)', () => {
       await settle(() => body.querySelectorAll('section.lane li.row').length === 2);
       expect(Array.from(body.querySelectorAll('section.lane h2')).map(words)).toEqual(['Rejected verifications', 'Information requested']);
       expect(buttons()).not.toContain('Appeals waiting');
+      expect(body.querySelector('select[aria-label="Show"]')).toBeNull();
       expect(api.calls.some((c) => c.path === '/staff/requests')).toBe(false);
     } finally {
       STAFF_ME.viewer = saved;

@@ -13,6 +13,24 @@ import { CoordinationApi, scopeWords } from '../../core/coordination-api';
 import { contactActionWords, contactActions } from '../../core/contacts-access';
 import { load as loadSaved, save as saveSaved } from '../../core/persist';
 
+/** A role change within this long of the one before it, back to what that one replaced, is a Put back of it. */
+const PUT_BACK_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Whether the last role change undid the one before it (Put back was pressed), so Put back is not offered again. Only
+ * when the two are close together: a role given back days later is a new change, which Put back may undo (live test,
+ * 17 Dec 2026, where a role given today matched one taken away two days before).
+ */
+export function undidTheOneBefore(
+  last: { at?: string; before?: { roleKey?: string } | null; after?: { roleKey?: string } | null } | undefined,
+  prev: { at?: string; before?: { roleKey?: string } | null; after?: { roleKey?: string } | null } | undefined,
+): boolean {
+  if (!last || !prev) return false;
+  const gap = last.at && prev.at ? Date.parse(last.at) - Date.parse(prev.at) : NaN;
+  if (!(gap >= 0 && gap <= PUT_BACK_WINDOW_MS)) return false;
+  return prev.before?.roleKey === last.after?.roleKey && prev.after?.roleKey === last.before?.roleKey;
+}
+
 type Scope = 'lgu' | string[];
 export interface AdminUser {
   id: string;
@@ -80,8 +98,9 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
   selector: 'app-live-admin-users',
   imports: [PageFrame, ListState, ConfirmDialog, RouterLink, Icon],
   template: `
-    <app-page-frame [tab]="tab" active="admin-users" title="Admin users" desc="Who can sign in to the portal." [live]="true" />
-    @if(mayCreate()){<a class="btn primary create" routerLink="/access/admin-users/create"><app-icon name="plus" [size]="16" />Create staff account</a>}
+    <app-page-frame [tab]="tab" active="admin-users" title="Admin users" desc="Who can sign in to the portal." [live]="true">
+      @if (mayCreate()) { <a inBanner class="btn light" routerLink="/access/admin-users/create"><app-icon name="plus" [size]="16" />Create staff account</a> }
+    </app-page-frame>
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
@@ -190,7 +209,6 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     .acc .btns { display: flex; flex-direction: column; gap: var(--s-1); flex: none; }
     .preview { margin: 0; display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); font-size: var(--fs-sm); }
     .preview div { display: grid; gap: var(--s-0); } .preview dt { font-size: var(--fs-xs); color: var(--muted); } .preview dd { margin: 0; color: var(--ink); }
-    .create { justify-self: start; width: fit-content; display: inline-flex; align-items: center; gap: var(--s-2); }
     .seeas { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
     .av { flex: none; width: var(--ctl); height: var(--ctl); border-radius: 50%; display: grid; place-items: center; background: var(--brand-100); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 600; }
     .side .kv { row-gap: var(--s-2); padding: var(--s-3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -292,13 +310,13 @@ export class LiveAdminUsers {
     if (!u || u.super_admin || !canOpenSub(this.me(), 'access', 'audit-log')) return;
     type Snap = { name?: string; role?: string; roleKey?: string; scope?: Scope; tabs?: RoleUndo['tabs'] };
     try {
-      const r = await this.api.get<{ items: { before?: Snap | null; after?: Snap | null }[] }>('/staff/audit-log', {
+      const r = await this.api.get<{ items: { at?: string; before?: Snap | null; after?: Snap | null }[] }>('/staff/audit-log', {
         query: { action: 'staff_user.role.apply', entity_id: u.person_id, limit: 2 },
       });
       const [last, prev] = r.items;
       const b = last?.before,
         a = last?.after;
-      const reversal = !!prev && prev.before?.roleKey === a?.roleKey && prev.after?.roleKey === b?.roleKey;
+      const reversal = undidTheOneBefore(last, prev);
       const un: RoleUndo | null =
         b?.roleKey && a?.roleKey && b.roleKey !== a.roleKey && !reversal
           ? {

@@ -11,6 +11,7 @@ import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { PinnedDisasters } from '../core/disasters-api';
 import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
 import { RecordTab, residentEntries, residentGroupOfUrl } from '../core/resident-groups';
+import { GroupBar } from '../core/group-bar';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
@@ -113,8 +114,9 @@ import { Toasts } from '../core/toast';
         <main id="main" tabindex="-1">
           <!-- Sakuna v2 (and Residents, 23 Nov 2026): one row of tabs for the open group (display only; each tab keeps its own route and permission). -->
           @if (groupRow(); as row) {
-            <!-- FE-01: a board page draws the group's tabs itself, as chips under its banner. -->
-            @if (!boardPage()) {
+            <!-- FE-01: a board page draws the group's tabs itself, as chips under its banner; any other page with a
+                 banner draws them under it too (core/group-bar.ts). Only a page with no banner gets them here. -->
+            @if (!boardPage() && !bar.owner()) {
             <nav class="grouptabs segbar" [attr.aria-label]="row.label + ' sections'">
               @for (t of row.tabs; track t.path) {
                 <a [routerLink]="t.path" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
@@ -222,6 +224,7 @@ export class Shell {
   protected readonly pinnedDisasters = inject(PinnedDisasters);
   private readonly router = inject(Router);
   private readonly recordTab = inject(RecordTab);
+  protected readonly bar = inject(GroupBar);
   private readonly toasts = inject(Toasts);
   private readonly shut = signal<Record<string, boolean>>({});
   protected readonly menuOpen = signal(false);
@@ -386,6 +389,7 @@ export class Shell {
     this.access.mode === 'api' && typeof window !== 'undefined' ? setInterval(() => void this.askUnread(true), 60_000) : null;
 
   constructor() {
+    this.bar.connect(() => (this.boardPage() ? null : this.groupRow()));
     effect(() => {
       this.access.current();
       untracked(() => void this.pinnedDisasters.refresh());

@@ -113,10 +113,12 @@ describe('Audit log page', () => {
     const get = vi.fn().mockResolvedValue({ items: [entry('v', 'resident.read', 'resident')], next_cursor: null });
     const s = setup(get);
     await s.settle(() => !!s.el.querySelector('app-list-state') && get.mock.calls.length === 1);
-    s.el.querySelectorAll<HTMLButtonElement>('.filter')[1].click();
+    const show = s.el.querySelector<HTMLSelectElement>('select[aria-label="Show"]')!;
+    show.value = 'all';
+    show.dispatchEvent(new Event('change'));
     await s.settle(() => s.rows().length === 1);
     expect(s.rows()[0]).toContain('Opened a resident');
-    const select = s.el.querySelector('select')!;
+    const select = s.el.querySelector<HTMLSelectElement>('select[aria-label="Record type"]')!;
     select.value = 'staff_user';
     select.dispatchEvent(new Event('change'));
     await s.settle(() => get.mock.calls.at(-1)![1].query.entity === 'staff_user');

@@ -167,7 +167,7 @@ describe('normal persisted permissions editor', () => {
     expect(page.target()?.version).toBe(6);
     expect(page.savedVersion()).toBe(5);
     expect(page.requiresReadback()).toBe(false);
-    expect(page.notice()).toContain('Current access checked');
+    expect(page.notice()).toContain('Access saved and checked');
     expect(update).not.toHaveBeenCalled();
     expect(page.pending()).toBeNull();
   });

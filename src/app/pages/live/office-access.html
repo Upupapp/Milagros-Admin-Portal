@@ -1,4 +1,23 @@
-<app-page-frame [tab]="tab" active="permissions" title="Office assignments" desc="Where each staff member works." [live]="live" />
+<app-page-frame [tab]="tab" active="permissions" title="Office assignments" desc="Where each staff member works." [live]="live">
+  <!-- One bar per page (owner, 17 Dec 2026): the Access control tabs, then the Sakuna section and Show as dropdowns on
+       the same row, not a second row of buttons. -->
+  @if (gate() === 'ok') {
+    <div besideTabs class="vfields">
+      <label class="vfield"><span>Sakuna section</span>
+        <select aria-label="Sakuna section" (change)="chooseDomain($any($event.target).value)">
+          @for (d of domains; track d.key) { <option [value]="d.key" [selected]="d.key === domain().key">{{ d.item }}</option> }
+        </select>
+      </label>
+      @if (!holdingsError()) {
+        <label class="vfield"><span>Show</span>
+          <select aria-label="Show" (change)="setFilter($any($event.target).value)">
+            @for (f of filters; track f[0]) { <option [value]="f[0]" [selected]="filter() === f[0]">{{ f[1] }} ({{ counts()[f[0]] }})</option> }
+          </select>
+        </label>
+      }
+    </div>
+  }
+</app-page-frame>
 
 @if (gate() === 'permissions') {
   <section class="card"><h2>Permissions access required</h2><p>Your account cannot open Access control › Permissions, so it cannot see office assignments.</p></section>
@@ -6,24 +25,6 @@
   <section class="card"><h2>Admin users access required</h2><p>Office assignments list the staff from Access control › Admin users, which your account cannot open. Ask for Admin users as well as Permissions.</p></section>
 } @else {
   @if (!live) { <p class="sample" role="note"><b>Sample data.</b> Sample offices and assignments, kept in this browser only. Nothing is sent.</p> }
-
-  <!-- One bar per page (owner, 11 Dec 2026): the function switch is the bar; Show is a dropdown on its row. -->
-  <div class="viewrow">
-    <nav class="segbar" aria-label="Sakuna functions">
-      @for (d of domains; track d.key) {
-        <button type="button" class="filter" [class.on]="d.key === domain().key" [attr.aria-pressed]="d.key === domain().key" (click)="chooseDomain(d.key)">{{ d.item }}</button>
-      }
-    </nav>
-    @if (!holdingsError()) {
-      <div class="vfields">
-        <label class="vfield"><span>Show</span>
-          <select aria-label="Show" (change)="setFilter($any($event.target).value)">
-            @for (f of filters; track f[0]) { <option [value]="f[0]" [selected]="filter() === f[0]">{{ f[1] }} ({{ counts()[f[0]] }})</option> }
-          </select>
-        </label>
-      </div>
-    }
-  </div>
 
   @if (notice()) { <p class="msg ok" role="status">{{ notice() }}</p> }
   @if (conflict()) { <p class="msg warn" role="alert">{{ conflict() }}</p> }

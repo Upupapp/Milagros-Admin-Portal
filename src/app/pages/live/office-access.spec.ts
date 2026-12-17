@@ -20,6 +20,13 @@ import { OfficeAssignmentHint } from './office-access';
 
 const spec = (k: string) => domainSpec(k)!;
 
+/** Office assignments: choose a Sakuna section in the dropdown on the tabs row. */
+function section(body: HTMLElement, key: string) {
+  const pick = body.querySelector<HTMLSelectElement>('select[aria-label="Sakuna section"]')!;
+  pick.value = key;
+  pick.dispatchEvent(new Event('change'));
+}
+
 describe('office assignments: reading who holds what', () => {
   it("reads each row of the function's list with its version and when it changed", () => {
     const row: AccessItem = {
@@ -384,7 +391,7 @@ describe('office assignments page (API mode)', () => {
   });
 
   it('lets an administrator without the Super Admin or any Sakuna function choose offices and assign them', async () => {
-    const { settle, text, click, tick, button } = await open(
+    const { settle, text, click, tick, button, body } = await open(
       '/access/permissions/office-access?domain=alert&person=mdr-synthetic',
       'editor1',
     );
@@ -398,7 +405,7 @@ describe('office assignments page (API mode)', () => {
     await settle(() => text().includes('now works in 1 office for Advisories & alerts'));
     expect(puts('/staff/alert-office-access/' + MDR.person_id)[0].body).toEqual({ expected_version: 0, office_ids: [OFFICE.id] });
     // Evacuation and relief stay with the actual Super Admin, as the backend enforces.
-    click('Evacuee monitoring');
+    section(body, 'evacuation');
     await settle(() =>
       text().includes('Only the Super Admin, signed in as themselves, can see and change Evacuee monitoring assignments.'),
     );

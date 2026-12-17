@@ -1,4 +1,5 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
@@ -18,14 +19,16 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
 
 @Component({
   selector: 'app-live-work-queue',
-  imports: [PageFrame, LiveUpdates, NoticeTabs, WorkBoard, SystemNotices, Icon],
+  imports: [PageFrame, LiveUpdates, NoticeTabs, WorkBoard, SystemNotices, Icon, NgTemplateOutlet],
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My notifications" [live]="true"
       desc="Records waiting for an action from you." />
     <app-notice-tabs [(tab)]="view" [waiting]="result()?.total ?? null" [unread]="notices.summary()?.unread ?? 0">
       @if (view() === 'work') {
         @if (allowed() && !denied() && result()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /> }
-        <button type="button" class="rf" (click)="refresh()" [disabled]="loading() || !allowed()"><app-icon name="rotate" [size]="14" /><span class="lbl">Refresh queue</span></button>
+        <!-- One row (owner, 17 Dec 2026): the tabs, then the board's search and filters, then Refresh. -->
+        @if (board(); as b) { <ng-container [ngTemplateOutlet]="b.bar()" /> }
+        <button type="button" class="rf" (click)="refresh()" [disabled]="loading() || !allowed()" title="Refresh queue"><app-icon name="rotate" [size]="14" /><span class="lbl">Refresh</span></button>
       }
     </app-notice-tabs>
     @if (view() === 'work') {
@@ -44,7 +47,7 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
           @if (!queue.items.length) {
             <p>Nothing is waiting on an action available to you.</p>
           } @else {
-            <app-work-board [cards]="cards()" [isNew]="isNewCard" [lastVisit]="lastVisit()" />
+            <app-work-board [cards]="cards()" [isNew]="isNewCard" [lastVisit]="lastVisit()" [barOutside]="true" />
             @if (queue.total > queue.items.length) { <p>Showing the oldest {{ queue.items.length }} records. Complete or review these first, then refresh for the remaining work.</p> }
           }
         }
@@ -61,6 +64,8 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
   ],
 })
 export class LiveWorkQueue {
+  /** The board below, whose filter bar sits on the tabs row. */
+  protected readonly board = viewChild(WorkBoard);
   private readonly api = inject(ApiClient);
   private readonly access = inject(AccessService);
   readonly tab = tabByKey('dashboard')!;

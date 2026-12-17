@@ -1,4 +1,5 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, TemplateRef, computed, input, signal, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Icon, ROW_FILTER_CSS } from '../core/ui';
 import { FilterPanel } from './filter-panel';
@@ -11,10 +12,13 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
  */
 @Component({
   selector: 'app-work-board',
-  imports: [RouterLink, Icon, FilterPanel],
+  imports: [RouterLink, Icon, FilterPanel, NgTemplateOutlet],
   template: `
-    <div class="filters" role="group" aria-label="Filter my work">
-      <label class="srch"><app-icon name="search" [size]="16" /><input type="search" placeholder="Name, reference or barangay" aria-label="Search my work" [value]="f().q" (input)="set({ q: $any($event.target).value })" /></label>
+    <!-- Owner (17 Dec 2026, one row): the page can show this bar on its tabs row (barOutside + bar()); it stays
+         bound to this board wherever it is drawn. -->
+    <ng-template #bar>
+    <div class="filters" [class.out]="barOutside()" role="group" aria-label="Filter my work">
+      <label class="srch"><app-icon name="search" [size]="16" /><input type="search" placeholder="Search my work" title="Search by name, reference or barangay" aria-label="Search my work" [value]="f().q" (input)="set({ q: $any($event.target).value })" /></label>
       <label class="fl">Stage
         <select (change)="set({ stage: $any($event.target).value })">
           <option value="" [selected]="!f().stage">All stages</option>
@@ -45,6 +49,8 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
         <label class="chk"><input type="checkbox" [checked]="f().fresh" (change)="set({ fresh: $any($event.target).checked })" />New since my last visit</label>
       </app-filter-panel>
     </div>
+    </ng-template>
+    @if (!barOutside()) { <ng-container [ngTemplateOutlet]="bar" /> }
     @if (cards().length && !shownCount()) {
       <p class="none" role="status">No work matches these filters. <button type="button" class="btn small" (click)="clear()">Clear filters</button></p>
     } @else {
@@ -76,10 +82,15 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
   `,
   styles: [
     ROW_FILTER_CSS,
+    `.filters.out { flex-wrap: nowrap; } .filters.out > * { flex-shrink: 0; } .filters.out > .srch { flex-shrink: 1; } @media (max-width: 700px) { .filters.out { flex-wrap: wrap; } }`,
     `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.none{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);margin:0;padding:var(--s-3);border-radius:var(--r-md);background:var(--white);border:1px solid var(--line)}.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--s-3);align-items:start}.lane{--edge:var(--line);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--white);box-shadow:inset 0 3px 0 var(--edge),var(--shadow-sm)}.lane header{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-3)}.lane h3{margin:0;font-size:var(--fs-md);font-weight:600}.lane .n{margin-left:auto;padding:0 var(--s-2);border-radius:var(--r-pill);background:var(--slate-50);color:var(--slate);font-size:var(--fs-xs)}.empty{margin:0;padding:var(--s-2) var(--s-3) var(--s-3);color:var(--muted)}.lane ul{list-style:none;margin:0;padding:0 var(--s-2) var(--s-2);display:flex;flex-direction:column;gap:var(--s-2)}.card-item{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--white)}.card-item.fresh{background:var(--brand-wash)}.top{display:flex;align-items:center;gap:var(--s-2);font-size:var(--fs-xs)}.kind{font-weight:500;color:var(--brand-700)}.age{color:var(--muted)}.top .pill{margin-left:auto}.ref{font-size:var(--fs-sm)}.foot{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);margin-top:var(--s-1);flex-wrap:wrap}.next{font-size:var(--fs-xs);color:var(--muted)}.more{border:0;background:none;color:var(--brand-700);font:inherit;font-weight:500;padding:var(--s-2) var(--s-3) var(--s-3);text-align:left;cursor:pointer}p,span,strong{overflow-wrap:anywhere}`,
   ],
 })
 export class WorkBoard {
+  /** The page draws the filter bar itself, on its tabs row (`bar`). */
+  readonly barOutside = input(false);
+  /** The filter bar, for a page that draws it on its own row. */
+  readonly bar = viewChild.required<TemplateRef<unknown>>('bar');
   /** Every record waiting, before the filters. */
   readonly cards = input.required<readonly WorkCard[]>();
   /** Marks a record New on its card (new since the person looked, on this page). */

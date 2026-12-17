@@ -1,5 +1,7 @@
-import { Component, input, output } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { GroupBar } from '../core/group-bar';
 import { Tab } from '../core/nav';
 import { Icon } from '../core/ui';
 import { AccessTabs } from './access-tabs';
@@ -15,10 +17,11 @@ export interface BannerFigure {
 /** The top of every sub function page: banner and four figures. */
 @Component({
   selector: 'app-page-frame',
-  imports: [Icon, NgTemplateOutlet, AccessTabs],
+  imports: [Icon, NgTemplateOutlet, AccessTabs, RouterLink],
   template: `
     <!-- One projection slot, shown by whichever banner renders (a second <ng-content> would take the content away). -->
     <ng-template #inBannerSlot><ng-content select="[inBanner]" /></ng-template>
+    <ng-template #besideTabsSlot><ng-content select="[besideTabs]" /></ng-template>
     @if (plain()) {
       <!-- UX-10: the Dashboard opens with its urgent task, so its head is a plain row, not a second green banner. -->
       <div class="plainhead"><h1>{{ title() }}</h1><span class="pill plain tone-brand-soft">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>@if (desc()) { <p class="muted">{{ desc() }}</p> }</div>
@@ -73,8 +76,21 @@ export interface BannerFigure {
     <ng-content select="[afterBanner]" />
     <!-- FE-16/FE-17 (owner): no row of sub-function pills. It repeated the sidebar, which lists every page of the
          section the person can open (Sakuna's grouped pages keep the shell's group tabs). -->
+    <!-- One bar per page (owner, 17 Dec 2026: "some can be compacted in one row"): the Access control tabs and the
+         page's own filters or search (projected with besideTabs) share one row, filters at its right end. -->
     @if (tab().key === 'access' && ['roles', 'permissions', 'audit-log'].includes(active())) {
-      <app-access-tabs [section]="active()" />
+      <div class="viewrow"><app-access-tabs [section]="active()" /><ng-container [ngTemplateOutlet]="besideTabsSlot" /></div>
+    } @else if (groupRow(); as row) {
+      <div class="viewrow">
+        <nav class="grouptabs segbar" [attr.aria-label]="row.label + ' sections'">
+          @for (t of row.tabs; track t.path) {
+            <a [routerLink]="t.path" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
+          }
+        </nav>
+        <ng-container [ngTemplateOutlet]="besideTabsSlot" />
+      </div>
+    } @else {
+      <ng-container [ngTemplateOutlet]="besideTabsSlot" />
     }
     @if (stats().length) {
       <section class="stats" aria-label="Key figures">
@@ -116,7 +132,16 @@ export interface BannerFigure {
     }`,
   host: { '[class.ov]': 'actionExpanded() !== null' },
 })
-export class PageFrame {
+export class PageFrame implements OnInit, OnDestroy {
+  private readonly bar = inject(GroupBar);
+  /** The open Sakuna or Residents group's tabs, when this banner is the one that draws them (core/group-bar.ts). */
+  protected readonly groupRow = computed(() => (this.bar.owner() === this ? this.bar.row() : null));
+  ngOnInit() {
+    this.bar.claim(this);
+  }
+  ngOnDestroy() {
+    this.bar.release(this);
+  }
   readonly tab = input.required<Tab>();
   readonly active = input.required<string>();
   readonly title = input.required<string>();

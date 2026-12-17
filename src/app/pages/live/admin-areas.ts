@@ -53,7 +53,19 @@ export function setRoleHolderNames(names: Iterable<readonly [string, string]>) {
   for (const [id, name] of names) HOLDER_NAMES.set(id, name);
 }
 const holderName = (h: unknown) =>
-  typeof h === 'string' ? (HOLDER_NAMES.get(h) ?? h) : s((h as Record<string, unknown> | null)?.['name'] ?? '');
+  typeof h === 'string' ? (HOLDER_NAMES.get(h) ?? '') : s((h as Record<string, unknown> | null)?.['name'] ?? '');
+/**
+ * "Content Editor 1, MSWDO Staff 2", or "Content Editor 1 and 1 other staff member": a holder the staff list doesn't
+ * name (an account this person can't see) is counted, never shown as its record ID (live test, 17 Dec 2026).
+ */
+export function holderWords(holders: unknown[]): string {
+  const named = holders.map(holderName).filter(Boolean);
+  const other = holders.length - named.length;
+  if (!holders.length) return 'Nobody yet';
+  const rest = other ? other + (named.length ? ' other' : '') + (other === 1 ? ' staff member' : ' staff members') : '';
+  if (!named.length) return rest;
+  return rest ? named.join(', ') + ' and ' + rest : named.join(', ');
+}
 const kindText = (x: ContentItem) =>
   x['built_in'] ? (x['customized_at'] ? 'Built-in, changed here on ' + fmtDate(s(x['customized_at'])) : 'Built-in') : 'Added here';
 
@@ -105,7 +117,7 @@ export const A5_AREAS: Record<string, Area> = {
         {
           label: 'Held by',
           keys: ['holders'],
-          value: (x) => holdersOf(x).map(holderName).join(', ') || 'Nobody yet',
+          value: (x) => holderWords(holdersOf(x)),
         },
         { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
         { label: 'With emergency contacts', keys: ['grant'], value: contactsBox },
@@ -123,7 +135,7 @@ export const A5_AREAS: Record<string, Area> = {
       {
         label: 'Held by',
         keys: ['holders'],
-        value: (x) => holdersOf(x).map(holderName).join(', ') || 'Nobody yet',
+        value: (x) => holderWords(holdersOf(x)),
       },
       {
         label: 'Kind',

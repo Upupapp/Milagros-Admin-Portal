@@ -11,7 +11,6 @@ import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { AnnounceNotice } from '../announce-notice';
 import { PageFrame } from '../page-frame';
-import { AccessTabs } from '../access-tabs';
 import { Pager, pageOf } from '../pager';
 import { A5_AREAS, setRoleHolderNames } from './admin-areas';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
@@ -33,29 +32,15 @@ const PAGE = 50;
 
 @Component({
   selector: 'app-live-content-board',
-  imports: [
-    PageFrame,
-    ListState,
-    ConfirmDialog,
-    Icon,
-    ContentThumb,
-    PostComments,
-    AnnounceNotice,
-    NgTemplateOutlet,
-    RouterLink,
-    Pager,
-    AccessTabs,
-  ],
+  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments, AnnounceNotice, NgTemplateOutlet, RouterLink, Pager],
   template: `
     @if (area.master; as m) {
-    <header class="mhead rise">
-      <h1>{{ area.title }}</h1><span class="pill plain tone-brand-soft">Live data</span><span class="muted count">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
-      <span class="sp"></span>
-      @if (m.link; as l) { <a class="lnk" [routerLink]="l.to"><app-icon name="chevron" [size]="14" />{{ l.label }}</a> }
-      @if (canCreate()) { <button type="button" class="btn primary" (click)="startNew()"><app-icon name="plus" [size]="16" />New {{ area.noun }}</button> }
-    </header>
-    <!-- Flow 4 (17 Dec 2026): Roles shows the same Access control tab row as Permissions and the Audit log. -->
-    @if (tab.key === 'access') { <app-access-tabs [section]="area.sub" /> }
+    <!-- Owner (17 Dec 2026, "tidy up this UI"): Roles has the same green banner as every other page, its New role
+         button and count inside it, and the Access control tabs under it (drawn by the banner). -->
+    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()">
+      <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
+      @if (m.link; as l) { <a inBanner class="btn light" [routerLink]="l.to">{{ l.label }}</a> }
+    </app-page-frame>
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
@@ -288,10 +273,6 @@ const PAGE = 50;
     .field.full { width: 100%; }
     .btn.step, .side .btn { justify-content: center; } .btn.off { background: var(--paper); color: var(--muted); }
     /* List and detail (owner's board 27 B, 8 Dec 2026). */
-    .mhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
-    .mhead h1 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -0.3px; color: var(--ink); }
-    .mhead .count { font-size: var(--fs-sm); }
-    .mhead .btn { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); }
     .sp { flex: 1; }
     .lnk { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand-700); font-weight: 500; text-decoration: none; }
     .lnk:hover { text-decoration: underline; }
@@ -453,9 +434,18 @@ export class LiveContentBoard {
   private async readHolderNames() {
     if (this.holderNamesRead || !canOpenSub(this.access.current(), 'access', 'admin-users')) return;
     this.holderNamesRead = true;
-    const r = await this.api.list('/staff/users', { limit: 50 }).catch(() => null);
-    if (!r) return;
-    setRoleHolderNames(r.items.map((u) => [String(u['person_id']), String(u['name'])] as const));
+    // Every page of the staff list (up to 10 pages of 50), so no holder is left unnamed because the list was long.
+    const names: (readonly [string, string])[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const r = await this.api.list('/staff/users', { limit: 50, cursor }).catch(() => null);
+      if (!r) break;
+      names.push(...r.items.map((u) => [String(u['person_id']), String(u['name'])] as const));
+      if (!r.next_cursor) break;
+      cursor = r.next_cursor;
+    }
+    if (!names.length) return;
+    setRoleHolderNames(names);
     this.items.update((all) => [...all]);
   }
   async load(cursor: string | null = null, context?: () => boolean) {

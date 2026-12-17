@@ -2205,3 +2205,9 @@ textarea.note {
 .tconflict h3 {
   margin: 0 0 var(--s-2);
 }
+
+/* The incident queue's search and filters at the right end of the sections row (owner, 17 Dec 2026). */
+.vfields.qbar .bsearch {
+  flex: 0 1 16rem;
+  min-width: 9rem;
+}
