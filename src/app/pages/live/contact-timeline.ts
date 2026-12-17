@@ -12,6 +12,8 @@ interface Entry {
   role: string;
   time: string;
   changes: FieldChange[];
+  /** The changes Put back can undo: a field's newest change only (an older one was changed again since). */
+  back: FieldChange[];
 }
 type Item = { kind: 'entry'; e: Entry } | { kind: 'views'; key: string; entries: Entry[]; open: boolean };
 interface Day {
@@ -87,8 +89,8 @@ export function timeRange(first: string, last: string): string {
                         <div><dt>{{ c.label }}</dt><dd><s>{{ c.before }}</s><span class="arrow" aria-label="changed to"> → </span><span class="after">{{ c.after }}</span></dd></div>
                       }
                     </dl>
-                    @if (canPutBack()) {
-                      <button type="button" class="btn small" [disabled]="busy()" (click)="putBack.emit({ changes: e.changes })">{{ e.changes.length === 1 ? 'Put back the old value' : 'Put back the old values' }}</button>
+                    @if (canPutBack() && e.back.length) {
+                      <button type="button" class="btn small" [disabled]="busy()" (click)="putBack.emit({ changes: e.back })">{{ e.back.length === 1 ? 'Put back the old value' : 'Put back the old values' }}</button>
                     }
                     </div>
                   }
@@ -155,17 +157,15 @@ export class ContactTimeline {
       opened = this.opened();
     const sorted = [...this.entries()].sort((x, y) => at(y) - at(x) || (x.id < y.id ? 1 : -1));
     const days: Day[] = [];
+    // Newest first, so the first change met for a field is its latest: only that one can be put back.
+    const changedSince = new Set<string>();
     for (const a of sorted) {
       const v = auditVerb(a.action),
         who = auditActor(a);
-      const e: Entry = {
-        a,
-        v,
-        name: who.name,
-        role: who.role,
-        time: timeOfDay(a.at),
-        changes: a.action.endsWith('.edit') || a.action.endsWith('.adopt') ? editChanges(a, versions, names) : [],
-      };
+      const changes = a.action.endsWith('.edit') || a.action.endsWith('.adopt') ? editChanges(a, versions, names) : [];
+      const back = changes.filter((c) => !changedSince.has(c.key));
+      for (const c of changes) changedSince.add(c.key);
+      const e: Entry = { a, v, name: who.name, role: who.role, time: timeOfDay(a.at), changes, back };
       const day = manilaDay(a.at);
       let d = days.at(-1);
       if (!d || d.day !== day) days.push((d = { day, label: fmtDate(a.at), items: [] }));

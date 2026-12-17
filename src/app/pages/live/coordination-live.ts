@@ -755,7 +755,7 @@ export class LiveCoordinationPage {
         expected_version: c.version,
         data: data as unknown as CoordinationData,
       });
-      done = 'Put back: ' + back.map((ch) => ch.label + ' is “' + ch.before + '” again').join('; ') + '.';
+      done = back.map((ch) => ch.label.replace(/ · staff only$/, '') + ' is “' + ch.before + '” again').join('. ') + '.';
     });
     if (done && this.auditContact()?.id === ac.id) {
       this.openAudit({ id: ac.id, state: { data: { name: ac.name } } });
