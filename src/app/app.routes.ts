@@ -307,6 +307,15 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/live/relief-program-rules').then((m) => m.ReliefProgramRulesPage),
       })),
       {
+        path: 'sakuna/relief-and-logistics/next-round',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
+        title: 'Start the next round · Milagros Admin',
+        loadComponent: () => import('./pages/live/relief-next-round').then((m) => m.ReliefNextRoundPage),
+      },
+      {
         path: 'sakuna/relief-and-logistics/mapping-recovery',
         pathMatch: 'full',
         canMatch: [apiMode],

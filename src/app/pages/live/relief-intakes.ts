@@ -102,7 +102,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
   const todo: Record<RequestStep, string> = {
     request: 'Read what the family asked for, then start the review.',
     program: 'Choose the program, the item and how much to give.',
-    coverage: 'Did this family already get relief in this cycle?',
+    coverage: 'Did this family already get relief in this round?',
     decision: 'Everything is checked. Approve or decline the request.',
     handout:
       stage === 'reserved'

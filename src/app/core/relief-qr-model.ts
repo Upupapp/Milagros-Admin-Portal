@@ -70,7 +70,8 @@ function verifyQrResolution(r: ReliefQrResolution, b: ReliefQrLookup) {
 }
 const errors: Record<string, string> = {
   RELIEF_QR_NOT_AVAILABLE: 'This reference is unavailable or outside your access. Check the readable code with the resident.',
-  RELIEF_QR_PROGRAM_CYCLE_MISMATCH: 'This request does not match the selected program and cycle. Check your selection.',
+  RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
+    'This family’s request is in another program or an earlier round. Press Change above and choose its round.',
   RELIEF_QR_STALE: 'This QR code is out of date. Ask the family to open their request again and show the new QR code.',
   RELIEF_QR_REVOKED: 'This reference has been replaced or revoked. Ask the resident for the current reference.',
   RELIEF_QR_VERSION_CONFLICT: 'The reference changed. Check the current reference again.',

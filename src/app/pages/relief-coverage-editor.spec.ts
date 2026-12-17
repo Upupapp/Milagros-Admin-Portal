@@ -125,14 +125,14 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     const el = fixture.nativeElement as HTMLElement;
     const text = el.textContent!;
     expect(text.indexOf('Check saved')).toBeGreaterThan(-1);
-    expect(text.indexOf('Check saved')).toBeLessThan(text.indexOf('What was checked'));
+    expect(text.indexOf('Check saved')).toBeLessThan(text.indexOf('What the system checked'));
     expect(text).toContain('Go to the decision');
-    expect(text).not.toContain('Save check result');
+    expect(text).not.toContain('Confirm and continue');
     const button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.includes('Save a new check'))!;
     button.click();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(el.textContent).toContain('Save check result');
+    expect(el.textContent).toContain('Confirm and continue');
   });
 });
 
@@ -194,7 +194,7 @@ describe('Flow 3 walk (17 Dec 2026): relief the portal already counts', () => {
     const matched = el.querySelector<HTMLInputElement>('input[value="reconciled_records"]')!;
     expect(matched.checked).toBe(true);
     // Owner (17 Dec 2026, "fill in what can be"): the note is written for the chosen result; only the tick is left.
-    expect(page.reviewReference()).toContain('the relief recorded for this family in this cycle is matched');
+    expect(page.reviewReference()).toContain('the relief recorded for this family in this round is matched');
     expect(page.reviewBlocker()).toContain('Tick the box');
   });
 });

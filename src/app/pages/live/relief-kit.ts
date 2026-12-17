@@ -6,6 +6,8 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { CurrentRound } from '../../core/relief-current-round';
+import { fmtDate } from '../../core/dates';
 
 const BASE = '/sakuna/relief-and-logistics';
 
@@ -51,7 +53,7 @@ export const RELIEF_PAGES: { group: 'requests' | 'stock'; heading: string; pages
     group: 'stock',
     heading: 'Stock',
     pages: [
-      { key: 'setup', label: 'Warehouses, items & cycles', path: 'inventory', fragment: 'relief-references' },
+      { key: 'setup', label: 'Warehouses, items & rounds', path: 'inventory', fragment: 'relief-references' },
       { key: 'batch', label: 'New empty batch', path: 'batch-create' },
     ],
   },
@@ -106,6 +108,22 @@ const DESC: Record<ReliefTabKey, string> = {
         </div>
       }
     </div>
+    @if (rounds().length) {
+      <!-- Owner (17 Dec 2026, "for even a beginner"): which round new requests go into, on every relief page. -->
+      <div class="roundstrip" role="note">
+        <app-icon name="calendar" [size]="16" />
+        <span class="rt">
+          @for (r of rounds(); track r.cycleId; let last = $last) {
+            Current round: <b>{{ r.label }}</b> · {{ day(r.opens_at) }} {{ openEnded(r) ? 'until the next round' : 'to ' + day(r.closes_at) }}@if (rounds().length > 1) { ({{ r.programs }}) }@if (!last) {<br />}
+          }
+          <small>New requests go into this round. The program's rule says how much a family can get in it.</small>
+        </span>
+        <span class="sp"></span>
+        @if (sub() !== 'next-round') {
+          <a class="btn small" [routerLink]="base + '/next-round'">Start the next round</a>
+        }
+      </div>
+    }
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
@@ -124,6 +142,12 @@ const DESC: Record<ReliefTabKey, string> = {
       color: var(--text); font-size: var(--fs-sm); text-decoration: none; }
     .rpop a:hover { background: var(--paper); }
     .rpop a.on { background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+    .roundstrip { display: flex; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; padding: var(--s-2) var(--s-3); border: 1px solid var(--line);
+      border-radius: var(--r-md); background: var(--white); color: var(--text); font-size: var(--fs-sm); }
+    .roundstrip app-icon { color: var(--brand); }
+    .roundstrip .rt { display: grid; gap: var(--s-0); min-width: 0; }
+    .roundstrip b { color: var(--ink); font-weight: 600; }
+    .roundstrip small { color: var(--muted); font-size: var(--fs-xs); }
   `,
 })
 export class ReliefTabs {
@@ -158,6 +182,32 @@ export class ReliefTabs {
   });
   private readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
+  private readonly current = inject(CurrentRound);
+  protected readonly day = fmtDate;
+  /** A typhoon or disaster round stays open until the next round starts (it is made to close a year on). */
+  protected openEnded(r: { opens_at: string; closes_at: string }) {
+    return Date.parse(r.closes_at) - Date.parse(r.opens_at) > 200 * 86400_000;
+  }
+  /** The current round of each relief program, one line per round (programs sharing a round share its line). */
+  protected readonly rounds = computed(() => {
+    const byCycle = new Map<string, { cycleId: string; label: string; opens_at: string; closes_at: string; programs: string }>();
+    for (const r of this.current.rows() ?? []) {
+      const had = byCycle.get(r.cycleId);
+      if (had) had.programs += ', ' + r.program.label;
+      else
+        byCycle.set(r.cycleId, {
+          cycleId: r.cycleId,
+          label: r.label,
+          opens_at: r.opens_at,
+          closes_at: r.closes_at,
+          programs: r.program.label,
+        });
+    }
+    return [...byCycle.values()];
+  });
+  constructor() {
+    if (this.config.mode === 'api' && this.access.signedIn()) void this.current.load();
+  }
   /** Groups for the More menu: no Stock pages without stock recording, and no catalogue link for someone who cannot edit it. */
   protected readonly groups = computed(() => {
     const catalogue = reliefCatalogueShown(this.access, this.config);

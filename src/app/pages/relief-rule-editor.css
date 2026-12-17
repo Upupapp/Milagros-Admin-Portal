@@ -193,3 +193,52 @@ textarea:disabled {
 .cyclefrom .muted {
   font-size: var(--fs-sm);
 }
+/* Check past relief (owner, 17 Dec 2026, "for even a beginner"): the system's answer, then one button. */
+.answer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--brand-50);
+}
+.answer .mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border-radius: var(--r-pill);
+  background: var(--brand);
+  color: var(--white);
+}
+.answer.yes {
+  background: var(--gold-50);
+}
+.answer.yes .mark {
+  background: var(--gold-800);
+}
+.answer > div {
+  display: grid;
+  gap: var(--s-0);
+}
+.answer b {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.answer span {
+  color: var(--slate);
+  font-size: var(--fs-sm);
+}
+.more summary,
+details.checked > summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+details.checked > summary h2 {
+  display: inline;
+  font-size: var(--fs-md);
+}

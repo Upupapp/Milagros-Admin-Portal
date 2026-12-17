@@ -76,8 +76,8 @@ const LIST_PAGES = 5;
                 }
                 @if (cycles(); as list) {
                   <label class="rfield"
-                    >Relief cycle<select name="cycle" required [ngModel]="model.cycle()" (ngModelChange)="setCycle($event)" [disabled]="model.busy()">
-                      <option value="">Choose a cycle</option>
+                    >Round<select name="cycle" required [ngModel]="model.cycle()" (ngModelChange)="setCycle($event)" [disabled]="model.busy()">
+                      <option value="">Choose a round</option>
                       @for (o of cycleOptions(); track o.id) {
                         <option [value]="o.id">{{ o.label }}{{ o.open ? '' : ' · closed' }}</option>
                       }
@@ -93,14 +93,14 @@ const LIST_PAGES = 5;
                       name="cycle"
                       (ngModelChange)="setCycle($event)"
                       [disabled]="model.busy()"
-                      [placeholder]="listsRead() ? 'Relief cycle ID' : 'Reading cycles…'"
+                      [placeholder]="listsRead() ? 'Round ID' : 'Reading cycles…'"
                       required
                   /></label>
                 }
               </div>
               @if (listsRead() && (!programs() || !cycles())) {
                 <p class="rhint">
-                  {{ !programs() && !cycles() ? 'The program and relief cycle lists' : !programs() ? 'The program list' : 'The relief cycle list' }} could not be read
+                  {{ !programs() && !cycles() ? 'The program and round lists' : !programs() ? 'The program list' : 'The round list' }} could not be read
                   with your access. Open this lookup from the request's stock and hand-out page instead.
                 </p>
               }

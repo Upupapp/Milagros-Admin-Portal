@@ -18,8 +18,14 @@ export interface ProgramRuleSummary {
   cycleId: string | null;
   /** False when that cycle is closed: new requests can't be given the program until a rule on an open cycle is published. */
   cycleOpen?: boolean;
+  /** The round's name, dates and office, for "Current round" and Start the next round. */
+  cycle?: { label: string; opens_at: string; closes_at: string; office_id: string } | null;
 }
 
+const roundOf = (context: RuleContext, id: string) => {
+  const c = (context.options.cycles ?? []).find((x) => x.id === id);
+  return c ? { label: c.label, opens_at: c.opens_at, closes_at: c.closes_at, office_id: c.office?.id ?? '' } : null;
+};
 /** What a published rule gives, in one plain line. */
 export function ruleSummary(context: RuleContext): string {
   const active = context.head?.active,
@@ -28,7 +34,7 @@ export function ruleSummary(context: RuleContext): string {
   const label = context.options.items.find((i) => i.id === item.item_id)?.label ?? 'the item',
     amount = plainQty(item.quantity_rule.amount) + ' ' + item.unit.unit_code,
     who = active.material.coverage.unit === 'canonical_person' ? 'person' : 'family',
-    often = active.material.coverage.repeat === 'once_per_cycle' ? 'once per relief cycle' : 'more than once, up to that amount';
+    often = active.material.coverage.repeat === 'once_per_cycle' ? 'once per round' : 'more than once, up to that amount';
   return `${item.quantity_rule.kind === 'maximum' ? 'Up to ' : ''}${amount} of ${label} per ${who}, ${often}`;
 }
 
@@ -52,6 +58,7 @@ export async function readProgramRules(
           summary: ruleSummary(context),
           cycleId: active?.material.cycle_id ?? null,
           cycleOpen: active ? (context.options.cycles ?? []).some((c) => c.id === active.material.cycle_id && c.active) : undefined,
+          cycle: active ? roundOf(context, active.material.cycle_id) : null,
         };
       } catch {
         // Left as unknown: a failed read is not a sign the program gives no relief.

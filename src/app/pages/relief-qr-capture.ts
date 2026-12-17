@@ -152,9 +152,7 @@ export class ReliefQrCapture {
     }
     this.lastSource.set(source);
     this.message.set(
-      this.ready()
-        ? 'Code read. Looking up the family.'
-        : 'Code read. Choose this hand-out’s program and relief cycle to look the family up.',
+      this.ready() ? 'Code read. Looking up the family.' : 'Code read. Choose this hand-out’s program and round to look the family up.',
     );
     this.decoded.emit(text);
   }

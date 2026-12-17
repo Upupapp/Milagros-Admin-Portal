@@ -74,7 +74,7 @@ export const blankReferenceDraft = (): ReferenceDraft => ({
   checked_at: '',
   expires_at: '',
 });
-const referenceKindLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouse', item: 'Item', cycle: 'Relief cycle' };
+const referenceKindLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouse', item: 'Item', cycle: 'Round' };
 const referenceFieldLabel: Record<DraftField, string> = {
   office_id: 'Office',
   barangay_id: 'Barangay',
@@ -225,11 +225,11 @@ function alreadyExists(e: unknown) {
 /** Plain words for the refusals this form can meet, with the fields they concern; everything else uses the shared wording. */
 function referenceError(e: unknown): Problem {
   if (is(e, 409, 'RELIEF_CYCLE_CODE_EXISTS'))
-    return { problem: 'This office already has a relief cycle with that code. Use a different code.', fields: ['code'] };
+    return { problem: 'This office already has a round with that code. Use a different code.', fields: ['code'] };
   if (is(e, 409, 'DUPLICATE')) {
     const fields = detail<unknown>(e, 'fields');
     if (Array.isArray(fields) && fields.includes('code'))
-      return { problem: 'This office already has a relief cycle with that code. Use a different code.', fields: ['code'] };
+      return { problem: 'This office already has a round with that code. Use a different code.', fields: ['code'] };
   }
   if (is(e, 422, 'RELIEF_SOURCE_NOT_CURRENT'))
     return {
@@ -330,7 +330,7 @@ export class ReliefReferencesPanel {
   readonly list = signal<ReliefReferenceKind>('warehouse');
   readonly formOpen = signal(false);
   readonly lookupOpen = signal(false);
-  readonly listLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouses', item: 'Items', cycle: 'Cycles' };
+  readonly listLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouses', item: 'Items', cycle: 'Rounds' };
   readonly lookupKind = signal<'warehouse' | 'item'>('warehouse');
   readonly lookupId = signal('');
   readonly found = signal<{ kind: ReliefReferenceKind; record: ReferenceRecord } | null>(null);
@@ -521,7 +521,7 @@ export class ReliefReferencesPanel {
     } catch (e) {
       if (epoch === this.epoch) {
         this.cyclesRead.set(false);
-        this.fail(join('Relief cycles could not be listed', describeError(e)));
+        this.fail(join('Rounds could not be listed', describeError(e)));
       }
     }
   }

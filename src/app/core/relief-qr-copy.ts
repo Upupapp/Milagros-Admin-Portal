@@ -11,7 +11,8 @@ const reasons: Record<string, string> = {
   RELIEF_QR_ALREADY_RECEIVED: 'The family already received this relief. Do not issue it again.',
   RELIEF_QR_REQUEST_CANCELLED: 'This relief was cancelled. The code cannot open it again.',
   RELIEF_QR_STAFF_VERIFICATION_REQUIRED: 'Check the ID of the person collecting before you hand anything over.',
-  RELIEF_QR_PROGRAM_CYCLE_MISMATCH: 'This code is for a different program or relief cycle. Check what you chose above.',
+  RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
+    'This family’s request is in another program or an earlier round. Press Change above and choose its round.',
   RELIEF_QR_VERSION_CONFLICT: 'This code just changed. Look it up again.',
   RELIEF_QR_NOT_AVAILABLE: 'We could not find this code, or you cannot open it. Check the code with the resident.',
 };

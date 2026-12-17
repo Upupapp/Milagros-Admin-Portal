@@ -20,7 +20,7 @@ const context = (active: boolean, kind: 'exact' | 'maximum' = 'exact', repeat = 
 
 describe('relief program summary', () => {
   it('says what a published rule gives in one plain line', () => {
-    expect(ruleSummary(context(true))).toBe('1 pack of Family food pack per family, once per relief cycle');
+    expect(ruleSummary(context(true))).toBe('1 pack of Family food pack per family, once per round');
     expect(ruleSummary(context(true, 'maximum', 'within_published_quantity_cap'))).toBe(
       'Up to 1 pack of Family food pack per family, more than once, up to that amount',
     );

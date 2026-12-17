@@ -92,9 +92,11 @@ export class ReliefCoverageEditor {
   /** The note filled in for the chosen result. */
   readonly autoNote = computed(() =>
     this.result() === 'confirmed_no_records'
-      ? 'Checked the family and center relief lists in the portal: no relief recorded for this family in this cycle.'
+      ? 'Checked the family and center relief lists in the portal: no relief recorded for this family in this round.'
       : this.result() === 'reconciled_records'
-        ? 'Checked the family and center relief lists in the portal: the relief recorded for this family in this cycle is matched.'
+        ? this.cancelledOnly()
+          ? 'Checked the family and center relief lists in the portal: an earlier request for this family in this round was cancelled, so nothing was given.'
+          : 'Checked the family and center relief lists in the portal: the relief recorded for this family in this round is matched.'
         : '',
   );
   private lastAutoNote = '';
@@ -189,7 +191,8 @@ export class ReliefCoverageEditor {
           this.correctionReason().length <= 2000 &&
           ((this.correctionKind() === 'replace' && this.factValid()) || (this.correctionKind() === 'void' && !!this.voidProvenance()))),
   );
-  readonly canReview = computed(
+  /** Everything saving needs except the tick (pressing Confirm is the person saying they checked). */
+  readonly canConfirm = computed(
     () =>
       !this.locked() &&
       this.context().capabilities.review.allowed &&
@@ -201,9 +204,9 @@ export class ReliefCoverageEditor {
       !!this.result() &&
       !!this.reviewReference().trim() &&
       this.reviewReference().length <= 2000 &&
-      this.reviewedRegister() &&
       (this.result() !== 'confirmed_no_records' || !this.hasKnownRecords()),
   );
+  readonly canReview = computed(() => this.canConfirm() && this.reviewedRegister());
   /**
    * New-user walk (16 Dec 2026): a grey Save button never leaves the person guessing. The first thing still missing,
    * in the order the page asks for it; empty when Save is ready or locked for a reason shown elsewhere.
@@ -212,7 +215,8 @@ export class ReliefCoverageEditor {
     const c = this.context();
     if (this.locked() || !c.capabilities.review.allowed) return '';
     if (c.gaps_complete !== true) return 'Some checks could not be read. Press Reload lists.';
-    if (!this.sourcePagesComplete() || !this.entryPagesComplete()) return 'Show all lists and records above first.';
+    if (!this.sourcePagesComplete() || !this.entryPagesComplete())
+      return 'Open “What the system checked” and show all lists and records first.';
     const down = this.sources().filter((x) => x.status === 'unavailable');
     if (down.length) return 'A list can’t be read right now. Try again later or press Reload lists.';
     const open = c.gaps.find((x) => x.resolution !== 'review_source');
@@ -410,6 +414,45 @@ export class ReliefCoverageEditor {
             : { kind: 'void', provenance: this.voidProvenance()! },
       },
     });
+  }
+  /** Relief the portal holds for this family in this round that was cancelled: nothing was given (owner, 17 Dec 2026). */
+  private cancelledOnly = computed(
+    () =>
+      this.entries().every((e) => e.state !== 'current') &&
+      this.portalRelief().length > 0 &&
+      this.portalRelief().every((s) => /^cancelled · /.test(s.provenance_label ?? '')),
+  );
+  /** The system's answer to "Has this family already received relief in this round?", in plain words. */
+  readonly answer = computed<{ kind: 'none' | 'cancelled' | 'given'; title: string; sub: string }>(() => {
+    if (!this.hasKnownRecords())
+      return {
+        kind: 'none',
+        title: 'No relief yet in this round',
+        sub: 'Nothing was found for this family in this round. Confirm to go on to the decision.',
+      };
+    if (this.cancelledOnly())
+      return {
+        kind: 'cancelled',
+        title: 'No relief yet in this round',
+        sub: 'An earlier request for this family was cancelled, so nothing was given. Confirm to go on to the decision.',
+      };
+    const first = this.portalRelief().find((s) => !/^cancelled · /.test(s.provenance_label ?? '')),
+      line = first ? this.listName(first) + (this.portalAmount(first) ? ' · ' + this.portalAmount(first) : '') : 'A paper list record';
+    return {
+      kind: 'given',
+      title: 'Already received relief in this round',
+      sub: line + '. Confirm and continue: the next step says whether this family can still get relief in this round.',
+    };
+  });
+  /** Everything that stops saving, except the tick: pressing Confirm is the person saying they checked. */
+  readonly confirmBlocker = computed(() => {
+    const b = this.reviewBlocker();
+    return b && !/^Tick the box/.test(b) ? b : '';
+  });
+  confirm() {
+    if (this.locked() || !this.canConfirm()) return;
+    this.reviewedRegister.set(true);
+    this.review();
   }
   review() {
     if (!this.canReview()) return;
