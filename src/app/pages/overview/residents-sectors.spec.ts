@@ -212,6 +212,10 @@ describe('Residents › Overview: the sectors filter (API build)', () => {
     const barangay = document.body.querySelector<HTMLSelectElement>('form[role="search"] select[aria-label="Barangay"]')!;
     const sector = sectorSelect();
     expect(sector).not.toBeNull();
+    // The fake server hides the age table and sends only its total: the six cards stay, without numbers.
+    const ages = Array.from(document.body.querySelectorAll('app-age-cards li'));
+    expect(ages).toHaveLength(6);
+    expect(ages.every((li) => words(li).includes('Hidden'))).toBe(true);
     // One row: the same form, the same pill class, the sector right after the barangay.
     expect(sector.closest('form')).toBe(barangay.closest('form'));
     expect(sector.closest('label')!.className).toBe(barangay.closest('label')!.className);

@@ -511,17 +511,17 @@ export class ResidentsOverview {
   });
   /**
    * Who is on the app as cards (Kim, 18 Dec 2026), from the table as the server protects it: "<5" and ranges read as sent,
-   * and a hidden table keeps its cards without numbers.
+   * and a hidden table keeps its cards without numbers, also when the server sends only its total.
    */
   protected readonly ageCards = computed<AgeCard[]>(() => {
     const t = this.table();
     if (!t) return [];
     const fi = this.col(['Female', 'Women', 'F']),
       mi = this.col(['Male', 'Men', 'M']);
-    return t.rows.map((row, i) => {
+    return (t.rows ?? Object.keys(AGE_WORDS)).map((row, i) => {
       const [name, ages, tall] = AGE_WORDS[row] ?? [this.band(row), '', 28];
       const c = t.hidden_table ? null : t.cells[i];
-      const extra = t.columns
+      const extra = (t.columns ?? [])
         .map((word, j) => ({ word, j }))
         .filter(({ j }) => c && j !== fi && j !== mi && !['0', 'hidden'].includes(c[j].display))
         .map(({ word, j }) => c![j].display + ' ' + (word === 'Not recorded' ? 'no sex' : word.toLowerCase()));
@@ -551,7 +551,7 @@ export class ResidentsOverview {
     };
   });
   private col(words: string[]) {
-    return this.table()?.columns.findIndex((c) => words.includes(c)) ?? -1;
+    return this.table()?.columns?.findIndex((c) => words.includes(c)) ?? -1;
   }
   // GF-03 (R-s1 to R-s3), Residents board (owner, 24 Nov 2026): the section cards lead the page in the key-figure look,
   // each with its chart along the bottom, and only for a page the person can open. The figures are the blocks' own.
