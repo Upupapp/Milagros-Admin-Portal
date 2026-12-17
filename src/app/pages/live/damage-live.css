@@ -430,6 +430,11 @@ app-page-frame {
   color: var(--ink);
   font-size: var(--fs-sm);
 }
+/* What just happened, such as Sent for municipal review: a clear light green, so it does not blend with the page (owner, 17 Dec 2026). */
+.note.notice {
+  background: var(--brand-200);
+  font-weight: 600;
+}
 .note.warn {
   background: var(--gold-50);
 }

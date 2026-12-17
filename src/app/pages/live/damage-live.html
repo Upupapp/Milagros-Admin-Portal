@@ -7,7 +7,7 @@
 
 @if(!canView()){<section class="card"><h2>This page needs Damage &amp; needs access</h2><p>Ask an administrator for it.</p></section>}@else{
 @if(error()&&view!=='capture'){<p class="note bad" role="alert">{{error()}}</p>}
-@if(notice()){<p class="note" role="status">{{notice()}}</p>}
+@if(notice()){<p class="note notice" role="status">{{notice()}}</p>}
 @if(busy()){<p class="note" role="status" aria-busy="true">Loading…</p>}
 @if(requiresReload()&&!writing()){<section class="note warn"><h2>Saved, but the page could not refresh</h2><p>Reload the assessment before you change or send it.</p><button class="btn" [disabled]="busy()||uploading()" (click)="reload()">Reload the assessment</button></section>}
 
