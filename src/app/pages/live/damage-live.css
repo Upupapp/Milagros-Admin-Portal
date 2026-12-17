@@ -714,9 +714,9 @@ app-page-frame {
   color: var(--ink);
   font-size: var(--fs-sm);
 }
-/* What just happened, such as Sent for municipal review: yellow green, so it does not blend with the page (owner, 17 Dec 2026). */
+/* What just happened, such as Sent for municipal review: light yellow (owner, 18 Dec 2026). */
 .note.notice {
-  background: var(--lime);
+  background: var(--note-yellow);
   font-weight: 600;
 }
 .note.warn {
