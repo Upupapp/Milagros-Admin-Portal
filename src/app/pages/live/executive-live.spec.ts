@@ -1,10 +1,18 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
-import { ExecutiveApi, ExecutiveContext, ExecutiveParams, ExecutiveReport } from '../../core/executive-api';
+import { ApiError } from '../../core/api-client';
+import {
+  ExecutiveApi,
+  ExecutiveContext,
+  ExecutiveImprovement,
+  ExecutiveKind,
+  ExecutiveParams,
+  ExecutiveReport,
+} from '../../core/executive-api';
 import { LiveExecutivePage } from './executive-live';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 const person: Person = {
@@ -64,13 +72,13 @@ function setup(get: () => Promise<ExecutiveReport>) {
   TestBed.configureTestingModule({
     imports: [LiveExecutivePage],
     providers: [
-      provideRouter([]),
-      {
-        provide: ActivatedRoute,
-        useValue: { snapshot: { data: { view: 'damage' } }, queryParamMap: new BehaviorSubject(convertToParamMap({ snapshot: 'report' })) },
-      },
+      provideRouter([{ path: '**', children: [] }]),
+      { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({ snapshot: 'report' })) } },
       { provide: AccessService, useValue: { current: actor, signedIn: actor, viewingAs: () => false } },
-      { provide: ExecutiveApi, useValue: { context: async () => context, get } },
+      {
+        provide: ExecutiveApi,
+        useValue: { context: async () => context, get, list: async () => ({ items: [report()], next_cursor: null }) },
+      },
     ],
   });
   const fixture = TestBed.createComponent(LiveExecutivePage);
@@ -84,6 +92,9 @@ describe('S09 protected actor boundary', () => {
       () => !!page.report() && !page.busy(),
       () => fixture.detectChanges(),
     );
+    page.startMake('damage');
+    fixture.detectChanges();
+    await fixture.whenStable();
     const before = page.params().from;
     const input = fixture.nativeElement.querySelector('input[type="datetime-local"]') as HTMLInputElement;
     input.value = '2026-11-03T08:00';
@@ -103,6 +114,9 @@ describe('S09 protected actor boundary', () => {
       () => !!page.report() && !page.busy(),
       () => fixture.detectChanges(),
     );
+    page.startMake('damage');
+    fixture.detectChanges();
+    await fixture.whenStable();
     const inputs = fixture.nativeElement.querySelectorAll('input[type="datetime-local"]') as NodeListOf<HTMLInputElement>;
     inputs[0].value = '2026-11-03T08:00';
     inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
@@ -135,6 +149,7 @@ describe('S09 protected actor boundary', () => {
       return report();
     });
     (page.api as unknown as { generate: typeof generate }).generate = generate;
+    page.startMake('damage');
     await page.generate();
     expect(guard()).toBe(true);
     page.setParam('event_id', 'other-event');
@@ -157,6 +172,13 @@ describe('S09 protected actor boundary', () => {
       () => fixture.detectChanges(),
     );
     const saved = page.report()!;
+    page.useSavedParams();
+    let guard!: () => boolean;
+    (page.api as unknown as { generate: unknown }).generate = vi.fn(async (_p: ExecutiveParams, _key: string, g: () => boolean) => {
+      guard = g;
+      return saved;
+    });
+    await page.generate();
     page.params.set({
       event_id: 'event',
       kind: 'damage',
@@ -166,9 +188,9 @@ describe('S09 protected actor boundary', () => {
       through: '2026-10-15T09:00:00+08:00',
       from: '2026-10-15T08:00:00+08:00',
     });
-    expect(page.filtersChanged()).toBe(false);
+    expect(guard()).toBe(true);
     page.setParam('event_id', 'different-event');
-    expect(page.filtersChanged()).toBe(true);
+    expect(guard()).toBe(false);
     expect(page.report()).toBe(saved);
   });
   it('keeps current scoped sources out of historical and unsupported templates without reinterpreting a saved damage report', async () => {
@@ -202,8 +224,7 @@ describe('S09 protected actor boundary', () => {
     );
     const generate = vi.fn(async () => report());
     (page.api as unknown as { generate: typeof generate }).generate = generate;
-    page.setParam('kind', 'situation');
-    page.setSourceBasis('current_scoped');
+    page.startMake('situation');
     page.setParam('cutoff', '2026-10-15T01:00:00Z');
     await page.generate();
     expect(generate).not.toHaveBeenCalled();
@@ -220,6 +241,7 @@ describe('S09 protected actor boundary', () => {
     const generate = vi.fn(async (_params: ExecutiveParams, _key: string) => report());
     (page.api as unknown as { generate: typeof generate }).generate = generate;
     const saved = page.report();
+    page.startMake('damage');
     // The period ends before the cut-off used below.
     page.setParam('from', '2026-10-14T00:00:00.000Z');
     page.setParam('through', '2026-10-15T00:00:00.000Z');
@@ -227,7 +249,7 @@ describe('S09 protected actor boundary', () => {
     page.setTime('cutoff', '');
     fixture.detectChanges();
     expect(page.knowledgeMode()).toBe('historical');
-    expect(fixture.nativeElement.textContent).toContain('Historical knowledge cutoff');
+    expect(fixture.nativeElement.textContent).toContain('Past cut-off time');
     expect(fixture.nativeElement.textContent).not.toContain('PHT');
     await page.generate();
     expect(generate).not.toHaveBeenCalled();
@@ -294,11 +316,8 @@ describe('AC 1.3 office assignment hint on the report library', () => {
     TestBed.configureTestingModule({
       imports: [LiveExecutivePage],
       providers: [
-        provideRouter([]),
-        {
-          provide: ActivatedRoute,
-          useValue: { snapshot: { data: { view: 'library' } }, queryParamMap: new BehaviorSubject(convertToParamMap({})) },
-        },
+        provideRouter([{ path: '**', children: [] }]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({})) } },
         { provide: AccessService, useValue: { current: actor, signedIn: actor, viewingAs: () => false, mode: 'api' } },
         { provide: ExecutiveApi, useValue: api },
         hint.provider,
@@ -310,7 +329,7 @@ describe('AC 1.3 office assignment hint on the report library', () => {
       () =>
         !!fixture.componentInstance.context() &&
         !fixture.componentInstance.busy() &&
-        (items.length ? fixture.componentInstance.reports().length > 0 : text().includes('No saved reports for this area yet')),
+        (items.length ? fixture.componentInstance.reports().length > 0 : text().includes('No report yet')),
       () => fixture.detectChanges(),
     );
     if (!items.length) await settleHint(fixture, hint.asked);
@@ -348,15 +367,12 @@ describe('Sakuna step 3: Generate SitRep preset', () => {
       barangays: [...context.barangays, { id: 'barangay2', name: 'Second sample barangay' }],
       events: [{ id: 'older', name: 'Older sample event', started_on: '2026-09-01' }, ...context.events],
     };
-    const query = convertToParamMap({ event: 'event', from: '2026-10-15T00:00:00Z' });
+    const query = convertToParamMap({ make: 'situation', event: 'event', from: '2026-10-15T00:00:00Z' });
     TestBed.configureTestingModule({
       imports: [LiveExecutivePage],
       providers: [
-        provideRouter([]),
-        {
-          provide: ActivatedRoute,
-          useValue: { snapshot: { data: { view: 'situation' }, queryParamMap: query }, queryParamMap: new BehaviorSubject(query) },
-        },
+        provideRouter([{ path: '**', children: [] }]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(query) } },
         { provide: AccessService, useValue: { current: actor, signedIn: actor, viewingAs: () => false } },
         {
           provide: ExecutiveApi,
@@ -368,7 +384,7 @@ describe('Sakuna step 3: Generate SitRep preset', () => {
     const page = fixture.componentInstance;
     fixture.detectChanges();
     await until(
-      () => !page.busy() && !!page.params().event_id,
+      () => !page.busy() && page.pop() === 'make',
       () => fixture.detectChanges(),
     );
     expect(page.params()).toMatchObject({
@@ -376,6 +392,7 @@ describe('Sakuna step 3: Generate SitRep preset', () => {
       event_id: 'event',
       office_ids: ['office', 'office2'],
       barangay_ids: ['barangay', 'barangay2'],
+      source_basis: 'current_scoped',
       from: '2026-10-15T00:00:00.000Z',
     });
   });
@@ -398,95 +415,188 @@ describe('The report area starts as everything, said openly', () => {
     return { fixture, page, el: fixture.nativeElement as HTMLElement };
   }
   it('chooses every office and barangay the person may use, and says so', async () => {
-    const { page } = await open();
-    page.chooseAll('office_ids', true);
-    page.chooseAll('barangay_ids', true);
-    expect(page.params()).toMatchObject({ office_ids: ['office', 'office2'], barangay_ids: ['barangay', 'barangay2'] });
-    expect(page.scopes().map((g) => g.text)).toEqual(['All 2', 'All 2']);
-    page.toggleScope('office_ids', 'office', false);
-    expect(page.scopes()[0].text).toBe('Second sample office');
-    page.setFind('barangay_ids', 'second');
-    expect(page.scopes()[1].shown.map((o) => o.id)).toEqual(['barangay2']);
+    const { page, fixture, el } = await open();
+    page.startMake('damage');
+    expect(page.params()).toMatchObject({ office_ids: ['office', 'office2'], barangay_ids: ['barangay'] });
+    page.pickMakeArea('');
+    expect(page.params().barangay_ids).toEqual(['barangay', 'barangay2']);
+    expect(page.makeArea()).toBe('');
+    fixture.detectChanges();
+    expect(el.querySelector('[name="report-area"] option')?.textContent).toBe('All 2');
+    page.pickMakeArea('barangay2');
+    expect([page.makeArea(), page.params().barangay_ids]).toEqual(['barangay2', ['barangay2']]);
+    page.pickMakeArea('some');
+    expect([page.makeArea(), page.params().barangay_ids]).toEqual(['some', []]);
   });
   it('asks for an office before it sends a request for none', async () => {
-    const { page, fixture } = await open();
+    const { page } = await open();
     const generate = vi.fn();
     (page.api as unknown as { generate: typeof generate }).generate = generate;
     page.chooseAll('office_ids', false);
-    fixture.detectChanges();
-    expect(page.scopes()[0].text).toBe('None chosen');
     await page.generate();
     expect(generate).not.toHaveBeenCalled();
-    expect(page.error()).toBe('Choose an event and at least one office and barangay.');
+    expect(page.error()).toBe('Choose a disaster and at least one office and barangay.');
   });
 });
 
-// E2E review (16 Dec 2026), section 08: one library with a kind filter, the report on one page, the date problem by the dates.
-describe('Reports: one library, one place to make a report', () => {
-  async function library(items: ExecutiveReport[], view = 'library') {
-    const actor = signal(structuredClone(person));
+// Owner, 18 Dec 2026: six cards, the open report as charts, and one pop-up for each form.
+describe('Reports: six cards, one place to make a report', () => {
+  const saved = (id: string, kind: ExecutiveKind, hour: number): ExecutiveReport => {
+    const r = report();
+    r.id = id;
+    r.created_at = `2026-10-15T0${hour}:00:00Z`;
+    r.manifest.kind = kind;
+    r.manifest.params.kind = kind;
+    return r;
+  };
+  const plan = (id: string, stage: string, due: string) =>
+    ({
+      id,
+      version: 1,
+      stage,
+      office_id: 'office',
+      barangay_id: 'barangay',
+      completion: stage === 'completed' ? 'Checked at the drill' : null,
+      completed_at: stage === 'completed' ? '2026-10-20T00:00:00Z' : null,
+      plan: {
+        finding: 'Sample finding ' + id,
+        observed_at: '2026-10-15T00:00:00Z',
+        evidence: 'Sample',
+        owner_role_id: 'role',
+        due,
+        success_measure: 'Sample measure',
+      },
+    }) as unknown as ExecutiveImprovement;
+  async function library(items: ExecutiveReport[], query: Record<string, string> = {}, plans: ExecutiveImprovement[] = []) {
+    const actor = signal(structuredClone(person)),
+      params = new BehaviorSubject(convertToParamMap(query));
     const api = {
-      context: async () => context,
-      list: vi.fn(async () => ({ items, next_cursor: null })),
-      get: vi.fn(async () => items[0]),
-      improvements: vi.fn(async () => ({ items: [], next_cursor: null })),
+      context: async () => ({ ...context, roles: [{ id: 'role', title: 'Sample role', office: 'Synthetic office' }] }),
+      list: vi.fn(async () => ({ items, next_cursor: null as string | null })),
+      get: vi.fn(async (id: string) => items.find((r) => r.id === id)!),
+      improvements: vi.fn(async () => ({ items: plans, next_cursor: null })),
+      improvement: vi.fn(async (id: string) => plans.find((p) => p.id === id)!),
+      history: vi.fn(async () => ({ items: [], next_cursor: null })),
+      compare: vi.fn(async () => ({ compatible: true, reason: '', rows: [] })),
+      create: vi.fn(),
+      close: vi.fn(),
     };
     TestBed.configureTestingModule({
       imports: [LiveExecutivePage],
       providers: [
-        provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, queryParamMap: new BehaviorSubject(convertToParamMap({})) } },
+        provideRouter([{ path: '**', children: [] }]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: params } },
         { provide: AccessService, useValue: { current: actor, signedIn: actor, viewingAs: () => false } },
         { provide: ExecutiveApi, useValue: api },
         officeHint({ offices: 1, extra: null }).provider,
       ],
     });
+    // The page follows the address: what it navigates to comes back as its query.
+    const went = vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(async (_to, extras) => {
+      params.next(convertToParamMap((extras?.queryParams as Record<string, string>) ?? {}));
+      return true;
+    });
     const fixture = TestBed.createComponent(LiveExecutivePage),
       page = fixture.componentInstance,
       el = fixture.nativeElement as HTMLElement;
-    await until(
-      () => !!page.context() && !page.busy(),
-      () => fixture.detectChanges(),
-    );
-    fixture.detectChanges();
-    return { fixture, page, el, api };
+    const settle = async () => {
+      await until(
+        () => !!page.context() && !page.busy(),
+        () => fixture.detectChanges(),
+      );
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await settle();
+    return { fixture, page, el, api, went, settle };
   }
-  const buttons = (el: HTMLElement) => Array.from(el.querySelectorAll('button, a')).map((b) => b.textContent!.trim());
-  it('shows four screens instead of eight, and filters the one library by kind', async () => {
-    const other = report();
-    other.id = 'other';
-    other.manifest.kind = 'situation';
-    const { fixture, page, el } = await library([report(), other]);
-    expect(Array.from(el.querySelectorAll('.section-nav a')).map((a) => a.textContent)).toEqual([
-      'Report library',
-      'Make a report',
-      'Relief distribution',
+  const words = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const press = (root: ParentNode, name: string | RegExp) =>
+    Array.from(root.querySelectorAll('button'))
+      .find((b) => (typeof name === 'string' ? words(b) === name : name.test(b.getAttribute('aria-label') ?? '')))!
+      .click();
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows one card per kind with its latest report, and lists the earlier ones', async () => {
+    const { page, el, fixture, went, settle } = await library([
+      saved('old', 'damage', 1),
+      saved('new', 'damage', 3),
+      saved('incidents', 'situation', 2),
+    ]);
+    expect(Array.from(el.querySelectorAll('.kt h2')).map(words)).toEqual([
+      'Executive',
+      'Situation',
+      'Damage & needs',
+      'Evacuation & relief',
+      'Vulnerability & preparedness',
       'After-action',
     ]);
-    expect(el.querySelectorAll('article.rrow')).toHaveLength(2);
-    page.kindFilter.set('damage');
+    const cards = el.querySelectorAll('.kt');
+    expect(words(cards[0])).toContain('No report yet');
+    expect(words(cards[2])).toContain('1 earlier');
+    press(cards[2], '1 earlier');
     fixture.detectChanges();
-    expect(el.querySelectorAll('article.rrow')).toHaveLength(1);
-    page.kindFilter.set('evacuation');
-    fixture.detectChanges();
-    expect(el.textContent).toContain('No Evacuation & relief report here yet.');
-    expect(el.textContent).not.toContain('No saved report selected');
+    expect(el.querySelectorAll('.rows button')).toHaveLength(2);
+    expect(words(el.querySelector('.rows button'))).toContain('Latest');
+    page.closePop();
+    press(cards[2], 'Damage & needs');
+    await settle();
+    expect(went.mock.calls.at(-1)![1]).toMatchObject({ queryParams: { snapshot: 'new' } });
+    expect(page.report()?.id).toBe('new');
+    press(el, 'All reports');
+    await settle();
+    expect(page.report()).toBeNull();
+    expect(el.querySelectorAll('.kt')).toHaveLength(6);
   });
-  it('opens a report on one page: figures and downloads first, the rest folded, no steps', async () => {
-    const r = report();
-    const { fixture, page, el } = await library([r]);
-    await page.open(r.id);
+  it('opens a report as cards, with the lists in Details and both downloads in one menu', async () => {
+    const { el, fixture } = await library([saved('r', 'damage', 1)], { snapshot: 'r' });
+    expect(Array.from(el.querySelectorAll('.rx h2')).map(words)).toEqual([
+      'Damage & needs',
+      'Houses damaged',
+      'Damage cost',
+      'Barangays that reported',
+    ]);
+    expect(el.querySelector('table')).toBeNull();
+    expect(Array.from(el.querySelectorAll('app-action-menu .list button')).map(words)).toEqual(['Spreadsheet', 'Data file (JSON)']);
+    press(el, 'Details');
     fixture.detectChanges();
-    expect(el.querySelector('.steps')).toBeNull();
-    expect(el.querySelector('section.card h2')?.textContent).toContain('Damage & needs report · SYNTHETIC-PROTECTED-EVENT');
-    expect(buttons(el.querySelector('section.card')!)).toContain('Download spreadsheet');
-    expect(Array.from(el.querySelectorAll('details.fold')).every((d) => !(d as HTMLDetailsElement).open)).toBe(true);
-    page.closeReport();
-    fixture.detectChanges();
-    expect(el.textContent).toContain('Saved reports');
+    expect(words(el.querySelector('app-report-pop'))).toContain('A saved report never changes.');
+  });
+  it('reads every page of saved reports before it chooses the latest', async () => {
+    const { page, api } = await library([]);
+    api.list.mockResolvedValueOnce({ items: [saved('a', 'damage', 1)], next_cursor: 'next' });
+    api.list.mockResolvedValueOnce({ items: [saved('b', 'damage', 2)], next_cursor: null });
+    await page.loadLibrary();
+    expect(page.reports().map((r) => r.id)).toEqual(['b', 'a']);
+    expect(page.moreReports()).toBe(false);
+  });
+  it('offers only earlier reports of the same kind, area and length to compare with', async () => {
+    const longer = saved('longer', 'damage', 1);
+    longer.manifest.params.from = '2026-10-10T00:00:00Z';
+    const { page, el, api, settle } = await library(
+      [saved('r', 'damage', 4), saved('before', 'damage', 2), saved('after', 'damage', 5), saved('other', 'situation', 1), longer],
+      { snapshot: 'r' },
+    );
+    expect(page.comparable().map((r) => r.id)).toEqual(['before']);
+    await page.compare('before');
+    await settle();
+    expect(api.compare).toHaveBeenCalledWith('r', 'before', expect.anything());
+    expect(words(el)).toContain('No change to show.');
+    await page.compare('');
+    await settle();
+    expect(words(el)).not.toContain('No change to show.');
+  });
+  it('an address with ?make opens the pop-up with that kind, and closing it takes it off the address', async () => {
+    const { page, el, went, settle } = await library([], { make: 'vulnerability' });
+    expect(page.pop()).toBe('make');
+    expect(page.params()).toMatchObject({ kind: 'vulnerability', source_basis: 'current_scoped' });
+    press(el.querySelector('app-report-pop')!, 'Cancel');
+    await settle();
+    expect(page.pop()).toBe('');
+    expect(went.mock.calls.at(-1)![1]).toEqual({ queryParams: {}, replaceUrl: true });
   });
   it('says a future end time beside the dates and sends nothing', async () => {
-    const { fixture, page, el } = await library([], 'situation');
+    const { fixture, page, el } = await library([], { make: 'situation' });
     const generate = vi.fn(async () => report());
     (page.api as unknown as { generate: typeof generate }).generate = generate;
     expect(page.periodProblem()).toBe('');
@@ -504,11 +614,56 @@ describe('Reports: one library, one place to make a report', () => {
     expect(generate).toHaveBeenCalledOnce();
   });
   it('keeps the past cut-off under More options, open once it is used', async () => {
-    const { fixture, page, el } = await library([], 'damage');
+    const { fixture, page, el } = await library([], { make: 'damage' });
     const more = () => el.querySelector('details.more') as HTMLDetailsElement;
     expect(more().open).toBe(false);
     page.setKnowledgeMode('historical');
     fixture.detectChanges();
     expect(more().open).toBe(true);
+  });
+  it('lists improvements, open ones first, and asks for every field before it saves one', async () => {
+    const { page, el, api, fixture } = await library([saved('r', 'afteraction', 1)], { snapshot: 'r' }, [
+      plan('done', 'completed', '2026-11-01'),
+      plan('late', 'open', '2026-12-01'),
+      plan('soon', 'open', '2026-11-01'),
+    ]);
+    expect(Array.from(el.querySelectorAll('.plan h3')).map(words)).toEqual([
+      'Sample finding soon',
+      'Sample finding late',
+      'Sample finding done',
+    ]);
+    expect(words(el.querySelector('.plan'))).toContain('Sample role');
+    press(el, 'Improvement');
+    fixture.detectChanges();
+    await page.savePlan();
+    expect(page.error()).toBe('Fill in everything with a red star.');
+    expect(api.create).not.toHaveBeenCalled();
+    // The role in charge says which office it belongs to.
+    page.setOwner('role');
+    expect(page.planOffice()).toBe('office');
+  });
+  it('closes an improvement only with what shows it is done and the tick', async () => {
+    const { page, api } = await library([saved('r', 'afteraction', 1)], { snapshot: 'r' }, [plan('p', 'open', '2026-12-01')]);
+    await page.openPlan('p', 'close');
+    expect(page.pop()).toBe('close');
+    page.setCompletion('Checked at the drill');
+    await page.closePlan();
+    expect(api.close).not.toHaveBeenCalled();
+    page.attest(true);
+    api.close.mockResolvedValue(plan('p', 'completed', '2026-12-01'));
+    await page.closePlan();
+    expect(api.close).toHaveBeenCalledWith('p', expect.objectContaining({ evidence: 'Checked at the drill', attested: true }));
+    expect(page.pop()).toBe('');
+  });
+  it('keeps what was typed when someone else saved first', async () => {
+    const { page, el, api, fixture } = await library([saved('r', 'afteraction', 1)], { snapshot: 'r' }, [plan('p', 'open', '2026-12-01')]);
+    (api as unknown as { save: unknown }).save = vi.fn().mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'Changed'));
+    await page.openPlan('p');
+    page.setPlan('finding', 'My wording');
+    await page.savePlan();
+    fixture.detectChanges();
+    expect(page.conflict()).toBe(true);
+    expect(page.plan().finding).toBe('My wording');
+    expect(words(el.querySelector('app-report-pop'))).toContain('Someone saved a newer version. Your changes are kept here.');
   });
 });

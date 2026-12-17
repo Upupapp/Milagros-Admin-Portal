@@ -1,14 +1,12 @@
-import { PlainRecord } from '../plain-record';
-import { DidNote } from '../../core/did-note';
-import { plainKey } from '../../core/plain-words';
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
-import { FormsModule, NgModel } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { map } from 'rxjs';
+import { FormsModule, NgModel } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { ManilaPipe, dateTime, fmtDate, manilaDay } from '../../core/dates';
+import { DidNote } from '../../core/did-note';
 import {
   ExecutiveApi,
   ExecutiveComparison,
@@ -21,8 +19,23 @@ import {
   ExecutiveReport,
   emptyExecutivePlan,
 } from '../../core/executive-api';
+import { exportFileName } from '../../core/file-names';
+import { plainKey } from '../../core/plain-words';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
+import { REPORT_KINDS, comparedFigures, reportView } from '../../core/report-view';
+import { reportFigures, reportGaps, reportNotes } from '../../core/report-words';
+import { Toasts } from '../../core/toast';
+import { Icon } from '../../core/ui';
+import { PlainRecord } from '../plain-record';
 import { OfficeAssignmentHint } from './office-access';
+import { ActionMenu, REPORTS_LIBRARY, ReportPop, ReportsHead, Squares, Steps } from './report-kit';
+
+/** What the library shows: one disaster, and some of the person's offices and barangays. */
+type Scope = Pick<ExecutiveParams, 'event_id' | 'office_ids' | 'barangay_ids'>;
+/** Pages of saved reports read for the cards; a disaster has far fewer. */
+const MAX_PAGES = 12;
+const sameIds = (a: string[], b: string[]) => a.length === b.length && JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+const length = (r: ExecutiveReport) => Date.parse(r.manifest.params.through) - Date.parse(r.manifest.params.from);
 const sameReportParams = (a: ExecutiveParams, b: ExecutiveParams) =>
   a.kind === b.kind &&
   a.event_id === b.event_id &&
@@ -44,18 +57,35 @@ const initialParams = (): ExecutiveParams => {
     cutoff: null,
   };
 };
-import { reportFigures, reportGaps, reportNotes } from '../../core/report-words';
-import { dateTime, ManilaPipe } from '../../core/dates';
-import { Toasts } from '../../core/toast';
-import { exportFileName } from '../../core/file-names';
+
+/**
+ * Sakuna › Reports & executive › Reports (API builds). Six cards, one per kind of report, each with the main figure of
+ * its latest saved report (owner, 18 Dec 2026). A card opens the report as charts; + Report makes a new one in a pop-up,
+ * and the after-action report carries its improvements. One address: `?snapshot=<id>` is an open report and
+ * `?make=<kind>` the New report pop-up (with a disaster's `event` and `from`), so a link and the Back button work.
+ * The older addresses of this section lead here (app.routes.ts).
+ */
 @Component({
   selector: 'app-live-executive',
-  imports: [DidNote, NgTemplateOutlet, PlainRecord, ManilaPipe, FormsModule, RouterLink, OfficeAssignmentHint],
-  templateUrl: './executive-live.html',
-  styleUrls: ['../vulnerability.css', '../centres.css'],
-  styles: [
-    '.wrap{gap:var(--s-2)} .note{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-50);font-size:var(--fs-sm)} .note.warn{background:var(--gold-50)} .note.bad{background:var(--rose-50);color:var(--rose)} .problem{margin:0;color:var(--rose);font-size:var(--fs-sm)} .problem:empty{display:none} .filters3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:var(--s-3) var(--s-4);align-items:end} .reqgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-3) var(--s-4)} .reqgrid .full{grid-column:1/-1} @media(max-width:736px){.reqgrid{grid-template-columns:minmax(0,1fr)}} .fold>summary{cursor:pointer;font-weight:600} .fold[open]>summary{margin-bottom:var(--s-3)} .more>summary{cursor:pointer;color:var(--brand);font-size:var(--fs-sm)} .more[open]>summary{margin-bottom:var(--s-3)} .rtop{display:flex;flex-wrap:wrap;align-items:start;justify-content:space-between;gap:var(--s-3)} .rtop h2,.rtop p{margin:0} .rrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-2) var(--s-3)} .rrow h3,.rrow p{margin:0} .scope>summary{cursor:pointer;display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s-1) var(--s-3)} .scope .link{color:var(--brand);margin-left:var(--s-3)} .scope[open] .link{display:none} .scope>.wrap{align-items:end;margin-block:var(--s-3)} .scope fieldset{border:0;margin:0;padding:0;min-width:0} .rfig{width:100%;border-collapse:collapse} .rfig th,.rfig td{text-align:left;padding:var(--s-2) var(--s-3) var(--s-2) 0;border-bottom:1px solid var(--line);font-weight:400} .rfig thead th{color:var(--muted);font-size:var(--fs-sm)} .rnotes{margin:0;padding-left:var(--s-5);color:var(--muted);font-size:var(--fs-sm)} .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr));gap:var(--s-1) var(--s-3)} pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }',
+  imports: [
+    ReportsHead,
+    ReportPop,
+    ActionMenu,
+    Squares,
+    Steps,
+    Icon,
+    DidNote,
+    NgTemplateOutlet,
+    PlainRecord,
+    ManilaPipe,
+    FormsModule,
+    OfficeAssignmentHint,
   ],
+  templateUrl: './executive-live.html',
+  styleUrls: ['./reports.css', './report-forms.css'],
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-4); }
+  `,
 })
 export class LiveExecutivePage {
   readonly api = inject(ExecutiveApi);
@@ -63,16 +93,29 @@ export class LiveExecutivePage {
   readonly client = inject(ApiClient);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
-  readonly view = this.route.snapshot.data['view'] as ExecutiveKind | 'library';
-  readonly queryId = toSignal(this.route.queryParamMap.pipe(map((p) => p.get('snapshot'))));
-  /** Opened from a disaster's Generate SitRep (Sakuna step 3): start on the request, not the library. */
-  readonly fromDisaster = !!this.route.snapshot?.queryParamMap?.get('event');
+  private readonly router = inject(Router);
+  private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
+  readonly queryId = computed(() => this.query().get('snapshot'));
+  /** The pop-up on show. */
+  readonly pop = signal<'' | 'make' | 'details' | 'earlier' | 'plan' | 'close'>('');
+  readonly scope = signal<Scope | null>(null);
+  /** The kind whose earlier reports are listed. */
+  readonly earlierKind = signal<ExecutiveKind>('executive');
+  /** New report: the person is ticking several barangays. */
+  readonly several = signal(false);
+  /** Improvement: the "seen" time is being changed. */
+  readonly seenOpen = signal(false);
+  /** Improvements of the latest after-action report, for its card. */
+  readonly counts = signal<{ open: number; done: number } | null>(null);
+  private opening = '';
   readonly context = signal<ExecutiveContext | null>(null);
   readonly params = signal(initialParams());
   readonly knowledgeMode = signal<'current' | 'historical'>('current');
   readonly report = signal<ExecutiveReport | null>(null);
+  /** Every saved report of the disaster and area on show, newest first. */
   readonly reports = signal<ExecutiveReport[]>([]);
-  readonly cursor = signal<string | null>(null);
+  /** There are more saved reports than the page reads. */
+  readonly moreReports = signal(false);
   readonly comparisonId = signal('');
   readonly comparison = signal<ExecutiveComparison | null>(null);
   readonly source = signal<{ ref: string; assessment_id: string; history_id: string | null; record: unknown } | null>(null);
@@ -108,34 +151,73 @@ export class LiveExecutivePage {
       canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive') &&
       can(this.access.current(), 'sakuna', 'Reports & executive', 'View'),
   );
-  /** One library and one place to make a report; the kinds of report are a choice on each, not a tab each (E2E review,
-   *  16 Dec 2026). The older addresses still open with their kind chosen. */
-  readonly views = computed(() => [
-    ['library', 'Report library'],
-    ...(this.permission('Generate reports') ? [['situation', 'Make a report']] : []),
-    ['relief', 'Relief distribution'],
-    ['afteraction', 'After-action'],
-  ]);
-  readonly making = !['library', 'afteraction'].includes(this.view);
-  readonly kinds: { id: ExecutiveKind; label: string }[] = [
-    { id: 'executive', label: 'Executive' },
-    { id: 'situation', label: 'Situation' },
-    { id: 'vulnerability', label: 'Vulnerability & preparedness' },
-    { id: 'evacuation', label: 'Evacuation & relief' },
-    { id: 'damage', label: 'Damage & needs' },
-    { id: 'afteraction', label: 'After-action' },
-  ];
-  /** The library's report type; After-action starts on its own. */
-  readonly kindFilter = signal<ExecutiveKind | ''>(this.view === 'afteraction' ? 'afteraction' : '');
-  readonly shownReports = computed(() => this.reports().filter((r) => !this.kindFilter() || r.manifest.kind === this.kindFilter()));
+  readonly kinds = REPORT_KINDS;
   kindLabel(kind: string) {
     return this.kinds.find((k) => k.id === kind)?.label ?? plainKey(kind);
   }
+  private readonly ofKind = (kind: ExecutiveKind) => this.reports().filter((r) => r.manifest.kind === kind);
+  /** One card per kind: its latest saved report and how many came before it. */
+  readonly tiles = computed(() =>
+    this.kinds.map((k) => {
+      const [latest, ...earlier] = this.ofKind(k.id);
+      return {
+        ...k,
+        latest: latest ?? null,
+        tile: latest ? reportView(latest, undefined, null, this.counts()).tile : null,
+        earlier: earlier.length ? earlier.length + (this.moreReports() ? '+' : '') + ' earlier' : '',
+      };
+    }),
+  );
+  readonly earlier = computed(() => this.ofKind(this.earlierKind()));
+  /** The open report as cards. */
+  readonly shown = computed(() => {
+    const r = this.report();
+    return r ? reportView(r, (id) => this.barangayName(id), this.comparison()) : null;
+  });
+  /** Earlier reports the server can set beside the open one: the same kind, area, cut-off and length of time. */
+  readonly comparable = computed(() => {
+    const r = this.report();
+    if (!r) return [];
+    const m = r.manifest;
+    return this.reports().filter(
+      (o) =>
+        o.id !== r.id &&
+        o.manifest.kind === m.kind &&
+        o.manifest.schema_version === m.schema_version &&
+        o.manifest.params.event_id === m.params.event_id &&
+        o.manifest.scope_key === m.scope_key &&
+        o.manifest.cutoff_mode === m.cutoff_mode &&
+        length(o) === length(r) &&
+        Date.parse(o.created_at) < Date.parse(r.created_at),
+    );
+  });
+  /** Said when a comparison has no change to show on the cards. */
+  readonly compareSay = computed(() => {
+    const c = this.comparison();
+    if (!c) return '';
+    if (!c.compatible) return 'These two reports can’t be compared.';
+    return c.rows.some((x) => x.delta !== null)
+      ? ''
+      : 'No change to show. A change shows only when every barangay gave the figure in both reports.';
+  });
+  /** The comparison's figures that either report has. */
+  readonly differences = computed(() => comparedFigures(this.comparison(), this.report()?.manifest.metrics ?? []));
+  /** "" for every barangay, one barangay's id, or "some". */
+  private areaOf(ids: string[] | undefined) {
+    const all = this.context()?.barangays ?? [];
+    return !ids || ids.length === all.length ? '' : ids.length === 1 ? ids[0] : 'some';
+  }
+  readonly area = computed(() => this.areaOf(this.scope()?.barangay_ids));
+  readonly makeArea = computed(() => (this.several() ? 'some' : this.areaOf(this.params().barangay_ids)));
+  readonly allOffices = computed(() => (this.scope()?.office_ids.length ?? 0) === (this.context()?.offices.length ?? 0));
+  /** Where the open report looks, said only when it is not everywhere. */
+  readonly reportArea = computed(() => {
+    const ids = this.report()?.manifest.params.barangay_ids ?? [];
+    if (!this.areaOf(ids)) return '';
+    return ids.length > 3 ? ids.length + ' barangays' : this.barangayNames(ids);
+  });
   readonly currentScoped = computed(() => this.params().source_basis === 'current_scoped');
   readonly supportsCurrentScoped = computed(() => ['situation', 'vulnerability', 'evacuation'].includes(this.params().kind));
-  readonly title = computed(() =>
-    this.view === 'library' ? 'Report library' : this.view === 'afteraction' ? 'After-action' : 'Make a report',
-  );
   /** What is wrong with the period, said beside the dates before anything is sent. */
   readonly periodProblem = computed(() => {
     const p = this.params(),
@@ -154,56 +236,51 @@ export class LiveExecutivePage {
   readonly figures = computed(() => reportFigures(this.report()?.manifest.metrics ?? []));
   readonly gaps = computed(() => (this.report() ? reportGaps(this.report()!.manifest) : ''));
   readonly notes = computed(() => (this.report() ? reportNotes(this.report()!.manifest) : []));
-  /** What each scope list is searched for. */
-  readonly find = signal<Record<'office_ids' | 'barangay_ids', string>>({ office_ids: '', barangay_ids: '' });
-  /** The report's area, folded: "All 24", or the names chosen (owner, 16 Dec 2026: 51 tick boxes, two of them ticked already). */
-  readonly scopes = computed(() => {
-    const c = this.context();
-    const part = (key: 'office_ids' | 'barangay_ids', label: string, one: string, all: { id: string; name: string }[]) => {
-      const chosen = all.filter((o) => this.params()[key].includes(o.id)),
-        q = this.find()[key].trim().toLowerCase();
-      return {
-        key,
-        label,
-        one,
-        all,
-        shown: q ? all.filter((o) => o.name.toLowerCase().includes(q)) : all,
-        text: !chosen.length
-          ? 'None chosen'
-          : chosen.length === all.length
-            ? 'All ' + all.length
-            : chosen.length <= 3
-              ? chosen.map((o) => o.name).join(', ')
-              : chosen.length + ' of ' + all.length,
-      };
-    };
-    return [
-      part('office_ids', 'Offices', 'an office', c?.offices ?? []),
-      part('barangay_ids', 'Barangays', 'a barangay', c?.barangays ?? []),
-    ];
-  });
   readonly localTime = reliefLocalTime;
   readonly json = (v: unknown) => JSON.stringify(v, null, 2);
-  readonly selectedRoles = computed(
-    () => this.context()?.roles.filter((r) => r.office === this.context()?.offices.find((o) => o.id === this.planOffice())?.name) ?? [],
+  /** Who can be put in charge: the roles of the report's offices, or of the plan's own office once it is saved. */
+  readonly owners = computed(() => {
+    const c = this.context(),
+      r = this.report(),
+      saved = this.selectedPlan();
+    if (!c || !r) return [];
+    const ids = saved ? [saved.office_id] : r.manifest.params.office_ids;
+    return c.offices
+      .filter((o) => ids.includes(o.id))
+      .map((o) => ({ ...o, roles: c.roles.filter((x) => x.office === o.name).sort((a, b) => a.title.localeCompare(b.title)) }))
+      .filter((o) => o.roles.length);
+  });
+  ownerName(p: ExecutiveImprovement) {
+    return this.context()?.roles.find((r) => r.id === p.plan.owner_role_id)?.title ?? this.officeName(p.office_id);
+  }
+  /** Open ones first, the nearest due date first; then the ones that are done. */
+  readonly sortedPlans = computed(() =>
+    [...this.plans()].sort(
+      (a, b) =>
+        Number(a.stage === 'completed') - Number(b.stage === 'completed') ||
+        (a.stage === 'completed' ? (b.completed_at ?? '').localeCompare(a.completed_at ?? '') : a.plan.due.localeCompare(b.plan.due)),
+    ),
   );
-  readonly filtersChanged = computed(() => {
-    const r = this.report();
-    return (
-      !!r &&
-      (!sameReportParams(r.manifest.params, this.params()) ||
-        (r.manifest.cutoff_mode === 'historical_known_at') !== (this.knowledgeMode() === 'historical'))
-    );
+  /** The add button fills the last row of improvements; with a full last row it goes to the card's top. */
+  readonly addTile = computed(() => this.permission('Edit improvements') && (!this.plans().length || this.plans().length % 3 !== 0));
+  /** "Seen today, 18 Dec 2026". */
+  readonly seen = computed(() => {
+    const at = this.plan().observed_at;
+    if (!at) return 'When it was seen';
+    return 'Seen ' + (manilaDay(at) === manilaDay() ? 'today, ' : '') + fmtDate(at);
   });
   constructor() {
     effect(() => {
       this.actor();
-      this.queryId();
       untracked(() => {
         this.clear();
         if (this.canView()) void this.load();
         else this.busy.set(false);
       });
+    });
+    effect(() => {
+      this.query();
+      untracked(() => this.follow());
     });
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
@@ -212,9 +289,6 @@ export class LiveExecutivePage {
   }
   permission(action: string) {
     return this.canView() && can(this.access.current(), 'sakuna', 'Reports & executive', action);
-  }
-  link(view: string) {
-    return ['/sakuna/reports-and-executive', view];
   }
   legacyProvenance(r: ExecutiveReport) {
     return r.manifest.schema_version === 'S09-1' ? r.manifest.provenance : [];
@@ -251,7 +325,11 @@ export class LiveExecutivePage {
     this.knowledgeMode.set('current');
     this.report.set(null);
     this.reports.set([]);
-    this.cursor.set(null);
+    this.moreReports.set(false);
+    this.scope.set(null);
+    this.counts.set(null);
+    this.pop.set('');
+    this.opening = '';
     this.comparison.set(null);
     this.comparisonId.set('');
     this.source.set(null);
@@ -290,37 +368,68 @@ export class LiveExecutivePage {
     try {
       const context = await this.api.context(this.controller?.signal);
       if (epoch !== this.epoch) return;
-      this.context.set(context);
-      const asked = this.route.snapshot?.queryParamMap?.get('kind'),
-        kind = this.kinds.find((k) => k.id === asked)?.id ?? (this.view === 'library' ? 'executive' : this.view);
-      this.params.update((p) => ({
-        ...p,
-        kind,
-        ...(['situation', 'vulnerability', 'evacuation'].includes(kind) ? { source_basis: 'current_scoped' as const } : {}),
-        ...this.preset(context),
-      }));
+      this.context.set({ ...context, barangays: [...context.barangays].sort((a, b) => a.name.localeCompare(b.name)) });
+      const asked = this.query().get('event');
+      this.scope.set({
+        event_id: context.events.find((e) => e.id === asked)?.id ?? context.events[0]?.id ?? '',
+        office_ids: context.offices.map((o) => o.id),
+        barangay_ids: context.barangays.map((b) => b.id),
+      });
+      this.params.update((p) => ({ ...p, ...this.scope()! }));
       if (this.queryId()) await this.open(this.queryId()!);
-      else if (!this.making || (context.events.length && context.offices.length && context.barangays.length)) await this.loadLibrary();
+      else await this.loadLibrary();
+      if (epoch === this.epoch) this.follow();
     } catch (e) {
       if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') this.handle(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
-  /** Sakuna step 3: "Generate SitRep" on a disaster opens this page with ?event=<disaster>&from=<last SitRep>; that disaster, every office and barangay the person may use, and the period since the last SitRep are chosen. Otherwise the first disaster with every office and barangay the person may use: none is picked for them (owner, 16 Dec 2026). */
-  private preset(context: { events: { id: string }[]; offices: { id: string }[]; barangays: { id: string }[] }) {
-    const q = this.route.snapshot?.queryParamMap,
-      ev = q?.get('event') ?? null,
-      from = q?.get('from') ?? null,
-      known = !!ev && context.events.some((e) => e.id === ev);
-    return {
-      event_id: known ? ev! : context.events[0]?.id || '',
-      office_ids: context.offices.map((o) => o.id),
-      barangay_ids: context.barangays.map((b) => b.id),
-      ...(known && from && Number.isFinite(Date.parse(from)) && Date.parse(from) < Date.now()
-        ? { from: new Date(Date.parse(from)).toISOString() }
-        : {}),
-    };
+  /** Shows what the address asks for: a saved report, the New report pop-up, or the latest report of a kind. */
+  private follow() {
+    const q = this.query(),
+      id = q.get('snapshot');
+    if (!this.context() || !this.canView()) return;
+    if (id) {
+      if (id !== this.report()?.id && id !== this.opening) void this.open(id);
+      return;
+    }
+    if (this.report()) this.closeReport();
+    const kind = (name: string) => this.kinds.find((k) => k.id === q.get(name))?.id;
+    if (q.has('make') && this.pop() !== 'make') this.startMake(kind('make') ?? 'executive', q.get('from'));
+    const latest = kind('open') && this.ofKind(kind('open')!)[0];
+    if (latest) this.show(latest.id, true);
+  }
+  /** Puts a report (or, with none, the six cards) in the address; the page follows it. */
+  show(id: string | null, replace = this.query().has('make')) {
+    void this.router.navigate([REPORTS_LIBRARY], { queryParams: id ? { snapshot: id } : {}, replaceUrl: replace });
+  }
+  /**
+   * Opens the New report pop-up. It starts with the kind asked for (or the open report's), the disaster and area on show,
+   * every office the person may use and the last 24 hours. Sakuna step 3: from a disaster's SitReps the period starts at
+   * its last SitRep (`from`).
+   */
+  startMake(kind?: ExecutiveKind, from: string | null = null) {
+    const c = this.context(),
+      s = this.scope();
+    if (!c || !s || !this.permission('Generate reports')) return;
+    const since = from ? Date.parse(from) : NaN;
+    this.params.set({ ...initialParams(), ...s, office_ids: c.offices.map((o) => o.id) });
+    if (since < Date.now()) this.params.update((p) => ({ ...p, from: new Date(since).toISOString() }));
+    this.knowledgeMode.set('current');
+    this.several.set(this.area() === 'some');
+    this.setKind(kind ?? this.report()?.manifest.kind ?? 'executive');
+    this.error.set('');
+    this.notice.set('');
+    this.pop.set('make');
+  }
+  closePop() {
+    const making = this.pop() === 'make';
+    this.pop.set('');
+    this.error.set('');
+    this.notice.set('');
+    this.conflict.set(false);
+    if (making && this.query().has('make')) this.show(null, true);
   }
   setParam<K extends keyof ExecutiveParams>(key: K, value: ExecutiveParams[K]) {
     this.params.update((p) => {
@@ -329,36 +438,42 @@ export class LiveExecutivePage {
       return next;
     });
     this.generateKey = crypto.randomUUID();
-    this.comparison.set(null);
-    this.reports.set([]);
-    this.cursor.set(null);
-    this.listSequence++;
   }
   /** The kind also sets where its figures come from: current records where the report can use them. */
   setKind(kind: ExecutiveKind) {
     this.setParam('kind', kind);
     if (this.supportsCurrentScoped()) this.setSourceBasis('current_scoped');
   }
-  /** The library follows the event at once. */
+  /** The library follows the disaster at once. */
   pickEvent(id: string) {
-    this.setParam('event_id', id);
-    if (id) void this.loadLibrary();
+    this.setScope({ event_id: id });
   }
-  /** Make a report starts with the event and the kind the library shows. */
-  makeQuery() {
-    return { event: this.params().event_id || null, kind: this.kindFilter() || null };
+  pickArea(value: string) {
+    if (value !== 'some') this.setScope({ barangay_ids: value ? [value] : (this.context()?.barangays ?? []).map((b) => b.id) });
   }
+  everyOffice() {
+    this.setScope({ office_ids: (this.context()?.offices ?? []).map((o) => o.id) });
+  }
+  private setScope(change: Partial<Scope>) {
+    this.scope.update((s) => (s ? { ...s, ...change } : s));
+    this.reports.set([]);
+    void this.loadLibrary();
+  }
+  pickMakeArea(value: string) {
+    this.several.set(value === 'some');
+    if (value === 'some') this.chooseAll('barangay_ids', false);
+    else if (value) this.setParam('barangay_ids', [value]);
+    else this.chooseAll('barangay_ids', true);
+  }
+  /** Makes the same report again with today's data: the pop-up opens with the saved report's settings. */
   useSavedParams() {
     const r = this.report();
     if (!r || this.busy() || this.writing()) return;
     this.params.set(structuredClone(r.manifest.params));
     this.knowledgeMode.set(r.manifest.cutoff_mode === 'historical_known_at' ? 'historical' : 'current');
+    this.several.set(this.areaOf(r.manifest.params.barangay_ids) === 'some');
     this.generateKey = crypto.randomUUID();
-    this.reports.set([]);
-    this.cursor.set(null);
-    this.comparison.set(null);
-    this.listSequence++;
-    this.notice.set('The saved report’s settings are filled in below. No new report was made.');
+    this.pop.set('make');
   }
   setTime(key: 'from' | 'through' | 'cutoff', value: string) {
     this.setParam(key, reliefTimeFromPHT(value) || (key === 'cutoff' ? null : ''));
@@ -370,10 +485,6 @@ export class LiveExecutivePage {
     );
     if (basis === 'current_scoped') this.knowledgeMode.set('current');
     this.generateKey = crypto.randomUUID();
-    this.comparison.set(null);
-    this.reports.set([]);
-    this.cursor.set(null);
-    this.listSequence++;
   }
   setKnowledgeMode(mode: 'current' | 'historical') {
     if (this.currentScoped() && mode === 'historical') return;
@@ -384,33 +495,67 @@ export class LiveExecutivePage {
     const ids = this.params()[key];
     this.setParam(key, value ? [...new Set([...ids, id])] : ids.filter((old) => old !== id));
   }
-  setFind(key: 'office_ids' | 'barangay_ids', value: string) {
-    this.find.update((f) => ({ ...f, [key]: value }));
-  }
   chooseAll(key: 'office_ids' | 'barangay_ids', all: boolean) {
     const list = key === 'office_ids' ? this.context()?.offices : this.context()?.barangays;
     this.setParam(key, all ? (list ?? []).map((v) => v.id) : []);
   }
-  async loadLibrary(more = false) {
-    const p = structuredClone(this.params()),
+  private sameScope(r: ExecutiveReport) {
+    const s = this.scope(),
+      p = r.manifest.params;
+    return !!s && s.event_id === p.event_id && sameIds(s.office_ids, p.office_ids) && sameIds(s.barangay_ids, p.barangay_ids);
+  }
+  /** The saved reports of an open report's own area, to compare it with; nothing to read when they are on hand. */
+  private async beside(r: ExecutiveReport) {
+    if (this.sameScope(r) && this.reports().length) return;
+    const { event_id, office_ids, barangay_ids } = r.manifest.params;
+    this.scope.set({ event_id, office_ids, barangay_ids });
+    await this.loadLibrary(true);
+  }
+  async loadLibrary(keepError = false) {
+    const s = this.scope(),
       sequence = ++this.listSequence,
-      epoch = this.epoch;
-    if (!p.event_id || !p.office_ids.length || !p.barangay_ids.length) {
-      this.error.set('Choose an event and at least one office and barangay.');
+      epoch = this.epoch,
+      live = () => epoch === this.epoch && sequence === this.listSequence;
+    this.moreReports.set(false);
+    this.counts.set(null);
+    if (!s?.event_id || !s.office_ids.length || !s.barangay_ids.length) {
+      this.reports.set([]);
       return;
     }
     this.busy.set(true);
     try {
-      const page = await this.api.list(p, more ? (this.cursor() ?? undefined) : undefined, this.controller?.signal);
-      if (epoch === this.epoch && sequence === this.listSequence) {
-        this.reports.set(more ? [...this.reports(), ...page.items] : page.items);
-        this.cursor.set(page.next_cursor);
-        this.error.set('');
+      const all: ExecutiveReport[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < MAX_PAGES && (page === 0 || cursor); page++) {
+        const got: { items: ExecutiveReport[]; next_cursor: string | null } = await this.api.list(
+          s,
+          cursor ?? undefined,
+          this.controller?.signal,
+        );
+        if (!live()) return;
+        all.push(...got.items);
+        cursor = got.next_cursor;
       }
+      this.reports.set(all.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)));
+      this.moreReports.set(!!cursor);
+      if (!keepError) this.error.set('');
+      await this.countPlans(live);
     } catch (e) {
-      if (epoch === this.epoch && sequence === this.listSequence) this.handle(e);
+      if (live()) this.handle(e);
     } finally {
-      if (epoch === this.epoch && sequence === this.listSequence) this.busy.set(false);
+      if (live()) this.busy.set(false);
+    }
+  }
+  /** How many improvements of the latest after-action report are open. A failed read leaves the card without a figure. */
+  private async countPlans(live: () => boolean) {
+    const latest = this.ofKind('afteraction')[0];
+    if (!latest) return;
+    try {
+      const { items } = await this.api.improvements(latest.id, undefined, this.controller?.signal);
+      const done = items.filter((p) => p.stage === 'completed').length;
+      if (live()) this.counts.set({ open: items.length - done, done });
+    } catch {
+      /* The card says "–". */
     }
   }
   async generate() {
@@ -427,7 +572,7 @@ export class LiveExecutivePage {
       actor = this.actor(),
       params = structuredClone(this.params());
     if (!params.event_id || !params.office_ids.length || !params.barangay_ids.length) {
-      this.error.set('Choose an event and at least one office and barangay.');
+      this.error.set('Choose a disaster and at least one office and barangay.');
       return;
     }
     if (this.currentScoped() && (!this.supportsCurrentScoped() || params.cutoff !== null)) {
@@ -464,10 +609,13 @@ export class LiveExecutivePage {
       this.applyReport(r);
       // Sent and saved: making it again with the same settings takes the latest data.
       this.generateKey = crypto.randomUUID();
-      this.reports.update((rows) => [r, ...rows.filter((old) => old.id !== r.id)]);
+      if (this.sameScope(r)) this.reports.update((rows) => [r, ...rows.filter((old) => old.id !== r.id)]);
       this.toasts.success('Report saved.');
       this.notice.set('');
       this.error.set('');
+      this.pop.set('');
+      this.show(r.id);
+      void this.beside(r);
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
@@ -477,6 +625,7 @@ export class LiveExecutivePage {
   private applyReport(r: ExecutiveReport) {
     this.report.set(r);
     this.comparison.set(null);
+    this.comparisonId.set('');
     this.source.set(null);
     this.plans.set([]);
     this.planCursor.set(null);
@@ -493,7 +642,7 @@ export class LiveExecutivePage {
     this.planBarangay.set(r.manifest.params.barangay_ids[0] || '');
     this.planKey = crypto.randomUUID();
   }
-  /** Back to the list of saved reports. */
+  /** Back to the six cards. */
   closeReport() {
     this.report.set(null);
     this.comparison.set(null);
@@ -501,26 +650,35 @@ export class LiveExecutivePage {
     this.source.set(null);
     this.selectedPlan.set(null);
     this.notice.set('');
-    if (!this.reports().length) void this.loadLibrary();
+    this.pop.set('');
+    // Its improvements may have changed while it was open.
+    void this.loadLibrary();
   }
   async open(id: string) {
     if (this.writing()) return;
     const epoch = this.epoch;
+    this.opening = id;
     this.busy.set(true);
     try {
       const r = await this.api.get(id, this.controller?.signal);
-      if (epoch !== this.epoch) return;
+      if (epoch !== this.epoch || this.opening !== id) return;
       this.applyReport(r);
+      this.pop.set('');
       this.notice.set('');
       this.error.set('');
-      if (this.view === 'afteraction') await this.loadPlans();
+      if (r.manifest.kind === 'afteraction') await this.loadPlans();
+      if (epoch === this.epoch) await this.beside(r);
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && e.status === 404) this.report.set(null);
         this.handle(e);
+        if (this.canView() && this.context() && !this.report() && !this.reports().length) await this.loadLibrary(true);
       }
     } finally {
-      if (epoch === this.epoch) this.busy.set(false);
+      if (epoch === this.epoch) {
+        if (this.opening === id) this.opening = '';
+        this.busy.set(false);
+      }
     }
   }
   async export(format: 'json' | 'csv') {
@@ -554,16 +712,22 @@ export class LiveExecutivePage {
       if (epoch === this.epoch) this.writing.set(false);
     }
   }
-  async compare() {
+  /** Sets the open report beside an earlier one at once; none takes the changes away. */
+  async compare(id: string) {
     const r = this.report();
-    if (!r || !this.comparisonId() || this.busy()) return;
+    this.comparisonId.set(id);
+    this.comparison.set(null);
+    if (!r || !id) return;
     const epoch = this.epoch;
     this.busy.set(true);
     try {
-      const c = await this.api.compare(r.id, this.comparisonId(), this.controller?.signal);
-      if (epoch === this.epoch) this.comparison.set(c);
+      const c = await this.api.compare(r.id, id, this.controller?.signal);
+      if (epoch === this.epoch && this.comparisonId() === id && this.report()?.id === r.id) this.comparison.set(c);
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch) {
+        this.comparisonId.set('');
+        this.handle(e);
+      }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
@@ -609,18 +773,25 @@ export class LiveExecutivePage {
   setPlanTime(value: string) {
     this.setPlan('observed_at', reliefTimeFromPHT(value));
   }
-  setPlanOffice(id: string) {
-    this.planOffice.set(id);
-    this.setPlan('owner_role_id', '');
+  /** The role in charge also says which office the improvement belongs to. */
+  setOwner(roleId: string) {
+    const office = this.owners().find((o) => o.roles.some((r) => r.id === roleId));
+    if (office && !this.selectedPlan()) this.planOffice.set(office.id);
+    this.setPlan('owner_role_id', roleId);
   }
   setPlanBarangay(id: string) {
     this.planBarangay.set(id);
     this.planKey = crypto.randomUUID();
     this.clearAttestation();
   }
+  /** A blank plan, seen now unless the person changes it. */
   newPlan() {
     this.selectedPlan.set(null);
-    this.plan.set(emptyExecutivePlan());
+    this.plan.set({ ...emptyExecutivePlan(), observed_at: initialParams().through });
+    this.planBarangay.set('');
+    this.seenOpen.set(false);
+    this.error.set('');
+    this.pop.set('plan');
     this.latest.set(null);
     this.history.set([]);
     this.historyCursor.set(null);
@@ -642,7 +813,7 @@ export class LiveExecutivePage {
     this.clearAttestation();
     this.planKey = crypto.randomUUID();
   }
-  async openPlan(id: string) {
+  async openPlan(id: string, pop: 'plan' | 'close' = 'plan') {
     const epoch = this.epoch;
     if (this.busy() || this.writing()) return;
     this.busy.set(true);
@@ -650,6 +821,9 @@ export class LiveExecutivePage {
       const p = await this.api.improvement(id, this.controller?.signal);
       if (epoch === this.epoch) {
         this.applyPlan(p);
+        this.error.set('');
+        this.seenOpen.set(false);
+        this.pop.set(pop);
         await this.loadHistory();
       }
     } catch (e) {
@@ -668,6 +842,10 @@ export class LiveExecutivePage {
     const epoch = this.epoch,
       p = this.selectedPlan(),
       plan = structuredClone(this.plan());
+    if (Object.values(plan).some((v) => !v.trim()) || !this.planBarangay() || !this.planOffice()) {
+      this.error.set('Fill in everything with a red star.');
+      return;
+    }
     this.writing.set(true);
     try {
       const saved = p
@@ -682,9 +860,11 @@ export class LiveExecutivePage {
       if (epoch !== this.epoch) return;
       this.applyPlan(saved);
       this.requiresReload.set(true);
-      this.toasts.success('Plan saved.');
+      this.toasts.success('Improvement saved.');
       this.error.set('');
       await this.refreshPlan(saved.id, epoch);
+      // It closes once the page shows what was saved; when that failed, it stays open with the Reload button.
+      if (epoch === this.epoch && !this.requiresReload()) this.pop.set('');
     } catch (e) {
       if (epoch === this.epoch) {
         this.handle(e);
@@ -706,7 +886,7 @@ export class LiveExecutivePage {
     const p = this.selectedPlan();
     if (!p || !this.permission('Close improvements') || this.busy() || this.writing() || this.conflict() || this.requiresReload()) return;
     if (this.dirtyPlan() || !this.completionAttested() || !this.completionEvidence().trim()) {
-      this.error.set('Save your changes first, then say what shows it is done and tick the box.');
+      this.error.set('Say what shows it is done, then tick the box.');
       return;
     }
     const epoch = this.epoch;
@@ -721,9 +901,11 @@ export class LiveExecutivePage {
       if (epoch !== this.epoch) return;
       this.applyPlan(saved);
       this.requiresReload.set(true);
-      this.toasts.success('Improvement marked as completed.');
+      this.toasts.success('Improvement marked as done.');
       this.error.set('');
       await this.refreshPlan(saved.id, epoch);
+      // It closes once the page shows what was saved; when that failed, it stays open with the Reload button.
+      if (epoch === this.epoch && !this.requiresReload()) this.pop.set('');
     } catch (e) {
       if (epoch === this.epoch) {
         this.handle(e);
@@ -748,7 +930,7 @@ export class LiveExecutivePage {
   async reloadPlan() {
     const p = this.selectedPlan();
     if (!p) return;
-    await this.openPlan(p.id);
+    await this.openPlan(p.id, this.pop() === 'close' ? 'close' : 'plan');
   }
   async comparePlan() {
     const p = this.selectedPlan();
@@ -769,7 +951,7 @@ export class LiveExecutivePage {
     if (!p) return;
     this.applyPlan(p);
     this.error.set('');
-    this.notice.set('The saved plan is loaded. Your changes were removed.');
+    this.notice.set('The saved version is loaded. Your changes were removed.');
     await this.loadHistory();
   }
   async loadHistory(more = false) {

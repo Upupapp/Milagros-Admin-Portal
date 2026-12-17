@@ -1,10 +1,18 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService, can, canOpenSub } from '../../core/access';
-import { describeError } from '../../core/api-client';
-import { RegisterSource } from '../../core/incident-register-api';
+import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
+import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { BARANGAYS } from '../../core/barangays';
+import { dateTime, dayTime, manilaDay } from '../../core/dates';
+import { exportFileName } from '../../core/file-names';
+import { BarangayIds, RegisterSource, filterQuery } from '../../core/incident-register-api';
+import { num } from '../../core/money';
 import { tabByKey } from '../../core/nav';
+import { plural, rangeText } from '../../core/overview';
 import { plainKey } from '../../core/plain-words';
+import { printSheet } from '../../core/print';
+import { ReliefDistribution, ReliefDistributionApi } from '../../core/relief-distribution-api';
+import { INCIDENT_STEPS, Step, cellsOf, countCells, stockAmount, stockUnit } from '../../core/report-view';
 import {
   AnalyticsHead,
   CentreAnalytics,
@@ -12,250 +20,441 @@ import {
   NotAvailable,
   SakunaOverviewApi,
   SakunaSummary,
+  blockState,
   duration,
   usable,
 } from '../../core/sakuna-analytics-api';
+import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
-import { KpiCard } from '../kpi-card';
-import { InfoTip } from '../info-tip';
-import { PageFrame } from '../page-frame';
-import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
+import { exportError, fileNameOf, saveBlob } from '../live/export-buttons';
+import { ActionMenu, ReportPop, ReportsHead, Squares, Steps } from '../live/report-kit';
 
-const BASE = '/sakuna/reports-and-executive';
-interface Card {
-  icon: string;
-  tone: string;
-  label: string;
-  value: string;
-  sub: string;
-  link: string | null;
-}
+/** Barangay preparedness in the summary (GF-31), which the shared type does not name. */
+type Preparedness = RegisterSource<{ barangays_in_scope: number; by_group?: Record<string, number>; current: number }>;
 interface Line {
-  icon: string;
-  tone: string;
   title: string;
   sub: string;
 }
+interface Bar {
+  name: string;
+  value: string;
+  share: number;
+}
+const DASH = '–';
+const DAY = 86400_000;
+const show = (v: number | null | undefined) => (v === null || v === undefined ? DASH : num(v));
 
 /**
- * FE-01 Sakuna › Reports & executive board (API builds): the executive brief. Its figures are the Sakuna analytics
- * (`GET /staff/sakuna-analytics/incidents`, `/evacuation-centres` and `/summary`, the server's default range). Building,
- * freezing and exporting reports, and after-action plans, stay on the existing views, which the chips open.
- * The server has no "decisions needed" record, so that block of the design is not shown.
+ * Sakuna › Reports & executive › Overview (API builds). One screen for the Mayor and council (owner, 18 Dec 2026): the
+ * incidents, the people in centers, damage reports, preparedness, low stock and the relief given, as charts that keep
+ * their size and place when they are empty. The figures are the Sakuna analytics (`GET /staff/sakuna-analytics/incidents`,
+ * `/evacuation-centres`, `/summary` and `/relief-distribution`). The relief report had its own page; it is the last card
+ * here, with its Print, Excel and PDF. A block the person can't read says so and is never 0. The server's own caveats are
+ * in Details. Saved reports are the other tab (live/executive-live.ts).
  */
 @Component({
   selector: 'app-reports-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, KpiCard, InfoTip],
+  imports: [ReportsHead, ReportPop, ActionMenu, Squares, Steps, RouterLink, Icon],
   template: `
-    <app-page-frame [tab]="tab" active="reports-and-executive" title="Reports & executive" [board]="true" [live]="true" icon="dash" [chip]="eventChip()"
-      desc="What the Mayor and council need now.">
-      @if (canGenerate()) { <a inBanner class="btn light" [routerLink]="[base, 'situation']"><app-icon name="doc" [size]="16" />Make a report</a> }
-    </app-page-frame>
-    <app-board-tabs label="Report views" [tabs]="views()" selected="board" />
-    @if (canView()) {
-      @if (error()) { <p class="bempty" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
-      <!-- Option B (owner, 24 Nov 2026): the shared key-figure card, compressed; too short for a chart, so none (no daily series here). -->
-      <section class="cards" aria-label="Key figures" [attr.aria-busy]="busy()">
-        @for (c of cards(); track c.label) {
-          <app-kpi-card class="fig rise d1" [label]="c.label" [icon]="c.icon" [tone]="c.tone" [value]="c.value" [note]="c.sub" [chart]="false" [link]="c.link" />
+    <app-reports-head selected="overview" [canMake]="canGenerate()" [chip]="eventChip()">
+      @if (canView()) {
+        <label class="vfield"><span>Period</span><select aria-label="Period" (change)="setPeriod($any($event.target).value)">
+          @for (p of periods; track p.value) { <option [value]="p.value" [selected]="p.value === period()">{{ p.label }}</option> }
+        </select></label>
+        @if (period() === 'custom') {
+          <label class="vfield day"><span>From</span><input type="date" [value]="from()" [max]="to()" (change)="setDay('from', $any($event.target).value)" /></label>
+          <label class="vfield day"><span>To</span><input type="date" [value]="to()" [min]="from()" (change)="setDay('to', $any($event.target).value)" /></label>
         }
-      </section>
-      <div class="two">
-        <section class="bcard rise d2" aria-labelledby="sl-h">
-          <h2 id="sl-h">Slowing us down</h2>
-          @if (slow().length) {
-            <ul class="lines">@for (l of slow(); track l.title) {
-              <li><span [class]="'ic ' + l.tone"><app-icon [name]="l.icon" [size]="16" /></span><span><span class="t">{{ l.title }}</span><span class="s">{{ l.sub }}</span></span></li>
-            }</ul>
-          } @else if (!busy()) { <p class="bempty">Nothing is slowing the response in the figures you can see.</p> }
+        <label class="vfield"><span>Barangay</span><select aria-label="Barangay" (change)="barangay.set($any($event.target).value)">
+          <option value="" [selected]="!barangay()">All {{ barangays().length || '' }}</option>
+          @for (b of barangays(); track b.id) { <option [value]="b.id" [selected]="b.id === barangay()">{{ b.name }}</option> }
+        </select></label>
+        <button type="button" class="act" (click)="pop.set('details')"><app-icon name="info" [size]="16" />Details</button>
+      }
+    </app-reports-head>
+    @if (!canView()) {
+      <p class="say">This page needs Reports &amp; executive access. Ask an administrator for it.</p>
+    } @else {
+      @if (error()) { <p class="say bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+      <div class="rx" [attr.aria-busy]="busy()">
+        <section class="c green w7" aria-labelledby="rb-i">
+          <header><h2 id="rb-i">@if (open('incident-reports'); as to) { <a [routerLink]="to">Incidents</a> } @else { Incidents }</h2><span class="ico"><app-icon name="alert" [size]="20" /></span></header>
+          <p class="big">@if (incidents(); as i) { <b>{{ i.active }}</b> active now } @else { <b class="words">{{ state(inc()?.command) }}</b> }</p>
+          <app-steps [steps]="steps()" />
+          <div class="facts">
+            @if (incidents(); as i) {
+              <span><app-icon name="tick" [size]="18" />{{ i.closed }} closed</span>
+              @if (i.older) { <span><app-icon name="doc" [size]="18" />{{ i.older }} from the older app</span> }
+              <span><app-icon name="clock" [size]="18" />Slowest step: {{ slowest() }}</span>
+            } @else { <span><app-icon name="clock" [size]="18" />No figures to show</span> }
+          </div>
         </section>
-        <section class="bcard rise d3" aria-labelledby="nk-h">
-          <!-- Round 6 (owner, 9 Dec 2026): the server's caveats sit in one "i" beside the heading; the list keeps their names. -->
-          <div class="named"><h2 id="nk-h">What we do not know yet</h2>
-            @if (unknowns().length) {
-              <app-info about="What we do not know yet"><ul>@for (l of unknowns(); track l.title) { <li><b>{{ l.title }}</b>: {{ l.sub }}</li> }</ul></app-info>
+
+        <section class="c w5" aria-labelledby="rb-c">
+          <header><h2 id="rb-c">@if (open('evacuee-monitoring'); as to) { <a [routerLink]="to">People in centers</a> } @else { People in centers }</h2><span class="ico"><app-icon name="building" [size]="20" /></span></header>
+          <div class="gauge">
+            <div class="ring">
+              <svg viewBox="0 0 118 118" aria-hidden="true"><circle cx="59" cy="59" r="52" />@if (people().share; as s) { <circle class="v" cx="59" cy="59" r="52" [attr.stroke-dasharray]="s * 326.7 + ' 326.7'" transform="rotate(-90 59 59)" /> }</svg>
+              <div><b>{{ people().present }}</b><small>{{ people().of }}</small></div>
+            </div>
+            <ul class="trio"><li>Places left<b>{{ people().left }}</b></li><li>Families<b>{{ people().families }}</b></li><li>Open centers<b>{{ people().open }}</b></li></ul>
+          </div>
+          @if (people().said) { <p class="sm">{{ people().said }}</p> }
+          <ul class="bars">
+            @for (c of people().centres; track $index) { <li [class.off]="!c.share"><span>{{ c.name }}<b>{{ c.value }}</b></span><div><i [style.width.%]="c.share * 100"></i></div></li> }
+          </ul>
+        </section>
+
+        <section class="c" aria-labelledby="rb-d">
+          <header><h2 id="rb-d">@if (open('damage-and-needs'); as to) { <a [routerLink]="to">Damage reports</a> } @else { Damage reports }</h2><span class="ico"><app-icon name="home" [size]="20" /></span></header>
+          <p class="big">@if (damage(); as d) { <b>{{ d.barangays_assessed }}</b> of {{ d.barangays_in_scope }} {{ d.barangays_in_scope === 1 ? 'barangay' : 'barangays' }} } @else { <b class="words">{{ state(sum()?.damage) }}</b> }</p>
+          <app-squares [cells]="damageCells()" />
+          <div class="lgd"><span><i></i>Reported</span><span><i class="none"></i>No report</span></div>
+        </section>
+
+        <section class="c" aria-labelledby="rb-p">
+          <header><h2 id="rb-p">@if (open('barangay-preparedness'); as to) { <a [routerLink]="to">Barangay preparedness</a> } @else { Barangay preparedness }</h2><span class="ico"><app-icon name="shield" [size]="20" /></span></header>
+          <p class="big">@if (ready(); as p) { <b>{{ p.on }}</b> of {{ p.all }} ready } @else { <b class="words">{{ state(preparedness()) }}</b> }</p>
+          <app-squares [cells]="readyCells()" />
+          <div class="lgd"><span><i></i>Ready</span><span><i class="half"></i>In review</span>@if (ready()?.old) { <span><i class="gold"></i>Review expired</span> }<span><i class="none"></i>Not assessed</span></div>
+        </section>
+
+        <section class="c lastf" aria-labelledby="rb-s">
+          <header><h2 id="rb-s">@if (open('relief-and-logistics'); as to) { <a [routerLink]="to">Low relief stock</a> } @else { Low relief stock }</h2><span class="ico"><app-icon name="layers" [size]="20" /></span></header>
+          <p class="big">@if (stock(); as s) { <b>{{ s.low_stock_lots }}</b> of {{ s.lots }} {{ s.lots === 1 ? 'batch' : 'batches' }} } @else { <b class="words">{{ state(sum()?.stock) }}</b> }</p>
+          <div class="stock" [class.many]="low().length > 1">
+            @for (x of low(); track x.key) {
+              <p>{{ x.name }}@if (low().length > 1) { <small>{{ x.left }}</small> }</p>
+              <div class="gaugebar"><i [style.width.%]="x.share * 100"></i><u style="left: 80%"></u></div>
+            } @empty {
+              <p>{{ !stock() ? 'Not shown' : stock()!.lots ? 'Nothing is low' : 'No stock yet' }}</p>
+              <div class="gaugebar"><u style="left: 80%"></u></div>
             }
           </div>
-          @if (unknowns().length) {
-            <ul class="lines">@for (l of unknowns(); track l.title) {
-              <li><span [class]="'ic ' + l.tone"><app-icon [name]="l.icon" [size]="16" /></span><span class="t">{{ l.title }}</span></li>
-            }</ul>
-          } @else if (!busy()) { <p class="bempty">The server reported no missing figures.</p> }
+          <div class="lgd"><span><i class="gold"></i>{{ low().length === 1 ? low()[0].left : 'Left' }}</span><span><i class="line"></i>{{ low().length === 1 ? 'Low below ' + low()[0].line : 'Low below this line' }}</span></div>
+        </section>
+
+        <section class="c w12" aria-labelledby="rb-r">
+          <header><h2 id="rb-r">Relief given</h2>
+            @if (relief()) {
+              <app-action-menu class="end" [label]="working() ? 'Preparing…' : 'Download'">
+                <button type="button" (click)="print()">Print</button>
+                @if (canExport()) {
+                  <button type="button" [disabled]="!!working()" (click)="download('xlsx')">Excel</button>
+                  <button type="button" [disabled]="!!working()" (click)="download('pdf')">PDF</button>
+                }
+              </app-action-menu>
+            } @else { <span class="ico"><app-icon name="heart" [size]="20" /></span> }
+          </header>
+          @if (reliefSay()) { <p class="say" role="status">{{ reliefSay() }}</p> }
+          <div class="relief">
+            <div class="nums">
+              @for (t of totals(); track t.icon) { <div><span class="ico"><app-icon [name]="t.icon" [size]="18" /></span><p><b>{{ t.value }}</b><small>{{ t.label }}</small></p></div> }
+            </div>
+            <div class="col">
+              <div class="hd">Releases by<div class="two" role="group" aria-label="Releases by"><button type="button" [attr.aria-pressed]="by() === 'barangay'" (click)="by.set('barangay')">Barangay</button><button type="button" [attr.aria-pressed]="by() === 'item'" (click)="by.set('item')">Item</button></div></div>
+              <ul class="bars">
+                @for (r of releases(); track $index) { <li [class.off]="!r.share"><span>{{ r.name }}<b>{{ r.value }}</b></span><div><i [style.width.%]="r.share * 100"></i></div></li> }
+              </ul>
+            </div>
+            <div class="col">
+              <div class="hd">Newest @if (newest().length) { <button type="button" class="lk" (click)="pop.set('relief')">See all</button> }</div>
+              <ul class="news">
+                @for (r of newest(); track $index) { <li><span class="ico"><app-icon name="box" [size]="16" /></span><p><b>{{ r.barangay }}</b>{{ r.item }} · {{ amount(r.quantity) }} {{ unit(r.unit, r.quantity) }}</p><time>{{ day(r.recorded_at) }}</time></li> }
+                @for (x of blanks(); track x) { <li class="none"><span class="ico"><app-icon name="box" [size]="16" /></span><p><b>{{ !relief() ? 'Not shown' : newest().length ? 'No other release' : 'No release yet' }}</b></p></li> }
+              </ul>
+            </div>
+          </div>
         </section>
       </div>
-      <p class="bnote">Figures cover the last 90 days.</p>
-    } @else {
-      <p class="bempty">This page needs Reports &amp; executive access. Ask an administrator for it.</p>
+    }
+
+    @if (pop() === 'details') {
+      <app-report-pop heading="Details" (closed)="pop.set('')">
+        <div class="sec"><h3>What the period covers</h3><p>{{ rangeWords() }}. Closed incidents, damage reports and relief follow it. The rest is as of now.</p></div>
+        @if (waiting()) { <div class="sec"><h3>Waiting</h3><p>{{ waiting() }}</p></div> }
+        @if (unknowns().length) { <div class="sec"><h3>What we do not know yet</h3><ul class="notes">@for (l of unknowns(); track l.title) { <li><b>{{ l.title }}</b>: {{ l.sub }}</li> }</ul></div> }
+        <div class="sec"><h3>Relief</h3><p>Relief stock is test data until the LGU confirms the stock records.</p>@if (leftOut()) { <p>{{ leftOut() }}</p> }</div>
+      </app-report-pop>
+    }
+    @if (pop() === 'relief') {
+      @if (relief(); as d) {
+        <app-report-pop heading="Relief given" [wide]="true" (closed)="pop.set('')">
+          <div class="sec"><h3>By barangay</h3><div class="tbl"><table><thead><tr><th scope="col">Barangay</th><th scope="col">Releases</th><th scope="col">Families</th><th scope="col">Items</th></tr></thead>
+            <tbody>@for (b of d.by_barangay; track b.barangay_id) { <tr><th scope="row">{{ b.barangay }}</th><td>{{ n(b.releases) }}</td><td>{{ n(b.families) }}</td><td>@for (i of b.items; track $index) { <div>{{ i.item }}, {{ amount(i.quantity) }} {{ unit(i.unit, i.quantity) }}</div> }</td></tr> }</tbody></table></div></div>
+          <div class="sec"><h3>By item</h3><div class="tbl"><table><thead><tr><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Releases</th><th scope="col">Families</th><th scope="col">Barangays</th></tr></thead>
+            <tbody>@for (i of d.by_item; track $index) { <tr><th scope="row">{{ i.item }}</th><td>{{ amount(i.quantity) }} {{ unit(i.unit, i.quantity) }}</td><td>{{ n(i.releases) }}</td><td>{{ n(i.families) }}</td><td>{{ n(i.barangays) }}</td></tr> }</tbody></table></div></div>
+          <div class="sec"><h3>Newest</h3><div class="tbl"><table><thead><tr><th scope="col">Recorded</th><th scope="col">Barangay</th><th scope="col">Item</th><th scope="col">Quantity</th><th scope="col">Warehouse</th></tr></thead>
+            <tbody>@for (r of d.newest; track $index) { <tr><td>{{ when(r.recorded_at) }}</td><th scope="row">{{ r.barangay }}</th><td>{{ r.item }}</td><td>{{ amount(r.quantity) }} {{ unit(r.unit, r.quantity) }}</td><td>{{ r.warehouse }}</td></tr> }</tbody></table></div></div>
+        </app-report-pop>
+      }
     }
   `,
-  styles:
-    BOARD_STYLES +
-    `
-    .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
-    .ic { flex: none; width: 28px; height: 28px; border-radius: var(--r-sm); display: grid; place-items: center; }
-    .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); align-items: start; }
-    @media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
-    .lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .lines li { display: flex; gap: var(--s-3); align-items: center; padding: var(--s-3) 0; border-top: 1px solid var(--line); }
-    .lines li:first-child { border-top: 0; }
-    .lines .t { display: block; font-weight: 500; color: var(--ink); font-size: var(--fs-md); } .lines .s { display: block; font-size: var(--fs-xs); color: var(--muted); }
+  styleUrls: ['../live/reports.css', '../live/report-forms.css'],
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--s-4); }
+    .day { border-color: var(--muted); }
+    .day input { min-height: calc(var(--ctl-sm) - var(--s-1)); padding: 0 var(--s-2) 0 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sm); box-shadow: none; }
   `,
 })
 export class ReportsBoard {
   private readonly access = inject(AccessService);
   private readonly api = inject(SakunaOverviewApi);
-  protected readonly tab = tabByKey('sakuna')!;
-  protected readonly base = BASE;
-  protected readonly canView = computed(
-    () =>
-      canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive') &&
-      can(this.access.current(), 'sakuna', 'Reports & executive', 'View'),
-  );
-  protected readonly canGenerate = computed(
-    () => this.canView() && can(this.access.current(), 'sakuna', 'Reports & executive', 'Generate reports'),
-  );
+  private readonly reliefApi = inject(ReliefDistributionApi);
+  private readonly client = inject(ApiClient);
+  private readonly ids = inject(BarangayIds);
+  private readonly toasts = inject(Toasts);
+  protected readonly when = dateTime;
+  protected readonly day = dayTime;
+  protected readonly n = num;
+  protected readonly amount = stockAmount;
+  protected readonly unit = stockUnit;
 
-  private readonly inc = signal<(IncidentAnalytics & AnalyticsHead) | null>(null);
-  private readonly cen = signal<(CentreAnalytics & AnalyticsHead) | null>(null);
-  private readonly sum = signal<SakunaSummary | null>(null);
+  private allows(action: string) {
+    const p = this.access.current();
+    return canOpenSub(p, 'sakuna', 'reports-and-executive') && can(p, 'sakuna', 'Reports & executive', action);
+  }
+  protected readonly canView = computed(() => this.allows('View'));
+  protected readonly canGenerate = computed(() => this.canView() && this.allows('Generate reports'));
+  /** Excel and PDF: Export reports, as the saved reports' downloads. The server checks it again. */
+  protected readonly canExport = computed(() => this.canView() && this.allows('Export reports'));
+
+  protected readonly periods = [
+    { value: '7', label: 'Last 7 days' },
+    { value: '30', label: 'Last 30 days' },
+    { value: '90', label: 'Last 90 days' },
+    { value: 'custom', label: 'Choose dates' },
+  ];
+  readonly period = signal('90');
+  readonly from = signal(manilaDay(Date.now() - 89 * DAY));
+  readonly to = signal(manilaDay());
+  /** One barangay's id, or '' for every barangay in the person's access. */
+  readonly barangay = signal('');
+  readonly by = signal<'barangay' | 'item'>('barangay');
+  readonly pop = signal<'' | 'details' | 'relief'>('');
+
+  protected readonly inc = signal<(IncidentAnalytics & AnalyticsHead) | null>(null);
+  protected readonly cen = signal<(CentreAnalytics & AnalyticsHead) | null>(null);
+  protected readonly sum = signal<SakunaSummary | null>(null);
+  readonly relief = signal<ReliefDistribution | null>(null);
+  protected readonly reliefSay = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly working = signal<'' | 'xlsx' | 'pdf'>('');
   private epoch = 0;
 
-  protected readonly views = computed<BoardTab[]>(() => [
-    { label: 'Executive brief', link: BASE, value: 'board' },
-    { label: 'Report library', link: BASE + '/library' },
-    ...(this.canGenerate() ? [{ label: 'Make a report', link: BASE + '/situation' }] : []),
-    { label: 'Relief distribution', link: BASE + '/relief' },
-    { label: 'After-action', link: BASE + '/afteraction' },
-  ]);
+  private readonly idOf = signal<Map<string, string>>(new Map());
+  /** The barangays in the person's Sakuna scope, A to Z, by the server's ids. */
+  protected readonly barangays = computed(() => {
+    const names = visibleBarangays(this.access.current(), tabByKey('sakuna')!) ?? BARANGAYS.map((b) => b.name),
+      ids = this.idOf();
+    return names.flatMap((name) => (ids.has(name) ? [{ id: ids.get(name)!, name }] : [])).sort((a, b) => a.name.localeCompare(b.name));
+  });
+  /** The barangays the squares and the empty bars stand for. */
+  private readonly names = computed(() =>
+    this.barangays()
+      .filter((b) => !this.barangay() || b.id === this.barangay())
+      .map((b) => b.name),
+  );
+  private readonly places = computed(() => this.names().length || BARANGAYS.length);
+  readonly query = computed(() => ({ from: this.from(), to: this.to(), ...(this.barangay() ? { barangay_id: this.barangay() } : {}) }));
+  private readonly reliefQuery = computed(() => ({
+    from: this.from(),
+    to: this.to(),
+    ...(this.barangay() ? { barangay_ids: this.barangay() } : {}),
+  }));
+  protected readonly rangeWords = computed(() => rangeText(this.from(), this.to()));
 
   protected readonly eventChip = computed(() => {
     const ev = usable(this.inc()?.command)?.active_events ?? [];
     return ev.length ? 'Event with active cases now: ' + ev[0].name + (ev.length > 1 ? ' and ' + (ev.length - 1) + ' more' : '') : '';
   });
-
-  private open(sub: string, path: string) {
-    return canOpenSub(this.access.current(), 'sakuna', sub) ? path : null;
+  protected open(sub: string) {
+    return canOpenSub(this.access.current(), 'sakuna', sub) ? '/sakuna/' + sub : null;
+  }
+  /** What stands where a figure would, when the person or the server can't give one. */
+  protected state(b: RegisterSource<unknown> | null | undefined) {
+    if (!b) return this.busy() ? 'Loading…' : 'Not available now';
+    return blockState(b) === 'closed' ? 'Not in your access' : 'Not available now';
   }
 
-  protected readonly cards = computed<Card[]>(() => {
+  protected readonly incidents = computed(() => {
     const cmd = usable(this.inc()?.command),
-      leg = usable(this.inc()?.legacy);
-    const roster = usable(this.cen()?.roster),
-      managed = usable(this.cen()?.managed);
-    const dmg = usable(this.sum()?.damage),
-      rel = usable(this.sum()?.relief),
-      stk = usable(this.sum()?.stock);
-    const na = 'Not available to you';
-    const active = cmd || leg ? (cmd?.active_now ?? 0) + (leg?.open_now ?? 0) : null;
-    const people = managed?.present_people ?? roster?.present_people ?? null;
-    return [
-      {
-        icon: 'alert',
-        tone: 'tone-rose',
-        label: 'Active incidents',
-        link: this.open('incident-reports', '/sakuna/incident-reports'),
-        value: active === null ? '–' : String(active),
-        sub:
-          active === null
-            ? na
-            : (cmd ? (cmd.active_now ?? 0) + ' command' : 'Command not in your access') +
-              ' · ' +
-              (leg ? leg.open_now + ' older app' : 'older app not in your access'),
-      },
-      {
-        icon: 'building',
-        tone: 'tone-green',
-        label: 'People in centers',
-        link: this.open('evacuee-monitoring', '/sakuna/evacuee-monitoring'),
-        value: people === null ? '–' : String(people),
-        sub:
-          people === null
-            ? na
-            : managed?.capacity_residual_people != null
-              ? managed.capacity_residual_people + ' approved places left'
-              : 'Checked in now',
-      },
-      {
-        icon: 'home',
-        tone: 'tone-gold',
-        label: 'Barangays with damage reports',
-        link: this.open('damage-and-needs', '/sakuna/damage-and-needs'),
-        value: dmg ? String(dmg.barangays_assessed) : '–',
-        sub: dmg ? 'of ' + dmg.barangays_in_scope + ' · ' + dmg.assessments_submitted + ' submitted' : na,
-      },
-      {
-        icon: 'box',
-        tone: 'tone-blue',
-        label: 'Relief requests',
-        link: this.open('relief-and-logistics', '/sakuna/relief-and-logistics'),
-        value: rel?.pending_review != null ? String(rel.pending_review) : '–',
-        sub: rel ? 'waiting for review' + (stk ? ' · ' + stk.low_stock_lots + ' batches low' : '') : na,
-      },
-    ];
+      older = usable(this.inc()?.legacy)?.open_now ?? 0;
+    if (!cmd) return null;
+    return {
+      active: num((cmd.active_now ?? 0) + older),
+      older,
+      closed: num((cmd.by_phase['closed'] ?? 0) + (cmd.by_phase['legacy_closed'] ?? 0)),
+    };
+  });
+  /** Where each active incident is now; from the period's cases when the server lists too many to count here. */
+  protected readonly steps = computed<Step[]>(() => {
+    const cmd = usable(this.inc()?.command),
+      now = this.inc()?.active,
+      all = now && now.items.length >= now.total ? now.items.filter((x) => x.source !== 'legacy') : null;
+    return INCIDENT_STEPS.map((s) => ({
+      label: s.label,
+      value: cmd ? num(all ? all.filter((x) => x.phase === s.phase).length : (cmd.by_phase[s.phase] ?? 0)) : DASH,
+    }));
+  });
+  protected readonly slowest = computed(() => {
+    const cmd = usable(this.inc()?.command),
+      min = cmd?.step_timings_min_n ?? 5;
+    const s = (cmd?.step_timings ?? [])
+      .filter((x) => x.n >= min && x.median_minutes !== null)
+      .sort((a, b) => b.median_minutes! - a.median_minutes!)[0];
+    return s
+      ? plainKey(s.from_phase) + ' to ' + plainKey(s.to_phase).toLowerCase() + ', ' + duration(s.median_minutes)
+      : 'shows after ' + min + ' cases';
   });
 
-  /** The slowest timed step of the command cases (only with enough cases), and work waiting in the other blocks. */
-  protected readonly slow = computed<Line[]>(() => {
-    const cmd = usable(this.inc()?.command),
-      rel = usable(this.sum()?.relief),
-      out: Line[] = [];
-    const min = cmd?.step_timings_min_n ?? 1;
-    const timed = (cmd?.step_timings ?? [])
-      .filter((s) => s.n >= min && s.median_minutes !== null)
-      .sort((a, b) => (b.median_minutes ?? 0) - (a.median_minutes ?? 0));
-    if (timed[0]) {
-      const s = timed[0];
-      out.push({
-        icon: 'clock',
-        tone: 'tone-gold',
-        title: plainKey(s.from_phase) + ' to ' + plainKey(s.to_phase).toLowerCase() + ' takes ' + duration(s.median_minutes),
-        sub: 'The slowest step. Median of ' + s.n + ' cases.',
-      });
-    }
-    if (rel?.pending_review)
-      out.push({
-        icon: 'box',
-        tone: 'tone-gold',
-        title: rel.pending_review + ' relief request' + (rel.pending_review === 1 ? '' : 's') + ' waiting for review',
-        sub: 'They stay waiting until staff review them.',
-      });
-    return out;
+  protected readonly people = computed(() => {
+    const m = usable(this.cen()?.managed),
+      roster = usable(this.cen()?.roster),
+      present = m?.present_people ?? roster?.present_people ?? null,
+      places = m?.approved_capacity_people ?? null;
+    const centres: Bar[] = (m?.by_centre ?? [])
+      .slice()
+      .sort((a, b) => (b.present ?? 0) - (a.present ?? 0) || a.name.localeCompare(b.name))
+      .slice(0, 3)
+      .map((c) => ({
+        name: c.name.replace(/^Sample Cent(?:re|er):\s*/i, ''),
+        value: show(c.present) + (c.capacity === null ? '' : ' of ' + num(c.capacity)),
+        share: c.present && c.capacity ? Math.min(1, c.present / c.capacity) : 0,
+      }));
+    const none = !(m || roster) ? 'Not shown' : centres.length ? 'No other center' : 'No center yet';
+    while (centres.length < 3) centres.push({ name: none, value: DASH, share: 0 });
+    return {
+      present: show(present),
+      of: places === null ? 'people' : 'of ' + num(places),
+      share: present && places ? Math.max(0.02, Math.min(1, present / places)) : 0,
+      left: show(m?.capacity_residual_people),
+      families: show(m?.present_families ?? this.cen()?.families_sheltered),
+      open: show(m?.reported_open_centres ?? this.cen()?.open_centres),
+      said: m || roster || !this.cen() ? '' : this.state(this.cen()?.managed),
+      centres,
+    };
+  });
+
+  protected readonly damage = computed(() => usable(this.sum()?.damage));
+  protected readonly damageCells = computed(() => {
+    const d = this.damage();
+    return cellsOf(
+      [{ state: 'on', names: (d?.by_barangay ?? []).map((b) => b.barangay) }],
+      this.names(),
+      d?.barangays_in_scope ?? this.places(),
+    );
+  });
+  protected readonly preparedness = computed(() => (this.sum() as { preparedness?: Preparedness } | null)?.preparedness);
+  protected readonly ready = computed(() => {
+    const p = usable(this.preparedness()),
+      g = p?.by_group ?? {};
+    return p ? { on: g['validated'] ?? p.current, half: g['pending'] ?? 0, old: g['stale'] ?? 0, all: p.barangays_in_scope } : null;
+  });
+  protected readonly readyCells = computed(() => {
+    const p = this.ready();
+    return countCells(
+      [
+        ['on', p?.on ?? 0],
+        ['half', p?.half ?? 0],
+        ['old', p?.old ?? 0],
+      ],
+      p?.all ?? this.places(),
+    );
+  });
+
+  protected readonly stock = computed(() => usable(this.sum()?.stock));
+  /** The lowest three, the emptiest first. The line for "low" stands at four fifths of the bar. */
+  protected readonly low = computed(() =>
+    (this.stock()?.items_low ?? [])
+      .map((x) => ({
+        key: x.lot_id,
+        name: x.item,
+        left: x.available === null ? 'Not counted' : stockAmount(x.available) + ' ' + stockUnit(x.unit_code, x.available) + ' left',
+        line: stockAmount(x.line),
+        share: Number(x.line) > 0 ? Math.min(1, (Number(x.available ?? 0) / Number(x.line)) * 0.8) : 0,
+      }))
+      .sort((a, b) => a.share - b.share)
+      .slice(0, 3),
+  );
+
+  protected readonly totals = computed(() => {
+    const t = this.relief()?.totals;
+    return [
+      { icon: 'box', value: show(t?.releases), label: t?.releases === 1 ? 'release' : 'releases' },
+      { icon: 'users', value: show(t?.families), label: t?.families === 1 ? 'family' : 'families' },
+      { icon: 'home', value: show(t?.barangays), label: t?.barangays === 1 ? 'barangay' : 'barangays' },
+    ];
+  });
+  /** The five with the most releases. With fewer, barangays without one follow; with no item at all, five empty bars. */
+  protected readonly releases = computed<Bar[]>(() => {
+    const d = this.relief(),
+      rows =
+        this.by() === 'barangay'
+          ? (d?.by_barangay ?? []).map((b) => ({ name: b.barangay, n: b.releases }))
+          : (d?.by_item ?? []).map((i) => ({
+              name: i.item + ', ' + stockAmount(i.quantity) + ' ' + stockUnit(i.unit, i.quantity),
+              n: i.releases,
+            })),
+      first = rows.sort((a, b) => b.n - a.n).slice(0, 5),
+      others = this.by() === 'barangay' ? this.names().filter((x) => !rows.some((r) => r.name === x)) : [];
+    if (this.by() === 'item' && !first.length) others.push(...Array<string>(5).fill(d ? 'No item yet' : 'Not shown'));
+    return [
+      ...first.map((r) => ({ name: r.name, value: num(r.n), share: r.n / first[0].n })),
+      ...others.slice(0, 5 - first.length).map((name) => ({ name, value: d ? '0' : DASH, share: 0 })),
+    ];
+  });
+  protected readonly newest = computed(() => (this.relief()?.newest ?? []).slice(0, 4));
+  protected readonly blanks = computed(() => Array.from({ length: 4 - this.newest().length }, (_, i) => i));
+  protected readonly leftOut = computed(() => {
+    const d = this.relief();
+    if (!d) return '';
+    const l = d.left_out,
+      alone = d.totals.releases_without_family,
+      parts = [
+        l.no_barangay_recorded ? plural(l.no_barangay_recorded, 'release has', 'releases have') + ' no barangay recorded' : '',
+        l.outside_your_barangays
+          ? plural(l.outside_your_barangays, 'release went', 'releases went') + ' to barangays outside your access'
+          : '',
+      ].filter(Boolean);
+    return [
+      parts.length ? 'Not in these figures: ' + parts.join('; ') + '.' : '',
+      alone ? plural(alone, 'release has', 'releases have') + ' no family recorded.' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  });
+  protected readonly waiting = computed(() => {
+    const p = usable(this.sum()?.relief)?.pending_review;
+    return p ? plural(p, 'relief request is', 'relief requests are') + ' waiting for review.' : '';
   });
 
   /** What the server says it cannot show: figures it does not record, and blocks this person cannot read. */
   protected readonly unknowns = computed<Line[]>(() => {
     const seen = new Set<string>(),
       out: Line[] = [];
-    const add = (list: NotAvailable[] | undefined) => {
-      for (const n of list ?? []) {
-        if (seen.has(n.metric)) continue;
-        seen.add(n.metric);
-        out.push({ icon: 'help', tone: 'tone-slate', title: plainKey(n.metric), sub: n.reason ?? 'Not recorded by the server.' });
-      }
-    };
     const blocks: [string, RegisterSource<unknown> | undefined][] = [
-      ['Command incidents', this.inc()?.command],
+      ['Incidents', this.inc()?.command],
       ['Older-app incidents', this.inc()?.legacy],
       ['Center readiness', this.cen()?.managed],
       ['People in centers', this.cen()?.roster],
       ['Damage reports', this.sum()?.damage],
-      ['Relief releases', this.sum()?.relief],
+      ['Barangay preparedness', this.preparedness()],
       ['Stock', this.sum()?.stock],
     ];
-    for (const [name, b] of blocks) {
-      if (b && (b.status === 'denied' || b.status === 'unavailable'))
-        out.push({
-          icon: 'lock',
-          tone: 'tone-slate',
-          title: name,
-          sub:
-            b.status === 'denied'
-              ? 'Not available to you, so it is left out of these figures.'
-              : 'Not available from the server right now.',
-        });
+    for (const [title, b] of blocks) {
+      if (b?.status === 'denied') out.push({ title, sub: 'Not in your access, so it is left out.' });
+      if (b?.status === 'unavailable') out.push({ title, sub: 'Not available from the server right now.' });
     }
+    const add = (list: NotAvailable[] | undefined) => {
+      for (const x of list ?? []) {
+        // The relief note already says the stock is test data.
+        if (seen.has(x.metric) || x.metric === 'stock_authority') continue;
+        seen.add(x.metric);
+        out.push({ title: plainKey(x.metric), sub: x.reason ?? 'Not recorded.' });
+      }
+    };
     add(this.inc()?.not_available);
     add(this.cen()?.not_available);
     add(this.sum()?.not_available);
@@ -264,43 +463,123 @@ export class ReportsBoard {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.epoch++);
+    this.ids.byName().then(
+      (m) => this.idOf.set(m),
+      () => this.idOf.set(new Map()),
+    );
     effect(() => {
       this.access.current();
+      untracked(() => {
+        // Another person's figures never stay on screen.
+        this.inc.set(null);
+        this.cen.set(null);
+        this.sum.set(null);
+        this.relief.set(null);
+        this.reliefSay.set('');
+        this.pop.set('');
+      });
+    });
+    effect(() => {
+      this.access.current();
+      this.query();
       untracked(() => void this.load());
     });
   }
 
+  setPeriod(v: string) {
+    this.period.set(v);
+    if (v === 'custom') return;
+    this.to.set(manilaDay());
+    this.from.set(manilaDay(Date.now() - (Number(v) - 1) * DAY));
+  }
+  setDay(k: 'from' | 'to', v: string) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) (k === 'from' ? this.from : this.to).set(v);
+  }
+
   async load() {
     const epoch = ++this.epoch;
-    this.inc.set(null);
-    this.cen.set(null);
-    this.sum.set(null);
     this.error.set('');
+    this.busy.set(false);
     if (!this.canView()) return;
+    if (this.from() > this.to()) {
+      this.error.set('The first day must come before the last day.');
+      return;
+    }
     this.busy.set(true);
-    const errors: string[] = [];
+    const q = this.query(),
+      errors: string[] = [];
+    const take = async <T>(reply: Promise<T>, set: (v: T | null) => void, refused?: (e: ApiError) => void) => {
+      try {
+        const v = await reply;
+        if (epoch === this.epoch) set(v);
+      } catch (e) {
+        if (epoch !== this.epoch) return;
+        set(null);
+        if (refused && e instanceof ApiError && e.status === 403) refused(e);
+        else errors.push(describeError(e));
+      }
+    };
+    this.reliefSay.set('');
     await Promise.all([
-      this.api.incidents({}).then(
-        (r) => {
-          if (epoch === this.epoch) this.inc.set(r);
-        },
-        (e) => errors.push(describeError(e)),
-      ),
-      this.api.centres({}).then(
-        (r) => {
-          if (epoch === this.epoch) this.cen.set(r);
-        },
-        (e) => errors.push(describeError(e)),
-      ),
-      this.api.summary({}).then(
-        (r) => {
-          if (epoch === this.epoch) this.sum.set(r);
-        },
-        (e) => errors.push(describeError(e)),
+      take(this.api.incidents(q), (v) => this.inc.set(v)),
+      take(this.api.centres(q), (v) => this.cen.set(v)),
+      take(this.api.summary(q), (v) => this.sum.set(v)),
+      // Refused (no View, no relief office, a barangay outside the person's access): the reason, never 0.
+      take(
+        this.reliefApi.get(this.reliefQuery()),
+        (v) => this.relief.set(v),
+        (e) =>
+          this.reliefSay.set(
+            e.code === 'RELIEF_OFFICE_UNASSIGNED'
+              ? 'Not shown: no relief office is assigned to you.'
+              : 'Not shown: your access does not include relief.',
+          ),
       ),
     ]);
     if (epoch !== this.epoch) return;
     if (errors.length) this.error.set(errors[0]);
     this.busy.set(false);
+  }
+
+  async download(format: 'xlsx' | 'pdf') {
+    if (this.working() || !this.canExport()) return;
+    this.working.set(format);
+    try {
+      const r = await this.client.download('/staff/sakuna-exports/relief-distribution', {
+        query: { ...filterQuery(this.reliefQuery()), format },
+      });
+      const name = fileNameOf(r.headers, exportFileName('sakuna-relief-distribution', format));
+      saveBlob(r.blob, name);
+      this.toasts.success('Downloaded ' + name + '.');
+    } catch (e) {
+      this.error.set(exportError(e));
+    } finally {
+      this.working.set('');
+    }
+  }
+
+  /** The relief figures on screen, on A4: by barangay and item, then the totals. Nothing is sent or stored. */
+  print() {
+    const d = this.relief();
+    if (!d) return;
+    printSheet({
+      title: 'Relief distribution',
+      lines: [
+        rangeText(d.range.from, d.range.to),
+        this.barangay() ? 'Barangay: ' + this.names().join(', ') : 'Every barangay in your access',
+        plural(d.totals.releases, 'release', 'releases') +
+          ' · ' +
+          plural(d.totals.families, 'family', 'families') +
+          ' reached · relief stock is test data',
+        this.leftOut(),
+      ],
+      heads: ['Barangay', 'Item', 'Quantity', 'Releases', 'Families'],
+      rows: d.by_barangay.flatMap((b): (string | number)[][] => [
+        ...b.items.map((i) => [b.barangay, i.item, stockAmount(i.quantity) + ' ' + stockUnit(i.unit, i.quantity), i.releases, '']),
+        [b.barangay, 'All items', '', b.releases, b.families],
+      ]),
+      empty: 'No relief was released in this period.',
+      by: this.access.current().role,
+    });
   }
 }

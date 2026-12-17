@@ -16,7 +16,7 @@ const NOTES: [RegExp, string][] = [
   [/Current source access unavailable/, 'Your access does not include these records.'],
   [
     /^Flow counts, historical/,
-    'Totals add up what each barangay reported. People are not matched between reports, and losses are not added together.',
+    'Totals add up what each barangay reported. People are not matched between reports. Kinds of damage can overlap, so use the total cost as a guide.',
   ],
   [/^Ambiguous/, 'Some saved records disagree, so their figures are left out.'],
   [

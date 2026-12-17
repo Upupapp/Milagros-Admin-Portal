@@ -1,0 +1,428 @@
+import { ExecutiveComparison, ExecutiveKind, ExecutiveMetric, ExecutiveReport } from './executive-api';
+import { num } from './money';
+import { plainKey } from './plain-words';
+
+/**
+ * A saved disaster report as the cards of Reports & executive (owner, 18 Dec 2026). Everything comes from the report's
+ * frozen figures. A figure nobody recorded reads "–" or "Not recorded", never 0; a barangay with no report is one of the
+ * empty squares. The full list of figures stays in the report's Details.
+ */
+export const REPORT_KINDS: { id: ExecutiveKind; label: string; icon: string }[] = [
+  { id: 'executive', label: 'Executive', icon: 'dash' },
+  { id: 'situation', label: 'Situation', icon: 'alert' },
+  { id: 'damage', label: 'Damage & needs', icon: 'home' },
+  { id: 'evacuation', label: 'Evacuation & relief', icon: 'building' },
+  { id: 'vulnerability', label: 'Vulnerability & preparedness', icon: 'shield' },
+  { id: 'afteraction', label: 'After-action', icon: 'rotate' },
+];
+
+/** The five steps of an incident, in order. */
+export const INCIDENT_STEPS: { phase: string; label: string }[] = [
+  { phase: 'received', label: 'Received' },
+  { phase: 'validated', label: 'Validated' },
+  { phase: 'dispatched', label: 'Dispatched' },
+  { phase: 'responding', label: 'Responding' },
+  { phase: 'closure_review', label: 'Closing' },
+];
+const COSTS = [
+  ['housing', 'Housing'],
+  ['infrastructure', 'Infrastructure'],
+  ['agriculture', 'Agriculture'],
+  ['livelihood', 'Livelihood'],
+];
+
+export type CellState = 'on' | 'half' | 'old' | '';
+export interface Cell {
+  name: string;
+  state: CellState;
+}
+export interface Step {
+  label: string;
+  value: string;
+  up?: string;
+}
+export interface HeroNumber {
+  icon: string;
+  value: string;
+  label: string;
+  up: string;
+}
+export interface Segment {
+  grow: number;
+  tone: '' | 'part' | 'n' | 'gold';
+}
+export interface DamageCards {
+  houses: string;
+  housesUp: string;
+  totally: string;
+  partly: string;
+  split: Segment[];
+  cost: string;
+  costUp: string;
+  costs: { label: string; value: string; share: number }[];
+  reported: number;
+  cells: Cell[];
+}
+export interface ItemCard {
+  key: string;
+  name: string;
+  /** Said only when the report holds more than one warehouse. */
+  warehouse: string;
+  onHand: string;
+  unit: string;
+  up: string;
+  reserved: string;
+  held: string;
+  split: Segment[];
+}
+export interface ReportView {
+  numbers: HeroNumber[];
+  waiting: string;
+  damage: DamageCards | null;
+  steps: Step[] | null;
+  relief: { items: ItemCard[]; people: string; places: string; left: string; share: number | null } | null;
+  ready: { cells: Cell[]; old: number } | null;
+  /** The main figures of this kind of report were not there when it was made. */
+  empty: boolean;
+  /** The card in the library: the main figure, its words, and its bar. */
+  tile: { value: string; words: string; bar: Segment[] };
+}
+
+const DASH = '–';
+const amount = (v: string): string => {
+  const n = Number(v);
+  return Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER ? n.toLocaleString('en-PH', { maximumFractionDigits: 6 }) : v;
+};
+const pesos = (v: string | number) => '₱' + Number(v).toLocaleString('en-PH', { maximumFractionDigits: 2 });
+const some = (bar: Segment[]) => bar.filter((s) => s.grow > 0);
+
+const UNITS: Record<string, [string, string]> = {
+  can: ['can', 'cans'],
+  pack: ['pack', 'packs'],
+  box: ['box', 'boxes'],
+  sack: ['sack', 'sacks'],
+  bottle: ['bottle', 'bottles'],
+  piece: ['piece', 'pieces'],
+  set: ['set', 'sets'],
+  roll: ['roll', 'rolls'],
+};
+/** A stock unit in words: "sample_can" is "cans", "kg" stays "kg". */
+export function stockUnit(code: string, quantity?: string | number | null): string {
+  const plain = code.replace(/^sample_/, '').replace(/_/g, ' '),
+    known = UNITS[plain];
+  return known ? known[Number(quantity) === 1 ? 0 : 1] : plain;
+}
+/** An exact stock quantity without the zeros at its end: "500.000" is "500". */
+export const stockAmount = (v: string | null | undefined): string => (v === null || v === undefined ? DASH : amount(v));
+
+/** "+4", "−1", "0", or "" when the server gave no change. */
+const change = (d: string | number | null | undefined, unit: string) => {
+  if (d === null || d === undefined || !Number.isFinite(Number(d))) return '';
+  const n = Number(d),
+    size = unit === 'PHP' ? pesos(Math.abs(n)) : amount(String(Math.abs(n)));
+  return n > 0 ? '+' + size : n < 0 ? '−' + size : '0';
+};
+
+/**
+ * A comparison as rows of words, without the figures neither report has. The server answers in the order of the open
+ * report's figures, so each row takes its figure's own label (two relief items share a metric name).
+ */
+export function comparedFigures(c: ExecutiveComparison | null, metrics: ExecutiveMetric[]) {
+  const say = (v: string | null, unit: string) => (v === null ? 'Not recorded' : unit === 'PHP' ? pesos(v) : amount(v));
+  return (c?.compatible ? c.rows : [])
+    .map((x, i) => ({ ...x, label: metrics[i]?.metric === x.metric ? metrics[i].label : plainKey(x.metric) }))
+    .filter((x) => x.current !== null || x.previous !== null)
+    .map((x) => ({
+      label: x.label + (x.validation === 'Preliminary' ? ', not validated yet' : ''),
+      current: say(x.current, x.unit),
+      previous: say(x.previous, x.unit),
+      change: change(x.delta, x.unit) || 'Not available',
+    }));
+}
+
+/** Places the cells in reading order: the marked ones first, the empty ones last. */
+export function cellsOf(groups: { state: CellState; names: string[] }[], all: string[], total = all.length): Cell[] {
+  const named = new Set(groups.flatMap((g) => g.names)),
+    out: Cell[] = groups.flatMap((g) => g.names.map((name) => ({ name, state: g.state })));
+  for (const name of all) if (out.length < total && !named.has(name)) out.push({ name, state: '' });
+  while (out.length < total) out.push({ name: '', state: '' });
+  return out;
+}
+/** The same for counts only, where the server names no barangay. */
+export function countCells(counts: [CellState, number][], total: number): Cell[] {
+  const out: Cell[] = counts.flatMap(([state, n]) => Array.from({ length: n }, () => ({ name: '', state })));
+  while (out.length < total) out.push({ name: '', state: '' });
+  return out;
+}
+
+/** What one report holds, with the change of each figure when it is compared with an earlier one. */
+class Figures {
+  readonly metrics: ExecutiveMetric[];
+  constructor(
+    r: ExecutiveReport,
+    private readonly compared: ExecutiveComparison | null,
+  ) {
+    this.metrics = r.manifest.metrics;
+  }
+  find(domain: string, metric: string, validation?: string) {
+    return this.metrics.find((x) => x.domain === domain && x.metric === metric && (!validation || x.validation === validation));
+  }
+  /** The server answers one row per figure of this report, in the same order. */
+  private delta(x: ExecutiveMetric): string | null {
+    const row = this.compared?.compatible ? this.compared.rows[this.metrics.indexOf(x)] : undefined;
+    return row && row.metric === x.metric && row.unit === x.unit && row.validation === x.validation ? row.delta : null;
+  }
+  up(x: ExecutiveMetric | undefined) {
+    return x ? change(this.delta(x), x.unit) : '';
+  }
+  /** A total's change is said only when every part of it has one. */
+  upOfAll(parts: (ExecutiveMetric | undefined)[]) {
+    const list = parts.filter((x) => !!x),
+      deltas = list.map((x) => this.delta(x));
+    return !list.length || deltas.some((d) => d === null)
+      ? ''
+      : change(
+          deltas.reduce((a, d) => a + Number(d), 0),
+          list[0].unit,
+        );
+  }
+}
+const valueOf = (x: ExecutiveMetric | undefined): string | null => x?.value ?? null;
+const shown = (x: ExecutiveMetric | undefined): string => {
+  const v = valueOf(x);
+  return v === null ? DASH : amount(v);
+};
+const count = (x: ExecutiveMetric | undefined) => Number(valueOf(x) ?? 0);
+
+const blank = (): ReportView => ({
+  numbers: [],
+  waiting: '',
+  damage: null,
+  steps: null,
+  relief: null,
+  ready: null,
+  empty: false,
+  tile: { value: DASH, words: '', bar: [] },
+});
+
+function situation(f: Figures): ReportView {
+  const steps = INCIDENT_STEPS.map((s) => {
+    const x = f.find('situation', 'phase_' + s.phase);
+    return { label: s.label, value: shown(x), up: f.up(x) };
+  });
+  const active = f.find('situation', 'active_incidents'),
+    closed = f.find('situation', 'phase_closed'),
+    older = f.find('situation', 'phase_legacy_closed');
+  return {
+    ...blank(),
+    steps,
+    numbers: [
+      { icon: 'alert', value: shown(active), label: 'active', up: f.up(active) },
+      {
+        icon: 'tick',
+        value: valueOf(closed) === null ? DASH : num(count(closed) + count(older)),
+        label: 'closed',
+        up: f.upOfAll([closed, older]),
+      },
+    ],
+    empty: !active,
+    tile: {
+      value: shown(active),
+      words: valueOf(active) === '1' ? 'active incident' : 'active incidents',
+      bar: some(steps.map((s) => ({ grow: Number(s.value) || 0, tone: '' }))),
+    },
+  };
+}
+
+function vulnerability(f: Figures, chosen: number): ReportView {
+  const part = (name: string) => f.find('vulnerability', name),
+    ready = part('current_validated_preparedness_barangays'),
+    review = part('pending_preparedness_barangays'),
+    old = part('stale_preparedness_barangays'),
+    none = part('unassessed_preparedness_barangays'),
+    total = Number(valueOf(part('selected_preparedness_barangays')) ?? chosen);
+  const bar = some([
+    { grow: count(ready), tone: '' },
+    { grow: count(review), tone: 'part' },
+    { grow: count(old), tone: 'gold' },
+  ]);
+  return {
+    ...blank(),
+    empty: !ready,
+    ready: {
+      old: count(old),
+      cells: countCells(
+        [
+          ['on', count(ready)],
+          ['half', count(review)],
+          ['old', count(old)],
+        ],
+        total,
+      ),
+    },
+    numbers: [
+      { icon: 'tick', value: shown(ready), label: 'ready', up: f.up(ready) },
+      { icon: 'clock', value: shown(review), label: 'in review', up: f.up(review) },
+      ...(count(old) ? [{ icon: 'rotate', value: shown(old), label: 'review expired', up: f.up(old) }] : []),
+      { icon: 'pin', value: shown(none), label: 'not assessed', up: f.up(none) },
+    ],
+    tile: {
+      value: shown(ready),
+      words: 'of ' + total + (total === 1 ? ' barangay ready' : ' barangays ready'),
+      bar: bar.length ? [...bar, ...some([{ grow: count(none), tone: 'n' }])] : [],
+    },
+  };
+}
+
+function evacuation(f: Figures): ReportView {
+  const key = (x: ExecutiveMetric) => JSON.stringify([x.dimensions?.warehouse_id, x.dimensions?.item_id, x.dimensions?.unit_code]);
+  const stock = f.metrics.filter((x) => x.domain === 'relief' && x.dimensions),
+    places = new Set(stock.map((x) => x.dimensions!.warehouse_id));
+  const items = [...new Set(stock.map(key))].map((k): ItemCard => {
+    const of = (metric: string) => stock.find((x) => key(x) === k && x.metric === metric),
+      first = stock.find((x) => key(x) === k)!,
+      // The server's label is "Item / Warehouse — figure".
+      [name, warehouse = ''] = first.label.split(' — ')[0].split(' / '),
+      hand = of('on_hand'),
+      reserved = of('reserved'),
+      held = of('quarantined');
+    return {
+      key: k,
+      name,
+      warehouse: places.size > 1 ? warehouse : '',
+      onHand: shown(hand),
+      unit: stockUnit(first.dimensions!.unit_code, valueOf(hand)),
+      up: f.up(hand),
+      reserved: shown(reserved),
+      held: shown(held),
+      split: some([
+        { grow: count(hand) - count(reserved) - count(held), tone: '' },
+        { grow: count(reserved), tone: 'part' },
+        { grow: count(held), tone: 'gold' },
+      ]),
+    };
+  });
+  const people = f.find('evacuation', 'recorded_present_people'),
+    capacity = f.find('evacuation', 'approved_capacity_people'),
+    present = valueOf(people);
+  return {
+    ...blank(),
+    empty: !items.length && present === null,
+    relief: {
+      items,
+      people: present === null ? '' : amount(present),
+      places: shown(capacity),
+      left: shown(f.find('evacuation', 'capacity_residual_people')),
+      share: present !== null && count(capacity) > 0 ? Math.min(1, count(people) / count(capacity)) : null,
+    },
+    numbers: [
+      { icon: 'box', value: String(items.length), label: items.length === 1 ? 'relief item' : 'relief items', up: '' },
+      ...(present === null ? [] : [{ icon: 'users', value: amount(present), label: 'in centers', up: f.up(people) }]),
+    ],
+    tile: {
+      value: String(items.length),
+      words: items.length === 1 ? 'relief item in stock' : 'relief items in stock',
+      bar: items.map((_, i) => ({ grow: 1, tone: i % 2 ? 'part' : '' })),
+    },
+  };
+}
+
+/** Damage & needs, Executive and After-action: validated reports count, the rest are said apart. */
+function damage(
+  f: Figures,
+  kind: ExecutiveKind,
+  barangays: string[],
+  nameOf: (id: string) => string,
+  improvements: { open: number; done: number } | null,
+): ReportView {
+  const all = f.metrics.filter((x) => x.domain === 'damage' && x.unit !== 'unavailable'),
+    good = (metric: string) => f.find('damage', metric, 'Validated'),
+    closed = !all.length || all.every((x) => /access unavailable/.test(x.qualification));
+  // With no validated report a total is 0; a validated report that left the figure blank has no total to show.
+  const total = (metric: string): string | null => (closed ? null : good(metric) ? valueOf(good(metric)) : '0');
+  const text = (metric: string) => {
+    const v = total(metric);
+    return v === null ? DASH : amount(v);
+  };
+  const parts = [total('houses_total'), total('houses_partial')],
+    houses = parts.filter((v) => v !== null).map(Number);
+  const costs = COSTS.map(([metric, label]) => ({ label, pesos: valueOf(good(metric)) })),
+    given = costs.filter((x) => x.pesos !== null),
+    top = Math.max(1, ...given.map((x) => Number(x.pesos)));
+  const covered = (validation: string) => [...new Set(all.filter((x) => x.validation === validation).flatMap((x) => x.coverage))],
+    validated = covered('Validated'),
+    waiting = covered('Preliminary').filter((id) => !validated.includes(id));
+  const cards: DamageCards = {
+    houses: houses.length ? num(houses.reduce((a, b) => a + b, 0)) : DASH,
+    housesUp: f.upOfAll([good('houses_total'), good('houses_partial')]),
+    totally: text('houses_total'),
+    partly: text('houses_partial'),
+    split: some([
+      { grow: Number(parts[0] ?? 0), tone: '' },
+      { grow: Number(parts[1] ?? 0), tone: 'part' },
+    ]),
+    cost: closed ? DASH : pesos(given.reduce((a, x) => a + Number(x.pesos), 0)),
+    costUp: f.upOfAll(COSTS.map(([metric]) => good(metric))),
+    costs: costs.map((x) => ({
+      label: x.label,
+      value: x.pesos === null ? 'None' : pesos(x.pesos),
+      share: Number(x.pesos ?? 0) / top,
+    })),
+    reported: validated.length + waiting.length,
+    cells: cellsOf(
+      [
+        { state: 'on', names: validated.map(nameOf) },
+        { state: 'half', names: waiting.map(nameOf) },
+      ],
+      barangays.map(nameOf),
+    ),
+  };
+  const later = count(f.find('damage', 'families', 'Preliminary')),
+    families = total('families');
+  const tile =
+    kind === 'damage'
+      ? { value: cards.houses, words: cards.houses === '1' ? 'house damaged' : 'houses damaged', bar: cards.split }
+      : kind === 'afteraction'
+        ? {
+            value: improvements ? String(improvements.open) : DASH,
+            words: improvements?.open === 1 ? 'improvement open' : 'improvements open',
+            bar: some([
+              { grow: improvements?.done ?? 0, tone: '' },
+              { grow: improvements?.open ?? 0, tone: 'n' },
+            ]),
+          }
+        : {
+            value: text('families'),
+            words: families === '1' ? 'family affected' : 'families affected',
+            bar: some([
+              { grow: Number(families ?? 0), tone: '' },
+              { grow: later, tone: 'part' },
+            ]),
+          };
+  return {
+    ...blank(),
+    damage: cards,
+    empty: closed,
+    numbers: [
+      { icon: 'users', value: text('families'), label: families === '1' ? 'family' : 'families', up: f.up(good('families')) },
+      { icon: 'user', value: text('people'), label: total('people') === '1' ? 'person' : 'people', up: f.up(good('people')) },
+    ],
+    waiting: later ? num(later) + (later === 1 ? ' family not validated yet' : ' families not validated yet') : '',
+    tile,
+  };
+}
+
+export function reportView(
+  r: ExecutiveReport,
+  nameOf: (barangayId: string) => string = (id) => id,
+  compared: ExecutiveComparison | null = null,
+  improvements: { open: number; done: number } | null = null,
+): ReportView {
+  const f = new Figures(r, compared),
+    kind = r.manifest.kind,
+    barangays = r.manifest.params.barangay_ids;
+  if (kind === 'situation') return situation(f);
+  if (kind === 'vulnerability') return vulnerability(f, barangays.length);
+  if (kind === 'evacuation') return evacuation(f);
+  return damage(f, kind, barangays, nameOf, improvements);
+}

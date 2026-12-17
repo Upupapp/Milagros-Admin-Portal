@@ -37,6 +37,16 @@ const COORDINATION_TITLES: Record<string, string> = {
   matrix: 'Emergency contacts access',
   audit: 'Emergency contacts history',
 };
+/** Reports & executive, where an older address leads (18 Dec 2026), with the disaster and dates the link carried. */
+const oldReportAddress = (old: string) => {
+  const router = inject(Router),
+    base = '/sakuna/reports-and-executive',
+    asked = router.getCurrentNavigation()?.extractedUrl.queryParams ?? {};
+  if (old === 'relief') return router.createUrlTree([base]);
+  const { snapshot, event, from } = asked;
+  const queryParams = snapshot ? { snapshot } : old === 'afteraction' ? { open: old } : { make: old, event, from };
+  return router.createUrlTree([base + '/library'], { queryParams });
+};
 
 export const routes: Routes = [
   {
@@ -129,32 +139,22 @@ export const routes: Routes = [
         title: 'Reports · Milagros Admin',
         loadComponent: () => import('./pages/board/reports-board').then((m) => m.ReportsBoard),
       },
-      // Owner, 1 Dec 2026: the Relief distribution report (relief releases by barangay and item), API builds only.
       {
-        path: 'sakuna/reports-and-executive/relief',
+        path: 'sakuna/reports-and-executive/library',
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'reports-and-executive' },
-        title: 'Relief distribution · Milagros Admin',
-        loadComponent: () => import('./pages/live/relief-distribution').then((m) => m.ReliefDistributionPage),
-      },
-      ...[
-        ['/executive', 'executive'],
-        ['/library', 'library'],
-        ['/situation', 'situation'],
-        ['/vulnerability', 'vulnerability'],
-        ['/evacuation', 'evacuation'],
-        ['/damage', 'damage'],
-        ['/afteraction', 'afteraction'],
-      ].map(([path, view]): Routes[number] => ({
-        path: 'sakuna/reports-and-executive' + path,
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'reports-and-executive', view },
         title: 'Reports · Milagros Admin',
         loadComponent: () => import('./pages/live/executive-live').then((m) => m.LiveExecutivePage),
+      },
+      // Owner (18 Dec 2026): two tabs. The older addresses lead to the same place in them: a kind opens the New report
+      // pop-up with it chosen (or the saved report the link names), and Relief distribution is a card of the Overview.
+      ...['relief', 'executive', 'situation', 'vulnerability', 'evacuation', 'damage', 'afteraction'].map((old): Routes[number] => ({
+        path: 'sakuna/reports-and-executive/' + old,
+        pathMatch: 'full',
+        canMatch: [apiMode, () => oldReportAddress(old)],
+        children: [],
       })),
       ...[
         ['', 'executive'],
