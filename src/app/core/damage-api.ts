@@ -243,6 +243,33 @@ export async function allDamageEvents(api: Pick<DamageApi, 'events'>, signal?: A
   }
   return out;
 }
+/** Every assessment of one event the person may see. */
+export async function allDamageAssessments(api: Pick<DamageApi, 'list'>, event: string, signal?: AbortSignal): Promise<DamageAssessment[]> {
+  const out: DamageAssessment[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < 4; i++) {
+    const page = await api.list(event, cursor, signal);
+    out.push(...page.items);
+    if (!page.next_cursor) break;
+    cursor = page.next_cursor;
+  }
+  return out;
+}
+/** The three figures in the Damage & needs banner, the same on every page of it. */
+export function damageFigures(rows: DamageAssessment[]): { value: string; label: string }[] {
+  const sum = (list: DamageAssessment[], key: 'families' | 'houses_total') => {
+    const known = list.map((r) => r.data[key]).filter((v): v is number => typeof v === 'number');
+    // Nothing reported is 0; a report that left the figure blank is a dash, never 0.
+    return known.length ? String(known.reduce((a, b) => a + b, 0)) : list.length ? '–' : '0';
+  };
+  const valid = rows.filter((r) => r.status === 'validated'),
+    pre = rows.filter((r) => r.status !== 'validated');
+  return [
+    { value: sum(valid, 'families'), label: 'families, validated' },
+    { value: sum(pre, 'families'), label: 'families, preliminary' },
+    { value: sum(rows, 'houses_total'), label: 'houses totally damaged' },
+  ];
+}
 @Injectable({ providedIn: 'root' })
 export class DamageApi {
   readonly api = inject(ApiClient);

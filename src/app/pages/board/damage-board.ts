@@ -10,8 +10,10 @@ import {
   DamageAssessment,
   DamageContext,
   DamageEvent,
+  allDamageAssessments,
   allDamageEvents,
   damageError,
+  damageFigures,
 } from '../../core/damage-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -295,23 +297,8 @@ export class DamageBoard {
       .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || (b.data.families ?? -1) - (a.data.families ?? -1));
   });
   protected readonly shortList = computed(() => (this.showAll() ? this.listed() : this.listed().slice(0, SHORT_LIST)));
-  private sum(rows: DamageAssessment[], key: 'families' | 'houses_total') {
-    const known = rows.map((r) => r.data[key]).filter((v): v is number => typeof v === 'number');
-    // Nothing reported is 0; a report that left the figure blank is a dash, never 0.
-    return known.length ? String(known.reduce((a, b) => a + b, 0)) : rows.length ? '–' : '0';
-  }
   /** No figures until there is an event to count for. */
-  protected readonly figures = computed<BannerFigure[]>(() => {
-    if (!this.events().length) return [];
-    const rows = this.rows(),
-      valid = rows.filter((r) => r.status === 'validated'),
-      pre = rows.filter((r) => r.status !== 'validated');
-    return [
-      { value: this.sum(valid, 'families'), label: 'families, validated' },
-      { value: this.sum(pre, 'families'), label: 'families, preliminary' },
-      { value: this.sum(rows, 'houses_total'), label: 'houses totally damaged' },
-    ];
-  });
+  protected readonly figures = computed<BannerFigure[]>(() => (this.events().length ? damageFigures(this.rows()) : []));
   protected readonly desc = 'Barangay damage and needs reports.';
 
   constructor() {
@@ -372,16 +359,8 @@ export class DamageBoard {
 
   private async loadRows(epoch: number) {
     const event = this.eventId(),
-      out: DamageAssessment[] = [];
-    let cursor: string | undefined;
-    for (let i = 0; i < 4; i++) {
-      const page = await this.api.list(event, cursor);
-      if (epoch !== this.epoch || event !== this.eventId()) return;
-      out.push(...page.items);
-      if (!page.next_cursor) break;
-      cursor = page.next_cursor;
-    }
-    this.rows.set(out);
+      rows = await allDamageAssessments(this.api, event);
+    if (epoch === this.epoch && event === this.eventId()) this.rows.set(rows);
   }
 
   async pickEvent(id: string) {

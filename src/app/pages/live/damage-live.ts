@@ -23,10 +23,12 @@ import {
   DamagePage,
   DAMAGE_LABELS,
   DamageFact,
+  allDamageAssessments,
   allDamageEvents,
   damageFacts,
   damageFilled,
   damageError,
+  damageFigures,
   emptyDamageContent,
 } from '../../core/damage-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
@@ -43,6 +45,8 @@ interface UploadJob {
   fileId?: string;
 }
 import { PageParts } from '../page-parts';
+import { BannerFigure, PageFrame } from '../page-frame';
+import { tabByKey } from '../../core/nav';
 import { dateTime, ManilaPipe, manilaDay, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { InfoTip } from '../info-tip';
@@ -79,7 +83,19 @@ const COMMON_NEEDS = [
 ];
 @Component({
   selector: 'app-live-damage',
-  imports: [NgTemplateOutlet, ManilaPipe, FormsModule, RouterLink, DamageOriginal, DamageEventForm, BoardTabs, Icon, PageParts, InfoTip],
+  imports: [
+    NgTemplateOutlet,
+    ManilaPipe,
+    FormsModule,
+    RouterLink,
+    DamageOriginal,
+    DamageEventForm,
+    BoardTabs,
+    Icon,
+    PageFrame,
+    PageParts,
+    InfoTip,
+  ],
   templateUrl: './damage-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css', './damage-live.css'],
 })
@@ -98,6 +114,9 @@ export class LiveDamagePage {
     return !this.bundle() && !!offices && offices.length !== 1 && !drrmOffice(offices);
   });
   readonly events = signal<DamageEvent[]>([]);
+  readonly tab = tabByKey('sakuna')!;
+  /** The banner's figures, for the event of this assessment. */
+  readonly figures = signal<BannerFigure[]>([]);
   readonly addingEvent = signal(false);
   readonly eventId = signal('');
   readonly officeId = signal('');
@@ -158,6 +177,10 @@ export class LiveDamagePage {
   private readonly otherNeeds = signal<string[]>([]);
   private epoch = 0;
   private refs = 0;
+  private figuresRun = 0;
+  private figuresFor = '';
+  /** Changes with the chosen event and with every saved version, so the figures follow what was just saved. */
+  private readonly figuresKey = computed(() => [this.eventId(), this.bundle()?.assessment.id, this.bundle()?.assessment.version].join('|'));
   private controller: AbortController | null = null;
   private createKey = crypto.randomUUID();
   private saveKey = crypto.randomUUID();
@@ -311,8 +334,13 @@ export class LiveDamagePage {
         else this.busy.set(false);
       });
     });
+    effect(() => {
+      this.figuresKey();
+      untracked(() => void this.loadFigures(this.eventId()));
+    });
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
+      this.figuresRun++;
       this.controller?.abort();
     });
   }
@@ -433,6 +461,20 @@ export class LiveDamagePage {
     this.createKey = crypto.randomUUID();
     this.saveKey = crypto.randomUUID();
     this.rotateCommands();
+  }
+  /** A failed read only hides the figures: the form does not need them. */
+  private async loadFigures(event: string) {
+    const run = ++this.figuresRun;
+    if (event !== this.figuresFor) this.figures.set(event ? damageFigures([]).map((f) => ({ ...f, value: '–' })) : []);
+    this.figuresFor = event;
+    if (!event) return;
+    let figures: BannerFigure[] = [];
+    try {
+      figures = damageFigures(await allDamageAssessments(this.api, event, this.controller?.signal));
+    } catch {
+      /* hidden */
+    }
+    if (run === this.figuresRun) this.figures.set(figures);
   }
   async load() {
     const epoch = this.epoch,

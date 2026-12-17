@@ -260,6 +260,7 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
       get: vi.fn(async () => structuredClone(server)),
       families: async () => ({ items: [], next_cursor: null }),
       history: vi.fn(async (_id: string, _cursor?: string) => ({ items: [] as DamageHistory[], next_cursor: null as string | null })),
+      list: vi.fn(async (_event: string) => ({ items: [] as DamageBundle['assessment'][], next_cursor: null })),
       ownerList: vi.fn(async () => {
         if (opts.list === false) throw new ApiError(404, 'NOT_FOUND', 'older server');
         return {
@@ -321,7 +322,7 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     ]);
     // Save draft on the first step, Back, the note and Next: one main button at a time.
     expect(el.querySelectorAll('.pager .primary')).toHaveLength(1);
-    expect(el.querySelector('.banner h1')!.textContent).toBe('Bacolod · Synthetic event');
+    expect(el.querySelector('.viewrow .pagename')!.textContent).toBe('Bacolod · Synthetic event');
   });
   it('saves a new draft on Next and reads it back, so it can go on at once', async () => {
     const { api, page, settle, step, next } = fresh();
@@ -501,6 +502,30 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     choose('Blankets');
     await settle(() => !typed());
     expect(page.draft()?.needs[0].description).toBe('Blankets');
+  });
+  it('keeps the Damage & needs banner: the figures of the event, read again after a save, hidden when they cannot be read', async () => {
+    const { api, page, el, settle } = fresh({ id: true });
+    const report = (status: 'validated' | 'draft', families: number | null, houses: number) => {
+      const a = structuredClone(bundle().assessment);
+      return { ...a, status, data: { ...a.data, families, houses_total: houses } };
+    };
+    api.list.mockResolvedValue({ items: [report('validated', 42, 3), report('draft', 7, 0)], next_cursor: null });
+    const figures = () => Array.from(el.querySelectorAll('.bfig dd')).map((d) => d.textContent);
+    await settle(() => !!page.bundle() && !page.busy() && figures()[0] === '42');
+    expect(figures()).toEqual(['42', '7', '3']);
+    expect(api.list.mock.calls[0][0]).toBe('event-id');
+    expect(el.querySelector('.banner h1')!.textContent).toBe('Damage & needs');
+    expect(el.querySelector('.banner .add a')!.textContent!.trim()).toBe('Assessment');
+    expect(el.querySelector('.viewrow .pagename')!.textContent).toBe('Bacolod · Synthetic event');
+    api.list.mockResolvedValue({ items: [report('validated', 42, 3), report('draft', 9, 1)], next_cursor: null });
+    page.set('families', 9);
+    expect(await page.save()).toBe(true);
+    await settle(() => figures().join() === '42,9,4');
+    api.list.mockRejectedValue(new ApiError(503, 'UNAVAILABLE', 'Synthetic outage'));
+    page.set('families', 10);
+    expect(await page.save()).toBe(true);
+    await settle(() => !figures().length);
+    expect(page.error()).toBe('');
   });
   it('has no history on a draft, and does not ask the server for it', async () => {
     const { api, page, el, settle } = fresh({ id: true });

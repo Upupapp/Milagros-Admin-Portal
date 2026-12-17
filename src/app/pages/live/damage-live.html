@@ -1,5 +1,6 @@
-<header class="banner slim"><h1>{{heading()}}</h1>@if(permission('Edit assessment')){<a class="btn light" [routerLink]="link('capture')" (click)="startNew()"><app-icon name="plus" [size]="16" />Assessment</a>}</header>
-<div class="viewrow"><app-board-tabs label="Damage views" [tabs]="views()" /></div>
+<!-- The same banner as the Damage & needs page (owner, 17 Dec 2026); the name of this page is beside its tabs. -->
+<app-page-frame [tab]="tab" active="damage-and-needs" title="Damage &amp; needs" [board]="true" [live]="true" icon="home" [figures]="figures()" desc="Barangay damage and needs reports."><div bannerAside class="add">@if(permission('Edit assessment')){<a class="btn light" [routerLink]="link('capture')" (click)="startNew()"><app-icon name="plus" [size]="16" />Assessment</a>}</div></app-page-frame>
+<div class="viewrow"><app-board-tabs label="Damage views" [tabs]="views()" /><h2 class="pagename">{{heading()}}</h2></div>
 
 <!-- What an assessment says, one fact per row: used for the review, the history and the comparison. -->
 <ng-template #factList let-d><table class="facts"><tbody>@for(f of facts(d);track $index){<tr><th scope="row">{{f.label}}</th><td>{{f.value}}</td></tr>}</tbody></table></ng-template>
