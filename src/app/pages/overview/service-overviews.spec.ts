@@ -616,50 +616,33 @@ describe('DB-23 Tulong overview', () => {
     expect(b).not.toContain('Open applications');
   });
 
-  it('People served by age: the four bands from classes.by_age, with protected counts drawn as ranges', async () => {
+  it('People served by age: a card for each band from classes.by_age, with protected counts as the server sends them', async () => {
     const t = TULONG();
     const shown = (band: string, count: number) => ({ band, count, display: String(count), suppressed: null, range: null });
-    const by_age = [
+    const few = { count: null, display: 'fewer than 5', suppressed: 'under_5', range: null };
+    const read = async (by_age: unknown[]) => {
+      TestBed.resetTestingModule();
+      const { el } = await render(TulongOverview, {
+        ...t,
+        classes: ok({ ...t.classes.data, by_age, by_age_hidden_table: false, by_age_sentence: null }),
+      });
+      const blk = Array.from(el.querySelectorAll('app-overview-block')).find(
+        (x) => x.querySelector('h2')?.textContent === 'People served by age',
+      )!;
+      return { cards: Array.from(blk.querySelectorAll('.ages li')).map((x) => words(x)), all: words(blk) };
+    };
+    const range = await read([
       shown('0-17', 3),
       shown('18-59', 8),
       { band: '60+', count: null, display: '5–6', suppressed: 'range', range: { min: 5, max: 6 } },
       shown('not_recorded', 0),
-    ];
-    const { el, block } = await render(TulongOverview, {
-      ...t,
-      classes: ok({ ...t.classes.data, by_age, by_age_hidden_table: false, by_age_sentence: null }),
-    });
-    expect(block('People served by age')).toBe(
-      "People served by age 17 people Approved applicants in this range, by their age today 0–17 3 18–59 8 60 and over 5–6 Not recorded 0 A count that can't be shown exactly shows as a range.",
-    );
-    const blk = Array.from(el.querySelectorAll('app-overview-block')).find(
-      (x) => x.querySelector('h2')?.textContent === 'People served by age',
-    )!;
-    const bars = Array.from(blk.querySelectorAll('.ht')).map((x) =>
-      Array.from(x.querySelectorAll<HTMLElement>('span')).map((y) => y.style.width),
-    );
-    expect(bars).toEqual([['37.5%'], ['100%'], ['62.5%', '12.5%'], ['0%']]);
-  });
-
-  it('People served by age: a band of 1 to 4 people reads as the server words it, with a marker and no length, never 0', async () => {
-    const t = TULONG();
-    const shown = (band: string, count: number) => ({ band, count, display: String(count), suppressed: null, range: null });
-    const few = { count: null, display: 'fewer than 5', suppressed: 'under_5', range: null };
-    const by_age = [{ band: '0-17', ...few }, shown('18-59', 9), shown('60+', 6), { band: 'not_recorded', ...few }];
-    const { el, block } = await render(TulongOverview, {
-      ...t,
-      classes: ok({ ...t.classes.data, by_age, by_age_hidden_table: false, by_age_sentence: null }),
-    });
-    expect(block('People served by age')).toBe(
-      'People served by age 17 people Approved applicants in this range, by their age today 0–17 fewer than 5 18–59 9 60 and over 6 Not recorded fewer than 5 So no one can be singled out, an age band with 1 to 4 people shows as "fewer than 5".',
-    );
-    const blk = Array.from(el.querySelectorAll('app-overview-block')).find(
-      (x) => x.querySelector('h2')?.textContent === 'People served by age',
-    )!;
-    const rows = Array.from(blk.querySelectorAll('.ht')).map((x) =>
-      Array.from(x.querySelectorAll<HTMLElement>('span')).map((y) => y.className + ':' + y.style.width),
-    );
-    expect(rows).toEqual([['hm:'], [':100%'], [':' + (6 / 9) * 100 + '%'], ['hm:']]);
+    ]);
+    expect(range.cards).toEqual(['3 Children 0–17', '8 Adults 18–59', '5–6 Seniors 60 and over', '0 No age']);
+    expect(range.all).toContain("A count that can't be shown exactly shows as a range.");
+    // Owner, 30 Nov 2026: a band of 1 to 4 people is "<5", never a 0 and never worked out.
+    const small = await read([{ band: '0-17', ...few }, shown('18-59', 9), shown('60+', 6), { band: 'not_recorded', ...few }]);
+    expect(small.cards).toEqual(['<5 Children 0–17', '9 Adults 18–59', '6 Seniors 60 and over', '<5 No age']);
+    expect(small.all).toContain('a group of 1 to 4 people shows as "<5".');
   });
 
   it('People served by age: too few to show safely, and an older server with no by_age', async () => {
@@ -681,8 +664,8 @@ describe('DB-23 Tulong overview', () => {
         }),
       })
     ).block('People served by age');
-    expect(hidden).toContain('Too few residents in this selection to show safely.');
-    expect(hidden).not.toMatch(/0–17|60 and over/);
+    expect(hidden).toContain('– Hidden Children 0–17');
+    expect(hidden).toContain('Too few people to show their ages safely.');
     TestBed.resetTestingModule();
     const old = await render(TulongOverview, t);
     expect(old.block('People served by age')).toBe('People served by age Age figures are not available: ages need the latest server.');
@@ -695,7 +678,8 @@ describe('DB-23 Tulong overview', () => {
       ...t,
       classes: ok({ ...t.classes.data, approved_applicants: 0, by_age: zero, by_age_hidden_table: false, by_age_sentence: null }),
     });
-    expect(empty.block('People served by age')).toContain('No approved applications in this range.');
+    // Kim, 18 Dec 2026: no one served keeps the cards, at 0.
+    expect(empty.block('People served by age')).toContain('0 people 0 Children 0–17 0 Adults 18–59 0 Seniors 60 and over 0 No age');
     TestBed.resetTestingModule();
     // Sent, the age fields must have the contract's form; a malformed one is the classes block's "not available".
     const bad = await render(TulongOverview, {

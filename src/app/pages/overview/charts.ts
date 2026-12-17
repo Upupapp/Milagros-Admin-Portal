@@ -1738,115 +1738,6 @@ export class Funnel {
   });
 }
 
-export interface PyramidCell {
-  min: number;
-  max: number;
-  display: string;
-}
-
-/**
- * A population pyramid (R-5): the left group to the left, the right group to the right, the band labels between. An
- * exact cell is one solid bar; a protected cell (Q-17, Q-65) is solid to its minimum plus a light extension to its
- * maximum, labelled with what the server sends ("<5", "12–20"). Never a value the server did not give.
- */
-@Component({
-  selector: 'app-pyramid',
-  imports: [ChartTable, ChartTip],
-  template: `
-    <p class="tot"><span>{{ left().label }} · {{ left().total }}</span><span>{{ right().label }} · {{ right().total }}</span></p>
-    <div role="img" [attr.aria-label]="sentence()"><ul class="py hv-list" [class.hov]="hv.active() !== null" (mouseleave)="hv.hide()">
-      @for (b of bands(); track b; let i = $index) {
-        <li class="hv-row" [class.on]="hv.active() === i" (mouseenter)="hover(i, $event)">
-          <span class="side l">@if (cellOf(left(), i); as c) { <span class="lab">{{ c.display }}</span><span class="ext" [style.width.%]="pct(c.max - c.min)" [style.background]="left().light"></span><span class="bar" [style.width.%]="pct(c.min)" [style.background]="left().tone"></span> }</span>
-          <span class="band">{{ b }}</span>
-          <span class="side r">@if (cellOf(right(), i); as c) { <span class="bar" [style.width.%]="pct(c.min)" [style.background]="right().tone"></span><span class="ext" [style.width.%]="pct(c.max - c.min)" [style.background]="right().light"></span><span class="lab">{{ c.display }}</span> }</span>
-        </li>
-      }
-    </ul></div>
-    <app-chart-tip [hover]="hv" />
-    <app-chart-table [caption]="name()" [head]="['Age', left().label, right().label]" [rows]="tableRows()" />
-  `,
-  styles:
-    ROW_HOVER_STYLES +
-    `
-    :host { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; position: relative; }
-    .tot { display: flex; justify-content: space-between; margin: 0; font-size: var(--fs-xs); color: var(--muted); }
-    .py { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(var(--s-2) + var(--s-0)); }
-    .py li { display: grid; grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1fr); align-items: center; gap: var(--s-2); }
-    .side { display: flex; align-items: center; height: 22px; min-width: 0; } .side.l { justify-content: flex-end; }
-    .bar, .ext { height: 100%; flex: none; } .side.l .bar { border-radius: 0 3px 3px 0; } .side.r .bar { border-radius: 3px 0 0 3px; }
-    .side.l .ext { border-radius: 3px 0 0 3px; } .side.r .ext { border-radius: 0 3px 3px 0; }
-    .side.l .bar:first-of-type:last-child, .side.l .ext + .bar { border-radius: 3px; }
-    .lab { font-size: var(--fs-xs); color: var(--muted); padding: 0 var(--s-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .band { text-align: center; font-size: var(--fs-sm); color: var(--text); line-height: 1.2; overflow-wrap: break-word; }
-  `,
-})
-export class Pyramid {
-  protected readonly hv = new ChartHover();
-  protected hover(i: number, ev: Event) {
-    const l = this.left(),
-      r = this.right();
-    this.hv.showAt(
-      i,
-      {
-        title: 'Age ' + this.bands()[i],
-        rows: [
-          { label: l.label, value: l.cells[i]?.display ?? 'Not recorded', tone: l.tone },
-          { label: r.label, value: r.cells[i]?.display ?? 'Not recorded', tone: r.tone },
-        ],
-      },
-      (ev.currentTarget as Element).querySelector('.band'),
-    );
-  }
-  readonly bands = input<string[]>([]);
-  readonly left = input<{ label: string; tone: string; light: string; total: string; cells: (PyramidCell | null)[] }>({
-    label: '',
-    tone: '',
-    light: '',
-    total: '',
-    cells: [],
-  });
-  readonly right = input<{ label: string; tone: string; light: string; total: string; cells: (PyramidCell | null)[] }>({
-    label: '',
-    tone: '',
-    light: '',
-    total: '',
-    cells: [],
-  });
-  readonly name = input('');
-  private readonly max = computed(() => Math.max(1, ...[...this.left().cells, ...this.right().cells].map((c) => c?.max ?? 0)));
-  protected cellOf(s: { cells: (PyramidCell | null)[] }, i: number) {
-    return s.cells[i] ?? null;
-  }
-  /** Bars use at most 82 % of a side, leaving room for the end label. */
-  protected pct(v: number) {
-    return v > 0 ? (v / this.max()) * 82 : 0;
-  }
-  protected readonly sentence = computed(
-    () =>
-      this.name() +
-      ': ' +
-      this.bands()
-        .map(
-          (b, i) =>
-            b +
-            ' ' +
-            this.left().label +
-            ' ' +
-            (this.left().cells[i]?.display ?? 'Not recorded') +
-            ', ' +
-            this.right().label +
-            ' ' +
-            (this.right().cells[i]?.display ?? 'Not recorded'),
-        )
-        .join('; ') +
-      '.',
-  );
-  protected readonly tableRows = computed(() =>
-    this.bands().map((b, i) => [b, this.left().cells[i]?.display ?? 'Not recorded', this.right().cells[i]?.display ?? 'Not recorded']),
-  );
-}
-
 // ------------------------------------------------------------------ comparisons
 
 /** Paired horizontal bars per row (P-2): the previous range in `--line`, this range in `--brand`, both labelled. */
@@ -2134,7 +2025,6 @@ export const CHARTS = [
   Waffle,
   Pictogram,
   Funnel,
-  Pyramid,
   PairedBars,
   Dumbbell,
   Stepper,

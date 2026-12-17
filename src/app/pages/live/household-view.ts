@@ -2,7 +2,8 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MONTHS, fmtDate, manilaDay } from '../../core/dates';
 import { EDUCATION, HOUSEHOLD_OPTIONS, HouseholdApplication, HouseholdMember, ageFrom } from '../../core/residents-api';
-import type { LegendItem, Part, PyramidCell, Segment } from '../overview/charts';
+import type { AgeCard, AgeTotal } from '../age-cards';
+import type { LegendItem, Part, Segment } from '../overview/charts';
 import { optionLabel } from '../../core/display-text';
 
 /**
@@ -15,51 +16,64 @@ import { optionLabel } from '../../core/display-text';
 export const living = (m: HouseholdMember) => !m.deceased_on && !m.moved_out_on;
 export const ageOf = (m: HouseholdMember) => m.age ?? ageFrom(m.birthdate);
 
-/** The age bands of the pyramid, oldest at the top. */
 /** About how much of the timeline's width, in percent, a label's character takes: two labels share a lane only when
  * they are further apart than half their lengths together, so they do not overlap. */
 const LABEL_CHAR = 1.4;
 
-const BANDS: [label: string, min: number, max: number][] = [
-  ['60+', 60, 200],
-  ['18–59', 18, 59],
-  ['5–17', 5, 17],
-  ['0–4', 0, 4],
+/** The household's age groups: the name, the ages, how tall the figure stands, and from and to what age. */
+const BANDS: [name: string, ages: string, tall: number, min: number, max: number][] = [
+  ['Under 5', '0–4', 15, 0, 4],
+  ['Children', '5–17', 22, 5, 17],
+  ['Adults', '18–59', 28, 18, 59],
+  ['Seniors', '60 and over', 28, 60, 200],
 ];
 
-/** Women on the left, men on the right, in the Residents overview's colours. */
-export function pyramidOf(people: HouseholdMember[]) {
-  const cell = (n: number): PyramidCell => ({ min: n, max: n, display: String(n) });
-  const side = (sex: string, label: string, tone: string, light: string) => {
-    const of = people.filter((m) => m.sex === sex && ageOf(m) !== null);
+/** Who lives in the household by age and sex, as cards (Kim, 18 Dec 2026), with the ages from the youngest to the oldest. */
+export function ageCardsOf(people: HouseholdMember[]) {
+  const of = (list: HouseholdMember[], sex: string) => list.filter((m) => m.sex === sex).length;
+  const card = (key: string, list: HouseholdMember[]) => {
+    const male = of(list, 'Male'),
+      female = of(list, 'Female'),
+      noSex = list.length - male - female;
     return {
-      label,
-      tone,
-      light,
-      total: String(people.filter((m) => m.sex === sex).length),
-      cells: BANDS.map(([, lo, hi]) => cell(of.filter((m) => ageOf(m)! >= lo && ageOf(m)! <= hi).length)),
+      key,
+      n: String(list.length),
+      ...(male + female ? { male: String(male), female: String(female) } : {}),
+      extra: noSex ? [noSex + ' no sex'] : [],
     };
   };
+  const cards: AgeCard[] = BANDS.map(([name, ages, tall, lo, hi]) => ({
+    ...card(
+      name,
+      people.filter((m) => ageOf(m) !== null && ageOf(m)! >= lo && ageOf(m)! <= hi),
+    ),
+    name,
+    ages,
+    tall,
+    senior: lo === 60,
+  }));
+  const noAge = people.filter((m) => ageOf(m) === null);
+  if (noAge.length) cards.push({ ...card('out', noAge), name: 'No age', ages: 'No birth date', tall: 0, out: true });
   const ages = people
     .map(ageOf)
     .filter((a): a is number => a !== null)
     .sort((a, b) => a - b);
-  const median = ages.length
-    ? ages.length % 2
-      ? ages[(ages.length - 1) / 2]
-      : Math.round((ages[ages.length / 2 - 1] + ages[ages.length / 2]) / 2)
-    : null;
-  const missing = people.filter((m) => !m.sex || ageOf(m) === null).length;
-  const parts: string[] = [];
-  if (ages.length)
-    parts.push(ages.length === 1 ? 'Age ' + ages[0] : 'Ages ' + ages[0] + ' to ' + ages[ages.length - 1] + ' · median ' + median);
-  if (missing) parts.push(missing + (missing === 1 ? ' person' : ' people') + ' without an age or sex recorded');
-  return {
-    bands: BANDS.map(([b]) => b),
-    left: side('Female', 'Women', 'var(--gold-300)', 'var(--gold-50)'),
-    right: side('Male', 'Men', 'var(--brand-700)', 'var(--brand-100)'),
-    note: parts.join(' · '),
+  const mid = ages.length / 2;
+  const median = ages.length % 2 ? ages[Math.floor(mid)] : Math.round((ages[mid - 1] + ages[mid]) / 2);
+  const women = of(people, 'Female'),
+    men = of(people, 'Male');
+  const total: AgeTotal = {
+    n: String(people.length),
+    words: [people.length === 1 ? 'member' : 'members'],
+    male: String(men),
+    female: String(women),
   };
+  const range = !ages.length
+    ? ''
+    : ages.length === 1
+      ? 'Age ' + ages[0]
+      : 'Ages ' + ages[0] + ' to ' + ages[ages.length - 1] + ' · median ' + median;
+  return { cards, total, range, women, men };
 }
 
 /** The four sector tiles; the other sectors are named in a line below them when anyone is in one. */

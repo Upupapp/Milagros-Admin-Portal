@@ -5,12 +5,26 @@ import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
 import { RegistryApi, canExportRegistry, type CoveragePreview, type PopulationPreview } from '../../core/registry-api';
 import { Icon } from '../../core/ui';
+import { AgeCard, AgeCards, AgeTotal } from '../age-cards';
 import { PageFrame } from '../page-frame';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
 import { exportFileName } from '../../core/file-names';
 import { InfoTip } from '../info-tip';
+
+/** The report's age groups, by the label the server prints: the card's name, its ages and how tall its figure stands. */
+const AGE_CARDS: Record<string, [name: string, ages: string, tall: number]> = {
+  '0-5': ['Under 6', '0–5 years', 17],
+  '6-12': ['School age', '6–12 years', 22],
+  '13-17': ['Teens', '13–17 years', 25],
+  '18-30': ['Youth', '18–30 years', 28],
+  '31-59': ['Adults', '31–59 years', 28],
+  '60 and over': ['Seniors', '60 and over', 28],
+  'Age not recorded': ['No age', 'No birth date', 0],
+};
+/** The age table's columns as the server sends them; any other table stays a table. */
+const AGE_COLUMNS = 'Age group|Male|Female|Sex not recorded|Total';
 
 /**
  * Residents › Resident registry › Reports (API mode): Esperanza's registry reports, tailored to Milagros (Kim, 24 Nov
@@ -19,7 +33,7 @@ import { InfoTip } from '../info-tip';
  */
 @Component({
   selector: 'app-registry-reports',
-  imports: [PageFrame, RouterLink, Icon, InfoTip],
+  imports: [PageFrame, RouterLink, Icon, InfoTip, AgeCards],
   template: `
     <app-page-frame [tab]="tab" active="resident-registry" title="Registry reports" desc="Population Summary and Profiling Coverage reports." [live]="true">
       <a inBanner class="btn light" routerLink="/residents/resident-registry">Back to the registry</a>
@@ -48,10 +62,12 @@ import { InfoTip } from '../info-tip';
           <h4>Executive Summary</h4>@for (p of r.summary; track $index) { <p>{{ p }}</p> }
           @for (s of r.sections; track s.title) {
             <h4>{{ s.title }}</h4>
+            @if (agesOf(s); as a) { <app-age-cards [name]="s.title" [cards]="a.cards" [total]="a.total" /> } @else {
             <div class="scroll-x"><table><thead><tr>@for (c of s.columns; track c) { <th>{{ c }}</th> }</tr></thead><tbody>
               @for (row of s.rows; track $index) { <tr>@for (v of row; track $index) { <td [class.num]="isNum(v)">{{ fmt(v) }}</td> }</tr> }
               @if (s.total) { <tr class="tot">@for (v of s.total; track $index) { <td [class.num]="isNum(v)">{{ fmt(v) }}</td> }</tr> }
             </tbody></table></div>
+            }
             @if (s.note) { <p class="nt">{{ s.note }}</p> }
           }
           <div class="sigs">@for (g of r.signatures; track g.label) { <div><p>{{ g.label }}</p><p class="nm">{{ g.name || ' ' }}</p><p class="pos">{{ g.position }}</p></div> }</div>
@@ -93,6 +109,7 @@ import { InfoTip } from '../info-tip';
     .lh { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; text-align: center; border-bottom: 2px solid var(--ink); padding-bottom: var(--s-2); }
     .lh p { margin: 0; } .lh .b { font-weight: 700; } .lh .up { text-transform: uppercase; } .lh .i { font-style: italic; }
     .ttl { text-align: center; margin: var(--s-2) 0 0; text-transform: uppercase; } .per { text-align: center; margin: 0; }
+    .paper app-age-cards { margin: var(--s-2) 0 var(--s-1); }
     .paper h4 { margin: var(--s-2) 0 0; } .paper p { margin: 0; }
     .paper table, .cov { border-collapse: collapse; width: 100%; } .paper th, .paper td, .cov th, .cov td { border: 1px solid var(--muted); padding: var(--s-0) var(--s-1); text-align: left; }
     .paper th, .cov th { background: var(--brand-50); } .num { font-variant-numeric: tabular-nums; } .tot td { font-weight: 700; background: var(--brand-wash); }
@@ -125,6 +142,40 @@ export class RegistryReports {
   protected readonly psPreview = signal<PopulationPreview | null>(null);
   protected readonly pcPreview = signal<CoveragePreview | null>(null);
 
+  /**
+   * Residents by age and sex as cards (Kim, 18 Dec 2026), on the screen only: the PDF and the Excel keep their table. Null
+   * for the other tables, and for an age group this page does not know.
+   */
+  protected agesOf(s: PopulationPreview['sections'][number]): { cards: AgeCard[]; total: AgeTotal } | null {
+    if (s.columns.join('|') !== AGE_COLUMNS || !s.total || s.rows.some((r) => !AGE_CARDS[String(r[0])])) return null;
+    const words = (v: string | number) => num(Number(v));
+    const [, male, female, , all] = s.total;
+    return {
+      cards: s.rows.map(([label, m, f, noSex, n]) => {
+        const [name, ages, tall] = AGE_CARDS[String(label)];
+        const out = label === 'Age not recorded';
+        // Where no one's sex is recorded, two zeros would say nothing.
+        const sexes = Number(m) + Number(f) ? { male: words(m), female: words(f) } : {};
+        return {
+          key: String(label),
+          name,
+          ages,
+          tall,
+          out,
+          senior: label === '60 and over',
+          n: words(n),
+          ...sexes,
+          extra: Number(noSex) ? [words(noSex) + ' no sex'] : [],
+        };
+      }),
+      total: {
+        n: words(all),
+        words: [Number(all) === 1 ? 'resident in' : 'residents in', 'the registry'],
+        male: words(male),
+        female: words(female),
+      },
+    };
+  }
   private params(key: 'population-summary' | 'profiling-coverage'): Record<string, string | undefined> {
     if (key === 'profiling-coverage') return { barangay: this.pcBrgy() || undefined };
     return {

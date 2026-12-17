@@ -30,7 +30,8 @@ import { fmtDate } from '../../core/dates';
 import { optionLabel } from '../../core/display-text';
 import { peso } from '../../core/money';
 import { barangayName } from '../../core/barangays';
-import { DonutChart, Legend, type LegendItem, Pyramid, RingGauge, SegmentBar } from '../overview/charts';
+import { AgeCards } from '../age-cards';
+import { DonutChart, Legend, type LegendItem, RingGauge, SegmentBar } from '../overview/charts';
 import {
   HouseholdTimeline,
   ageOf,
@@ -39,7 +40,7 @@ import {
   kindWords,
   legendOf,
   living,
-  pyramidOf,
+  ageCardsOf,
   sectorChips,
   sectorCounts,
   statusParts,
@@ -71,7 +72,7 @@ import { BackLink } from '../back-link';
     NotHere,
     Icon,
     ConfirmDialog,
-    Pyramid,
+    AgeCards,
     RingGauge,
     DonutChart,
     SegmentBar,
@@ -120,6 +121,7 @@ import { BackLink } from '../back-link';
     .bar-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); }
     .bar-h > :nth-child(2) { margin-left: auto; } .bar-h.left > :nth-child(2) { margin-left: 0; }
     .foot { margin-top: auto !important; text-align: center; }
+    .ashead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-2); } .ashead h2 { margin: 0; } .ashead .muted { font-size: var(--fs-sm); }
     .amt { color: var(--ink); font-weight: 600; font-size: var(--fs-sm); }
     .tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
     .tiles li { display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); }
@@ -347,10 +349,9 @@ import { BackLink } from '../back-link';
           <!-- Owner (11 Dec 2026, 2B): Sectors and On the app sit in the side column under the next action, so it has no empty strip. -->
           <div class="row3 r1">
             <section class="card box" aria-labelledby="as-h">
-              <h2 id="as-h">Age and sex</h2>
-              @let py = pyramid();
-              <app-pyramid name="Living members by age and sex" [bands]="py.bands" [left]="py.left" [right]="py.right" />
-              @if (py.note) { <p class="muted foot">{{ py.note }}</p> }
+              @let a = ages();
+              <div class="ashead"><h2 id="as-h">Age and sex</h2>@if (a.range) { <span class="muted">{{ a.range }}</span> }</div>
+              <app-age-cards [compact]="true" name="Living members by age and sex" [cards]="a.cards" [total]="a.total" />
             </section>
             <section class="card box" aria-labelledby="ew-h">
               <h2 id="ew-h">Education and work</h2>
@@ -816,7 +817,7 @@ export class LiveHouseholdPage {
           .filter(living)
       : [];
   });
-  protected readonly pyramid = computed(() => pyramidOf(this.people()));
+  protected readonly ages = computed(() => ageCardsOf(this.people()));
   protected readonly sectors = computed(() => sectorCounts(this.people()));
   protected readonly education = computed(() => educationOf(this.people()));
   protected readonly work = computed(() => workOf(this.people()));
@@ -975,9 +976,7 @@ export class LiveHouseholdPage {
     const a = this.apps();
     const fourPs = this.sectors().tiles.find((t) => t.cls === '4Ps Beneficiary')?.n ?? 0;
     const help = this.needHelp();
-    const py = this.pyramid();
-    const w = +py.left.total,
-      m = +py.right.total;
+    const { women: w, men: m } = this.ages();
     const sexes = [w ? `${w} ${w === 1 ? 'woman' : 'women'}` : '', m ? `${m} ${m === 1 ? 'man' : 'men'}` : ''].filter(Boolean).join(' · ');
     const kinds = (['dokyu', 'tulong'] as const)
       .filter((k) => a && !a.withheld.includes(k))

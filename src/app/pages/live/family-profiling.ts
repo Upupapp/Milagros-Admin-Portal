@@ -16,6 +16,7 @@ import {
 } from '../../core/evacuee-profiling-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
+import { AgeCard, AgeCards, AgeTotal } from '../age-cards';
 import { PageFrame } from '../page-frame';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { Toasts } from '../../core/toast';
@@ -33,7 +34,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
  */
 @Component({
   selector: 'app-family-profiling',
-  imports: [PageFrame, Icon],
+  imports: [PageFrame, Icon, AgeCards],
   template: `
     <app-page-frame [tab]="tab" active="evacuee-monitoring" title="Evacuee family profiling" [live]="true"
       desc="The LGU's family profiling form, filled from a center's records.">
@@ -106,28 +107,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           <p class="muted" role="status">Loading the summary…</p>
         } @else if (summary(); as s) {
           @if (s.people) {
-            <div class="who">
-              <p class="total"><b>{{ s.people }}</b><span>{{ s.people === 1 ? 'person' : 'people' }}<br />in {{ s.families }} {{ s.families === 1 ? 'family' : 'families' }}</span></p>
-              @if (male() + female()) {
-                <div class="split">
-                  <p><span class="m">Male {{ male() }}</span><span class="f">Female {{ female() }}</span></p>
-                  <div class="bar" aria-hidden="true">@if (male()) { <i class="m" [style.flex-grow]="male()"></i> }@if (female()) { <i class="f" [style.flex-grow]="female()"></i> }</div>
-                </div>
-              }
-            </div>
-            <ul class="ages" aria-label="People by age group">
-              @for (g of groups(); track g.key) {
-                <li [class.none]="!g.total">
-                  <b class="n">{{ g.total }}</b>
-                  <svg class="fig" [attr.viewBox]="g.key === 'senior_60_plus' ? '0 0 30 36' : '4 0 16 36'" [attr.height]="g.tall" aria-hidden="true"><circle cx="12" cy="6" r="5" /><path d="M5 17a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v8h-3v10H8V25H5z" />@if (g.key === 'senior_60_plus') { <path class="cane" d="M22 35V21a2.5 2.5 0 0 1 5 0" /> }</svg>
-                  <span class="g">{{ g.name }}</span><small>{{ g.ages }}</small>
-                  <span class="mf">@if (g.total) { <span [class.m]="g.male">{{ g.male }} male</span><span [class.f]="g.female">{{ g.female }} female</span> } @else { <span>No one</span> }</span>
-                </li>
-              }
-              @if (unbanded()) {
-                <li class="out"><b class="n">{{ unbanded() }}</b><app-icon class="fig" name="alert" [size]="20" /><span class="g">Not in a group</span><small>{{ outside() }}</small></li>
-              }
-            </ul>
+            <app-age-cards [cols]="4" [cards]="ageCards()" [total]="ageTotal()" />
           }
           @if (s.people && (s.rooms.length || s.withheld_families)) {
             <ul class="rooms" aria-label="People by room">
@@ -190,26 +170,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
     .shead h2 { margin: 0; }
     .shead small { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
     .xls { width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-sm); background: var(--brand-50); color: var(--brand-700); display: grid; place-items: center; font-size: var(--fs-2xs); font-weight: 600; }
-    .who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); }
-    .total { margin: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); line-height: 1.3; color: var(--text); }
-    .total b { font-size: var(--fs-4xl); line-height: 1; font-weight: 700; color: var(--ink); }
-    .split { flex: 1 1 14rem; min-width: 0; }
-    .split p { margin: 0 0 var(--s-1); display: flex; justify-content: space-between; gap: var(--s-3); font-size: var(--fs-md); font-weight: 600; }
-    .split p .m { color: var(--brand-700); } .split p .f { color: var(--purple-700); }
-    .bar { display: flex; gap: var(--s-0); height: 12px; border-radius: var(--r-pill); overflow: hidden; }
-    .bar i { flex: 0 1 0; min-width: 4px; } .bar .m { background: var(--brand); } .bar .f { background: var(--purple); }
-    .ages, .rooms { list-style: none; margin: 0; padding: 0; }
-    .ages { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(8.5rem, (100% - 3 * var(--s-2)) / 4), 1fr)); gap: var(--s-2); }
-    .ages li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; padding: var(--s-3); border: 1px solid var(--brand-100); border-radius: var(--r-md); background: var(--brand-wash); }
-    .ages .n { font-size: var(--fs-3xl); line-height: 1.2; font-weight: 700; color: var(--ink); }
-    .ages .fig { align-self: end; fill: currentColor; color: var(--slate); } .ages .cane { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-    .ages .g { grid-column: 1 / -1; margin-top: var(--s-1); font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
-    .ages small { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--muted); }
-    .mf { grid-column: 1 / -1; margin-top: var(--s-2); display: flex; flex-wrap: wrap; gap: var(--s-1); }
-    .mf span { padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
-    .mf .m { background: var(--brand-100); color: var(--brand-700); } .mf .f { background: color-mix(in srgb, var(--purple) 16%, var(--white)); color: var(--purple-700); }
-    .ages .none { border-style: dashed; border-color: var(--line); background: var(--white); } .none .n, .none .g { color: var(--muted); font-weight: 500; } .none .fig { opacity: 0.4; }
-    .ages .out { border-color: var(--gold-300); background: var(--gold-50); } .out .n, .out .g, .out small, .out .fig { color: var(--gold-800); } .ages .out .fig { align-self: center; fill: none; }
+    .rooms { list-style: none; margin: 0; padding: 0; }
     .rooms { display: flex; flex-wrap: wrap; gap: var(--s-2); } .rooms li { padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--paper); color: var(--text); font-size: var(--fs-sm); }
     .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); padding-block: var(--s-8); text-align: center; }
     .empty h3, .empty p { margin: 0; } .empty p { color: var(--muted); }
@@ -267,13 +228,34 @@ export class FamilyProfiling {
       .filter((d) => d.people > 0)
       .map((d) => ({ ...d, text: DIFFERENCE_TEXT[d.code] ?? d.code })),
   );
-  /** Each age group with its people, the sexes added up (the file keeps them apart). */
-  readonly groups = computed(() => {
+  /** Each age group with its people, the sexes added up (the file keeps them apart); last, the people no group holds. */
+  readonly ageCards = computed<AgeCard[]>(() => {
     const d = this.summary()?.distribution;
-    return d ? BANDS.map((b) => ({ ...b, ...d[b.key], total: d[b.key].male + d[b.key].female })) : [];
+    if (!d) return [];
+    const groups = BANDS.map((b) => ({
+      key: b.key,
+      name: b.name,
+      ages: b.ages,
+      tall: b.tall,
+      senior: b.key === 'senior_60_plus',
+      n: String(d[b.key].male + d[b.key].female),
+      male: String(d[b.key].male),
+      female: String(d[b.key].female),
+    }));
+    const n = this.unbanded();
+    return n ? [...groups, { key: 'out', name: 'Not in a group', ages: this.outside(), tall: 0, n: String(n), out: true }] : groups;
   });
-  readonly male = computed(() => this.groups().reduce((n, g) => n + g.male, 0));
-  readonly female = computed(() => this.groups().reduce((n, g) => n + g.female, 0));
+  readonly ageTotal = computed<AgeTotal | null>(() => {
+    const s = this.summary();
+    if (!s) return null;
+    const sum = (sex: 'male' | 'female') => String(BANDS.reduce((n, b) => n + s.distribution[b.key][sex], 0));
+    return {
+      n: String(s.people),
+      words: [s.people === 1 ? 'person' : 'people', 'in ' + s.families + (s.families === 1 ? ' family' : ' families')],
+      male: sum('male'),
+      female: sum('female'),
+    };
+  });
   /** People the template's bands cannot hold: no date of birth or no recorded sex. */
   readonly unbanded = computed(() => {
     const n = this.summary()?.distribution.not_classified;

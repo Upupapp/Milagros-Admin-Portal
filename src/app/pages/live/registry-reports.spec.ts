@@ -45,6 +45,48 @@ describe('Registry reports (Esperanza)', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows residents by age and sex as cards on the screen; an age group it does not know stays a table', async () => {
+    const report = (first: string) => ({
+      title: 'POPULATION SUMMARY',
+      office: null,
+      subOffice: null,
+      period: 'As of today',
+      summary: [],
+      signatures: [],
+      sections: [
+        {
+          title: 'Residents by age and sex',
+          columns: ['Age group', 'Male', 'Female', 'Sex not recorded', 'Total'],
+          rows: [
+            [first, 0, 0, 0, 0],
+            ['31-59', 5, 4, 0, 9],
+            ['60 and over', 0, 1, 0, 1],
+            ['Age not recorded', 0, 0, 2, 2],
+          ],
+          total: ['Total', 5, 5, 2, 12],
+        },
+      ],
+    });
+    const population = vi.fn().mockResolvedValueOnce(report('0-5')).mockResolvedValueOnce(report('0-9'));
+    const f = setup(RegistryReports, exporter, { population } as unknown as Partial<RegistryApi>);
+    const el = f.nativeElement as HTMLElement;
+    button(el, 'Preview').click();
+    await settle(f);
+    const words = (x: Element) => x.textContent!.replace(/\s+/g, ' ').trim();
+    expect(Array.from(el.querySelectorAll('.ages li')).map(words)).toEqual([
+      '0 Under 6 0–5 years No one',
+      '9 Adults 31–59 years 5 male 4 female',
+      '1 Seniors 60 and over 0 male 1 female',
+      '2 No age No birth date 2 no sex',
+    ]);
+    expect(words(el.querySelector('.who')!)).toBe('12residents inthe registry Male 5Female 5');
+    expect(el.querySelector('.paper table')).toBeNull();
+    button(el, 'Preview').click();
+    await settle(f);
+    expect(el.querySelector('.ages')).toBeNull();
+    expect(el.querySelector('.paper table')!.textContent).toContain('0-9');
+  });
+
   it('previews the Population Summary with the signature names and downloads the PDF', async () => {
     const population = vi.fn().mockResolvedValue({
       title: 'POPULATION SUMMARY',

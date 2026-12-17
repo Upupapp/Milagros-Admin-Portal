@@ -629,10 +629,16 @@ describe('residents from the server (API mode, A2)', () => {
     expect(text()).not.toContain('· head');
     expect(buttons().some((b) => b.includes(','))).toBe(false);
     // Age and sex: the head (25, Female from her record) and the father (68, Male); the mother has no age or sex.
-    const pyr = body.querySelector('app-pyramid [role=img]')!.getAttribute('aria-label')!;
-    expect(pyr).toContain('60+ Women 0, Men 1');
-    expect(pyr).toContain('18–59 Women 1, Men 0');
-    expect(text()).toContain('Ages 25 to 68 · median 47 · 1 person without an age or sex recorded');
+    const ages = Array.from(body.querySelectorAll('app-age-cards .ages li')).map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
+    expect(ages).toEqual([
+      '0 Under 5 0–4',
+      '0 Children 5–17',
+      '1 Adults 18–59M 00 maleF 11 female',
+      '1 Seniors 60 and overM 11 maleF 00 female',
+      '1 No age No birth date 1 no sex',
+    ]);
+    expect(text()).toContain('Ages 25 to 68 · median 47');
+    expect(body.querySelector('app-age-cards .who')!.textContent).toContain('3');
     // Sectors: senior by age, PWD and 4Ps from the records; the vulnerability record opens for this person.
     const tiles = Array.from(body.querySelectorAll('.tiles li')).map((t) => t.textContent!.replace(/\s+/g, ' ').trim());
     expect(tiles).toEqual(['1 Senior citizen', '0 Solo parent', '1 4Ps beneficiary', '1 PWD']);

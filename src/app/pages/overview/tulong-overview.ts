@@ -9,6 +9,7 @@ import { previous } from '../../core/sakuna-analytics-api';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
+import { AgeCard, AgeCards } from '../age-cards';
 import { Legend, LegendItem, LineChart, LineSeries, Pictogram, Waffle, dayShort } from './charts';
 import { BudgetMonths, readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { pickupBand } from './bands';
@@ -32,12 +33,12 @@ const OUTCOMES: [string, string][] = [
   ['Rejected', 'var(--rose)'],
 ];
 const CLASSES = ['Senior Citizen', 'Person with Disability (PWD)', 'Solo Parent', '4Ps Beneficiary'];
-/** People served by age (owner, 30 Nov 2026): the server's bands, the words and the board's tones. */
-const AGE_BANDS: [AgeBand, string, string][] = [
-  ['0-17', '0–17', 'var(--brand-300)'],
-  ['18-59', '18–59', 'var(--brand)'],
-  ['60+', '60 and over', 'var(--brand-700)'],
-  ['not_recorded', 'Not recorded', 'var(--slate)'],
+/** People served by age (owner, 30 Nov 2026; as cards, Kim, 18 Dec 2026): the server's bands, the words and the figure's height. */
+const AGE_BANDS: [AgeBand, string, string, number][] = [
+  ['0-17', 'Children', '0–17', 20],
+  ['18-59', 'Adults', '18–59', 28],
+  ['60+', 'Seniors', '60 and over', 28],
+  ['not_recorded', 'No age', '', 0],
 ];
 /**
  * The age fields are checked only when the server sends them: an older server has none, and the block then says
@@ -56,7 +57,6 @@ function ageShape(d: ServiceAnalytics): Shape {
   );
   return { by_age: 'array', by_age_hidden_table: 'boolean', by_age_sentence: 'string?', ...cells };
 }
-const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
 
 /**
  * Tulong overview (DB-23, OVERVIEW-SPEC §7.2) from `service-analytics?kind=tulong`. The queue leads. Only cash payouts
@@ -65,7 +65,7 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
  */
 @Component({
   selector: 'app-tulong-overview',
-  imports: [OverviewFrame, OverviewBlock, StageStrip, Waffle, Pictogram, Legend, RouterLink, LineChart],
+  imports: [OverviewFrame, OverviewBlock, StageStrip, Waffle, Pictogram, Legend, RouterLink, LineChart, AgeCards],
   template: `
     <!-- UI review FE-17 (owner-approved, 3 Dec 2026): the overview in three parts, as on the Sakuna overview, so each fits
          about one scroll. The four key figures stay at the top of every part; ?part=money or ?part=people keeps the part. -->
@@ -83,16 +83,8 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
       </app-overview-block>
 
       <app-overview-block heading="People served by age" span="one" subject="Age figures" [state]="ageState()" [source]="ageSrc()" [error]="r.error()" (retry)="r.retry()"
-        [aside]="ageAside()" caption="Approved applicants in this range, by their age today" emptyText="No approved applications in this range.">
-        @if (ages(); as a) {
-          @if (a.hidden) { <p class="line" role="status">{{ a.hidden }}</p> }
-          @else {
-            <ul class="hb ages" aria-label="Approved applicants in this range, by their age today">@for (b of a.bars; track b.key) {
-              <li><span class="hn">{{ b.label }}</span><span class="ht" aria-hidden="true">@if (b.few) { <span class="hm" [style.background]="b.tone"></span> } @else { <span [style.width.%]="b.pct" [style.background]="b.tone"></span> }@if (b.extra) { <span class="hx" [style.width.%]="b.extra"></span> }</span><b class="hv">{{ b.text }}</b></li>
-            }</ul>
-            @if (a.protectedLine) { <p class="muted">{{ a.protectedLine }}</p> }
-          }
-        }
+        [aside]="ageAside()" [info]="ageInfo()">
+        @if (ages(); as a) { <app-age-cards [compact]="true" [cards]="a.cards" [safe]="a.safe" name="Approved applicants in this range, by their age today" /> }
       </app-overview-block>
       } @else if (rows().applications[0].note) { <p class="muted rowfold">{{ rows().applications[0].note }}</p> }
 
@@ -182,13 +174,13 @@ const sentenceOf = (s: string) => (/[.!?]$/.test(s) ? s : s + '.');
     .budgets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
     .budgets li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); font-size: var(--fs-sm); }
     .budgets b { font-weight: 500; } .budgets a { font-size: var(--fs-sm); }
+    app-age-cards { flex: 1 0 auto; }
     .hb { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
     .hb li { display: grid; grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr) minmax(var(--s-8), max-content); align-items: center; gap: var(--s-3); font-size: var(--fs-sm); }
-    .hb.ages li { grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr) minmax(var(--s-8), max-content); }
     .hn { min-width: 0; overflow-wrap: anywhere; } .hv { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
     .ht { display: flex; height: var(--s-4); border-radius: var(--r-sm); background: var(--slate-50); overflow: hidden; }
-    .ht span { display: block; height: 100%; background: var(--brand); } .ht .hx { background: var(--brand-100); } .ht .hm { width: var(--s-1); }
-    @media (max-width: 480px) { .hb li, .hb.ages li { grid-template-columns: 1fr auto; } .hb .ht { grid-column: 1 / -1; grid-row: 2; } }
+    .ht span { display: block; height: 100%; background: var(--brand); }
+    @media (max-width: 480px) { .hb li { grid-template-columns: 1fr auto; } .hb .ht { grid-column: 1 / -1; grid-row: 2; } }
   `,
 })
 export class TulongOverview {
@@ -450,59 +442,46 @@ export class TulongOverview {
       d = figuresOf(src);
     return d && !Array.isArray(d.by_age) ? { ...src!, status: 'unavailable' as const, reasons: [AGES_NEED_SERVER], data: null } : src;
   });
-  readonly ageState = computed(() => stateFrom(this.r, this.ageSrc(), (d) => d.approved_applicants === 0));
+  readonly ageState = computed(() => stateFrom(this.r, this.ageSrc()));
   protected readonly ageAside = computed(() => {
     const d = figuresOf(this.ageSrc());
-    return d && d.approved_applicants ? plural(d.approved_applicants, 'person', 'people') : '';
+    return d ? plural(d.approved_applicants, 'person', 'people') : '';
   });
   /**
-   * The bands as the server sends them, under the same small-number rule as the other people figures: a count it
-   * cannot show exactly comes as "<5" or a range (drawn solid to its least, pale to its most); a table it hides is said
-   * in its own words.
+   * The bands as the server sends them, under the same small-number rule as the other people figures: 1 to 4 people read
+   * "<5" and a count it cannot show exactly is its range. When it hides the whole table, the cards stay without numbers
+   * and one line says why (Kim, 18 Dec 2026).
    */
   protected readonly ages = computed(() => {
     const d = figuresOf(this.ageSrc());
     if (!d?.by_age) return null;
-    const cells = AGE_BANDS.map(([band, label, tone]) => {
+    const shown = AGE_BANDS.map(([band]) => {
       const c = d.by_age!.find((x) => x.band === band);
-      if (!c) return { key: band, label, tone, min: 0, max: 0, few: false, text: '0' };
-      // Owner, 30 Nov 2026: a band of 1 to 4 people is "fewer than 5" (as the server words it), never a 0 and never a length.
-      const few = c.count === null && c.suppressed === 'under_5';
-      return {
-        key: band,
-        label,
-        tone,
-        min: few ? null : (c.count ?? c.range?.min ?? null),
-        max: few ? null : (c.count ?? c.range?.max ?? null),
-        few,
-        text: c.count !== null ? formatCount(c.count) : c.display,
-      };
+      if (!c) return '0';
+      if (c.count !== null) return formatCount(c.count);
+      return c.suppressed === 'under_5' ? '<5' : c.display;
     });
-    // The whole chart is hidden only when the server says so (fewer than 5 people served), or sends no band at all.
-    const hidden =
-      d.by_age_hidden_table || cells.every((x) => x.min === null && !x.few)
-        ? sentenceOf(d.by_age_sentence || 'Too few people in this selection to show safely')
-        : '';
-    const top = Math.max(1, ...cells.map((x) => x.max ?? 0));
-    const few = cells.find((x) => x.few);
-    return {
-      hidden,
-      bars: cells.map((x) => {
-        const lo = x.min ?? 0,
-          hi = x.max ?? lo;
-        return {
-          ...x,
-          pct: lo > 0 ? Math.max(2, (lo / top) * 100) : 0,
-          extra: hi > lo ? ((hi - lo) / top) * 100 : 0,
-        };
-      }),
-      protectedLine: [
-        few ? 'So no one can be singled out, an age band with 1 to 4 people shows as "' + few.text + '".' : '',
-        cells.some((x) => !x.few && x.min !== x.max) ? "A count that can't be shown exactly shows as a range." : '',
-      ]
-        .filter(Boolean)
-        .join(' '),
-    };
+    const gone = !!d.by_age_hidden_table || shown.every((n) => n === 'hidden');
+    const cards = AGE_BANDS.map(([key, name, ages, tall], i): AgeCard => ({
+      key,
+      name,
+      ages,
+      tall,
+      senior: key === '60+',
+      out: key === 'not_recorded',
+      n: gone ? 'hidden' : shown[i],
+    }));
+    return { cards, safe: gone ? 'Too few people to show their ages safely.' : '' };
+  });
+  /** What the counts are, and how the protected ones read when there are any. */
+  protected readonly ageInfo = computed(() => {
+    const n = this.ages()?.cards.map((c) => c.n);
+    if (!n) return '';
+    return (
+      'Approved applicants in this range, by their age today.' +
+      (n.includes('<5') ? ' So no one can be singled out, a group of 1 to 4 people shows as "<5".' : '') +
+      (n.some((x) => x.includes('–')) ? " A count that can't be shown exactly shows as a range." : '')
+    );
   });
 
   /** v0.8: the server's sentences only (the export prints the same); a reply that did not arrive adds none. */

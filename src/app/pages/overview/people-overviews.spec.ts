@@ -259,6 +259,10 @@ describe('DB-31 Residents overview', () => {
     expect(t).toContain('Age Male Female All 18–29 12 <5 15');
     expect(t).toContain('30–44 30 hidden hidden');
     expect(t).toContain('All ages 42 <5 50');
+    // The cards (Kim, 18 Dec 2026): the same figures as sent; a total that is hidden is a dash, and no bar is drawn from a protected total.
+    expect(t).toContain(
+      '50 residents on the app Male 42 Female <5 15 Youth 18–29 years 12 male <5 female – Hidden Adults 30–44 years Hidden',
+    );
     // QA3-P07, UX-41b
     expect(t).toContain(
       "Counts are protected barangay by barangay so no one can be singled out; a figure that can't be shown exactly appears as a range, such as 12–20.",
@@ -431,7 +435,9 @@ describe('DB-33 Payments overview', () => {
       ...RESIDENTS,
       demographics: ok({ ...RESIDENTS.demographics.data, unit: 'barangay', barangays: 27, hidden_barangays: 4, age_by_sex: hidden }),
     });
-    expect(x.block('Who is on the app')).toContain('Too few residents in this selection to show safely. Registered residents: 11.');
+    expect(x.block('Who is on the app')).toBe(
+      'Who is on the app 11 residents on the app – Hidden Youth 18–29 years Hidden – Hidden Adults 30–44 years Hidden Too few residents to show their ages safely.',
+    );
     expect(x.block('Who is on the app')).not.toContain('0–11');
     // QA4-P04: no range caption over a hidden table.
     expect(x.block('Who is on the app')).not.toContain('appears as a range');
@@ -487,8 +493,8 @@ describe('DB-33 Payments overview', () => {
       demographics: ok(hidden),
       funnel: ok({ ...RESIDENTS.funnel.data, id_issued: null, id_issued_reason: 'DIGITAL_ID_SCOPE_NARROWER' }),
     });
-    expect(block('Who is on the app')).toContain('Too few residents in this selection to show safely');
-    expect(block('Who is on the app')).not.toContain('18–29');
+    expect(block('Who is on the app')).toContain('Too few residents to show their ages safely.');
+    expect(block('Who is on the app')).not.toContain('Show as a table');
     expect(block('From sign-up to Resident ID')).toContain('ID issued Not shown: your Resident ID access covers fewer barangays');
   });
 

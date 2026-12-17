@@ -7,23 +7,10 @@ import { QueueRow, ResidentsApi } from '../../core/residents-api';
 import { toneOf } from '../../core/status';
 import { RouterLink } from '@angular/router';
 import { waitDays } from '../../core/service-analytics-api';
-import {
-  Funnel,
-  LabelBars,
-  Legend,
-  LegendItem,
-  LineChart,
-  LineSeries,
-  Lollipop,
-  Pyramid,
-  PyramidCell,
-  Segment,
-  SegmentBar,
-  dayShort,
-} from './charts';
+import { Funnel, LabelBars, Legend, LegendItem, LineChart, LineSeries, Lollipop, Segment, SegmentBar, dayShort } from './charts';
 import { verifyBand } from './bands';
 import { SectionCard } from './section-cards';
-import { Cell } from '../../core/people-analytics-api';
+import { AgeCard, AgeCards, AgeTotal } from '../age-cards';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame } from './overview-frame';
@@ -35,6 +22,15 @@ const AGE_BANDS: Record<string, string> = {
   '1_to_2_days': '1 to 2 days',
   '3_to_6_days': '3 to 6 days',
   '7_days_or_more': '7 days or more',
+};
+/** The server's age bands on the cards: the name, the ages and how tall the figure stands. */
+const AGE_WORDS: Record<string, [name: string, ages: string, tall: number]> = {
+  '0-17': ['Children', '0–17 years', 20],
+  '18-29': ['Youth', '18–29 years', 28],
+  '30-44': ['Adults', '30–44 years', 28],
+  '45-59': ['Middle age', '45–59 years', 28],
+  '60+': ['Seniors', '60 and over', 28],
+  'Not recorded': ['No age', 'No birth date', 0],
 };
 const CHANNEL_WORDS: Record<string, string> = { app: 'App', walk_in: 'Walk-in', outreach: 'Outreach', not_recorded: 'Not recorded' };
 const SUPPRESSION =
@@ -48,7 +44,7 @@ const SUPPRESSION =
  */
 @Component({
   selector: 'app-residents-overview',
-  imports: [OverviewFrame, OverviewBlock, RouterLink, LineChart, Legend, Funnel, SegmentBar, LabelBars, Pyramid, Lollipop],
+  imports: [OverviewFrame, OverviewBlock, RouterLink, LineChart, Legend, Funnel, SegmentBar, LabelBars, Lollipop, AgeCards],
   template: `
     <app-overview-frame section="residents" [ctl]="ctl" [serverExport]="canExportFlag()" [allTest]="allTest()" [sectionFilter]="sectorFilter" [generated]="[r.data()?.generated_at]" [sections]="sections()" sectionLook="kpi">
       @if (sectorNote()) { <p class="note warn rowfold" role="status">{{ sectorNote() }}</p> }
@@ -83,16 +79,10 @@ const SUPPRESSION =
       </app-overview-block>
       } @else if (rows()[1].note) { <p class="muted rowfold" style="order: 3">{{ rows()[1].note }}</p> }
       @if (rows()[2].show) {
-      <app-overview-block style="order: 5" heading="Who is on the app" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [caption]="table()?.hidden_table ? '' : suppression">
-        @if (pyr()) { <span head><app-legend [items]="pyrLegend" /></span> }
-        @if (table()?.hidden_table) {
-          <p class="line" role="status">{{ hiddenSentence() }}</p>
-          <p class="muted">Registered residents: {{ formatCount(table()!.total) }}.</p>
-        } @else if (pyr(); as py) {
-          <!-- GF-09 (R-5): the board's pyramid; a protected cell is solid to its minimum with a light extension to its maximum, labelled as the server sends it. -->
-          <app-pyramid name="Registered residents by age and sex" [bands]="py.bands" [left]="py.left" [right]="py.right" />
-          @if (py.others) { <p class="muted">{{ py.others }}</p> }
-          <details><summary class="muted">Show as a table</summary>
+      <app-overview-block style="order: 5" heading="Who is on the app" subject="Age and sex figures" [state]="demoState()" [source]="demo()" [error]="r.error()" (retry)="r.retry()" [info]="table() && !table()!.hidden_table ? suppression : ''">
+        @if (ageCards().length) { <app-age-cards name="Registered residents by age and sex" [cards]="ageCards()" [total]="ageTotal()" [safe]="table()?.hidden_table ? 'Too few residents to show their ages safely.' : ''" /> }
+        @if (table() && !table()!.hidden_table) {
+          <details><summary><span class="muted">Ages as of today</span><span class="link">Show as a table</span></summary>
           @if (table(); as t) {
           <div class="scroll-x" tabindex="0" role="region" aria-label="Age and sex table; scroll sideways for every column"><table class="age"><caption class="sr-only">Registered residents by age and sex</caption>
             <thead><tr><th>Age</th>@for (c of t.columns; track c; let j = $index) { @if (keep()[j]) { <th>{{ colWord(c) }}</th> } }<th>All</th></tr></thead>
@@ -104,9 +94,8 @@ const SUPPRESSION =
             </tbody>
           </table></div>
           }
-          </details>
           @if (droppedLine()) { <p class="muted">{{ droppedLine() }}</p> }
-          <p class="muted">Age today, in Manila, of registered residents.</p>
+          </details>
         }
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold" style="order: 5">{{ rows()[2].note }}</p> }
@@ -171,7 +160,9 @@ const SUPPRESSION =
     .who { display: flex; flex-direction: column; min-width: 0; } .who .muted { font-size: var(--fs-xs); } .tags { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-1); flex: none; }
     .cap { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .added { display: flex; flex-direction: column; gap: var(--s-1); } .added .muted { font-size: var(--fs-xs); }
-    details > summary { min-height: var(--ctl-sm); display: list-item; line-height: var(--ctl-sm); cursor: pointer; }
+    details > summary { min-height: var(--ctl-sm); display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); list-style: none; cursor: pointer; } details > summary::-webkit-details-marker { display: none; }
+    app-age-cards { flex: 1 0 auto; }
+    summary .link { color: var(--brand-700); font-size: var(--fs-sm); text-decoration: underline; }
     .note.warn { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
   `,
 })
@@ -401,11 +392,7 @@ export class ResidentsOverview {
       };
     });
   });
-  /** v0.8 (UX-41, QA3-P10): the server hides a table that would say nothing exact; its sentence is the page's and the export's. */
-  protected readonly hiddenSentence = computed(() => {
-    const s = this.table()?.sentence || 'Too few residents in this selection to show safely';
-    return /[.!?]$/.test(s) ? s : s + '.';
-  });
+  /** v0.8 (UX-41, QA3-P10): the server decides what is hidden; the cards then stay without their numbers. */
   protected readonly table = computed(() => figuresOf(this.demo())?.age_by_sex ?? null);
   constructor() {
     effect(() => {
@@ -522,45 +509,50 @@ export class ResidentsOverview {
       };
     });
   });
-  /** R-5 */
-  protected readonly pyrLegend: LegendItem[] = [
-    { label: 'Women', tone: 'var(--gold-300)' },
-    { label: 'Men', tone: 'var(--brand-700)' },
-  ];
-  protected readonly pyr = computed(() => {
+  /**
+   * Who is on the app as cards (Kim, 18 Dec 2026), from the table as the server protects it: "<5" and ranges read as sent,
+   * and a hidden table keeps its cards without numbers.
+   */
+  protected readonly ageCards = computed<AgeCard[]>(() => {
     const t = this.table();
-    if (!t || t.hidden_table) return null;
-    const col = (words: string[]) => t.columns.findIndex((c) => words.includes(c));
-    const fi = col(['Female', 'Women', 'F']),
-      mi = col(['Male', 'Men', 'M']);
-    if (fi < 0 || mi < 0) return null;
-    const order = t.rows.map((_, i) => i).reverse();
-    const cellOf = (c: Cell): PyramidCell | null => {
-      if (c.suppressed === null && typeof c.value === 'number') return { min: c.value, max: c.value, display: c.display };
-      if (c.range) return { min: c.range.min, max: c.range.max, display: c.display };
-      if (c.suppressed === 'under_5') return { min: 1, max: 4, display: c.display };
-      return { min: 0, max: 0, display: c.display };
-    };
-    const side = (j: number, label: string, tone: string, light: string) => ({
-      label,
-      tone,
-      light,
-      total: t.column_totals[j].display,
-      cells: order.map((i) => cellOf(t.cells[i][j])),
+    if (!t) return [];
+    const fi = this.col(['Female', 'Women', 'F']),
+      mi = this.col(['Male', 'Men', 'M']);
+    return t.rows.map((row, i) => {
+      const [name, ages, tall] = AGE_WORDS[row] ?? [this.band(row), '', 28];
+      const c = t.hidden_table ? null : t.cells[i];
+      const extra = t.columns
+        .map((word, j) => ({ word, j }))
+        .filter(({ j }) => c && j !== fi && j !== mi && !['0', 'hidden'].includes(c[j].display))
+        .map(({ word, j }) => c![j].display + ' ' + (word === 'Not recorded' ? 'no sex' : word.toLowerCase()));
+      return {
+        key: row,
+        name,
+        ages,
+        tall,
+        senior: row === '60+',
+        out: row === 'Not recorded',
+        n: c ? t.row_totals[i].display : 'hidden',
+        male: c?.[mi]?.display,
+        female: c?.[fi]?.display,
+        extra,
+      };
     });
-    const others = t.columns
-      .map((c, j) => ({ c, j }))
-      .filter(({ j }) => j !== fi && j !== mi && this.keep()[j])
-      .map(({ c, j }) => this.colWord(c) + ': ' + t.column_totals[j].display)
-      .join(' · ');
-    // QA3-P10: the server decides what is hidden; a table of ranges is drawn as ranges, never swapped for a sentence here.
+  });
+  protected readonly ageTotal = computed<AgeTotal | null>(() => {
+    const t = this.table();
+    if (!t) return null;
+    const of = (words: string[]) => (t.hidden_table ? undefined : t.column_totals[this.col(words)]?.display);
     return {
-      bands: order.map((i) => this.band(t.rows[i])),
-      left: side(fi, 'Women', 'var(--gold-300)', 'var(--gold-50)'),
-      right: side(mi, 'Men', 'var(--brand-700)', 'var(--brand-100)'),
-      others,
+      n: formatCount(t.total),
+      words: [t.total === 1 ? 'resident' : 'residents', 'on the app'],
+      male: of(['Male', 'Men', 'M']),
+      female: of(['Female', 'Women', 'F']),
     };
   });
+  private col(words: string[]) {
+    return this.table()?.columns.findIndex((c) => words.includes(c)) ?? -1;
+  }
   // GF-03 (R-s1 to R-s3), Residents board (owner, 24 Nov 2026): the section cards lead the page in the key-figure look,
   // each with its chart along the bottom, and only for a page the person can open. The figures are the blocks' own.
   protected readonly sections = computed<SectionCard[]>(() => {

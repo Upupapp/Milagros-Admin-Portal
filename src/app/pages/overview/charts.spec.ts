@@ -15,7 +15,6 @@ import {
   PairedBars,
   Pictogram,
   ProgressBar,
-  Pyramid,
   RingGauge,
   SegmentBar,
   SemiGauge,
@@ -355,37 +354,6 @@ describe('GF-01 rows', () => {
     expect(bars[1].style.color).toBe('var(--ink)');
     expect(bars[2].classList.contains('none')).toBe(true);
     expect(r.text).toContain('Claimed Not recorded');
-  });
-  it('Pyramid: solid to the minimum, a light extension to the maximum, labeled as sent', () => {
-    const r = render(Pyramid, {
-      name: 'Age and sex',
-      bands: ['60+', '18–24'],
-      left: {
-        label: 'Women',
-        tone: 'var(--gold-300)',
-        light: 'var(--gold-50)',
-        total: '17',
-        cells: [
-          { min: 12, max: 12, display: '12' },
-          { min: 1, max: 4, display: '<5' },
-        ],
-      },
-      right: {
-        label: 'Men',
-        tone: 'var(--brand-700)',
-        light: 'var(--brand-100)',
-        total: '12–20',
-        cells: [
-          { min: 12, max: 20, display: '12–20' },
-          { min: 0, max: 0, display: '0' },
-        ],
-      },
-    });
-    expect(r.text).toContain('Women · 17');
-    expect(r.text).toContain('<5');
-    const ext = Array.from(r.el.querySelectorAll('.side.r .ext')) as HTMLElement[];
-    expect(parseFloat(ext[0].style.width)).toBeGreaterThan(0);
-    expect(r.aria()).toContain('60+ Women 12, Men 12–20');
   });
   it('PairedBars: before and this range on one scale, both labeled, the change chip with its words', () => {
     const r = render(PairedBars, {
