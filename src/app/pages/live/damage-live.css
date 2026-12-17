@@ -714,10 +714,28 @@ app-page-frame {
   color: var(--ink);
   font-size: var(--fs-sm);
 }
-/* What just happened, such as Sent for municipal review: light yellow (owner, 18 Dec 2026). */
+/* What just happened, such as Sent for municipal review: a white card with a green check (owner, 18 Dec 2026). */
 .note.notice {
-  background: var(--note-yellow);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  border: 1px solid var(--brand);
+  background: var(--white);
   font-weight: 600;
+}
+.did {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--white);
+}
+.did.info {
+  background: none;
+  color: var(--brand);
 }
 .note.warn {
   background: var(--gold-50);

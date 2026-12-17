@@ -11,7 +11,7 @@
 
 @if(!canView()){<section class="card"><h2>This page needs Damage &amp; needs access</h2><p>Ask an administrator for it.</p></section>}@else{
 @if(error()&&view!=='capture'&&!deciding()){<p class="note bad" role="alert">{{error()}}</p>}
-@if(notice()){<p class="note notice" role="status">{{notice()}}</p>}
+@if(notice()){<p class="note notice" role="status"><span class="did" [class.info]="noticeIcon()==='info'"><app-icon [name]="noticeIcon()" [size]="noticeIcon()==='info'?20:14" /></span>{{notice()}}</p>}
 @if(busy()){<p class="note" role="status" aria-busy="true">Loading…</p>}
 @if(requiresReload()&&!writing()){<section class="note warn"><h2>Saved, but the page could not refresh</h2><p>Reload the assessment before you change or send it.</p><button class="btn" [disabled]="busy()||uploading()" (click)="reload()">Reload the assessment</button></section>}
 

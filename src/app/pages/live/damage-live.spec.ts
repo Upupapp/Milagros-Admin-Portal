@@ -609,6 +609,9 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(page.bundle()?.assessment.status).toBe('submitted');
     expect(page.requiresReload()).toBe(false);
     expect(page.notice()).toContain('Sent for municipal review');
+    expect(page.noticeIcon()).toBe('tick');
+    page.notice.set('The file is back. Reload the assessment before you validate it.');
+    expect(page.noticeIcon()).toBe('info');
   });
   it('saves How checked from the ticks, and reads a typed answer back under Others', async () => {
     const { page, el, settle } = fresh({ id: true });

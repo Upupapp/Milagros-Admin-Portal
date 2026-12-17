@@ -152,6 +152,8 @@ export class LiveDamagePage {
   readonly requiresReload = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  /** A check for what was done; an i when the message asks for something or says a choice was cleared. */
+  readonly noticeIcon = computed(() => (/were cleared|Reload the/.test(this.notice()) ? 'info' : 'tick'));
   /** How checked, as ticks: the listed ways, and the typed one under Others. */
   readonly wayList = WAYS;
   readonly ways = signal<string[]>([]);
