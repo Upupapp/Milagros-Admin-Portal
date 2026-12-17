@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError } from '../../core/api-client';
-import { AuditEntry, actionLabel, actorLabel, isView } from '../../core/audit-labels';
+import { AuditEntry, actionLabel, actorLabel, auditRecord, auditSentence, isView, withoutRepeats } from '../../core/audit-labels';
 import { until } from '../../../testing/until';
 import { LiveAuditLog } from './audit-log';
 
@@ -67,6 +67,31 @@ describe('Audit log labels', () => {
   });
 });
 
+describe('Audit log sentences (Flow 4)', () => {
+  const names = { people: new Map([['editor1', 'Content Editor 1']]), contacts: new Map([['c-1', 'Tawad evacuation desk']]) };
+  it('names who got which role, whose contacts area changed and which contact was edited', () => {
+    const role = entry('r', 'staff_user.role.apply', 'staff_user', {
+      entity_id: 'editor1',
+      before: { name: 'Content Editor 1', role: 'Content editor' },
+      after: { name: 'Content Editor 1', role: 'MDRRMO staff' },
+    });
+    expect(auditSentence(role, names)).toBe('Gave Content Editor 1 the role MDRRMO staff (was Content editor)');
+    expect(auditRecord(role, names)).toEqual({ text: 'Content Editor 1', link: '/access/admin-users', query: { person: 'editor1' } });
+    const area = entry('s', 'coordination.scope_assign', 'coordination_access', { after: { person_id: 'editor1' } });
+    expect(auditSentence(area, names)).toBe('Set which emergency contacts Content Editor 1 can see');
+    const edit = entry('e', 'coordination.edit', 'coordination_contact', { entity_id: 'c-1' });
+    expect(auditSentence(edit, names)).toBe('Edited the emergency contact Tawad evacuation desk');
+    expect(auditRecord(edit, names).link).toBe('/access/audit-log/operational');
+    expect(auditSentence(edit)).toBe('Edited an emergency contact');
+  });
+  it('shows a repeat of the same entry once', () => {
+    const a = entry('a', 'view_as.start', 'staff_user', { actor_user_id: 'u', entity_id: 'editor1', at: '2026-12-12T01:00:03Z' });
+    const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z' };
+    const c = { ...a, id: 'c', at: '2026-12-12T00:50:00Z' };
+    expect(withoutRepeats([a, b, c]).map((x) => x.id)).toEqual(['a', 'c']);
+  });
+});
+
 describe('Audit log page', () => {
   it('shows changes only by default, reading on until a page is found, and Next continues from there', async () => {
     const views = Array.from({ length: 90 }, (_, i) => entry('v' + i, 'request_chat.list', 'request_chat'));
@@ -78,7 +103,7 @@ describe('Audit log page', () => {
     await s.settle(() => s.rows().length === 2);
     expect(s.rows()[0]).toContain('Published a relief rule');
     expect(s.rows()[0]).toContain('Relief rule');
-    expect(s.rows()[1]).toContain('Started viewing the portal as another staff member');
+    expect(s.rows()[1]).toContain('Looked at the portal as another staff member');
     expect(get).toHaveBeenCalledTimes(2);
     expect(get.mock.calls[1][1].query.cursor).toBe('c1');
     expect(s.el.textContent).not.toContain('Viewed the request chat list');

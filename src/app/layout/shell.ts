@@ -544,7 +544,9 @@ export class Shell {
       if (picker) picker.value = this.access.current().id;
       return;
     }
-    void this.router.navigateByUrl('/');
+    // Flow 4 (17 Dec 2026): back to your own view, you are back where you started viewing (Admin users, say).
+    const back = id === this.access.signedIn()?.id ? this.access.takeViewAsReturn() : '';
+    void this.router.navigateByUrl(back || '/');
   }
 }
 

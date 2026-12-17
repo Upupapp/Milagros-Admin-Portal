@@ -156,7 +156,7 @@ export function scopeWords(s: CoordinationScope, barangays: ReadonlyMap<string, 
   return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
 export const NO_DIRECTORY_SCOPE =
-  'You have no directory scope yet, so no contact is listed here and you cannot add one. A Super Admin assigns it under Access control › Permissions.';
+  'You have no contacts area yet, so no contact is listed here and you cannot add one. A Super Admin sets it under Access control › Permissions › Emergency contacts.';
 export interface CoordinationQuery {
   limit?: number;
   cursor?: string;

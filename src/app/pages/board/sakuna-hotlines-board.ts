@@ -73,7 +73,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
         @if (publicOnly()) {
           <!-- Without the Coordination directory sub function the staff list is refused (403). Show the same public
                list residents read instead of an error, read-only. -->
-          <p class="note" role="status">You are seeing the contacts residents see in the app. {{ noScope() ? 'Editing, verifying and the order need a directory scope, which a Super Admin assigns under Access control › Permissions.' : 'Editing, verifying and the order need access to the Coordination directory.' }}</p>
+          <p class="note" role="status">You are seeing the contacts residents see in the app. {{ noScope() ? 'Editing, verifying and the order need a contacts area, which a Super Admin sets under Access control › Permissions › Emergency contacts.' : 'Editing, verifying and the order need access to the Coordination directory.' }}</p>
           @if (!publicLoading() && !publicList().length) { <p class="bnote">No contact is live in the app right now.</p> }
           @for (p of publicList(); track p.id; let i = $index) {
             <article class="hcard">

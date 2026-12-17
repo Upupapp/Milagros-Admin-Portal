@@ -819,6 +819,22 @@ export class AccessService {
   });
 
   readonly signedIn = computed(() => (this.isApi ? this.self() : (this.people().find((p) => p.id === this.signedInId()) ?? null)));
+  /**
+   * Flow 4 (17 Dec 2026): the page the Super Admin was on when they started viewing the portal as someone, so "Back to
+   * my own view" returns there (Admin users with that person open) instead of the Dashboard.
+   */
+  private readonly viewAsReturn = signal<string>(load('view-as-return', ''));
+  rememberViewAsReturn(url: string) {
+    this.viewAsReturn.set(url);
+    save('view-as-return', url);
+  }
+  /** The page to go back to, once: it is forgotten as it is read. */
+  takeViewAsReturn(): string {
+    const url = this.viewAsReturn();
+    this.viewAsReturn.set('');
+    save('view-as-return', '');
+    return url;
+  }
   /** True while the Super Admin is looking at the portal as someone else. */
   readonly viewingAs = computed(() =>
     this.isApi ? !!this.me()?.viewing_as : !!this.signedInId() && this.signedInId() !== this.currentId(),

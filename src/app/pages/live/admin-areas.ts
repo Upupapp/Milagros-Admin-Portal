@@ -5,6 +5,8 @@ import { fmtDate } from '../../core/dates';
 import { num } from '../../core/money';
 import { barangayHall } from '../../core/barangays';
 import { toneOf } from '../../core/status';
+import type { TabGrant } from '../../core/access';
+import { contactActionWords, contactActions } from '../../core/contacts-access';
 
 /**
  * A5 lists from the backend (API mode), on the same board as A4 content: Directory (offices, officials, barangay
@@ -25,19 +27,33 @@ const KIND_LABELS: Record<string, string> = {
 };
 const ACTION_LABELS: Record<string, string> = { archive: 'Archive', delete: 'Delete', keep: 'Keep' };
 const toNum = (v: unknown) => (s(v).trim() === '' ? undefined : Number(v));
-/** ["Residents (2)", "Dokyu (5)"…] from a role's grant tree: each tab and how many of its pages. */
+/** ["Residents · 2 pages", "Dokyu · 5 pages"…] from a role's grant tree: each section and how many of its pages. */
 function grantList(g: unknown): string[] {
   if (!g || typeof g !== 'object') return [];
-  return Object.entries(g as Record<string, { subs?: string[] }>).map(
-    ([tab, v]) => (tabByKey(tab)?.label ?? tab) + ' (' + (v.subs?.length ?? 0) + ')',
-  );
+  return Object.entries(g as Record<string, { subs?: string[] }>).map(([tab, v]) => {
+    const n = v.subs?.length ?? 0;
+    return (tabByKey(tab)?.label ?? tab) + ' · ' + n + (n === 1 ? ' page' : ' pages');
+  });
+}
+/** Flow 4 (17 Dec 2026): what a role lets its holders do with emergency contacts, in words. */
+function contactsBox(x: ContentItem): string {
+  const actions = contactActions(x['grant'] as Record<string, TabGrant> | undefined);
+  return actions.includes('View') ? contactActionWords(actions) + '.' : "Can't open emergency contacts.";
 }
 /** "Residents (2), Dokyu (5)…", or "No access yet". */
 function grantSummary(g: unknown): string {
   return grantList(g).join(', ') || 'No access yet';
 }
 const scopeText = (x: ContentItem) => (x['scope'] === 'barangay' ? 'Own barangays' : 'Whole LGU');
-const holdersOf = (x: ContentItem) => (Array.isArray(x['holders']) ? (x['holders'] as Record<string, unknown>[]) : []);
+const holdersOf = (x: ContentItem) => (Array.isArray(x['holders']) ? (x['holders'] as unknown[]) : []);
+/** Flow 4 (17 Dec 2026): staff names by person ID, read by the Roles board, so "Held by" names people instead of IDs. */
+const HOLDER_NAMES = new Map<string, string>();
+export function setRoleHolderNames(names: Iterable<readonly [string, string]>) {
+  HOLDER_NAMES.clear();
+  for (const [id, name] of names) HOLDER_NAMES.set(id, name);
+}
+const holderName = (h: unknown) =>
+  typeof h === 'string' ? (HOLDER_NAMES.get(h) ?? h) : s((h as Record<string, unknown> | null)?.['name'] ?? '');
 const kindText = (x: ContentItem) =>
   x['built_in'] ? (x['customized_at'] ? 'Built-in, changed here on ' + fmtDate(s(x['customized_at'])) : 'Built-in') : 'Added here';
 
@@ -89,19 +105,15 @@ export const A5_AREAS: Record<string, Area> = {
         {
           label: 'Held by',
           keys: ['holders'],
-          value: (x) =>
-            holdersOf(x)
-              .map((h) => s(h['name'] ?? h))
-              .join(', ') || 'Nobody yet',
+          value: (x) => holdersOf(x).map(holderName).join(', ') || 'Nobody yet',
         },
         { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
+        { label: 'With emergency contacts', keys: ['grant'], value: contactsBox },
       ],
-      tags: { label: 'Access', keys: ['grant'], of: (x) => grantList(x['grant']), none: 'No access yet' },
+      tags: { label: 'Sections it opens', keys: ['grant'], of: (x) => grantList(x['grant']), none: 'No access yet' },
       icon: 'shield',
-      link: { label: 'Emergency contacts: who can do what', to: '/access/roles/disaster' },
       search: 'Search roles or offices',
       pageSize: 8,
-      foot: 'Delete shows only on roles added here.',
     },
     facts: [
       { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
@@ -111,10 +123,7 @@ export const A5_AREAS: Record<string, Area> = {
       {
         label: 'Held by',
         keys: ['holders'],
-        value: (x) =>
-          Array.isArray(x['holders']) && x['holders'].length
-            ? (x['holders'] as Record<string, unknown>[]).map((h) => s(h['name'] ?? h)).join(', ')
-            : 'Nobody yet',
+        value: (x) => holdersOf(x).map(holderName).join(', ') || 'Nobody yet',
       },
       {
         label: 'Kind',

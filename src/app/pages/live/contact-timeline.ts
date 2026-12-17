@@ -72,20 +72,25 @@ export function timeRange(first: string, last: string): string {
                 <div class="body">
                   <div class="row">
                     <b class="verb">{{ e.v.verb }}</b>
-                    <span class="who">by <b>{{ e.name }}</b>@if (e.role) { <span class="muted"> · {{ e.role }}</span> }</span>
+                    <span class="who">by <b>{{ e.name }}</b>@if (e.role && e.role !== e.name) { <span class="muted"> · {{ e.role }}</span> }</span>
                     <span class="sp"></span>
                     <span class="muted time">{{ e.time }}</span>
                     <details class="tech">
-                      <summary><app-icon name="code" [size]="14" />Everything recorded</summary>
+                      <summary><app-icon name="info" [size]="14" />All details</summary>
                       <app-plain-record [value]="e.a" />
                     </details>
                   </div>
                   @if (e.changes.length) {
+                    <div class="change">
                     <dl class="diff">
                       @for (c of e.changes; track c.key) {
                         <div><dt>{{ c.label }}</dt><dd><s>{{ c.before }}</s><span class="arrow" aria-label="changed to"> → </span><span class="after">{{ c.after }}</span></dd></div>
                       }
                     </dl>
+                    @if (canPutBack()) {
+                      <button type="button" class="btn small" [disabled]="busy()" (click)="putBack.emit({ changes: e.changes })">{{ e.changes.length === 1 ? 'Put back the old value' : 'Put back the old values' }}</button>
+                    }
+                    </div>
                   }
                 </div>
               </li>
@@ -124,6 +129,7 @@ export function timeRange(first: string, last: string): string {
     .tech summary::-webkit-details-marker { display: none; }
     .tech pre { margin: var(--s-1) 0 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--white); border: 1px solid var(--line); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
     .foot { display: flex; justify-content: flex-end; }
+    .change { display: flex; align-items: center; gap: var(--s-2); min-width: 0; } .change .diff { flex: 1; min-width: 0; } .change .btn { flex: none; }
   `,
 })
 export class ContactTimeline {
@@ -136,6 +142,9 @@ export class ContactTimeline {
   readonly more = input(false);
   readonly busy = input(false);
   readonly loadMore = output<void>();
+  /** Flow 4 (17 Dec 2026): an edit's changed fields can be put back to what they were, with one press. */
+  readonly canPutBack = input(false);
+  readonly putBack = output<{ changes: FieldChange[] }>();
   /** Folds of views the person opened, by the id of the fold's newest view. */
   private readonly opened = signal<ReadonlySet<string>>(new Set());
 

@@ -153,6 +153,9 @@ export interface FieldChange {
   label: string;
   before: string;
   after: string;
+  /** The saved values themselves, for "Put back" (Flow 4, 17 Dec 2026). */
+  from?: unknown;
+  to?: unknown;
 }
 
 /**
@@ -179,6 +182,8 @@ export function editChanges(
       label: CONTACT_LABELS[key],
       before: contactValue(key, before[key], names),
       after: contactValue(key, after[key], names),
+      from: before[key] ?? null,
+      to: after[key] ?? null,
     });
   }
   return out;

@@ -28,6 +28,15 @@ import { NoAccess } from './pages/no-access';
 import { NotFound } from './pages/not-found';
 import { OVERVIEW_ROUTES } from './pages/overview/overview-routes';
 
+/** Flow 4 (17 Dec 2026): each view's own title, so the browser tab and the "Back to …" link name the page. */
+const COORDINATION_TITLES: Record<string, string> = {
+  directory: 'Coordination directory',
+  verify: 'Emergency contact',
+  roles: 'Emergency contacts: who can do what',
+  matrix: 'Emergency contacts access',
+  audit: 'Emergency contacts history',
+};
+
 export const routes: Routes = [
   {
     path: 'prototype/centre-readiness',
@@ -90,8 +99,9 @@ export const routes: Routes = [
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab, sub, view },
-        title: 'Coordination and access · Milagros Admin',
+        // Flow 4 (17 Dec 2026): the directory is a board like Hotlines (its banner draws the Hotlines tabs itself).
+        data: { tab, sub, view, ...(view === 'directory' ? { board: true } : {}) },
+        title: COORDINATION_TITLES[view] + ' · Milagros Admin',
         loadComponent: () => import('./pages/live/coordination-live').then((m) => m.LiveCoordinationPage),
       })),
       ...[

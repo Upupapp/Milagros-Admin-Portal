@@ -1,3 +1,4 @@
+import { fmtDate } from './dates';
 /**
  * Plain words for the server's audit log (`GET /staff/audit-log`). The server records a dotted action key
  * ("staff_user.grants.update") and a record type ("staff_user"); staff see a short sentence instead. Keys made at
@@ -18,6 +19,9 @@ export interface AuditEntry {
   entity: string;
   entity_id: string | null;
   request_id: string | null;
+  /** What the record was before and after the change (staff accounts carry the person's name and role). */
+  before?: unknown;
+  after?: unknown;
 }
 
 /** Record types, as staff call them. */
@@ -34,7 +38,8 @@ export const AUDIT_RECORDS: Readonly<Record<string, string>> = {
   command_incident: 'Incident',
   command_office_access: 'Command office access',
   command_resource: 'Response resource',
-  coordination_contact: 'Hotline contact',
+  coordination_access: 'Emergency contacts access',
+  coordination_contact: 'Emergency contact',
   damage_assessment: 'Damage assessment',
   damage_event: 'Damage event',
   disaster: 'Disaster',
@@ -65,7 +70,7 @@ export const AUDIT_RECORDS: Readonly<Record<string, string>> = {
   relief_rule: 'Relief rule',
   relief_operation: 'Relief hand-out record',
   relief_distribution_reference: 'Relief QR code',
-  relief_request: 'Relief request',
+  relief_request: 'Relief request draft',
   relief_warehouse: 'Warehouse',
   request: 'Service request',
   request_chat: 'Request chat',
@@ -188,6 +193,8 @@ export function isView(action: string): boolean {
 export function actionLabel(action: string, entity: string): string {
   const exact = EXACT[action];
   if (exact) return exact;
+  // Flow 4 (17 Dec 2026): the server's own setting changes ("settings.case_notice_ruling_….apply") in words.
+  if (action.startsWith('settings.') && action.endsWith('.apply')) return 'Applied a settings update';
   const last = action.split('.').pop() ?? '';
   const thing = recordLabel(entity).toLowerCase();
   if (isView(action)) return last.endsWith('list') ? 'Viewed the ' + thing + ' list' : 'Opened ' + article(thing);
@@ -198,6 +205,90 @@ export function actionLabel(action: string, entity: string): string {
 
 /** Who did it, naming the person whose access they used while viewing as someone else. */
 export function actorLabel(e: AuditEntry): string {
-  const who = e.actor_name || e.actor_label || 'System';
+  const who = (e.actor_name || e.actor_label || 'System')
+    .replace(/^system\b/, 'System')
+    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (d) => fmtDate(d));
   return e.viewing_as_name ? who + ', viewing as ' + e.viewing_as_name : who;
+}
+
+/** Flow 4 (17 Dec 2026): names the audit log can use, when the reader may see them (staff by person id, contacts by id). */
+export interface AuditNames {
+  people: ReadonlyMap<string, string>;
+  contacts: ReadonlyMap<string, string>;
+}
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/** The staff member a staff-account entry is about: the name it recorded, else the name read for its person id. */
+function subjectName(e: AuditEntry, n?: AuditNames): string {
+  const a = obj(e.after),
+    b = obj(e.before);
+  return str(a['name']) || str(b['name']) || (e.entity_id ? (n?.people.get(e.entity_id) ?? '') : '');
+}
+
+/**
+ * The entry as one sentence that names who and what (Flow 4): "Gave Content Editor 1 the role MDRRMO staff (was Content
+ * editor)", "Set which emergency contacts Content Editor 1 can see", "Edited the emergency contact Tawad evacuation desk".
+ * Falls back to {@link actionLabel} when the names are not known.
+ */
+export function auditSentence(e: AuditEntry, n?: AuditNames): string {
+  const a = obj(e.after),
+    b = obj(e.before);
+  switch (e.action) {
+    case 'staff_user.role.apply': {
+      const who = subjectName(e, n) || 'a staff member',
+        to = str(a['role']),
+        was = str(b['role']);
+      return to ? `Gave ${who} the role ${to}${was && was !== to ? ` (was ${was})` : ''}` : `Gave ${who} a role`;
+    }
+    case 'staff_user.grants.update':
+      return `Changed what ${subjectName(e, n) || 'a staff member'} can open and do`;
+    case 'view_as.start':
+      return `Looked at the portal as ${e.viewing_as_name || subjectName(e, n) || 'another staff member'}`;
+    case 'coordination.scope_assign': {
+      const id = str(a['person_id']);
+      return `Set which emergency contacts ${(id && n?.people.get(id)) || 'a staff member'} can see`;
+    }
+  }
+  const base = actionLabel(e.action, e.entity);
+  const contact = e.entity === 'coordination_contact' && e.entity_id ? n?.contacts.get(e.entity_id) : '';
+  return contact ? base.replace(/\ban? emergency contact$/, 'the emergency contact ' + contact) : base;
+}
+
+/** The record an entry is about, by name where known, and where to open it (Admin users, or the contact's history). */
+export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link: string | null; query: Record<string, string> | null } {
+  if (e.entity === 'staff_user' && e.entity_id)
+    return { text: subjectName(e, n) || recordLabel(e.entity), link: '/access/admin-users', query: { person: e.entity_id } };
+  if (e.entity === 'coordination_access') {
+    const id = str(obj(e.after)['person_id']);
+    return {
+      text: (id && n?.people.get(id)) || recordLabel(e.entity),
+      link: id ? '/access/admin-users' : null,
+      query: id ? { person: id } : null,
+    };
+  }
+  if (e.entity === 'coordination_contact' && e.entity_id)
+    return {
+      text: n?.contacts.get(e.entity_id) || recordLabel(e.entity),
+      link: '/access/audit-log/operational',
+      query: { contact: e.entity_id },
+    };
+  return { text: recordLabel(e.entity), link: null, query: null };
+}
+
+/** Repeats of one entry (the same person doing the same thing to the same record within two minutes, as a reload does) shown once. */
+export function withoutRepeats(rows: AuditEntry[]): AuditEntry[] {
+  const out: AuditEntry[] = [];
+  for (const x of rows) {
+    const prev = out.at(-1);
+    const same =
+      prev &&
+      prev.action === x.action &&
+      prev.entity_id === x.entity_id &&
+      prev.actor_user_id === x.actor_user_id &&
+      prev.viewing_as_person_id === x.viewing_as_person_id &&
+      Math.abs(Date.parse(prev.at) - Date.parse(x.at)) < 120_000;
+    if (!same) out.push(x);
+  }
+  return out;
 }

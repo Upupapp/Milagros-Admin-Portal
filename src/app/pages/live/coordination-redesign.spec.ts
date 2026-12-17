@@ -152,7 +152,7 @@ describe('Board 28 A: the coordination directory as a table', () => {
     const row = el.querySelector('tbody tr')!;
     expect(row.querySelector('td.main')!.textContent!.trim()).toBe('Sample Rescue Desk');
     expect(row.textContent).toContain('Sample responder group · MDRRMO');
-    expect(Array.from(row.querySelectorAll('.pill')).map((p) => p.textContent!.trim())).toEqual(['Not published', 'Needs verification']);
+    expect(Array.from(row.querySelectorAll('.pill')).map((p) => p.textContent!.trim())).toEqual(['Staff only', 'Needs verification']);
     const review = row.querySelector<HTMLAnchorElement>('a.lnk')!;
     expect(review.textContent!.trim()).toBe('Review');
     expect(review.getAttribute('aria-label')).toBe('Review Sample Rescue Desk');
@@ -165,10 +165,10 @@ describe('Board 28 A: the coordination directory as a table', () => {
     await settle(() => api.list.mock.calls.length === calls + 1 && !page.busy());
     expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: undefined }, expect.anything());
     expect(el.querySelector('.ibtn')!.getAttribute('aria-label')).toBe('Read again');
-    // Print sits in the title row.
+    // Print sits in the banner, as on the Hotlines board (Flow 4, 17 Dec 2026).
     const print = vi.spyOn(page, 'print').mockImplementation(() => undefined);
     const printButton = button('Print contacts')!;
-    expect(printButton.closest('header.dhead')).not.toBeNull();
+    expect(printButton.closest('app-page-frame')).not.toBeNull();
     printButton.click();
     expect(print).toHaveBeenCalledTimes(1);
     // Load more contacts reads the next page and appends it.
@@ -180,15 +180,13 @@ describe('Board 28 A: the coordination directory as a table', () => {
     expect(text()).toContain('2 contacts');
   });
 
-  it('shows the Directory row of views only to someone with more than one view to switch between', async () => {
+  it('shows one tab row (the Hotlines group) and links to who can work on the contacts only for someone who can open it', async () => {
     const one = await setup('directory', { person: DIRECTORY_ONLY });
-    expect(one.page.views().map((v) => v.label)).toEqual(['Directory']);
     expect(one.el.querySelector('nav[aria-label="Coordination views"]')).toBeNull();
+    expect(one.el.textContent).not.toContain('Who can see and change these contacts');
     one.current.set(SUPER);
-    await one.settle(() => !!one.el.querySelector('nav[aria-label="Coordination views"]'));
-    const links = Array.from(one.el.querySelectorAll('nav[aria-label="Coordination views"] a')).map((a) => a.textContent!.trim());
-    expect(links).toEqual(['Directory', 'Who can do what', 'Directory access', 'Contact history']);
-    expect(one.el.querySelector('nav[aria-label="Coordination views"] a[aria-current=page]')!.textContent!.trim()).toBe('Directory');
+    await one.settle(() => (one.el.textContent ?? '').includes('Who can see and change these contacts'));
+    expect(one.el.querySelector('a[href="/access/roles/disaster"]')).not.toBeNull();
   });
 });
 
@@ -286,7 +284,7 @@ describe('Board 30 A: a contact outside your access', () => {
   it('says a contact outside directory access in the same card', async () => {
     const { text, settle } = await setup('verify', { get: () => Promise.reject(new ApiError(403, 'DIRECTORY_OBJECT_SCOPE', 'x')) });
     await settle(() => text().includes('That contact is not here'));
-    expect(text()).toContain('It is outside your directory access. Nothing was changed.');
+    expect(text()).toContain('It is outside your contacts area. Nothing was changed.');
   });
 });
 
@@ -380,7 +378,7 @@ describe('Board 31 A: the contact history as a timeline', () => {
     // The whole audit entry behind a closed fold, in plain words: no raw JSON (E2E 11 Dec 2026).
     const tech = edit.querySelector<HTMLDetailsElement>('details.tech')!;
     expect(tech.open).toBe(false);
-    expect(tech.querySelector('summary')!.textContent!.trim()).toBe('Everything recorded');
+    expect(tech.querySelector('summary')!.textContent!.trim()).toBe('All details');
     expect(tech.querySelector('pre')).toBeNull();
     const entry = tech.querySelector('app-plain-record')!.textContent!.replace(/\s+/g, ' ');
     expect(entry).toContain('Coordination edit');
@@ -449,7 +447,9 @@ describe('contact words', () => {
   });
   it('diffs an edit against the version before it, and nothing when a version is missing', () => {
     const edit = entry('e', '2026-12-08T03:59:00Z', 'coordination.edit', { revision: { version: 2 } });
-    expect(editChanges(edit, VERSIONS)).toEqual([{ key: 'phone', label: 'Phone', before: '09170000000', after: '09171111111' }]);
+    expect(editChanges(edit, VERSIONS)).toEqual([
+      { key: 'phone', label: 'Phone', before: '09170000000', after: '09171111111', from: '09170000000', to: '09171111111' },
+    ]);
     expect(editChanges(edit, [VERSIONS[1]])).toEqual([]);
     expect(editChanges({ ...edit, revision: null }, VERSIONS)).toEqual([]);
   });
@@ -523,15 +523,15 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     });
     await x.settle(() => !!x.el.querySelector('select[name=person]'));
     x.page.choosePerson('ed');
-    await x.settle(() => !!x.el.querySelector('.cando'));
-    const dd = Array.from(x.el.querySelectorAll('.cando dd')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
-    // Redesign A: which contacts is said once, in the Now line above, not again here.
-    expect(dd).toEqual(['Content editor', 'See contacts only (view only).']);
-    expect(x.el.querySelector('.now')!.textContent).toContain('Barangay Tawad and MDRRMO');
+    await x.settle(() => !!x.el.querySelector('.sum'));
+    // Flow 4 (17 Dec 2026): the person, then what their role lets them do beside which contacts (set on this page).
+    expect(x.el.querySelector('.sumhead')!.textContent).toContain('Content editor');
+    const dd = Array.from(x.el.querySelectorAll('.sumrows dd')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
+    expect(dd).toEqual(['See contacts only (view only).', 'Barangay Tawad and MDRRMO']);
     expect(x.page.canDoText({ opens: true, actions: mdrrmo.tabs.sakuna.items['Coordination directory'] })).toBe(
-      'See contacts, Add and change contacts, See private details.',
+      'See contacts, add and change contacts and see staff-only details.',
     );
-    expect(x.page.canDoText({ opens: false, actions: [] })).toContain("Can't open the directory");
+    expect(x.page.canDoText({ opens: false, actions: [] })).toContain("Can't open emergency contacts");
   });
 
   it('Directory access: choose a staff member by name, read their access in words, tick and save', async () => {
@@ -557,11 +557,12 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     expect(people).toEqual(['Choose a staff member', 'Content Editor 2 · Content editor']);
     expect(x.text()).not.toContain('Staff person ID');
     x.page.choosePerson('ed');
-    await x.settle(() => x.text().includes('Now: Barangay Tawad and MDRRMO'));
+    await x.settle(() => (x.el.querySelector('.sumrows')?.textContent ?? '').includes('Barangay Tawad and MDRRMO'));
+    expect(x.el.querySelector('.sumrows')!.textContent).toContain('Set by their role.');
     expect(tick(x.el, 'Offices', 'MDRRMO').checked).toBe(true);
     expect(tick(x.el, 'Barangays', 'Tawad').checked).toBe(true);
     tick(x.el, 'Disaster events', 'Sample typhoon').click();
-    x.button('Save directory access')!.click();
+    x.button('Save contacts area')!.click();
     await x.settle(() => x.api.assign.mock.calls.length === 1);
     expect(x.api.assign).toHaveBeenCalledWith('ed', {
       lgu: false,

@@ -820,7 +820,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     });
     await t.settle(() => [...t.body.querySelectorAll('.list .hcard')].some((x) => x.textContent!.includes('TEST staff desk')));
     expect(t.text()).toContain('Add contact');
-    expect(t.text()).not.toContain('need a directory scope');
+    expect(t.text()).not.toContain('need a contacts area');
     expect(t.hrefs()).toContain('/sakuna/hotlines/verify/new');
     expect(t.hrefs()).toContain('/sakuna/hotlines/verify/c9');
     // Publishing stays the head's: no Shown in app switch for the staff.
@@ -889,7 +889,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     });
     await t.settle(() => [...t.body.querySelectorAll('.list .hcard')].some((x) => x.textContent!.includes('TEST MDRRMO desk')));
     const list = t.body.querySelector('.list')!.textContent!.replace(/\s+/g, ' ');
-    expect(list).toContain('need a directory scope, which a Super Admin assigns under Access control › Permissions');
+    expect(list).toContain('need a contacts area, which a Super Admin sets under Access control › Permissions › Emergency contacts');
     expect(list).not.toContain('No public contact yet');
     expect(t.text()).not.toContain('Add contact');
     expect(t.hrefs().filter((h) => h!.startsWith('/sakuna/hotlines/verify/'))).toEqual([]);

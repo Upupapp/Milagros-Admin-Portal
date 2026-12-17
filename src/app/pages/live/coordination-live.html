@@ -13,7 +13,7 @@
   ><span class="vr" aria-hidden="true"></span>
   <h1>{{contact()?.state?.data?.name || (id==='new'?'New contact':'Review emergency contact')}}</h1>
   @if(contact();as c){<span [class]="'pill tone-'+(c.publication_current?'green':'slate')"
-    >{{c.publication_current?'Published':'Not published'}}</span
+    >{{c.publication_current?'Published':c.state.data.visibility==='internal'?'Staff only':'Not published'}}</span
   ><span [class]="'pill tone-'+(c.verification_current?'green':'gold')">{{c.verification_current?'Verified':'Needs verification'}}</span>}
 </header>
 @if(busy()&&!contact()&&id!=='new'){
@@ -21,7 +21,7 @@
 }@if(error()){
 <p class="note bad" role="alert">{{error()}}</p>
 }@if(notice()){
-<p class="note" role="status">{{notice()}}</p>
+<p class="note ok" role="status">{{notice()}}</p>
 }
 <app-page-parts label="Steps on this page" [open]="'Details'" (shown)="stepShown($event)">
   @if(contact();as c){
@@ -179,7 +179,7 @@
     <p class="viewonly">
       <app-icon name="lock" [size]="16" /><span
         ><b>View only.</b>{{' '}}@if(access.viewingAs()){{{access.current().name}}’s role can read this contact, not change it. To let them edit,
-        go back to your own view and give them a role that can change contacts in Admin users. Their directory access stays the same.}@else{Your
+        go back to your own view and give them a role that can change contacts in Admin users. Their contacts area stays the same.}@else{Your
         role can read this contact, not change it. The Super Admin can give you a role that can change contacts.}</span
       >
     </p>
@@ -361,48 +361,72 @@
   </section>
   }
 </app-page-parts>
-@if(receipt();as r){
+@if(receipt();as r){ @if(!contact()){
 <section class="card">
-  <h2>Saved receipt</h2>
-  <p>Recorded {{when(r.recorded_at)}}. It does not change; the contact above is read separately.</p>
+  <h2>Saved</h2>
+  <p>Recorded {{when(r.recorded_at)}}.</p>
 </section>
-} }} @else{
-<header class="dhead">
-  <h1>
-    {{view==='directory'?'Emergency coordination directory':view==='roles'?'Who can do what in the directory':view==='matrix'?'Directory
-    access for staff':'Contact history'}}
-  </h1>
-  @if(view==='directory'){<span class="sp"></span
-  ><button type="button" class="btn" [disabled]="busy()" (click)="print()"><app-icon name="print" [size]="16" />Print contacts</button
-  >@if(allowed('Edit')&&!noScope()){<a class="btn primary" routerLink="/sakuna/hotlines/verify/new"
-    ><app-icon name="plus" [size]="16" />Add contact</a
-  >}}
-</header>
-@if(views().length>1){
-<nav class="row wrap" aria-label="Coordination views">
-  @for(v of views();track v.link){<a class="btn" [routerLink]="v.link" [attr.aria-current]="v.key===currentView()?'page':null"
-    >{{v.label}}</a
-  >}
-</nav>
-} @if(busy()&&view!=='directory'){
-<p role="status">Loading…</p>
+} } }} @else{ @switch(view){ @case('directory'){
+<app-page-frame [tab]="sakunaTab" active="hotlines" title="Coordination directory" [board]="true" [live]="true" icon="phone" [desc]="directoryDesc">
+  @if(allowed('Edit')&&!noScope()){<a inBanner class="btn light" routerLink="/sakuna/hotlines/verify/new"><app-icon name="plus" [size]="16" />Add contact</a>}<button
+    inBanner
+    type="button"
+    class="btn light"
+    [disabled]="busy()"
+    (click)="print()"
+  >
+    <app-icon name="print" [size]="16" />Print contacts
+  </button>
+</app-page-frame>
+<app-board-tabs label="Hotlines sections" [tabs]="chips()" selected="/sakuna/coordination-directory" />
+} @case('roles'){
+<app-page-frame
+  [tab]="accessTab"
+  active="roles"
+  title="Emergency contacts: who can do what"
+  [live]="true"
+  desc="A person's role decides what they can do with emergency contacts. Their contacts area decides which contacts."
+/>
+} @case('matrix'){
+<app-page-frame
+  [tab]="accessTab"
+  active="permissions"
+  title="Emergency contacts access"
+  [live]="true"
+  desc="Choose which emergency contacts a staff member can see and work on."
+/>
+} @case('audit'){
+<app-page-frame
+  [tab]="accessTab"
+  active="audit-log"
+  title="Emergency contacts history"
+  [live]="true"
+  desc="Every change to a contact: who made it, when, and what changed."
+/>
+} } @if(busy()&&view!=='directory'&&view!=='audit'){
+<p role="status" class="muted">Loading…</p>
 }@if(error()){
 <p class="note bad" role="alert">{{error()}}</p>
 }@if(notice()){
-<p class="note" role="status">{{notice()}}</p>
+<p class="note ok" role="status">{{notice()}}</p>
 } @if(view==='directory'){
-<form class="srch dsearch" role="search" (ngSubmit)="refresh()">
-  <app-icon name="search" [size]="16" /><input
-    type="search"
-    name="search"
-    placeholder="Search contacts"
-    aria-label="Search contacts"
-    [ngModel]="search()"
-    (ngModelChange)="search.set($event)"
-  /><button type="button" class="ibtn" [disabled]="busy()" (click)="refresh()" aria-label="Read again" title="Read again">
-    <app-icon name="rotate" [size]="16" />
-  </button>
-</form>
+<div class="dbar">
+  <form class="srch dsearch" role="search" (ngSubmit)="refresh()">
+    <app-icon name="search" [size]="16" /><input
+      type="search"
+      name="search"
+      placeholder="Search contacts"
+      aria-label="Search contacts"
+      [ngModel]="search()"
+      (ngModelChange)="search.set($event)"
+    /><button type="button" class="ibtn" [disabled]="busy()" (click)="refresh()" aria-label="Read again" title="Read again">
+      <app-icon name="rotate" [size]="16" />
+    </button>
+  </form>
+  <span class="sp"></span>@if(openAccess('roles')){<a class="lnk" routerLink="/access/roles/disaster"
+    ><app-icon name="shield" [size]="16" />Who can see and change these contacts</a
+  >}
+</div>
 <section class="card dtable" [attr.aria-busy]="busy()">
   <h2 class="sr-only">Contacts</h2>
   <div class="scroll-x">
@@ -426,7 +450,7 @@
           <td>{{c.state.data.organization}} · {{c.state.data.group}}</td>
           <td>
             <span [class]="'pill tone-'+(c.publication_current?'green':'slate')"
-              >{{c.publication_current?'Published':'Not published'}}</span
+              >{{c.publication_current?'Published':c.state.data.visibility==='internal'?'Staff only':'Not published'}}</span
             >
           </td>
           <td>
@@ -457,7 +481,7 @@
     </table>
   </div>
   <div class="dfoot">
-    <span class="muted">{{rows().length}} {{rows().length===1?'contact':'contacts'}}</span>@if(next()){<button
+    <span class="muted">{{rows().length}} {{rows().length===1?'contact':'contacts'}} · Staff only contacts never show in the app.</span>@if(next()){<button
       class="btn"
       [disabled]="busy()"
       (click)="refresh(true)"
@@ -468,33 +492,66 @@
 </section>
 } @if(view==='roles'){
 <section class="card stack">
-  <p class="muted">
-    What staff can do with emergency contacts comes from their role. Which contacts they can do it to comes from their directory access.
-  </p>
-  <dl class="acts">
-    @for(a of actionGuide();track a.action){
-    <div>
-      <dt>{{a.title}}</dt>
-      <dd>{{a.what}}</dd>
-    </div>
-    }
-  </dl>
+  <h2 class="sub">Roles that can open emergency contacts</h2>
+  @if(roleRows().length){
+  <div class="scroll-x">
+    <table class="who">
+      <caption class="sr-only">
+        What each role can do with emergency contacts
+      </caption>
+      <thead>
+        <tr>
+          <th>Role</th>
+          @for(a of contactActions;track a.action){
+          <th class="c" [title]="a.what">{{a.short}}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for(r of roleRows();track r.key){
+        <tr>
+          <td class="rname"><b>{{r.title}}</b><span class="muted">{{r.office}}</span></td>
+          @for(a of contactActions;track a.action){
+          <td class="c">
+            @if(r.actions.includes(a.action)){<span class="yes"><app-icon name="check" [size]="16" /><span class="sr-only">Yes</span></span>}@else{<span
+              class="no"
+              ><span aria-hidden="true">–</span><span class="sr-only">No</span></span
+            >}
+          </td>
+          }
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">The Super Admin can do everything. A role not listed here can’t open emergency contacts.</p>
+  }@else if(!busy()){
+  <p class="muted">No role can open emergency contacts yet.</p>
+  }
+  <details class="more">
+    <summary>What each one means</summary>
+    <dl class="acts">
+      @for(a of contactActions;track a.action){
+      <div>
+        <dt>{{a.title}}</dt>
+        <dd>{{a.what}}</dd>
+      </div>
+      }
+    </dl>
+  </details>
   <div class="row wrap">
-    @if(openAccess('roles')){<a class="btn primary" routerLink="/access/roles">Give a role in Roles</a>}@if(openAccess('permissions')){<a
+    @if(openAccess('admin-users')){<a class="btn primary" routerLink="/access/admin-users">Give someone a role in Admin users</a>}@if(openAccess('permissions')){<a
       class="btn"
       routerLink="/access/permissions/operational"
-      >Set directory access</a
+      >Set someone’s contacts area</a
     >}
   </div>
 </section>
 } @if(view==='matrix'){
 <section class="card stack access">
-  @if(fromUser&&chosenStaff();as p){<a class="back" routerLink="/access/admin-users" [queryParams]="{ person: p.id }"><app-icon name="back" [size]="14" />Back to {{p.name}}</a>}
-  <p class="muted">
-    Choose which contacts a staff member can see and change in the coordination directory. What they can do with them (edit, verify,
-    publish) comes from their role.
-  </p>
-  @if(staffList();as people){<label class="field"
+  @if(fromUser&&chosenStaff();as p){<a class="back" routerLink="/access/admin-users" [queryParams]="{ person: p.id }"
+    ><app-icon name="back" [size]="14" />Back to {{p.name}} in Admin users</a
+  >} @else{ @if(staffList();as people){<label class="field"
     >Staff member<select name="person" [ngModel]="person()" (ngModelChange)="choosePerson($event)" [disabled]="busy()">
       <option value="">Choose a staff member</option>
       @for(p of people;track p.id){
@@ -511,83 +568,109 @@
     /></label>
   </div>
   <div class="row"><button class="btn" [disabled]="busy()||!person().trim()" (click)="loadAssignment()">Show their access</button></div>
-  } @if(assignment();as a){
-  <p class="now">
-    <app-icon name="pin" [size]="16" /><span><b>Now:</b> {{a.scope?scopeText(a.scope):'nothing yet, so they see no contacts'}}</span>
-  </p>
-  @if(chosenStaff();as p){@if(p.actions){
-  <div class="cando" role="group" aria-label="What they can do now">
-    <dl>
-      <div><dt>Role</dt><dd>{{p.role}}</dd></div>
-      <div><dt>In the directory, their role lets them</dt><dd>{{canDoText(p)}}</dd></div>
+  } } @if(assignment();as a){ @if(chosenStaff();as p){
+  <div class="sum" role="group" aria-label="What they can do now">
+    <div class="sumhead">
+      <span class="av" aria-hidden="true">{{initials(p.name)}}</span>
+      <div class="sn"><b>{{p.name}}</b><span class="muted">{{p.role}}</span></div>
+      <span class="sp"></span>@if(canSeeAs()){<button type="button" class="btn" [disabled]="busy()" (click)="seeAs(p.id)">
+        <app-icon name="eye" [size]="16" />See the directory as {{p.name}}</button
+      >}
+    </div>
+    <dl class="sumrows">
+      <div>
+        <dt>What they can do · comes from their role</dt>
+        <dd>{{canDoText(p) || 'Set by their role.'}}</dd>
+        @if(openAccess('admin-users')){<a class="lnk" routerLink="/access/admin-users" [queryParams]="{ person: p.id }">Change the role</a>}
+      </div>
+      <div>
+        <dt>Which contacts · set on this page</dt>
+        <dd>{{savedAreaText(a)}}</dd>
+      </div>
     </dl>
-    <p class="phint">What they can do comes from their role, given in Admin users. This page only sets which contacts.</p>
-    @if(canSeeAs()){<button type="button" class="btn" [disabled]="busy()" (click)="seeAs(p.id)">See the directory as {{p.name}}</button>}
   </div>
-  }}
-  <h2 class="sub">Where they can work</h2>
-  <label class="check lgu"
-    ><input type="checkbox" name="lgu" [ngModel]="scope().lgu" (ngModelChange)="setLgu($event)" /><span
-      ><b>Whole LGU</b><span class="phint">Any office, barangay and disaster event, unless you limit it below.</span></span
-    ></label
-  >
-  <fieldset class="pick">
-    <legend>Offices</legend>
-    <p class="phint">
-      {{scope().lgu?'Only contacts of the ticked offices. None ticked: any office.':'Only contacts of the ticked offices. Tick at least
-      one.'}}
-    </p>
-    @if(offices().length){
-    <div class="ticks">
-      @for(o of offices();track o.id){<label class="tick"
-        ><input
-          type="checkbox"
-          [name]="'office-'+o.id"
-          [checked]="scope().office_ids.includes(o.id)"
-          (change)="toggleScope('office_ids',o.id,$any($event.target).checked)"
-        />{{label(o)}}</label
+  } @else{
+  <p class="now">
+    <app-icon name="pin" [size]="16" /><span><b>Now:</b> {{savedAreaText(a)}}</span>
+  </p>
+  }
+  <h2 class="sub">Which contacts can they see?</h2>
+  <div class="mode" role="radiogroup" aria-label="Which contacts">
+    <label class="opt"
+      ><input type="radio" name="mode" [checked]="!someMode()" (change)="setMode('all')" /><span
+        ><b>All contacts</b><span class="phint">Every office and barangay in the LGU.</span></span
+      ></label
+    ><label class="opt"
+      ><input type="radio" name="mode" [checked]="someMode()" (change)="setMode('some')" /><span
+        ><b>Only the offices and barangays I tick</b><span class="phint">Tick at least one office.</span></span
+      ></label
+    >
+  </div>
+  @if(someMode()){
+  <div class="pickers">
+    <fieldset class="pick">
+      <legend>Offices</legend>
+      <p class="phint">{{scope().lgu?'Only contacts of the ticked offices. None ticked: any office.':'Only contacts of the ticked offices.'}}</p>
+      @if(scope().office_ids.length){
+      <p class="chosen">
+        Chosen: @for(id of scope().office_ids;track id){<span class="pill plain tone-brand-soft">{{allNames().get(id)??id}}</span>}
+      </p>
+      } @if(offices().length){
+      <div class="ticks long">
+        @for(o of offices();track o.id){<label class="tick"
+          ><input
+            type="checkbox"
+            [name]="'office-'+o.id"
+            [checked]="scope().office_ids.includes(o.id)"
+            (change)="toggleScope('office_ids',o.id,$any($event.target).checked)"
+          />{{label(o)}}</label
+        >}
+      </div>
+      }@else{<label class="field"
+        >Office IDs, comma-separated<input
+          name="office_ids"
+          [ngModel]="scope().office_ids.join(', ')"
+          (ngModelChange)="setScope('office_ids',$event)" /></label
       >}
-    </div>
-    }@else{<label class="field"
-      >Office IDs, comma-separated<input
-        name="office_ids"
-        [ngModel]="scope().office_ids.join(', ')"
-        (ngModelChange)="setScope('office_ids',$event)" /></label
-    >}
-  </fieldset>
-  <fieldset class="pick">
-    <legend>Barangays</legend>
-    <p class="phint">
-      {{scope().lgu?'Only contacts in the ticked barangays. None ticked: any barangay.':'Only contacts in the ticked barangays. None ticked:
-      municipal contacts only.'}}
-    </p>
-    @if(allBarangays().length){
-    <div class="ticks long">
-      @for(o of allBarangays();track o.id){<label class="tick"
-        ><input
-          type="checkbox"
-          [name]="'barangay-'+o.id"
-          [checked]="scope().barangay_ids.includes(o.id)"
-          (change)="toggleScope('barangay_ids',o.id,$any($event.target).checked)"
-        />{{o.name}}</label
+    </fieldset>
+    <fieldset class="pick">
+      <legend>Barangays</legend>
+      <p class="phint">
+        {{scope().lgu?'Only contacts in the ticked barangays. None ticked: any barangay.':'Only contacts in the ticked barangays. None ticked:
+        contacts for the whole municipality only.'}}
+      </p>
+      @if(scope().barangay_ids.length){
+      <p class="chosen">
+        Chosen: @for(id of scope().barangay_ids;track id){<span class="pill plain tone-brand-soft">{{names().get(id)??id}}</span>}
+      </p>
+      } @if(allBarangays().length){
+      <div class="ticks long">
+        @for(o of allBarangays();track o.id){<label class="tick"
+          ><input
+            type="checkbox"
+            [name]="'barangay-'+o.id"
+            [checked]="scope().barangay_ids.includes(o.id)"
+            (change)="toggleScope('barangay_ids',o.id,$any($event.target).checked)"
+          />{{o.name}}</label
+        >}
+      </div>
+      }@else if(!namesTried()){
+      <p class="phint">Reading the barangays…</p>
+      }@else{<label class="field"
+        >Barangay IDs, comma-separated<input
+          name="barangay_ids"
+          [ngModel]="scope().barangay_ids.join(', ')"
+          (ngModelChange)="setScope('barangay_ids',$event)" /></label
       >}
-    </div>
-    }@else if(!namesTried()){
-    <p class="phint">Reading the barangays…</p>
-    }@else{<label class="field"
-      >Barangay IDs, comma-separated<input
-        name="barangay_ids"
-        [ngModel]="scope().barangay_ids.join(', ')"
-        (ngModelChange)="setScope('barangay_ids',$event)" /></label
-    >}
-  </fieldset>
+    </fieldset>
+  </div>
+  @if(events().length){
   <fieldset class="pick">
     <legend>Disaster events</legend>
     <p class="phint">
       {{scope().lgu?'Only contacts for the ticked events. None ticked: any event.':'Only contacts for the ticked events. None ticked:
       contacts with no event only.'}}
     </p>
-    @if(events().length){
     <div class="ticks">
       @for(o of events();track o.id){<label class="tick"
         ><input
@@ -598,14 +681,16 @@
         />{{label(o)}}</label
       >}
     </div>
-    }@else{
-    <p class="phint">No disaster events to choose from.</p>
-    }
   </fieldset>
-  <p class="phint">Evacuation centers can’t be limited here yet.</p>
-  <div class="row wrap">
-    <button class="btn primary" [disabled]="busy()||conflict()" (click)="saveAssignment()">Save directory access</button
-    >@if(conflict()){<button class="btn" [disabled]="busy()" (click)="loadAssignment(true)">Compare latest assignment</button
+  } }
+  <div class="row wrap savebar">
+    <button class="btn primary" [disabled]="busy()||conflict()||!scopeReady()" (click)="saveAssignment()">Save contacts area</button
+    >@if(!scopeReady()){<span class="phint">Tick at least one office first.</span>}@if(conflict()){<button
+      class="btn"
+      [disabled]="busy()"
+      (click)="loadAssignment(true)"
+    >
+      Compare latest assignment</button
     >@if(latestAssignment();as latest){<span class="muted">Latest saved: {{scopeText(latest.scope)}}</span
     ><button class="btn" (click)="adoptAssignment()">Discard my changes and use the latest</button>}}
   </div>
@@ -615,7 +700,6 @@
 </section>
 } @if(view==='audit'){
 <section class="card stack">
-  <p class="muted">Every change to a contact: who made it, the role they had then, when, and what changed.</p>
   @if(auditContact();as ac){
   <div class="bhead">
     <h2>{{ac.name}}</h2>
@@ -636,7 +720,9 @@
     [hideViews]="hideViews()"
     [more]="!!auditNext()"
     [busy]="busy()"
+    [canPutBack]="canPutBack()"
     (loadMore)="loadAudit(true)"
+    (putBack)="putBack($event)"
   />} @else if(typedAudit()){
   <p class="muted">The contact list isn’t open to your account, so paste the contact’s link or ID.</p>
   <div class="two">
@@ -656,7 +742,7 @@
   </form>
   <ul class="pickrows">
     @for(c of contactResults();track c.id){
-    <li>
+    <li (dblclick)="openAudit(c)" title="Double-click to open">
       <span class="main">{{c.state.data.name}}</span><span class="muted">{{c.state.data.organization}} · {{c.state.data.group}}</span
       ><button class="btn" type="button" (click)="openAudit(c)">Show history</button>
     </li>

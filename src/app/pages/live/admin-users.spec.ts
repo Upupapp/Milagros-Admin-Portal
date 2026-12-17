@@ -81,6 +81,30 @@ describe('A5 admin users (API mode)', () => {
     expect(text()).toContain('Whole LGU');
   });
 
+  it('Flow 4: after giving a role, Put back gives back the old role with exactly the access they had', async () => {
+    const { body, harness, settle, text, click, confirm } = await open();
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('MSWDO Staff 2', 'td button');
+    expect(body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]')).toBeNull();
+    click('Change', 'button[aria-label="Change the role of MSWDO Staff 2"]');
+    await settle(() => body.querySelectorAll('[role=alertdialog] option').length > 1);
+    // The roles are grouped by office, so a role is found under its office.
+    expect(body.querySelectorAll('[role=alertdialog] optgroup').length).toBeGreaterThan(0);
+    const sel = body.querySelector<HTMLSelectElement>('[role=alertdialog] select')!;
+    sel.value = 'desk-clerk';
+    sel.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    confirm();
+    await settle(() => text().includes('now has the role Desk clerk.'));
+    await settle(() => !!body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]'));
+    expect(text()).toContain('Was MSWDO staff before you changed it.');
+    body.querySelector<HTMLButtonElement>('button[aria-label="Put back the old role of MSWDO Staff 2"]')!.click();
+    harness.detectChanges();
+    await settle(() => text().includes('MSWDO Staff 2 has the role MSWDO staff again, with the same access as before.'));
+    expect(calls('/staff/users/u-m2/apply-role', 'POST').at(-1)!.body).toEqual({ role_key: 'mswdo-staff', expected_version: 2 });
+    expect(body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]')).toBeNull();
+  });
+
   it('turns an account off only after the red confirm; a conflict shows the yellow warning with Updated', async () => {
     const { body, settle, text, click, confirm } = await open();
     await settle(() => text().includes('MSWDO Staff 2'));

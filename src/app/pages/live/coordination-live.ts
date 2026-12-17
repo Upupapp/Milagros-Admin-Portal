@@ -51,9 +51,16 @@ import {
   auditActor,
   auditVerb,
   contactValue,
+  FieldChange,
 } from '../../core/coordination-words';
 import { BackLink } from '../back-link';
 import { OfficeAccessApi } from '../../core/office-access-api';
+import { ApiClient } from '../../core/api-client';
+import { CONTACT_ACTIONS, contactActionWords, contactActions } from '../../core/contacts-access';
+import type { TabGrant } from '../../core/access';
+import { PageFrame } from '../page-frame';
+import { BoardTabs } from '../board/board-kit';
+import { groupChips } from '../board/sakuna-chips';
 type TextKey =
   | 'name'
   | 'organization'
@@ -70,26 +77,11 @@ type TextKey =
   | 'private_note';
 type IdsKey = 'barangay_ids' | 'event_ids' | 'centre_ids';
 type DateKey = 'source_checked_at' | 'source_expires_at';
-/** Who can do what (designer, 15 Dec 2026): the directory's actions in words, in the order staff meet them. */
-const ACTION_GUIDE: readonly { action: string; title: string; what: string }[] = [
-  { action: 'View', title: 'See contacts', what: 'Open the directory and read the contacts in their directory access.' },
-  { action: 'Edit coordination contacts', title: 'Add and change contacts', what: 'Add a contact or change its details.' },
-  {
-    action: 'View coordination private',
-    title: 'See private details',
-    what: 'Read and change what only staff see: the private location, the evidence and the private note. Needed to edit, verify or report availability.',
-  },
-  { action: 'Verify coordination contacts', title: 'Verify', what: 'Record that a contact was checked against its source.' },
-  { action: 'Publish coordination contacts', title: 'Publish', what: 'Show a verified contact to residents in the app, or withdraw it.' },
-  { action: 'Revoke coordination contacts', title: 'Revoke a verification', what: 'Mark a contact as no longer verified.' },
-  { action: 'Report contact availability', title: 'Report availability', what: 'Record whether a contact can be reached right now.' },
-  { action: 'View coordination audit', title: 'Read the history', what: 'See every change to a contact: who, their role then, and when.' },
-];
 /** Codes that mean the contact is outside what this person may open (403s from the directory's scope checks). */
 const OUTSIDE = ['DIRECTORY_OBJECT_SCOPE', 'DIRECTORY_OFFICE_SCOPE'];
 @Component({
   selector: 'app-coordination-live',
-  imports: [BackLink, PlainRecord, PageParts, FormsModule, RouterLink, NotHere, ContactTimeline, Icon],
+  imports: [BackLink, PlainRecord, PageParts, FormsModule, RouterLink, NotHere, ContactTimeline, Icon, PageFrame, BoardTabs],
   templateUrl: './coordination-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css', './coordination-live.css'],
   styles: [ROW_FILTER_CSS, 'pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}'],
@@ -146,7 +138,7 @@ export class LiveCoordinationPage {
     );
   }
   value(k: ContactKey) {
-    if (this.hiddenPrivate(k)) return 'Hidden: needs “See private details” in the role';
+    if (this.hiddenPrivate(k)) return 'Hidden: this role can’t see staff-only details';
     return contactValue(k, this.draft()[k], this.allNames());
   }
   isUnset(k: ContactKey) {
@@ -219,11 +211,20 @@ export class LiveCoordinationPage {
   /** The barangay list was asked for (it may have failed: then the barangay boxes stay typed). */
   readonly namesTried = signal(false);
   /** Who can do what: the directory's actions that the server's catalogue lists, in words. */
-  readonly actionGuide = computed(() => {
+  get contactActions() {
     const c = this.catalogue(),
       listed = new Set(c?.tabs.find((t) => t.key === 'sakuna')?.actions ?? []);
-    return ACTION_GUIDE.filter((a) => !c || listed.has(a.action));
-  });
+    return CONTACT_ACTIONS.filter((a) => !c || listed.has(a.action));
+  }
+  /** Flow 4 (17 Dec 2026): Who can do what as a table: every role that can open emergency contacts, and what it allows. */
+  readonly roleRows = signal<{ key: string; title: string; office: string; actions: string[] }[]>([]);
+  readonly sakunaTab = tabByKey('sakuna')!;
+  readonly accessTab = tabByKey('access')!;
+  readonly directoryDesc = 'Every emergency contact staff work with, including staff-only ones. Residents see only the published ones.';
+  /** The Hotlines group's chips under the banner (Hotlines | Coordination directory), as on the Hotlines board. */
+  readonly chips = computed(() =>
+    groupChips('hotlines', this.access.current(), { '/sakuna/coordination-directory': this.rows().length || null }),
+  );
   readonly allNames = computed(
     () => new Map<string, string>([...this.names(), ...[...this.offices(), ...this.events()].map((o) => [o.id, o.name] as const)]),
   );
@@ -256,7 +257,7 @@ export class LiveCoordinationPage {
   readonly notHereWhy = computed(() => {
     const code = this.failCode();
     if (code === 'OUT_OF_SCOPE') return 'It belongs to a barangay outside your access. Nothing was changed.';
-    if (OUTSIDE.includes(code)) return 'It is outside your directory access. Nothing was changed.';
+    if (OUTSIDE.includes(code)) return 'It is outside your contacts area. Nothing was changed.';
     if (code === 'NOT_FOUND') return 'It may have been removed, or the link may be wrong. Nothing was changed.';
     if (code === 'NO_ACCESS' || code === 'MISSING_ACTION') return 'Your access does not include it. Nothing was changed.';
     return (this.failText() || 'It could not be read just now.') + ' Nothing was changed.';
@@ -270,24 +271,6 @@ export class LiveCoordinationPage {
     const denied = code === 'OUT_OF_SCOPE' || OUTSIDE.includes(code) || code === 'NO_ACCESS' || code === 'MISSING_ACTION';
     return denied ? directoryScopeLine(this.ownScope(), this.names(), this.allNames()) : '';
   });
-  /** The views a person can switch between here; the row shows only when there is more than one. */
-  readonly views = computed(() => {
-    const me = this.access.current();
-    return [
-      {
-        key: 'directory',
-        label: 'Directory',
-        link: '/sakuna/hotlines/coordination',
-        ok: canOpenSub(me, 'sakuna', 'coordination-directory'),
-      },
-      { key: 'roles', label: 'Who can do what', link: '/access/roles/disaster', ok: canOpenSub(me, 'access', 'roles') },
-      { key: 'matrix', label: 'Directory access', link: '/access/permissions/operational', ok: canOpenSub(me, 'access', 'permissions') },
-      { key: 'audit', label: 'Contact history', link: '/access/audit-log/operational', ok: canOpenSub(me, 'access', 'audit-log') },
-    ].filter((v) => v.ok);
-  });
-  currentView() {
-    return this.view;
-  }
   readonly textFields = [
     'name',
     'organization',
@@ -338,6 +321,7 @@ export class LiveCoordinationPage {
     this.contact.set(null);
     this.latest.set(null);
     this.catalogue.set(null);
+    this.roleRows.set([]);
     this.assignment.set(null);
     this.latestAssignment.set(null);
     this.scope.set(emptyCoordinationScope());
@@ -405,8 +389,24 @@ export class LiveCoordinationPage {
   private async initial() {
     await this.run(async (g) => {
       if (this.view === 'roles') {
-        const c = await this.api.catalogue(this.controller?.signal);
-        if (g === this.generation) this.catalogue.set(c);
+        const [c, roles] = await Promise.all([
+          this.api.catalogue(this.controller?.signal).catch(() => null),
+          this.injector
+            .get(ApiClient)
+            .get<{ items: { key: string; title: string; office?: string; grant?: Record<string, TabGrant> }[] }>('/staff/roles', {
+              signal: this.controller?.signal,
+            })
+            // Without Roles the table is left out; the meanings below still show.
+            .catch(() => ({ items: [] })),
+        ]);
+        if (g !== this.generation) return;
+        this.catalogue.set(c);
+        this.roleRows.set(
+          roles.items
+            .map((r) => ({ key: r.key, title: r.title, office: r.office ?? '', actions: contactActions(r.grant) }))
+            .filter((r) => r.actions.includes('View'))
+            .sort((a, b) => b.actions.length - a.actions.length || a.title.localeCompare(b.title)),
+        );
         return;
       }
       if (this.view === 'matrix' || this.view === 'audit') return;
@@ -440,12 +440,36 @@ export class LiveCoordinationPage {
     if (this.view === 'audit') {
       void this.readNames();
       void this.listForAudit();
+      // Put back needs to know what this person may change; a refusal only hides the button.
+      const g = this.generation;
+      void this.api
+        .context(this.controller?.signal)
+        .then((c) => {
+          if (g === this.generation) {
+            this.context.set(c);
+            this.offices.set(c.choices?.offices ?? []);
+            this.events.set(c.choices?.events ?? []);
+          }
+        })
+        .catch(() => {});
     }
   }
-  /** A new contact takes the person's only office. */
+  /**
+   * A new contact takes the person's only office (and its name as the Organization), and its source reads as checked
+   * now and good for six months; every one of them can be changed before saving (Flow 4, 17 Dec 2026: fill what can be).
+   */
   private defaultOffice() {
     const only = this.officeOptions();
-    if (only.length === 1 && !this.draft().office_id) this.draft.update((d) => ({ ...d, office_id: only[0].id }));
+    if (only.length === 1 && !this.draft().office_id)
+      this.draft.update((d) => ({ ...d, office_id: only[0].id, organization: d.organization || only[0].name }));
+    const now = new Date();
+    const until = new Date(now);
+    until.setMonth(until.getMonth() + 6);
+    this.draft.update((d) => ({
+      ...d,
+      source_checked_at: d.source_checked_at || now.toISOString(),
+      source_expires_at: d.source_expires_at || until.toISOString(),
+    }));
   }
   /**
    * Directory access: office and event names from the context's choices (every one, for the Super Admin), else from
@@ -503,13 +527,44 @@ export class LiveCoordinationPage {
   readonly fromUser = this.route.snapshot.queryParamMap?.get('back') === 'user';
   canDoText(p: { opens?: boolean; actions?: string[] }) {
     if (!p.actions) return '';
-    if (!p.opens || !p.actions.includes('View')) return "Can't open the directory: their role doesn't include it.";
-    const titles = ACTION_GUIDE.filter((g) => p.actions!.includes(g.action)).map((g) => g.title);
-    return titles.length === 1 ? 'See contacts only (view only).' : titles.join(', ') + '.';
+    if (!p.opens || !p.actions.includes('View')) return "Can't open emergency contacts: their role doesn't include it.";
+    return contactActionWords(p.actions) + '.';
   }
+  /** "CE" for Content Editor 1. */
+  initials(name: string) {
+    return (
+      name
+        .split(/\s+/)
+        .filter((w) => /^[A-Za-z]/.test(w))
+        .slice(0, 2)
+        .map((w) => w[0].toUpperCase())
+        .join('') || '·'
+    );
+  }
+  /** The saved contacts area in words: "All contacts (whole LGU)", "Barangay Tawad and …", or none yet. */
+  savedAreaText(a: CoordinationAssignment) {
+    const s = a.scope;
+    if (!s) return 'None yet, so they see no contacts';
+    const ticks = s.office_ids.length + s.barangay_ids.length + s.event_ids.length + s.centre_ids.length;
+    if (s.lgu && !ticks) return 'All contacts (whole LGU)';
+    const w = scopeWords({ ...s, lgu: false }, this.names(), this.allNames());
+    return w ? w.charAt(0).toUpperCase() + w.slice(1) : 'None yet, so they see no contacts';
+  }
+  /** "Only the offices and barangays I tick" is chosen: not the whole LGU with nothing ticked. */
+  readonly someMode = computed(() => {
+    const s = this.scope();
+    return !s.lgu || !!(s.office_ids.length + s.barangay_ids.length + s.event_ids.length + s.centre_ids.length);
+  });
+  setMode(mode: 'all' | 'some') {
+    if (mode === 'all') this.scope.set({ ...emptyCoordinationScope(), lgu: true });
+    else this.scope.update((s) => ({ ...s, lgu: false }));
+  }
+  /** Only some contacts needs at least one office (the server refuses a limited area without one). */
+  readonly scopeReady = computed(() => !this.someMode() || this.scope().lgu || this.scope().office_ids.length > 0);
   /** The Super Admin, in their own view, can check the result as the chosen person. */
   readonly canSeeAs = computed(() => !!this.access.signedIn()?.superAdmin && !this.access.viewingAs());
   async seeAs(id: string) {
+    this.access.rememberViewAsReturn(this.injector.get(Router).url);
     try {
       await this.access.viewAs(id);
     } catch (e) {
@@ -629,6 +684,42 @@ export class LiveCoordinationPage {
     }
     return { ...page, items };
   }
+  /** Flow 4: Put back is offered to someone who can change contacts and their staff-only details. */
+  readonly canPutBack = computed(() => {
+    const c = this.context();
+    return !!c && (c.super_admin || (c.actions.includes('Edit coordination contacts') && c.actions.includes('View coordination private')));
+  });
+  /**
+   * Flow 4 (17 Dec 2026): puts an edit's changed fields back to what they were, as a new edit (the history keeps both).
+   * A field changed again since is left as it is now.
+   */
+  async putBack(e: { changes: FieldChange[] }) {
+    const ac = this.auditContact();
+    if (!ac) return;
+    let done = '';
+    await this.run(async (g) => {
+      const c = await this.api.get(ac.id, this.controller?.signal);
+      const data = structuredClone(c.state.data) as unknown as Record<string, unknown>;
+      const back = e.changes.filter((ch) => JSON.stringify(data[ch.key] ?? null) === JSON.stringify(ch.to ?? null));
+      if (g !== this.generation) return;
+      if (!back.length) {
+        this.notice.set('Nothing was put back: these details were changed again since.');
+        return;
+      }
+      for (const ch of back) data[ch.key] = structuredClone(ch.from ?? null);
+      await this.api.edit(c.id, {
+        client_uuid: crypto.randomUUID(),
+        expected_version: c.version,
+        data: data as unknown as CoordinationData,
+      });
+      done = 'Put back: ' + back.map((ch) => ch.label + ' is “' + ch.before + '” again').join('; ') + '.';
+    });
+    if (done && this.auditContact()?.id === ac.id) {
+      this.openAudit({ id: ac.id, state: { data: { name: ac.name } } });
+      this.notice.set(done);
+      this.toasts.success('Old value put back.');
+    }
+  }
   closeAudit() {
     this.auditContact.set(null);
     this.audit.set([]);
@@ -746,7 +837,14 @@ export class LiveCoordinationPage {
     this.setField(key, this.fromLocal(value));
   }
   setField(key: (typeof this.textFields)[number], value: string) {
-    this.draft.update((d) => ({ ...d, [key]: ['phone', 'website', 'public_location'].includes(key) ? value || null : value }));
+    const names = this.allNames();
+    this.draft.update((d) => {
+      const next = { ...d, [key]: ['phone', 'website', 'public_location'].includes(key) ? value || null : value };
+      // Flow 4 (17 Dec 2026): the Organization follows the Office unless someone typed their own.
+      if (key === 'office_id' && (!d.organization.trim() || d.organization === names.get(d.office_id)) && names.get(value))
+        next.organization = names.get(value)!;
+      return next;
+    });
     this.attested.set(false);
   }
   setArray(key: (typeof this.arrayFields)[number], value: string) {
@@ -943,8 +1041,8 @@ export class LiveCoordinationPage {
       if (g === this.generation && a.person_id === this.person().trim()) {
         this.assignment.set(saved);
         this.scope.set(structuredClone(saved.scope ?? emptyCoordinationScope()));
-        this.notice.set('Directory access saved. What they can do still comes from their role.');
-        this.toasts.success('Directory access saved.');
+        this.notice.set('Contacts area saved. What they can do with those contacts still comes from their role.');
+        this.toasts.success('Contacts area saved.');
       }
     });
   }

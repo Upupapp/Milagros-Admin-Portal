@@ -206,7 +206,12 @@ it('clears lifecycle evidence across contact route and actor changes without a w
   await vi.waitFor(() => expect(page.busy()).toBe(false));
   cleared();
   expect(page.contact()).toBeNull();
-  expect(page.draft()).toEqual(emptyCoordinationData());
+  // A new contact starts empty, its source read as checked now and good for six months (Flow 4, 17 Dec 2026).
+  expect(page.draft()).toEqual({
+    ...emptyCoordinationData(),
+    source_checked_at: expect.any(String),
+    source_expires_at: expect.any(String),
+  });
   fill();
   current.set({ id: 'different', superAdmin: true });
   fixture.detectChanges();
@@ -263,7 +268,7 @@ it('FE-40: directory actions without a directory scope say why the list is empty
   fixture.detectChanges();
   const text = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
   expect(page.noScope()).toBe(true);
-  expect(text).toContain('You have no directory scope yet');
+  expect(text).toContain('You have no contacts area yet');
   expect(text).not.toContain('No contacts match this search');
   expect(text).not.toContain('Add contact');
   page.context.set({

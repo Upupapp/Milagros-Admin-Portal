@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AccessService, can } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { ContentApi, ContentItem, StaleError } from '../../core/content-api';
 import { ContentImages, Fitted, ImageCropper, aspectProblem, imageOf, photoOf, pictureChanged, withImage } from '../../core/content-image';
@@ -11,8 +11,9 @@ import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { AnnounceNotice } from '../announce-notice';
 import { PageFrame } from '../page-frame';
+import { AccessTabs } from '../access-tabs';
 import { Pager, pageOf } from '../pager';
-import { A5_AREAS } from './admin-areas';
+import { A5_AREAS, setRoleHolderNames } from './admin-areas';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
 import { ContentThumb } from './content-thumb';
@@ -32,7 +33,19 @@ const PAGE = 50;
 
 @Component({
   selector: 'app-live-content-board',
-  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments, AnnounceNotice, NgTemplateOutlet, RouterLink, Pager],
+  imports: [
+    PageFrame,
+    ListState,
+    ConfirmDialog,
+    Icon,
+    ContentThumb,
+    PostComments,
+    AnnounceNotice,
+    NgTemplateOutlet,
+    RouterLink,
+    Pager,
+    AccessTabs,
+  ],
   template: `
     @if (area.master; as m) {
     <header class="mhead rise">
@@ -41,6 +54,8 @@ const PAGE = 50;
       @if (m.link; as l) { <a class="lnk" [routerLink]="l.to"><app-icon name="chevron" [size]="14" />{{ l.label }}</a> }
       @if (canCreate()) { <button type="button" class="btn primary" (click)="startNew()"><app-icon name="plus" [size]="16" />New {{ area.noun }}</button> }
     </header>
+    <!-- Flow 4 (17 Dec 2026): Roles shows the same Access control tab row as Permissions and the Audit log. -->
+    @if (tab.key === 'access') { <app-access-tabs [section]="area.sub" /> }
     @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
@@ -433,6 +448,16 @@ export class LiveContentBoard {
 
   private listRead = 0;
 
+  /** Roles: the holders' names (Admin users), when this person may read them; their IDs stay otherwise. */
+  private holderNamesRead = false;
+  private async readHolderNames() {
+    if (this.holderNamesRead || !canOpenSub(this.access.current(), 'access', 'admin-users')) return;
+    this.holderNamesRead = true;
+    const r = await this.api.list('/staff/users', { limit: 50 }).catch(() => null);
+    if (!r) return;
+    setRoleHolderNames(r.items.map((u) => [String(u['person_id']), String(u['name'])] as const));
+    this.items.update((all) => [...all]);
+  }
   async load(cursor: string | null = null, context?: () => boolean) {
     const read = ++this.listRead;
     const current = () => read === this.listRead && (!context || context());
@@ -448,6 +473,7 @@ export class LiveContentBoard {
         cursor: cursor ?? undefined,
       });
       if (!current()) return;
+      if (this.area.key === 'roles' && !cursor) void this.readHolderNames();
       const k = this.area.idKey;
       const rows = k ? r.items.map((x) => ({ ...x, id: String(x[k]) })) : r.items;
       this.items.update((all) => (cursor ? [...all, ...rows.filter((x) => !all.some((y) => y.id === x.id))] : rows));

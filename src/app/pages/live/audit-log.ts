@@ -1,7 +1,17 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { AccessService } from '../../core/access';
+import { AccessService, canOpenSub } from '../../core/access';
+import { RouterLink } from '@angular/router';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { AUDIT_RECORDS, AuditEntry, actionLabel, actorLabel, isView, recordLabel } from '../../core/audit-labels';
+import {
+  AUDIT_RECORDS,
+  AuditEntry,
+  AuditNames,
+  actorLabel,
+  auditRecord,
+  auditSentence,
+  isView,
+  withoutRepeats,
+} from '../../core/audit-labels';
 import { dateTime } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
@@ -21,7 +31,7 @@ const MAX_READS = 8;
  */
 @Component({
   selector: 'app-live-audit-log',
-  imports: [PageFrame, ListState, CursorPager],
+  imports: [PageFrame, ListState, CursorPager, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="audit-log" title="Audit log" [live]="true"
       desc="Who did what in the portal and the app, newest first. Nothing here can be edited or deleted." />
@@ -57,13 +67,9 @@ const MAX_READS = 8;
               <td>{{ who(x) }}</td>
               <td>{{ what(x) }}</td>
               <td>
-                <details><summary>{{ record(x) }}</summary>
-                  <dl class="ref">
-                    @if (x.entity_id) { <dt>Record ID</dt><dd>{{ x.entity_id }}</dd> }
-                    @if (x.viewing_as_name) { <dt>Access used</dt><dd>{{ x.viewing_as_name }}’s</dd> }
-                    @if (x.request_id) { <dt>Reference for support</dt><dd>{{ x.request_id }}</dd> }
-                  </dl>
-                </details>
+                @if (record(x); as r) {
+                  @if (r.link && canOpen(r.link)) { <a class="lnk" [routerLink]="r.link" [queryParams]="r.query">{{ r.text }}</a> } @else { {{ r.text }} }
+                }
               </td>
             </tr>
           }</tbody>
@@ -78,9 +84,7 @@ const MAX_READS = 8;
     .pick { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     .pick select { height: var(--ctl-sm); }
     tr.view td { color: var(--muted); }
-    details summary { cursor: pointer; }
-    .ref { display: grid; grid-template-columns: auto 1fr; gap: var(--s-1) var(--s-2); margin: var(--s-1) 0 0; font-size: var(--fs-xs); color: var(--muted); }
-    .ref dd { margin: 0; word-break: break-all; }`,
+    .lnk { color: var(--brand-700); font-weight: 500; text-decoration: none; } .lnk:hover { text-decoration: underline; }`,
 })
 export class LiveAuditLog {
   private readonly api = inject(ApiClient);
@@ -103,8 +107,37 @@ export class LiveAuditLog {
 
   readonly when = (at: string) => dateTime(at);
   readonly who = actorLabel;
-  readonly what = (x: AuditEntry) => actionLabel(x.action, x.entity);
-  readonly record = (x: AuditEntry) => recordLabel(x.entity);
+  /** Flow 4 (17 Dec 2026): staff and contact names, read once when this person may see them, so entries name who and what. */
+  private readonly names = signal<AuditNames>({ people: new Map(), contacts: new Map() });
+  private namesRead = false;
+  readonly what = (x: AuditEntry) => auditSentence(x, this.names());
+  readonly record = (x: AuditEntry) => auditRecord(x, this.names());
+  /** A record links only where this person can open it. */
+  canOpen(link: string) {
+    const me = this.access.current();
+    if (link.startsWith('/access/admin-users')) return canOpenSub(me, 'access', 'admin-users');
+    if (link.startsWith('/access/audit-log/operational')) return canOpenSub(me, 'access', 'audit-log');
+    return true;
+  }
+  private async readNames() {
+    if (this.namesRead) return;
+    this.namesRead = true;
+    const me = this.access.current();
+    const [people, contacts] = await Promise.all([
+      canOpenSub(me, 'access', 'admin-users')
+        ? this.api.get<{ items: { person_id: string; name: string }[] }>('/staff/users', { query: { limit: 50 } }).catch(() => null)
+        : null,
+      canOpenSub(me, 'sakuna', 'coordination-directory')
+        ? this.api
+            .get<{ items: { id: string; state: { data: { name: string } } }[] }>('/staff/coordination-contacts', { query: { limit: 50 } })
+            .catch(() => null)
+        : null,
+    ]);
+    this.names.set({
+      people: new Map((people?.items ?? []).map((p) => [p.person_id, p.name] as const)),
+      contacts: new Map((contacts?.items ?? []).map((c) => [c.id, c.state.data.name] as const)),
+    });
+  }
   readonly viewOnly = (x: AuditEntry) => isView(x.action);
 
   constructor() {
@@ -115,6 +148,7 @@ export class LiveAuditLog {
       untracked(() => {
         this.trail.set([]);
         this.cursor = null;
+        void this.readNames();
         void this.load();
       });
     });
@@ -166,7 +200,7 @@ export class LiveAuditLog {
         cursor = r.next_cursor;
         reads++;
       } while (cursor && found.length < WANT && reads < MAX_READS);
-      this.rows.set(found);
+      this.rows.set(withoutRepeats(found));
       this.next.set(cursor);
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
