@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
-import { DamageApi, DamageBundle, DamageEvent, emptyDamageContent } from '../../core/damage-api';
+import { DamageApi, DamageBundle, DamageEvent, DamageHistory, emptyDamageContent } from '../../core/damage-api';
 import { ApiError } from '../../core/api-client';
 import { LiveDamagePage } from './damage-live';
 const person: Person = {
@@ -259,7 +259,7 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
       events: async () => ({ items: [{ id: 'event-id', name: 'Synthetic event', started_on: '2020-01-01' }], next_cursor: null }),
       get: vi.fn(async () => structuredClone(server)),
       families: async () => ({ items: [], next_cursor: null }),
-      history: async () => ({ items: [], next_cursor: null }),
+      history: vi.fn(async (_id: string, _cursor?: string) => ({ items: [] as DamageHistory[], next_cursor: null as string | null })),
       ownerList: vi.fn(async () => {
         if (opts.list === false) throw new ApiError(404, 'NOT_FOUND', 'older server');
         return {
@@ -409,7 +409,7 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     const { page, el, settle } = fresh({ id: true });
     await settle(() => !!page.bundle() && !page.busy() && page.ownerChoices().length === 2);
     page.addNeed();
-    await settle(() => el.querySelectorAll('.need select').length === 2);
+    await settle(() => el.querySelectorAll('.need select').length === 3);
     expect(page.draft()?.needs[0].owner_person_id).toBe(person.id);
     expect(Array.from(el.querySelectorAll('.need .who select option')).map((o) => o.textContent)).toEqual([
       'Choose a person',
@@ -464,6 +464,111 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     page.setOther(false);
     expect(page.draft()?.method).toBe('Site visit; Photos or video');
     await settle(() => !el.querySelector('input[name=way-text]'));
+  });
+  it('picks a need from the list, asks for it under Others, and shows an older typed need there', async () => {
+    const { page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy() && page.ownerChoices().length === 2);
+    page.addNeed();
+    const pick = () => el.querySelector<HTMLSelectElement>('.need select')!;
+    const typed = () => el.querySelector<HTMLInputElement>('.need input[aria-label="Other need"]');
+    const choose = (value: string) => {
+      pick().value = value;
+      pick().dispatchEvent(new Event('change'));
+    };
+    const type = (value: string) => {
+      typed()!.value = value;
+      typed()!.dispatchEvent(new Event('input'));
+    };
+    await settle(() => !!pick());
+    const names = Array.from(pick().options).map((o) => o.textContent);
+    expect(names).toHaveLength(12);
+    expect([names[0], names[1], names[11]]).toEqual(['Choose a need', 'Food packs', 'Others']);
+    expect(typed()).toBeNull();
+    choose('Food packs');
+    expect(page.draft()?.needs[0].description).toBe('Food packs');
+    choose('Others');
+    await settle(() => !!typed());
+    expect(page.draft()?.needs[0].description).toBe('');
+    expect(await page.save()).toBe(false);
+    await settle(() => typed()!.getAttribute('aria-invalid') === 'true');
+    expect(pick().getAttribute('aria-invalid')).toBe('false');
+    type('Water containers');
+    type('');
+    await settle(() => !!typed());
+    type('Water containers');
+    expect(await page.save()).toBe(true);
+    await settle(() => typed()?.value === 'Water containers' && pick().value === 'Others');
+    choose('Blankets');
+    await settle(() => !typed());
+    expect(page.draft()?.needs[0].description).toBe('Blankets');
+  });
+  it('has no history on a draft, and does not ask the server for it', async () => {
+    const { api, page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy());
+    expect(await page.save()).toBe(true);
+    expect(api.history).not.toHaveBeenCalled();
+    expect(el.querySelector('.past')).toBeNull();
+    expect(el.textContent).not.toContain('Reload the assessment');
+  });
+  it('shows who started, sent, returned and validated it, with the notes and the numbers sent before', async () => {
+    const { api, page, el, settle } = fresh({ id: true });
+    const row = (version: number, action: string, who: string, source: string, families: number, reason = ''): DamageHistory => {
+      const snapshot = structuredClone(bundle().assessment);
+      snapshot.version = version;
+      snapshot.correction_reason = reason;
+      snapshot.data.families = families;
+      const at = `2020-01-0${version}T00:00:00Z`;
+      return {
+        id: 'h' + version,
+        assessment_id: 'assessment-id',
+        action,
+        actor_user_id: 'u',
+        acting_person_id: who,
+        occurred_at: at,
+        recorded_at: at,
+        source,
+        snapshot,
+      };
+    };
+    // Newest first and in pages, as the server sends it.
+    const pages: Record<string, { items: DamageHistory[]; next_cursor: string | null }> = {
+      first: {
+        items: [
+          row(6, 'validate', 'other', 'Counts checked', 12),
+          row(5, 'submit', person.id, 'form source', 12),
+          row(4, 'correction', 'other', 'Called the barangay', 10, 'Count the families again'),
+        ],
+        next_cursor: 'older',
+      },
+      older: {
+        items: [
+          row(3, 'submit', person.id, 'form source', 10),
+          row(2, 'save', person.id, 'form source', 10),
+          row(1, 'create', 'gone', 'form source', 0),
+        ],
+        next_cursor: null,
+      },
+    };
+    api.history.mockImplementation(async (_id: string, cursor?: string) => pages[cursor ?? 'first']);
+    const sent = bundle();
+    sent.assessment.status = 'validated';
+    api.get.mockResolvedValue(sent);
+    await settle(() => !!page.bundle() && !page.busy() && page.history().length === 6 && page.ownerChoices().length === 2);
+    await settle(() => el.querySelectorAll('.moments li').length === 5);
+    const items = Array.from(el.querySelectorAll('.moments li'));
+    const names = items.map((li) => li.querySelector('b')!.textContent);
+    expect(names).toEqual(['Started', 'Sent for review', 'Returned', 'Sent for review', 'Validated']);
+    expect(items[0].querySelector('span')!.textContent).not.toContain('·');
+    expect(items[1].querySelector('span')!.textContent).toContain('Synthetic staff ·');
+    const notes = (li: Element) => Array.from(li.querySelectorAll('q')).map((q) => q.textContent);
+    expect(items.map(notes)).toEqual([[], [], ['Count the families again', 'Called the barangay'], [], ['Counts checked']]);
+    // Only a version sent before the current one has something more to open.
+    expect(items.map((li) => !!li.querySelector('button'))).toEqual([false, true, false, false, false]);
+    items[1].querySelector('button')!.click();
+    await settle(() => !!el.querySelector('.past .facts'));
+    expect(el.querySelector('.past .facts td')!.textContent).toBeTruthy();
+    expect(page.sentThen()?.snapshot.data.families).toBe(10);
+    expect(el.querySelector('.past .note')!.textContent).toContain('No longer counted.');
   });
   it('refuses a dropped file of another kind at once, with nothing to try again', async () => {
     const { page, el, settle } = fresh({ id: true });

@@ -20,6 +20,7 @@ import {
   DamageHistory,
   DamageNeed,
   DamageOwner,
+  DamagePage,
   DAMAGE_LABELS,
   DamageFact,
   allDamageEvents,
@@ -50,13 +51,20 @@ type DamageKind = keyof typeof DAMAGE_LABELS;
 /** How checked: the ticked answers are saved together as text ("Site visit; Others text"), as a typed answer always was. */
 export const WAYS = ['House-to-house visit', 'Site visit', 'Phone or radio call', 'Barangay report', 'Photos or video'];
 const JOIN = '; ';
+const MOMENTS: Record<string, string> = {
+  create: 'Started',
+  submit: 'Sent for review',
+  correction: 'Returned',
+  validate: 'Validated',
+};
 const PLACE = 'Where and counts',
   DAMAGE = 'Damage and needs',
   LAST = 'Check and send';
 /** Sakuna is the MDRRMO's work, so its office is filled in without asking (owner, 17 Dec 2026). The server sends only a name. */
 const drrmOffice = (list: { id: string; name: string }[]) => list.find((o) => /disaster risk reduction/i.test(o.name));
 const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
-/** Suggestions only: anything can be typed. */
+/** The last choice: what is needed is typed. */
+const OTHERS = 'Others';
 const COMMON_NEEDS = [
   'Food packs',
   'Drinking water',
@@ -98,7 +106,6 @@ export class LiveDamagePage {
   readonly draft = signal<DamageContent | null>(null);
   readonly latest = signal<DamageBundle | null>(null);
   readonly history = signal<DamageHistory[]>([]);
-  readonly historyCursor = signal<string | null>(null);
   readonly historyError = signal('');
   readonly families = signal<DamageFamily[]>([]);
   readonly familyCursor = signal<string | null>(null);
@@ -147,6 +154,8 @@ export class LiveDamagePage {
   readonly checks = signal([false, false, false]);
   private readonly models = viewChildren(NgModel);
   private needKeys: string[] = [];
+  /** Needs where Others was picked, so the box to type in stays while it is empty. */
+  private readonly otherNeeds = signal<string[]>([]);
   private epoch = 0;
   private refs = 0;
   private controller: AbortController | null = null;
@@ -185,6 +194,7 @@ export class LiveDamagePage {
   });
   readonly localTime = reliefLocalTime;
   readonly commonNeeds = COMMON_NEEDS;
+  readonly others = OTHERS;
   readonly facts = (d: DamageContent): DamageFact[] =>
     damageFacts(d, {
       family: (id) => this.families().find((f) => f.id === id)?.name ?? '',
@@ -198,6 +208,28 @@ export class LiveDamagePage {
     // "None" says nothing on the check step; files always show, since at least one is needed.
     return this.facts(d).filter((f) => f.part === part && f.value !== 'None');
   }
+  /** The History line: started, then each time it was sent, returned or validated. Saved drafts are left out. */
+  readonly moments = computed(() => {
+    const rows = this.history()
+      .filter((h) => h.action in MOMENTS)
+      .sort((a, b) => a.snapshot.version - b.snapshot.version);
+    const lastSent = rows.filter((h) => h.action === 'submit').at(-1);
+    return rows.map((h) => ({
+      id: h.id,
+      label: MOMENTS[h.action],
+      back: h.action === 'correction',
+      who: this.knownOwner(h.acting_person_id)?.name ?? '',
+      at: h.recorded_at,
+      // Starting and sending carry only the assessment's own source, which is already in it.
+      notes: (h.action === 'validate' ? [h.source] : h.action === 'correction' ? [h.snapshot.correction_reason, h.source] : []).filter(
+        (note, i, all) => !!note.trim() && all.indexOf(note) === i,
+      ),
+      earlier: h.action === 'submit' && h !== lastSent,
+    }));
+  });
+  /** An earlier sent version, opened from the History line. */
+  readonly openSent = signal('');
+  readonly sentThen = computed(() => this.history().find((h) => h.id === this.openSent()));
   readonly shownKinds = computed(() =>
     (this.draft()?.categories ?? [])
       .map((c, index) => ({ c, index }))
@@ -290,7 +322,6 @@ export class LiveDamagePage {
   link(view: string, id?: string) {
     return ['/sakuna/damage-and-needs', view, ...(id ? [id] : [])];
   }
-  readonly w = plainKey;
   readonly when = dateTime;
   reasons(list: string[]) {
     return list.map(plainKey).join(', ');
@@ -321,6 +352,8 @@ export class LiveDamagePage {
     this.historyError.set('');
     this.referenceError.set('');
     this.needKeys = [];
+    this.otherNeeds.set([]);
+    this.openSent.set('');
     this.eventId.set('');
     this.officeId.set('');
     this.barangayId.set('');
@@ -328,7 +361,6 @@ export class LiveDamagePage {
     this.draft.set(null);
     this.latest.set(null);
     this.history.set([]);
-    this.historyCursor.set(null);
     this.families.set([]);
     this.familyCursor.set(null);
     this.owners.set({});
@@ -389,6 +421,7 @@ export class LiveDamagePage {
     this.barangayId.set(b.assessment.barangay_id);
     this.metadataCache.update((all) => ({ ...all, ...Object.fromEntries(b.evidence.map((e) => [e.id, e])) }));
     this.needKeys = b.assessment.data.needs.map(() => crypto.randomUUID());
+    this.otherNeeds.set([]);
     this.latest.set(null);
     this.conflict.set(false);
     this.inspected.set([]);
@@ -629,6 +662,20 @@ export class LiveDamagePage {
         'needs',
         d.needs.map((n, i) => (i === index ? { ...n, [key]: value } : n)),
       );
+  }
+  /** Others was picked, or the saved need was typed and is not one of the listed ones. */
+  needOther(index: number, n: DamageNeed) {
+    return this.otherNeeds().includes(this.needKey(index)) || (!!n.description && !COMMON_NEEDS.includes(n.description));
+  }
+  pickNeed(index: number, value: string) {
+    const key = this.needKey(index);
+    this.otherNeeds.update((all) => [...all.filter((k) => k !== key), ...(value === OTHERS ? [key] : [])]);
+    this.need(index, 'description', value === OTHERS ? '' : value);
+  }
+  typeNeed(index: number, value: string) {
+    const key = this.needKey(index);
+    this.otherNeeds.update((all) => (all.includes(key) ? all : [...all, key]));
+    this.need(index, 'description', value);
   }
   removeNeed(index: number) {
     this.needKeys.splice(index, 1);
@@ -908,17 +955,22 @@ export class LiveDamagePage {
     this.notice.set('The latest saved version is loaded. Your changes were removed.');
     await Promise.all([this.loadReferences(), this.loadHistory()]);
   }
-  async loadHistory(more = false) {
-    const id = this.bundle()?.assessment.id ?? this.id();
-    if (!id) return;
-    const epoch = this.epoch;
+  /** Read whole, since every saved draft is an entry: the first page alone can miss when it was started. */
+  async loadHistory() {
+    const b = this.bundle();
+    if (!b || b.assessment.status === 'draft') return;
+    const epoch = this.epoch,
+      rows: DamageHistory[] = [];
     try {
-      const page = await this.api.history(id, more ? (this.historyCursor() ?? undefined) : undefined, this.controller?.signal);
-      if (epoch === this.epoch) {
-        this.history.set(more ? [...this.history(), ...page.items] : page.items);
-        this.historyCursor.set(page.next_cursor);
-        this.historyError.set('');
-      }
+      let cursor: string | null = null;
+      do {
+        const page: DamagePage<DamageHistory> = await this.api.history(b.assessment.id, cursor ?? undefined, this.controller?.signal);
+        if (epoch !== this.epoch) return;
+        rows.push(...page.items);
+        cursor = page.next_cursor;
+      } while (cursor);
+      this.history.set(rows);
+      this.historyError.set('');
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) this.historyError.set(damageError(e));
     }
