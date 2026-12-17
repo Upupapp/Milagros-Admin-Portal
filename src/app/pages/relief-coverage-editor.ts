@@ -133,8 +133,19 @@ export class ReliefCoverageEditor {
   readonly portalRelief = computed(() =>
     this.sources().filter((s) => s.kind === 'authoritative_system' && s.reference !== null && s.reference !== 'normal-local-S05-S06'),
   );
-  /** With relief already known, "Matched the records" is the only result that can be saved, so it is chosen already. */
-  readonly result = computed(() => this.reviewResult() || (this.hasKnownRecords() ? 'reconciled_records' : ''));
+  /**
+   * The answer the page already gives, chosen for the reviewer (they can change it): "Matched the records" when relief is
+   * known, "No relief yet" when every list and record has loaded and none shows any. Confirm then works right away.
+   */
+  readonly result = computed(
+    () =>
+      this.reviewResult() ||
+      (this.hasKnownRecords()
+        ? 'reconciled_records'
+        : this.sourcePagesComplete() && this.entryPagesComplete()
+          ? 'confirmed_no_records'
+          : ''),
+  );
   /** What is still to do. Inside the request page, "past relief is not checked yet" is the step itself, so it is left out. */
   readonly gaps = computed(() =>
     this.embedded() ? this.context().gaps.filter((g) => g.code !== 'COVERAGE_REVIEW_REQUIRED') : this.context().gaps,

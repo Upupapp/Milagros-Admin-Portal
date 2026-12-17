@@ -137,24 +137,50 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
 });
 
 describe('New-user walk (16 Dec 2026): Save check result says what is missing', () => {
-  it('goes through the result, the note and the box, in order', async () => {
+  async function setup(sourcesComplete = true) {
     TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
     const fixture = TestBed.createComponent(ReliefCoverageEditor);
     fixture.componentRef.setInput('context', context());
     fixture.componentRef.setInput('sources', [source()]);
-    fixture.componentRef.setInput('sourcesComplete', true);
+    fixture.componentRef.setInput('sourcesComplete', sourcesComplete);
     fixture.componentRef.setInput('entriesComplete', true);
     fixture.detectChanges();
     await fixture.whenStable();
-    const page = fixture.componentInstance;
-    const first = page.reviewBlocker();
-    expect(first).not.toBe('');
-    if (first === 'Choose what you found.') {
-      page.updateText('reviewResult', 'reconciled_records');
-      expect(page.reviewBlocker()).toBe('Write a note or proof of your check.');
-      page.updateText('reviewReference', 'SYNTHETIC note');
-      expect(page.reviewBlocker()).toBe('Tick the box to say you checked every list.');
-    }
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const confirm = () => [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('Confirm and continue'))!;
+    return { fixture, page: fixture.componentInstance, el, confirm };
+  }
+
+  it('with no relief found, chooses "No relief yet" and its note, so Confirm works right away', async () => {
+    const { page, el, confirm } = await setup();
+    const sent: unknown[] = [];
+    page.action.subscribe((a) => sent.push(a));
+    expect(page.result()).toBe('confirmed_no_records');
+    expect(el.querySelector<HTMLInputElement>('input[value="confirmed_no_records"]')!.checked).toBe(true);
+    expect(page.reviewReference()).toContain('no relief recorded for this family in this round');
+    expect(el.textContent).not.toContain('Choose what you found.');
+    expect(confirm().disabled).toBe(false);
+    confirm().click();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ kind: 'review', fields: { result: 'confirmed_no_records' } });
+  });
+
+  it('says what is missing, in order, when the reviewer changes the answer or clears the note', async () => {
+    const { page } = await setup();
+    page.updateText('reviewReference', '');
+    expect(page.reviewBlocker()).toBe('Write a note or proof of your check.');
+    page.updateText('reviewResult', 'reconciled_records');
+    page.updateText('reviewReference', 'SYNTHETIC note');
+    expect(page.result()).toBe('reconciled_records');
+    expect(page.reviewBlocker()).toBe('Tick the box to say you checked every list.');
+  });
+
+  it('chooses nothing while some lists are not loaded yet', async () => {
+    const { page, confirm } = await setup(false);
+    expect(page.result()).toBe('');
+    expect(confirm().disabled).toBe(true);
+    expect(page.reviewBlocker()).toContain('show all lists and records first');
   });
 });
 
