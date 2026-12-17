@@ -53,6 +53,8 @@ const JOIN = '; ';
 const PLACE = 'Where and counts',
   DAMAGE = 'Damage and needs',
   LAST = 'Check and send';
+/** Sakuna is the MDRRMO's work, so its office is filled in without asking (owner, 17 Dec 2026). The server sends only a name. */
+const drrmOffice = (list: { id: string; name: string }[]) => list.find((o) => /disaster risk reduction/i.test(o.name));
 const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 /** Suggestions only: anything can be typed. */
 const COMMON_NEEDS = [
@@ -82,6 +84,11 @@ export class LiveDamagePage {
   readonly view = this.route.snapshot.data['view'] as string;
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
   readonly context = signal<DamageContext | null>(null);
+  /** The Office box is only for someone assigned to other offices and not to the MDRRMO. */
+  readonly pickOffice = computed(() => {
+    const offices = this.context()?.offices;
+    return !this.bundle() && !!offices && offices.length !== 1 && !drrmOffice(offices);
+  });
   readonly events = signal<DamageEvent[]>([]);
   readonly addingEvent = signal(false);
   readonly eventId = signal('');
@@ -413,7 +420,7 @@ export class LiveDamagePage {
         this.eventId.set(this.eventId() || events[0]?.id || '');
         // Moving on saves a draft for this barangay, so it is picked by the person unless there is only one.
         const only = (list: { id: string }[]) => (list.length === 1 ? list[0].id : '');
-        this.officeId.set(only(context.offices));
+        this.officeId.set(drrmOffice(context.offices)?.id ?? only(context.offices));
         // The + Assessment button in a barangay's panel names it.
         const asked = context.barangays.find((b) => b.id === this.route.snapshot.queryParamMap?.get('barangay'))?.id;
         this.barangayId.set(asked ?? only(context.barangays));

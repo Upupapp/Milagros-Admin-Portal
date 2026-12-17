@@ -244,13 +244,13 @@ describe('connected damage actor boundary', () => {
 // E2E review (16 Dec 2026), section 08: one set of steps, saved on Next, names instead of IDs, no reload by hand.
 describe('Damage assessment: one set of steps that saves as you go', () => {
   type Saved = { data: DamageBundle['assessment']['data']; expected_version?: number };
-  function fresh(opts: { id?: boolean; barangays?: number; list?: boolean } = {}) {
+  function fresh(opts: { id?: boolean; barangays?: number; list?: boolean; offices?: { id: string; name: string }[] } = {}) {
     let server = bundle();
     const api = {
       context: async () => ({
         person_id: person.id,
-        office_ids: ['office-id'],
-        offices: [{ id: 'office-id', name: 'Synthetic office' }],
+        office_ids: (opts.offices ?? [{ id: 'office-id' }]).map((o) => o.id),
+        offices: opts.offices ?? [{ id: 'office-id', name: 'Synthetic office' }],
         barangays: Array.from({ length: opts.barangays ?? 1 }, (_, i) => ({
           id: i ? 'barangay-' + i : 'barangay-id',
           name: 'Sample ' + i,
@@ -355,6 +355,40 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(red()).toEqual(['barangay']);
     void page.changeIdentityContext('barangay', 'barangay-1');
     await settle(() => !red().length && !el.querySelector('form [role=alert]'));
+  });
+  it('fills in the MDRRMO as the office without asking, and saves the report under it', async () => {
+    const { api, page, el, settle, step, next } = fresh({
+      offices: [
+        { id: 'agri', name: 'Municipal Agriculture Office' },
+        { id: 'drrm', name: 'Municipal Disaster Risk Reduction Management Office' },
+      ],
+    });
+    await settle(() => !!page.draft() && !page.busy() && step() === 'Where and counts');
+    expect(page.officeId()).toBe('drrm');
+    expect(el.querySelector('select[name=office]')).toBeNull();
+    next();
+    await settle(() => step() === 'Damage and needs' && !page.writing());
+    expect(api.create.mock.calls[0][0]).toMatchObject({ office_id: 'drrm' });
+  });
+  it('asks for the office only when the person has several and none is the MDRRMO', async () => {
+    const { api, page, el, settle, step, next } = fresh({
+      offices: [
+        { id: 'agri', name: 'Municipal Agriculture Office' },
+        { id: 'eng', name: 'Municipal Engineering Office' },
+      ],
+    });
+    await settle(() => !!page.draft() && !page.busy() && !!el.querySelector('select[name=office]'));
+    next();
+    await settle(() => page.red());
+    expect(step()).toBe('Where and counts');
+    expect(api.create).not.toHaveBeenCalled();
+    expect(el.querySelector('select[name=office]')!.getAttribute('aria-invalid')).toBe('true');
+  });
+  it('fills in the only office a person has', async () => {
+    const { page, el, settle } = fresh();
+    await settle(() => !!page.draft() && !page.busy());
+    expect(page.officeId()).toBe('office-id');
+    expect(el.querySelector('select[name=office]')).toBeNull();
   });
   it('starts Damage empty, adds only the kinds picked, and asks what the amount is for', async () => {
     const { page, el, settle } = fresh({ id: true });
