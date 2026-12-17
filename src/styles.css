@@ -40,6 +40,8 @@
   --gold-600: #b48414;
   --gold-800: #8a5a00;
   --gold-50: #fff6e0;
+  /* Yellow green: only the message that says what just happened on Damage & needs (owner, 17 Dec 2026). */
+  --lime: #dcec7c;
   /* The app's processing blue: the "blue" status tone only (core/status.ts, the one status table). Never a brand colour. */
   --processing: #2f62f5;
   --processing-700: #1836a8;

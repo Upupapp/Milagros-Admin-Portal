@@ -66,6 +66,8 @@ Buttons, pills and avatars are fully round, as in the mobile app.
   The app's purple and indigo (`--purple*`, `--indigo*`) are for incident phases only (dispatched, closure review),
   so every map pin reads apart (owner, 8 Dec 2026). The app's sky (`--sky*`) is the same: received only, so it reads
   apart from responding's blue (batch 4 decisions, owner, 8 Dec 2026). No status word takes sky, purple or indigo.
+  Yellow green (`--lime`) is only the message on Damage & needs that says what just happened, such as "Sent for
+  municipal review" (owner, 17 Dec 2026); never a status, a button or a warning.
 - Charts (Sakuna donuts, `pages/live/sakuna-charts.ts`) may use `--processing` blue as the third slice colour, after
   brand green and `--gold-600`, with `--slate` for "Other": every slice is named with its count and share beside it, so
   the blue is never a status cue there.
