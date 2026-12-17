@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { AccessService, Person } from '../core/access';
 import { OriginalFile } from '../core/original-viewer';
 import { until } from '../../testing/until';
-import { ImageViewer } from './image-viewer';
+import { ImageViewer, showsPdf } from './image-viewer';
 
 // Tester (14 Dec 2026): "when opening the closure image or any other image please just have a pop up, dont open another
 // tab". The pop-up itself; its callers (command and damage originals) are covered next to them.
@@ -190,6 +190,15 @@ describe('ImageViewer shows an image in a pop-up on the page (tester, 14 Dec 202
     f.destroy();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('knows which browsers can show a PDF in a page', () => {
+    const nav = (pdfViewerEnabled: boolean, userAgent: string, maxTouchPoints = 0) => ({ pdfViewerEnabled, userAgent, maxTouchPoints });
+    expect(showsPdf(nav(true, 'Windows NT 10.0'))).toBe(true);
+    expect(showsPdf(nav(false, 'Android 14'))).toBe(false);
+    expect(showsPdf(nav(true, 'iPhone; CPU iPhone OS 18'))).toBe(false);
+    expect(showsPdf(nav(true, 'Macintosh; Intel Mac OS X', 5))).toBe(false);
+    expect(showsPdf(nav(true, 'Macintosh; Intel Mac OS X'))).toBe(true);
   });
 
   it('sends a PDF to its own tab on a press when the page allows it', async () => {

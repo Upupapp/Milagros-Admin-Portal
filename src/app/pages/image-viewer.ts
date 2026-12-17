@@ -12,12 +12,22 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 import { AccessService } from '../core/access';
 import { fileKind } from '../core/files-api';
 import { OriginalFile, accessKey } from '../core/original-viewer';
 import { Icon } from '../core/ui';
 
 let nextId = 0;
+
+/**
+ * Whether this browser can show a PDF inside a page. Phones often cannot: Android has no viewer, and iPhone and iPad
+ * show only the first page there.
+ */
+export function showsPdf(nav: Pick<Navigator, 'pdfViewerEnabled' | 'userAgent' | 'maxTouchPoints'> = navigator) {
+  const ios = /iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1);
+  return nav.pdfViewerEnabled === true && !ios;
+}
 
 /** What a page keeps while its image pop-up is open: the checked bytes once they are read, or why they could not be. */
 export interface ImagePopup {
@@ -37,14 +47,15 @@ export interface ImagePopup {
  * {@link accessKey} that closes the original viewer tabs). Or give it `src` and `mime`, a URL the caller keeps (a
  * sample-data file's), which it never revokes. With neither, the file is still being read: it says so.
  *
- * A PDF handed to it says it opens in its own tab, with a button when `tab` is set (`(openTab)`, a fresh press, so the
- * new tab is not blocked); any other type can only be downloaded. Escape, Close and a press on the backdrop close it,
+ * A PDF is shown in the pop-up when `embed` is set (owner, 18 Dec 2026: a chosen file previews in a pop-up), which a page
+ * sets only where {@link showsPdf}. Else it says the PDF opens in its own tab, with a button when `tab` is set
+ * (`(openTab)`, a fresh press, so the new tab is not blocked). Any other type can only be downloaded. Escape, Close and a press on the backdrop close it,
  * Tab stays inside, the page behind does not scroll, and focus goes back to `opener` (else to what had it).
  */
 @Component({
   selector: 'app-image-viewer',
   imports: [Icon],
-  host: { '(document:keydown)': 'onKey($event)' },
+  host: { '(document:keydown)': 'onKey($event)', '[class.window]': 'compact()', '[class.tall]': "kind() === 'pdf'" },
   template: `
     <div class="scrim" (click)="close()"></div>
     <div #box class="box" role="dialog" aria-modal="true" [attr.aria-labelledby]="uid + '-t'" [attr.aria-describedby]="detail() ? uid + '-d' : null">
@@ -63,6 +74,8 @@ export interface ImagePopup {
           <p class="say" role="status">Checking the file…</p>
         } @else if (kind() === 'image') {
           <img [src]="url()" [alt]="alt()" />
+        } @else if (frame(); as src) {
+          <iframe [src]="src" [title]="name()"></iframe>
         } @else if (kind() === 'pdf' && tab()) {
           <div class="say">
             <app-icon name="doc" [size]="32" />
@@ -89,6 +102,8 @@ export interface ImagePopup {
     .top .btn { flex: none; }
     .round { flex: none; width: var(--ctl); height: var(--ctl); border-radius: 50%; border: 1px solid var(--line); background: var(--white); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
     .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--s-4); background: var(--brand-900); color: var(--white); }
+    :host(.window) .box { width: min(860px, 100%); height: min(680px, 100%); } :host(.window.tall) .box { height: 100%; }
+    .stage iframe { flex: 1; align-self: stretch; min-width: 0; border: 0; background: var(--white); }
     .stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
     .say { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); max-width: 420px; margin: 0; text-align: center; font-size: var(--fs-md); color: var(--brand-100); }
     .say p { margin: 0; }
@@ -118,6 +133,10 @@ export class ImageViewer implements AfterViewInit {
   readonly download = input(true);
   /** A PDF offers "Open PDF in a new tab" (`openTab`). */
   readonly tab = input(false);
+  /** A PDF is shown here, in the pop-up, instead of in a tab. */
+  readonly embed = input(false);
+  /** A smaller window, so the page stays in view behind it. */
+  readonly compact = input(false);
   /** Where focus goes back to on close (the button that opened it); else what had focus when it opened. */
   readonly opener = input<HTMLElement | null>(null);
   readonly closed = output<void>();
@@ -128,6 +147,14 @@ export class ImageViewer implements AfterViewInit {
   readonly url = signal<string | null>(null);
   protected readonly kind = computed(() => fileKind(this.file()?.mime ?? this.mime()));
   protected readonly alt = computed(() => (this.detail() ? this.name() + ' (' + this.detail() + ')' : this.name()));
+  private readonly sanitizer = inject(DomSanitizer);
+  /** The PDF's own URL, with the browser's page list closed. Only for checked bytes this dialog made the URL of, never a URL given by the page. */
+  protected readonly frame = computed(() => {
+    const u = this.url();
+    return this.embed() && u && this.file() && this.kind() === 'pdf'
+      ? this.sanitizer.bypassSecurityTrustResourceUrl(u + '#navpanes=0')
+      : null;
+  });
   /** The name a download is saved under: no folder separators. */
   protected readonly saveName = computed(() => (this.file()?.name || this.name()).replace(/[\\/]/g, '_'));
 
@@ -192,7 +219,7 @@ export class ImageViewer implements AfterViewInit {
     if (e.key !== 'Tab') return;
     const box = this.box()?.nativeElement;
     if (!box) return;
-    const items = Array.from(box.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'));
+    const items = Array.from(box.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], iframe, [tabindex]:not([tabindex="-1"])'));
     if (!items.length) return;
     const first = items[0],
       last = items[items.length - 1],

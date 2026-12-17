@@ -33,6 +33,7 @@ import {
 } from '../../core/damage-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { DamageOriginal } from './damage-original';
+import { DamageReport } from './damage-report';
 import { DamageEventForm } from './damage-event-form';
 import { BoardTab, BoardTabs } from '../board/board-kit';
 import { Icon } from '../../core/ui';
@@ -61,6 +62,7 @@ const MOMENTS: Record<string, string> = {
   correction: 'Returned',
   validate: 'Validated',
 };
+const MOMENT_ICONS: Record<string, string> = { create: 'edit', submit: 'send', correction: 'rotate', validate: 'tick' };
 const PLACE = 'Where and counts',
   DAMAGE = 'Damage and needs',
   LAST = 'Check and send';
@@ -89,6 +91,7 @@ const COMMON_NEEDS = [
     FormsModule,
     RouterLink,
     DamageOriginal,
+    DamageReport,
     DamageEventForm,
     BoardTabs,
     Icon,
@@ -171,6 +174,48 @@ export class LiveDamagePage {
   readonly commandSource = signal('');
   readonly reason = signal('');
   readonly checks = signal([false, false, false]);
+  /** The choice open in the decision card. A validated report has none until Return for correction is pressed. */
+  readonly choice = signal<'' | 'validate' | 'correction'>('');
+  readonly canDecide = computed(() => this.municipal() && this.permission('Validate assessment'));
+  /** The decision card shows its boxes, and then any message beside its button. */
+  readonly deciding = computed(() => this.view === 'review' && !!this.bundle() && this.canDecide() && !!this.choice());
+  /** Everything the choice asks for is there, so its button works. */
+  readonly decisionReady = computed(
+    () =>
+      !!this.commandSource().trim() &&
+      (this.choice() === 'validate' ? this.allInspected() && this.checks().every(Boolean) : !!this.reason().trim()),
+  );
+  /** Why the first tick is still locked. */
+  readonly filesHint = computed(() => {
+    const files = this.bundle()?.evidence ?? [];
+    if (this.allInspected()) return '';
+    if (!files.length) return 'No file attached, so return it';
+    if (files.some((e) => !e.available || this.unavailableFiles().includes(e.id))) return 'A file can’t be opened, so return it';
+    return files.length === 1 ? 'Open the file first' : 'Open the files first';
+  });
+  /** Who validated it and when, for a validated report. */
+  readonly decided = computed(() =>
+    this.moments()
+      .filter((m) => m.label === MOMENTS['validate'])
+      .at(-1),
+  );
+  /** The last line of the Review page's history: what happens next. */
+  readonly nextUp = computed(() => {
+    const s = this.bundle()?.assessment.status;
+    if (s === 'submitted') return this.canDecide() ? 'Waiting for your decision' : 'Waiting for the decision';
+    return s === 'correction' ? 'Waiting for the corrected report' : s === 'draft' ? 'Not sent yet' : '';
+  });
+  readonly owner = (id: string) => this.knownOwner(id)?.name ?? '';
+  /** The chosen families and people by name, when every name is known here; else the card gives only the count. */
+  readonly chosenNames = computed(() => {
+    const d = this.bundle()?.assessment.data;
+    return d
+      ? this.factsOf(d, 'rest')
+          .filter((f) => ['Families selected', 'People selected'].includes(f.label) && !/^\d+ selected$/.test(f.value))
+          .map((f) => f.value)
+          .join(' · ')
+      : '';
+  });
   private readonly models = viewChildren(NgModel);
   private needKeys: string[] = [];
   /** Needs where Others was picked, so the box to type in stays while it is empty. */
@@ -227,7 +272,7 @@ export class LiveDamagePage {
         this.families()
           .flatMap((f) => f.people)
           .find((p) => p.id === id)?.name ?? '',
-      owner: (id) => this.knownOwner(id)?.name ?? '',
+      owner: (id) => this.owner(id),
     });
   factsOf(d: DamageContent, part: DamageFact['part']) {
     // "None" says nothing on the check step; files always show, since at least one is needed.
@@ -242,6 +287,7 @@ export class LiveDamagePage {
     return rows.map((h) => ({
       id: h.id,
       label: MOMENTS[h.action],
+      icon: MOMENT_ICONS[h.action],
       back: h.action === 'correction',
       who: this.knownOwner(h.acting_person_id)?.name ?? '',
       at: h.recorded_at,
@@ -303,7 +349,7 @@ export class LiveDamagePage {
   );
   readonly failedUploads = computed(() => this.uploads().some((u) => u.state === 'failed'));
   readonly statuses: DamageAssessment['status'][] = ['draft', 'submitted', 'correction', 'validated'];
-  readonly reviewChecks = ['I opened every file', 'I checked the families and the counts', 'I checked the damage amounts and the needs'];
+  readonly reviewChecks = ['I opened every file', 'I checked the families and the counts', 'I checked the damage and the needs'];
   isChoice(id: string) {
     return this.ownerChoices().some((o) => o.person_id === id);
   }
@@ -458,6 +504,7 @@ export class LiveDamagePage {
     this.unavailableFiles.set([]);
     this.digestRefreshRequired.set(false);
     this.clearChecks();
+    this.choice.set(b.assessment.status === 'submitted' ? 'validate' : '');
     this.commandSource.set('');
     this.reason.set('');
     this.createKey = crypto.randomUUID();
@@ -1052,7 +1099,8 @@ export class LiveDamagePage {
       this.inspected.update((ids) => ids.filter((old) => old !== id));
       this.clearChecks();
     }
-    this.error.set(damageError(error));
+    // The Review page's file row says it already.
+    if (this.view !== 'review') this.error.set(damageError(error));
   }
   async chooseFiles(event: Event) {
     const input = event.target as HTMLInputElement,

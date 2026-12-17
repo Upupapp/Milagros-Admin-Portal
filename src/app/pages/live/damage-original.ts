@@ -4,21 +4,23 @@ import { OriginalFile, OriginalViewer, VIEWER_OPENED, ViewerHandle } from '../..
 import { ApiError } from '../../core/api-client';
 import { DamageApi, DamageEvidence, DamageFile, damageError } from '../../core/damage-api';
 import { fileKind, fileSize, fileType } from '../../core/files-api';
-import { ImagePopup, ImageViewer } from '../image-viewer';
+import { ImagePopup, ImageViewer, showsPdf } from '../image-viewer';
+import { Icon } from '../../core/ui';
 
 /**
- * Open and Download for one damage original. Tester (14 Dec 2026): an image (or a file whose type is not known yet)
- * opens in a pop-up on this page, `<app-image-viewer>`, not a new tab; a PDF or other file still opens in the original
- * viewer tab ({@link OriginalViewer}). Either way the bytes are checked against their saved details first, and the file
+ * Open and Download for one damage original, or with `row` one line of the Review page's file list, where the whole line
+ * opens the file (owner, 18 Dec 2026). Tester (14 Dec 2026): an image (or a file whose type is not known yet) opens in a
+ * pop-up on this page, `<app-image-viewer>`, not a new tab. A PDF does too where the browser can show one in a page; else
+ * it, and any other file, opens in the original viewer tab ({@link OriginalViewer}). Either way the bytes are checked against their saved details first, and the file
  * counts as opened (`inspected`) only once the checked bytes are on show. Closing the pop-up before then stops the read.
  */
 @Component({
   selector: 'app-damage-original',
-  template: `<article class="member stack"><div class="filerow"><p><b>{{metadata()?.original_name||'Attached file'}}</b>@if(metadata();as m){<small>{{kind(m.mime)}} · {{size(m.size)}}</small>}</p>@if(!pendingAttachment()){<div class="wrap"><button #openBtn type="button" class="btn small" [disabled]="busy()" (click)="inspect('open')">Open<span class="sr-only"> original {{metadata()?.original_name||'file'}} ({{context()}})</span></button><button type="button" class="btn small" [disabled]="busy()" (click)="inspect('download')">Download<span class="sr-only"> original {{metadata()?.original_name||'file'}} ({{context()}})</span></button></div>}</div>@if(!available()){<p class="note warn">This file could not be opened last time. Try again, or return the assessment for correction.</p>}@if(pendingAttachment()){<p>Save the draft to attach this file.</p>}@if(busy()){<p role="status" aria-busy="true">Opening the file…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(done()){<p class="note" role="status">Opened.</p>}</article>@if(popup();as p){<app-image-viewer [name]="p.name" [detail]="p.detail" [file]="p.file" [problem]="p.problem" [tab]="true" [opener]="openBtn()?.nativeElement??null" (openTab)="toTab()" (closed)="closePopup()" />}`,
-  imports: [ImageViewer],
+  template: `@if(row()){<div class="line"><button #openBtn type="button" class="open" (click)="inspect('open')"><span class="ico"><app-icon [name]="metadata()?.mime==='application/pdf'?'doc':'image'" [size]="18" /></span><span class="what"><b>{{metadata()?.original_name||'Attached file'}}</b>@if(metadata();as m){<small>{{kind(m.mime)}} · {{size(m.size)}}</small>}</span>@if(opened()){<span class="ok"><app-icon name="tick" [size]="14" />Opened</span>}@else{<span class="see">View</span>}</button>@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@else if(!available()){<p class="note warn">This file could not be opened last time. Try again, or return the assessment for correction.</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}</div>}@else{<article class="member stack"><div class="filerow"><p><b>{{metadata()?.original_name||'Attached file'}}</b>@if(metadata();as m){<small>{{kind(m.mime)}} · {{size(m.size)}}</small>}</p>@if(!pendingAttachment()){<div class="wrap"><button #openBtn type="button" class="btn small" [disabled]="busy()" (click)="inspect('open')">Open<span class="sr-only"> original {{metadata()?.original_name||'file'}} ({{context()}})</span></button><button type="button" class="btn small" [disabled]="busy()" (click)="inspect('download')">Download<span class="sr-only"> original {{metadata()?.original_name||'file'}} ({{context()}})</span></button></div>}</div>@if(!available()){<p class="note warn">This file could not be opened last time. Try again, or return the assessment for correction.</p>}@if(pendingAttachment()){<p>Save the draft to attach this file.</p>}@if(busy()){<p role="status" aria-busy="true">Opening the file…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(done()){<p class="note" role="status">Opened.</p>}</article>}@if(popup();as p){<app-image-viewer [embed]="pdfHere" [compact]="true" [name]="p.name" [detail]="p.detail" [file]="p.file" [problem]="p.problem" [tab]="true" [opener]="openBtn()?.nativeElement??null" (openTab)="toTab()" (closed)="closePopup()" />}`,
+  imports: [Icon, ImageViewer],
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles:
-    '.wrap{gap:var(--s-2)} .filerow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-2) var(--s-3)} .filerow p{margin:0;min-width:0;overflow-wrap:anywhere} .filerow b{font-weight:500}',
+    '.wrap{gap:var(--s-2)} .filerow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-2) var(--s-3)} .filerow p{margin:0;min-width:0;overflow-wrap:anywhere} .filerow b{font-weight:500} .line{display:flex;flex-direction:column;gap:var(--s-2)} .open{display:flex;align-items:center;gap:var(--s-3);width:100%;min-height:3.75rem;padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--white);color:var(--ink);font:inherit;text-align:left;cursor:pointer} .open:hover{background:var(--brand-50);border-color:var(--brand-300)} .ico{flex:none;display:grid;place-items:center;width:var(--ctl);height:var(--ctl);border-radius:var(--r-pill);background:var(--brand-50);color:var(--brand)} .open:hover .ico{background:var(--white)} .what{flex:1;min-width:0;font-size:var(--fs-md);line-height:1.3;overflow-wrap:anywhere} .what b{font-weight:500} .what small{font-size:var(--fs-xs)} .see{flex:none;color:var(--brand-700);font-size:var(--fs-sm);font-weight:600} .ok{flex:none;display:inline-flex;align-items:center;gap:var(--s-1);padding:var(--s-0) var(--s-2);border-radius:var(--r-pill);background:var(--green-50);color:var(--green);font-size:var(--fs-sm);font-weight:500}',
 })
 export class DamageOriginal {
   protected readonly kind = fileType;
@@ -26,6 +28,11 @@ export class DamageOriginal {
   readonly assessment = input.required<string>();
   readonly fileId = input.required<string>();
   readonly context = input.required<string>();
+  /** One line of a list: pressing it opens the file, and `opened` marks it. */
+  readonly row = input(false);
+  readonly opened = input(false);
+  /** This browser shows a PDF in the pop-up. */
+  protected readonly pdfHere = showsPdf();
   readonly metadata = input<DamageEvidence | DamageFile | null>(null);
   readonly inspected = output<{ id: string; sha256: string }>();
   readonly failed = output<unknown>();
@@ -47,10 +54,10 @@ export class DamageOriginal {
   /** A checked PDF waiting in the pop-up for its own tab: it counts as opened once that tab is opened. */
   private waiting: { id: string; sha256: string } | null = null;
   protected readonly openBtn = viewChild<ElementRef<HTMLButtonElement>>('openBtn');
-  /** Open shows the file in the pop-up: the saved details say it is an image, or they are not known yet. */
+  /** Open shows the file in the pop-up: it is an image, a PDF this browser can show there, or not known yet. */
   readonly inline = computed(() => {
     const m = this.metadata();
-    return !m || fileKind(m.mime) === 'image';
+    return !m || fileKind(m.mime) === 'image' || (this.pdfHere && fileKind(m.mime) === 'pdf');
   });
   readonly pendingAttachment = computed(() => {
     const m = this.metadata();
@@ -156,7 +163,7 @@ export class DamageOriginal {
       const file: OriginalFile = { mime: metadata.mime, name: metadata.original_name || this.fileId(), bytes: buffer };
       if (inline) {
         this.popup.set({ name: file.name, detail: this.detail(metadata), file, problem: '' });
-        if (fileKind(file.mime) === 'pdf') {
+        if (fileKind(file.mime) === 'pdf' && !this.pdfHere) {
           this.waiting = { id: this.fileId(), sha256: hash };
           return;
         }

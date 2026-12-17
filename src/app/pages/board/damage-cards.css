@@ -1,0 +1,173 @@
+/* The cards and charts of Damage & needs, shared by its Summary tab (damage-summary.ts) and the Review page
+   (live/damage-report.ts), so the same figure looks the same on both (owner, 17 and 18 Dec 2026). */
+.c {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+h2 {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+header app-icon {
+  display: grid;
+  place-items: center;
+  width: var(--ctl);
+  height: var(--ctl);
+  border-radius: var(--r-pill);
+  background: var(--brand-50);
+  color: var(--brand);
+}
+.big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-2);
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--slate);
+}
+.big b {
+  font-size: calc(var(--fs-4xl) * 0.9);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.big b.words {
+  font-size: var(--fs-2xl);
+}
+.big b.long {
+  font-size: calc(var(--fs-4xl) * 0.65);
+  line-height: 1.5;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+dl,
+dd {
+  margin: 0;
+}
+u {
+  text-decoration: none;
+  color: var(--slate);
+}
+.green {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--brand-900), var(--brand));
+  color: var(--white);
+}
+.costs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: var(--fs-md);
+}
+.costs span {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-bottom: var(--s-1);
+}
+.costs b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.costs b.off {
+  font-weight: 400;
+  color: var(--slate);
+}
+.costs div {
+  height: var(--s-3);
+  border-radius: var(--s-1);
+  background: var(--brand-50);
+  overflow: hidden;
+}
+.costs i {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  border-radius: var(--s-1);
+}
+.split {
+  flex: 1;
+  display: flex;
+  gap: var(--s-0);
+  min-height: var(--s-7);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.split i {
+  flex: 0 1 0;
+  background: var(--brand);
+}
+i.part,
+.split i.part {
+  background: var(--brand-300);
+}
+.split u {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  background: var(--brand-50);
+  font-size: var(--fs-sm);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.pair > div {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--brand-50);
+}
+.pair dd {
+  font-size: var(--fs-3xl);
+  line-height: 1.1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pair dt {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+}
+.pair i {
+  flex: none;
+  width: var(--s-3);
+  height: var(--s-3);
+  border-radius: var(--s-1);
+}
+.pair i:not(.part) {
+  background: var(--brand);
+}
+@media (max-width: 700px) {
+  .split {
+    flex: none;
+    height: var(--s-8);
+  }
+  .costs {
+    gap: var(--s-3);
+  }
+}

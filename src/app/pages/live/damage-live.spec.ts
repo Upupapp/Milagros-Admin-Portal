@@ -46,7 +46,7 @@ const bundle = (): DamageBundle => ({
   currentness_reasons: ['current_revision_not_validated'],
   resource_handoff: { state: 'pending', verified: false },
 });
-function setup(get: () => Promise<DamageBundle>) {
+function setup(get: () => Promise<DamageBundle>, view = 'capture', rows: DamageHistory[] = []) {
   const actor = signal(structuredClone(person)),
     params = new BehaviorSubject(convertToParamMap({ id: 'assessment-id' }));
   const api = {
@@ -59,13 +59,13 @@ function setup(get: () => Promise<DamageBundle>) {
     events: async () => ({ items: [{ id: 'event-id', name: 'Synthetic event', started_on: '2020-01-01' }], next_cursor: null }),
     get,
     families: async () => ({ items: [], next_cursor: null }),
-    history: async () => ({ items: [], next_cursor: null }),
+    history: async () => ({ items: rows, next_cursor: null }),
   };
   TestBed.configureTestingModule({
     imports: [LiveDamagePage],
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'capture' } }, paramMap: params } },
+      { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: params } },
       { provide: AccessService, useValue: { current: actor, signedIn: () => person, viewingAs: () => false } },
       { provide: DamageApi, useValue: api },
     ],
@@ -240,6 +240,165 @@ describe('connected damage actor boundary', () => {
     expect(page.bundle()).toBeNull();
     expect(page.draft()).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('SYNTHETIC-PROTECTED-SOURCE');
+  });
+});
+
+// Owner (18 Dec 2026): the Review page as cards and charts, a list of files and a decision card, instead of a table.
+describe('Review an assessment, as cards', () => {
+  const file = (id: string, mime = 'image/png') => ({
+    id,
+    mime,
+    size: 9,
+    sha256: 'sha-' + id,
+    original_name: id + (mime === 'application/pdf' ? '.pdf' : '.png'),
+    available: true,
+  });
+  const entry = (b: DamageBundle, version: number, action: string, source = ''): DamageHistory => ({
+    id: 'h' + version,
+    assessment_id: 'assessment-id',
+    action,
+    actor_user_id: 'u',
+    acting_person_id: 'someone',
+    occurred_at: '2020-01-01T00:00:00Z',
+    recorded_at: '2020-01-01T00:00:00Z',
+    source,
+    snapshot: { ...structuredClone(b.assessment), version },
+  });
+  async function open(change: (b: DamageBundle) => void = () => undefined, rows: (b: DamageBundle) => DamageHistory[] = () => []) {
+    const b = bundle();
+    b.assessment.status = 'submitted';
+    change(b);
+    const { actor, fixture, page } = setup(async () => b, 'review', rows(b)),
+      el = fixture.nativeElement as HTMLElement;
+    const settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+    await settle(() => !!page.bundle() && !page.busy() && !!el.querySelector('.review'));
+    fixture.detectChanges();
+    const card = (title: string) =>
+      Array.from(el.querySelectorAll('.review section')).find((s) => s.querySelector('h2')?.textContent?.trim() === title)!;
+    const button = (words: string) => Array.from(el.querySelectorAll('button')).find((x) => x.textContent!.trim() === words)!;
+    const text = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
+    return { actor, fixture, page, el, settle, card, button, text };
+  }
+  it('shows the counts, the houses, the cost and the needs as figures, with no table', async () => {
+    const { el, card, text } = await open((b) => {
+      Object.assign(b.assessment.data, { families: 24, people: 96, houses_total: 2, houses_partial: 6, method: 'Site visit' });
+      b.assessment.data.categories[0] = { ...b.assessment.data.categories[0], estimate_php: '150000', description: 'Two roofs' };
+      b.assessment.data.needs = [
+        { description: 'Food packs', quantity: '24', unit: 'packs', owner_person_id: 'x', proposed_resource_ref: null },
+      ];
+    });
+    expect(el.querySelector('table')).toBeNull();
+    const top = text(card('Bacolod'));
+    expect(top).toContain('Synthetic event');
+    expect(top).toContain('Submitted');
+    expect(top).toContain('24families');
+    expect(top).toContain('96people');
+    expect(top).toContain('Site visit');
+    expect(top).not.toContain('selected');
+    expect(text(card('Houses damaged'))).toContain('8 houses');
+    expect(text(card('Damage cost'))).toContain('₱150,000.00');
+    expect(text(card('Damage cost'))).toContain('Two roofs');
+    expect(text(card('Needs'))).toContain('24packs');
+  });
+  it('keeps every card when nothing was recorded, and never reads a blank as 0', async () => {
+    const { card, text } = await open();
+    expect(text(card('Bacolod'))).toContain('Unknownfamilies');
+    expect(text(card('Houses damaged'))).toContain('Not recorded');
+    expect(text(card('Houses damaged'))).toContain('No report');
+    expect(text(card('Damage cost'))).toContain('Not recorded');
+    expect(text(card('Needs'))).toContain('No needs reported');
+    expect(text(card('Files'))).toContain('No files attached');
+    expect(text(card('Your decision'))).toContain('No file attached, so return it');
+  });
+  it('says how many registered families and people were selected', async () => {
+    const { card, text } = await open((b) => Object.assign(b.assessment.data, { family_ids: ['f1', 'f2'], person_ids: ['p1'] }));
+    expect(text(card('Bacolod'))).toContain('2 registered families, 1 person selected');
+  });
+  it('lists the files and unlocks Validate only once each is opened, the boxes ticked and the note written', async () => {
+    const { page, el, card, button, text, settle } = await open((b) => (b.evidence = [file('one'), file('two', 'application/pdf')]));
+    expect(card('Files').querySelectorAll('li')).toHaveLength(2);
+    expect(text(card('Files'))).toContain('0 of 2 opened');
+    const first = () => el.querySelector<HTMLInputElement>('.tick input')!;
+    expect(first().disabled).toBe(true);
+    expect(text(card('Your decision'))).toContain('Open the files first');
+    page.originalInspected({ id: 'one', sha256: 'sha-one' });
+    await settle(() => text(card('Files')).includes('1 of 2 opened'));
+    expect(first().disabled).toBe(true);
+    page.originalInspected({ id: 'two', sha256: 'sha-two' });
+    await settle(() => !first().disabled);
+    expect(card('Files').querySelectorAll('.ok')).toHaveLength(2);
+    expect(button('Validate the assessment').disabled).toBe(true);
+    [0, 1, 2].forEach((i) => page.check(i, true));
+    await settle(() => el.querySelectorAll('.tick.on').length === 3);
+    expect(button('Validate the assessment').disabled).toBe(true);
+    page.setCommandSource('SYNTHETIC review');
+    await settle(() => !button('Validate the assessment').disabled);
+  });
+  it('scrolls the list when there are more than four files', async () => {
+    const many = await open((b) => (b.evidence = ['a', 'b', 'c', 'd', 'e'].map((id) => file(id))));
+    expect(many.card('Files').querySelector('ul')!.classList.contains('many')).toBe(true);
+    TestBed.resetTestingModule();
+    const four = await open((b) => (b.evidence = ['a', 'b', 'c', 'd'].map((id) => file(id))));
+    expect(four.card('Files').querySelector('ul')!.classList.contains('many')).toBe(false);
+  });
+  it('asks what needs to be corrected only under Return, without every file opened', async () => {
+    const { page, el, button, settle } = await open((b) => (b.evidence = [file('one')]));
+    expect(el.querySelector('textarea[name="reason"]')).toBeNull();
+    button('Return').click();
+    await settle(() => !!el.querySelector('textarea[name="reason"]'));
+    expect(el.querySelector('.tick')).toBeNull();
+    page.setCommandSource('Called the barangay');
+    await settle(() => !!button('Return for correction'));
+    expect(button('Return for correction').disabled).toBe(true);
+    page.setReason('Count again');
+    await settle(() => !button('Return for correction').disabled);
+  });
+  it('shows a message beside the button, not at the top of the page', async () => {
+    const { page, el, card, settle } = await open();
+    page.error.set('Synthetic refusal');
+    await settle(() => card('Your decision').textContent!.includes('Synthetic refusal'));
+    expect(Array.from(el.querySelectorAll('[role="alert"]'))).toHaveLength(1);
+  });
+  it('says who validated it and the note, and offers Return for correction', async () => {
+    const { el, card, button, text, settle } = await open(
+      (b) => {
+        b.assessment.status = 'validated';
+        b.validation_current = true;
+        b.evidence = [file('one')];
+      },
+      (b) => [entry(b, 2, 'validate', 'Counts checked'), entry(b, 1, 'submit')],
+    );
+    await settle(() => text(card('Decision')).includes('Counts checked'));
+    expect(text(card('Decision'))).toContain('Validated');
+    expect(text(card('Files'))).toContain('1 file');
+    expect(text(card('Files'))).not.toContain('opened');
+    expect(el.querySelector('textarea')).toBeNull();
+    expect(el.querySelector('.steps2 .next')).toBeNull();
+    button('Return for correction').click();
+    await settle(() => !!el.querySelector('textarea[name="reason"]'));
+    button('Keep it validated').click();
+    await settle(() => !el.querySelector('textarea'));
+  });
+  it('says when a validated report is no longer counted', async () => {
+    const { card, text } = await open((b) => (b.assessment.status = 'validated'));
+    expect(text(card('Decision'))).toContain('No longer counted');
+  });
+  it('shows what comes next, and no boxes to someone who cannot decide', async () => {
+    const { actor, page, el, card, text, settle } = await open(undefined, (b) => [entry(b, 1, 'submit')]);
+    await settle(() => el.querySelectorAll('.steps2 li').length === 2);
+    expect(text(el.querySelector('.steps2 .next')!)).toBe('Waiting for your decision');
+    const staff = structuredClone(person);
+    staff.tabs['sakuna']!.items['Damage & needs'] = ['View'];
+    actor.set(staff);
+    await settle(() => !!page.bundle() && !page.busy() && !!el.querySelector('.review') && !page.deciding());
+    expect(text(card('Decision'))).toContain('Waiting for municipal review');
+    expect(el.querySelector('textarea')).toBeNull();
+    expect(text(el.querySelector('.steps2 .next')!)).toBe('Waiting for the decision');
+  });
+  it('has nothing to decide on a draft', async () => {
+    const { el, card, text } = await open((b) => (b.assessment.status = 'draft'));
+    expect(text(card('Decision'))).toContain('Still a draft');
+    expect(text(el.querySelector('.steps2 .next')!)).toBe('Not sent yet');
   });
 });
 

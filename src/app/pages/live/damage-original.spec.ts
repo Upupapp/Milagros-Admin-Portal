@@ -30,7 +30,12 @@ function fakeViewer() {
   return { viewer, handles };
 }
 /** `known`: the page passes the saved details before Open is pressed (every page does); else they load on the press. */
-async function setup({ hash, mime = 'image/png', known = false }: { hash?: string; mime?: string; known?: boolean } = {}) {
+async function setup({
+  hash,
+  mime = 'image/png',
+  known = false,
+  row = false,
+}: { hash?: string; mime?: string; known?: boolean; row?: boolean } = {}) {
   const current = signal(person()),
     signedIn = signal<Person | null>(person()),
     name = mime === 'application/pdf' ? 'synthetic.pdf' : 'synthetic.png',
@@ -57,6 +62,7 @@ async function setup({ hash, mime = 'image/png', known = false }: { hash?: strin
   f.componentRef.setInput('assessment', 'record-a');
   f.componentRef.setInput('fileId', 'file-a');
   f.componentRef.setInput('context', 'Review');
+  f.componentRef.setInput('row', row);
   if (known) f.componentRef.setInput('metadata', { ...meta, available: true, representation: 'original' });
   f.detectChanges();
   await f.whenStable();
@@ -181,6 +187,52 @@ describe('DamageOriginal opens an image in a pop-up on the page, not a new tab (
     expect(sent.name).toBe('synthetic.pdf');
     expect(page.notice()).toBe(VIEWER_OPENED);
     expect(inspected).toEqual([{ id: 'file-a', sha256: await sha() }]);
+  });
+});
+
+// Owner (18 Dec 2026): "a list of files they can view, then if a file was selected, a pop up window of the file preview".
+describe('DamageOriginal as a line of the Review page’s file list', () => {
+  afterEach(() => Reflect.deleteProperty(navigator, 'pdfViewerEnabled'));
+  it('opens from the whole line, and reads Opened once the page says so', async () => {
+    const { f, el, inspected, release, dialog, settle } = await setup({ known: true, row: true });
+    const line = el.querySelector<HTMLButtonElement>('button.open')!;
+    expect(line.textContent).toContain('synthetic.png');
+    expect(line.textContent).toContain('View');
+    release();
+    line.click();
+    await settle(() => !!dialog()?.querySelector('img'));
+    expect(inspected).toHaveLength(1);
+    f.componentRef.setInput('opened', true);
+    await settle(() => line.textContent!.includes('Opened'));
+    dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await settle(() => !dialog());
+    expect(document.activeElement).toBe(line);
+  });
+  it('shows a PDF in the pop-up where the browser can, and counts it as opened', async () => {
+    Object.defineProperty(navigator, 'pdfViewerEnabled', { value: true, configurable: true });
+    const { el, viewer, inspected, release, dialog, settle } = await setup({ known: true, row: true, mime: 'application/pdf' });
+    release();
+    el.querySelector<HTMLButtonElement>('button.open')!.click();
+    await settle(() => !!dialog()?.querySelector('iframe'));
+    expect(dialog()!.querySelector('iframe')!.getAttribute('src')).toBe('blob:http://localhost/synthetic#navpanes=0');
+    expect(viewer.open).not.toHaveBeenCalled();
+    expect(inspected).toEqual([{ id: 'file-a', sha256: await sha() }]);
+  });
+  it('opens a PDF in its own tab where the browser cannot', async () => {
+    const { el, viewer, inspected, release, dialog, settle } = await setup({ known: true, row: true, mime: 'application/pdf' });
+    release();
+    el.querySelector<HTMLButtonElement>('button.open')!.click();
+    expect(viewer.open).toHaveBeenCalledOnce();
+    await settle(() => inspected.length === 1);
+    expect(dialog()).toBeNull();
+  });
+  it('says on the line why the file could not be shown', async () => {
+    const { el, page, inspected, release, settle } = await setup({ known: true, row: true, hash: '0'.repeat(64) });
+    release();
+    await page.inspect('open');
+    await settle(() => !!el.querySelector('.line .note.bad'));
+    expect(inspected).toEqual([]);
+    expect(el.querySelector('.ok')).toBeNull();
   });
 });
 
