@@ -1,6 +1,6 @@
-<!-- The same banner as the Damage & needs page (owner, 17 Dec 2026); the name of this page is beside its tabs. -->
+<!-- The same banner as the Damage & needs page (owner, 17 Dec 2026); the name of this page is beside its tabs, or beside Locked once it is sent. -->
 <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage &amp; needs" [board]="true" [live]="true" icon="home" [figures]="figures()" desc="Barangay damage and needs reports."><div bannerAside class="add">@if(permission('Edit assessment')){<a class="btn light" [routerLink]="link('capture')" (click)="startNew()"><app-icon name="plus" [size]="16" />Assessment</a>}</div></app-page-frame>
-<div class="viewrow"><app-board-tabs label="Damage views" [tabs]="views()" /><h2 class="pagename">{{heading()}}</h2></div>
+<div class="viewrow"><app-board-tabs label="Damage views" [tabs]="views()" />@if(!locked()){<h2 class="pagename">{{heading()}}</h2>}</div>
 
 <!-- What an assessment says, one fact per row: used for the review, the history and the comparison. -->
 <ng-template #factList let-d><table class="facts"><tbody>@for(f of facts(d);track $index){<tr><th scope="row">{{f.label}}</th><td>{{f.value}}</td></tr>}</tbody></table></ng-template>
@@ -20,7 +20,7 @@
 
 @if(view==='capture'){@if(id()&&!bundle()&&!busy()){@if(error()){<p class="note bad" role="alert">{{error()}}</p>}<section class="card"><h2>Assessment unavailable</h2><p>Go back to Damage &amp; needs.</p></section>}@else if(draft();as d){
 <form class="card capture" (ngSubmit)="save()">
-@if(!editable()){<div class="named"><span class="pill plain tone-slate lockline">Locked · {{ statusLabels[bundle()!.assessment.status] }}</span><app-info about="Assessment details"><p>This assessment was already sent, so it is locked. A municipal reviewer must request correction before it can be changed.</p></app-info>@if(municipal()&&permission('Validate assessment')){<a class="btn small toreview" [routerLink]="link('review',bundle()!.assessment.id)">Open the review</a>}</div>}
+@if(locked()){<div class="named"><h2>{{heading()}}</h2><span class="pill plain tone-slate lockline">Locked · {{ statusLabels[bundle()!.assessment.status] }}</span><app-info about="Assessment details"><p>This assessment was already sent, so it is locked. A municipal reviewer must request correction before it can be changed.</p></app-info>@if(municipal()&&permission('Validate assessment')){<a class="btn small toreview" [routerLink]="link('review',bundle()!.assessment.id)">Open the review</a>}</div>}
 @if(bundle()?.assessment?.correction_reason;as why){<p class="note warn">To correct: {{why}}</p>}
 <!-- Four steps (owner, 17 Dec 2026): moving to the next one saves the draft. Only the event, barangay and office hold a
      person on the first step; the other starred items are asked for on the last one, before sending. -->

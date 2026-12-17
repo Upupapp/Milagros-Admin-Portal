@@ -206,6 +206,8 @@ export class LiveDamagePage {
   });
   readonly municipal = computed(() => this.access.current().superAdmin || this.access.current().scope === 'lgu');
   readonly editable = computed(() => !this.bundle() || ['draft', 'correction'].includes(this.bundle()!.assessment.status));
+  /** A sent assessment: its name shows in the card, beside Locked (owner, 17 Dec 2026). */
+  readonly locked = computed(() => this.view === 'capture' && !this.editable());
   readonly allInspected = computed(() => {
     const b = this.bundle();
     return (

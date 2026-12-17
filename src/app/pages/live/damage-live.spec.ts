@@ -86,6 +86,8 @@ describe('connected damage actor boundary', () => {
     fixture.detectChanges();
     const head = (fixture.nativeElement as HTMLElement).querySelector('form .named')!;
     expect(head.querySelector('.lockline')!.textContent!.trim()).toBe('Locked · Submitted');
+    expect(head.querySelector('h2')!.textContent).toBe('Bacolod · Synthetic event');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.pagename')).toBeNull();
     expect(head.querySelector('app-info .i')!.getAttribute('aria-label')).toBe('About Assessment details');
     expect(head.querySelector('app-info .tip')!.textContent).toContain('A municipal reviewer must request correction');
   });
