@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG } from './api-config';
 import { ApiClient } from './api-client';
-import { DamageApi, damageFacts, damageMoney, emptyDamageContent } from './damage-api';
+import { allDamageEvents, DamageApi, DamageEvent, damageFacts, damageMoney, damageTotal, emptyDamageContent } from './damage-api';
 function setup() {
   TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }] });
   return { client: TestBed.inject(ApiClient), api: TestBed.inject(DamageApi) };
@@ -93,5 +93,19 @@ describe('S08 canonical API transport', () => {
     expect(uploaded.name).toBe(file.name);
     expect(uploaded.type).toBe(file.type);
     expect(uploaded.size).toBe(file.size);
+  });
+  it('adds the amounts of every kind to the centavo, and gives nothing when no amount was given', () => {
+    const kinds = (...v: (string | null)[]) => v.map((known_sum_php) => ({ known_sum_php }));
+    expect(damageTotal(kinds('999999999999.99', '0.01', null, '5'))).toBe('1000000000005.00');
+    expect(damageTotal(kinds('0.1', '0.20'))).toBe('0.30');
+    expect(damageTotal(kinds(null, null))).toBeNull();
+    expect(damageTotal([])).toBeNull();
+  });
+  it('reads every page of disaster events', async () => {
+    const events = vi.fn(async (cursor?: string) => ({
+      items: [{ id: cursor ?? 'first' } as DamageEvent],
+      next_cursor: cursor ? null : 'second',
+    }));
+    expect((await allDamageEvents({ events })).map((e) => e.id)).toEqual(['first', 'second']);
   });
 });

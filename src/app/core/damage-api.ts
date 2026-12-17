@@ -149,6 +149,17 @@ export function damageMoney(value: string | null) {
 export interface DamageFact {
   label: string;
   value: string;
+  /** Which block of the check step it belongs to: where it came from, the four counts, or everything else. */
+  part: 'where' | 'counts' | 'rest';
+}
+/** The unit as it is read: the server's "litres" is spelled the way the portal spells it. */
+export const unitWord = (unit: string) => (unit === 'litres' ? 'liters' : unit);
+/** The amounts of every kind added up, exact to the centavo; null when no amount was given. */
+export function damageTotal(kinds: { known_sum_php: string | null }[]): string | null {
+  const known = kinds.map((k) => /^(\d+)(?:\.(\d{1,2}))?$/.exec(k.known_sum_php ?? '')).filter((m) => m !== null);
+  if (!known.length) return null;
+  const centavos = known.reduce((sum, m) => sum + BigInt(m[1] + (m[2] ?? '').padEnd(2, '0')), 0n);
+  return centavos / 100n + '.' + (centavos % 100n).toString().padStart(2, '0');
 }
 /** What an assessment says, one line per fact, in plain words (review, check before sending, history, compare). Names
  *  that cannot be looked up are counted, never shown as record numbers (E2E review, 16 Dec 2026). */
@@ -162,14 +173,7 @@ export function damageFacts(
     return !ids.length ? 'None' : known.every(Boolean) ? known.join(', ') : ids.length + ' selected';
   };
   const damage = d.categories.filter(damageFilled);
-  return [
-    { label: 'Date and time', value: d.observed_at ? dateTime(d.observed_at) : 'Not recorded' },
-    { label: 'Source', value: d.source || 'Not recorded' },
-    { label: 'How it was checked', value: d.method || 'Not recorded' },
-    { label: 'Families affected', value: count(d.families) },
-    { label: 'People affected', value: count(d.people) },
-    { label: 'Houses totally damaged', value: count(d.houses_total) },
-    { label: 'Houses partly damaged', value: count(d.houses_partial) },
+  const rest: Omit<DamageFact, 'part'>[] = [
     { label: 'Families selected', value: list(d.family_ids, names.family) },
     { label: 'People selected', value: list(d.person_ids, names.person) },
     ...(d.complete_coverage ? [{ label: 'Everyone counted is selected', value: 'Yes' }] : []),
@@ -183,7 +187,7 @@ export function damageFacts(
       ? d.needs.map((n) => ({
           label: 'Need: ' + (n.description || 'Not described'),
           value: [
-            n.quantity === null ? 'Quantity not recorded' : n.quantity + ' ' + n.unit,
+            n.quantity === null ? 'Quantity not recorded' : n.quantity + ' ' + unitWord(n.unit),
             'follow-up by ' + (names.owner(n.owner_person_id) || 'a staff member not in your list'),
             n.proposed_resource_ref ? 'reference ' + n.proposed_resource_ref : '',
           ]
@@ -192,6 +196,16 @@ export function damageFacts(
         }))
       : [{ label: 'Needs', value: 'None recorded' }]),
     { label: 'Files attached', value: String(d.evidence_ids.length) },
+  ];
+  return [
+    { part: 'where', label: 'Date and time', value: d.observed_at ? dateTime(d.observed_at) : 'Not recorded' },
+    { part: 'where', label: 'How checked', value: d.method || 'Not recorded' },
+    { part: 'where', label: 'Reported by', value: d.source || 'Not recorded' },
+    { part: 'counts', label: 'Families affected', value: count(d.families) },
+    { part: 'counts', label: 'People affected', value: count(d.people) },
+    { part: 'counts', label: 'Houses totally damaged', value: count(d.houses_total) },
+    { part: 'counts', label: 'Houses partly damaged', value: count(d.houses_partial) },
+    ...rest.map((f) => ({ ...f, part: 'rest' as const })),
   ];
 }
 /** A category with anything written in it; the server always keeps all four. */
@@ -211,11 +225,23 @@ export function damageError(error: unknown) {
         'A selected family changed since this was sent. Return the assessment for correction so the family list can be checked.',
       OFFICE_OUT_OF_SCOPE: 'You are no longer assigned to this office, so its assessments were closed.',
       SUBMISSION_EVIDENCE_REQUIRED:
-        'Fill in the date and time, how it was checked and the source, and attach at least one file before you send it.',
+        'Fill in the date and time, How checked and Reported by, and attach at least one file before you send it.',
     };
     if (copy[error.code]) return copy[error.code];
   }
   return describeError(error);
+}
+/** Every disaster event (up to 200), so a picker never misses an older one. */
+export async function allDamageEvents(api: Pick<DamageApi, 'events'>, signal?: AbortSignal): Promise<DamageEvent[]> {
+  const out: DamageEvent[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < 4; i++) {
+    const page = await api.events(cursor, signal);
+    out.push(...page.items);
+    if (!page.next_cursor) break;
+    cursor = page.next_cursor;
+  }
+  return out;
 }
 @Injectable({ providedIn: 'root' })
 export class DamageApi {

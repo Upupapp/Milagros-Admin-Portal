@@ -108,7 +108,8 @@ export interface BannerFigure {
     /* Overviews on a phone: the main action is a full-width white pill under the text (OVERVIEW-SPEC §3). */
     .banner.board { align-items: center; gap: var(--s-4) var(--s-5); padding: var(--s-6) var(--s-6); }
     .board .chip { align-self: center; }
-    .board .btext { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+    /* A board with a button beside its figures may give its short text less room, so all stay on one row (--btext). */
+    .board .btext { flex: 1 1 var(--btext, 360px); min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .board .btext p { max-width: 46rem; }
     .board .bact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
     .board .pill.alert { background: var(--gold); color: var(--ink); font-weight: 500; }

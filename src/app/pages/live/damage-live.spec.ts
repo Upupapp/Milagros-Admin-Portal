@@ -4,10 +4,9 @@ import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
-import { DamageApi, DamageAggregate, DamageAssessment, DamageBundle, emptyDamageContent } from '../../core/damage-api';
+import { DamageApi, DamageBundle, DamageEvent, emptyDamageContent } from '../../core/damage-api';
 import { ApiError } from '../../core/api-client';
 import { LiveDamagePage } from './damage-live';
-import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 const person: Person = {
   id: 'synthetic-staff',
   name: 'Synthetic staff',
@@ -207,7 +206,7 @@ describe('connected damage actor boundary', () => {
       () => fixture.detectChanges(),
     );
     expect(page.bundle()?.assessment.id).toBe('assessment-id');
-    expect((fixture.nativeElement.querySelector('textarea[name=source]') as HTMLTextAreaElement).value).toBe('SYNTHETIC-PROTECTED-SOURCE');
+    expect((fixture.nativeElement.querySelector('input[name=source]') as HTMLInputElement).value).toBe('SYNTHETIC-PROTECTED-SOURCE');
     actor.set({ ...person, tabs: {} });
     fixture.detectChanges();
     await fixture.whenStable();
@@ -217,7 +216,7 @@ describe('connected damage actor boundary', () => {
     expect(page.history()).toEqual([]);
     expect(page.families()).toEqual([]);
     expect(page.metadataCache()).toEqual({});
-    expect(fixture.nativeElement.querySelector('textarea[name=source]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('input[name=source]')).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('SYNTHETIC-PROTECTED-SOURCE');
   });
   it('ignores a late privileged response after the actor loses access', async () => {
@@ -239,129 +238,6 @@ describe('connected damage actor boundary', () => {
     expect(page.bundle()).toBeNull();
     expect(page.draft()).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('SYNTHETIC-PROTECTED-SOURCE');
-  });
-});
-
-describe('current consolidation refresh', () => {
-  const summary = (): DamageAggregate => ({
-    event_id: 'event-id',
-    cutoff: '2026-10-23T00:00:00Z',
-    sources: [],
-    excluded_count: 1,
-    families: { known_sum: null, unknown_record_count: 0 },
-    people: { known_sum: null, unknown_record_count: 0 },
-    houses_total: { known_sum: null, unknown_record_count: 0 },
-    houses_partial: { known_sum: null, unknown_record_count: 0 },
-    unique_identified_families: 0,
-    unique_identified_people: 0,
-    deduplicated_totals_complete: false,
-    category_estimates: [],
-    economic_loss_total: null,
-    needs: [],
-  });
-  it('removes previous current totals while reloading and after a failed read, then adopts a fresh response', async () => {
-    const { fixture, page } = setup(async () => bundle());
-    fixture.detectChanges();
-    await until(
-      () => !!page.bundle() && !page.busy(),
-      () => fixture.detectChanges(),
-    );
-    let resolve!: (value: DamageAggregate) => void;
-    const api = TestBed.inject(DamageApi);
-    api.aggregate = () => new Promise((done) => (resolve = done));
-    page.aggregate.set(summary());
-    const pending = page.loadAggregate();
-    expect(page.aggregate()).toBeNull();
-    expect(page.busy()).toBe(true);
-    resolve({ ...summary(), unique_identified_people: 3 });
-    await pending;
-    expect(page.aggregate()?.unique_identified_people).toBe(3);
-    api.aggregate = async () => {
-      throw new ApiError(503, 'UNAVAILABLE', 'Synthetic current read unavailable');
-    };
-    await page.loadAggregate();
-    expect(page.aggregate()).toBeNull();
-    expect(page.busy()).toBe(false);
-    expect(page.error()).toContain('Synthetic current read unavailable');
-    expect(page.error()).not.toContain('UNAVAILABLE)');
-    api.aggregate = async () => ({ ...summary(), unique_identified_people: 1 });
-    await page.loadAggregate();
-    expect(page.aggregate()?.unique_identified_people).toBe(1);
-    expect(page.error()).toBe('');
-  });
-  it('does not restore an old event summary or its failure after context changes', async () => {
-    const { fixture, page } = setup(async () => bundle());
-    fixture.detectChanges();
-    await until(
-      () => !!page.bundle() && !page.busy(),
-      () => fixture.detectChanges(),
-    );
-    let reject!: (error: unknown) => void;
-    TestBed.inject(DamageApi).aggregate = () => new Promise((_done, fail) => (reject = fail));
-    const pending = page.loadAggregate();
-    page.eventId.set('different-event');
-    const current = { ...summary(), event_id: 'different-event', unique_identified_people: 2 };
-    page.aggregate.set(current);
-    page.error.set('');
-    reject(new ApiError(503, 'UNAVAILABLE', 'Old event failure'));
-    await pending;
-    expect(page.aggregate()).toEqual(current);
-    expect(page.error()).toBe('');
-  });
-});
-
-describe('AC 1.3 office assignment hint on the assessment registry', () => {
-  async function render(offices: number, items: DamageAssessment[] = []) {
-    const actor = signal(structuredClone(person)),
-      hint = officeHint({ offices, extra: null });
-    const api = {
-      context: async () => ({ person_id: person.id, office_ids: [], offices: [], barangays: [] }),
-      events: async () => ({ items: [{ id: 'event-id', name: 'Synthetic event', started_on: '2020-01-01' }], next_cursor: null }),
-      list: vi.fn().mockResolvedValue({ items, next_cursor: null }),
-    };
-    TestBed.configureTestingModule({
-      imports: [LiveDamagePage],
-      providers: [
-        provideRouter([]),
-        {
-          provide: ActivatedRoute,
-          useValue: { snapshot: { data: { view: 'registry' } }, paramMap: new BehaviorSubject(convertToParamMap({})) },
-        },
-        { provide: AccessService, useValue: { current: actor, signedIn: () => person, viewingAs: () => false, mode: 'api' } },
-        { provide: DamageApi, useValue: api },
-        hint.provider,
-      ],
-    });
-    const fixture = TestBed.createComponent(LiveDamagePage);
-    const text = () => (fixture.nativeElement as HTMLElement).textContent!;
-    await until(
-      () =>
-        api.list.mock.calls.length > 0 &&
-        !fixture.componentInstance.busy() &&
-        (items.length ? fixture.componentInstance.rows().length > 0 : text().includes('No assessments for this disaster yet')),
-      () => fixture.detectChanges(),
-    );
-    if (!items.length) await settleHint(fixture, hint.asked);
-    else {
-      await fixture.whenStable();
-      fixture.detectChanges();
-    }
-    return { fixture, hint };
-  }
-  afterEach(() => vi.restoreAllMocks());
-  it('explains an empty registry to staff with Damage & needs but no office', async () => {
-    const { fixture, hint } = await render(0);
-    expect(hint.asked).toEqual(['damage']);
-    expect(hintText(fixture)).toContain('Why is this queue empty?');
-    expect(hintText(fixture)).toContain('Damage & needs assessment registry shows only records from the offices assigned to you');
-  });
-  it('stays hidden once an office is assigned', async () => {
-    const { fixture } = await render(1);
-    expect(hintText(fixture)).toBe('');
-  });
-  it('is not on a registry that has assessments', async () => {
-    const { fixture } = await render(0, [bundle().assessment]);
-    expect(hintText(fixture)).toBe('');
   });
 });
 
@@ -429,64 +305,69 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     const fixture = TestBed.createComponent(LiveDamagePage),
       el = fixture.nativeElement as HTMLElement;
     const settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
-    const step = () => el.querySelector('.steps .on')?.textContent?.replace(/^\d+/, '').trim();
+    const step = () => el.querySelector('.steps .on')?.textContent?.trim().replace(/^\d+/, '').trim();
     const next = () => (el.querySelector('.pager .primary') as HTMLElement).click();
     return { api, fixture, page: fixture.componentInstance, el, settle, step, next };
   }
-  it('has one row of steps ending in Check and send, and no Reload to press', async () => {
+  it('has one row of four steps ending in Check and send, and no Reload to press', async () => {
     const { page, el, settle } = fresh({ id: true });
-    await settle(() => !!page.bundle() && !page.busy() && el.querySelectorAll('.steps a').length === 7);
+    await settle(() => !!page.bundle() && !page.busy() && el.querySelectorAll('.steps a').length === 4);
     expect(el.querySelectorAll('nav.steps')).toHaveLength(1);
-    expect(Array.from(el.querySelectorAll('.steps a')).map((a) => a.textContent!.replace(/^\d+/, '').trim())).toEqual([
-      'Where and when',
-      'Counts and source',
-      'Families',
-      'Damage',
-      'Needs',
-      'Files',
+    expect(Array.from(el.querySelectorAll('.steps a')).map((a) => a.textContent!.trim().replace(/^\d+/, '').trim())).toEqual([
+      'Where and counts',
+      'Damage and needs',
+      'Families and files',
       'Check and send',
     ]);
-    expect(el.querySelectorAll('form .btn.primary:not([role=button])')).toHaveLength(1);
+    // Save draft on the first step, Back, the note and Next: one main button at a time.
+    expect(el.querySelectorAll('.pager .primary')).toHaveLength(1);
+    expect(el.querySelector('.banner h1')!.textContent).toBe('Bacolod · Synthetic event');
   });
   it('saves a new draft on Next and reads it back, so it can go on at once', async () => {
     const { api, page, settle, step, next } = fresh();
-    await settle(() => !!page.draft() && !page.busy() && step() === 'Where and when');
+    await settle(() => !!page.draft() && !page.busy() && step() === 'Where and counts');
     next();
-    await settle(() => step() === 'Counts and source' && !page.writing());
+    await settle(() => step() === 'Damage and needs' && !page.writing());
     expect(api.create).toHaveBeenCalledOnce();
     expect(api.get).toHaveBeenCalledOnce();
     expect(page.requiresReload()).toBe(false);
-    expect(page.savedLine()).toContain('Draft saved');
+    expect(page.savedLine()).toMatch(/^Saved /);
     next();
-    await settle(() => step() === 'Families');
+    await settle(() => step() === 'Families and files');
     expect(api.save).not.toHaveBeenCalled();
     page.set('families', 4);
+    expect(page.savedLine()).toBe('Not saved yet');
     next();
-    await settle(() => step() === 'Damage' && !page.writing());
+    await settle(() => step() === 'Check and send' && !page.writing());
     expect(api.save).toHaveBeenCalledOnce();
     expect(page.bundle()?.assessment.data.families).toBe(4);
   });
   it('does not pick a barangay for the person, and stays on the step until one is chosen', async () => {
     const { api, page, el, settle, step, next } = fresh({ barangays: 3 });
-    await settle(() => !!page.draft() && !page.busy() && step() === 'Where and when');
+    await settle(() => !!page.draft() && !page.busy() && step() === 'Where and counts');
     expect(page.barangayId()).toBe('');
     next();
-    await settle(() => !!page.error());
-    expect(step()).toBe('Where and when');
+    await settle(() => page.red());
+    expect(step()).toBe('Where and counts');
     expect(api.create).not.toHaveBeenCalled();
-    expect(el.querySelector('form [role=alert]')?.textContent).toContain('Choose the disaster event, office and barangay first.');
+    expect(el.querySelector('form [role=alert]')?.textContent).toBe('Fill in the red boxes');
+    const red = () => Array.from(el.querySelectorAll('[aria-invalid=true]')).map((x) => x.getAttribute('name'));
+    expect(red()).toEqual(['barangay']);
+    void page.changeIdentityContext('barangay', 'barangay-1');
+    await settle(() => !red().length && !el.querySelector('form [role=alert]'));
   });
-  it('starts Damage by category empty and adds only the kinds picked', async () => {
+  it('starts Damage empty, adds only the kinds picked, and asks what the amount is for', async () => {
     const { page, el, settle } = fresh({ id: true });
     await settle(() => !!page.bundle() && !page.busy());
-    expect(el.querySelectorAll('fieldset.cat')).toHaveLength(0);
+    expect(el.querySelectorAll('div.cat')).toHaveLength(0);
     page.addDamage('housing');
     page.category(0, 'estimate_php', '1500');
-    await settle(() => el.querySelectorAll('fieldset.cat').length === 1);
+    await settle(() => el.querySelectorAll('div.cat').length === 1);
     expect(await page.save()).toBe(false);
-    expect(page.error()).toContain('Housing damage: say how the amount was estimated');
+    expect(page.error()).toBe('');
+    await settle(() => el.querySelectorAll('.cat [aria-invalid=true]').length === 2);
     page.removeDamage(0);
-    await settle(() => el.querySelectorAll('fieldset.cat').length === 0);
+    await settle(() => el.querySelectorAll('div.cat').length === 0);
     expect(page.draft()?.categories[0].estimate_php).toBeNull();
     expect(page.draft()?.categories).toHaveLength(4);
   });
@@ -496,13 +377,13 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     page.addNeed();
     await settle(() => el.querySelectorAll('.need select').length === 2);
     expect(page.draft()?.needs[0].owner_person_id).toBe(person.id);
-    expect(Array.from(el.querySelectorAll('.need .wide select option')).map((o) => o.textContent)).toEqual([
+    expect(Array.from(el.querySelectorAll('.need .who select option')).map((o) => o.textContent)).toEqual([
       'Choose a person',
       'Another Staff',
       'Synthetic staff (you)',
     ]);
     expect(await page.save()).toBe(false);
-    expect(page.error()).toBe('Say what need 1 is, or remove it.');
+    await settle(() => el.querySelectorAll('.need [aria-invalid=true]').length === 1);
     page.need(0, 'description', 'Food packs');
     expect(await page.save()).toBe(true);
   });
@@ -511,13 +392,17 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     await settle(() => !!page.bundle() && !page.busy() && page.ownerChoices().length === 1);
     expect(page.ownerChoices()).toEqual([{ person_id: person.id, name: 'Synthetic staff' }]);
   });
-  it('says what is missing before it can be sent, then sends the saved draft with its own source', async () => {
+  it('marks what is missing in red on the last step, then sends the saved draft with its own source', async () => {
     const { api, page, el, settle } = fresh({ id: true });
-    await settle(() => !!page.bundle() && !page.busy());
+    await settle(() => !!page.bundle() && !page.busy() && el.querySelectorAll('.steps a').length === 4);
+    expect(el.querySelector('[aria-invalid=true]')).toBeNull();
+    page.showStep('Check and send');
     const send = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.includes('Send for municipal review'))!;
     await settle(() => !!send());
     expect(send().disabled).toBe(true);
-    expect(el.textContent).toContain('Still needed: Date and time, How it was checked, At least one photo or file.');
+    expect(el.querySelectorAll('.need-it')).toHaveLength(3);
+    expect(page.missing()).toEqual(['Date and time', 'How checked', 'Files attached']);
+    expect(el.querySelector('input[name=observed]')!.getAttribute('aria-invalid')).toBe('true');
     page.set('observed_at', '2020-01-02T00:00:00.000Z');
     page.set('method', 'Synthetic visit');
     page.set('evidence_ids', ['synthetic-file']);
@@ -528,6 +413,41 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(page.bundle()?.assessment.status).toBe('submitted');
     expect(page.requiresReload()).toBe(false);
     expect(page.notice()).toContain('Sent for municipal review');
+  });
+  it('saves How checked from the ticks, and reads a typed answer back under Others', async () => {
+    const { page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy());
+    page.setWay('Photos or video', true);
+    page.setWay('Site visit', true);
+    page.setOther(true);
+    expect(page.draft()?.method).toBe('Site visit; Photos or video');
+    expect(page.howChecked()).toBe(false);
+    page.setWayText('Synthetic drone; second pass');
+    expect(page.draft()?.method).toBe('Site visit; Photos or video; Synthetic drone; second pass');
+    expect(await page.save()).toBe(true);
+    expect(page.ways()).toEqual(['Site visit', 'Photos or video']);
+    expect(page.wayText()).toBe('Synthetic drone; second pass');
+    page.setOther(false);
+    expect(page.draft()?.method).toBe('Site visit; Photos or video');
+    await settle(() => !el.querySelector('input[name=way-text]'));
+  });
+  it('refuses a dropped file of another kind at once, with nothing to try again', async () => {
+    const { page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy());
+    const drop = { preventDefault: () => undefined, dataTransfer: { files: [new File(['x'], 'synthetic.txt', { type: 'text/plain' })] } };
+    await page.dropFiles(drop as unknown as DragEvent);
+    await settle(() => el.textContent!.includes('synthetic.txt · Use a photo (JPEG, PNG, WebP) or a PDF.'));
+    expect(page.failedUploads()).toBe(false);
+    expect(page.draft()?.evidence_ids).toEqual([]);
+  });
+  it('chooses a disaster event that was just added', async () => {
+    const { page, settle } = fresh();
+    await settle(() => !!page.draft() && !page.busy());
+    page.addingEvent.set(true);
+    page.eventAdded({ id: 'new-event', name: 'Synthetic flood', started_on: '2020-02-01' } as DamageEvent);
+    expect(page.eventId()).toBe('new-event');
+    expect(page.events()).toHaveLength(2);
+    expect(page.addingEvent()).toBe(false);
   });
   it('keeps the Reload button only when the saved record could not be read back', async () => {
     const { api, page, el, settle } = fresh({ id: true });

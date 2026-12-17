@@ -616,9 +616,9 @@ label.field > .req-mark {
     background-color 0.15s ease,
     color 0.15s ease;
 }
-.segbar > button:hover,
-.segbar > a:hover,
-.segbar > .segmore > summary:hover {
+.segbar > button:not(.on):hover,
+.segbar > a:not(.on):hover,
+.segbar > .segmore:not(.on) > summary:hover {
   color: var(--ink);
   background: var(--paper);
 }

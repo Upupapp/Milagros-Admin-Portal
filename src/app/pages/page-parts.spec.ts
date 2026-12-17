@@ -126,4 +126,32 @@ describe('PageParts', () => {
     );
     expect(f.componentInstance.asked).toEqual([true, true, false]);
   });
+
+  it("wide: ticks the finished steps, shows only Back, a note and Next, and puts the page's own buttons at the ends", async () => {
+    @Component({
+      imports: [PageParts],
+      template: `<app-page-parts label="Steps" [wide]="true" (shown)="at = $event">
+        <section class="card"><h2>One</h2></section><section class="card"><h2>Two</h2></section>
+        <button pagerFirst>Save draft</button><span pagerNote>Saved</span><button pagerLast>Send</button>
+      </app-page-parts>`,
+    })
+    class Wide {
+      at = '';
+    }
+    const f = TestBed.createComponent(Wide),
+      el = f.nativeElement as HTMLElement,
+      pager = () => el.querySelector('.pager')!.textContent!.replace(/\s+/g, ' ').trim();
+    await until(
+      () => !!el.querySelector('.steps.full'),
+      () => f.detectChanges(),
+    );
+    expect(pager()).toBe('Save draftSavedNext: Two');
+    el.querySelector<HTMLAnchorElement>('.pager a')!.click();
+    await until(
+      () => f.componentInstance.at === 'Two',
+      () => f.detectChanges(),
+    );
+    expect(pager()).toBe('BackSavedSend');
+    expect(el.querySelectorAll('.steps .done app-icon')).toHaveLength(1);
+  });
 });

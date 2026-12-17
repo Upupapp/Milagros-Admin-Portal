@@ -1,5 +1,6 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Icon } from '../core/ui';
 
 interface Part {
   el: HTMLElement;
@@ -28,9 +29,15 @@ function ownText(head: Element): string {
 
 @Component({
   selector: 'app-page-parts',
-  imports: [RouterLink],
+  imports: [RouterLink, Icon],
   template: `
-    @if (parts().length > 1) {
+    @if (wide() && parts().length > 1) {
+      <nav class="steps full" [attr.aria-label]="label()">
+        @for (p of parts(); track p.el; let i = $index) {
+          <a href="#" role="button" [class.on]="i === at()" [class.done]="i < at()" [attr.aria-current]="i === at() ? 'step' : null" (click)="go(i, $event)"><span class="n">@if (i < at()) { <app-icon name="tick" [size]="14" /> } @else { {{ i + 1 }} }</span><span class="lbl">{{ p.label }}</span></a>
+        }
+      </nav>
+    } @else if (parts().length > 1) {
       <nav class="steps" [attr.aria-label]="label()">
         @for (p of parts(); track p.el; let i = $index) {
           <a href="#" role="button" [class.on]="i === at()" [attr.aria-current]="i === at() ? 'step' : null" (click)="go(i, $event)"><span class="n">{{ i + 1 }}</span>{{ p.label }}</a>
@@ -38,7 +45,13 @@ function ownText(head: Element): string {
       </nav>
     }
     <div class="parts"><ng-content /></div>
-    @if (parts().length > 1) {
+    @if (wide() && parts().length > 1) {
+      <div class="pager">
+        @if (at() > 0) { <a href="#" role="button" class="btn" (click)="go(at() - 1, $event)">Back</a> } @else { <ng-content select="[pagerFirst]" /> }
+        <span class="said"><ng-content select="[pagerNote]" /></span>
+        @if (at() < parts().length - 1) { <a href="#" role="button" class="btn primary" (click)="go(at() + 1, $event)">Next: {{ parts()[at() + 1].label }}</a> } @else { <ng-content select="[pagerLast]" /> }
+      </div>
+    } @else if (parts().length > 1) {
       <div class="pager">
         @if (at() > 0) { <a href="#" role="button" class="btn" (click)="go(at() - 1, $event)">Back: {{ parts()[at() - 1].label }}</a> }
         <span class="where">Step {{ at() + 1 }} of {{ parts().length }}</span>
@@ -61,11 +74,21 @@ function ownText(head: Element): string {
     .pager a { text-decoration: none; }
     .pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); justify-content: space-between; }
     .where { font-size: var(--fs-xs); color: var(--muted); }
+    .full { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    .full a { min-height: var(--ctl-lg); padding: 0 var(--s-3); border-color: transparent; border-radius: var(--r-md); background: var(--slate-50); color: var(--slate); font-size: var(--fs-md); font-weight: 500; }
+    .full .n { flex: none; background: var(--white); color: var(--slate); }
+    .full .done { background: var(--brand-50); color: var(--brand-700); } .full .done .n { background: var(--brand); color: var(--white); }
+    .full .on { background: var(--brand); color: var(--white); } .full .on .n { background: var(--white); color: var(--brand-700); }
+    .said { flex: 1; text-align: right; font-size: var(--fs-sm); color: var(--slate); }
     /* On a phone the steps stay on one line that scrolls sideways, and the current step is kept in view (designer, 9 Dec 2026). */
     @media (max-width: 760px) {
       .steps { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: var(--s-1) var(--s-0); }
       .steps::-webkit-scrollbar { display: none; }
       .steps a { flex: none; }
+      /* Full-width steps fit instead: only the current one shows its name; the others keep it for a screen reader. */
+      .full { grid-auto-columns: auto; overflow: visible; padding: 0; } .full a { justify-content: center; padding: 0 var(--s-2); }
+      .full a:not(.on) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .full ~ .pager .primary { flex: 1 1 auto; justify-content: center; } .full ~ .pager .said { order: -1; flex: 1 1 100%; text-align: left; } .full ~ .pager .said:not(:has(*)) { display: none; }
     }
   `,
 })
@@ -75,6 +98,12 @@ export class PageParts implements AfterViewInit {
   readonly open = input('');
   /** Optional: on the last step, a "Done:" link that leaves the steps (an advisory's steps end back at the advisories). */
   readonly done = input<{ label: string; link: string } | null>(null);
+  /**
+   * Optional (owner, 17 Dec 2026): the steps share the full width with a tick on the finished ones, and the row below has
+   * Back, a note and Next only. The page adds its own pieces to that row: `pagerFirst` in Back's place on the first step
+   * (Save draft), `pagerNote` in the middle, `pagerLast` in Next's place on the last step (Send).
+   */
+  readonly wide = input(false);
   /** The heading of the step now shown, each time it changes (a page can read a step's records when it opens). */
   readonly shown = output<string>();
   /**

@@ -1,6 +1,6 @@
 import { plainKey } from '../../core/plain-words';
 import { Location, NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -8,7 +8,6 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import {
-  DamageAggregate,
   DamageApi,
   DamageAssessment,
   DamageBundle,
@@ -23,28 +22,38 @@ import {
   DamageOwner,
   DAMAGE_LABELS,
   DamageFact,
+  allDamageEvents,
   damageFacts,
   damageFilled,
   damageError,
-  damageMoney,
   emptyDamageContent,
 } from '../../core/damage-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { DamageOriginal } from './damage-original';
-import { OfficeAssignmentHint } from './office-access';
+import { DamageEventForm } from './damage-event-form';
+import { BoardTab, BoardTabs } from '../board/board-kit';
+import { Icon } from '../../core/ui';
 interface UploadJob {
   id: string;
   file: File;
-  state: 'pending' | 'uploaded' | 'failed';
+  /** `refused`: a kind or size the server never takes, so there is nothing to try again. */
+  state: 'pending' | 'uploaded' | 'failed' | 'refused';
   message: string;
   fileId?: string;
 }
 import { PageParts } from '../page-parts';
-import { dateTime, ManilaPipe } from '../../core/dates';
+import { dateTime, ManilaPipe, manilaDay, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { InfoTip } from '../info-tip';
 import { DAMAGE_STATUS } from '../../core/status';
 type DamageKind = keyof typeof DAMAGE_LABELS;
+/** How checked: the ticked answers are saved together as text ("Site visit; Others text"), as a typed answer always was. */
+export const WAYS = ['House-to-house visit', 'Site visit', 'Phone or radio call', 'Barangay report', 'Photos or video'];
+const JOIN = '; ';
+const PLACE = 'Where and counts',
+  DAMAGE = 'Damage and needs',
+  LAST = 'Check and send';
+const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 /** Suggestions only: anything can be typed. */
 const COMMON_NEEDS = [
   'Food packs',
@@ -60,7 +69,7 @@ const COMMON_NEEDS = [
 ];
 @Component({
   selector: 'app-live-damage',
-  imports: [NgTemplateOutlet, ManilaPipe, FormsModule, RouterLink, DamageOriginal, OfficeAssignmentHint, PageParts, InfoTip],
+  imports: [NgTemplateOutlet, ManilaPipe, FormsModule, RouterLink, DamageOriginal, DamageEventForm, BoardTabs, Icon, PageParts, InfoTip],
   templateUrl: './damage-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css', './damage-live.css'],
 })
@@ -72,22 +81,15 @@ export class LiveDamagePage {
   private readonly location = inject(Location);
   readonly view = this.route.snapshot.data['view'] as string;
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
-  /** Opened from the board's Add a disaster event. */
-  readonly addFirst = this.route.snapshot.queryParamMap?.get('add') === 'event';
   readonly context = signal<DamageContext | null>(null);
   readonly events = signal<DamageEvent[]>([]);
-  readonly eventCursor = signal<string | null>(null);
+  readonly addingEvent = signal(false);
   readonly eventId = signal('');
   readonly officeId = signal('');
   readonly barangayId = signal('');
-  readonly rows = signal<DamageAssessment[]>([]);
-  readonly cursor = signal<string | null>(null);
-  readonly query = signal('');
-  readonly status = signal('All');
   readonly bundle = signal<DamageBundle | null>(null);
   readonly draft = signal<DamageContent | null>(null);
   readonly latest = signal<DamageBundle | null>(null);
-  readonly aggregate = signal<DamageAggregate | null>(null);
   readonly history = signal<DamageHistory[]>([]);
   readonly historyCursor = signal<string | null>(null);
   readonly historyError = signal('');
@@ -114,8 +116,25 @@ export class LiveDamagePage {
   readonly requiresReload = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  readonly eventDraft = signal({ name: '', started_on: '' });
-  private eventKey = crypto.randomUUID();
+  /** How checked, as ticks: the listed ways, and the typed one under Others. */
+  readonly wayList = WAYS;
+  readonly ways = signal<string[]>([]);
+  readonly wayOther = signal(false);
+  readonly wayText = signal('');
+  /** Next or Save was pressed with a required box empty: those boxes are red until the draft saves. */
+  readonly red = signal(false);
+  /** The last step was opened: what sending needs is red wherever it is still empty. */
+  readonly reached = signal(false);
+  /** The step now open, by its name. */
+  readonly step = signal('');
+  readonly onLast = computed(() => this.step() === LAST);
+  /** The note by Next, only on the step that still has a red box. */
+  readonly redHere = computed(() => {
+    const d = this.draft();
+    return this.red() && !!d && this.problem(d) === (this.step() || PLACE);
+  });
+  readonly dragging = signal(false);
+  private readonly parts = viewChild(PageParts);
   readonly commandSource = signal('');
   readonly reason = signal('');
   readonly checks = signal([false, false, false]);
@@ -135,15 +154,19 @@ export class LiveDamagePage {
   readonly canView = computed(
     () => canOpenSub(this.access.current(), 'sakuna', 'damage-and-needs') && can(this.access.current(), 'sakuna', 'Damage & needs', 'View'),
   );
+  readonly canAddEvent = computed(() => this.municipal() && this.permission('Consolidate assessments'));
+  /** The page's two tabs; neither is the open one while an assessment is. */
+  readonly views = computed<BoardTab[]>(() => [
+    { label: 'Overview', link: '/sakuna/damage-and-needs' },
+    ...(this.canAddEvent() ? [{ label: 'Summary', link: '/sakuna/damage-and-needs', query: { view: 'summary' } }] : []),
+  ]);
+  readonly heading = computed(() => {
+    const b = this.bundle();
+    if (this.view === 'review') return 'Review an assessment';
+    return b ? b.assessment.barangay + ' · ' + this.eventName(b.assessment.event_id) : this.id() ? 'Assessment' : 'New assessment';
+  });
   readonly municipal = computed(() => this.access.current().superAdmin || this.access.current().scope === 'lgu');
   readonly editable = computed(() => !this.bundle() || ['draft', 'correction'].includes(this.bundle()!.assessment.status));
-  readonly shownRows = computed(() =>
-    this.rows().filter(
-      (r) =>
-        (this.status() === 'All' || r.status === this.status()) &&
-        `${r.id} ${r.barangay} ${r.data.source}`.toLowerCase().includes(this.query().toLowerCase()),
-    ),
-  );
   readonly allInspected = computed(() => {
     const b = this.bundle();
     return (
@@ -153,7 +176,6 @@ export class LiveDamagePage {
       b.evidence.every((e) => e.available && !this.unavailableFiles().includes(e.id) && this.inspected().includes(e.id))
     );
   });
-  readonly money = damageMoney;
   readonly localTime = reliefLocalTime;
   readonly commonNeeds = COMMON_NEEDS;
   readonly facts = (d: DamageContent): DamageFact[] =>
@@ -165,6 +187,10 @@ export class LiveDamagePage {
           .find((p) => p.id === id)?.name ?? '',
       owner: (id) => this.knownOwner(id)?.name ?? '',
     });
+  factsOf(d: DamageContent, part: DamageFact['part']) {
+    // "None" says nothing on the check step; files always show, since at least one is needed.
+    return this.facts(d).filter((f) => f.part === part && f.value !== 'None');
+  }
   readonly shownKinds = computed(() =>
     (this.draft()?.categories ?? [])
       .map((c, index) => ({ c, index }))
@@ -174,17 +200,33 @@ export class LiveDamagePage {
     const shown = this.shownKinds().map(({ c }) => c.kind);
     return (this.draft()?.categories ?? []).map((c) => c.kind).filter((k) => !shown.includes(k));
   });
-  /** What the server asks for before an assessment can be sent, in the form's own words. */
+  /** What the server asks for before an assessment can be sent, by the names the check step gives them. */
   readonly missing = computed(() => {
     const d = this.draft();
-    if (!d) return [];
+    if (!d || !this.editable()) return [];
     return [
       !d.observed_at && 'Date and time',
-      !d.method.trim() && 'How it was checked',
-      !d.source.trim() && 'Source',
-      !d.evidence_ids.length && 'At least one photo or file',
+      !this.howChecked() && 'How checked',
+      !d.source.trim() && 'Reported by',
+      !d.evidence_ids.length && 'Files attached',
     ].filter((v): v is string => !!v);
   });
+  /** Ticked, and typed when Others is ticked. */
+  howChecked() {
+    return !!this.draft()?.method.trim() && (!this.wayOther() || !!this.wayText().trim());
+  }
+  badPlace(value: string) {
+    return this.red() && !this.bundle() && !value;
+  }
+  badRow(ok: unknown) {
+    return this.red() && !ok;
+  }
+  badSend(ok: unknown) {
+    return this.reached() && this.editable() && !ok;
+  }
+  hasOwner(id: string) {
+    return !!this.owners()[this.ownerKey(id)];
+  }
   readonly formLocked = computed(
     () =>
       this.busy() ||
@@ -206,35 +248,14 @@ export class LiveDamagePage {
     const d = this.draft();
     return !!d && !this.families().some((f) => d.family_ids.includes(f.id) && f.people.some((p) => p.id === id));
   }
-  /** The municipal figures people ask for, each with how many barangays gave none. */
-  totals(s: DamageAggregate) {
-    const row = (label: string, t: { known_sum: number | null; unknown_record_count: number }) => ({
-      label,
-      value: t.known_sum === null ? 'Not recorded' : t.known_sum.toLocaleString('en-PH'),
-      note:
-        t.known_sum !== null && t.unknown_record_count
-          ? t.unknown_record_count + (t.unknown_record_count === 1 ? ' barangay' : ' barangays') + ' gave no figure'
-          : '',
-    });
-    return [
-      row('Families affected', s.families),
-      row('People affected', s.people),
-      row('Houses totally damaged', s.houses_total),
-      row('Houses partly damaged', s.houses_partial),
-    ];
-  }
   readonly savedLine = computed(() => {
     const b = this.bundle();
-    if (!b) return 'Not saved yet. Next saves a draft.';
-    return this.dirty() ? 'Not saved yet. Next saves it.' : 'Draft saved · ' + dateTime(b.assessment.updated_at);
+    if (!b || !this.editable()) return '';
+    if (this.dirty()) return 'Not saved yet';
+    const at = b.assessment.updated_at;
+    return 'Saved ' + (manilaDay(at) === manilaDay() ? timeOfDay(at) : dateTime(at));
   });
   readonly categoryLabels = DAMAGE_LABELS;
-  readonly titles: Record<string, string> = {
-    registry: 'Damage & needs assessments',
-    capture: 'Damage & needs assessment',
-    review: 'Review an assessment',
-    summary: 'Municipal summary',
-  };
   readonly statusLabels: Record<DamageAssessment['status'], string> = {
     draft: DAMAGE_STATUS.draft.label,
     submitted: DAMAGE_STATUS.submitted.label,
@@ -267,9 +288,6 @@ export class LiveDamagePage {
   reasons(list: string[]) {
     return list.map(plainKey).join(', ');
   }
-  assessmentLabel(id: string) {
-    return this.rows().find((r) => r.id === id)?.barangay ?? '';
-  }
   officeName(id: string) {
     return this.context()?.offices.find((o) => o.id === id)?.name ?? 'Office not in your list';
   }
@@ -289,19 +307,19 @@ export class LiveDamagePage {
     this.controller = new AbortController();
     this.context.set(null);
     this.events.set([]);
-    this.eventCursor.set(null);
+    this.addingEvent.set(false);
+    this.red.set(false);
+    this.reached.set(false);
+    this.setWaysFrom('');
     this.historyError.set('');
     this.referenceError.set('');
     this.needKeys = [];
-    this.rows.set([]);
-    this.cursor.set(null);
     this.eventId.set('');
     this.officeId.set('');
     this.barangayId.set('');
     this.bundle.set(null);
     this.draft.set(null);
     this.latest.set(null);
-    this.aggregate.set(null);
     this.history.set([]);
     this.historyCursor.set(null);
     this.families.set([]);
@@ -321,8 +339,6 @@ export class LiveDamagePage {
     this.notice.set('');
     this.commandSource.set('');
     this.reason.set('');
-    this.eventDraft.set({ name: '', started_on: '' });
-    this.eventKey = crypto.randomUUID();
     this.clearChecks();
     this.busy.set(true);
     this.writing.set(false);
@@ -342,7 +358,7 @@ export class LiveDamagePage {
     if (error instanceof ApiError && error.status === 404 && this.id()) {
       this.clear();
       this.busy.set(false);
-      this.error.set('This assessment is not available. Go back to the assessment list.');
+      this.error.set('This assessment is not available. Go back to Damage & needs.');
       return true;
     }
     return false;
@@ -359,6 +375,8 @@ export class LiveDamagePage {
   private apply(b: DamageBundle) {
     this.bundle.set(structuredClone(b));
     this.draft.set(structuredClone(b.assessment.data));
+    this.setWaysFrom(b.assessment.data.method);
+    this.red.set(false);
     this.eventId.set(b.assessment.event_id);
     this.officeId.set(b.assessment.office_id);
     this.barangayId.set(b.assessment.barangay_id);
@@ -382,31 +400,25 @@ export class LiveDamagePage {
     this.busy.set(true);
     this.error.set('');
     try {
-      const [context, events] = await Promise.all([this.api.context(signal), this.api.events(undefined, signal)]);
+      const [context, events] = await Promise.all([this.api.context(signal), allDamageEvents(this.api, signal)]);
       if (epoch !== this.epoch) return;
       this.context.set(context);
-      this.events.set(events.items);
-      this.eventCursor.set(events.next_cursor);
+      this.events.set(events);
       if (this.id()) {
         const b = await this.api.get(this.id()!, signal);
         if (epoch !== this.epoch) return;
         this.apply(b);
         await Promise.all([this.loadReferences(), this.loadHistory()]);
       } else {
-        this.eventId.set(this.eventId() || events.items[0]?.id || '');
+        this.eventId.set(this.eventId() || events[0]?.id || '');
         // Moving on saves a draft for this barangay, so it is picked by the person unless there is only one.
-        const only = (list: { id: string }[]) => (list.length === 1 || this.view !== 'capture' ? (list[0]?.id ?? '') : '');
+        const only = (list: { id: string }[]) => (list.length === 1 ? list[0].id : '');
         this.officeId.set(only(context.offices));
-        // The board's "Capture one for <barangay>" names it.
+        // The + Assessment button in a barangay's panel names it.
         const asked = context.barangays.find((b) => b.id === this.route.snapshot.queryParamMap?.get('barangay'))?.id;
         this.barangayId.set(asked ?? only(context.barangays));
-        if (this.view === 'capture') {
-          this.draft.set(emptyDamageContent());
-          await this.loadReferences();
-        } else if (this.eventId()) {
-          if (this.view === 'summary') await this.loadAggregate();
-          else await this.loadRows();
-        }
+        this.draft.set(emptyDamageContent());
+        await this.loadReferences();
       }
     } catch (error) {
       if (epoch === this.epoch && (error as Error)?.name !== 'AbortError' && !this.denied(error)) this.error.set(damageError(error));
@@ -414,114 +426,48 @@ export class LiveDamagePage {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
-  setEventDraft(key: 'name' | 'started_on', value: string) {
-    this.eventDraft.update((d) => ({ ...d, [key]: value }));
-    this.eventKey = crypto.randomUUID();
+  eventAdded(event: DamageEvent) {
+    this.events.update((all) => (all.some((e) => e.id === event.id) ? all : [...all, event]));
+    this.addingEvent.set(false);
+    if (!this.bundle()) this.selectEvent(event.id);
   }
-  async createEvent() {
-    if (!this.canView() || !this.municipal() || !this.permission('Consolidate assessments') || this.busy() || this.writing()) return;
-    const epoch = this.epoch;
-    this.writing.set(true);
-    try {
-      const event = await this.api.createEvent({ client_uuid: this.eventKey, ...this.eventDraft() });
-      if (epoch !== this.epoch) return;
-      this.events.update((rows) => (rows.some((e) => e.id === event.id) ? rows : [...rows, event]));
-      this.eventDraft.set({ name: '', started_on: '' });
-      this.eventKey = crypto.randomUUID();
-      if (!this.eventId()) this.eventId.set(event.id);
-      this.toasts.success('Disaster event added: ' + event.name + '.');
-      this.error.set('');
-    } catch (error) {
-      if (epoch === this.epoch && !this.denied(error)) this.error.set(damageError(error));
-    } finally {
-      if (epoch === this.epoch) this.writing.set(false);
-    }
-  }
-  async moreEvents() {
-    const cursor = this.eventCursor();
-    if (!cursor || this.busy()) return;
-    const epoch = this.epoch;
-    this.busy.set(true);
-    try {
-      const page = await this.api.events(cursor, this.controller?.signal);
-      if (epoch === this.epoch) {
-        this.events.update((rows) => [...rows, ...page.items]);
-        this.eventCursor.set(page.next_cursor);
-      }
-    } catch (e) {
-      if (epoch === this.epoch && !this.denied(e)) this.error.set(damageError(e));
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
-  }
-  async selectEvent(id: string) {
+  selectEvent(id: string) {
     this.eventId.set(id);
-    if (this.view === 'capture') {
-      this.existing.set(null);
-      this.createKey = crypto.randomUUID();
-      return;
-    }
-    this.rows.set([]);
-    this.cursor.set(null);
-    this.aggregate.set(null);
-    if (this.view === 'summary') await this.loadAggregate();
-    else await this.loadRows();
-  }
-  async loadRows(more = false) {
-    if (!this.eventId()) return;
-    const epoch = this.epoch,
-      event = this.eventId(),
-      cursor = more ? (this.cursor() ?? undefined) : undefined;
-    this.busy.set(true);
-    try {
-      const page = await this.api.list(event, cursor, this.controller?.signal);
-      if (epoch === this.epoch && event === this.eventId()) {
-        this.rows.set(more ? [...this.rows(), ...page.items] : page.items);
-        this.cursor.set(page.next_cursor);
-      }
-    } catch (e) {
-      if (epoch === this.epoch && !this.denied(e)) this.error.set(damageError(e));
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
-  }
-  async loadAggregate() {
-    if (!this.municipal() || !this.permission('Consolidate assessments') || !this.eventId()) return;
-    const epoch = this.epoch,
-      event = this.eventId();
-    this.aggregate.set(null);
-    this.busy.set(true);
+    this.existing.set(null);
     this.error.set('');
-    try {
-      const summary = await this.api.aggregate(event, this.controller?.signal);
-      if (epoch === this.epoch && event === this.eventId()) {
-        this.aggregate.set(summary);
-        this.error.set('');
-        await this.nameSources(summary, epoch, event);
-      }
-    } catch (e) {
-      if (epoch === this.epoch && event === this.eventId() && !this.denied(e)) this.error.set(damageError(e));
-    } finally {
-      if (epoch === this.epoch && event === this.eventId()) this.busy.set(false);
-    }
+    this.createKey = crypto.randomUUID();
   }
-  /** The barangay of each counted assessment and the name of each person following up, for the summary. Names only: a
-   *  failed lookup leaves the totals as they are. */
-  private async nameSources(summary: DamageAggregate, epoch: number, event: string) {
-    try {
-      const page = await this.api.list(event, undefined, this.controller?.signal);
-      if (epoch !== this.epoch || event !== this.eventId()) return;
-      this.rows.set(page.items);
-      for (const n of summary.needs) {
-        const row = page.items.find((r) => r.id === n.assessment_id);
-        if (!row || this.knownOwner(n.owner_person_id)) continue;
-        const owner = await this.api.owner(n.owner_person_id, row.office_id, row.barangay_id, this.controller?.signal);
-        if (epoch !== this.epoch || event !== this.eventId()) return;
-        this.owners.update((all) => ({ ...all, [row.office_id + '|' + row.barangay_id + '|' + owner.person_id]: owner }));
-      }
-    } catch {
-      /* the totals stand without the names */
-    }
+  /** The ticks from a saved answer. Text that is not one of the ways (an older, typed answer) goes under Others. */
+  private setWaysFrom(method: string) {
+    if (method && method === this.joinWays()) return;
+    const words = method.split(JOIN).filter((w) => w.trim());
+    this.ways.set(WAYS.filter((w) => words.includes(w)));
+    this.wayText.set(words.filter((w) => !WAYS.includes(w)).join(JOIN));
+    this.wayOther.set(!!this.wayText());
+  }
+  private joinWays() {
+    const text = this.wayOther() ? this.wayText().trim() : '';
+    return [...this.ways(), ...(text ? [text] : [])].join(JOIN);
+  }
+  setWay(way: string, on: boolean) {
+    this.ways.update((all) => WAYS.filter((w) => (w === way ? on : all.includes(w))));
+    this.set('method', this.joinWays());
+  }
+  setOther(on: boolean) {
+    this.wayOther.set(on);
+    if (!on) this.wayText.set('');
+    this.set('method', this.joinWays());
+  }
+  setWayText(text: string) {
+    this.wayText.set(text);
+    this.set('method', this.joinWays());
+  }
+  stepShown(label: string) {
+    this.step.set(label);
+    if (label === LAST) this.reached.set(true);
+  }
+  showStep(label: string) {
+    this.parts()?.show(label);
   }
   async changeIdentityContext(kind: 'office' | 'barangay', id: string) {
     if (this.bundle()) return;
@@ -642,6 +588,7 @@ export class LiveDamagePage {
       );
   }
   addDamage(kind: DamageKind) {
+    this.red.set(false);
     this.openKinds.update((all) => [...all, kind]);
   }
   removeDamage(index: number) {
@@ -662,6 +609,7 @@ export class LiveDamagePage {
     const me = this.context()?.person_id ?? '',
       owner = this.owners()[this.ownerKey(me)] ? me : '';
     this.needKeys.push(crypto.randomUUID());
+    this.red.set(false);
     this.set('needs', [
       ...d.needs,
       { description: '', quantity: null, unit: 'units', owner_person_id: owner, proposed_resource_ref: null },
@@ -699,16 +647,14 @@ export class LiveDamagePage {
     }
     return true;
   }
-  /** What stops a save, in the form's own words, before the server is asked. */
+  /** The step whose required boxes stop a save, before the server is asked. Those boxes turn red. */
   private problem(d: DamageContent): string {
-    if (!this.bundle() && (!this.eventId() || !this.officeId() || !this.barangayId()))
-      return 'Choose the disaster event, office and barangay first.';
-    const c = d.categories.find((row) => row.estimate_php !== null && (!row.description.trim() || !row.source.trim()));
-    if (c) return DAMAGE_LABELS[c.kind] + ' damage: say how the amount was estimated and where it came from, or clear the amount.';
-    const blank = d.needs.findIndex((n) => !n.description.trim());
-    if (blank >= 0) return 'Say what need ' + (blank + 1) + ' is, or remove it.';
-    const owner = d.needs.findIndex((n) => !this.owners()[this.ownerKey(n.owner_person_id)]);
-    if (owner >= 0) return 'Choose who follows up need ' + (owner + 1) + '.';
+    if (!this.bundle() && (!this.eventId() || !this.officeId() || !this.barangayId())) return PLACE;
+    if (
+      d.categories.some((row) => row.estimate_php !== null && (!row.description.trim() || !row.source.trim())) ||
+      d.needs.some((n) => !n.description.trim() || !this.hasOwner(n.owner_person_id))
+    )
+      return DAMAGE;
     return '';
   }
   /** Moving to another step saves the draft. Going forward waits for it; going back never does. */
@@ -721,6 +667,8 @@ export class LiveDamagePage {
     }
     if (this.formLocked() || !this.actualWriter() || (this.bundle() && !this.dirty())) return true;
     if (!this.bundle() && !forward) return true;
+    // Going back never asks for anything: a step that is not ready yet is saved when the person goes forward.
+    if (!forward && this.problem(this.draft()!)) return true;
     const saved = await this.save(true);
     if (!saved && !forward && !this.conflict()) this.error.set('');
     return saved;
@@ -753,13 +701,14 @@ export class LiveDamagePage {
       return false;
     }
     if (this.id() && !this.bundle()) {
-      this.error.set('This assessment is not available. Go back to the assessment list.');
+      this.error.set('This assessment is not available. Go back to Damage & needs.');
       return false;
     }
     const data = structuredClone(this.draft()!);
     const problem = this.problem(data);
     if (problem) {
-      this.error.set(problem);
+      this.red.set(true);
+      this.showStep(problem);
       return false;
     }
     const epoch = this.epoch,
@@ -835,7 +784,7 @@ export class LiveDamagePage {
     // Sending carries the assessment's own source; a decision needs the reviewer's note.
     const source = this.commandSource().trim() || (kind === 'submit' ? b.assessment.data.source.trim() : '');
     if (!source) {
-      this.error.set(kind === 'submit' ? 'Fill in the source before you send it.' : 'Write a review note first.');
+      this.error.set(kind === 'submit' ? 'Fill in Reported by before you send it.' : 'Write a review note first.');
       return;
     }
     if (
@@ -1003,14 +952,36 @@ export class LiveDamagePage {
     this.error.set(damageError(error));
   }
   async chooseFiles(event: Event) {
-    const files = Array.from((event.target as HTMLInputElement).files ?? []);
+    const input = event.target as HTMLInputElement,
+      files = Array.from(input.files ?? []);
+    input.value = '';
+    await this.addFiles(files);
+  }
+  dragOver(event: DragEvent) {
+    event.preventDefault();
+    this.dragging.set(!this.formLocked());
+  }
+  async dropFiles(event: DragEvent) {
+    event.preventDefault();
+    this.dragging.set(false);
+    if (!this.formLocked()) await this.addFiles(Array.from(event.dataTransfer?.files ?? []));
+  }
+  private async addFiles(files: File[]) {
     if (!files.length) return;
     this.uploads.update((rows) => [
       ...rows,
-      ...files.map((file) => ({ id: crypto.randomUUID(), file, state: 'pending' as const, message: '' })),
+      ...files.map((file) => {
+        // The file window only offers these kinds; a dropped file can be anything.
+        const message =
+          file.type && !FILE_TYPES.includes(file.type)
+            ? 'Use a photo (JPEG, PNG, WebP) or a PDF.'
+            : file.size > 10 * 1024 * 1024
+              ? 'This file is over 10 MB.'
+              : '';
+        return { id: crypto.randomUUID(), file, state: message ? ('refused' as const) : ('pending' as const), message };
+      }),
     ]);
     const epoch = this.epoch;
-    (event.target as HTMLInputElement).value = '';
     await this.uploadPending();
     // A file belongs to the assessment once the draft is saved, so it is saved right away.
     if (epoch === this.epoch && this.dirty() && !this.formLocked()) await this.save(true);
@@ -1034,9 +1005,8 @@ export class LiveDamagePage {
       this.bundle() === b;
     this.uploading.set(true);
     try {
-      for (const job of this.uploads().filter((row) => row.state !== 'uploaded')) {
+      for (const job of this.uploads().filter((row) => row.state === 'pending' || row.state === 'failed')) {
         try {
-          if (job.file.size > 10 * 1024 * 1024) throw new Error('This file is over 10 MB.');
           if (this.draft()!.evidence_ids.length >= 10) throw new Error('An assessment can have 10 files at most.');
           const localHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await job.file.arrayBuffer())))
             .map((b) => b.toString(16).padStart(2, '0'))

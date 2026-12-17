@@ -181,12 +181,18 @@ export const routes: Routes = [
         title: 'Damage and needs · Milagros Admin',
         loadComponent: () => import('./pages/board/damage-board').then((m) => m.DamageBoard),
       },
+      // Owner (17 Dec 2026): the list and the summary are on the page itself; their old addresses lead there.
+      // In the guard, because a redirect may not have one (the sample build keeps its own pages at these addresses).
+      ...['registry', 'summary'].map((old): Routes[number] => ({
+        path: 'sakuna/damage-and-needs/' + old,
+        pathMatch: 'full',
+        canMatch: [apiMode, () => inject(Router).parseUrl('/sakuna/damage-and-needs' + (old === 'summary' ? '?view=summary' : ''))],
+        children: [],
+      })),
       ...[
-        ['/registry', 'registry'],
         ['/capture', 'capture'],
         ['/capture/:id', 'capture'],
         ['/review/:id', 'review'],
-        ['/summary', 'summary'],
       ].map(([path, view]): Routes[number] => ({
         path: 'sakuna/damage-and-needs' + path,
         pathMatch: 'full',
