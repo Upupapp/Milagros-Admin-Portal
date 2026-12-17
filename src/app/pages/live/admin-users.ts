@@ -31,6 +31,32 @@ export function undidTheOneBefore(
   return prev.before?.roleKey === last.after?.roleKey && prev.after?.roleKey === last.before?.roleKey;
 }
 
+type Grant = Record<string, { subs: string[]; items: Record<string, string[]> }>;
+/** Every "tab › sub" and "tab › item › action" a grant holds, so two grants can be compared. */
+function grantKeys(g: Grant | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const [tab, t] of Object.entries(g ?? {})) {
+    for (const sub of t.subs ?? []) out.add(tab + '/' + sub);
+    for (const [item, acts] of Object.entries(t.items ?? {})) for (const a of acts) out.add(tab + '/' + item + '/' + a);
+  }
+  return out;
+}
+/**
+ * Where a person's sections come from, in words (owner, 17 Dec 2026): "Comes with the role." only when their access is
+ * exactly the role's; access added or taken away on Staff permissions says so.
+ */
+export function sectionsFrom(have: Grant | undefined, role: Grant | undefined): string {
+  if (!role) return 'Set by their role and Staff permissions.';
+  const h = grantKeys(have),
+    r = grantKeys(role);
+  const more = [...h].some((k) => !r.has(k)),
+    less = [...r].some((k) => !h.has(k));
+  if (more && less) return 'Their role, changed on Staff permissions.';
+  if (more) return 'Their role, plus access added on Staff permissions.';
+  if (less) return 'Their role, with some access taken away on Staff permissions.';
+  return 'Comes with the role.';
+}
+
 type Scope = 'lgu' | string[];
 export interface AdminUser {
   id: string;
@@ -137,7 +163,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
             <li><div class="av2"><span class="lbl">Role</span><b>{{ u.role }}</b>@if (upd(u, 'role')) { <span class="pill tone-gold upd">Updated</span> }@if (undoFor(u); as un) { <span class="hint">Was {{ un.fromTitle }} before you changed it.</span> }</div>
               <div class="btns">@if (undoFor(u)) { <button type="button" class="btn small" [disabled]="busy()" [attr.aria-label]="'Put back the old role of ' + u.name" (click)="putBack(u)">Put back</button> }@if (!lockReason(u) && may('Grant')) { <button type="button" class="btn small" [attr.aria-label]="'Change the role of ' + u.name" (click)="start({ kind: 'role' })">Change</button> }</div></li>
             <li><div class="av2"><span class="lbl">Barangays</span><b>{{ scope(u.scope) }}</b>@if (upd(u, 'scope')) { <span class="pill tone-gold upd">Updated</span> }</div>@if (!lockReason(u) && may('Grant')) { <button type="button" class="btn small" [attr.aria-label]="'Change the barangays of ' + u.name" (click)="start({ kind: 'scope' })">Change</button> }</li>
-            <li><div class="av2"><span class="lbl">Sections they can open</span><b>{{ access(u) }}</b>@if (upd(u, 'tab_count')) { <span class="pill tone-gold upd">Updated</span> }<span class="hint">Comes with the role.</span></div></li>
+            <li><div class="av2"><span class="lbl">Sections they can open</span><b>{{ access(u) }}</b>@if (upd(u, 'tab_count')) { <span class="pill tone-gold upd">Updated</span> }<span class="hint">{{ sectionsHint(u) }}</span></div></li>
             @if (mayOpenDirectoryAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Emergency contacts</span><b>{{ areaText(u) }}</b><span class="hint">{{ contactWords(u) }}</span></div><a class="btn small" routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id, back: 'user' }" [attr.aria-label]="'Change the emergency contacts of ' + u.name">Change</a></li>}
             @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Office assignments</span><b>Which offices' records they work on</b></div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the office assignments of ' + u.name">Change</a></li>}
             @if (mayManageIntakeAssignments()) {<li><div class="av2"><span class="lbl">Relief reviews</span><b>Which relief requests they review</b></div><a class="btn small" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>}
@@ -436,6 +462,10 @@ export class LiveAdminUsers {
     if (u.super_admin) return 'Everything (Super Admin)';
     const tabs = Object.keys(u.person?.tabs ?? {});
     return tabs.length ? tabs.map((t) => tabByKey(t)?.label ?? t).join(', ') : 'No access yet';
+  }
+  protected sectionsHint(u: AdminUser) {
+    if (u.super_admin) return 'The Super Admin opens everything.';
+    return sectionsFrom(u.person?.tabs, this.roles().find((r) => r.key === u.role_key)?.grant);
   }
   protected upd(u: AdminUser, f: string) {
     return !!this.updated().get(u.id)?.has(f);

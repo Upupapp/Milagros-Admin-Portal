@@ -66,7 +66,6 @@ type View = 'grid' | 'list' | 'map';
       @if (canUpload()) { <a inBanner class="btn light" routerLink="/sakuna/evacuation-centres/intake/bulk"><app-icon name="doc" [size]="16" />Upload center profiles</a> }
       @if (canCheckIn()) { <!-- Check-in is one page: the center, the family search and the form (Kim, 16 Dec 2026). -->
       <a inBanner class="btn light" [routerLink]="checkInLink()"><app-icon name="qr" [size]="16" />Check in a family</a> }
-      @if (!loading() && !error()) { <button inBanner type="button" class="btn light" [disabled]="counting()" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
       <div bannerAside class="meter" role="group" aria-label="Places used">
         <div class="mtop"><span>Places used</span>@if (totals().known) { <b>{{ fmt(totals().present) }}</b><span>of {{ fmt(totals().capacity) }}</span> } @else { <b>–</b> }</div>
         <span class="mbar" aria-hidden="true"><i class="used" [style.width.%]="totals().usedPct"></i><i class="held" [style.width.%]="totals().heldPct"></i></span>
@@ -95,6 +94,9 @@ type View = 'grid' | 'list' | 'map';
         <div class="seg" role="group" aria-label="View">
           @for (v of views; track v[0]) { <button type="button" class="vbtn" [class.on]="view() === v[0]" [attr.aria-pressed]="view() === v[0]" [title]="v[1]" (click)="setView(v[0])"><app-icon [name]="v[2]" [size]="16" /><span class="sr-only">{{ v[1] }}</span></button> }
         </div>
+        <!-- Owner (17 Dec 2026, "tidy up this UI"): Print prints the list as filtered, so it sits with the filters; the
+             banner keeps the three things people start (four buttons wrapped onto a second line). -->
+        @if (!loading() && !error()) { <button type="button" class="btn small" [disabled]="counting()" (click)="print()"><app-icon name="print" [size]="16" />Print</button> }
       </div>
     </div>
     <app-barangay-chips [options]="brgyOptions()" />

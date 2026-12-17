@@ -113,8 +113,8 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
         };
       return undefined;
     });
-    await t.settle(() => (t.main().textContent ?? '').includes('190') && !button(t.main(), 'Print list')!.disabled);
-    button(t.main(), 'Print list')!.click();
+    await t.settle(() => (t.main().textContent ?? '').includes('190') && !button(t.main(), 'Print')!.disabled);
+    button(t.main(), 'Print')!.click();
     expect(print).toHaveBeenCalledTimes(1);
     expect(sheet()!.querySelector('h1')!.textContent).toBe('Evacuation centers');
     expect(Array.from(sheet()!.querySelectorAll('thead th')).map((h) => h.textContent)).toEqual([
