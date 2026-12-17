@@ -89,7 +89,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
                 @if (r.fishrNo) { <div><dt>FishR number</dt><dd>{{ r.fishrNo }}</dd></div> }
                 <div><dt>Emergency contact</dt><dd>{{ r.emergency.name }} · {{ r.emergency.relationship }} · {{ r.emergency.phone }}</dd></div>
               </dl>
-              @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
+              @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
               @if (!canEdit()) { <p class="muted">You can view this, but your access does not include: Edit.</p> }
               <p class="muted">Sample details. Mobile numbers are masked and are not real.</p>
             }

@@ -88,7 +88,7 @@ describe('a table page', () => {
     type(who, 'Hospital and medicine costs');
     click(q('.editor .btn.primary')[0]);
     expect(text(q('tbody tr')[0])).toContain('Hospital and medicine costs');
-    expect(text(body.querySelector('.notice.ok')!)).toContain('Saved Medical AICS');
+    expect(text(body.querySelector('.did-note')!)).toContain('Saved Medical AICS');
 
     click(q('tbody .btn')[0]);
     click(q('.editor .btn.danger')[0]);
@@ -131,7 +131,7 @@ describe('a card page', () => {
     expect(titles()).toEqual(['Home banner 1', 'Home banner 2', 'Home banner 3']);
     click(q('.tile')[0].querySelectorAll('.btn')[2]); // Later
     expect(titles()).toEqual(['Home banner 2', 'Home banner 1', 'Home banner 3']);
-    expect(text(body.querySelector('.notice.ok')!)).toContain('Residents see this order');
+    expect(text(body.querySelector('.did-note')!)).toContain('Residents see this order');
     click(q('.tile')[0].querySelectorAll('.btn')[0]); // Replace image
     const photo = q<HTMLSelectElement>('.editor select').find((s) => Array.from(s.options).some((o) => o.value === 'img/park.jpg'))!;
     photo.value = 'img/park.jpg';

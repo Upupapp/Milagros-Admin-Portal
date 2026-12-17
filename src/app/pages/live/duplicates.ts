@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { DidNote } from '../../core/did-note';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -81,7 +82,7 @@ export function validDuplicatePending(v: unknown): v is Pending {
 
 @Component({
   selector: 'app-live-duplicates',
-  imports: [PageFrame, ConfirmDialog, CursorPager, RouterLink, Icon],
+  imports: [DidNote, PageFrame, ConfirmDialog, CursorPager, RouterLink, Icon],
   templateUrl: './duplicates.html',
   styles: [
     FIELD_STYLES,

@@ -52,7 +52,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
       @if (!loading() && !error() && !publicLoading()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
     </app-page-frame>
     <app-board-tabs label="Hotlines sections" [tabs]="chips()" [selected]="'/sakuna/hotlines'" />
-    @if (notice()) { <p class="notice ok" role="status">{{ notice() }}</p> }
+    @if (notice()) { <p class="did-note" role="status">{{ notice() }}</p> }
     @if (problem()) { <p class="notice bad" role="alert">{{ problem() }}</p> }
     @if (conflict()) { <p class="notice warn" role="status">{{ conflict() }}</p> }
     <div class="hsplit">

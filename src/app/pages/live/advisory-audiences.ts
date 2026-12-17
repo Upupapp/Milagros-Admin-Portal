@@ -38,7 +38,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     @if (!canManage()) {
       <section class="card stack"><h2>Audiences are not in your access</h2><p class="muted">Setting up audiences needs {{ live ? 'Manage advisory targeting' : 'Publish' }} on Advisories & alerts.</p></section>
     } @else {
-      @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+      @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
       @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
       <div class="split">
         <section class="card" aria-labelledby="aud-h">

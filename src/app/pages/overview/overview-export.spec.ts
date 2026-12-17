@@ -56,7 +56,7 @@ describe('Q-50 overview export panel', () => {
     button('Download').click();
     await vi.waitFor(() => {
       f.detectChanges();
-      expect(el.querySelector('.note.ok')).not.toBeNull();
+      expect(el.querySelector('.did-note')).not.toBeNull();
     });
     f.detectChanges();
     const [path, opts] = download.mock.calls[0];
@@ -69,7 +69,7 @@ describe('Q-50 overview export panel', () => {
       prepared_for: 'Sample provincial office (test only)',
     });
     // No file name from the server: the portal's own, `milagros-<what>-<Manila day>.<ext>` (standards batch 4).
-    expect(el.querySelector('.note.ok')?.textContent).toBe('Downloaded milagros-sakuna-overview-' + fileDate() + '.docx.');
+    expect(el.querySelector('.did-note')?.textContent).toBe('Downloaded milagros-sakuna-overview-' + fileDate() + '.docx.');
   });
 
   it('says why the server refused, and Esc or Cancel closes the panel', async () => {

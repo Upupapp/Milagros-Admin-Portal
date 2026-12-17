@@ -56,7 +56,7 @@ const RECORD = '/residents/verification/';
             </div>
             <span class="pill" [class]="'pill tone-' + tone(label(d.submission))">{{ label(d.submission) }}</span>
           </div>
-          @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
+          @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
           @if (canRegistry()) { <a class="btn small" style="align-self: flex-start" [routerLink]="['/residents/resident', d.resident.id]">Open the resident</a> }
         </section>
 

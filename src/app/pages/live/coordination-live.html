@@ -21,7 +21,7 @@
 }@if(error()){
 <p class="note bad" role="alert">{{error()}}</p>
 }@if(notice()){
-<p class="note ok" role="status">{{notice()}}</p>
+<p [appDidNote]="notice()" role="status">{{notice()}}</p>
 }
 <app-page-parts label="Steps on this page" [open]="'Details'" (shown)="stepShown($event)">
   @if(contact();as c){
@@ -431,7 +431,7 @@
 }@if(error()){
 <p class="note bad" role="alert">{{error()}}</p>
 }@if(notice()){
-<p class="note ok" role="status">{{notice()}}</p>
+<p [appDidNote]="notice()" role="status">{{notice()}}</p>
 } @if(view==='directory'){
 <section class="card dtable" [attr.aria-busy]="busy()">
   <h2 class="sr-only">Contacts</h2>

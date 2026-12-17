@@ -75,7 +75,7 @@ const AVAILABLE: Record<string, Move[]> = {
         <span [class]="'pill tone-' + status()[1]">{{ status()[0] }}</span>
       </section>
       @if (d.kind === 'dokyu' && off()) { <div class="note" role="status">Switched off: not in the app and closed to new requests. Its history is kept, and requests already filed stay in the queue.</div> }
-      @if (notice()) { <div class="note ok" role="status">{{ notice() }}</div> }
+      @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
       @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
 
@@ -141,7 +141,7 @@ const AVAILABLE: Record<string, Move[]> = {
   `,
   styles: [
     `
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; background: var(--brand-50); color: var(--brand-700); } .note.bad { background: var(--rose-50); color: var(--rose); }
     .plain { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
   `,
   ],

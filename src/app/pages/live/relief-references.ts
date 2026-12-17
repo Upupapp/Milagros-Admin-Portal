@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, output, signal, untracked } from '@angular/core';
+import { DidNote } from '../../core/did-note';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
@@ -273,7 +274,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
 
 @Component({
   selector: 'app-relief-references',
-  imports: [FormsModule, NgTemplateOutlet, Icon],
+  imports: [DidNote, FormsModule, NgTemplateOutlet, Icon],
   templateUrl: './relief-references.html',
   styles: [
     RELIEF_STYLES,

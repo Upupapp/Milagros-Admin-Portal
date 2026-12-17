@@ -51,7 +51,7 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
         @if (stage() < 0) { <li class="off" aria-current="step"><span class="dot">!</span>{{ status() }}</li> }
       </ol>
       }
-      <p class="said" role="status">@if (notice()) { <app-icon name="tick" [size]="14" />{{ notice() }} }</p>
+      <div class="said" role="status">@if (notice()) { <p class="did-note">{{ notice() }}</p> }</div>
     </div>
   `,
   styles: `
@@ -74,8 +74,6 @@ export const stepDone = (_label: string, to: string) => to + '. ' + afterStep(to
     .miles li:not(.done):not(.now):not(.off) .dot { background: var(--slate-50); }
     .miles .off { box-shadow: inset 0 0 0 2px var(--gold-600); color: var(--gold-800); } .miles .off .dot { background: var(--gold-50); }
     .past { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--slate); }
-    .said { margin: 0; display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--brand-800); }
-    .said:not(:empty) { min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); background: var(--brand-100); }
   `,
 })
 export class RequestHead {

@@ -148,7 +148,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
   imports: [PageFrame, ListState, ConfirmDialog, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="broadcasts" title="Broadcasts" desc="Notices sent to residents' phones and app inbox." [live]="true" />
-    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <div class="split">
       <section class="card" aria-labelledby="bc-h">
@@ -438,7 +438,7 @@ export interface DeliveryRow {
   imports: [PageFrame, ListState, RouterLink, Pager],
   template: `
     <app-page-frame [tab]="tab" active="delivery-log" title="Delivery log" desc="What happened to each phone notification." [live]="true" />
-    @if (broadcastId()) { <div class="notice ok" role="status">Showing one broadcast. <a [routerLink]="['/notifications/delivery-log']">Show all notifications</a></div> }
+    @if (broadcastId()) { <div class="did-note info" role="status">Showing one broadcast. <a [routerLink]="['/notifications/delivery-log']">Show all notifications</a></div> }
     <!-- The result filter and, at the right end, the pager: one row (owner, 11 Dec 2026). -->
     <div class="toolbar dbar">
       <div class="chips segbar" role="group" aria-label="Filter by result">

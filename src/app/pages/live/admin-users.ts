@@ -138,7 +138,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     <app-page-frame [tab]="tab" active="admin-users" title="Admin users" desc="Who can sign in to the portal." [live]="true">
       @if (mayCreate()) { <a inBanner class="btn light" routerLink="/access/admin-users/create"><app-icon name="plus" [size]="16" />Create staff account</a> }
     </app-page-frame>
-    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <div class="split">

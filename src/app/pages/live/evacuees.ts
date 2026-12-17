@@ -1,4 +1,5 @@
 import { plainKey } from '../../core/plain-words';
+import { DidNote } from '../../core/did-note';
 import { CentreSummary } from './centre-summary';
 import { EvacueeNeeds } from './evacuee-needs';
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -115,7 +116,7 @@ function arrivable(c: EvacBundle) {
 
 @Component({
   selector: 'app-live-evacuees',
-  imports: [FormsModule, RouterLink, OfficeAssignmentHint, CentreSummary, EvacueeNeeds, PageFrame, BoardTabs, Icon],
+  imports: [DidNote, FormsModule, RouterLink, OfficeAssignmentHint, CentreSummary, EvacueeNeeds, PageFrame, BoardTabs, Icon],
   templateUrl: './evacuees.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

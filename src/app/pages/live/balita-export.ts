@@ -92,7 +92,7 @@ export function periodRange(days: number, today = manilaToday()): { from: string
         }
       </div>
       @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
-      @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
+      @if (done()) { <p class="did-note" role="status">{{ done() }}</p> }
       <div class="acts">
         <button type="button" class="btn" (click)="close()">Cancel</button>
         <button type="button" class="btn primary go" [disabled]="!!busy()" (click)="download()"><app-icon name="download" [size]="16" />{{ busy() ? 'Preparing ' + busy() + '…' : 'Download summary report' }}</button>
@@ -131,7 +131,7 @@ export function periodRange(days: number, today = manilaToday()): { from: string
     .recent li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--slate-50); min-width: 0; }
     .tag { flex: none; font-size: var(--fs-3xs); font-weight: 700; color: var(--slate); padding: var(--s-1); border-radius: var(--r-sm); background: var(--white); }
     .rt { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-xs); } .rt b { font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
-    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
     .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .go { display: inline-flex; align-items: center; gap: var(--s-2); }
     @media (max-width: 700px) { .cols { grid-template-columns: minmax(0, 1fr); } .recent ul { grid-template-columns: minmax(0, 1fr); } }

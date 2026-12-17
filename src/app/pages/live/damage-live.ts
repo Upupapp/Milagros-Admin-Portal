@@ -1,4 +1,5 @@
 import { plainKey } from '../../core/plain-words';
+import { DidNote } from '../../core/did-note';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
@@ -86,6 +87,7 @@ const COMMON_NEEDS = [
 @Component({
   selector: 'app-live-damage',
   imports: [
+    DidNote,
     NgTemplateOutlet,
     ManilaPipe,
     FormsModule,
@@ -152,8 +154,6 @@ export class LiveDamagePage {
   readonly requiresReload = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  /** A check for what was done; an i when the message asks for something or says a choice was cleared. */
-  readonly noticeIcon = computed(() => (/were cleared|Reload the/.test(this.notice()) ? 'info' : 'tick'));
   /** How checked, as ticks: the listed ways, and the typed one under Others. */
   readonly wayList = WAYS;
   readonly ways = signal<string[]>([]);

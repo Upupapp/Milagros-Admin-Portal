@@ -13,7 +13,7 @@
 } @if (error()) {
 <p class="rnote bad" role="alert" data-reveal tabindex="-1">{{ error() }}</p>
 } @if (notice()) {
-<p class="rnote" role="status">{{ notice() }}</p>
+<p [appDidNote]="notice()" role="status">{{ notice() }}</p>
 } @if (busy() || writing()) {
 <p class="rhint" role="status" aria-live="polite">{{ writing() ? 'Saving…' : 'Loading stock records…' }}</p>
 } @if (context()?.dependencies && access.viewingAs()) {

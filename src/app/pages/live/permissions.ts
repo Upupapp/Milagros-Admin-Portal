@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DidNote } from '../../core/did-note';
 import { displayLabel } from '../../core/display-text';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -61,7 +62,7 @@ const empty = (): GrantDraft => ({ scope: [], tabs: {} });
 
 @Component({
   selector: 'app-live-permissions',
-  imports: [FormsModule, RouterLink, PageFrame],
+  imports: [DidNote, FormsModule, RouterLink, PageFrame],
   templateUrl: './permissions.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

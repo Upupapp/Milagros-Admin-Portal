@@ -21,7 +21,7 @@ type Edit = { key: string; kind: 'window' | 'close' };
   imports: [PageFrame, ListState],
   template: `
     <app-page-frame [tab]="tab" active="windows-and-eligibility" title="Windows & eligibility" [desc]="desc" [live]="true" />
-    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="programs" empty="No published Tulong programs you can see." (retry)="load()" />

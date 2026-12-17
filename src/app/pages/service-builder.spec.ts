@@ -123,10 +123,10 @@ describe('adding a Tulong program from its form document', () => {
     input.dispatchEvent(new Event('change'));
     // The document is read asynchronously: wait for the result to show.
     await until(
-      () => t.q('.note.ok').length > 0,
+      () => t.q('.did-note').length > 0,
       () => t.harness.detectChanges(),
     );
-    expect(text(t.q('.note.ok')[0])).toContain('found 4 questions in 1 steps and 2 requirements');
+    expect(text(t.q('.did-note')[0])).toContain('found 4 questions in 1 steps and 2 requirements');
     expect(text(t.q('main')[0] ?? document.body)).toContain('Left out on purpose');
     t.next();
 

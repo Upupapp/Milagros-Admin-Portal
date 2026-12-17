@@ -4,7 +4,7 @@
 @if(busy()){<p class="note" role="status">Loading the center’s setup…</p>}
 @if(!online()){<p class="note warn">You’re offline. Reconnect and reload the setup before saving.</p>}
 @if(errors().length){<section class="note bad col" role="alert"><b>The setup couldn’t be saved</b><ul>@for(e of errors();track $index){<li>{{e}}</li>}</ul></section>}
-@if(notice()){<p class="note" role="status" aria-live="polite">{{notice()}}</p>}
+@if(notice()){<p [appDidNote]="notice()" role="status" aria-live="polite">{{notice()}}</p>}
 @if(context();as ctx){
 @if(!embedded()){<div class="card pbar"><label class="pick"><span>Center</span><select #centreSelect [ngModel]="selected()" (ngModelChange)="pick($event,centreSelect)" [disabled]="busy()||!!pending()||invalidRef()"><option value="">Choose one of your centers</option>@for(c of centres();track c.id){<option [value]="c.id">{{c.name}} · {{c.barangay}}</option>}</select></label>
 @if(chosen()){<span class="pill plain tone-gold">Can’t be approved yet</span><span class="pill plain tone-gold">Can’t receive evacuees yet</span>}

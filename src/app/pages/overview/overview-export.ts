@@ -37,7 +37,7 @@ import { Toasts } from '../../core/toast';
         <button type="button" class="btn" (click)="cancel()">Cancel</button>
       </div>
       @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
-      @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
+      @if (done()) { <p class="did-note" role="status">{{ done() }}</p> }
     </section>
   `,
   styles: `
@@ -49,8 +49,7 @@ import { Toasts } from '../../core/toast';
     .row { gap: var(--s-2); align-items: center; }
     input[type='text'] { flex: 1 1 240px; min-width: 0; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); font-size: var(--fs-md); }
     input[type='text']:focus-visible { border-color: var(--brand); }
-    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
-    .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
   `,
 })
 export class OverviewExport implements AfterViewInit {

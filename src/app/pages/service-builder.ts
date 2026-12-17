@@ -95,7 +95,7 @@ type Start = '' | 'document' | 'copy' | 'blank';
               @if (busy()) { <p class="muted" role="status">Reading the document…</p> }
               @if (problem()) { <p class="note warn" role="status">{{ problem() }}</p> }
               @if (found(); as d) {
-                <div class="note ok" role="status">Read as a {{ def().source?.readAs }}: found <b>{{ fieldCount() }} questions</b> in <b>{{ def().formSpec.steps.length }} steps</b> and <b>{{ def().requirements.length }} requirements</b>.</div>
+                <div class="did-note" role="status">Read as a {{ def().source?.readAs }}: found <b>{{ fieldCount() }} questions</b> in <b>{{ def().formSpec.steps.length }} steps</b> and <b>{{ def().requirements.length }} requirements</b>.</div>
                 @if (d.skipped.length) {
                   <div class="wrap" style="gap: var(--s-1)"><span class="muted">Left out on purpose:</span>
                     @for (s of d.skipped.slice(0, 10); track $index) { <span class="pill plain tone-slate">{{ s.label }} · {{ s.why }}</span> }

@@ -1,6 +1,6 @@
 @if(canView()){<app-relief-tabs active="requests" sub="reviews" />}
 <header class="rhead"><h2>Staff draft reviews</h2></header>
-@if(error()){<p class="notice" role="alert">{{error()}}</p>}@if(notice()){<p class="notice" role="status">{{notice()}}</p>}
+@if(error()){<p class="notice" role="alert">{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}
 @if(!canView()){<p role="alert">Relief View access is required.</p>}
 @if(pending()){<section class="card stack"><h2>Check earlier save</h2><p>A review may have been recorded. Check its original receipt before saving another review.</p><button class="btn" [disabled]="busy()||writing()" (click)="recover()">Check save status</button></section>}
 @if(canView()){

@@ -58,7 +58,7 @@ const LABELS = {
           <ul class="plain">@for (h of history(); track $index) { <li>{{ date(h.at) }} · {{ h.by }} · {{ range({ period: h.period }) }} · {{ h.action === 'removed' ? 'removed ' + amountOr(h.from_centavos) : amountOr(h.from_centavos) + ' → ' + amountOr(h.to_centavos) }}@if (h.note) { · Note: {{ h.note }} }</li> }</ul>
         }
       }
-      @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
+      @if (done()) { <p class="did-note" role="status">{{ done() }}</p> }
     </section>
     @if (toRemove(); as b) {
       <app-confirm-dialog title="Remove this budget?" confirmLabel="Remove the budget" [danger]="true" [busy]="busy()" (confirm)="removeBudget(b)" (cancel)="toRemove.set(null)">
@@ -70,7 +70,7 @@ const LABELS = {
     `
     .row { gap: var(--s-2); align-items: flex-end; } .row .field { flex: 1 1 140px; }
     h2 { font-size: var(--fs-lg); font-weight: 600; } .hist { font-size: var(--fs-md); font-weight: 600; }
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
     .plain { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); } .plain b { font-weight: 500; color: var(--ink); }
   `,
   ],

@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DidNote } from '../../core/did-note';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -24,7 +25,7 @@ interface PendingReview {
 }
 @Component({
   selector: 'app-relief-review',
-  imports: [FormsModule, RouterLink, ReliefTabs],
+  imports: [DidNote, FormsModule, RouterLink, ReliefTabs],
   templateUrl: './relief-review.html',
   styleUrl: './relief-review.css',
 })

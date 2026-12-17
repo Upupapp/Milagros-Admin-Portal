@@ -160,7 +160,7 @@ describe('computed pages', () => {
     const csv = await made[0].text();
     expect(csv.split('\n')[0]).toBe('Service,Reference,Resident,Barangay,Age,Status');
     expect(csv).toContain('DOK-2026-1188');
-    expect(text(body.querySelector('.notice.ok')!)).toContain('Downloaded "Dokyu requests": 8 rows');
+    expect(text(body.querySelector('.did-note')!)).toContain('Downloaded "Dokyu requests": 8 rows');
   });
 });
 

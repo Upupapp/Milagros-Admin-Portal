@@ -1360,15 +1360,15 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const next = TestBed.createComponent(LiveCommandPage);
     const el = next.nativeElement as HTMLElement;
     await until(
-      () => !next.componentInstance.busy() && !!el.querySelector('section.disp .note.ok'),
+      () => !next.componentInstance.busy() && !!el.querySelector('section.disp .did-note'),
       () => next.detectChanges(),
     );
-    expect(el.querySelector('section.disp .note.ok[role="status"]')!.textContent).toBe(said);
+    expect(el.querySelector('section.disp .did-note[role="status"]')!.textContent).toBe(said);
     // The next action replaces it.
     const dispatched = { ...caseAt('dispatched', null, 3), triage: { decision: 'validate', requirements: [] } } as unknown as CommandCase;
     await next.componentInstance.executeCase('dispatch', 'Dispatch', { lead_person_id: 'lead' }, async () => bundleOf(dispatched));
     next.detectChanges();
-    expect(el.querySelector('section.disp .note.ok[role="status"]')!.textContent).toBe(
+    expect(el.querySelector('section.disp .did-note[role="status"]')!.textContent).toBe(
       'Incident report IR-2026-0010 dispatched. The team’s updates are posted under Response.',
     );
     expect(el.textContent).not.toContain(said);
@@ -1377,13 +1377,13 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const { fixture, el, page } = await render(['View', 'Respond'], caseAt('dispatched', null), 'response');
     await page.executeCase('response', 'Respond', { action: 'update' }, async () => bundleOf(caseAt('responding', null, 2)));
     await until(
-      () => !!el.querySelector('.note.ok[role="status"]'),
+      () => !!el.querySelector('.did-note[role="status"]'),
       () => fixture.detectChanges(),
     );
-    expect(el.querySelector('.note.ok[role="status"]')!.textContent).toBe('Update for IR-2026-0010 posted. It moved to Responding.');
+    expect(el.querySelector('.did-note[role="status"]')!.textContent).toBe('Update for IR-2026-0010 posted. It moved to Responding.');
     click(el.querySelector('[aria-label="Response panels"]') as HTMLElement, 'Hand over');
     fixture.detectChanges();
-    expect(el.querySelector('.note.ok[role="status"]')!.textContent).toBe('Update for IR-2026-0010 posted. It moved to Responding.');
+    expect(el.querySelector('.did-note[role="status"]')!.textContent).toBe('Update for IR-2026-0010 posted. It moved to Responding.');
   });
   it('E2E (11 Dec 2026): a report reviewed as not actionable shows what the resident’s app says now', async () => {
     const reviewed = {
@@ -1511,14 +1511,14 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(send().disabled).toBe(false);
     send().click();
     await until(
-      () => !!el.querySelector('.rpanel .note.ok'),
+      () => !!el.querySelector('.rpanel .did-note'),
       () => fixture.detectChanges(),
     );
     expect(review).toHaveBeenCalledWith(
       'a',
       expect.objectContaining({ decision: 'reopen', reason: 'Sample: the water is rising again.', evidence_attested: false }),
     );
-    expect(el.querySelector('.rpanel .note.ok')!.textContent).toBe(
+    expect(el.querySelector('.rpanel .did-note')!.textContent).toBe(
       'Incident report IR-2026-0010 reopened. It is back to Received, to be validated again.',
     );
   });
@@ -1731,7 +1731,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     );
     expect(el.textContent).toContain('Roster, Equipment, Communications · confirmed by Sample roll call');
     // The way back to dispatch is on a line of its own, not run into the sentence before it.
-    const note = el.querySelector('.tside .note.ok')!;
+    const note = el.querySelector('.tside .did-note')!;
     expect(note.textContent).toContain('Readiness check for Sample rescue team saved. Go back to dispatch to send it.');
     expect(note.querySelector('br + a')!.textContent).toBe('Back to dispatch');
   });
@@ -1885,7 +1885,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       () => closure.mock.calls.length > 0 && !!el.querySelector('fieldset.sent') && !page.writing() && !page.supportingLoading(),
       () => fixture.detectChanges(),
     );
-    expect(el.querySelector('fieldset.sent')!.parentElement!.querySelector('.note.ok[role="status"]')!.textContent).toBe(
+    expect(el.querySelector('fieldset.sent')!.parentElement!.querySelector('.did-note[role="status"]')!.textContent).toBe(
       'Closure of IR-2026-0010 proposed. It waits for review by someone else who can close incidents.',
     );
     expect(page.closureSent()).toBe(true);

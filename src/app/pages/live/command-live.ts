@@ -1,4 +1,5 @@
 import { PlainRecord } from '../plain-record';
+import { DidNote } from '../../core/did-note';
 import { CommandOverviewPanel } from './command-overview';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
 import {
@@ -385,6 +386,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
 @Component({
   selector: 'app-live-command',
   imports: [
+    DidNote,
     PersonPick,
     RowOpen,
     PlainRecord,

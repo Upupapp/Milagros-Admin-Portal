@@ -51,7 +51,7 @@ describe('chat settings (sample-data build)', () => {
     t.fill(t.body.querySelector<HTMLTextAreaElement>('main .add textarea')!, 'Assistance is released on weekdays at the office.');
     t.button('Add the quick reply')!.click();
     await until(() => text(t.button('Quick replies')) === 'Quick replies (5 of 30)', t.tick);
-    expect(text(t.body.querySelector('main .note.ok'))).toContain('Quick reply added.');
+    expect(text(t.body.querySelector('main .did-note'))).toContain('Quick reply added.');
 
     t.button('After-hours reply')!.click();
     await until(() => !!t.body.querySelector('main fieldset.hours'), t.tick);
@@ -68,7 +68,7 @@ describe('chat settings (sample-data build)', () => {
     t.fill(opens, '08:00');
     t.fill(closes, '12:00');
     t.button('Save the automatic reply')!.click();
-    await until(() => text(t.body.querySelector('main .note.ok')).includes('Automatic reply saved.'), t.tick);
+    await until(() => text(t.body.querySelector('main .did-note')).includes('Automatic reply saved.'), t.tick);
     expect(text(t.body.querySelector('main'))).not.toContain('Sample hours.');
     const saved = JSON.parse(localStorage.getItem('milagros-admin.request-chats.v1')!);
     expect(saved.settings[MSWDO].auto_reply.sample).toBe(false);

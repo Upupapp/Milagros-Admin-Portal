@@ -1,4 +1,5 @@
 import { PlainRecord } from '../plain-record';
+import { DidNote } from '../../core/did-note';
 import { plainKey } from '../../core/plain-words';
 import { CentreSummary } from './centre-summary';
 import { BarangayChips, BarangayFilter, BarangayFilterState, BarangayOption } from '../board/barangay-filter';
@@ -140,6 +141,7 @@ export function centreCommandCopy(
 @Component({
   selector: 'app-live-centre-profiles',
   imports: [
+    DidNote,
     BackLink,
     PlainRecord,
     FormsModule,

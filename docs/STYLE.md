@@ -66,8 +66,10 @@ Buttons, pills and avatars are fully round, as in the mobile app.
   The app's purple and indigo (`--purple*`, `--indigo*`) are for incident phases only (dispatched, closure review),
   so every map pin reads apart (owner, 8 Dec 2026). The app's sky (`--sky*`) is the same: received only, so it reads
   apart from responding's blue (batch 4 decisions, owner, 8 Dec 2026). No status word takes sky, purple or indigo.
-  The message on Damage & needs that says what just happened, such as "Sent for municipal review", is a white card with
-  a green outline and a green check (owner, 18 Dec 2026).
+- The message that says what just happened ("Saved.", "Sent for municipal review.") is one style on every page:
+  `.did-note` in `src/styles.css`, a white card with a green outline and a green check (owner, 18 Dec 2026). When a message
+  can also only inform ("Nothing was saved again."), use `[appDidNote]` (`core/did-note.ts`): it shows an i instead of the
+  check. Warnings stay gold and problems stay rose.
 - Charts (Sakuna donuts, `pages/live/sakuna-charts.ts`) may use `--processing` blue as the third slice colour, after
   brand green and `--gold-600`, with `--slate` for "Other": every slice is named with its count and share beside it, so
   the blue is never a status cue there.

@@ -30,6 +30,6 @@ export const SAKUNA_BOARD_STYLES = `
   .seg button.on .n { color: var(--brand-100); }
   @media (max-width: 720px) { .seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .seg button { flex: none; } }
   .notice { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
-  .notice.ok { background: var(--green-50); color: var(--green); } .notice.bad { background: var(--rose-50); color: var(--rose); } .notice.warn { background: var(--gold-50); color: var(--gold-800); }
+  .notice.bad { background: var(--rose-50); color: var(--rose); } .notice.warn { background: var(--gold-50); color: var(--gold-800); }
   .cap { font-size: var(--fs-xs); color: var(--muted); text-align: center; }
 `;

@@ -41,7 +41,7 @@ import { BackLink } from '../back-link';
             <span [class]="'pill tone-' + phaseTone(r.status)">{{ r.status }}</span>
           </div>
         </div>
-        @if (notice()) { <p class="note ok" role="status">{{ notice() }}</p> }
+        @if (notice()) { <p class="did-note" role="status">{{ notice() }}</p> }
         @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
         <dl class="facts">
           <div><dt>Type</dt><dd>{{ r.type || typeLabel(r.type_key) }}</dd></div>

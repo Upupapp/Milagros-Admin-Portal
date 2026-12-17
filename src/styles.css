@@ -1146,6 +1146,40 @@ tbody tr {
 tbody tr:hover {
   background: var(--brand-wash);
 }
+/* What just happened ("Saved.", "Sent for municipal review."), the same on every page: a white card with a green check
+   (owner, 18 Dec 2026). `info` shows an i instead: the message only informs, and nothing was saved or sent. */
+.did-note {
+  position: relative;
+  margin: 0;
+  padding: var(--s-2) var(--s-3) var(--s-2) calc(var(--s-3) + 1.5rem + var(--s-2));
+  border: 1px solid var(--brand);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.did-note::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.75rem);
+  left: var(--s-3);
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--brand)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E")
+    center / 0.875rem no-repeat;
+}
+.did-note.info::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23347800' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4M12 8h.01'/%3E%3C/svg%3E")
+    center / 1.25rem no-repeat;
+}
+.did-note a {
+  color: var(--brand);
+}
 svg.icon {
   fill: none;
   stroke: currentColor;

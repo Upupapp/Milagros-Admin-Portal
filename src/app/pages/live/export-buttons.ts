@@ -65,13 +65,13 @@ export function exportError(e: unknown): string {
       <button type="button" class="btn small" [disabled]="!!busy()" (click)="run('xlsx')">{{ busy() === 'xlsx' ? 'Preparing Excel…' : 'Excel' }}</button>
       <button type="button" class="btn small" [disabled]="!!busy()" (click)="run('pdf')">{{ busy() === 'pdf' ? 'Preparing PDF…' : 'PDF' }}</button>
     </div>
-    @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
+    @if (done()) { <p class="did-note" role="status">{{ done() }}</p> }
     @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-1); }
     .exp { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-    .note { margin: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .note { margin: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
   `,
 })
 export class ExportButtons {

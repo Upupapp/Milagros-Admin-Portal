@@ -16,7 +16,7 @@
 @if(permission('Generate reports')){<div><button type="button" class="btn primary" [disabled]="!!periodProblem()" (click)="generate()">Make the report</button></div>}@else{<p class="note">Your access lets you read reports, not make them.</p>}</fieldset></ng-template>
 
 @if(!canView()){<section class="card"><h2>This page needs Reports &amp; executive access</h2><p>Ask an administrator for it.</p></section>}@else{
-@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p class="note" role="status">{{notice()}}</p>}@if(busy()){<p class="note" role="status" aria-busy="true">Loading reports…</p>}@if(writing()){<p class="note" role="status" aria-busy="true">Working…</p>}
+@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}@if(busy()){<p class="note" role="status" aria-busy="true">Loading reports…</p>}@if(writing()){<p class="note" role="status" aria-busy="true">Working…</p>}
 @if(context()){
 @if(report();as r){
 <!-- The report on one page: the figures first, Download at the top, the rest folded (E2E review, 16 Dec 2026). -->

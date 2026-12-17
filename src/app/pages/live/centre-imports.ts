@@ -1,4 +1,5 @@
 import { plainKey } from '../../core/plain-words';
+import { DidNote } from '../../core/did-note';
 import { Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -66,7 +67,7 @@ const refusedWords = (e: NonNullable<BatchItem['error']>) => REFUSED_WORDS[e.cod
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 @Component({
   selector: 'app-live-centre-imports',
-  imports: [FormsModule, RouterLink, Pager, Icon, InfoTip],
+  imports: [DidNote, FormsModule, RouterLink, Pager, Icon, InfoTip],
   templateUrl: './centre-imports.html',
   styleUrls: ['./practice.css', './centre-imports.css'],
 })

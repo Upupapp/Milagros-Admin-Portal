@@ -1,4 +1,5 @@
 import { plainKey } from '../../core/plain-words';
+import { DidNote } from '../../core/did-note';
 import { Component, DestroyRef, HostListener, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -39,7 +40,7 @@ type CommandKind = 'create' | 'inventory' | 'policy' | 'evidence' | 'submit' | '
 type Pending = { uuid: string; kind: CommandKind | 'lookup'; centre_id: string };
 @Component({
   selector: 'app-live-centre-configuration',
-  imports: [FormsModule, RouterLink, LiveConfigurationSummary, Icon, InfoTip],
+  imports: [DidNote, FormsModule, RouterLink, LiveConfigurationSummary, Icon, InfoTip],
   templateUrl: './centre-configuration.html',
   styleUrls: ['../centre-configuration.css', './centre-configuration.css'],
 })

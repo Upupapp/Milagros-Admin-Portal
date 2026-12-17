@@ -1600,10 +1600,6 @@ textarea.note {
   font-size: var(--fs-sm);
   line-height: 1.5;
 }
-.note.ok {
-  background: var(--green-50);
-  color: var(--green);
-}
 .note.warn {
   background: var(--gold-50);
   color: var(--gold-800);

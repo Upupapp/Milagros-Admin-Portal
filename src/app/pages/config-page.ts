@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
+import { DidNote } from '../core/did-note';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -59,7 +60,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
 /** Renders any sub function from its content: search, filter, add, edit, export, and the queue detail. */
 @Component({
   selector: 'app-config-page',
-  imports: [PageFrame, Icon, RouterLink, Pager, QueuePanel, ListEditor, CardGrid, SampleNotice, AnnounceNotice],
+  imports: [DidNote, PageFrame, Icon, RouterLink, Pager, QueuePanel, ListEditor, CardGrid, SampleNotice, AnnounceNotice],
   template: `
     @if (tab(); as t) {
       @if (page(); as p) {
@@ -103,7 +104,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
 
         @if (narrowed()) { <p class="notice rise">{{ narrowed() }}</p> }
         @if (notHere()) { <p class="notice rise" role="status">{{ notHere() }} is not in this list: it may be finished, filtered out, or outside your barangays and items. The first record is shown instead.</p> }
-        @if (saved()) { <p class="notice ok" role="status">{{ saved() }}</p> }
+        @if (saved()) { <p [appDidNote]="saved()" role="status">{{ saved() }}</p> }
 
         <app-list-editor [(editor)]="editor" (save)="save()" (remove)="remove()" />
 
@@ -222,7 +223,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .search { position: relative; display: flex; align-items: center; flex: 0 1 280px; color: var(--muted); } .search app-icon { position: absolute; left: 12px; }
     .search input { width: 100%; min-height: var(--ctl); padding: 0 var(--s-2) 0 var(--s-7); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
-    .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); } .notice.ok { background: var(--green-50); color: var(--green); }
+    .notice { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); }
     .empty { padding: var(--s-3); border-radius: var(--r-md); background: var(--paper); color: var(--muted); font-size: var(--fs-sm); }
     .facts { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); } .facts div { display: flex; flex-direction: column; gap: var(--s-0); } .facts dt { font-size: var(--fs-xs); color: var(--muted); } .facts dd { margin: 0; font-size: var(--fs-md); white-space: pre-line; overflow-wrap: anywhere; }
     tr.pick { cursor: pointer; } tr.sel, tr.sel:hover { background: var(--brand-50); }

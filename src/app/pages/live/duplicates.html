@@ -15,7 +15,7 @@
       @else { <p>The latest version couldn’t be confirmed, so decisions are paused. If this keeps happening, ask an administrator.</p> }
     </section>
   }
-  @if (notice()) { <p class="note" role="status">{{ notice() }}</p> }
+  @if (notice()) { <p [appDidNote]="notice()" role="status">{{ notice() }}</p> }
   @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
   <div class="split rise d2">
     <section class="side-list" aria-label="Flagged pairs" [attr.aria-busy]="loading()">

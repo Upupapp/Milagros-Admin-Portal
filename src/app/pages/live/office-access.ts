@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { DidNote } from '../../core/did-note';
 import { opensFromPerson } from '../../core/guards';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -73,7 +74,7 @@ type SampleStore = Record<string, Holding>;
  */
 @Component({
   selector: 'app-office-access',
-  imports: [PageFrame, Pager, ConfirmDialog, RouterLink],
+  imports: [DidNote, PageFrame, Pager, ConfirmDialog, RouterLink],
   templateUrl: './office-access.html',
   styleUrl: './office-access.css',
 })

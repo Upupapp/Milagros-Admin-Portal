@@ -261,7 +261,7 @@ describe('who may change what (G3, G5, G7, G9, G10)', () => {
     t.access.signIn(id);
     await t.go('/dashboard/reports-and-exports');
     t.click(t.row('Residents by barangay').querySelector('td:last-child button')!);
-    expect(text(t.q('.notice.ok')[0])).toContain('not in your access');
+    expect(text(t.q('.did-note')[0])).toContain('not in your access');
     // The Auditor has View only: no export of the registry.
     t.access.signIn('viewer');
     await t.go('/residents/resident-registry');

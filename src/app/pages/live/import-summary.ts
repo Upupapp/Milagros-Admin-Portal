@@ -83,14 +83,14 @@ export function countsText(i: Import): string {
           <span class="muted">{{ i.filename }}</span>
         </div>
         <p>{{ state() }}</p>
-        @if (i.finish_note) { <p class="note ok">{{ i.finish_note }}</p> }
+        @if (i.finish_note) { <p class="did-note">{{ i.finish_note }}</p> }
         @if (i.status === 'undone' && i.undone_reason) { <p class="muted">Reason: {{ i.undone_reason }}</p> }
         @if (i.undo_kept.length) {
           <div class="note warn"><b>Kept, because they changed after the import:</b>
             <ul>@for (k of i.undo_kept; track k.row_no) { <li>Row {{ k.row_no }}: {{ k.reason }}</li> }</ul></div>
         }
         @if (removed(); as r) {
-          <p class="note ok" role="status">Undo removed {{ num(r) }} {{ r === 1 ? 'record' : 'records' }} this import had added@if (i.undo_kept.length) {; {{ i.undo_kept.length }} kept}. The figures below count what is still in the system.</p>
+          <p class="did-note" role="status">Undo removed {{ num(r) }} {{ r === 1 ? 'record' : 'records' }} this import had added@if (i.undo_kept.length) {; {{ i.undo_kept.length }} kept}. The figures below count what is still in the system.</p>
         }
         @if (unsent(); as n) {
           <div class="note warn" role="status">This import stopped before the whole file was sent: {{ num(sent()) }} of {{ num(i.total_rows!) }} rows were saved, and {{ num(n) }} {{ n === 1 ? 'row was' : 'rows were' }} never sent. To add them, finish this import, then import the same file again: rows already saved are found and skipped, so nothing is added twice.</div>
@@ -102,7 +102,7 @@ export function countsText(i: Import): string {
           @if (removed()) { <div><dt>Removed by undo</dt><dd>{{ num(removed()) }}</dd></div> }
           @if (blankLines()) { <div><dt>Blank lines skipped</dt><dd>{{ num(blankLines()) }}</dd></div> }
         </dl>
-        @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
+        @if (done()) { <p class="did-note" role="status">{{ done() }}</p> }
         @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
         <div class="foot">
           @if (records(); as r) { <a class="btn small primary" id="is-open" [routerLink]="r.link" [queryParams]="r.query ?? null">{{ r.label }}</a> }
@@ -152,7 +152,7 @@ export function countsText(i: Import): string {
   styles:
     LIST_STYLES +
     `
-    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .note ul { margin: var(--s-1) 0 0; padding-left: var(--s-5); }
     .figs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
     .figs div { min-width: 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column-reverse; }

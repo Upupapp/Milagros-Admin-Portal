@@ -42,7 +42,7 @@ const PAGE = 50;
       <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
       @if (m.link; as l) { <a inBanner class="btn light" [routerLink]="l.to">{{ l.label }}</a> }
     </app-page-frame>
-    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
     <div class="master rise d2">
@@ -109,7 +109,7 @@ const PAGE = 50;
       @if (!area.statuses && !area.search) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
     </app-page-frame>
     @if (tab.key === 'settings' && area.sub === 'barangays') { <app-announce-notice /> }
-    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (notice()) { <div class="did-note" [class.info]="notice().startsWith('Current report read')" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
 

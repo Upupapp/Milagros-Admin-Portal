@@ -1,4 +1,5 @@
 import { SavedCard } from '../saved-card';
+import { DidNote } from '../../core/did-note';
 import { plainQty } from '../../core/relief-qty';
 import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -94,7 +95,18 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
 
 @Component({
   selector: 'app-relief-stock',
-  imports: [FormsModule, RouterLink, ReliefReferencesPanel, OfficeAssignmentHint, Icon, ReliefTabs, StockHistory, RowOpen, SavedCard],
+  imports: [
+    DidNote,
+    FormsModule,
+    RouterLink,
+    ReliefReferencesPanel,
+    OfficeAssignmentHint,
+    Icon,
+    ReliefTabs,
+    StockHistory,
+    RowOpen,
+    SavedCard,
+  ],
   templateUrl: './relief-stock.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

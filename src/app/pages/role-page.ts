@@ -49,7 +49,7 @@ import { SampleNotice } from './sample-notice';
             </label>
             @if (person()) { <span class="muted" style="line-height: 1.5">This replaces everything {{ chosen()?.name }} can open now.{{ r.scope === 'barangay' && chosen()?.scope === 'lgu' ? ' Then choose their barangay under Permissions: a barangay role starts with none.' : '' }}</span> }
             <button type="button" class="btn" [class.primary]="!sure()" [class.danger]="sure()" [disabled]="!person()" (click)="apply()">{{ sure() ? 'Click again to replace their access' : 'Give this role' }}</button>
-            @if (done()) { <p class="note ok" role="status">{{ done() }} <a [routerLink]="['/access/permissions']" [queryParams]="{ person: doneId() }">Adjust their access</a></p> }
+            @if (done()) { <p class="did-note" role="status">{{ done() }} <a [routerLink]="['/access/permissions']" [queryParams]="{ person: doneId() }">Adjust their access</a></p> }
           }
           <h2 style="padding-top: var(--s-2)">People with this role</h2>
           @for (p of holders(); track p.id) {

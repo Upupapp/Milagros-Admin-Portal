@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DidNote } from '../../core/did-note';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { plainKey } from '../../core/plain-words';
@@ -53,7 +54,7 @@ const RISK_TONE: Record<string, string> = { high: 'rose', moderate: 'gold', low:
 
 @Component({
   selector: 'app-live-preparedness',
-  imports: [BackLink, FormsModule, RouterLink, Icon, Pager, ConfirmDialog],
+  imports: [DidNote, BackLink, FormsModule, RouterLink, Icon, Pager, ConfirmDialog],
   templateUrl: './preparedness-live.html',
   styleUrl: './preparedness-live.css',
   styles: [ROW_FILTER_CSS],

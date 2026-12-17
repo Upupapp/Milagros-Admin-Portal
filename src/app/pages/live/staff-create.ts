@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DidNote } from '../../core/did-note';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -34,7 +35,7 @@ export function validStaffCreatePending(value: unknown, actor: string): value is
 }
 @Component({
   selector: 'app-staff-create',
-  imports: [FormsModule, RouterLink, InfoTip],
+  imports: [DidNote, FormsModule, RouterLink, InfoTip],
   templateUrl: './staff-create.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

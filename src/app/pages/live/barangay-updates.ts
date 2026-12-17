@@ -50,7 +50,7 @@ const KIND_ICON: Record<UpdateKind, string> = {
   template: `
     <app-page-frame [tab]="tab" active="barangay-updates" title="Barangay updates" [desc]="desc" [live]="true"
       [action]="canSubmit() && !sending() ? 'Send an update' : ''" (act)="sending.set(true); notice.set('')" />
-    @if (notice()) { <p class="notice ok" role="status">{{ notice() }}</p> }
+    @if (notice()) { <p class="did-note" role="status">{{ notice() }}</p> }
     @if (sending()) { <app-barangay-update-form (sent)="sent($event)" (cancel)="sending.set(false)" /> }
 
     @if (waiting().length) {

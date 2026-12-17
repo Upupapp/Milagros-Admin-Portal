@@ -149,10 +149,6 @@ h3 {
   background: var(--rose-50);
   color: var(--rose);
 }
-.note.ok {
-  background: var(--green-50);
-  color: var(--green);
-}
 .note .btn {
   margin-left: var(--s-2);
 }

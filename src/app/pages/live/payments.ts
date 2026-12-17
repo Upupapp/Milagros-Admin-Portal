@@ -36,7 +36,7 @@ const PAGE = 50;
       </div>
     </div>
     @if (undated) { <p class="muted">{{ undated }}</p> }
-    @if (notice()) { <div class="notice ok" role="status">{{ notice() }}</div> }
+    @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="tx-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">

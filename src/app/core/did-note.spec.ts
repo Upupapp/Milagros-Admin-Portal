@@ -1,0 +1,35 @@
+import { saysDone } from './did-note';
+
+describe('did-note: a check only when something was done', () => {
+  it.each([
+    'Saved.',
+    'Saved privately; residents don’t see it until it is shared.',
+    'Sent for municipal review. It is locked until the reviewer decides.',
+    'Validated. It now counts in the municipal summary.',
+    'Returned for correction. The barangay can edit it again.',
+    'Draft saved. Next, review and publish it in Review & publication.',
+    'Approved. You can publish it now.',
+    'Done: 200 saved.',
+    'Item saved as version 3.',
+    'Access saved and checked. They see the change the next time their portal loads.',
+    'Downloaded "Dokyu requests": 8 rows, limited to what you can open.',
+    'Submitted to the MDRRMO for review.',
+    'Alternate number is “0900 000 0000” again.',
+  ])('done: %s', (text) => expect(saysDone(text)).toBe(true));
+  it.each([
+    '',
+    'Saved, but the contact could not be read again. Reload before doing anything else.',
+    'Saved response received. Current record and history are shown below.',
+    'Saved draft loaded.',
+    'Saved results loaded. Open a center to see it as it is now.',
+    'Done: 1 saved · 1 not saved.',
+    'Done: 0 saved · 3 skipped.',
+    'Found what was saved. Nothing was saved again.',
+    'Nothing changed: they already had this access.',
+    'No change was needed. Sample Staff now works in 2 offices for Dokyu.',
+    'The evidence is saved, but the file didn’t attach. Add it with Files beside the evidence.',
+    'This browser couldn’t keep a note of the save, so nothing was sent. Try again.',
+    'The file is back. Reload the assessment before you validate it.',
+    'Not saved yet. Sending again uses the same reference, so it cannot apply twice.',
+  ])('informs: %s', (text) => expect(saysDone(text)).toBe(false));
+});

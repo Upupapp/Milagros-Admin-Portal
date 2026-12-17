@@ -97,7 +97,7 @@ import { BackLink } from '../back-link';
     .mform { padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); } .mform h3 { font-size: var(--fs-md); font-weight: 600; }
     .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     .note.warn { background: var(--gold-50); color: var(--gold-800); } .upd { margin-left: var(--s-1); font-size: var(--fs-xs); vertical-align: middle; }
-    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
     /* The page (owner-approved redesign, 7 Dec 2026). */
     .link { color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; text-decoration: none; }
     button.link { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
@@ -226,7 +226,7 @@ import { BackLink } from '../back-link';
           <a class="link" [routerLink]="['/residents/household', d.id]">Open the full household page</a>
         </div>
         @if (!canEdit()) { <p class="muted" style="margin: 0; font-size: var(--fs-xs)">Read-only. Correcting these details needs Edit on Households.</p> }
-        @if (saved()) { <p class="note ok" role="status">{{ saved() }}</p> }
+        @if (saved()) { <p class="did-note" role="status">{{ saved() }}</p> }
         @if (failed()) { <p class="note" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
       </div>
       <div class="detail panel-body">
@@ -263,7 +263,7 @@ import { BackLink } from '../back-link';
               @if (canEdit()) { <button type="button" class="btn small" [disabled]="busy()" (click)="editHome()">Edit the household</button> }
               @if (canEdit() && d.families.length) { <button type="button" class="btn small primary" [disabled]="busy()" (click)="addMember()">Add a member</button> }
             </div>
-            @if (saved()) { <p class="note ok wide" role="status">{{ saved() }}</p> }
+            @if (saved()) { <p class="did-note wide" role="status">{{ saved() }}</p> }
             @if (failed()) { <p class="note wide" [class.warn]="conflict()" [class.bad]="!conflict()" role="alert">{{ failed() }}</p> }
           </app-family-head>
           <ul class="counts" aria-label="Counts">

@@ -34,7 +34,7 @@
       <p class="note bad" role="alert">{{ error() }}</p>
     }
     @if (notice()) {
-      <p class="note" role="status">{{ notice() }}</p>
+      <p [appDidNote]="notice()" role="status">{{ notice() }}</p>
     }
     @if (!canImport() && !busy()) {
       <p class="note warn">

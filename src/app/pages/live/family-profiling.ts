@@ -150,7 +150,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
               }
               <p class="priv"><app-icon name="lock" [size]="18" />Personal data. Keep on LGU devices, share only as needed, destroy printed copies after use. Every download is logged.</p>
             }
-            @if (done()) { <p class="note ok" role="status">{{ done() }}</p> }
+            @if (done()) { <p class="did-note" role="status">{{ done() }}</p> }
             @if (downloadError()) { <p class="note bad" role="alert">{{ downloadError() }}</p> }
             @if (printError()) { <p class="note bad" role="alert">{{ printError() }}</p> }
           </div>
@@ -219,8 +219,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
     .foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .priv { margin: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); }
     .priv app-icon { flex: none; color: var(--gold-800); }
-    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; }
-    .note.ok { background: var(--green-50); color: var(--green); } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.bad { background: var(--rose-50); color: var(--rose); }
     @media (max-width: 900px) { .fgrid { grid-template-columns: minmax(0, 1fr); } }
   `,
 })

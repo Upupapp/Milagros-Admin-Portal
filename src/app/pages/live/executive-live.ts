@@ -1,4 +1,5 @@
 import { PlainRecord } from '../plain-record';
+import { DidNote } from '../../core/did-note';
 import { plainKey } from '../../core/plain-words';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
@@ -49,7 +50,7 @@ import { Toasts } from '../../core/toast';
 import { exportFileName } from '../../core/file-names';
 @Component({
   selector: 'app-live-executive',
-  imports: [NgTemplateOutlet, PlainRecord, ManilaPipe, FormsModule, RouterLink, OfficeAssignmentHint],
+  imports: [DidNote, NgTemplateOutlet, PlainRecord, ManilaPipe, FormsModule, RouterLink, OfficeAssignmentHint],
   templateUrl: './executive-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [

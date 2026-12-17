@@ -87,7 +87,7 @@ const rowsOf = (days: OpenDay[]): DayRow[] =>
           </div>
         </div>
 
-        @if (notice()) { <div class="note ok" role="status">{{ notice() }}</div> }
+        @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
         @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
         @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
 

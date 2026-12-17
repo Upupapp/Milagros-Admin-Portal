@@ -26,7 +26,7 @@
 } @else {
   @if (!live) { <p class="sample" role="note"><b>Sample data.</b> Sample offices and assignments, kept in this browser only. Nothing is sent.</p> }
 
-  @if (notice()) { <p class="msg ok" role="status">{{ notice() }}</p> }
+  @if (notice()) { <p [appDidNote]="notice()" role="status">{{ notice() }}</p> }
   @if (conflict()) { <p class="msg warn" role="alert">{{ conflict() }}</p> }
   @if (problem()) { <p class="msg bad" role="alert">{{ problem() }}</p> }
   @if (error()) { <p class="msg bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="loadAll()">Try again</button></p> }

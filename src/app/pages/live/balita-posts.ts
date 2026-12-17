@@ -89,7 +89,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     </section>
     @if (exporting()) { <app-balita-export id="bl-export" class="xpanel" (closed)="closeExport()" /> }
     </div>
-    @if (done()) { <p class="note ok" role="status" tabindex="-1" #doneEl>{{ done() }}</p> }
+    @if (done()) { <p class="did-note" role="status" tabindex="-1" #doneEl>{{ done() }}</p> }
 
     <div class="frow">
       <!-- Picker B (owner, 11 Dec 2026): Barangay, Kind and Category scope the whole page, in the Filters panel. -->
@@ -278,7 +278,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
     .cats li:first-child { border-top: 0; } .cats b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
     .dots { display: inline-flex; gap: var(--s-1); } .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--slate-50); } .dots span.on { background: var(--brand); }
     .say { font-size: var(--fs-sm); color: var(--text); } .say .link { margin-left: var(--s-1); }
-    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.ok { background: var(--green-50); color: var(--green); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); }
     .btn.small { align-self: flex-start; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field textarea { width: 100%; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; resize: vertical; }

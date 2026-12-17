@@ -1,4 +1,5 @@
 import { SavedCard } from '../saved-card';
+import { DidNote } from '../../core/did-note';
 import { nextBatchCode } from '../../core/relief-cycle-code';
 import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -59,7 +60,7 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
 }
 @Component({
   selector: 'app-stock-batch-create',
-  imports: [FormsModule, RouterLink, ReliefTabs, SavedCard],
+  imports: [DidNote, FormsModule, RouterLink, ReliefTabs, SavedCard],
   templateUrl: './stock-batch-create.html',
   styles: [
     RELIEF_STYLES,

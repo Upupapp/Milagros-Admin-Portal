@@ -60,7 +60,7 @@
   }
 </section>
 } @if (notice()) {
-<p class="note ok" role="status">{{ notice() }}</p>
+<p [appDidNote]="notice()" role="status">{{ notice() }}</p>
 } @if (conflict()) {
 <section class="card stack">
   <h2>Newer assessment · draft preserved</h2>

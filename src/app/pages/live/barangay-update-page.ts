@@ -58,7 +58,7 @@ import { BackLink } from '../back-link';
             }
             <span class="pill" [class]="'pill tone-' + tone(x.status)">{{ x.status }}</span>
           </div>
-          @if (notice()) { <p class="note ok" role="status">{{ notice() }}</p> }
+          @if (notice()) { <p class="did-note" role="status">{{ notice() }}</p> }
           @if (panel()) {
             <ng-container [ngTemplateOutlet]="decision" />
             <a class="full" [routerLink]="['/residents/barangay-updates', x.id]">Open the full page</a>

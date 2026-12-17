@@ -70,7 +70,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
       desc="The documents residents can request in the app.">
     </app-page-frame>
     @if (groups().length > 1) { <app-board-tabs label="Filter by office group" [tabs]="groups()" [(selected)]="group" /> }
-    @if (notice()) { <p class="bnote ok" role="status">{{ notice() }}</p> }
+    @if (notice()) { <p class="did-note" role="status">{{ notice() }}</p> }
     @if (problem()) { <p class="bnote bad" role="alert">{{ problem() }}</p> }
     <div class="bsplit">
       <section class="bcard rise d2 list" aria-labelledby="sc-h" [attr.aria-busy]="loading()">
@@ -269,8 +269,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
     .staff { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--paper); color: var(--muted); line-height: 1.35; }
     .staff app-icon { flex: none; }
     .go { margin-top: var(--s-3); min-height: var(--ctl-lg); border-radius: var(--r-pill); background: var(--brand); color: var(--white); font-weight: 500; display: flex; align-items: center; justify-content: center; gap: var(--s-2); }
-    .bnote.ok, .bnote.bad { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); }
-    .bnote.ok { background: var(--green-50); color: var(--green); } .bnote.bad { background: var(--rose-50); color: var(--rose); }
+    .bnote.bad { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--rose-50); color: var(--rose); }
   `,
 })
 export class DokyuCatalogueBoard {

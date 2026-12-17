@@ -5,7 +5,7 @@
  }@else if(!canManage()){
   <p class="rhint">Adding or editing warehouses, items and rounds needs Relief &amp; logistics with the Manage relief catalog action, on your own account (not while viewing as someone else).</p>
  }@else{
-  @if(error()){<p id="ref-error" class="rnote bad" role="alert">{{error()}}</p>}@if(notice()){<p class="rnote" role="status">{{notice()}}</p>}
+  @if(error()){<p id="ref-error" class="rnote bad" role="alert">{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}
   <!-- 17 Dec 2026: the reading line shows only until the lists first arrive; it stayed on screen beside them. -->@if((busy()&&!context())||writing()){<p role="status" aria-live="polite" class="rhint">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
   @if(!context()&&!busy()){<p>Your relief access could not be read.</p><button type="button" class="btn small" (click)="load()">Try again</button>}
   @if(context()){

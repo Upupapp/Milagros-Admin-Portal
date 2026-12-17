@@ -1,4 +1,5 @@
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { DidNote } from '../../core/did-note';
 import { SavedCard } from '../saved-card';
 import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
@@ -64,7 +65,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
 }
 @Component({
   selector: 'app-stock-correction',
-  imports: [FormsModule, RouterLink, Icon, ReliefTabs, StockHistory, SavedCard],
+  imports: [DidNote, FormsModule, RouterLink, Icon, ReliefTabs, StockHistory, SavedCard],
   templateUrl: './stock-correction.html',
   styles: [
     RELIEF_STYLES,

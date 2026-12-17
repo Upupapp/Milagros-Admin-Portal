@@ -1,4 +1,5 @@
 import { PlainRecord } from '../plain-record';
+import { DidNote } from '../../core/did-note';
 import { AdvisorySummary } from './advisory-summary';
 import {
   Component,
@@ -98,6 +99,7 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
 @Component({
   selector: 'app-live-alerts',
   imports: [
+    DidNote,
     BackLink,
     AdvisoryPhone,
     PlainRecord,

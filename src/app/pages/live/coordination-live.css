@@ -634,10 +634,6 @@
   color: var(--ink);
   font-size: var(--fs-sm);
 }
-.note.ok {
-  background: var(--green-50);
-  color: var(--green);
-}
 .note.bad {
   background: var(--rose-50);
   color: var(--rose);

@@ -93,7 +93,7 @@ interface Form {
     @else {
     <div class="grid">
       <div class="formcol">
-        @if (notice()) { <p class="note ok" role="status" tabindex="-1" #noticeEl>{{ notice() }}</p> }
+        @if (notice()) { <p class="did-note" role="status" tabindex="-1" #noticeEl>{{ notice() }}</p> }
         @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
         @if (conflict()) { <p class="note warn" role="alert">{{ conflict() }}</p> }
         @if (status() === 'Archived') { <p class="note" role="note">Archived posts can't be edited.</p> }
@@ -283,8 +283,7 @@ interface Form {
     .sw span { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--white); box-shadow: var(--shadow-sm); transition: left .15s ease; }
     .sw.on { background: var(--brand); border-color: var(--brand); } .sw.on span { left: 20px; }
     .sw:disabled { cursor: not-allowed; opacity: .6; }
-    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate); }
-    .note.ok { background: var(--green-50); color: var(--green); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); background: var(--slate-50); color: var(--slate); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .say { font-size: var(--fs-sm); color: var(--text); }
     .hist { margin: 0; padding-left: var(--s-4); font-size: var(--fs-sm); color: var(--slate); display: flex; flex-direction: column; gap: var(--s-1); }
     .bar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); box-shadow: var(--shadow); }

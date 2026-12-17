@@ -1,4 +1,5 @@
 import { plainKey } from '../../core/plain-words';
+import { DidNote } from '../../core/did-note';
 import { readinessStateLabel, readinessActionLabel, readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -119,7 +120,7 @@ export function readinessDoneCopy(kind: RReceipt['kind'], state: RDeclaration['s
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({
   selector: 'app-live-centre-readiness',
-  imports: [BackLink, FormsModule, RouterLink, Icon],
+  imports: [DidNote, BackLink, FormsModule, RouterLink, Icon],
   templateUrl: './centre-readiness.html',
   styleUrls: ['../readiness-opening.css', './centre-readiness.css'],
 })
