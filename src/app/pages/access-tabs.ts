@@ -9,15 +9,8 @@ import { filter, map } from 'rxjs';
  * had a lone "Emergency contacts: …" pill. Every one is now a tab in the shared segmented bar, the open page marked.
  */
 const SECTIONS: Record<string, { label: string; link: string }[]> = {
-  roles: [
-    { label: 'Roles', link: '/access/roles' },
-    { label: 'Emergency contacts', link: '/access/roles/disaster' },
-  ],
-  permissions: [
-    { label: 'Staff permissions', link: '/access/permissions' },
-    { label: 'Office assignments', link: '/access/permissions/office-access' },
-    { label: 'Emergency contacts', link: '/access/permissions/operational' },
-  ],
+  // One person page (owner, 18 Dec 2026): Roles only defines roles, so it has no second tab; the Permissions pages
+  // open for one person from Admin users (a back link, no tabs), and Roles › Emergency contacts went into each role.
   'audit-log': [
     { label: 'Audit log', link: '/access/audit-log' },
     { label: 'Emergency contacts', link: '/access/audit-log/operational' },
@@ -28,7 +21,7 @@ const SECTIONS: Record<string, { label: string; link: string }[]> = {
   selector: 'app-access-tabs',
   imports: [RouterLink],
   template: `
-    @if (tabs().length) {
+    @if (tabs().length > 1) {
       <nav class="segbar" [attr.aria-label]="label()">
         @for (t of tabs(); track t.link) {
           <a [routerLink]="t.link" [class.on]="t.link === here()" [attr.aria-current]="t.link === here() ? 'page' : null">{{ t.label }}</a>

@@ -81,6 +81,7 @@ async function setup(
     catalogue?: object;
     assignment?: object;
     query?: Record<string, string>;
+    mode?: 'api' | 'local';
   } = {},
 ) {
   const params = new BehaviorSubject(new Map([['id', 'contact']]));
@@ -116,7 +117,7 @@ async function setup(
           snapshot: { data: { view }, paramMap: new Map([['id', 'contact']]), queryParamMap: new Map(Object.entries(opts.query ?? {})) },
         },
       },
-      { provide: AccessService, useValue: { current, signedIn: signal({ id: 'actor' }), viewingAs: signal(false) } },
+      { provide: AccessService, useValue: { current, signedIn: signal({ id: 'actor' }), viewingAs: signal(false), mode: opts.mode } },
       { provide: CoordinationApi, useValue: api },
       ...(opts.officeAccess ? [{ provide: OfficeAccessApi, useValue: opts.officeAccess }] : []),
     ],
@@ -186,7 +187,7 @@ describe('Board 28 A: the coordination directory as a table', () => {
     expect(one.el.textContent).not.toContain('Who can change these');
     one.current.set(SUPER);
     await one.settle(() => (one.el.textContent ?? '').includes('Who can change these'));
-    expect(one.el.querySelector('a[href="/access/roles/disaster"]')).not.toBeNull();
+    expect(one.el.querySelector('a[href="/access/roles"]')).not.toBeNull();
   });
 });
 
@@ -595,13 +596,32 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     expect(y.api.audit.mock.calls[0][0]).toBe(id);
   });
 
-  it('Who can do what: the directory actions the catalogue lists, in words, with the ways to give them', async () => {
-    const x = await setup('roles', {
-      catalogue: { tabs: [{ key: 'sakuna', subs: [], actions: ['View', 'Edit coordination contacts'] }], bindings: [] },
+  it('One person page (owner, 18 Dec 2026): opened from a person in Admin users, no staff list and no repeats', async () => {
+    const officeAccess = {
+      staff: vi
+        .fn()
+        .mockResolvedValue([{ person_id: 'ed', name: 'Content Editor 1', role: 'Content editor', super_admin: false, disabled_at: null }]),
+      references: vi.fn().mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] }),
+    };
+    const x = await setup('matrix', {
+      mode: 'api',
+      query: { person: 'ed' },
+      officeAccess,
+      assignment: {
+        person_id: 'ed',
+        version: 1,
+        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
+      },
     });
-    await x.settle(() => x.text().includes('Add and change contacts'));
-    expect(x.text()).toContain('See contacts');
-    expect(x.text()).not.toContain('Verify');
-    expect(x.text()).not.toContain('Domain context');
+    await x.settle(() => !!x.el.querySelector('p.now'));
+    // The person is never chosen again: no staff list, the way back to them above the page.
+    expect(x.el.querySelector('select[name=person]')).toBeNull();
+    expect(x.el.querySelector('a.pback')!.textContent!.trim()).toBe('Content Editor 1');
+    expect(x.el.querySelector('a.pback')!.getAttribute('href')).toBe('/access/admin-users?person=ed');
+    // The role, extra access and seeing the portal as them are on their page in Admin users, not repeated here.
+    expect(x.text()).not.toContain('Change the role');
+    expect(x.text()).not.toContain('See the directory as');
+    expect(x.text()).not.toContain('Let them see contacts');
+    expect(x.button('Save contacts area')).toBeTruthy();
   });
 });

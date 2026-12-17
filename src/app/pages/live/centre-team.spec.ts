@@ -94,7 +94,7 @@ describe('manager and approver of a center (Kim, 16 Dec 2026)', () => {
     f.detectChanges();
     expect(radio(0, 'Staff Three').disabled).toBe(true);
     expect(radio(1, 'Staff Three').disabled).toBe(true);
-    expect(el.querySelector('.dlg a')!.getAttribute('href')).toBe('/access/permissions/office-access');
+    expect(el.querySelector('.dlg a')!.getAttribute('href')).toBe('/access/admin-users');
   });
 
   it('says what saving gives; someone named before without it can be saved again as they are', async () => {

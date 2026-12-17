@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AccessService, apiHiddenPage, can, canOpenSub } from './access';
+import { hiddenInNav } from './guards';
 import { BARANGAYS, barangayName } from './barangays';
 import { TABS, TAB_ITEMS, Tab } from './nav';
 import { displayLabel } from './display-text';
@@ -56,7 +57,7 @@ export class SearchService {
 
     for (const t of TABS) {
       for (const s of t.subs) {
-        if (!canOpenSub(me, t.key, s.slug) || (api && apiHiddenPage(t.key, s.slug))) continue;
+        if (!canOpenSub(me, t.key, s.slug) || (api && apiHiddenPage(t.key, s.slug)) || (api && hiddenInNav(me, t.key, s.slug))) continue;
         const p = pageFor(t.key, s.slug);
         // Residents (owner, 23 Nov 2026): a page grouped in the sidebar says where ("People › Residents › Verification"),
         // and its sidebar name ("Duplicates") finds it too.

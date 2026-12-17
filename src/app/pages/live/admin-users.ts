@@ -14,7 +14,7 @@ import { contactActionWords, contactActions } from '../../core/contacts-access';
 import { load as loadSaved, save as saveSaved } from '../../core/persist';
 
 /** A role change within this long of the one before it, back to what that one replaced, is a Put back of it. */
-const PUT_BACK_WINDOW_MS = 12 * 60 * 60 * 1000;
+const PUT_BACK_WINDOW_MS = 30 * 60 * 1000;
 
 /**
  * Whether the last role change undid the one before it (Put back was pressed), so Put back is not offered again. Only
@@ -45,15 +45,25 @@ function grantKeys(g: Grant | undefined): Set<string> {
  * Where a person's sections come from, in words (owner, 17 Dec 2026): "Comes with the role." only when their access is
  * exactly the role's; access added or taken away on Staff permissions says so.
  */
+/** Where their emergency-contact actions come from, in words: the role, or a change made on this page. */
+export function contactsFrom(have: readonly string[], role: readonly string[]): string {
+  const same = have.length === role.length && have.every((a) => role.includes(a));
+  if (!have.includes('View'))
+    return role.includes('View') ? 'Taken away here: they can’t open emergency contacts.' : 'Their role doesn’t open emergency contacts.';
+  const w = contactActionWords(have);
+  const lower = w.charAt(0).toLowerCase() + w.slice(1);
+  if (same) return 'Their role lets them ' + lower + '.';
+  return (role.includes('View') ? 'Changed here: they can ' : 'Given here: they can ') + lower + '.';
+}
 export function sectionsFrom(have: Grant | undefined, role: Grant | undefined): string {
-  if (!role) return 'Set by their role and Staff permissions.';
+  if (!role) return 'Set by their role, and any changes made here.';
   const h = grantKeys(have),
     r = grantKeys(role);
   const more = [...h].some((k) => !r.has(k)),
     less = [...r].some((k) => !h.has(k));
-  if (more && less) return 'Their role, changed on Staff permissions.';
-  if (more) return 'Their role, plus access added on Staff permissions.';
-  if (less) return 'Their role, with some access taken away on Staff permissions.';
+  if (more && less) return 'Their role, with changes made here.';
+  if (more) return 'Their role, plus extra access given here.';
+  if (less) return 'Their role, with some access taken away here.';
   return 'Comes with the role.';
 }
 
@@ -93,6 +103,7 @@ interface RoleUndo {
   tabs: NonNullable<AdminUser['person']>['tabs'];
 }
 const UNDO_KEY = 'role-undo';
+const PUT_BACKS_KEY = 'role-put-backs';
 type Act = { kind: 'role' } | { kind: 'scope' } | { kind: 'disable' } | { kind: 'enable' } | { kind: 'delete' };
 
 /** The same tree in one key order, so two reads of the same access compare equal. */
@@ -163,10 +174,11 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
             <li><div class="av2"><span class="lbl">Role</span><b>{{ u.role }}</b>@if (upd(u, 'role')) { <span class="pill tone-gold upd">Updated</span> }@if (undoFor(u); as un) { <span class="hint">Was {{ un.fromTitle }} before you changed it.</span> }</div>
               <div class="btns">@if (undoFor(u)) { <button type="button" class="btn small" [disabled]="busy()" [attr.aria-label]="'Put back the old role of ' + u.name" (click)="putBack(u)">Put back</button> }@if (!lockReason(u) && may('Grant')) { <button type="button" class="btn small" [attr.aria-label]="'Change the role of ' + u.name" (click)="start({ kind: 'role' })">Change</button> }</div></li>
             <li><div class="av2"><span class="lbl">Barangays</span><b>{{ scope(u.scope) }}</b>@if (upd(u, 'scope')) { <span class="pill tone-gold upd">Updated</span> }</div>@if (!lockReason(u) && may('Grant')) { <button type="button" class="btn small" [attr.aria-label]="'Change the barangays of ' + u.name" (click)="start({ kind: 'scope' })">Change</button> }</li>
-            <li><div class="av2"><span class="lbl">Sections they can open</span><b>{{ access(u) }}</b>@if (upd(u, 'tab_count')) { <span class="pill tone-gold upd">Updated</span> }<span class="hint">{{ sectionsHint(u) }}</span></div></li>
-            @if (mayOpenDirectoryAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Emergency contacts</span><b>{{ areaText(u) }}</b><span class="hint">{{ contactWords(u) }}</span></div><a class="btn small" routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id, back: 'user' }" [attr.aria-label]="'Change the emergency contacts of ' + u.name">Change</a></li>}
-            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Office assignments</span><b>Which offices' records they work on</b></div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the office assignments of ' + u.name">Change</a></li>}
-            @if (mayManageIntakeAssignments()) {<li><div class="av2"><span class="lbl">Relief reviews</span><b>Which relief requests they review</b></div><a class="btn small" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>}
+            <!-- One person page (owner, 18 Dec 2026): everything about a person is changed from here; each Change opens their own page. -->
+            <li><div class="av2"><span class="lbl">Sections they can open</span><b>{{ access(u) }}</b>@if (upd(u, 'tab_count')) { <span class="pill tone-gold upd">Updated</span> }<span class="hint">{{ sectionsHint(u) }}</span></div>@if (mayChangeSections(u)) { <a class="btn small" routerLink="/access/permissions" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the sections ' + u.name + ' can open'">Change</a> }</li>
+            @if (mayOpenDirectoryAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Emergency contacts</span><b>{{ areaText(u) }}</b><span class="hint">{{ contactWords(u) }}</span>@if (mayLetThemSee(u)) { <button type="button" class="btn small seeview" [disabled]="busy()" (click)="letThemSee(u)"><app-icon name="eye" [size]="14" />Let them see contacts (view only)</button> }</div><a class="btn small" routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the emergency contacts of ' + u.name">Change</a></li>}
+            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Office assignments</span><span class="hint">Which offices' records they work on, per section.</span></div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the office assignments of ' + u.name">Change</a></li>}
+            @if (mayManageIntakeAssignments()) {<li><div class="av2"><span class="lbl">Relief reviews</span><span class="hint">Which relief requests they review.</span></div><a class="btn small" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>}
           </ul>
           @if (maySeeAs(u)) { <button type="button" class="btn seeas" [disabled]="busy()" (click)="seeAs(u)"><app-icon name="eye" [size]="16" />See the portal as {{ u.name }}</button> }
           @if (!lockReason(u) && (may('Grant') || may('Revoke'))) {
@@ -231,6 +243,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     .av2 .lbl { font-size: var(--fs-xs); color: var(--muted); }
     .av2 b { font-weight: 500; color: var(--ink); font-size: var(--fs-sm); }
     .av2 .hint { font-size: var(--fs-xs); color: var(--muted); }
+    .av2 .seeview { align-self: flex-start; margin-top: var(--s-1); display: inline-flex; align-items: center; gap: var(--s-1); }
     .acc .btn.small { flex: none; }
     .acc .btns { display: flex; flex-direction: column; gap: var(--s-1); flex: none; }
     .preview { margin: 0; display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); font-size: var(--fs-sm); }
@@ -327,6 +340,8 @@ export class LiveAdminUsers {
     };
   });
   private readonly undos = signal<Record<string, RoleUndo>>(loadSaved<Record<string, RoleUndo>>(UNDO_KEY, {}));
+  /** When this browser pressed Put back, by person, so that change is never offered back again. */
+  private readonly putBacks = signal<Record<string, string>>(loadSaved<Record<string, string>>(PUT_BACKS_KEY, {}));
   /**
    * What the last role change recorded in the audit log, by person: read from the server so "Put back" works in any
    * browser. A change that only reversed the one before it is not offered again (no back and forth).
@@ -342,7 +357,11 @@ export class LiveAdminUsers {
       const [last, prev] = r.items;
       const b = last?.before,
         a = last?.after;
-      const reversal = undidTheOneBefore(last, prev);
+      // Put back pressed in this browser is known for sure; from another browser, a change that reversed the one just
+      // before it (within half an hour) counts as one. A role given back hours later is a new change (live run, 18 Dec).
+      const mark = this.putBacks()[u.person_id];
+      const ours = !!mark && !!last?.at && Math.abs(Date.parse(last.at) - Date.parse(mark)) < 5 * 60 * 1000;
+      const reversal = ours || undidTheOneBefore(last, prev);
       const un: RoleUndo | null =
         b?.roleKey && a?.roleKey && b.roleKey !== a.roleKey && !reversal
           ? {
@@ -378,10 +397,7 @@ export class LiveAdminUsers {
     return a === undefined ? 'Reading…' : (a ?? 'Which contacts they can see and change');
   }
   protected contactWords(u: AdminUser) {
-    const actions = contactActions(u.person?.tabs);
-    if (!actions.includes('View')) return "Their role doesn't open emergency contacts.";
-    const w = contactActionWords(actions);
-    return 'Their role lets them ' + w.charAt(0).toLowerCase() + w.slice(1) + '.';
+    return contactsFrom(contactActions(u.person?.tabs), contactActions(this.roles().find((r) => r.key === u.role_key)?.grant));
   }
   private names() {
     return (this.areaNames ??= Promise.all([
@@ -474,6 +490,59 @@ export class LiveAdminUsers {
     const me = this.me();
     return !!me && (me.superAdmin || can(me, 'access', 'Admin users', action));
   }
+  /** Changing a person's sections (on top of their role) is Staff permissions, opened for them. */
+  protected mayChangeSections(u: AdminUser) {
+    return (
+      !u.super_admin &&
+      !this.lockReason(u) &&
+      !this.accessSvc.viewingAs() &&
+      canOpenSub(this.me(), 'access', 'permissions') &&
+      this.mayGrantAccess()
+    );
+  }
+  private mayGrantAccess() {
+    const me = this.me();
+    return !!me && (me.superAdmin || can(me, 'access', 'Permissions', 'Grant'));
+  }
+  /**
+   * Live test (17 Dec 2026), moved here from the contacts area page (18 Dec): a person whose role can't open emergency
+   * contacts gets "See contacts" (view only) in one press, without the long Staff permissions page.
+   */
+  protected mayLetThemSee(u: AdminUser) {
+    return (
+      !u.super_admin &&
+      !this.lockReason(u) &&
+      !this.accessSvc.viewingAs() &&
+      !contactActions(u.person?.tabs).includes('View') &&
+      canOpenSub(this.me(), 'access', 'permissions') &&
+      this.mayGrantAccess()
+    );
+  }
+  protected async letThemSee(u: AdminUser) {
+    const base = '/staff/users/' + encodeURIComponent(u.id);
+    this.busy.set(true);
+    this.notice.set('');
+    this.problem.set('');
+    try {
+      const fresh = await this.api.get<AdminUser>(base);
+      const tabs: NonNullable<AdminUser['person']>['tabs'] = structuredClone(fresh.person?.tabs ?? {});
+      const sak = tabs['sakuna'] ?? { subs: [], items: {} };
+      const items = sak.items['Coordination directory'] ?? [];
+      tabs['sakuna'] = {
+        subs: sak.subs.includes('coordination-directory') ? sak.subs : [...sak.subs, 'coordination-directory'],
+        items: { ...sak.items, 'Coordination directory': items.includes('View') ? items : [...items, 'View'] },
+      };
+      await this.api.put(base + '/grants', { tabs, expected_version: fresh.version });
+      await this.load();
+      const done = u.name + ' can now see emergency contacts (view only).';
+      this.notice.set(done);
+      this.toasts.success(done);
+    } catch (e) {
+      this.problem.set("Couldn't let them see the contacts. " + describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
   protected mayManageIntakeAssignments() {
     return (
       !this.accessSvc.viewingAs() &&
@@ -485,7 +554,7 @@ export class LiveAdminUsers {
   protected mayOpenDirectoryAccess() {
     return canOpenSub(this.me(), 'access', 'permissions') && can(this.me(), 'access', 'Permissions', 'View');
   }
-  /** Office assignments live under Access control › Permissions. */
+  /** Office assignments open from this page, for the person picked here. */
   protected mayOpenOfficeAccess() {
     return canOpenSub(this.me(), 'access', 'permissions') && can(this.me(), 'access', 'Permissions', 'View');
   }
@@ -562,6 +631,9 @@ export class LiveAdminUsers {
       if (!same(fresh.person?.tabs ?? {}, un.tabs) || !same(fresh.scope, un.scope))
         await this.api.put(base + '/grants', { scope: un.scope, tabs: un.tabs, expected_version: fresh.version });
       this.setUndo(u.person_id, null);
+      const marks = { ...this.putBacks(), [u.person_id]: new Date().toISOString() };
+      this.putBacks.set(marks);
+      saveSaved(PUT_BACKS_KEY, marks);
       await this.load();
       void this.readArea(this.picked());
       const done = u.name + ' has the role ' + un.fromTitle + ' again, with the same access as before.';

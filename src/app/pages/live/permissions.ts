@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { opensFromPerson } from '../../core/guards';
 import { ApiError, describeError } from '../../core/api-client';
 import {
   AdminPermissionsApi,
@@ -85,6 +86,13 @@ export class LivePermissionsPage {
   readonly users = signal<PermissionUser[]>([]);
   readonly cursor = signal<string | null>(null);
   readonly target = signal<PermissionUserDetail | null>(null);
+  /** One person page (owner, 18 Dec 2026): opened from a person in Admin users, that person is never chosen again here. */
+  readonly fromPerson = opensFromPerson(this.access, this.route.snapshot.queryParamMap?.get('person'));
+  /** The way back to the person in Admin users, above the page. */
+  readonly personBack = computed(() => {
+    const t = this.target();
+    return this.fromPerson && t ? { label: t.name, link: '/access/admin-users', query: { person: t.person_id } } : null;
+  });
   readonly draft = signal<GrantDraft>(empty());
   readonly latest = signal<PermissionUserDetail | null>(null);
   readonly selectedTab = signal('');

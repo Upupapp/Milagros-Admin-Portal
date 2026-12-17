@@ -98,8 +98,8 @@ type View = 'overview' | 'form' | 'requests' | 'staff' | 'history';
           <section class="card stack" style="gap: var(--s-2)">
             <h2>Who can work on it</h2>
             @for (p of staff(); track p.name) { <div class="q"><span><b style="font-weight: 500">{{ p.name }}</b> · {{ p.scope }}</span><span class="muted">{{ p.actions }}</span></div> }
-            @if (!staff().length) { <p class="muted">Only the Super Admin. Add staff under Access control › Permissions, or change the service and tick them in the staff step.</p> }
-            <a class="btn small" routerLink="/access/permissions" style="align-self: flex-start">Open Permissions</a>
+            @if (!staff().length) { <p class="muted">Only the Super Admin. Give staff access from their page in Access control › Admin users, or change the service and tick them in the staff step.</p> }
+            <a class="btn small" routerLink="/access/admin-users" style="align-self: flex-start">Open Admin users</a>
           </section>
         }
         @case ('history') {

@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { opensFromPerson } from '../../core/guards';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
@@ -96,6 +97,8 @@ export class OfficeAccessPage {
   protected readonly filter = signal<Filter>('all');
   protected readonly page = signal(0);
   protected readonly pickedId = signal<string | null>(null);
+  /** One person page (owner, 18 Dec 2026): opened from a person in Admin users, only that person shows here. */
+  protected readonly fromPerson = opensFromPerson(this.access, this.route.snapshot.queryParamMap?.get('person'));
   protected readonly draft = signal<AssignmentDraft>({ office_ids: [], extra: [] });
   /** The staff profile id (evacuation and relief writes) and relief's direct read. */
   private readonly profile = signal<{ person_id: string; profile_id: string; version: number | null } | null>(null);
@@ -176,6 +179,11 @@ export class OfficeAccessPage {
   });
   protected readonly visible = computed(() => pageOf(this.shown(), this.page()).rows);
   protected readonly picked = computed(() => this.rows().find((r) => r.staff.person_id === this.pickedId()) ?? null);
+  /** The way back to the person in Admin users, above the page. */
+  protected readonly personBack = computed(() => {
+    const p = this.picked();
+    return this.fromPerson && p ? { label: p.staff.name, link: '/access/admin-users', query: { person: p.staff.person_id } } : null;
+  });
   protected readonly base = computed<AssignmentDraft>(() => {
     const p = this.picked();
     return p ? { office_ids: p.holding.office_ids, extra: p.holding.extra } : { office_ids: [], extra: [] };
@@ -574,8 +582,8 @@ export class OfficeAccessPage {
     @if (text(); as t) {
       <aside class="assignment-hint" role="note">
         <b>Why is this queue empty?</b> {{ t }}
-        @if (mayOpen()) { <a [routerLink]="path" [queryParams]="{ domain: domain() }">Open office assignments</a> }
-        @else { Ask an administrator to assign one under Access control › Permissions › Office assignments. }
+        @if (mayOpen()) { <a routerLink="/access/admin-users">Open Admin users</a> }
+        @else { Ask an administrator to assign one: Admin users › your name › Office assignments. }
       </aside>
     }
   `,
@@ -590,7 +598,6 @@ export class OfficeAssignmentHint {
   readonly domain = input.required<string>();
   private readonly api = inject(OfficeAccessApi);
   private readonly access = inject(AccessService);
-  protected readonly path = OFFICE_ACCESS_PATH;
   protected readonly scope = signal<OwnScope | null>(null);
   protected readonly mayOpen = computed(() => officeAccessGate(this.access.current()) === 'ok');
   protected readonly text = computed(() => {

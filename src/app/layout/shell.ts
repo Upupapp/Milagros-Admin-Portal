@@ -12,6 +12,7 @@ import { PinnedDisasters } from '../core/disasters-api';
 import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
 import { RecordTab, residentEntries, residentGroupOfUrl } from '../core/resident-groups';
 import { GroupBar } from '../core/group-bar';
+import { hiddenInNav } from '../core/guards';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
@@ -280,7 +281,7 @@ export class Shell {
         .tabs()
         .filter((t) => t.cluster === label)
         .map((t) => {
-          const subs = t.subs.filter((s) => canOpenSub(me, t.key, s.slug));
+          const subs = t.subs.filter((s) => canOpenSub(me, t.key, s.slug) && !(this.mode === 'api' && hiddenInNav(me, t.key, s.slug)));
           // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
           const sakuna = t.key === 'sakuna' ? sakunaEntries(me, this.mode, t.subs) : [];
           // FE-17: the staff Sakuna FAQ comes last, for anyone with a Sakuna page (canOpenSakunaFaq, its guard's rule).
@@ -323,6 +324,15 @@ export class Shell {
   /** The sidebar entry to highlight: a Sakuna or Residents group (any of its member pages), or the sub function elsewhere. */
   protected readonly activeEntry = computed(() => {
     if (this.activeTab() === 'residents') return residentGroupOfUrl(this.url())?.key ?? this.activeSub();
+    // One person page (owner, 18 Dec 2026): a person's sections, offices and contacts area are part of their page in
+    // Admin users, so Admin users stays marked there.
+    if (
+      this.activeTab() === 'access' &&
+      this.activeSub() === 'permissions' &&
+      this.mode === 'api' &&
+      hiddenInNav(this.access.current(), 'access', 'permissions')
+    )
+      return 'admin-users';
     if (this.activeTab() !== 'sakuna') return this.activeSub();
     const pinned = /^\/sakuna\/disasters\/([^/?#]+)/.exec(this.url())?.[1];
     if (pinned && this.pinnedDisasters.shown().some((d) => d.id === pinned)) return 'disaster:' + pinned;

@@ -147,3 +147,28 @@ export const chatSettingsGuard: CanActivateFn = async () => {
     access.mode === 'api' ? canManageChats(me, true) : injector.get((await import('./chat-sample')).ChatSample).offices(me).length > 0;
   return ok ? true : router.createUrlTree(['/no-access']);
 };
+
+/**
+ * One person page (owner, 18 Dec 2026). A person's extra access, office assignments and contacts area are changed from
+ * that person in Admin users, never by choosing them again on another page. In an API build these pages open for one
+ * person (`?person=`); without one, anyone who can open Admin users goes there to choose the person first. Someone who
+ * has Permissions but not Admin users keeps the old pages, with their own staff list.
+ */
+export const personPageGuard: CanActivateFn = (route) => {
+  const access = inject(AccessService);
+  if (access.mode !== 'api' || route.queryParamMap.get('person')) return true;
+  return canOpenSub(access.current(), 'access', 'admin-users') ? inject(Router).createUrlTree(['/access/admin-users']) : true;
+};
+
+/** Whether a person page opens from Admin users for this person (so it shows no staff list of its own). */
+export function opensFromPerson(access: AccessService, person: string | null | undefined): boolean {
+  return access.mode === 'api' && !!person && canOpenSub(access.current(), 'access', 'admin-users');
+}
+
+/**
+ * One person page (owner, 18 Dec 2026): Access control › Permissions is not a place of its own for anyone who can open
+ * Admin users (its pages open from each person there), so the sidebar and the search leave it out for them.
+ */
+export function hiddenInNav(me: Parameters<typeof canOpenSub>[0], tab: string, slug: string): boolean {
+  return tab === 'access' && slug === 'permissions' && canOpenSub(me, 'access', 'admin-users');
+}

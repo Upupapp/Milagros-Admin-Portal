@@ -17,6 +17,7 @@ import {
   sampleOnly,
   subGuard,
   tabLanding,
+  personPageGuard,
 } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
@@ -85,20 +86,21 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      // One person page (owner, 18 Dec 2026): what each role can do with emergency contacts is shown on the role itself.
+      { path: 'access/roles/disaster', pathMatch: 'full', redirectTo: '/access/roles' },
       // Dashboard redesign DB-03: each section's Overview, before every `:tab/:sub` pattern (overview-routes.ts).
       ...OVERVIEW_ROUTES,
       ...[
         ['sakuna/hotlines/coordination', 'directory', 'sakuna', 'coordination-directory'],
         ['sakuna/coordination-directory', 'directory', 'sakuna', 'coordination-directory'],
         ['sakuna/hotlines/verify/:id', 'verify', 'sakuna', 'coordination-directory'],
-        ['access/roles/disaster', 'roles', 'access', 'roles'],
         ['access/permissions/operational', 'matrix', 'access', 'permissions'],
         ['access/audit-log/operational', 'audit', 'access', 'audit-log'],
       ].map(([path, view, tab, sub]): Routes[number] => ({
         path,
         pathMatch: 'full',
         canMatch: [apiMode],
-        canActivate: [subGuard],
+        canActivate: view === 'matrix' ? [subGuard, personPageGuard] : [subGuard],
         // Flow 4 (17 Dec 2026): the directory is a board like Hotlines (its banner draws the Hotlines tabs itself).
         data: { tab, sub, view, ...(view === 'directory' ? { board: true } : {}) },
         title: COORDINATION_TITLES[view] + ' · Milagros Admin',
@@ -107,7 +109,6 @@ export const routes: Routes = [
       ...[
         ['sakuna/hotlines/coordination', 'directory', 'sakuna', 'hotlines'],
         ['sakuna/hotlines/verify/:id', 'verify', 'sakuna', 'hotlines'],
-        ['access/roles/disaster', 'roles', 'access', 'roles'],
         ['access/permissions/operational', 'matrix', 'access', 'permissions'],
         ['access/audit-log/operational', 'audit', 'access', 'audit-log'],
       ].map(([path, view, tab, sub]): Routes[number] => ({
@@ -1468,14 +1469,14 @@ export const routes: Routes = [
       {
         path: 'access/permissions',
         canMatch: [apiMode],
-        canActivate: [subGuard],
+        canActivate: [subGuard, personPageGuard],
         data: { tab: 'access', sub: 'permissions' },
         title: 'Permissions · Milagros Admin',
         loadComponent: () => import('./pages/live/permissions').then((m) => m.LivePermissionsPage),
       },
       {
         path: 'access/permissions/office-access',
-        canActivate: [subGuard],
+        canActivate: [subGuard, personPageGuard],
         data: { tab: 'access', sub: 'permissions' },
         title: 'Office assignments · Milagros Admin',
         loadComponent: () => import('./pages/live/office-access').then((m) => m.OfficeAccessPage),

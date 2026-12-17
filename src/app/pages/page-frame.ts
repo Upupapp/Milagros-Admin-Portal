@@ -78,7 +78,11 @@ export interface BannerFigure {
          section the person can open (Sakuna's grouped pages keep the shell's group tabs). -->
     <!-- One bar per page (owner, 17 Dec 2026: "some can be compacted in one row"): the Access control tabs and the
          page's own filters or search (projected with besideTabs) share one row, filters at its right end. -->
-    @if (tab().key === 'access' && ['roles', 'permissions', 'audit-log'].includes(active())) {
+    <!-- One person page (owner, 18 Dec 2026): a page that works on one person's access (their extra access, office
+         assignments, contacts area) opens from that person in Admin users and leads back to them, with no tabs. -->
+    @if (backTo(); as b) {
+      <div class="viewrow"><a class="pback" [routerLink]="b.link" [queryParams]="b.query ?? null"><app-icon name="back" [size]="16" />{{ b.label }}</a><ng-container [ngTemplateOutlet]="besideTabsSlot" /></div>
+    } @else if (tab().key === 'access' && ['roles', 'permissions', 'audit-log'].includes(active())) {
       <div class="viewrow"><app-access-tabs [section]="active()" /><ng-container [ngTemplateOutlet]="besideTabsSlot" /></div>
     } @else if (groupRow(); as row) {
       <div class="viewrow">
@@ -104,6 +108,8 @@ export interface BannerFigure {
     }
   `,
   styles: `:host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .pback { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); text-decoration: none; }
+    .pback:hover { text-decoration: underline; }
     .plainhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); } .plainhead h1 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.4px; } .plainhead p { flex: 1 1 100%; font-size: var(--fs-sm); }
     /* Overviews on a phone: the main action is a full-width white pill under the text (OVERVIEW-SPEC §3). */
     .banner.board { align-items: center; gap: var(--s-4) var(--s-5); padding: var(--s-6) var(--s-6); }
@@ -144,6 +150,8 @@ export class PageFrame implements OnInit, OnDestroy {
     this.bar.release(this);
   }
   readonly tab = input.required<Tab>();
+  /** The person this page works on, and the way back to them in Admin users (replaces the tab row). */
+  readonly backTo = input<{ label: string; link: string; query?: Record<string, string> } | null>(null);
   readonly active = input.required<string>();
   readonly title = input.required<string>();
   readonly desc = input.required<string>();

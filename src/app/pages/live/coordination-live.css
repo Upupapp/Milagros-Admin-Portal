@@ -437,29 +437,6 @@
   gap: var(--s-0);
 }
 
-/* Who can do what: each action and what it lets staff do. */
-.acts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
-}
-.acts > div {
-  display: contents;
-}
-.acts dt,
-.acts dd {
-  margin: 0;
-  padding: var(--s-2) 0;
-  border-top: 1px solid var(--line);
-}
-.acts dt {
-  font-weight: 500;
-  color: var(--ink);
-}
-.acts dd {
-  color: var(--text);
-}
-
 /* Contact history: choose a contact from the list. */
 .pickrows {
   margin: 0;
@@ -522,42 +499,6 @@
   color: var(--muted);
 }
 
-/* Who can do what: one row per role, a tick per action. */
-table.who th.c,
-table.who td.c {
-  text-align: center;
-  white-space: nowrap;
-}
-table.who th.c {
-  font-size: var(--fs-xs);
-}
-table.who .rname {
-  display: grid;
-  gap: var(--s-0);
-}
-table.who .rname b {
-  font-weight: 500;
-  color: var(--ink);
-}
-table.who .rname .muted {
-  font-size: var(--fs-xs);
-}
-table.who .yes {
-  display: inline-flex;
-  color: var(--green);
-}
-table.who .no {
-  color: var(--muted);
-}
-details.more > summary {
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--brand-700);
-}
-details.more[open] > summary {
-  margin-bottom: var(--s-2);
-}
 /* Emergency contacts access: the person, then what their role lets them do beside which contacts. */
 .sum {
   display: grid;

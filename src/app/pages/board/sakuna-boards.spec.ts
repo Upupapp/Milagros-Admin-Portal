@@ -889,7 +889,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     });
     await t.settle(() => [...t.body.querySelectorAll('.list .hcard')].some((x) => x.textContent!.includes('TEST MDRRMO desk')));
     const list = t.body.querySelector('.list')!.textContent!.replace(/\s+/g, ' ');
-    expect(list).toContain('need a contacts area, which a Super Admin sets under Access control › Permissions › Emergency contacts');
+    expect(list).toContain('need a contacts area, which a Super Admin sets on your page in Access control › Admin users');
     expect(list).not.toContain('No public contact yet');
     expect(t.text()).not.toContain('Add contact');
     expect(t.hrefs().filter((h) => h!.startsWith('/sakuna/hotlines/verify/'))).toEqual([]);

@@ -3,8 +3,9 @@ import { Component, DestroyRef, Injector, computed, effect, inject, signal, untr
 import { FormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AccessService, can, canOpenSub } from '../../core/access';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
+import { opensFromPerson } from '../../core/guards';
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
@@ -55,9 +56,7 @@ import {
 } from '../../core/coordination-words';
 import { BackLink } from '../back-link';
 import { OfficeAccessApi } from '../../core/office-access-api';
-import { ApiClient } from '../../core/api-client';
-import { CONTACT_ACTIONS, contactActionWords, contactActions } from '../../core/contacts-access';
-import type { TabGrant } from '../../core/access';
+import { contactActionWords } from '../../core/contacts-access';
 import { PageFrame } from '../page-frame';
 import { BoardTabs } from '../board/board-kit';
 import { groupChips } from '../board/sakuna-chips';
@@ -156,7 +155,7 @@ export class LiveCoordinationPage {
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   private destroy = inject(DestroyRef);
-  readonly view = this.route.snapshot.data['view'] as 'directory' | 'verify' | 'roles' | 'matrix' | 'audit';
+  readonly view = this.route.snapshot.data['view'] as 'directory' | 'verify' | 'matrix' | 'audit';
   private routeId = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))), { initialValue: this.route.snapshot.paramMap.get('id') });
   get id() {
     return this.routeId();
@@ -210,14 +209,6 @@ export class LiveCoordinationPage {
   /** Barangay, office and event names by ID, for words, chips and the history timeline. */
   /** The barangay list was asked for (it may have failed: then the barangay boxes stay typed). */
   readonly namesTried = signal(false);
-  /** Who can do what: the directory's actions that the server's catalogue lists, in words. */
-  get contactActions() {
-    const c = this.catalogue(),
-      listed = new Set(c?.tabs.find((t) => t.key === 'sakuna')?.actions ?? []);
-    return CONTACT_ACTIONS.filter((a) => !c || listed.has(a.action));
-  }
-  /** Flow 4 (17 Dec 2026): Who can do what as a table: every role that can open emergency contacts, and what it allows. */
-  readonly roleRows = signal<{ key: string; title: string; office: string; actions: string[] }[]>([]);
   readonly sakunaTab = tabByKey('sakuna')!;
   readonly accessTab = tabByKey('access')!;
   readonly directoryDesc = 'Every emergency contact staff work with, including staff-only ones. Residents see only the published ones.';
@@ -323,7 +314,6 @@ export class LiveCoordinationPage {
     this.contact.set(null);
     this.latest.set(null);
     this.catalogue.set(null);
-    this.roleRows.set([]);
     this.assignment.set(null);
     this.latestAssignment.set(null);
     this.scope.set(emptyCoordinationScope());
@@ -390,27 +380,6 @@ export class LiveCoordinationPage {
   }
   private async initial() {
     await this.run(async (g) => {
-      if (this.view === 'roles') {
-        const [c, roles] = await Promise.all([
-          this.api.catalogue(this.controller?.signal).catch(() => null),
-          this.injector
-            .get(ApiClient)
-            .get<{ items: { key: string; title: string; office?: string; grant?: Record<string, TabGrant> }[] }>('/staff/roles', {
-              signal: this.controller?.signal,
-            })
-            // Without Roles the table is left out; the meanings below still show.
-            .catch(() => ({ items: [] })),
-        ]);
-        if (g !== this.generation) return;
-        this.catalogue.set(c);
-        this.roleRows.set(
-          roles.items
-            .map((r) => ({ key: r.key, title: r.title, office: r.office ?? '', actions: contactActions(r.grant) }))
-            .filter((r) => r.actions.includes('View'))
-            .sort((a, b) => b.actions.length - a.actions.length || a.title.localeCompare(b.title)),
-        );
-        return;
-      }
       if (this.view === 'matrix' || this.view === 'audit') return;
       const context = await this.api.context(this.controller?.signal);
       if (g !== this.generation) return;
@@ -526,48 +495,13 @@ export class LiveCoordinationPage {
    * lets them do in the directory, so "View only" is never a mystery: the role decides what, this page decides which.
    */
   readonly chosenStaff = computed(() => this.staffList()?.find((p) => p.id === this.person()) ?? null);
-  /** Redesign A (16 Dec 2026): opened from a person's page in Admin users, a link leads back to them. */
-  readonly fromUser = this.route.snapshot.queryParamMap?.get('back') === 'user';
-  /** Whether the chosen person can open the emergency contacts at all (unknown counts as yes). */
-  seesContacts(p: { opens?: boolean; actions?: string[] }) {
-    return p.opens !== false && (!p.actions || p.actions.includes('View'));
-  }
-  /** The signed-in person may give access on Staff permissions (and is not looking as someone else). */
-  readonly mayGiveView = computed(() => {
-    const me = this.access.signedIn();
-    if (!me || this.access.viewingAs()) return false;
-    return me.superAdmin || (canOpenSub(me, 'access', 'permissions') && can(me, 'access', 'Permissions', 'Grant'));
+  /** One person page (owner, 18 Dec 2026): opened from a person in Admin users, that person is never chosen again here. */
+  readonly fromPerson = opensFromPerson(this.access, this.route.snapshot.queryParamMap?.get('person'));
+  /** The way back to the person in Admin users, above the page. */
+  readonly personBack = computed(() => {
+    const p = this.chosenStaff();
+    return this.fromPerson && p ? { label: p.name, link: '/access/admin-users', query: { person: p.id } } : null;
   });
-  /**
-   * Live test (17 Dec 2026): a person whose role can't open the contacts needed the long Staff permissions page, which
-   * also ticked other sections. One button adds only "See contacts" (view only) to what they already have.
-   */
-  async letThemSee(p: { userId?: string; name: string }) {
-    if (!p.userId || this.busy()) return;
-    this.busy.set(true);
-    this.error.set('');
-    try {
-      const client = this.injector.get(ApiClient);
-      const base = '/staff/users/' + encodeURIComponent(p.userId);
-      const u = await client.get<{ version: number; person?: { tabs: Record<string, TabGrant> } }>(base);
-      const tabs: Record<string, TabGrant> = structuredClone(u.person?.tabs ?? {});
-      const sak: TabGrant = tabs['sakuna'] ?? { subs: [], items: {} };
-      const items = sak.items['Coordination directory'] ?? [];
-      tabs['sakuna'] = {
-        subs: sak.subs.includes('coordination-directory') ? sak.subs : [...sak.subs, 'coordination-directory'],
-        items: { ...sak.items, 'Coordination directory': items.includes('View') ? items : [...items, 'View'] },
-      };
-      await client.put(base + '/grants', { tabs, expected_version: u.version });
-      const done = p.name + ' can now see emergency contacts (view only).';
-      this.notice.set(done);
-      this.toasts.success(done);
-      await this.readStaff();
-    } catch (e) {
-      this.error.set(describeError(e));
-    } finally {
-      this.busy.set(false);
-    }
-  }
   canDoText(p: { opens?: boolean; actions?: string[] }) {
     if (!p.actions) return '';
     if (!p.opens || !p.actions.includes('View')) return "Can't open emergency contacts: their role doesn't include it.";
@@ -604,18 +538,6 @@ export class LiveCoordinationPage {
   }
   /** Only some contacts needs at least one office (the server refuses a limited area without one). */
   readonly scopeReady = computed(() => !this.someMode() || this.scope().lgu || this.scope().office_ids.length > 0);
-  /** The Super Admin, in their own view, can check the result as the chosen person. */
-  readonly canSeeAs = computed(() => !!this.access.signedIn()?.superAdmin && !this.access.viewingAs());
-  async seeAs(id: string) {
-    this.access.rememberViewAsReturn(this.injector.get(Router).url);
-    try {
-      await this.access.viewAs(id);
-    } catch (e) {
-      this.notice.set("Couldn't switch the view. " + describeError(e));
-      return;
-    }
-    void this.injector.get(Router).navigateByUrl('/sakuna/hotlines/coordination');
-  }
   choosePerson(id: string) {
     this.person.set(id);
     this.assignment.set(null);
@@ -794,6 +716,8 @@ export class LiveCoordinationPage {
   /** The History step reads the contact's audit and saved versions the first time it opens. */
   stepShown(label: string) {
     const id = this.contact()?.id;
+    // Live run (18 Dec 2026): the Resident view reads itself when it opens; no button to press first.
+    if (label === 'Resident view' && id && !this.publicContact() && !this.busy()) this.previewPublic();
     if (label !== 'History' || !id || this.timelineFor === id || !this.allowed('Audit')) return;
     this.loadTimeline();
   }
@@ -954,8 +878,14 @@ export class LiveCoordinationPage {
       } catch (e) {
         if (g === this.generation) {
           this.publicContact.set(null);
-          this.publicNotice.set('Residents can’t see this contact now. No other contact is shown in its place.');
+          this.publicNotice.set(
+            this.contact()?.state.data.visibility === 'public'
+              ? 'Residents can’t see this contact now: it isn’t published yet. No other contact is shown in its place.'
+              : 'Residents can’t see this contact: it’s staff only.',
+          );
         }
+        // Not published or staff only is an answer, not a failure: no red message above the page (live run, 18 Dec 2026).
+        if (e instanceof ApiError && e.code === 'PUBLIC_CONTACT_UNAVAILABLE') return;
         throw e;
       }
     });
@@ -1084,7 +1014,7 @@ export class LiveCoordinationPage {
       if (g === this.generation && a.person_id === this.person().trim()) {
         this.assignment.set(saved);
         this.scope.set(structuredClone(saved.scope ?? emptyCoordinationScope()));
-        this.notice.set('Contacts area saved. What they can do with those contacts still comes from their role.');
+        this.notice.set('Contacts area saved. What they can do with those contacts comes from their role and sections.');
         this.toasts.success('Contacts area saved.');
       }
     });

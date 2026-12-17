@@ -288,17 +288,15 @@ describe('office assignments page (API mode)', () => {
   const reads = (path: string) => api.calls.filter((c) => c.method === 'GET' && c.path === path);
 
   it('shows the empty queue, assigns a command office and shows who holds it', async () => {
-    const { settle, text, click, tick, button } = await open('/access/permissions/office-access?domain=command');
+    const { settle, text, click, tick, button } = await open('/access/permissions/office-access?domain=command&person=mdr-synthetic');
     await settle(() => text().includes('Queue empty: has Command & response but no office'));
-    expect(text()).toContain('Why is a queue empty?');
-    // Owner (17 Dec 2026, "tidy up this ui"): one tab row, the queue note in the side panel, no stacked pills.
-    const tabs = [...document.querySelectorAll('app-access-tabs nav.segbar a')];
-    expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Staff permissions', 'Office assignments', 'Emergency contacts']);
-    expect(tabs.find((a) => a.getAttribute('aria-current') === 'page')!.textContent!.trim()).toBe('Office assignments');
-    expect(document.querySelector('aside .why h2')!.textContent).toBe('Why is a queue empty?');
-    expect(text()).not.toContain('Emergency contacts: directory access');
-    expect(text()).toContain('Sees everything (Super Admin)');
-    click('Synthetic MDRRMO Staff', 'td button');
+    // One person page (owner, 18 Dec 2026): opened from the person in Admin users, only they show, with a way back to them
+    // and no tab row or staff list.
+    expect(document.querySelector('app-access-tabs nav.segbar')).toBeNull();
+    expect(document.querySelector('a.pback')!.textContent!.trim()).toBe('Synthetic MDRRMO Staff');
+    expect(document.querySelector('a.pback')!.getAttribute('href')).toBe('/access/admin-users?person=mdr-synthetic');
+    expect(document.querySelector('td button')).toBeNull();
+    expect(text()).not.toContain('Sees everything (Super Admin)');
     await settle(() => text().includes('Has Command & response'));
     expect(button('Save assignment').disabled).toBe(true);
     tick('Sample office A');
@@ -418,7 +416,7 @@ describe('office assignments page (API mode)', () => {
 
   it('says so when there are more events than it reads, instead of stopping silently', async () => {
     eventsEndless = true;
-    const { settle, text } = await open('/access/permissions/office-access?domain=command');
+    const { settle, text } = await open('/access/permissions/office-access?domain=command&person=mdr-synthetic');
     await settle(() => text().includes('There are more than 1,000 events'));
     expect(reads('/staff/command-events').length).toBe(20);
   });

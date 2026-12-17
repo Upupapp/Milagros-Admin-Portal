@@ -1,4 +1,4 @@
-<app-page-frame [tab]="tab" active="permissions" title="Office assignments" desc="Where each staff member works." [live]="live">
+<app-page-frame [tab]="tab" active="permissions" title="Office assignments" [desc]="fromPerson && picked() ? 'Which offices\' records ' + picked()!.staff.name + ' works on, for each Sakuna section.' : 'Where each staff member works.'" [live]="live" [backTo]="personBack()">
   <!-- One bar per page (owner, 17 Dec 2026): the Access control tabs, then the Sakuna section and Show as dropdowns on
        the same row, not a second row of buttons. -->
   @if (gate() === 'ok') {
@@ -8,7 +8,7 @@
           @for (d of domains; track d.key) { <option [value]="d.key" [selected]="d.key === domain().key">{{ d.item }}</option> }
         </select>
       </label>
-      @if (!holdingsError()) {
+      @if (!holdingsError() && !fromPerson) {
         <label class="vfield"><span>Show</span>
           <select aria-label="Show" (change)="setFilter($any($event.target).value)">
             @for (f of filters; track f[0]) { <option [value]="f[0]" [selected]="filter() === f[0]">{{ f[1] }} ({{ counts()[f[0]] }})</option> }
@@ -33,7 +33,9 @@
   @if (missingHere().length) { <p class="msg warn" role="note">Your account cannot read the list of {{ missingHere().join(' or ') }}, so those are shown by reference only.</p> }
   @if (partialHere().length) { <p class="msg warn" role="note">There are more than {{ refLimit }} {{ partialHere().join(' and ') }}, so only the first {{ refLimit }} are offered here. Others already assigned are shown by reference.</p> }
 
-  <div class="split">
+  <!-- One person page (owner, 18 Dec 2026): opened from a person in Admin users, only that person shows. -->
+  <div class="split" [class.one]="fromPerson">
+    @if (!fromPerson || holdingsError()) {
     <section class="card" aria-labelledby="held-h">
       <div class="head"><h2 id="held-h">Who holds what · {{ domain().item }}</h2>@if (loading()) { <span class="muted" role="status">Loading…</span> }@if (!holdingsError() && visible().length) { <app-pager [total]="shown().length" [(page)]="page" label="Pages of staff" /> }</div>
       @if (holdingsError()) {
@@ -58,16 +60,20 @@
         }
       }
     </section>
+    }
 
     <aside class="card side stack" aria-label="Selected staff member">
       @if (picked(); as p) {
+        @if (fromPerson) { <h2>{{ domain().item }}</h2> } @else {
         <h2>{{ p.staff.name }}</h2>
         <p class="muted">{{ p.staff.role }} · {{ domain().item }}</p>
+        }
+        @if (fromPerson && !holdingsError() && p.fn) { <p><span class="state" [class.warn]="p.state === 'empty'" [class.ok]="p.state === 'assigned'">{{ stateText(p) }}</span></p> }
         @if (!p.staff.super_admin) {
           @if (p.fn) { <p>Has {{ domain().item }}, so the {{ domain().queue }} shows records from the offices below.</p> }
           @else {
-            <p class="msg warn">Cannot open {{ domain().item }} yet. Offices assigned here take effect once the function is given.
-              @if (mayOpenPermissions()) { <a [routerLink]="['/access/permissions']" [queryParams]="{ person: p.staff.id }">Review {{ p.staff.name }}'s permissions</a> }
+            <p class="msg warn">They can't open {{ domain().item }} yet. Offices ticked here count once they can.
+              @if (mayOpenPermissions()) { <a [routerLink]="['/access/permissions']" [queryParams]="{ person: p.staff.person_id }">Change {{ p.staff.name }}'s sections</a> }
             </p>
           }
           @if (p.holding.at) { <p class="muted small">Last changed {{ exactDateTime(p.holding.at) }}.</p> }
@@ -134,7 +140,7 @@
         <p class="muted">Choose a staff member to see and change their {{ domain().item }} assignment.</p>
         <div class="why">
           <h2 id="why-h">Why is a queue empty?</h2>
-          <p>A Sakuna queue shows only records from a person's offices. With a function but no office, the queue is empty. Functions are given on <a routerLink="/access/permissions">Staff permissions</a>; who gets which office is the LGU's decision.</p>
+          <p>A Sakuna queue shows only records from a person's offices. With a function but no office, the queue is empty. Functions are given on each person's page in <a routerLink="/access/admin-users">Admin users</a>; who gets which office is the LGU's decision.</p>
         </div>
       }
     </aside>

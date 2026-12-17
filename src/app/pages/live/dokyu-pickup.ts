@@ -7,6 +7,7 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
 import { fmtDate } from '../../core/dates';
+import { searchAsYouType } from '../../core/search-as-you-type';
 
 /** One row of `GET /staff/pickup` (Release & pickup). */
 export interface PickupRow {
@@ -46,7 +47,7 @@ const PAGE = 10;
         }
       </div>
       <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search reference, name or document</span>
-        <input type="search" placeholder="Search reference, name or document" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" /></label>
+        <input type="search" placeholder="Search reference, name or document" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" (keyup.enter)="search.now($any($event.target).value)" /></label>
     </div>
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="pk-h" [attr.aria-busy]="loading()">
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -97,6 +98,8 @@ export class LiveDokyuPickup {
   ];
   readonly status = signal<'waiting' | 'released' | 'all'>('waiting');
   readonly q = signal('');
+  /** Filters as you type; asks the server once typing pauses. */
+  protected readonly search = searchAsYouType((v) => this.q.set(v));
   readonly rows = signal<PickupRow[]>([]);
   readonly total = signal<number | null>(null);
   readonly next = signal<string | null>(null);

@@ -11,7 +11,6 @@ import type { Context, Inbox } from '../../core/normal-transfer-types';
 import { transferStateText } from '../../core/normal-transfer-presentation';
 import { officeAccessGate } from '../../core/office-access-api';
 import { Icon } from '../../core/ui';
-import { OFFICE_ACCESS_PATH } from './office-access';
 import { PageFrame } from '../page-frame';
 import { tabByKey } from '../../core/nav';
 
@@ -23,6 +22,10 @@ import { tabByKey } from '../../core/nav';
 })
 export class NormalTransferInbox {
   protected readonly sakunaTab = tabByKey('sakuna')!;
+  /** Their own page in Admin users, where Office assignments are set. */
+  protected get meId() {
+    return this.access.current().id;
+  }
   readonly access = inject(AccessService);
   private readonly api = inject(NormalTransferApi);
   private readonly config = inject(API_CONFIG);
@@ -44,7 +47,6 @@ export class NormalTransferInbox {
   readonly stateText = transferStateText;
   /** Office assignments opens only for someone who may give them. */
   readonly mayAssign = computed(() => officeAccessGate(this.access.current()) === 'ok');
-  readonly assignPath = OFFICE_ACCESS_PATH;
   private epoch = 0;
   private controller = new AbortController();
 

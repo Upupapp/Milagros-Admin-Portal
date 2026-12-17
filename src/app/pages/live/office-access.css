@@ -83,6 +83,9 @@ dd {
   background: var(--rose-50);
   color: var(--rose);
 }
+.split.one {
+  grid-template-columns: minmax(0, 1fr);
+}
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;

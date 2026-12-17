@@ -152,7 +152,7 @@ describe('a receiving inbox with nothing in it (Kim, 16 Dec 2026)', () => {
       subs: ['admin-users', 'permissions'],
       items: { Permissions: ['View', 'Grant', 'Revoke'], 'Admin users': ['View'] },
     });
-    expect(el.querySelector('.empty a')!.getAttribute('href')).toBe('/access/permissions/office-access?domain=evacuation');
+    expect(el.querySelector('.empty a')!.getAttribute('href')).toMatch(/^\/access\/admin-users\?person=/);
     expect(el.querySelector('.empty p')!.textContent).not.toContain('Ask an administrator');
   });
   it('no transfers: says so, and with a stage chosen says the others may be elsewhere', async () => {

@@ -11,6 +11,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
 import { fmtDate } from '../../core/dates';
 import { RowOpen } from '../row-open';
+import { searchAsYouType } from '../../core/search-as-you-type';
 
 type Status = 'waiting' | 'released' | 'all';
 type Reply = { items: PickupRow[]; next_cursor: string | null; total?: number };
@@ -35,7 +36,7 @@ const PAGE = 10;
         <h2 id="pk-h" class="sr-only">{{ status() === 'released' ? 'Released' : status() === 'all' ? 'Waiting and released' : 'Waiting for pickup' }}</h2>
         <div class="bhead">
           <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search reference, name or document</span>
-            <input type="search" placeholder="Search reference, name or document" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" /></label>
+            <input type="search" placeholder="Search reference, name or document" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" (keyup.enter)="search.now($any($event.target).value)" /></label>
           @if (total() !== null && !next() && page() === 0) { <span class="bnote">{{ total() }} {{ total() === 1 ? 'document' : 'documents' }}</span> }
           <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="total()" [size]="pageSize" [busy]="loading()" label="Pages of documents" (prev)="prev()" (next)="more()" />
         </div>
@@ -105,6 +106,8 @@ export class DokyuPickupBoard {
   protected readonly waited = waited;
   protected readonly status = signal<Status>('waiting');
   protected readonly q = signal('');
+  /** Filters as you type; asks the server once typing pauses. */
+  protected readonly search = searchAsYouType((v) => this.q.set(v));
   protected readonly rows = signal<PickupRow[]>([]);
   protected readonly total = signal<number | null>(null);
   protected readonly next = signal<string | null>(null);

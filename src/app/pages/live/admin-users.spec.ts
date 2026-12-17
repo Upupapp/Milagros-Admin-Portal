@@ -7,7 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
-import { sectionsFrom, undidTheOneBefore } from './admin-users';
+import { contactsFrom, sectionsFrom, undidTheOneBefore } from './admin-users';
 
 describe('A5 admin users (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -137,14 +137,24 @@ describe('A5 admin users (API mode)', () => {
     expect(undidTheOneBefore({ ...back, at: undefined }, gave)).toBe(false);
   });
 
-  it("says where a person's sections come from: the role alone, or changed on Staff permissions", () => {
+  it("says where a person's sections come from: the role alone, or changed on their page", () => {
     const role = { sakuna: { subs: ['hotlines'], items: { Hotlines: ['View'] } } };
     expect(sectionsFrom(role, role)).toBe('Comes with the role.');
     const more = {
       sakuna: { subs: ['hotlines', 'coordination-directory'], items: { Hotlines: ['View'], 'Coordination directory': ['View'] } },
     };
-    expect(sectionsFrom(more, role)).toBe('Their role, plus access added on Staff permissions.');
-    expect(sectionsFrom({}, role)).toBe('Their role, with some access taken away on Staff permissions.');
-    expect(sectionsFrom(more, undefined)).toBe('Set by their role and Staff permissions.');
+    expect(sectionsFrom(more, role)).toBe('Their role, plus extra access given here.');
+    expect(sectionsFrom({}, role)).toBe('Their role, with some access taken away here.');
+    expect(sectionsFrom(more, undefined)).toBe('Set by their role, and any changes made here.');
+  });
+
+  it('says whether emergency-contact access comes from the role or was given on their page', () => {
+    const view = ['View'];
+    const edit = ['View', 'Edit coordination contacts'];
+    expect(contactsFrom(view, view)).toBe('Their role lets them see contacts only (view only).');
+    expect(contactsFrom(view, [])).toBe('Given here: they can see contacts only (view only).');
+    expect(contactsFrom(edit, view)).toBe('Changed here: they can see contacts and add and change contacts.');
+    expect(contactsFrom([], view)).toBe('Taken away here: they can’t open emergency contacts.');
+    expect(contactsFrom([], [])).toBe('Their role doesn’t open emergency contacts.');
   });
 });

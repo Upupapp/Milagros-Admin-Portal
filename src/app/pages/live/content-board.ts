@@ -20,6 +20,7 @@ import { PostComments } from './post-comments';
 import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { phaseTone, toneOf } from '../../core/status';
+import { searchAsYouType } from '../../core/search-as-you-type';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -48,7 +49,7 @@ const PAGE = 50;
       <section class="card mlist" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
         <h2 id="cb-h" class="sr-only">{{ area.title }}</h2>
         <div class="mbar">
-          <label class="srch msearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" [placeholder]="m.search" /></label>
+          <label class="srch msearch"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" (keyup.enter)="search.now($any($event.target).value)" [placeholder]="m.search" /></label>
           <app-pager [total]="levelRows().length" [size]="m.pageSize" [(page)]="mpage" [label]="'Pages of ' + plural(area.noun)" />
         </div>
         <div class="seg segbar fill" role="group" [attr.aria-label]="m.filter.label">
@@ -125,7 +126,7 @@ const PAGE = 50;
             </div>
           }
           @if (area.search) {
-            <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (change)="q.set($any($event.target).value)" (keyup.enter)="q.set($any($event.target).value)" placeholder="Search" /></label>
+            <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" (keyup.enter)="search.now($any($event.target).value)" placeholder="Search" /></label>
           }
           <span class="muted tcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
         </div>
@@ -330,6 +331,8 @@ export class LiveContentBoard {
 
   protected readonly status = signal('All');
   protected readonly q = signal('');
+  /** Filters as you type; asks the server once typing pauses. */
+  protected readonly search = searchAsYouType((v) => this.q.set(v));
   protected readonly items = signal<ContentItem[]>([]);
   /** Cursor of the next page, when the list has more (v1.1.3). */
   protected readonly next = signal<string | null>(null);
@@ -399,6 +402,15 @@ export class LiveContentBoard {
   );
 
   constructor() {
+    // Live run (18 Dec 2026): after a search or a level, the open role is one the list still shows (the first), never a
+    // role the list has just hidden.
+    effect(() => {
+      if (!this.area.master) return;
+      const rows = this.levelRows(),
+        p = untracked(() => this.picked());
+      if (untracked(() => this.editing())) return;
+      if (rows.length && (!p || !rows.some((x) => x.id === p.id))) untracked(() => this.picked.set(rows[0]));
+    });
     if (
       (this.area.fields ?? []).some((f) => f.optionsFrom === 'categories') ||
       [...this.area.columns, ...this.area.facts].some((c) => c.lookup === 'categories')

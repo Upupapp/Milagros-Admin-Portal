@@ -305,7 +305,7 @@
   <section class="card stack">
     <h2>Resident view</h2>
     <p class="muted">As residents see it in the app. Private sources and who verified it are left out; links and numbers show as text.</p>
-    <div class="row"><button class="btn" [disabled]="busy()" (click)="previewPublic()">Show what residents see</button></div>
+    <div class="row"><button class="btn" [disabled]="busy()" (click)="previewPublic()"><app-icon name="rotate" [size]="16" />Check again</button></div>
     <p role="status" class="muted">{{publicNotice()}}</p>
     @if(publicContact();as p){
     <div class="member stack">
@@ -394,26 +394,19 @@
         <app-icon name="rotate" [size]="16" />
       </button>
     </form>
-    @if(openAccess('roles')){<a class="lnk" routerLink="/access/roles/disaster"
+    @if(openAccess('roles')){<a class="lnk" routerLink="/access/roles"
       ><app-icon name="shield" [size]="16" />Who can change these</a
     >}
   </div>
 </div>
-} @case('roles'){
-<app-page-frame
-  [tab]="accessTab"
-  active="roles"
-  title="Emergency contacts: who can do what"
-  [live]="true"
-  desc="A person's role decides what they can do with emergency contacts. Their contacts area decides which contacts."
-/>
 } @case('matrix'){
 <app-page-frame
   [tab]="accessTab"
   active="permissions"
-  title="Emergency contacts access"
+  title="Emergency contacts"
   [live]="true"
-  desc="Choose which emergency contacts a staff member can see and work on."
+  [backTo]="personBack()"
+  [desc]="chosenStaff() ? 'Which emergency contacts ' + chosenStaff()!.name + ' can see and work on.' : 'Choose which emergency contacts a staff member can see and work on.'"
 />
 } @case('audit'){
 <app-page-frame
@@ -503,68 +496,10 @@
     >}
   </div>
 </section>
-} @if(view==='roles'){
-<section class="card stack">
-  <h2 class="sub">Roles that can open emergency contacts</h2>
-  @if(roleRows().length){
-  <div class="scroll-x">
-    <table class="who">
-      <caption class="sr-only">
-        What each role can do with emergency contacts
-      </caption>
-      <thead>
-        <tr>
-          <th>Role</th>
-          @for(a of contactActions;track a.action){
-          <th class="c" [title]="a.what">{{a.short}}</th>
-          }
-        </tr>
-      </thead>
-      <tbody>
-        @for(r of roleRows();track r.key){
-        <tr>
-          <td class="rname"><b>{{r.title}}</b><span class="muted">{{r.office}}</span></td>
-          @for(a of contactActions;track a.action){
-          <td class="c">
-            @if(r.actions.includes(a.action)){<span class="yes"><app-icon name="check" [size]="16" /><span class="sr-only">Yes</span></span>}@else{<span
-              class="no"
-              ><span aria-hidden="true">–</span><span class="sr-only">No</span></span
-            >}
-          </td>
-          }
-        </tr>
-        }
-      </tbody>
-    </table>
-  </div>
-  <p class="muted">The Super Admin can do everything. A role not listed here can’t open emergency contacts.</p>
-  }@else if(!busy()){
-  <p class="muted">No role can open emergency contacts yet.</p>
-  }
-  <details class="more">
-    <summary>What each one means</summary>
-    <dl class="acts">
-      @for(a of contactActions;track a.action){
-      <div>
-        <dt>{{a.title}}</dt>
-        <dd>{{a.what}}</dd>
-      </div>
-      }
-    </dl>
-  </details>
-  <div class="row wrap">
-    @if(openAccess('admin-users')){<a class="btn primary" routerLink="/access/admin-users">Give someone a role in Admin users</a>}@if(openAccess('permissions')){<a
-      class="btn"
-      routerLink="/access/permissions/operational"
-      >Set someone’s contacts area</a
-    >}
-  </div>
-</section>
 } @if(view==='matrix'){
 <section class="card stack access">
-  @if(fromUser&&chosenStaff();as p){<a class="back" routerLink="/access/admin-users" [queryParams]="{ person: p.id }"
-    ><app-icon name="back" [size]="14" />Back to {{p.name}} in Admin users</a
-  >} @else{ @if(staffList();as people){<label class="field"
+  <!-- One person page (owner, 18 Dec 2026): opened from a person in Admin users, the person is never chosen again. -->
+  @if(!fromPerson){ @if(staffList();as people){<label class="field"
     >Staff member<select name="person" [ngModel]="person()" (ngModelChange)="choosePerson($event)" [disabled]="busy()">
       <option value="">Choose a staff member</option>
       @for(p of people;track p.id){
@@ -581,22 +516,21 @@
     /></label>
   </div>
   <div class="row"><button class="btn" [disabled]="busy()||!person().trim()" (click)="loadAssignment()">Show their access</button></div>
-  } } @if(assignment();as a){ @if(chosenStaff();as p){
+  } } @if(assignment();as a){ @if(fromPerson&&chosenStaff();as p){
+  <!-- One person page: the person is named above (the way back to them); what their role allows is one line. -->
+  <p class="now">
+    <app-icon name="shield" [size]="16" /><span><b>What they can do:</b> {{canDoText(p) || 'Nothing yet.'}} Their role and sections decide this; here you choose which contacts.</span>
+  </p>
+  } @else if(chosenStaff();as p){
   <div class="sum" role="group" aria-label="What they can do now">
     <div class="sumhead">
       <span class="av" aria-hidden="true">{{initials(p.name)}}</span>
       <div class="sn"><b>{{p.name}}</b><span class="muted">{{p.role}}</span></div>
-      <span class="sp"></span>@if(canSeeAs()&&seesContacts(p)){<button type="button" class="btn" [disabled]="busy()" (click)="seeAs(p.id)">
-        <app-icon name="eye" [size]="16" />See the directory as {{p.name}}</button
-      >}
     </div>
     <dl class="sumrows">
       <div>
-        <dt>What they can do · comes from their role</dt>
+        <dt>What they can do · from their role</dt>
         <dd>{{canDoText(p) || 'Set by their role.'}}</dd>
-        @if(!seesContacts(p)&&mayGiveView()&&p.userId){<button type="button" class="btn small" [disabled]="busy()" (click)="letThemSee(p)">
-          <app-icon name="eye" [size]="14" />Let them see contacts (view only)</button
-        >}@if(openAccess('admin-users')){<a class="lnk" routerLink="/access/admin-users" [queryParams]="{ person: p.id }">Change the role</a>}
       </div>
       <div>
         <dt>Which contacts · set on this page</dt>
