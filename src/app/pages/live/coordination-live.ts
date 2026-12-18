@@ -24,7 +24,6 @@ import {
   CoordinationPage,
   CoordinationAvailability,
   CoordinationChoice,
-  PublicCoordinationContact,
   emptyCoordinationScope,
   emptyCoordinationData,
   noDirectoryScope,
@@ -138,8 +137,6 @@ export class LiveCoordinationPage {
   readonly noScopeNote = NO_DIRECTORY_SCOPE;
   readonly history = signal<CoordinationHistory[]>([]);
   readonly historyNext = signal<string | null>(null);
-  /** The other contacts residents see now, dimmed under this one in the phone (the public list: a guest read, no history line). */
-  readonly neighbours = signal<PublicCoordinationContact[]>([]);
   /** Where the number came from: the Source choice, the typed source for Other, and the link. */
   readonly source = signal<SourcePick>({ key: 'lgu', other: '', link: '' });
   /** Organization: "Same as the office" ticked off (true) or on (false) this visit; null reads it from the saved contact. */
@@ -246,7 +243,6 @@ export class LiveCoordinationPage {
     this.generation++;
     this.controller?.abort();
     this.controller = new AbortController();
-    this.neighbours.set([]);
     this.filter.set('all');
     this.service.set('');
     this.history.set([]);
@@ -311,7 +307,6 @@ export class LiveCoordinationPage {
           this.latestAssignment.set(null);
           this.draft.set(emptyCoordinationData());
           this.history.set([]);
-          this.neighbours.set([]);
           this.clearActionInputs();
         }
       }
@@ -342,7 +337,6 @@ export class LiveCoordinationPage {
     if (this.view === 'verify') {
       this.readDone.set(true);
       void this.readNames();
-      void this.readNeighbours();
       if (this.id === 'new') this.defaultOffice();
     }
     if (this.view === 'matrix') {
@@ -988,15 +982,39 @@ export class LiveCoordinationPage {
     const d = c.state.data;
     return d.phone ? localPhone(d.phone) : (d.website ?? '');
   }
-  /** The source as residents read it in the phone: the choice's words, without the link. */
-  readonly sourceSays = computed(() => {
-    const p = this.source();
-    return p.key === 'other' ? p.other : (SOURCE_CHOICES.find((c) => c.key === p.key)?.says ?? '');
-  });
-  /** The number on the phone's call button as residents read it ("0963 226 0916"), else the website. */
-  readonly previewNumber = computed(() => {
+  /*
+   * The phone is a copy of the app's Public contact page (Milagros-Mobile contact_list_parts.dart ContactDetailCard,
+   * 7d3d868). Proposal section 1 (Kim, 19 Dec 2026): the website is never written on a button; the app shows
+   * "Open official website" instead, so a long address cannot run past it.
+   */
+  /** The office under the name, only when it differs from the name, as the app shows it. */
+  readonly previewOffice = computed(() => {
     const d = this.draft();
-    return d.phone ? localPhone(d.phone) : (d.website ?? '');
+    const office = d.organization.trim();
+    return office && office !== (d.name || 'New contact') ? office : '';
+  });
+  /** The number as residents read it ("0963 226 0916"). */
+  readonly previewNumber = computed(() => localPhone(this.draft().phone));
+  /** The source as residents read it: the saved label, link included (the app shows public_source_label). */
+  readonly previewSource = computed(() => {
+    const d = this.draft();
+    if (d.public_source_label.trim()) return d.public_source_label;
+    return sourceLabel(this.source());
+  });
+  /** "Reported available" or "Reported unavailable" while the report is current; the app shows nothing otherwise. */
+  readonly previewAvailability = computed(() => {
+    const a = this.contact()?.state.availability;
+    if (!a || a.value === 'unknown') return '';
+    const now = Date.now(),
+      from = Date.parse(a.checked_at ?? ''),
+      to = Date.parse(a.expires_at ?? '');
+    if (!(from <= now && to > now)) return '';
+    return a.value === 'reported_available' ? 'Reported available' : 'Reported unavailable';
+  });
+  /** The card's one note: "We can’t be sure someone will answer." when there is a number, then the fallback. */
+  readonly previewNote = computed(() => {
+    const d = this.draft();
+    return [d.phone ? 'We can’t be sure someone will answer.' : '', d.fallback.trim()].filter(Boolean).join(' ');
   });
   readonly phoneCaption = computed(() => {
     const c = this.contact();
@@ -1006,15 +1024,6 @@ export class LiveCoordinationPage {
   });
   open(c: CoordinationContact) {
     void this.router.navigate(['/sakuna/hotlines/verify', c.id]);
-  }
-  /** The other published contacts, read once, for the phone preview. A failure leaves the phone with this contact only. */
-  private async readNeighbours() {
-    const g = this.generation;
-    const page = await Promise.resolve()
-      .then(() => this.api.publicList({ limit: 6 }, this.controller?.signal))
-      .catch(() => null);
-    if (g !== this.generation || !page) return;
-    this.neighbours.set(page.items.filter((p) => p.id !== this.contact()?.id).slice(0, 4));
   }
   /** Barangays typed as IDs, when the barangay list could not be read. */
   setArray(key: (typeof this.arrayFields)[number], value: string) {

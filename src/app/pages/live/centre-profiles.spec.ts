@@ -737,3 +737,121 @@ describe('center page: Readiness sends what Setup holds', () => {
     expect(p.ownSubmission()).toBe(true);
   });
 });
+
+/**
+ * Section 3 of "Phone previews in the portal vs the app" (Kim approved, 19 Dec 2026): Public preview draws the app's
+ * Center detail (connected_centres_screen.dart _detailPage, centre_detail_view.dart and app_en.arb at mobile 7d3d868).
+ * When the app's words change, this test and the preview change with them.
+ */
+describe('Public preview is the app’s Center detail (section 3, 19 Dec 2026)', () => {
+  const now = Date.parse('2026-12-19T02:00:00Z');
+  const shared = (over: Record<string, unknown> = {}) =>
+    ({
+      id: 'centre',
+      version: 1,
+      content_revision: 1,
+      name: 'Sample Centre: Matanglad',
+      barangay: 'Matanglad',
+      address: 'Sample address only',
+      latitude: 12.2,
+      longitude: 123.5,
+      location_state: 'supplied_unconfirmed',
+      reported_capacity: null,
+      reported_status: 'Standby',
+      occupancy: null,
+      usable_capacity: null,
+      admission: 'unavailable',
+      navigation_authority: 'unavailable',
+      reported_services: unknownReportedServices(),
+      services_checked_at: '2026-12-18T10:00:00Z',
+      shared_at: '2026-12-16T08:02:00Z',
+      expires_at: '2027-03-16T08:02:00Z',
+      server_time: new Date(now).toISOString(),
+      valid_until: new Date(now + 30000).toISOString(),
+      ...over,
+    }) as any;
+  async function open(p: unknown) {
+    const s = await setup();
+    s.page.dialog.set('preview');
+    s.page.publicRecord.set(p as any);
+    s.fixture.detectChanges();
+    const el: HTMLElement = s.fixture.nativeElement,
+      cd = () => el.querySelector('.dlg app-phone-frame')!,
+      facts = () =>
+        Array.from(el.querySelectorAll('.cd .cdfact')).map((r) =>
+          Array.from(r.children)
+            .map((c) => c.textContent!.trim())
+            .join(' = '),
+        ),
+      click = (sel: string) => {
+        el.querySelector<HTMLButtonElement>(sel)!.click();
+        s.fixture.detectChanges();
+      };
+    return { ...s, el, cd, facts, click };
+  }
+  it('draws the header card, Reported by staff, the footnote, Sharing and Open in maps in the app’s words', async () => {
+    const { cd, facts, el } = await open(shared());
+    expect(cd().textContent).toContain('Center detail');
+    expect(cd().textContent).not.toContain('Evacuation centers');
+    expect(el.querySelector('.cdname')!.textContent).toBe('Sample Centre: Matanglad');
+    expect(el.querySelector('.cdmeta')!.textContent).toBe('Matanglad, Milagros, Masbate');
+    expect(el.querySelector('.cdchip')!.textContent).toBe('Reported standby');
+    expect(el.querySelector('svg.cdmap image')).not.toBeNull();
+    expect(el.querySelector('.cdosm')!.textContent).toBe('© OpenStreetMap contributors');
+    expect(el.querySelector('.cdghead b')!.textContent).toBe('Reported by staff');
+    expect(facts()).toEqual([
+      'Status = Standby',
+      'Capacity = Not recorded',
+      'Address = Sample address only',
+      'Services (9) = Not confirmed',
+    ]);
+    expect(el.querySelector('.cdfoot')!.textContent).toBe('Space and safe routes are not confirmed here. Ask center staff before you go.');
+    expect(Array.from(el.querySelectorAll('.cdgroup .cdghead b')).map((b) => b.textContent)).toEqual(['Reported by staff', 'Sharing']);
+    expect(el.querySelector('.cdsum')!.textContent).toBe('expires 16 Mar');
+    expect(el.querySelector('.cdmaps')!.textContent).toBe('Open in maps');
+    expect(cd().textContent).not.toContain('Reported closed');
+  });
+  it('opens Services and Sharing as the app does, counting only what staff reported', async () => {
+    const { facts, click, el } = await open(
+      shared({
+        reported_capacity: 1250,
+        reported_services: { ...unknownReportedServices(), water: 'available', generator: 'unavailable' },
+      }),
+    );
+    expect(facts()).toContain('Capacity = 1,250');
+    expect(facts()).toContain('Services (9) = 2 reported');
+    expect(facts()).toContain('Services checked = 18 Dec 2026, 6:00 PM');
+    expect(el.querySelector('.cdsvclist')).toBeNull();
+    click('.cdsvc');
+    const list = Array.from(el.querySelectorAll('.cdsvclist .cdfact')).map((r) => r.textContent);
+    expect(list).toHaveLength(9);
+    expect(list[0]).toBe('WaterReported available');
+    expect(list[3]).toBe('GeneratorReported unavailable');
+    expect(list[1]).toBe('HygieneNot confirmed');
+    click('.cdgroup:last-of-type .cdghead');
+    expect(facts()).toContain('Shared = 16 Dec 2026, 4:02 PM');
+    expect(facts()).toContain('Sharing expires = 16 Mar 2027, 4:02 PM');
+    expect(el.querySelector('.cdsum')).toBeNull();
+  });
+  it('says a closed center is closed and offers no directions; with no map point it shows no map', async () => {
+    const closed = await open(shared({ reported_status: 'Closed' }));
+    expect(closed.el.querySelector('.cdchip')!.textContent).toBe('Reported closed');
+    expect(closed.el.querySelector('.cdchip')!.classList).toContain('bad');
+    expect(closed.el.querySelector('.cdtext')!.textContent).toBe('Reported closed. Choose another center or contact local staff.');
+    expect(closed.el.querySelector('.cdmaps')).toBeNull();
+    TestBed.resetTestingModule();
+    const nowhere = await open(shared({ latitude: null, longitude: null, reported_status: 'Open' }));
+    expect(nowhere.el.querySelector('.cdchip')!.classList).toContain('good');
+    expect(nowhere.facts()).toContain('Location = Not recorded');
+    expect(nowhere.el.querySelector('svg.cdmap')).toBeNull();
+    expect(nowhere.el.querySelector('.cdosm')).toBeNull();
+    expect(nowhere.el.querySelector('.cdmaps')).toBeNull();
+  });
+  it('uses the app’s words when no current shared profile can be shown', async () => {
+    const { el } = await open(null);
+    expect(el.querySelector('.cdh3')!.textContent).toBe('Public center information unavailable');
+    expect(el.querySelector('.cd .cdtext')!.textContent).toBe(
+      'A current shared profile cannot be shown. This does not mean no evacuation support is available.',
+    );
+  });
+});

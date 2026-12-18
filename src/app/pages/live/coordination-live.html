@@ -442,18 +442,24 @@
     }
   </div>
   <aside class="rside" aria-label="As residents see it">
-    <app-phone-frame title="Emergency contacts">
-      <div class="pc" [class.off]="!contact()?.publication_current">
-        <b>{{draft().name||'New contact'}}</b
-        ><span>{{draft().organization||'Organization'}} · {{draft().group}}</span>@if(draft().source_checked_at){<span
-          >Checked {{fmtDate(draft().source_checked_at)}} · {{sourceSays()}}</span
-        >}@if(draft().fallback){<span>{{draft().fallback}}</span>}@if(draft().phone||draft().website){<span class="call"
-          ><app-icon [name]="draft().phone?'phone':'browser'" [size]="13" />{{previewNumber()}}</span
-        >}
+    <!-- A copy of the app's Public contact page (Milagros-Mobile directory/connected_public_directory.dart and
+         contact_list_parts.dart ContactDetailCard, 7d3d868): the 911 bar, then the contact's card. -->
+    <app-phone-frame title="Public contact" [refresh]="true">
+      <div class="sos">
+        <div><b>Life in danger?</b><span>National emergency line</span></div>
+        <span class="sosbtn"><app-icon name="phone" [size]="14" />Call 911</span>
       </div>
-      @for(n of neighbours();track n.id){
-      <div class="pc dim"><b>{{n.name}}</b><span>{{n.organization}} · {{n.group}}</span></div>
-      }
+      <div class="pc" [class.off]="!contact()?.publication_current">
+        <b class="pname">{{draft().name||'New contact'}}</b>
+        @if(previewOffice()){<span>{{previewOffice()}}</span>}
+        @if(draft().phone){<span class="pnum">{{previewNumber()}}</span>}
+        @if(draft().public_location){<span>{{draft().public_location}}</span>}
+        @if(previewAvailability()){<span>{{previewAvailability()}}</span>}
+        @if(draft().phone){<span class="pbtn fill"><app-icon name="phone" [size]="14" />Open phone dialer</span>}
+        @if(draft().website){<span class="pbtn line"><app-icon name="browser" [size]="14" />Open official website</span>}
+        @if(draft().source_checked_at){<small class="pmeta">Checked {{fmtDate(draft().source_checked_at)}} · Source: {{previewSource()}}</small>}
+        @if(previewNote()){<p class="pnote"><app-icon name="info" [size]="12" /><span>{{previewNote()}}</span></p>}
+      </div>
     </app-phone-frame>
     <p class="phcap">{{phoneCaption()}}</p>
   </aside>

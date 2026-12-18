@@ -520,14 +520,16 @@ export class LiveAlertsPage {
       return { id, name: c?.name ?? this.communityName(id), residents: c ? (c.member_count ?? 0) : null, stale: this.needsCheck(id) ?? 0 };
     });
   }
-  /** The preview's area line (the app shows it without a label): the app's whole-municipality label, or the chosen communities' names in order, as the server
-   *  words it for a resident (who sees only the communities they are in). */
-  affectedArea(d: AlertContent) {
-    if (d.audience === 'municipality_public') return 'Municipality-wide public advisory';
+  /** The preview's area line (the app shows it without a label): the app's whole-municipality label, or, as the server
+   *  words it for one resident (be alerts/service.ts publicDto), only the community that resident is in. With several
+   *  communities the phone shows a resident of the first, and a note under it says each resident sees their own. */
+  affectedArea(d: AlertContent): { line: string; note?: string } {
+    if (d.audience === 'municipality_public') return { line: 'Municipality-wide public advisory' };
     const names = this.chosenCommunities(d)
       .map((c) => c.name)
       .sort((x, y) => x.localeCompare(y, 'en'));
-    return names.join(', ');
+    if (names.length < 2) return { line: names[0] ?? '' };
+    return { line: names[0], note: 'Shown for a resident of ' + names[0] + '. Each resident sees only their own community.' };
   }
   /** Owner's pick (board AdvSum-A, 10 Dec 2026): the stage as one pill at the title's right, and its tone. */
   stagePill(a: CanonicalAlert) {
@@ -961,12 +963,17 @@ export class LiveAlertsPage {
   /** Owner (14 Dec 2026): the phone beside the advisory's page: current while it is in effect, ended once withdrawn,
    *  replaced or past its expiry, otherwise not yet in effect. */
   phoneOf(b: AlertBundle): AdvisoryPhoneView {
-    const a = b.advisory;
-    if (this.isEnded(a.state)) return this.phoneView(a.content, 'ended', a.state === 'Withdrawn' ? 'Withdrawn' : 'Replaced');
-    if (a.published_at && this.now() >= Date.parse(a.content.expires_at)) return this.phoneView(a.content, 'ended', 'Ended');
-    return this.phoneView(a.content, a.published_at && this.validNow() ? 'current' : 'later');
+    const a = b.advisory,
+      // be alerts/push.ts advisoryRoute: with the advisory push template paused only Danger still reaches the lock screen.
+      noLockNotice = !!b.audience?.template_paused && a.content.level !== 'danger';
+    if (this.isEnded(a.state))
+      return { ...this.phoneView(a.content, 'ended', a.state === 'Withdrawn' ? 'withdrawn' : 'superseded'), noLockNotice };
+    if (a.published_at && this.now() >= Date.parse(a.content.expires_at))
+      return { ...this.phoneView(a.content, 'ended', 'expired'), noLockNotice };
+    return { ...this.phoneView(a.content, a.published_at && this.validNow() ? 'current' : 'later'), noLockNotice };
   }
-  private phoneView(d: AlertContent, phase: AdvisoryPhoneView['phase'], endedWord?: string): AdvisoryPhoneView {
+  private phoneView(d: AlertContent, phase: AdvisoryPhoneView['phase'], ended?: AdvisoryPhoneView['ended']): AdvisoryPhoneView {
+    const area = this.affectedArea(d);
     return {
       title: d.title,
       body: d.body,
@@ -974,13 +981,13 @@ export class LiveAlertsPage {
       action: d.protective_action,
       help: d.assistance,
       authority: d.authority,
-      area: this.affectedArea(d),
+      area: area.line,
+      areaNote: area.note,
       issued: d.issued_at ? this.when(d.issued_at) : '',
       expires: d.expires_at ? this.when(d.expires_at) : '',
-      push: d.push_text,
       sms: d.sms_text,
       phase,
-      endedWord,
+      ended,
     };
   }
   setAudience(value: AlertContent['audience']) {

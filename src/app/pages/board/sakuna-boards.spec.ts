@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { appContactSections } from './sakuna-hotlines-board';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -647,16 +648,21 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     await t.settle(() => !t.body.querySelector<HTMLButtonElement>('button[aria-label="Move TEST live desk down"]')!.disabled);
     expect(t.text()).not.toContain('TEST internal desk');
     const phone = t.body.querySelector('.phone')!.textContent!;
+    // Proposal section 2 (Kim, 19 Dec 2026): the app's grouped list (contact_list_parts.dart, 7d3d868), in its words.
     for (const words of [
       'Emergency contacts',
-      'Public contacts',
-      'Life in danger? Call 911',
+      'Life in danger?',
+      'National emergency line',
+      'Call 911',
       'Search office or service',
-      'Responders',
-      'Reported available',
-      'View verified contact',
+      'TEST live desk',
+      'Responders · Reported available',
+      'Availability is not confirmed. Tap a contact to check it before calling.',
     ])
       expect(phone).toContain(words);
+    for (const old of ['Public contacts', 'Find verified local', 'View verified contact', 'Refresh contacts', 'Service'])
+      expect(phone).not.toContain(old);
+    expect([...t.body.querySelectorAll('.phone .psec')].map((s) => s.textContent)).toEqual(['Responders']);
     expect(phone).not.toContain('TEST verified desk');
     // Not verified: no switch, a link to verify it on the contact page.
     expect(t.hrefs()).toContain('/sakuna/hotlines/verify/c3');
@@ -894,5 +900,25 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(list).not.toContain('No public contact yet');
     expect(t.text()).not.toContain('Add contact');
     expect(t.hrefs().filter((h) => h!.startsWith('/sakuna/hotlines/verify/'))).toEqual([]);
+  });
+});
+
+describe('Proposal section 2 (Kim, 19 Dec 2026): the hotlines phone groups contacts as the app does', () => {
+  it('orders MDRRMO, Agencies, Hospitals, Responders; PNP and BFP sit under Agencies; empty groups are left out', () => {
+    const list = [
+      { id: 'r', group: 'Responder' as const },
+      { id: 'p', group: 'PNP' as const },
+      { id: 'h', group: 'Hospital' as const },
+      { id: 'b', group: 'BFP' as const },
+      { id: 'm', group: 'MDRRMO' as const },
+      { id: 'a', group: 'Agency' as const },
+    ];
+    expect(appContactSections(list).map((s) => [s.name, s.rows.map((r) => r.id).join('')])).toEqual([
+      ['MDRRMO', 'm'],
+      ['Agencies', 'pba'],
+      ['Hospitals', 'h'],
+      ['Responders', 'r'],
+    ]);
+    expect(appContactSections([{ group: 'Hospital' as const }]).map((s) => s.name)).toEqual(['Hospitals']);
   });
 });

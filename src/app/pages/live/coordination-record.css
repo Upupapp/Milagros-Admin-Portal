@@ -524,36 +524,106 @@
   display: flex;
   justify-content: flex-end;
 }
-/* The phone: the contact as residents will see it, the other published ones dimmed under it. */
-.pc {
+/* The phone: the app's Public contact page (contact_list_parts.dart EmergencyCallBar and ContactDetailCard). */
+.sos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-radius: var(--r-lg);
+  background: var(--app-danger);
+  color: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+.sos div {
   display: grid;
+}
+.sos b {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.sos span {
+  font-size: var(--fs-2xs);
+}
+.sos .sosbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  color: var(--app-danger);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.pc {
+  display: flex;
+  flex-direction: column;
   gap: var(--s-1);
   padding: var(--s-3);
   border-radius: var(--r-lg);
   background: var(--white);
   box-shadow: var(--shadow-sm);
+  overflow-wrap: anywhere;
 }
-.pc b {
-  font-size: var(--fs-sm);
+.pc .pname {
+  font-size: var(--fs-md);
+  font-weight: 600;
   color: var(--ink);
 }
-.pc .call {
+.pc .pnum {
+  margin-top: var(--s-1);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+/* The app's FilledButton and OutlinedButton: one line of fixed words, never the number or the address. */
+.pc .pbtn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--s-1);
-  margin-top: var(--s-1);
+  margin-top: var(--s-2);
   min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
   border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pc .pbtn.fill {
   background: var(--brand);
   color: var(--white);
-  font-weight: 600;
+}
+.pc .pbtn.line {
+  border: 1px solid var(--brand);
+  color: var(--brand);
+}
+.pc .pbtn + .pbtn {
+  margin-top: var(--s-1);
+}
+.pc .pmeta {
+  margin-top: var(--s-2);
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+}
+.pc .pnote {
+  display: flex;
+  gap: var(--s-1);
+  margin: var(--s-1) 0 0;
+  font-size: var(--fs-2xs);
+  color: var(--muted);
+}
+.pc .pnote app-icon {
+  flex: none;
+  margin-top: 1px;
 }
 .pc.off {
   outline: 1px dashed var(--brand-300);
-}
-.pc.dim {
-  opacity: 0.45;
 }
 .phcap {
   margin: 0;

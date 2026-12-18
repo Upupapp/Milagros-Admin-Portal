@@ -33,6 +33,31 @@ const GROUP_LABEL: Record<CoordinationGroup, string> = {
   Hospital: 'Hospitals',
   Agency: 'Agencies',
 };
+/** The app's Emergency contacts sections, in order (Milagros-Mobile contact_list_parts.dart, 7d3d868). */
+const APP_SECTIONS = ['MDRRMO', 'Agencies', 'Hospitals', 'Responders'] as const;
+const APP_SECTION: Record<CoordinationGroup, (typeof APP_SECTIONS)[number]> = {
+  MDRRMO: 'MDRRMO',
+  Agency: 'Agencies',
+  PNP: 'Agencies',
+  BFP: 'Agencies',
+  Hospital: 'Hospitals',
+  Responder: 'Responders',
+};
+/** The app's row icons (contactIcon), drawn with the portal's nearest icons; red for disaster and fire. */
+const APP_ICON: Record<CoordinationGroup, { icon: string; red: boolean }> = {
+  MDRRMO: { icon: 'alert', red: true },
+  BFP: { icon: 'alert', red: true },
+  PNP: { icon: 'shield', red: false },
+  Agency: { icon: 'building', red: false },
+  Hospital: { icon: 'plus-circle', red: false },
+  Responder: { icon: 'heart', red: false },
+};
+/** The public list as the app groups it: its sections in order, empty ones left out (GroupedContactList). */
+export function appContactSections<T extends { group: CoordinationGroup }>(list: readonly T[]) {
+  const out = new Map<string, T[]>(APP_SECTIONS.map((s) => [s, []]));
+  for (const p of list) out.get(APP_SECTION[p.group] ?? 'Agencies')!.push(p);
+  return [...out].filter(([, rows]) => rows.length).map(([name, rows]) => ({ name, rows }));
+}
 /** The editor and verification page of one contact (the Coordination directory's own page). */
 const CONTACT = '/sakuna/hotlines/verify/';
 
@@ -135,23 +160,35 @@ const CONTACT = '/sakuna/hotlines/verify/';
         <p class="bnote">Preview in the resident app</p>
         <!-- A copy of the app's Emergency contacts screen (Milagros-Mobile directory/connected_public_directory.dart),
              filled from the same public list the app reads, GET /coordination-contacts. -->
-        <app-phone-frame title="Emergency contacts">
-          <b class="ph3">Public contacts</b>
-          <span>Find verified local emergency contacts.</span>
-          <span class="tbtn"><app-icon name="phone" [size]="14" />Life in danger? Call 911</span>
+        <!-- Proposal section 2 (Kim, 19 Dec 2026): the owner's "Grouped" design (8 Dec), as contact_list_parts.dart
+             draws it at 7d3d868: the 911 bar, the search, one card per group, one footnote. -->
+        <app-phone-frame title="Emergency contacts" [refresh]="true">
+          <div class="sos">
+            <div><b>Life in danger?</b><span>National emergency line</span></div>
+            <span class="sosbtn"><app-icon name="phone" [size]="14" />Call 911</span>
+          </div>
           <span class="pfield"><app-icon name="search" [size]="14" />Search office or service</span>
-          <span class="pfield sel"><span><small>Service</small>All</span><app-icon name="down" [size]="14" /></span>
           @if (publicLoading()) {
-            <span class="pmuted">Checking current public contacts…</span>
+            <span class="pmuted">Checking current public contacts</span>
           } @else if (!publicAvailable()) {
             <div class="pcard"><b class="ph3">Directory unavailable</b><span>Current local contact information cannot be confirmed. If life is in danger, use 911.</span></div>
+          } @else if (!publicList().length) {
+            <span>No current verified public contacts match. This does not mean no help is available.</span>
           } @else {
-            @for (p of publicList(); track p.id) {
-              <div class="pcard"><b class="ph3">{{ p.name }}</b><span>{{ p.organization }}</span><span>{{ groupLabel(p.group) }}</span><span>{{ availabilityWords(p) }}</span><span class="tbtn in">View verified contact</span></div>
+            @for (s of sections(); track s.name) {
+              <b class="psec">{{ s.name }}</b>
+              <div class="pcard plist">
+                @for (p of s.rows; track p.id) {
+                  <div class="prow">
+                    <span class="pico" [class.red]="rowIcon(p.group).red"><app-icon [name]="rowIcon(p.group).icon" [size]="14" /></span>
+                    <span class="pwho"><b>{{ p.name }}</b><small>{{ shortLine(p) }}</small></span>
+                    <span class="pcall"><app-icon [name]="p.phone ? 'phone' : 'browser'" [size]="14" /></span>
+                  </div>
+                }
+              </div>
             }
+            <p class="pnote"><app-icon name="info" [size]="12" /><span>Availability is not confirmed. Tap a contact to check it before calling.</span></p>
           }
-          <span class="tbtn">Refresh contacts</span>
-          <span>Listed availability does not confirm a connected call or dispatched help.</span>
         </app-phone-frame>
       </aside>
     </div>
@@ -203,12 +240,24 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field input { width: 100%; box-sizing: border-box; min-height: var(--ctl); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font: inherit; }
     .ph3 { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
-    /* The app's TextButton (app_theme.dart): gray, full width in the page's list so its label is centered; left in a card. */
-    .tbtn { display: flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: var(--ctl-lg); color: var(--muted); font-weight: 500; }
-    .tbtn.in { justify-content: flex-start; min-height: var(--ctl); }
+    /* The app's EmergencyCallBar, search field, section cards and rows (contact_list_parts.dart). */
+    .sos { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); background: var(--app-danger); color: var(--white); box-shadow: var(--shadow-sm); }
+    .sos div { display: grid; } .sos b { font-size: var(--fs-md); font-weight: 600; } .sos div span { font-size: var(--fs-2xs); }
+    .sosbtn { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); padding: 0 var(--s-3); border-radius: var(--r-pill); background: var(--white); color: var(--app-danger); font-size: var(--fs-sm); font-weight: 600; }
     .pfield { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--muted); }
-    .pfield.sel { justify-content: space-between; color: var(--ink); } .pfield small { display: block; font-size: var(--fs-3xs); color: var(--muted); }
     .pcard { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); }
+    .psec { margin-top: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .pcard.plist { gap: 0; padding: 0 var(--s-3); align-items: stretch; box-shadow: var(--shadow-sm); }
+    .prow { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; }
+    .prow + .prow { border-top: 1px solid var(--line); }
+    .pico { flex: none; width: var(--s-7); height: var(--s-7); border-radius: var(--r-sm); display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }
+    .pico.red { background: var(--rose-50); color: var(--rose); }
+    .pwho { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+    .pwho b { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+    .pwho small { font-size: var(--fs-2xs); color: var(--muted); }
+    .pcall { flex: none; width: var(--s-7); height: var(--s-7); border-radius: 50%; display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }
+    .pnote { display: flex; gap: var(--s-1); margin: 0; font-size: var(--fs-2xs); color: var(--muted); }
+    .pnote app-icon { flex: none; margin-top: 1px; }
     .pmuted { color: var(--muted); }
     .preview { display: flex; flex-direction: column; gap: var(--s-2); position: sticky; top: var(--s-4); }
     @media (max-width: 640px) {
@@ -301,6 +350,24 @@ export class SakunaHotlinesBoard {
         : p.availability === 'reported_unavailable'
           ? 'Reported unavailable'
           : 'Availability not confirmed';
+  }
+
+  /** The app's sections in its order (contact_list_parts.dart contactSection): PNP and BFP sit under Agencies. */
+  protected readonly sections = computed(() => appContactSections(this.publicList()));
+  /** The row's icon tile, red for MDRRMO and fire (contactIcon in the app). */
+  protected rowIcon(g: CoordinationGroup) {
+    return APP_ICON[g] ?? { icon: 'phone', red: false };
+  }
+  /** The line under the name: the short office name (contactShortName), then a reported availability, if any. */
+  protected shortLine(p: PublicCoordinationContact) {
+    const office = p.organization.trim();
+    const short = ['MDRRMO', 'PNP', 'BFP'].includes(p.group)
+      ? p.group
+      : /^[A-Z]{2,8}$/.test(office)
+        ? office
+        : (APP_SECTION[p.group] ?? p.group);
+    const said = this.availabilityWords(p);
+    return said === 'Availability not confirmed' ? short : `${short} · ${said}`;
   }
 
   protected readonly desc = 'The emergency contacts residents see in the app.';

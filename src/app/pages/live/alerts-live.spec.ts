@@ -597,7 +597,13 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(phone()).toContain('Sample exercise — example only');
     // Owner (14 Dec 2026): the preview matches the app's advisory page: the area without a prefix, the source in a closed
     // "Source and authority" fold under the card, the two tinted panels, Issued and Expires tiles, the feed note, the 911 button.
-    expect(phone()).toContain('Sample Bacolod community, Sample Tawad community');
+    // Section 4 (Kim, 19 Dec 2026): a resident sees only the community they are in (be alerts/service.ts publicDto), so
+    // the phone shows one, and a note under it says each resident sees their own.
+    expect(phone()).toContain('Sample Bacolod community');
+    expect(phone()).not.toContain('Sample Tawad community');
+    expect(el.querySelector('.cprev .pcap')!.textContent).toBe(
+      'Shown for a resident of Sample Bacolod community. Each resident sees only their own community.',
+    );
     expect(phone()).not.toContain('Affected area');
     expect(el.querySelector('.cprev .phone .phead .pstate')!.textContent).toBe('Current');
     const fold = el.querySelector<HTMLDetailsElement>('.cprev .phone details.pfold')!;
@@ -620,7 +626,10 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     // Owner (14 Dec 2026): the shared phone's tabs are In the app, Lock screen and SMS.
     click(el, 'Lock screen');
     fixture.detectChanges();
-    expect(phone()).toContain('Sample push.');
+    // Section 4 (Kim, 19 Dec 2026): the phone notification carries the title and the message (be alerts/push.ts
+    // advisoryNotice), not the push text.
+    expect(phone()).toContain('Sample body.');
+    expect(phone()).not.toContain('Sample push.');
     click(el, 'SMS');
     fixture.detectChanges();
     expect(phone()).toContain('Sample SMS.');
@@ -1348,5 +1357,40 @@ describe('Final run (11 Dec 2026): audience checks and the follow-up form', () =
     ]);
     expect(describeError(refused, labels)).toBe('Some details need fixing. Due date: choose a date. Finding: finding is required.');
     expect(describeError(refused)).not.toContain('due_on');
+  });
+});
+
+describe('section 4 (Kim, 19 Dec 2026): the advisory page phone follows what the server sends a resident', () => {
+  function page() {
+    const current = signal(actor(['View']));
+    TestBed.configureTestingModule({
+      imports: [LiveAlertsPage],
+      providers: [
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } },
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: signal(false) } },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'review' } }, paramMap: of(convertToParamMap({})) } },
+      ],
+    }).overrideComponent(LiveAlertsPage, { set: { template: '', imports: [] } });
+    return TestBed.createComponent(LiveAlertsPage).componentInstance;
+  }
+  const ended = (state: string, over: Record<string, unknown> = {}) => {
+    const b = bundle();
+    return { ...b, ...over, advisory: { ...b.advisory, state, published_at: b.server_time } } as AlertBundle;
+  };
+  it('marks withdrawn, superseded and expired advisories for the app’s words', () => {
+    const p = page();
+    expect(p.phoneOf(ended('Withdrawn')).ended).toBe('withdrawn');
+    expect(p.phoneOf(ended('Superseded')).ended).toBe('superseded');
+    const old = ended('Published');
+    old.advisory.content = { ...old.advisory.content, expires_at: new Date(Date.now() - 60_000).toISOString() };
+    expect(p.phoneOf(old)).toMatchObject({ phase: 'ended', ended: 'expired' });
+  });
+  it('says there is no lock-screen notice while advisory push is paused, except for Danger', () => {
+    const p = page(),
+      paused = ended('Published', { audience: { current: true, template_paused: true } });
+    expect(p.phoneOf(paused).noLockNotice).toBe(true);
+    paused.advisory.content = { ...paused.advisory.content, level: 'danger' };
+    expect(p.phoneOf(paused).noLockNotice).toBe(false);
+    expect(p.phoneOf(ended('Published')).noLockNotice).toBe(false);
   });
 });

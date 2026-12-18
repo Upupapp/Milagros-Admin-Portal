@@ -9,16 +9,27 @@ export interface AdvisoryPhoneView {
   action: string | null;
   help: string | null;
   authority: string;
+  /** The area line as one resident gets it: their own community, or the app's whole-municipality label. */
   area: string;
+  /** Under the phone when the advisory reaches several communities: each resident sees only their own. */
+  areaNote?: string;
   issued: string;
   expires: string;
-  push: string;
   sms: string;
-  /** current: in effect now; later: not yet in effect (a draft, or before its issue time); ended: withdrawn, replaced or expired. */
+  /** current: in effect now; later: not yet in effect (a draft, or before its issue time); ended: withdrawn, superseded or expired. */
   phase: 'current' | 'later' | 'ended';
-  /** For an ended advisory: Withdrawn, Replaced or Ended. */
-  endedWord?: string;
+  /** For an ended advisory, which end: the app words each one differently and hides more for withdrawn and superseded. */
+  ended?: 'withdrawn' | 'superseded' | 'expired';
+  /** True when residents get no lock-screen notice for it (advisory push paused, and it is not Danger). */
+  noLockNotice?: boolean;
 }
+
+/** The app's state line on an ended advisory (remote_citizen_advisories_screen.dart `_state`, mobile 7d3d868). */
+export const ENDED_WORDS: Record<NonNullable<AdvisoryPhoneView['ended']>, string> = {
+  withdrawn: 'Withdrawn · do not act on this message',
+  superseded: 'Superseded · check current guidance',
+  expired: 'Expired · historical message',
+};
 
 const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
   info: { text: 'Info', tone: 'tone-slate' },
@@ -35,7 +46,10 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
  *   remote_citizen_advisories_screen.dart): the state, title and area in a tinted head, the level, the message, What to do
  *   and Available assistance (or the app's note when they are not current), the times, the folded source, the feed note
  *   and the call button.
- * - Lock screen: the notification with the advisory's title and its push text (the message when there is none).
+ * - Lock screen: the notification as the server sends it (be alerts/push.ts advisoryNotice): the advisory's title and its
+ *   message. When advisory push is paused and it is not Danger, residents get no lock-screen notice, and the tab says so.
+ * Withdrawn and superseded advisories show only the state, the title (withdrawn only) and the note, because the server
+ * stops sending the rest to residents (be alerts/service.ts publicDto). An expired one keeps its level, message and times.
  * - SMS: the text message.
  * It only displays: it sends, saves and calls nothing, and it is never a link.
  */
@@ -59,19 +73,19 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
             <div class="pcard">
               <div class="phead" [class.later]="v.phase === 'later'" [class.ended]="v.phase === 'ended'">
                 <span class="pstate">{{ stateWord() }}</span>
-                @if (v.title) { <b class="pst">{{ v.title }}</b> }
-                @if (v.area) { <span class="parea">{{ v.area }}</span> }
+                @if (v.title && v.ended !== 'superseded') { <b class="pst">{{ v.title }}</b> }
+                @if (v.area && !hidden()) { <span class="parea">{{ v.area }}</span> }
               </div>
               <div class="pbody">
-                @if (v.phase !== 'ended' && level(); as lv) { <span [class]="'pill plain plv ' + lv.tone">{{ lv.text }}</span> }
-                @if (v.body) { <p class="pmsg">{{ v.body }}</p> }
+                @if (!hidden() && level(); as lv) { <span [class]="'pill plain plv ' + lv.tone">{{ lv.text }}</span> }
+                @if (v.body && !hidden()) { <p class="pmsg">{{ v.body }}</p> }
                 @if (v.phase === 'current') {
                   @if (v.action) { <div class="ppanel act"><span class="pico"><app-icon name="user" [size]="12" /></span><span><b>What to do</b>{{ v.action }}</span></div> }
                   @if (v.help) { <div class="ppanel help"><span class="pico"><app-icon name="building" [size]="12" /></span><span><b>Available assistance</b>{{ v.help }}</span></div> }
                 } @else {
                   <p class="pinfo"><app-icon name="info" [size]="12" /><span>Protective actions from this message are not presented as current. Check the latest verified guidance.</span></p>
                 }
-                @if (v.issued || v.expires) {
+                @if (!hidden() && (v.issued || v.expires)) {
                   <div class="ptimes">
                     @if (v.issued) { <span><small>Issued</small>{{ v.issued }}</span> }
                     @if (v.expires) { <span><small>Expires</small>{{ v.expires }}</span> }
@@ -79,7 +93,7 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
                 }
               </div>
             </div>
-            @if (v.authority) {
+            @if (v.authority && !hidden()) {
               <details class="pfold"><summary>Source and authority<app-icon name="down" [size]="12" /></summary><div class="prow"><span>From</span><span>{{ v.authority }}</span></div></details>
             }
             <p class="pinfo"><app-icon name="info" [size]="12" /><span>An unavailable or empty feed does not mean there is no danger.</span></p>
@@ -88,11 +102,15 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
         } @else if (tab() === 'lock') {
           <div class="clock" aria-hidden="true"><span>Monday</span><b>9:41</b></div>
           <div class="pscreen">
-            <div class="pnote">
-              <span class="papp"><span class="pm" aria-hidden="true">M</span>Milagros<span class="pnow">now</span></span>
-              @if (v.title) { <b>{{ v.title }}</b> }
-              <span class="pclip">{{ v.push || v.body || 'The push text appears here.' }}</span>
-            </div>
+            @if (v.noLockNotice) {
+              <p class="pnone">Phone notifications for advisories are paused, so residents get no lock-screen notice. They see it only in Alerts.</p>
+            } @else {
+              <div class="pnote">
+                <span class="papp"><span class="pm" aria-hidden="true">M</span>Milagros<span class="pnow">now</span></span>
+                @if (v.title) { <b>{{ v.title }}</b> }
+                <span class="pclip">{{ v.body || 'The message appears here.' }}</span>
+              </div>
+            }
           </div>
         } @else {
           <div class="pbar sms"><span class="pm big" aria-hidden="true">M</span><b>Milagros</b></div>
@@ -105,6 +123,7 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
         <span class="home" aria-hidden="true"></span>
       </div>
     </div>
+    @if (v.areaNote && tab() === 'app' && !hidden()) { <p class="pcap">{{ v.areaNote }}</p> }
   `,
   styles: `
     :host { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); min-width: 0; }
@@ -171,6 +190,8 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
     .pday { align-self: center; color: var(--muted); font-size: var(--fs-2xs); }
     .psms { align-self: flex-start; max-width: 85%; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); color: var(--ink); white-space: pre-line; }
     .pcount { color: var(--muted); font-size: var(--fs-2xs); }
+    .pnone { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--white); color: var(--text); }
+    .pcap { margin: 0; align-self: stretch; text-align: center; font-size: var(--fs-xs); color: var(--muted); }
   `,
 })
 export class AdvisoryPhone {
@@ -179,8 +200,10 @@ export class AdvisoryPhone {
   protected readonly level = computed(() => LEVEL_LOOK[this.view().level] ?? null);
   protected readonly stateWord = computed(() => {
     const v = this.view();
-    return v.phase === 'current' ? 'Current' : v.phase === 'later' ? 'Not yet in effect' : (v.endedWord ?? 'Ended');
+    return v.phase === 'current' ? 'Current' : v.phase === 'later' ? 'Not yet in effect' : ENDED_WORDS[v.ended ?? 'expired'];
   });
+  /** Withdrawn or superseded: the server sends residents no message, area, level, times or source. */
+  protected readonly hidden = computed(() => this.view().ended === 'withdrawn' || this.view().ended === 'superseded');
   protected texts(n: number) {
     return Math.ceil(n / 153);
   }

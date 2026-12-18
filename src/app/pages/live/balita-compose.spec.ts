@@ -286,13 +286,13 @@ describe('Balita compose (BALITA-SPEC §4-§5, BL-20 to BL-22, BL-26)', () => {
     o.type('#bl-title', 'Sample advisory (test only)');
     o.type('#bl-text', 'SAMPLE TEXT.');
     const phone = () => o.body.querySelector('app-balita-phone')!.textContent!.replace(/\s+/g, ' ');
-    // FE-02: the app's chips (balita_screen.dart): Lahat, Abiso, the My barangay chip, then Programa.
+    // The app's chips (balita_screen.dart, 14 Dec 2026): All, Advisories, the My barangay chip, then More.
     expect(
       o
         .q('app-balita-phone .chips span')
         .map((s) => s.textContent!.trim())
         .slice(0, 4),
-    ).toEqual(['Lahat', 'Abiso', 'My barangay', 'Programa']);
+    ).toEqual(['All', 'Advisories', 'My barangay', 'More']);
     expect(phone()).toContain('Your post · preview');
     expect(o.q('app-balita-phone .bar > span').map((s) => s.textContent!.trim())).toEqual(['Home', 'Tulong', 'Balita', 'Events', 'Menu']);
     const sel = o.body.querySelector<HTMLSelectElement>('select[aria-label="Preview"]')!;

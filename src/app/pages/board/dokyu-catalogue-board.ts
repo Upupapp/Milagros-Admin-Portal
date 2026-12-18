@@ -17,6 +17,51 @@ import { PhoneFrame } from './phone-frame';
 import { serviceStatus } from '../../core/status';
 import { RowOpen } from '../row-open';
 
+/** The words of the app's request form (Milagros-Mobile 7d3d868, lib/l10n/app_en.arb and requirement_uploader.dart). */
+export const DOKYU_FORM_WORDS = {
+  purpose: 'Purpose (required)',
+  hintRecord: 'e.g. For school enrollment. Record of: full name, date and place of birth',
+  hintDokyu: 'e.g. For employment',
+  requirements: 'Requirements',
+  optional: 'Optional',
+  staffHandled: 'Handled by our staff during processing — no document to upload here.',
+  submitRequest: 'Submit request',
+  continueToPayment: 'Continue to payment',
+} as const;
+
+/**
+ * The app's Dokyu services, by the key it knows them by (lib/services/mock_catalog.dart at 7d3d868). The app lays the
+ * server's catalogue over its own list (matching the key or the server's mobile_key), so a service it does not list has
+ * no request screen in the app. One with a formSpec opens the step-by-step form (service_request_wizard_screen.dart);
+ * the rest open the one-page request form this page draws. Update with the app.
+ */
+const APP_DOKYU_FORM = new Set(['dokyu_cedula', 'dokyu_business_new', 'dokyu_rpt', 'mcro_live_birth', 'mcro_death_certificate']);
+const APP_DOKYU_WIZARD = new Set([
+  'dokyu_barangay_clearance',
+  'dokyu_residency',
+  'dokyu_indigency',
+  'dokyu_barangay_business_clearance',
+  'dokyu_barangay_certification',
+  'dokyu_first_time_jobseeker',
+  'dokyu_senior_citizen_id',
+  'dokyu_marriage_license',
+  'dokyu_marriage_certificate_copy',
+  'dokyu_delayed_birth_registration',
+  'dokyu_delayed_death_registration',
+  'dokyu_fetal_death',
+  'dokyu_barangay_cert_late_birth',
+  'dokyu_barangay_cert_death',
+  'dokyu_pet_registration',
+  'dokyu_locational_clearance',
+]);
+/** Which screen the app opens for a Dokyu service: the one-page form, the step-by-step form, or none. */
+export function appScreenFor(key: string, mobileKey?: string | null): 'form' | 'wizard' | 'none' {
+  const keys = [key, mobileKey].filter((k): k is string => !!k);
+  if (keys.some((k) => APP_DOKYU_WIZARD.has(k))) return 'wizard';
+  if (keys.some((k) => APP_DOKYU_FORM.has(k))) return 'form';
+  return 'none';
+}
+
 /** A row of `GET /staff/services`; the server also sends the row's `version` (sent back with a pause or resume). */
 type Row = ServiceRow & { version?: number };
 /** The public catalogue's copy of a published or paused service (what residents see). */
@@ -162,33 +207,49 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
               @case ('preview') {
                 @if (pub(); as p) {
                   <div class="seen">
-                    <!-- FE-02: a copy of the app's request form (Milagros-Mobile shared/new_request_screen.dart): the service name in
-                         the app bar, the Process card, Purpose, Requirements with one upload box each, and the app's own button. -->
+                    <!-- A copy of the app's request form (Milagros-Mobile shared/new_request_screen.dart and
+                         widgets/requirement_uploader.dart at 7d3d868): the service name in the app bar, the Process card,
+                         "Purpose (required)", Requirements with one white card each, and the app's own button. A service the app
+                         opens as a step-by-step form, or has no request screen for, is said in words instead. -->
+                    @if (appScreen() === 'form') {
                     <div class="pview" tabindex="0" role="region" aria-label="The app's request form, scrolls">
                       <app-phone-frame [title]="s.name" [label]="'The ' + s.name + ' request form in the app, with ' + reqs().length + (reqs().length === 1 ? ' requirement' : ' requirements')">
                         @if (process().length) {
                           <div class="pcard"><span class="ph"><app-icon name="clock" [size]="14" />Process</span>
                             <span class="steps">@for (x of process(); track $index) { <span class="step"><i>{{ $index + 1 }}</i>{{ x }}</span> }</span></div>
                         }
-                        <span class="flabel">Purpose</span>
-                        <span class="finput">e.g. Employment requirement, medical assistance for hospital bill...</span>
-                        <b class="rh">Requirements</b>
-                        <span class="rsub">Attach a document for each requirement below.</span>
+                        <span class="flabel">{{ words.purpose }}</span>
+                        <span class="finput">{{ purposeHint() }}</span>
+                        <b class="rh">{{ words.requirements }}</b>
                         @for (r of reqs(); track r.label) {
-                          <span class="rl">{{ r.label }}@if (!r.mandatory || optionalWording(r.label)) { <em>Optional</em> }</span>
-                          @if (staffHandled(r.label)) {
-                            <span class="staff"><app-icon name="info" [size]="14" />Handled by our staff during processing — no document to upload here.</span>
-                          } @else {
-                            <span class="up"><app-icon name="doc" [size]="18" />Upload {{ r.label }}</span>
-                          }
+                          <span class="rcard">
+                            <span class="rl"><span class="rn">{{ r.label }}@if (recordDetails(r.label)) { <app-icon name="info" [size]="12" /> }</span>@if (!r.mandatory || optionalWording(r.label)) { <em>{{ words.optional }}</em> }</span>
+                            @if (recordDetails(r.label)) {
+                            } @else if (staffHandled(r.label)) {
+                              <span class="staff"><app-icon name="info" [size]="14" />{{ words.staffHandled }}</span>
+                            } @else {
+                              <span class="up"><app-icon name="upload" [size]="18" />Upload {{ withoutSampleNote(r.label) }}</span>
+                            }
+                          </span>
                         }
-                        <span class="go">{{ p.fee !== 'Free' ? 'Continue to Payment' : 'Submit Request' }}<app-icon [name]="p.fee !== 'Free' ? 'arrow' : 'send'" [size]="14" /></span>
+                        @if (paid()) {
+                          <span class="go">{{ words.continueToPayment }}<app-icon name="arrow" [size]="14" /></span>
+                        } @else {
+                          <span class="go"><app-icon name="send" [size]="14" />{{ words.submitRequest }}</span>
+                        }
                       </app-phone-frame>
                     </div>
-                    <div class="about">
-                      <p>This is the app's request screen for the selected service, drawn from the same record the app reads.</p>
-                      <p>It follows the service as published.@if (s.can_manage) { A change shows here once you publish it with Edit service. }</p>
-                    </div>
+                    } @else if (appScreen() === 'wizard') {
+                      <p class="bempty">In the app, {{ s.name }} opens as a step-by-step form, not the one-page request form. This page can't draw that form yet, so no phone is shown.</p>
+                    } @else {
+                      <p class="bempty">The app has no request screen for {{ s.name }}, so residents can't request it in the app. No phone is shown.</p>
+                    }
+                    @if (appScreen() === 'form') {
+                      <div class="about">
+                        <p>This is the app's request screen for the selected service, drawn from the same record the app reads.</p>
+                        <p>It follows the service as published.@if (s.can_manage) { A change shows here once you publish it with Edit service. }</p>
+                      </div>
+                    }
                   </div>
                 } @else {
                   <p class="bempty">Not in the app, so residents have no request screen for it.</p>
@@ -262,8 +323,9 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
     .flabel { margin-top: var(--s-1); font-weight: 500; color: var(--ink); }
     .finput { min-height: var(--ctl-xl); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
     .rh { margin-top: var(--s-2); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
-    .rsub { color: var(--muted); }
-    .rl { display: flex; align-items: center; gap: var(--s-1); font-weight: 600; color: var(--ink); }
+    .rcard { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); }
+    .rl { display: flex; align-items: flex-start; gap: var(--s-1); font-weight: 600; color: var(--ink); }
+    .rn { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rn app-icon { margin-left: var(--s-1); vertical-align: -2px; color: var(--brand); }
     .rl em { padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--slate-50); color: var(--muted); font-style: normal; font-size: var(--fs-3xs); font-weight: 600; }
     .up { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); padding: var(--s-4) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--brand-200); background: var(--brand-50); color: var(--brand); font-weight: 600; text-align: center; }
     .staff { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--paper); color: var(--muted); line-height: 1.35; }
@@ -490,10 +552,45 @@ export class DokyuCatalogueBoard {
     const p = this.pub()?.process;
     return Array.isArray(p) ? p.map(String) : [];
   });
+  protected readonly words = DOKYU_FORM_WORDS;
   /** The app's rule for a requirement residents never upload a file for (requirement_document_type.dart). */
   protected staffHandled(label: string) {
     return /brief interview|case study|case assessment|details of the record being requested/i.test(label);
   }
+  /** "Details of the record being requested": the app shows only its name and the (i) tip, no box (requirement_uploader.dart). */
+  protected recordDetails(label: string) {
+    return /details of the record/i.test(label);
+  }
+  /** The upload button drops the catalogue's sample note, as the app does (withoutSampleNote). */
+  protected withoutSampleNote(label: string) {
+    return label
+      .replace(/\s*\(sample: confirm with the office\)/gi, '')
+      .replace(/\s*·\s*sample: confirm with the office/gi, '')
+      .trim();
+  }
+  /** The app's Purpose example: a record service asks whose record it is; another Dokyu service gives a reason. */
+  protected readonly purposeHint = computed(() =>
+    this.reqs().some((r) => this.recordDetails(r.label)) ? DOKYU_FORM_WORDS.hintRecord : DOKYU_FORM_WORDS.hintDokyu,
+  );
+  /**
+   * A paid service ends the form with "Continue to payment" (the app's _isPaidDokyu): payment required and a fee that
+   * is not zero (catalog_service.dart resolve, isZeroFee).
+   */
+  protected readonly paid = computed(() => {
+    const p = this.pub();
+    if (!p) return false;
+    const pay = p['payment'] as { required?: boolean } | undefined;
+    const fee = String(p['fee'] ?? '')
+      .trim()
+      .toLowerCase();
+    const zero = fee === 'free' || /^₱?0+(\.0{1,2})?$/.test(fee);
+    return pay?.required !== false && !zero;
+  });
+  /** Which screen the app opens for this service: this form, its step-by-step form, or none (see appScreenFor). */
+  protected readonly appScreen = computed(() => {
+    const p = this.pub();
+    return p ? appScreenFor(p.key, p['mobile_key'] as string | null | undefined) : 'none';
+  });
   /** The app's rule for a requirement it marks Optional by its wording, on top of the catalogue's flag. */
   protected optionalWording(label: string) {
     return /if applicable|if available|if any/i.test(label);

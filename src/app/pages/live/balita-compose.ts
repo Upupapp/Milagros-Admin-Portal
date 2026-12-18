@@ -7,7 +7,7 @@ import { ContentImages, Fitted, ImageCropper } from '../../core/content-image';
 import { clockTime, manilaToday } from '../../core/overview';
 import { Icon } from '../../core/ui';
 import { toneOf } from '../../core/status';
-import { BalitaPhone, EarlierPost, PreviewMode, PreviewPost } from './balita-phone';
+import { BalitaPhone, EarlierPost, PreviewMode, PreviewPost, postTime } from './balita-phone';
 import {
   Audience,
   BARANGAY_NAMES,
@@ -220,7 +220,7 @@ interface Form {
           <label class="psel"><span class="sr-only">Preview</span><select aria-label="Preview" [value]="mode()" (change)="mode.set($any($event.target).value)"><option value="feed">Balita feed preview</option><option value="opened">Opened post preview</option><option value="notification">Notification preview</option></select></label>
         </div>
         <p class="sr-only">{{ summary() }}</p>
-        <app-balita-phone [mode]="mode()" [p]="preview()" [earlier]="earlier()" [chips]="chips()" />
+        <app-balita-phone [mode]="mode()" [p]="preview()" [earlier]="earlier()" />
         @if (mode() === 'notification') { <p class="muted center">Only residents who turned on Balita notifications get this{{ f().barangay ? ', in ' + f().barangay : '' }}.</p> }
         <h3 class="bh">Before you publish</h3>
         <ul class="check" aria-label="Before you publish">
@@ -560,13 +560,6 @@ export class BalitaCompose {
   protected hint(k: string) {
     return KIND_HINT[k] ?? '';
   }
-  protected readonly chips = computed(() =>
-    this.cats()
-      .filter((c) => c.status !== 'Hidden')
-      .sort((a, b) => a.sort - b.sort)
-      .slice(0, 3)
-      .map((c) => c.name),
-  );
 
   // ------------------------------------------------------------ preview
   protected readonly preview = computed<PreviewPost>(() => {
@@ -602,7 +595,10 @@ export class BalitaCompose {
         body: String(x['body'] ?? ''),
         photo: Array.isArray(x['media']) && x['media'].length ? String((x['media'][0] as { file_id: string }).file_id) : null,
         gallery: photoIds(x),
-        date: shortDate(String(x['published_at'] ?? '')),
+        date: postTime(String(x['published_at'] ?? '')),
+        barangay: (x['barangay'] as string | null) ?? null,
+        likes: Number(x['like_count'] ?? 0),
+        comments: Number(x['comment_count'] ?? 0),
       })),
   );
   protected readonly summary = computed(() => {

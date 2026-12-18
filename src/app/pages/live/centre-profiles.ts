@@ -25,6 +25,7 @@ import {
   normalizedReportedServices,
   ReportedServiceKey,
   ReportedServiceStatus,
+  ReportedServices,
 } from '../../core/centre-profiles-api';
 import { SavedCentreLocationView } from './saved-centre-location';
 
@@ -48,6 +49,7 @@ import { readinessActionLabel } from '../../core/centre-readiness-copy';
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
 import { load as loadPref, save as savePref } from '../../core/persist';
 import { fmtDate } from '../../core/dates';
+import { PhoneFrame } from '../board/phone-frame';
 
 /** What a profile history entry did, in words. */
 const PROFILE_ACTIONS: Record<string, string> = {
@@ -157,6 +159,7 @@ export function centreCommandCopy(
     LiveCentreConfiguration,
     CentreInside,
     CentreTeam,
+    PhoneFrame,
   ],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
@@ -211,22 +214,43 @@ export function centreCommandCopy(
     .pview { display: block; min-width: 0; }
     .pgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); gap: var(--s-3); align-items: stretch; }
     .pgrid h3 { margin: 0; font-size: var(--fs-lg); }
-    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); margin: 0 auto; border: var(--s-2) solid var(--ink); border-radius: var(--r-phone); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; }
-    .pnotch, .ptop { flex: none; }
-    .pnotch { display: flex; justify-content: center; padding: var(--s-1) 0; background: var(--white); }
-    .pnotch span { width: 3.5rem; height: var(--s-1); border-radius: var(--r-pill); background: var(--ink); }
-    .ptop { background: var(--white); padding: var(--s-2) var(--s-3); font-size: var(--fs-sm); font-weight: 600; border-bottom: 1px solid var(--line); }
-    .pbody { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-2); }
-    .pbody > * { flex-shrink: 0; }
-    .pbody > .btn { align-self: center; }
-    .pcard { background: var(--white); border-radius: var(--r-md); padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); }
-    .pcard b { font-weight: 500; color: var(--ink); }
-    .pcard .row { gap: var(--s-2); align-items: center; }
-    .pfac { list-style: none; margin: var(--s-1) 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-0); }
-    .pfac li { display: flex; justify-content: space-between; gap: var(--s-2); }
-    .pempty { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); text-align: center; padding: var(--s-5) var(--s-2); }
-    .pempty b { font-weight: 500; }
-    .pempty small { font-size: var(--fs-xs); color: var(--muted); }
+    /* Section 3 (Kim, 19 Dec 2026): the app's Center detail inside the shared phone frame. "Open in maps" stays at the
+       foot of the screen as the app's footer button does. */
+    .cd { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--s-2); }
+    .cdcard { background: var(--white); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+    .cdhead { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); }
+    .cdhrow { display: flex; align-items: flex-start; gap: var(--s-2); }
+    .cdhtext { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+    .cdname { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+    .cdmeta { font-size: var(--fs-2xs); color: var(--muted); }
+    .cdchip { padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; }
+    .cdchip.good { background: var(--green-50); color: var(--green); }
+    .cdchip.bad { background: var(--rose-50); color: var(--rose); }
+    .cdmap { flex: none; width: 72px; height: 72px; border-radius: var(--r-md); background: var(--brand-50); }
+    .cdpin { fill: var(--brand); }
+    .cdosm { align-self: flex-end; font-size: var(--fs-2xs); color: var(--muted); }
+    .cdgroup { display: flex; flex-direction: column; }
+    .cdghead { display: flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: var(--s-2) var(--s-3); border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+    .cdghead b { font-size: var(--fs-sm); font-weight: 500; }
+    .cdtip { display: inline-flex; color: var(--brand); }
+    .cdsum { margin-left: auto; font-size: var(--fs-2xs); color: var(--muted); }
+    .cdghead .cdchev, .cdsvc .cdchev { color: var(--muted); transition: transform 160ms ease-out; }
+    .cdghead .cdchev { margin-left: auto; }
+    .cdsum + .cdchev { margin-left: 0; }
+    .cdchev.up { transform: rotate(180deg); }
+    .cdfacts { display: flex; flex-direction: column; gap: var(--s-1); margin: 0 var(--s-3); padding: var(--s-2) 0 var(--s-3); border-top: 1px solid var(--line); }
+    .cdfact { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-3); font-size: var(--fs-2xs); }
+    .cdfact > span:first-child { flex: none; color: var(--muted); }
+    .cdfact > span:last-child { min-width: 0; text-align: right; color: var(--ink); overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: var(--s-1); justify-content: flex-end; }
+    .cdfact > span.mut, .cdfact .mut { color: var(--muted); }
+    .cdsvc { width: 100%; min-height: var(--ctl-sm); padding: 0; border: 0; background: none; font: inherit; cursor: pointer; align-items: center; }
+    .cdsvclist { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); background: var(--sky-50); }
+    .cdfoot { display: flex; align-items: flex-start; gap: var(--s-1); margin: 0; font-size: var(--fs-2xs); color: var(--muted); }
+    .cdfoot app-icon { flex: none; margin-top: 1px; }
+    .cdtext { margin: 0; font-size: var(--fs-xs); color: var(--text); }
+    .cdh3 { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+    .cdmaps { position: sticky; bottom: 0; margin-top: auto; display: flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: var(--ctl); border-radius: var(--r-pill); background: var(--brand-700); color: var(--white); font-weight: 600; }
+    .cdnotice { margin: var(--s-2) 0 0; text-align: center; }
     .ring { width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand); display: grid; place-items: center; }
     .fine { font-size: var(--fs-xs); color: var(--muted); }
     .receipt { display: flex; align-items: center; gap: var(--s-2); margin: 0; }
@@ -361,6 +385,31 @@ export function centreCommandCopy(
 export class LiveCentreProfiles {
   readonly w = plainKey;
   readonly when = dateTime;
+  /** Section 3 (Kim, 19 Dec 2026), the preview's folds as the app's Center detail opens them: Reported by staff open, Services and Sharing folded. */
+  readonly cdReported = signal(true);
+  readonly cdServices = signal(false);
+  readonly cdSharing = signal(false);
+  readonly mapPoint = mapPoint;
+  /** The app's status chip tone (evac_parts.dart reportedStatusTone): Open green, Closed and Full red, the rest grey. */
+  chipTone(status: string) {
+    return status === 'Open' ? 'good' : status === 'Closed' || status === 'Full' ? 'bad' : '';
+  }
+  /** "5 reported": the services staff marked available or unavailable, as the app counts them. */
+  reportedCount(s: ReportedServices) {
+    return Object.values(s).filter((v) => v !== 'unknown').length;
+  }
+  /** "1,250", the app's groupDigits. */
+  digits(n: number) {
+    return n.toLocaleString('en-US');
+  }
+  /** "16 Mar", the app's shortDate on the folded Sharing row. */
+  dayMonth(v: string) {
+    return fmtDate(v).split(' ').slice(0, 2).join(' ');
+  }
+  /** The app's 96-point map square at zoom 14 (public_centre_map.dart), drawn at the preview's scale. */
+  thumbTiles(p: PublicCentre) {
+    return viewportTiles({ lat: p.latitude!, lng: p.longitude! }, 14, { w: 72, h: 72 });
+  }
   /** A date for a datetime-local input, to the minute (Manila time). */
   local(iso: string) {
     return manilaInput(iso).slice(0, 16);
@@ -499,6 +548,9 @@ export class LiveCentreProfiles {
   }
   private clearPublic() {
     clearTimeout(this.leaseTimer);
+    this.cdReported.set(true);
+    this.cdServices.set(false);
+    this.cdSharing.set(false);
     this.publicRecord.set(null);
     this.publicNotice.set('Refresh to see the current public profile.');
   }

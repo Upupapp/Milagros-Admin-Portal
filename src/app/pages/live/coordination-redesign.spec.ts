@@ -830,3 +830,66 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     expect(x.button('Save contacts area')).toBeTruthy();
   });
 });
+
+describe("Proposal section 1 (Kim, 19 Dec 2026): the phone is the app's Public contact page", () => {
+  const LONG = 'https://www.example.gov.ph/a-very-long-path/that-would-not-fit/on-any-button-in-the-phone/index.html';
+  const phone = (el: HTMLElement) => el.querySelector('app-phone-frame')!;
+  const words = (el: HTMLElement) => phone(el).textContent!.replace(/\s+/g, ' ');
+
+  it("holds the app's words (Milagros-Mobile app_en.arb, 7d3d868) and never writes the number or the address on a button", async () => {
+    const { el, settle, api } = await setup('verify', {
+      get: () =>
+        Promise.resolve(
+          live('contact', {
+            phone: '+639630000916',
+            website: LONG,
+            public_location: 'Sample municipal hall, ground floor',
+            public_source_label: 'Municipality of Milagros website, example.gov.ph/contacts',
+            fallback: 'If this line does not answer, call 911.',
+          }),
+        ),
+    });
+    await settle(() => words(el).includes('0963 000 0916'));
+    expect(phone(el).querySelector('.abar b')!.textContent).toBe('Public contact');
+    for (const w of [
+      'Life in danger?',
+      'National emergency line',
+      'Call 911',
+      'Sample Rescue Desk',
+      'Sample responder group',
+      'Sample municipal hall, ground floor',
+      'Open phone dialer',
+      'Open official website',
+      'Checked 8 Dec 2026 · Source: Municipality of Milagros website, example.gov.ph/contacts',
+      'We can’t be sure someone will answer. If this line does not answer, call 911.',
+    ])
+      expect(words(el)).toContain(w);
+    const buttons = Array.from(phone(el).querySelectorAll('.pbtn, .sosbtn')).map((b) => b.textContent!.trim());
+    expect(buttons).toEqual(['Call 911', 'Open phone dialer', 'Open official website']);
+    expect(words(el)).not.toContain(LONG);
+    // The old card's dimmed list of other contacts is gone, so the page no longer reads the public list for it.
+    expect(phone(el).querySelector('.pc.dim')).toBeNull();
+    expect(api.publicList).not.toHaveBeenCalled();
+  });
+
+  it('leaves out the office when it is the name, the dialer and the note without a number, and the website button without one', async () => {
+    const { el, settle } = await setup('verify', {
+      get: () =>
+        Promise.resolve(
+          live('contact', {
+            name: 'Sample Desk',
+            organization: 'Sample Desk',
+            phone: null,
+            website: 'https://example.gov.ph',
+            fallback: '',
+          }),
+        ),
+    });
+    await settle(() => words(el).includes('Open official website'));
+    expect(words(el).match(/Sample Desk/g)).toHaveLength(1);
+    expect(words(el)).not.toContain('Open phone dialer');
+    expect(words(el)).not.toContain('We can’t be sure');
+    expect(phone(el).querySelector('.pnote')).toBeNull();
+    expect(words(el)).not.toContain('example.gov.ph');
+  });
+});
