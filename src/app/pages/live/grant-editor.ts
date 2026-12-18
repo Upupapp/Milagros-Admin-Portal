@@ -4,6 +4,7 @@ import { displayLabel } from '../../core/display-text';
 import { GrantDraft, changePermissionAction, changePermissionSub, changePermissionTab } from '../../core/permission-draft';
 import { sidebarPlace } from '../../core/resident-groups';
 import { CONTACT_ACTIONS } from '../../core/contacts-access';
+import { Icon } from '../../core/ui';
 
 /**
  * The sections, pages and actions someone can have, as tick boxes (owner, 18 Dec 2026: one shared editor). Used for a
@@ -12,92 +13,95 @@ import { CONTACT_ACTIONS } from '../../core/contacts-access';
  */
 @Component({
   selector: 'app-grant-editor',
+  imports: [Icon],
   template: `
-    <p class="lead">Tick the sections {{ subject() }} can open. Choose a section to pick its pages and what {{ subject() }} can do on each; doing anything on a page also lets {{ object() }} see it.</p>
-    <div class="split">
-      <nav class="secs" aria-label="Sections">
-        @for (g of clusters(); track g.name) {
-          <p class="cl">{{ g.name }}</p>
-          <ul>
-            @for (t of g.tabs; track t.key) {
-              <li [class.on]="tab()?.key === t.key">
-                <input type="checkbox" [attr.aria-label]="label(t.label)" [checked]="!!draft().tabs[t.key]" [disabled]="off(!!draft().tabs[t.key])" (change)="toggleTab(t)" />
-                <button type="button" class="pick" [attr.aria-pressed]="tab()?.key === t.key" aria-controls="grant-pages" (click)="open(t.key)">
-                  <span>{{ label(t.label) }}</span>@if (draft().tabs[t.key]; as g2) { <small>{{ g2.subs.length }} {{ g2.subs.length === 1 ? 'page' : 'pages' }}</small> }
-                </button>
-              </li>
-            }
-          </ul>
-        }
-      </nav>
-      @if (tab(); as t) {
-        <section id="grant-pages" class="pages stack" tabindex="-1" [attr.aria-label]="label(t.label) + ' pages'">
-          <h3>{{ label(t.label) }}</h3>
-          @if (!draft().tabs[t.key]) {
-            <p class="muted">Not ticked, so {{ subject() }} can't open {{ label(t.label) }}. Tick it on the left to choose its pages.</p>
-          } @else {
-            <fieldset class="stack" [disabled]="locked()"><legend>Pages {{ subject() }} can open</legend>
-              <div class="choices">
-                @for (s of t.subs; track s.slug) {
-                  <label class="check"><input type="checkbox" [disabled]="off(draft().tabs[t.key].subs.includes(s.slug))" [checked]="draft().tabs[t.key].subs.includes(s.slug)" (change)="toggleSub(t, s.slug)" />{{ label(s.label) }}@if (place(t.key, s.slug); as pl) { <small class="muted">· in the sidebar: {{ pl }}</small> }</label>
-                }
-              </div>
-            </fieldset>
-            <div class="scroll-x" tabindex="0" [attr.aria-label]="label(t.label) + ' actions'">
-              <table><caption class="sr-only">{{ label(t.label) }}</caption>
-                <thead><tr><th scope="col">Page</th>@for (action of t.actions; track action) { <th scope="col">{{ label(action) }}</th> }</tr></thead>
-                <tbody>
-                  @for (group of groups(t); track $index) {
-                    @if (group.group) { <tr><th [attr.colspan]="t.actions.length + 1">{{ group.group }}</th></tr> }
-                    @for (item of group.items; track item) {
-                      <tr><th class="row-name" scope="row">{{ label(item) }}</th>
-                        @for (action of t.actions; track action) { <td><input type="checkbox" [attr.aria-label]="label(item) + ': ' + label(action)" [checked]="has(t.key, item, action)" [disabled]="off(has(t.key, item, action))" (change)="toggleAction(t, item, action)" /></td> }
-                      </tr>
-                    }
-                  }
-                </tbody>
-              </table>
+    <p class="lead">Tick the sections {{ subject() }} can open. Open a section to choose its pages and what {{ subject() }} can do on each; doing anything on a page also lets {{ object() }} see it.</p>
+    <!-- Owner, 18 Dec 2026 ("too much white space"): sections open in place, one at a time, instead of a side list. -->
+    <div class="acc" role="list" aria-label="Sections">
+      @for (g of clusters(); track g.name) {
+        <p class="cl" role="presentation">{{ g.name }}</p>
+        @for (t of g.tabs; track t.key) {
+          <div class="sec" role="listitem" [class.on]="tab()?.key === t.key">
+            <div class="hd">
+              <input type="checkbox" [attr.aria-label]="label(t.label)" [checked]="!!draft().tabs[t.key]" [disabled]="off(!!draft().tabs[t.key])" (change)="toggleTab(t)" />
+              <button type="button" class="pick" [attr.aria-expanded]="tab()?.key === t.key" [attr.aria-controls]="'grant-' + t.key" (click)="open(t.key)">
+                <span class="nm">{{ label(t.label) }}</span>
+                <small>{{ countText(t) }}</small>
+                <app-icon name="down" [size]="16" />
+              </button>
             </div>
-            @if (t.key === 'sakuna') {
-              <!-- Owner, 18 Dec 2026: what the emergency contact actions mean sits with the boxes that give them (it was a separate table on Roles). -->
-              <details class="more"><summary>What the emergency contact actions mean (Coordination directory)</summary>
-                <dl class="acts">@for (a of contactActions; track a.action) { <div><dt>{{ a.title }}</dt><dd>{{ a.what }}</dd></div> }</dl>
-              </details>
+            @if (tab()?.key === t.key) {
+              <section [id]="'grant-' + t.key" class="pages" tabindex="-1" [attr.aria-label]="label(t.label) + ' pages'">
+                @if (!draft().tabs[t.key]) {
+                  <p class="muted">Not ticked, so {{ subject() }} can't open {{ label(t.label) }}. Tick it to choose its pages.</p>
+                } @else {
+                  <fieldset [disabled]="locked()"><legend>Pages {{ subject() }} can open</legend>
+                    <div class="choices">
+                      @for (s of t.subs; track s.slug) {
+                        <label class="check"><input type="checkbox" [disabled]="off(draft().tabs[t.key].subs.includes(s.slug))" [checked]="draft().tabs[t.key].subs.includes(s.slug)" (change)="toggleSub(t, s.slug)" />{{ label(s.label) }}@if (place(t.key, s.slug); as pl) { <small class="muted">in the sidebar: {{ pl }}</small> }</label>
+                      }
+                    </div>
+                  </fieldset>
+                  <div class="scroll-x" tabindex="0" [attr.aria-label]="label(t.label) + ' actions'">
+                    <table><caption class="sr-only">{{ label(t.label) }}</caption>
+                      <thead><tr><th scope="col">Page</th>@for (action of t.actions; track action) { <th scope="col">{{ label(action) }}</th> }</tr></thead>
+                      <tbody>
+                        @for (group of groups(t); track $index) {
+                          @if (group.group) { <tr class="grp"><th [attr.colspan]="t.actions.length + 1">{{ group.group }}</th></tr> }
+                          @for (item of group.items; track item) {
+                            <tr><th class="row-name" scope="row">{{ label(item) }}</th>
+                              @for (action of t.actions; track action) { <td><input type="checkbox" [attr.aria-label]="label(item) + ': ' + label(action)" [checked]="has(t.key, item, action)" [disabled]="off(has(t.key, item, action))" (change)="toggleAction(t, item, action)" /></td> }
+                            </tr>
+                          }
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                  @if (t.key === 'sakuna') {
+                    <details class="more"><summary>What the emergency contact actions mean (Coordination directory)</summary>
+                      <dl class="acts">@for (a of contactActions; track a.action) { <div><dt>{{ a.title }}</dt><dd>{{ a.what }}</dd></div> }</dl>
+                    </details>
+                  }
+                }
+              </section>
             }
-          }
-        </section>
+          </div>
+        }
       }
     </div>
   `,
   styles: [
     `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}
     .lead{margin:0}
-    .split{display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);gap:var(--s-4);align-items:start}
-    @media (max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
-    .secs{border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-2);position:sticky;top:calc(var(--ctl-xl) + var(--s-4));max-height:70vh;overflow:auto}
-    .secs .cl{margin:var(--s-2) var(--s-2) var(--s-1);font-size:var(--fs-xs);color:var(--muted)}
-    .secs .cl:first-child{margin-top:0}
-    .secs ul{list-style:none;margin:0;padding:0}
-    .secs li{display:flex;align-items:center;gap:var(--s-2);padding:0 var(--s-2);border-radius:var(--r-sm)}
-    .secs li.on{background:var(--brand-wash)}
-    .secs .pick{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);padding:var(--s-2) 0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
-    .secs li.on .pick span{font-weight:500;color:var(--brand-700)}
-    .secs .pick small{color:var(--muted);font-size:var(--fs-xs);white-space:nowrap}
-    .pages{min-width:0}
-    .pages h3{margin:0}
-    .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--s-2)}
+    .acc{border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+    .cl{margin:0;padding:var(--s-1) var(--s-3);background:var(--slate-50);font-size:var(--fs-xs);font-weight:500;color:var(--muted);border-top:1px solid var(--line)}
+    .cl:first-child{border-top:0}
+    .sec{border-top:1px solid var(--line)}
+    .cl + .sec{border-top:0}
+    .hd{display:flex;align-items:center;gap:var(--s-3);padding:0 var(--s-3)}
+    .pick{flex:1;min-width:0;display:flex;align-items:center;gap:var(--s-3);padding:var(--s-2) 0;min-height:var(--ctl);border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+    .pick .nm{flex:1;min-width:0}
+    .pick small{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
+    .pick app-icon{color:var(--muted);transition:transform 120ms ease-out}
+    .sec.on .pick .nm{font-weight:500;color:var(--brand-700)}
+    .sec.on .pick app-icon{transform:rotate(180deg)}
+    .sec:hover .hd{background:var(--brand-wash)}
+    .pages{display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-2) var(--s-3) var(--s-3) calc(var(--s-3) + var(--s-6));background:var(--slate-50);border-top:1px solid var(--line)}
+    .pages:focus{outline:none}
+    .pages .muted{margin:0}
+    .choices{display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-5)}
     .check{display:flex;align-items:center;gap:var(--s-2)}
     fieldset{min-width:0;border:0;padding:0;margin:0}
-    legend{font-weight:500;margin-bottom:var(--s-2)}
-    .scroll-x{overflow-x:auto}
+    legend{font-weight:500;margin-bottom:var(--s-2);padding:0}
+    .scroll-x{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:var(--r-sm)}
     table{width:100%}
-    th,td{white-space:nowrap;vertical-align:top}
-    .row-name{min-width:150px}
+    th,td{white-space:nowrap;vertical-align:middle}
+    tr.grp th{background:var(--slate-50);font-size:var(--fs-xs);color:var(--muted)}
+    .row-name{min-width:150px;font-weight:400}
     .row-name,thead th:first-child{position:sticky;left:0;background:#fff;z-index:1}
-    #grant-pages{scroll-margin-top:calc(var(--ctl-xl) + var(--s-8))}
     details.more summary{cursor:pointer;font-weight:500;color:var(--brand-700)}
     dl.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--s-2);margin:var(--s-2) 0 0}
-    dl.acts div{padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--slate-50)}
+    dl.acts div{padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:#fff;border:1px solid var(--line)}
     dl.acts dt{font-weight:500}
     dl.acts dd{margin:0;color:var(--muted);font-size:var(--fs-sm)}`,
   ],
@@ -128,11 +132,21 @@ export class GrantEditor {
     }
     return out;
   });
+  /** The open section: the one chosen, else none ('-' closes it). Starts closed so the list fits on the screen. */
   readonly tab = computed(() => {
-    const c = this.catalog(),
-      key = this.selected() || c.tabs.find((t) => !!this.draft().tabs[t.key])?.key || c.tabs[0]?.key;
-    return c.tabs.find((t) => t.key === key) ?? null;
+    const key = this.selected();
+    return key && key !== '-' ? (this.catalog().tabs.find((t) => t.key === key) ?? null) : null;
   });
+  /** "3 of 4 pages", or "Not given". */
+  protected countText(t: PermissionCatalogTab) {
+    const g = this.draft().tabs[t.key];
+    if (!g) return 'Not given';
+    return g.subs.length === t.subs.length
+      ? t.subs.length === 1
+        ? 'Its page'
+        : `All ${t.subs.length} pages`
+      : `${g.subs.length} of ${t.subs.length} pages`;
+  }
   protected off(on: boolean) {
     return this.locked() || !this.canToggle()(on);
   }
@@ -145,21 +159,29 @@ export class GrantEditor {
   protected groups(tab: PermissionCatalogTab) {
     return tab.item_groups.length ? tab.item_groups : [{ group: '', items: tab.subs.map((s) => s.label) }];
   }
+  /** Opens a section in place, or closes it when it is the open one. */
   protected open(key: string) {
+    if (this.tab()?.key === key) {
+      this.selected.set('-');
+      return;
+    }
     this.selected.set(key);
     afterNextRender(
       () => {
-        const section = this.host.nativeElement.querySelector<HTMLElement>('#grant-pages');
+        const section = this.host.nativeElement.querySelector<HTMLElement>('#grant-' + key);
         section?.focus({ preventScroll: true });
-        // Side by side on a wide screen: the pages are already in view. Stacked: bring them up.
-        if (window.matchMedia?.('(max-width: 900px)').matches) section?.scrollIntoView({ behavior: 'auto', block: 'start' });
+        // Keep the opened section's heading in view (the one above may have closed).
+        section?.parentElement?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
       },
       { injector: this.injector },
     );
   }
   protected toggleTab(tab: PermissionCatalogTab) {
-    if (!this.off(!!this.draft().tabs[tab.key])) this.draft.update((d) => changePermissionTab(d, tab));
-    this.selected.set(tab.key);
+    const was = !!this.draft().tabs[tab.key];
+    if (!this.off(was)) this.draft.update((d) => changePermissionTab(d, tab));
+    // Ticking a section opens it to choose its pages; unticking closes it.
+    if (!was && this.draft().tabs[tab.key]) this.open(tab.key);
+    else if (was && !this.draft().tabs[tab.key] && this.tab()?.key === tab.key) this.selected.set('-');
   }
   protected toggleSub(tab: PermissionCatalogTab, slug: string) {
     if (!this.off(this.draft().tabs[tab.key]?.subs.includes(slug) ?? false)) this.draft.update((d) => changePermissionSub(d, tab, slug));

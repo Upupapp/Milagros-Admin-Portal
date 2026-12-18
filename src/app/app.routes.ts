@@ -1347,21 +1347,28 @@ export const routes: Routes = [
       // (Roles › a role › What this role can do), so the separate table is gone; its old address opens Roles.
       { path: 'access/roles/disaster', pathMatch: 'full', redirectTo: '/access/roles' },
       {
-        // Owner, 18 Dec 2026: what a role gives is set on the role, with the same editor as a person's.
+        // Its old address (a role's own access page) now opens the role's What it can do tab.
         path: 'access/roles/access',
+        pathMatch: 'full',
+        redirectTo: ({ queryParams }) => `/access/roles?id=${encodeURIComponent(String(queryParams['role'] ?? ''))}&tab=access`,
+      },
+      {
+        // Owner, 18 Dec 2026 (option B): a new role is made in four steps; everything it gives is set on it.
+        path: 'access/roles/new',
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'access', sub: 'roles' },
-        title: 'What this role can do · Milagros Admin',
-        loadComponent: () => import('./pages/live/role-access').then((m) => m.RoleAccessPage),
+        title: 'New role · Milagros Admin',
+        loadComponent: () => import('./pages/live/role-new').then((m) => m.RoleNew),
       },
       {
+        // Owner, 18 Dec 2026 (option B): a role's Details, What it can do, Emergency contacts and People, one Save.
         path: 'access/roles',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab: 'access', sub: 'roles', area: 'roles' },
+        data: { tab: 'access', sub: 'roles' },
         title: 'Roles · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/roles-live').then((m) => m.RolesLive),
       },
       {
         // Owner, 18 Dec 2026: double-clicking an Audit log row opens that record's history.

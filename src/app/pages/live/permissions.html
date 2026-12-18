@@ -31,7 +31,7 @@
 <p class="note warn">This staff member can’t be changed here. The Super Admin and your own account aren’t changed on this page.</p>
 } @if(!fromPerson){
 <section class="card stack">
-  <h2>1. Choose a staff member</h2>
+  <h2>Choose a staff member</h2>
   @if(!canDiscover()){
   <p class="note warn">
     View access to Admin users is also required to discover and read target accounts. An unavailable staff list is not an empty list.
@@ -49,7 +49,7 @@
   <p>No staff you can edit on this page. Protected accounts aren’t listed.</p>
   }@if(cursor()){<button class="btn" [disabled]="busy()||writing()" (click)="moreUsers()">Load more staff</button>}
   <p class="hint">
-    Your own account and the Super Admin aren’t listed.@if(target()){ Changes are saved only when you press Save in step 4.}
+    Your own account and the Super Admin aren’t listed.@if(target()){ Changes are saved only when you press Save under Review and save.}
   </p>
   @if(dirty()&&!pending()){
   <p class="hint">Save or discard your changes before choosing someone else.</p>
@@ -75,7 +75,7 @@
 </p>
 } @if(!fromPerson){
 <section class="card stack">
-  <h2>2. Where they work</h2>
+  <h2>Where they work</h2>
   <fieldset class="member stack" [disabled]="locked()">
     <label class="check"
       ><input
@@ -101,7 +101,7 @@
 </section>
 }
 <section class="card stack">
-  <h2>{{fromPerson?'1. What they can do':'3. Tabs, functions and actions'}}</h2>
+  <h2>{{fromPerson?'What they can do':'Tabs, functions and actions'}}</h2>
   @if(catalog();as cat){<app-grant-editor
     [catalog]="cat"
     [(draft)]="draft"
@@ -112,7 +112,7 @@
   <p class="hint">Unticking a section takes away everything in it; you see the list before saving.</p>
 </section>
 <section class="card stack">
-  <h2>{{fromPerson?'2. Review and save':'4. Review and save'}}</h2>
+  <h2>Review and save</h2>
   <p>{{addedLines().length}} to give · {{removedLines().length}} to take away. Everything else stays as it is.</p>
   <div class="change-list">
     @if(addedLines().length){

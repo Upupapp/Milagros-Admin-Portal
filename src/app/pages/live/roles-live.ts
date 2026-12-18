@@ -1,0 +1,508 @@
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AccessService, can } from '../../core/access';
+import { AdminPermissionsApi, type PermissionCatalog } from '../../core/admin-permissions-api';
+import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { contactActionWords, contactActions } from '../../core/contacts-access';
+import { CoordinationApi } from '../../core/coordination-api';
+import { displayLabel } from '../../core/display-text';
+import { tabByKey } from '../../core/nav';
+import { GrantDraft, catalogueUnknowns, permissionDiff, withoutUnknowns } from '../../core/permission-draft';
+import { RolesApi, detailsOf, type RoleContacts, type RoleDetailsValue, type RoleRecord } from '../../core/roles-api';
+import { Toasts } from '../../core/toast';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { Pager } from '../pager';
+import { GrantEditor, accessLines, withoutRepeats } from './grant-editor';
+import { ConfirmDialog } from './live-bits';
+import { RoleContactsEditor, RoleDetails } from './role-parts';
+
+type RoleTab = 'details' | 'access' | 'contacts' | 'people';
+const TABS: { key: RoleTab; label: string }[] = [
+  { key: 'details', label: 'Details' },
+  { key: 'access', label: 'What it can do' },
+  { key: 'contacts', label: 'Emergency contacts' },
+  { key: 'people', label: 'People' },
+];
+const LEVELS = ['All', 'Elected', 'Head', 'Staff'] as const;
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
+  c ? { lgu: c.lgu, office_ids: [...c.office_ids].sort(), barangay_ids: [...c.barangay_ids].sort() } : null;
+
+/**
+ * Access control › Roles (owner, 18 Dec 2026, option B): everything a role gives is set on the role. The list on the
+ * left; the chosen role on the right with four tabs: Details, What it can do (pages and actions), Emergency contacts
+ * (what they can do with contacts and which contacts) and People. One Save for all of it. A new role is made step by
+ * step (`role-new.ts`). Changes reach people given the role from then on (owner's pick); people who hold it keep their
+ * access until "Back to the role's access" on their page.
+ */
+@Component({
+  selector: 'app-roles-live',
+  imports: [PageFrame, RouterLink, Icon, Pager, GrantEditor, RoleDetails, RoleContactsEditor, ConfirmDialog],
+  template: `
+    <app-page-frame [tab]="accessTab" active="roles" title="Roles" [live]="true" desc="What each role can open and do, and which emergency contacts its people see.">
+      @if (mayGive() && !viewingAs()) { <a inBanner class="btn light" routerLink="/access/roles/new"><app-icon name="plus" [size]="16" />New role</a> }
+    </app-page-frame>
+    @if (error()) { <p class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+    @if (loading() && !roles().length) { <p role="status">Reading the roles…</p> }
+    <div class="split">
+      <section class="card list" aria-labelledby="roles-h">
+        <h2 id="roles-h" class="sr-only">Roles</h2>
+        <div class="srch"><app-icon name="search" [size]="16" /><input type="search" placeholder="Search roles or offices" aria-label="Search roles or offices" [value]="query()" (input)="query.set($any($event.target).value); page.set(0)" /></div>
+        <div class="segs" role="group" aria-label="Level">
+          @for (l of levels; track l) { <button type="button" [class.on]="level() === l" [attr.aria-pressed]="level() === l" (click)="level.set(l); page.set(0)">{{ l }}</button> }
+        </div>
+        <ul class="rows">
+          @for (r of shown(); track r.key) {
+            <li [class.on]="r.key === picked()?.key">
+              <button type="button" class="link" [attr.aria-pressed]="r.key === picked()?.key" (click)="pick(r.key)">
+                <span class="txt"><span class="t">{{ r.title }}</span><span class="s">{{ subLine(r) }}</span></span>
+                <span class="n" [attr.aria-label]="r.holders.length === 1 ? '1 person' : r.holders.length + ' people'"><app-icon name="user" [size]="14" />{{ r.holders.length }}</span>
+              </button>
+            </li>
+          } @empty { <li class="none">No roles match.</li> }
+        </ul>
+        <div class="foot"><span class="muted">{{ filtered().length }} {{ filtered().length === 1 ? 'role' : 'roles' }}</span><app-pager [total]="filtered().length" [size]="pageSize" [(page)]="page" label="Pages of roles" /></div>
+      </section>
+
+      @if (picked(); as r) {
+        <section class="card det" aria-labelledby="role-h">
+          <div class="hd">
+            <div class="ttl">
+              <h2 id="role-h">{{ r.title }}</h2>
+              <p class="muted">{{ r.office || 'No office' }}, {{ !r.holders.length ? 'nobody holds it yet' : r.holders.length === 1 ? 'held by 1 person' : 'held by ' + r.holders.length + ' people' }}</p>
+            </div>
+            <span class="tag">{{ r.built_in === false ? 'Added here' : 'Built-in' }}</span>
+            <span class="tag">{{ r.level }}</span>
+            <span class="tag brand">{{ r.scope === 'barangay' ? "Each person's barangays" : 'Whole LGU' }}</span>
+            @if (mayDelete(r)) { <button type="button" class="btn small danger" (click)="deleting.set(true)"><app-icon name="trash" [size]="14" />Delete</button> }
+          </div>
+          <div class="tabs" role="tablist" aria-label="Parts of the role">
+            @for (t of tabs; track t.key) {
+              <button type="button" role="tab" [id]="'rt-' + t.key" [attr.aria-selected]="tab() === t.key" [attr.aria-controls]="'rp-' + t.key" [class.on]="tab() === t.key" (click)="setTab(t.key)">
+                {{ t.label }}@if (t.key === 'people') { <span class="c">{{ r.holders.length }}</span> }@if (changedTab(t.key)) { <span class="dot" aria-label="changed"></span> }
+              </button>
+            }
+          </div>
+          <div class="panel" role="tabpanel" [id]="'rp-' + tab()" [attr.aria-labelledby]="'rt-' + tab()">
+            @switch (tab()) {
+              @case ('details') {
+                <app-role-details [(value)]="details" [locked]="!mayGive() || viewingAs() || saving()" [officeNames]="officeNames()" [groupNames]="groupNames()" />
+                <dl class="gives" aria-label="What the role gives">
+                  <div><dt>What it can do</dt><dd>{{ sectionsText() }}</dd><button type="button" class="btn small" (click)="setTab('access')">Change</button></div>
+                  <div><dt>Emergency contacts</dt><dd>{{ contactsText() }}</dd><button type="button" class="btn small" (click)="setTab('contacts')">Change</button></div>
+                </dl>
+              }
+              @case ('access') {
+                @if (gone().length) { <p class="note info" role="status">No longer in the portal, so {{ gone().length === 1 ? 'it comes' : 'they come' }} off this role when you save: {{ gone().join(', ') }}.</p> }
+                @if (catalog(); as c) {
+                  @if (others().length && editable()) {
+                    <label class="vfield copy"><span>Start from</span>
+                      <select aria-label="Start from another role's access" (change)="copyFrom($any($event.target).value); $any($event.target).value = ''">
+                        <option value="">Another role's access…</option>
+                        @for (o of others(); track o.key) { <option [value]="o.key">{{ o.title }}</option> }
+                      </select>
+                    </label>
+                  }
+                  <app-grant-editor [catalog]="c" [(draft)]="draft" subject="this role" [(selected)]="open" [canToggle]="toggleCheck" [locked]="!editable() || saving()" />
+                } @else { <p class="muted">The list of sections couldn't be read. <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+              }
+              @case ('contacts') {
+                <app-role-contacts [(draft)]="draft" [(area)]="area" [barangayRole]="details().scope === 'barangay'" [canToggle]="toggleCheck" [locked]="!mayGive() || viewingAs() || saving()" />
+              }
+              @case ('people') {
+                @if (!r.holders.length) { <p class="muted">Nobody holds this role yet. Give it in Admin users, or when creating an account.</p> }
+                @else {
+                  <ul class="people">
+                    @for (h of r.holders; track $index) { <li><a [routerLink]="['/access/admin-users']" [queryParams]="{ person: holderId(h) }">{{ holderName(h) }}</a></li> }
+                  </ul>
+                }
+                <p class="hint">A change to this role reaches people given it from then on. To give someone who holds it the role's current access, open them and press Back to the role's access.</p>
+              }
+            }
+          </div>
+          @if (dirty()) {
+            <div class="bar" role="region" aria-label="Unsaved changes">
+              <span>Not saved: {{ changedParts().join(', ') }}.@if (blockReason(); as b) { <b class="warn">{{ b }}</b> }</span>
+              <span class="sp"></span>
+              <button type="button" class="btn" [disabled]="saving()" (click)="discard()">Discard</button>
+              <button type="button" class="btn primary" [disabled]="!canSave()" (click)="save()">{{ saving() ? 'Saving…' : 'Save role' }}</button>
+            </div>
+          }
+        </section>
+      } @else if (!loading() && roles().length) {
+        <section class="card det"><p class="muted">Choose a role to see and change what it gives.</p></section>
+      }
+    </div>
+    @if (deleting() && picked(); as r) {
+      <app-confirm-dialog [title]="'Delete the role ' + r.title + '?'" confirmLabel="Delete role" [danger]="true" [busy]="saving()" (confirm)="remove(r)" (cancel)="deleting.set(false)">
+        <p>Nobody holds it. It is removed from the list of roles; the Audit log keeps a record.</p>
+      </app-confirm-dialog>
+    }
+  `,
+  styles: [
+    `:host{display:flex;flex-direction:column;gap:var(--s-4);min-width:0}
+    .split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:var(--s-4);align-items:start}
+    @media (max-width:1000px){.split{grid-template-columns:minmax(0,1fr)}}
+    .list{display:flex;flex-direction:column;gap:var(--s-3)}
+    .srch{display:flex;align-items:center;gap:var(--s-2);min-height:var(--ctl);padding:0 var(--s-3);border:1px solid var(--line-strong, var(--muted));border-radius:var(--r-md);color:var(--muted)}
+    .srch input{flex:1;min-width:0;border:0;outline:0;font:inherit;background:none;color:var(--ink)}
+    .segs{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s-1);padding:var(--s-1);border-radius:var(--r-md);background:var(--slate-50)}
+    .segs button{min-height:var(--ctl-sm);border:0;border-radius:var(--r-sm);background:none;font:inherit;font-size:var(--fs-sm);color:var(--slate);cursor:pointer}
+    .segs button.on{background:var(--brand);color:var(--white);font-weight:500}
+    .rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s-1)}
+    .rows li{border:1px solid transparent;border-radius:var(--r-md)}
+    .rows li:hover{background:var(--brand-wash)}
+    .rows li.on{border-color:var(--brand-200);background:var(--brand-wash)}
+    .rows .link{width:100%;display:flex;align-items:center;gap:var(--s-2);padding:var(--s-2) var(--s-3);border:0;border-radius:var(--r-md);background:none;font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
+    .rows .txt{flex:1;min-width:0;display:flex;flex-direction:column}
+    .rows .t{font-weight:500}
+    .rows li.on .t{color:var(--brand-700)}
+    .rows .s{font-size:var(--fs-sm);color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .rows .n{display:inline-flex;align-items:center;gap:var(--s-1);font-size:var(--fs-sm);color:var(--muted)}
+    .rows .none{padding:var(--s-2) var(--s-3);color:var(--muted)}
+    .foot{display:flex;align-items:center;gap:var(--s-2)}
+    .muted{color:var(--muted);margin:0}
+    .det{display:flex;flex-direction:column;gap:var(--s-4);min-width:0}
+    .hd{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2)}
+    .ttl{flex:1;min-width:0}
+    .ttl h2{margin:0}
+    .ttl .muted{font-size:var(--fs-sm)}
+    .tag{display:inline-flex;align-items:center;min-height:var(--s-6);padding:0 var(--s-2);border-radius:var(--r-pill);background:var(--slate-50);color:var(--slate);font-size:var(--fs-xs)}
+    .tag.brand{background:var(--brand-50);color:var(--brand-700)}
+    .tabs{display:flex;gap:var(--s-1);border-bottom:1px solid var(--line);overflow-x:auto}
+    .tabs button{position:relative;display:inline-flex;align-items:center;gap:var(--s-2);min-height:var(--ctl);padding:0 var(--s-3);border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;font:inherit;color:var(--slate);cursor:pointer;white-space:nowrap}
+    .tabs button.on{color:var(--brand-700);border-bottom-color:var(--brand);font-weight:500}
+    .tabs .c{min-width:var(--s-5);padding:0 var(--s-1);border-radius:var(--r-pill);background:var(--slate-50);font-size:var(--fs-xs);text-align:center}
+    .tabs .dot{width:var(--s-2);height:var(--s-2);border-radius:var(--r-pill);background:var(--gold, var(--brand))}
+    .panel{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}
+    .copy{align-self:flex-start}
+    dl.gives{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2);margin:0}
+    dl.gives div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;align-content:center;gap:var(--s-1) var(--s-3);padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-wash)}
+    dl.gives dt{grid-column:1;font-size:var(--fs-sm);color:var(--muted)}
+    dl.gives dd{grid-column:1;margin:0;font-weight:500}
+    dl.gives .btn{grid-column:2;grid-row:1/3}
+    @media (max-width:800px){dl.gives{grid-template-columns:minmax(0,1fr)}}
+    .people{margin:0;padding-left:var(--s-5);display:flex;flex-direction:column;gap:var(--s-1)}
+    .people a{color:var(--brand-700);font-weight:500}
+    .hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}
+    .bar{position:sticky;bottom:var(--s-3);z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--white);border:1px solid var(--brand-200);box-shadow:0 8px 24px rgb(15 23 42 / 0.08);font-size:var(--fs-sm)}
+    .bar .sp{flex:1}
+    .bar .warn{display:block;color:var(--gold-800);font-weight:500}`,
+  ],
+})
+export class RolesLive {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly rolesApi = inject(RolesApi);
+  private readonly api = inject(ApiClient);
+  private readonly perms = inject(AdminPermissionsApi);
+  private readonly access = inject(AccessService);
+  private readonly toasts = inject(Toasts);
+  private readonly coord = inject(CoordinationApi);
+  readonly accessTab = tabByKey('access')!;
+  protected readonly tabs = TABS;
+  protected readonly levels = LEVELS;
+  protected readonly pageSize = 10;
+  readonly roles = signal<RoleRecord[]>([]);
+  readonly catalog = signal<PermissionCatalog | null>(null);
+  readonly names = signal<Map<string, string>>(new Map());
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly deleting = signal(false);
+  readonly error = signal('');
+  readonly query = signal('');
+  readonly level = signal<(typeof LEVELS)[number]>('All');
+  readonly page = signal(0);
+  readonly pickedKey = signal(this.route.snapshot.queryParamMap.get('id') ?? '');
+  readonly tab = signal<RoleTab>((TABS.find((t) => t.key === this.route.snapshot.queryParamMap.get('tab'))?.key ?? 'details') as RoleTab);
+  /** The open section in What it can do. */
+  readonly open = signal('');
+  readonly details = signal<RoleDetailsValue>(detailsOf({} as RoleRecord));
+  readonly draft = signal<GrantDraft>({ scope: 'lgu', tabs: {} });
+  readonly area = signal<RoleContacts | null>(null);
+  readonly gone = signal<string[]>([]);
+  private abort = new AbortController();
+
+  readonly viewingAs = computed(() => !!this.access.viewingAs());
+  readonly mayGive = computed(() => can(this.access.current(), 'access', 'Roles', 'Grant'));
+  readonly mayTake = computed(() => can(this.access.current(), 'access', 'Roles', 'Revoke'));
+  readonly editable = computed(() => !this.viewingAs() && (this.mayGive() || this.mayTake()));
+  readonly toggleCheck = (on: boolean) => !this.viewingAs() && (on ? this.mayTake() : this.mayGive());
+
+  readonly filtered = computed(() => {
+    const q = this.query().trim().toLowerCase(),
+      l = this.level();
+    return this.roles().filter(
+      (r) => (l === 'All' || r.level === l) && (!q || r.title.toLowerCase().includes(q) || (r.office ?? '').toLowerCase().includes(q)),
+    );
+  });
+  readonly shown = computed(() => this.filtered().slice(this.page() * this.pageSize, (this.page() + 1) * this.pageSize));
+  readonly picked = computed(() => this.roles().find((r) => r.key === this.pickedKey()) ?? null);
+  readonly officeNames = computed(() =>
+    [
+      ...new Set(
+        this.roles()
+          .map((r) => r.office)
+          .filter(Boolean),
+      ),
+    ].sort(),
+  );
+  readonly groupNames = computed(() =>
+    [
+      ...new Set(
+        this.roles()
+          .map((r) => r.group)
+          .filter(Boolean),
+      ),
+    ].sort(),
+  );
+  /** Office and barangay names, for saying which contacts a role gives. */
+  private readonly placeNames = signal<Map<string, string>>(new Map());
+  readonly sectionsText = computed(() => {
+    const c = this.catalog(),
+      t = this.draft().tabs;
+    const parts = (c?.tabs ?? [])
+      .filter((x) => t[x.key])
+      .map((x) => `${displayLabel(x.label)} (${t[x.key].subs.length} ${t[x.key].subs.length === 1 ? 'page' : 'pages'})`);
+    return parts.length ? parts.join(', ') : 'Nothing yet';
+  });
+  readonly contactsText = computed(() => {
+    const acts = contactActions(this.draft().tabs);
+    if (!acts.includes('View')) return "Can't open emergency contacts";
+    const a = this.area(),
+      n = this.placeNames();
+    const which = !a
+      ? "the role's office"
+      : a.lgu
+        ? 'all contacts'
+        : (a.office_ids.map((id) => n.get(id) ?? 'an office').join(', ') || 'no office') +
+          (a.barangay_ids.length
+            ? ' in ' + a.barangay_ids.map((id) => n.get(id) ?? 'a barangay').join(', ')
+            : this.details().scope === 'barangay'
+              ? " in each person's own barangays"
+              : ', every barangay');
+    return contactActionWords(acts) + '; ' + which + '.';
+  });
+  readonly others = computed(() => this.roles().filter((r) => r.key !== this.pickedKey() && Object.keys(r.grant ?? {}).length));
+
+  private readonly grantDiff = computed(() => {
+    const r = this.picked();
+    return r ? permissionDiff({ scope: 'lgu', tabs: r.grant ?? {} }, this.draft()) : { added: [], removed: [] };
+  });
+  private readonly detailsChanged = computed(() => {
+    const r = this.picked();
+    return !!r && !same(detailsOf(r), this.details());
+  });
+  private readonly grantChanged = computed(() => this.grantDiff().added.length + this.grantDiff().removed.length > 0);
+  private readonly areaChanged = computed(() => {
+    const r = this.picked();
+    return !!r && !same(sortedArea(r.contacts), sortedArea(this.area()));
+  });
+  /** Which tabs have unsaved changes: the contact actions live in the role's access too, so both tabs show them. */
+  private readonly contactsActionsChanged = computed(() => {
+    const r = this.picked();
+    return !!r && !same(contactActions(r.grant), contactActions(this.draft().tabs));
+  });
+  readonly dirty = computed(() => this.detailsChanged() || this.grantChanged() || this.areaChanged());
+  readonly changedParts = computed(() => {
+    const out: string[] = [];
+    if (this.detailsChanged()) out.push('Details');
+    const g = this.grantDiff();
+    if (this.grantChanged()) {
+      const lines = withoutRepeats([...accessLines(g.added, this.catalog()), ...accessLines(g.removed, this.catalog())]);
+      out.push('What it can do (' + lines.length + (lines.length === 1 ? ' change)' : ' changes)'));
+    }
+    if (this.areaChanged()) out.push('Which emergency contacts');
+    return out;
+  });
+  readonly blockReason = computed(() => {
+    const d = this.details();
+    if (!d.title.trim()) return 'Give the role a title.';
+    const a = this.area();
+    if (a && !a.lgu && !a.office_ids.length) return 'Tick at least one office under Emergency contacts.';
+    if (this.grantDiff().added.length && !this.mayGive()) return 'Giving access needs the Grant action on Roles.';
+    if (this.grantDiff().removed.length && !this.mayTake()) return 'Taking access away needs the Revoke action on Roles.';
+    if ((this.detailsChanged() || this.areaChanged()) && !this.mayGive()) return 'Changing a role needs the Grant action on Roles.';
+    return '';
+  });
+  readonly canSave = computed(() => this.dirty() && !this.saving() && !this.viewingAs() && !this.blockReason());
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.abort.abort());
+    void this.load();
+    // The chosen role's values become the drafts whenever another role is chosen or the role is read again.
+    effect(() => {
+      const r = this.picked();
+      untracked(() => this.reset(r));
+    });
+  }
+
+  async load() {
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      const [list, catalog] = await Promise.all([
+        this.rolesApi.list(this.abort.signal),
+        this.perms.catalog(this.abort.signal).catch(() => null),
+      ]);
+      this.catalog.set(catalog);
+      this.roles.set([...list.items].sort((a, b) => a.title.localeCompare(b.title)));
+      if (!this.picked() && this.filtered().length) this.pickedKey.set(this.pickedKey() || this.filtered()[0].key);
+      this.pageTo(this.pickedKey());
+      void this.readNames();
+      void this.readPlaces();
+    } catch (e) {
+      this.error.set(describeError(e));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+  private async readNames() {
+    try {
+      const r = await this.api.get<{ items: { person_id: string; name: string }[] }>('/staff/users', {
+        query: { limit: 500 },
+        signal: this.abort.signal,
+      });
+      this.names.set(new Map(r.items.map((u) => [u.person_id, u.name])));
+    } catch {
+      /* Without Admin users the People tab shows ids. */
+    }
+  }
+  private async readPlaces() {
+    try {
+      const [ctx, b] = await Promise.all([this.coord.context(this.abort.signal), this.coord.barangays(this.abort.signal)]);
+      this.placeNames.set(new Map([...(ctx.choices?.offices ?? []), ...b.items].map((x) => [x.id, x.name] as const)));
+    } catch {
+      /* Without the lists the summary names no places. */
+    }
+  }
+  private pageTo(key: string) {
+    const i = this.filtered().findIndex((r) => r.key === key);
+    if (i >= 0) this.page.set(Math.floor(i / this.pageSize));
+  }
+  private reset(r: RoleRecord | null) {
+    if (!r) return;
+    this.details.set(detailsOf(r));
+    let d: GrantDraft = { scope: 'lgu', tabs: structuredClone(r.grant ?? {}) };
+    const c = this.catalog(),
+      stale = c ? catalogueUnknowns(d, c) : [];
+    this.gone.set(
+      withoutRepeats(stale.map((a) => accessLines([a], c, () => false)[0] ?? a)).map((x) => x.replace(' (no longer in the portal)', '')),
+    );
+    if (c && stale.length) d = withoutUnknowns(d, c);
+    this.draft.set(d);
+    this.area.set(sortedArea(r.contacts));
+    this.open.set('');
+  }
+  /** A holder is a person id (an older server sent { name }). */
+  protected holderId(h: unknown) {
+    return typeof h === 'string' ? h : String((h as { person_id?: string })?.person_id ?? '');
+  }
+  protected holderName(h: unknown) {
+    return typeof h === 'string' ? (this.names().get(h) ?? 'A staff member') : String((h as { name?: string })?.name ?? 'A staff member');
+  }
+  protected subLine(r: RoleRecord) {
+    return [r.office, r.level].filter(Boolean).join(', ');
+  }
+  protected changedTab(t: RoleTab) {
+    if (t === 'details') return this.detailsChanged();
+    if (t === 'access') return this.grantChanged();
+    if (t === 'contacts') return this.areaChanged() || this.contactsActionsChanged();
+    return false;
+  }
+  protected pick(key: string) {
+    if (key === this.pickedKey()) return;
+    if (this.dirty()) {
+      this.toasts.info('Save or discard the changes to ' + this.picked()!.title + ' first.');
+      return;
+    }
+    this.pickedKey.set(key);
+    void this.router.navigate([], { queryParams: { id: key, tab: this.tab() }, replaceUrl: true });
+  }
+  protected setTab(t: RoleTab) {
+    this.tab.set(t);
+    void this.router.navigate([], { queryParams: { id: this.pickedKey(), tab: t }, replaceUrl: true });
+  }
+  protected mayDelete(r: RoleRecord) {
+    return r.built_in === false && !r.holders.length && this.mayTake() && !this.viewingAs();
+  }
+  protected copyFrom(key: string) {
+    const from = this.roles().find((r) => r.key === key);
+    if (!from) return;
+    this.draft.set({ scope: 'lgu', tabs: structuredClone(from.grant ?? {}) });
+    if (from.contacts) this.area.set(sortedArea(from.contacts));
+    this.open.set('');
+  }
+  /** Set when the server says someone else changed the role: Discard then reads their version. */
+  private readonly conflict = signal(false);
+  discard() {
+    if (this.conflict()) {
+      this.conflict.set(false);
+      this.error.set('');
+      void this.load();
+      return;
+    }
+    this.reset(this.picked());
+  }
+  async save() {
+    const r = this.picked();
+    if (!r || !this.canSave()) return;
+    const d = this.details();
+    const body: Parameters<RolesApi['update']>[1] = {};
+    if (this.detailsChanged()) {
+      body.title = d.title.trim();
+      body.office = d.office.trim();
+      body.group = d.group.trim();
+      body.level = d.level;
+      body.scope = d.scope;
+      body.basis = d.basis.trim();
+      body.note = d.note.trim() || null;
+    }
+    if (this.grantChanged()) body.grant = this.draft().tabs;
+    if (this.areaChanged()) body.contacts = this.area();
+    if (r.version) body.expected_version = r.version;
+    this.saving.set(true);
+    this.error.set('');
+    try {
+      const saved = await this.rolesApi.update(r.key, body);
+      const merged = { ...r, ...saved, holders: saved.holders ?? r.holders };
+      this.roles.update((list) => list.map((x) => (x.key === r.key ? merged : x)).sort((a, b) => a.title.localeCompare(b.title)));
+      this.reset(merged);
+      const n = merged.holders.length;
+      this.toasts.success(
+        `Saved. Anyone given the role ${merged.title} from now on gets this.` +
+          (n === 1
+            ? ' The person who holds it keeps their access; see People.'
+            : n
+              ? ` The ${n} people who hold it keep their access; see People.`
+              : ''),
+      );
+    } catch (e) {
+      const conflict = e instanceof ApiError && e.code === 'VERSION_CONFLICT';
+      this.conflict.set(conflict);
+      this.error.set(
+        conflict
+          ? 'Someone else changed this role while you had it open. Press Discard to see their version, then make your change again.'
+          : describeError(e, { contacts: 'Emergency contacts', title: 'Title' }),
+      );
+    } finally {
+      this.saving.set(false);
+    }
+  }
+  async remove(r: RoleRecord) {
+    this.saving.set(true);
+    try {
+      await this.rolesApi.remove(r.key, r.version);
+      this.deleting.set(false);
+      this.roles.update((list) => list.filter((x) => x.key !== r.key));
+      this.pickedKey.set(this.filtered()[0]?.key ?? '');
+      this.toasts.success(`The role ${r.title} is deleted.`);
+    } catch (e) {
+      this.deleting.set(false);
+      this.error.set(describeError(e));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}

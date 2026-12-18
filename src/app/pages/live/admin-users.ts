@@ -115,6 +115,7 @@ interface RoleOpt {
   scope: 'lgu' | 'barangay';
   office?: string;
   grant?: Record<string, { subs: string[]; items: Record<string, string[]> }>;
+  contacts?: { lgu: boolean; office_ids: string[]; barangay_ids: string[] } | null;
 }
 /**
  * Flow 4 (17 Dec 2026): what a person had before a role was given to them here, so "Put back" restores exactly that
@@ -296,8 +297,9 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     .av2 b { font-weight: 500; color: var(--ink); font-size: var(--fs-sm); }
     .av2 .hint { font-size: var(--fs-xs); color: var(--muted); }
     .av2 .hint.warn { color: var(--gold-800); }
-    .av2 .seeview { align-self: flex-start; white-space: nowrap; margin-top: var(--s-1); display: inline-flex; align-items: center; gap: var(--s-1); }
-    .av2 .reset { align-self: flex-start; white-space: nowrap; margin-top: var(--s-1); }
+    /* The row is a grid, so a button there would stretch across it (owner, 18 Dec 2026: "remove excess white space"). */
+    .av2 .seeview { justify-self: start; white-space: nowrap; margin-top: var(--s-1); display: inline-flex; align-items: center; gap: var(--s-1); }
+    .av2 .reset { justify-self: start; white-space: nowrap; margin-top: var(--s-1); }
     ul.diff { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-sm); }
     ul.diff li { display: block; padding: 0; border: 0; }
     ul.diff .k { color: var(--muted); }
@@ -787,17 +789,17 @@ export class LiveAdminUsers {
    */
   private async fillOffices(u: AdminUser, roleKey: string): Promise<string> {
     const role = this.roles().find((r) => r.key === roleKey);
-    if (!role?.office) return '';
+    if (!role?.office && !role?.contacts) return '';
     try {
       const fresh = await this.api.get<AdminUser>('/staff/users/' + encodeURIComponent(u.id));
       const me = this.accessSvc.signedIn();
       const r = await fillOfficesFromRole(
         this.offices,
         { personId: u.person_id, profileId: u.id, tabs: fresh.person?.tabs ?? {} },
-        role.office,
+        role.office ?? '',
         !!me?.superAdmin && !this.accessSvc.viewingAs(),
       );
-      let words = fillWords(r, role.office);
+      let words = role.office ? fillWords(r, role.office) : '';
       try {
         words = (
           words +
@@ -805,7 +807,8 @@ export class LiveAdminUsers {
           (await fillContactsFromRole(
             this.coord,
             { personId: u.person_id, tabs: fresh.person?.tabs ?? {}, scope: fresh.scope },
-            role.office,
+            role.office ?? '',
+            role.contacts ?? null,
           ))
         ).trim();
       } catch (e) {

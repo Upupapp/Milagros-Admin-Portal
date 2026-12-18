@@ -70,3 +70,30 @@ export function contactActionWords(actions: readonly string[]): string {
 
 /** True when the role lets the person change contacts (not view only). */
 export const canChangeContacts = (actions: readonly string[]) => actions.includes('View') && actions.includes('Edit coordination contacts');
+
+/**
+ * Gives or takes one emergency contact action on a draft (Sakuna › Coordination directory), adding the section and the
+ * page when needed: the role's Emergency contacts tab (owner, 18 Dec 2026). Taking See contacts takes them all, as
+ * the page then can't be opened; the section goes when it has no pages left.
+ */
+export function withContactAction<D extends { tabs: Record<string, TabGrant> }>(draft: D, action: string, on: boolean): D {
+  const next = structuredClone(draft);
+  const s = next.tabs['sakuna'] ?? { subs: [], items: {} };
+  const have = s.items['Coordination directory'] ?? [];
+  if (on) {
+    s.subs = s.subs.includes('coordination-directory') ? s.subs : [...s.subs, 'coordination-directory'];
+    s.items = { ...s.items, 'Coordination directory': [...new Set([...have, 'View', action])] };
+    next.tabs['sakuna'] = s;
+    return next;
+  }
+  if (!next.tabs['sakuna']) return next;
+  const left = action === 'View' ? [] : have.filter((a) => a !== action);
+  if (left.length) s.items['Coordination directory'] = left;
+  else {
+    delete s.items['Coordination directory'];
+    s.subs = s.subs.filter((x) => x !== 'coordination-directory');
+  }
+  if (s.subs.length) next.tabs['sakuna'] = s;
+  else delete next.tabs['sakuna'];
+  return next;
+}

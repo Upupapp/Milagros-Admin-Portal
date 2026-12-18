@@ -1,0 +1,92 @@
+import { Injectable, inject } from '@angular/core';
+import { ApiClient } from './api-client';
+import type { TabGrant } from './access';
+
+/**
+ * Which emergency contacts people given a role see (owner, 18 Dec 2026: everything a role gives is set on the role).
+ * lgu: every contact; otherwise the offices, in the barangays (none: every barangay; a barangay role keeps each
+ * person's own). Null when the role does not set it.
+ */
+export interface RoleContacts {
+  lgu: boolean;
+  office_ids: string[];
+  barangay_ids: string[];
+}
+
+/** A role as `GET /staff/roles` gives it. */
+export interface RoleRecord {
+  key: string;
+  title: string;
+  office: string;
+  group: string;
+  level: 'Head' | 'Staff' | 'Elected';
+  basis: string;
+  listed: boolean;
+  scope: 'lgu' | 'barangay';
+  note: string | null;
+  grant: Record<string, TabGrant>;
+  holders: string[];
+  version?: number;
+  built_in?: boolean;
+  customized_at?: string | null;
+  contacts?: RoleContacts | null;
+}
+
+/** The fields a role's Details step and tab edit. */
+export interface RoleDetailsValue {
+  title: string;
+  office: string;
+  group: string;
+  level: 'Head' | 'Staff' | 'Elected';
+  scope: 'lgu' | 'barangay';
+  basis: string;
+  note: string;
+}
+
+export const emptyDetails = (): RoleDetailsValue => ({
+  title: '',
+  office: '',
+  group: '',
+  level: 'Staff',
+  scope: 'lgu',
+  basis: '',
+  note: '',
+});
+export const detailsOf = (r: RoleRecord): RoleDetailsValue => ({
+  title: r.title ?? '',
+  office: r.office ?? '',
+  group: r.group ?? '',
+  level: r.level ?? 'Staff',
+  scope: r.scope ?? 'lgu',
+  basis: r.basis ?? '',
+  note: r.note ?? '',
+});
+
+/** Roles: `/staff/roles`. Talks to the backend only through the API client (CLAUDE.md). */
+@Injectable({ providedIn: 'root' })
+export class RolesApi {
+  private readonly client = inject(ApiClient);
+  list(signal?: AbortSignal) {
+    return this.client.get<{ items: RoleRecord[] }>('/staff/roles', { signal });
+  }
+  get(key: string, signal?: AbortSignal) {
+    return this.client.get<RoleRecord>('/staff/roles/' + encodeURIComponent(key), { signal });
+  }
+  create(body: Omit<RoleDetailsValue, 'note'> & { note: string | null; grant: Record<string, TabGrant>; contacts: RoleContacts | null }) {
+    return this.client.post<RoleRecord>('/staff/roles', body);
+  }
+  update(
+    key: string,
+    body: Partial<Omit<RoleDetailsValue, 'note'>> & {
+      note?: string | null;
+      grant?: Record<string, TabGrant>;
+      contacts?: RoleContacts | null;
+      expected_version?: number;
+    },
+  ) {
+    return this.client.patch<RoleRecord>('/staff/roles/' + encodeURIComponent(key), body);
+  }
+  remove(key: string, version?: number) {
+    return this.client.delete<void>('/staff/roles/' + encodeURIComponent(key), version ? { query: { expected_version: version } } : {});
+  }
+}

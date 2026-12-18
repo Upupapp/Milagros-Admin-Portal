@@ -1,6 +1,7 @@
 import type { Scope, TabGrant } from './access';
 import { CoordinationApi } from './coordination-api';
 import { contactActions } from './contacts-access';
+import type { RoleContacts } from './roles-api';
 import { DOMAINS, DomainSpec, OfficeAccessApi, Ref, hasFunction, noHolding } from './office-access-api';
 
 /** The office in the list whose name is the role's office ("Municipal Disaster Risk Reduction Management Office"). */
@@ -82,11 +83,32 @@ export async function fillContactsFromRole(
   coord: CoordinationApi,
   who: { personId: string; tabs: Record<string, TabGrant>; scope: Scope },
   roleOffice: string,
+  roleContacts: RoleContacts | null = null,
 ): Promise<string> {
-  if (!contactActions(who.tabs).includes('View') || !roleOffice.trim()) return '';
+  if (!contactActions(who.tabs).includes('View') || (!roleOffice.trim() && !roleContacts)) return '';
   const a = await coord.assignment(who.personId);
   if (a.scope) return '';
   const [ctx, brgys] = await Promise.all([coord.context(), coord.barangays()]);
+  // The role sets which contacts (owner, 18 Dec 2026): copy it. A barangay role with no barangays of its own keeps the
+  // person's barangays.
+  if (roleContacts) {
+    const mine =
+      who.scope === 'lgu'
+        ? []
+        : brgys.items
+            .filter((b) => (who.scope as string[]).some((x) => x === b.id || x.toLowerCase() === b.name.toLowerCase()))
+            .map((b) => b.id);
+    const barangay_ids = roleContacts.lgu ? [] : roleContacts.barangay_ids.length ? roleContacts.barangay_ids : mine;
+    await coord.assign(who.personId, {
+      lgu: roleContacts.lgu,
+      office_ids: roleContacts.lgu ? [] : roleContacts.office_ids,
+      barangay_ids,
+      event_ids: [],
+      centre_ids: [],
+      expected_version: a.version,
+    });
+    return roleContacts.lgu ? 'They see every emergency contact, as their role sets.' : 'They see the emergency contacts their role sets.';
+  }
   const office = officeFor(roleOffice, ctx.choices?.offices ?? []);
   if (!office) return "Their role's office isn't in the office list, so choose their emergency contacts on their page.";
   const all = brgys.items;

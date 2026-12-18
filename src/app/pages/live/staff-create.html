@@ -88,9 +88,13 @@
       @if(r.office){
       <div>
         <dt>Their office</dt>
-        <dd>{{r.office}}<small>Their Sakuna offices and emergency contacts start here.</small></dd>
+        <dd>{{r.office}}<small>Their Sakuna offices start here.</small></dd>
       </div>
       }
+      <div>
+        <dt>Emergency contacts</dt>
+        <dd>{{contactsOf(r)}}</dd>
+      </div>
     </dl>
     } } @else {
     <p class="note warn">
@@ -114,7 +118,7 @@
     >
     @if(scopeMode()==='barangays'){
     <fieldset class="scope-list">
-      <legend>Barangays</legend>
+      <legend>Barangays they work in</legend>
       @for(b of c.barangays;track b.id){<label class="check"
         ><input
           type="checkbox"

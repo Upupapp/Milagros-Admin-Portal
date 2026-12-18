@@ -21,6 +21,8 @@ export interface StaffRoleOption {
   level?: string;
   scope: 'lgu' | 'barangay';
   grant?: Record<string, { subs: string[]; items: Record<string, string[]> }>;
+  /** Which emergency contacts the role gives (null: not set on the role). */
+  contacts?: { lgu: boolean; office_ids: string[]; barangay_ids: string[] } | null;
 }
 @Injectable({ providedIn: 'root' })
 export class StaffCreateApi {

@@ -217,28 +217,50 @@ describe('A5 roles (API mode)', () => {
   }
   const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
 
-  it('adds a role, edits it with expected_version, and deletes it after the red confirm', async () => {
-    const { body, settle, text, click, type, pick } = await open('/access/roles');
-    await settle(() => text().includes('MSWDO staff'));
-    click('New role');
-    type('Title', 'Records clerk');
-    click('Save');
-    await settle(() => text().includes('The role was added.'));
-    expect(calls('/staff/roles', 'POST')[0].body).toMatchObject({ title: 'Records clerk', level: 'Staff', scope: 'lgu', grant: {} });
-    pick('Desk clerk');
-    click('Edit');
-    type('Office', 'Front desk');
-    click('Save changes');
-    await settle(() => text().includes('Changes saved.'));
-    expect(calls('/staff/roles/desk-clerk', 'PATCH')[0].body).toMatchObject({ office: 'Front desk', expected_version: 1 });
-    click('Delete');
-    expect(calls('/staff/roles/desk-clerk', 'DELETE').length).toBe(0);
-    body.querySelector<HTMLButtonElement>('[role=alertdialog] .btn.danger')!.click();
-    await settle(() => text().includes('The role was deleted.'));
-    expect(new URLSearchParams(calls('/staff/roles/desk-clerk', 'DELETE')[0].search).get('expected_version')).toBe('2');
+  /** Option B (owner, 18 Dec 2026): a role from the list by its name; its parts as tabs. */
+  const rowNames = (body: HTMLElement) => Array.from(body.querySelectorAll('.rows li .t')).map((n) => n.textContent!.trim());
+  const pickRole = (body: HTMLElement, name: string) => {
+    const b = Array.from(body.querySelectorAll<HTMLButtonElement>('.rows li button.link')).find(
+      (x) => x.querySelector('.t')!.textContent!.trim() === name,
+    );
+    if (!b) throw new Error('No role row ' + name);
+    b.click();
+  };
+
+  it('New role: four steps, then the role is made with what it gives (option B)', async () => {
+    const { body, settle, text } = await open('/access/roles/new');
+    await settle(() => !!body.querySelector('input[name=role-title]'));
+    const next = () => Array.from(body.querySelectorAll<HTMLAnchorElement>('.pager a')).find((a) => a.textContent!.startsWith('Next'))!;
+    // Without a title, Next stays on Details and says what is missing.
+    next().click();
+    await settle(() => text().includes('Still needed: a title, in Details.'));
+    expect(body.querySelector('.steps [aria-current=step]')!.textContent).toContain('Details');
+    const title = body.querySelector<HTMLInputElement>('input[name=role-title]')!;
+    title.value = 'Records clerk';
+    title.dispatchEvent(new Event('input'));
+    await settle(() => !text().includes('Still needed'));
+    next().click();
+    await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('What it can do'));
+    next().click();
+    await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('Emergency contacts'));
+    expect(text()).toContain('What they can do with emergency contacts');
+    next().click();
+    await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('Review'));
+    expect(text()).toContain('Records clerk');
+    Array.from(body.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Create role')!
+      .click();
+    await settle(() => calls('/staff/roles', 'POST').length === 1);
+    expect(calls('/staff/roles', 'POST')[0].body).toMatchObject({
+      title: 'Records clerk',
+      level: 'Staff',
+      scope: 'lgu',
+      grant: {},
+      contacts: null,
+    });
   });
 
-  it('board 27 B: a two-line list with search and a level filter, and the chosen role large on the right', async () => {
+  it('Roles: a two-line list with search and a level filter; the role on the right with four tabs and one Save', async () => {
     fa.db['roles'].push({
       key: 'mho',
       title: 'Municipal Health Officer',
@@ -255,85 +277,84 @@ describe('A5 roles (API mode)', () => {
       built_in: true,
       customized_at: null,
     } as unknown as ContentItem);
-    const { body, settle, text, click, pick } = await open('/access/roles');
+    const { body, settle, text } = await open('/access/roles');
     await settle(() => text().includes('Municipal Health Officer'));
-    const names = () => Array.from(body.querySelectorAll('button.mrow .mname')).map((n) => n.textContent!.trim());
-    const big = () => body.querySelector<HTMLElement>('.side.big')!;
-    expect(names()).toEqual(['MSWDO staff', 'Desk clerk', 'Municipal Health Officer']);
-    // Two lines: the role, then office · level; the holders count at the end; no status dot or pill on a row.
-    const first = body.querySelector<HTMLElement>('button.mrow')!;
-    expect(first.querySelector('.msub')!.textContent!.trim()).toBe('MSWDO · Staff');
-    expect(first.querySelector('.mcount')!.getAttribute('aria-label')).toBe('1 holder');
-    expect(body.querySelectorAll('button.mrow .pill').length).toBe(0);
-    // The first role is open on the right, chosen in the list.
-    expect(big().querySelector('h2')!.textContent!.trim()).toBe('MSWDO staff');
-    expect(first.getAttribute('aria-pressed')).toBe('true');
-    // Owner, 18 Dec 2026: Roles is one page; what a role can do (with emergency contacts too) is on the role, with Change.
+    expect(rowNames(body)).toEqual(['Desk clerk', 'MSWDO staff', 'Municipal Health Officer']);
+    const first = body.querySelector<HTMLElement>('.rows li')!;
+    expect(first.querySelector('.s')!.textContent!.trim()).toBe('Staff');
+    // The first role is open on the right with its tabs; Roles has no tab bar of its own.
+    expect(body.querySelector('#role-h')!.textContent!.trim()).toBe('Desk clerk');
     expect(body.querySelector('app-access-tabs nav')).toBeNull();
-    expect(text()).toContain('With emergency contacts');
-    expect(text()).toContain('What this role can do');
-    // The level filter.
-    click('Head', '.seg button');
-    expect(names()).toEqual(['Municipal Health Officer']);
-    expect(
-      Array.from(body.querySelectorAll('.seg button'))
-        .find((b) => b.textContent!.trim() === 'Head')!
-        .getAttribute('aria-pressed'),
-    ).toBe('true');
-    click('Elected', '.seg button');
-    expect(names()).toEqual([]);
-    expect(text()).toContain('Nothing matches these filters.');
-    click('All', '.seg button');
-    expect(names().length).toBe(3);
-    // Search: by the role or by its office.
-    const search = body.querySelector<HTMLInputElement>('.msearch input')!;
+    expect(Array.from(body.querySelectorAll('[role=tab]')).map((t) => t.textContent!.replace(/\d+$/, '').trim())).toEqual([
+      'Details',
+      'What it can do',
+      'Emergency contacts',
+      'People',
+    ]);
+    // The level filter and the search.
+    const seg = (l: string) =>
+      Array.from(body.querySelectorAll<HTMLButtonElement>('.segs button')).find((b) => b.textContent!.trim() === l)!;
+    seg('Head').click();
+    await settle(() => rowNames(body).length === 1);
+    expect(rowNames(body)).toEqual(['Municipal Health Officer']);
+    seg('Elected').click();
+    await settle(() => text().includes('No roles match.'));
+    seg('All').click();
+    const search = body.querySelector<HTMLInputElement>('.srch input')!;
     expect(search.placeholder).toBe('Search roles or offices');
     search.value = 'health office';
-    search.dispatchEvent(new Event('change'));
-    await settle(() => names().length === 1);
-    expect(names()).toEqual(['Municipal Health Officer']);
-    search.value = 'mswdo';
-    search.dispatchEvent(new Event('change'));
-    await settle(() => names().length === 1 && names()[0] === 'MSWDO staff');
+    search.dispatchEvent(new Event('input'));
+    await settle(() => rowNames(body).length === 1);
     search.value = '';
-    search.dispatchEvent(new Event('change'));
-    await settle(() => names().length === 3);
-    // Choosing a role shows it large: its chips, its facts in boxes, its access, Edit and Delete at the top.
-    pick('Desk clerk');
-    expect(big().querySelector('h2')!.textContent!.trim()).toBe('Desk clerk');
-    expect(Array.from(big().querySelectorAll('.dtop .chips .pill')).map((c) => c.textContent!.trim())).toEqual([
-      'Added here',
-      'Staff',
-      'Whole LGU',
-    ]);
-    const boxes = Object.fromEntries(
-      Array.from(big().querySelectorAll('.boxes > div')).map((d) => [
-        d.querySelector('dt')!.textContent!.trim(),
-        d.querySelector('dd')!.textContent!.trim(),
-      ]),
-    );
-    expect(boxes).toMatchObject({ Office: 'Not recorded', Group: 'Custom', 'Held by': 'Nobody yet', Note: 'Not recorded' });
-    expect(big().querySelector('.tags')!.textContent).toContain('Nothing yet. Press Change to choose what this role can do.');
-    expect(Array.from(big().querySelectorAll('.dact button')).map((b) => b.textContent!.trim())).toEqual(['Edit', 'Delete']);
-    // Flow 4: no technical foot line; the chips already say Built-in or Added here.
-    expect(big().textContent).not.toContain('Delete shows only');
-    pick('MSWDO staff');
-    expect(big().querySelector('.tags')!.textContent).toContain('Tulong');
-    expect(Array.from(big().querySelectorAll('.dact button')).map((b) => b.textContent!.trim())).toEqual(['Edit']);
+    search.dispatchEvent(new Event('input'));
+    await settle(() => rowNames(body).length === 3);
+    // Delete only on a role added here that nobody holds; built-in roles have none.
+    expect(Array.from(body.querySelectorAll('.hd button')).map((b) => b.textContent!.trim())).toEqual(['Delete']);
+    pickRole(body, 'MSWDO staff');
+    await settle(() => body.querySelector('#role-h')!.textContent!.trim() === 'MSWDO staff');
+    expect(Array.from(body.querySelectorAll('.hd button')).length).toBe(0);
+    // A change shows the Save bar; Save sends only what changed, with expected_version.
+    const group = body.querySelector<HTMLInputElement>('input[name=role-group]')!;
+    group.value = 'Welfare';
+    group.dispatchEvent(new Event('input'));
+    await settle(() => !!body.querySelector('.bar'));
+    expect(body.querySelector('.bar')!.textContent).toContain('Not saved: Details.');
+    Array.from(body.querySelectorAll<HTMLButtonElement>('.bar button'))
+      .find((b) => b.textContent!.trim() === 'Save role')!
+      .click();
+    await settle(() => calls('/staff/roles/mswdo-staff', 'PATCH').length === 1);
+    expect(calls('/staff/roles/mswdo-staff', 'PATCH')[0].body).toMatchObject({ group: 'Welfare', expected_version: 1 });
+    expect(calls('/staff/roles/mswdo-staff', 'PATCH')[0].body).not.toHaveProperty('grant');
+    await settle(() => !body.querySelector('.bar'));
   });
 
-  it('has no Delete on built-in roles, and a conflict reloads from the list with Updated tags', async () => {
-    const { body, settle, text, click, type, pick } = await open('/access/roles');
-    await settle(() => text().includes('MSWDO staff'));
-    pick('MSWDO staff');
-    expect(Array.from(body.querySelectorAll('aside button, .side button')).some((b) => b.textContent!.trim() === 'Delete')).toBe(false);
-    click('Edit');
+  it('deletes a role added here after the red confirm, and a conflict says so and reads theirs on Discard', async () => {
+    const { body, settle, text } = await open('/access/roles?id=desk-clerk');
+    await settle(() => body.querySelector('#role-h')?.textContent!.trim() === 'Desk clerk');
+    Array.from(body.querySelectorAll<HTMLButtonElement>('.hd button'))
+      .find((b) => b.textContent!.trim() === 'Delete')!
+      .click();
+    await settle(() => !!body.querySelector('[role=alertdialog]'));
+    expect(calls('/staff/roles/desk-clerk', 'DELETE').length).toBe(0);
+    body.querySelector<HTMLButtonElement>('[role=alertdialog] .btn.danger')!.click();
+    await settle(() => calls('/staff/roles/desk-clerk', 'DELETE').length === 1);
+    expect(new URLSearchParams(calls('/staff/roles/desk-clerk', 'DELETE')[0].search).get('expected_version')).toBe('1');
+    await settle(() => !rowNames(body).includes('Desk clerk'));
+    pickRole(body, 'MSWDO staff');
+    await settle(() => body.querySelector('#role-h')!.textContent!.trim() === 'MSWDO staff');
     fa.touch('roles', 'mswdo-staff', { office: 'Municipal Social Welfare' });
-    type('Group', 'Welfare');
-    click('Save changes');
-    await settle(() => !!body.querySelector('.note.warn'));
-    expect(text()).toContain('Updated');
-    expect(text()).toContain('Municipal Social Welfare');
+    const group = body.querySelector<HTMLInputElement>('input[name=role-group]')!;
+    group.value = 'Welfare';
+    group.dispatchEvent(new Event('input'));
+    await settle(() => !!body.querySelector('.bar'));
+    Array.from(body.querySelectorAll<HTMLButtonElement>('.bar button'))
+      .find((b) => b.textContent!.trim() === 'Save role')!
+      .click();
+    await settle(() => text().includes('Someone else changed this role'));
+    Array.from(body.querySelectorAll<HTMLButtonElement>('.bar button'))
+      .find((b) => b.textContent!.trim() === 'Discard')!
+      .click();
+    await settle(() => (body.querySelector<HTMLInputElement>('input[name=role-office]')?.value ?? '') === 'Municipal Social Welfare');
   });
 });
 

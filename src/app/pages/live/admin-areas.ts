@@ -129,7 +129,11 @@ export const A5_AREAS: Record<string, Area> = {
         keys: ['grant'],
         of: (x) => grantList(x['grant']),
         none: 'Nothing yet. Press Change to choose what this role can do.',
-        change: (x) => ({ link: '/access/roles/access', query: { role: s(x['key']) }, label: 'Change what ' + s(x['title']) + ' can do' }),
+        change: (x) => ({
+          link: '/access/roles',
+          query: { id: s(x['key']), tab: 'access' },
+          label: 'Change what ' + s(x['title']) + ' can do',
+        }),
       },
       icon: 'shield',
       search: 'Search roles or offices',
