@@ -175,10 +175,11 @@ legend {
   margin-bottom: var(--s-1);
 }
 .choices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-  max-height: 16rem;
+  /* Columns as wide as the card allows, so a long office list leaves no empty space beside it (owner's rule). */
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: var(--s-1) var(--s-4);
+  max-height: 24rem;
   overflow: auto;
   padding: var(--s-1) 0;
 }

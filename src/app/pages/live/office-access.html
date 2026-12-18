@@ -1,7 +1,7 @@
 <app-page-frame
   [tab]="tab"
   active="permissions"
-  title="Office assignments"
+  [title]="fromPerson ? 'Offices' : 'Office assignments'"
   [desc]="fromPerson && picked() ? 'Which offices\' records ' + picked()!.staff.name + ' works on, for each Sakuna section.' : 'Which offices\' records each person sees in Sakuna. Giving someone a role sets the role\'s offices (Roles › Offices); change one person here.'"
   [live]="live"
   [backTo]="personBack()"
