@@ -49,5 +49,8 @@ describe('relief program summary', () => {
     const unknown = [{ key: 'a', label: 'A', state: 'unknown' as const, summary: '', cycleId: null }];
     expect(handOutPrograms(unknown)).toEqual(unknown);
     expect(handOutPrograms([{ ...unknown[0]!, state: 'none' }])).toEqual([]);
+    // A program known to have no relief rule is never offered, even when another program's rule could not be read.
+    const mixed = [...unknown, { ...unknown[0]!, key: 'b', label: 'B', state: 'none' as const }];
+    expect(handOutPrograms(mixed).map((p) => p.key)).toEqual(['a']);
   });
 });

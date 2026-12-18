@@ -87,8 +87,11 @@ export async function readProgramRules(
   return out;
 }
 
-/** The programs Hand out offers: those that give relief. If none could be confirmed but some couldn't be read, all of them. */
+/**
+ * The programs Hand out offers: those that give relief. If none could be confirmed, the ones whose rule couldn't be read;
+ * a program known to have no relief rule is never offered (19 Dec 2026).
+ */
 export function handOutPrograms(list: ProgramRuleSummary[]): ProgramRuleSummary[] {
   const published = list.filter((p) => p.state === 'published');
-  return published.length || !list.some((p) => p.state === 'unknown') ? published : list;
+  return published.length ? published : list.filter((p) => p.state === 'unknown');
 }

@@ -27,6 +27,8 @@ export class CurrentRound {
   private readonly config = inject(API_CONFIG);
   readonly rows = signal<CurrentRoundRow[] | null>(null);
   readonly summaries = signal<ProgramRuleSummary[]>([]);
+  /** Every program and its rule were read: an empty list then really means no program gives relief yet. */
+  readonly complete = signal(false);
   private loading: Promise<void> | null = null;
   load(force = false): Promise<void> {
     if (this.config.mode !== 'api' || !this.config.baseUrl) return Promise.resolve();
@@ -47,6 +49,7 @@ export class CurrentRound {
       }
       const list = await readProgramRules(this.operations, programs);
       this.summaries.set(list);
+      this.complete.set(!list.some((p) => p.state === 'unknown'));
       this.rows.set(
         list
           .filter((p) => p.state === 'published' && p.cycleId && p.cycle)
@@ -62,16 +65,20 @@ export class CurrentRound {
           })),
       );
     } catch {
+      this.complete.set(false);
       this.rows.set([]);
     }
   }
 }
 
 /**
- * Relief plan B2 (18 Dec 2026): Start the next round moves every relief program to the new round, so it is offered only
- * to someone who can add rounds (Manage relief catalogue, on their own account on the live system) and may save and
- * publish the rule of every program it moves.
+ * Relief plan B2 (18 Dec 2026): a new relief operation moves every relief program to it, so it is offered only to
+ * someone who can add operations (Manage relief catalogue, on their own account) and may save and publish the rule of
+ * every program it moves. With no relief program yet (a new system) there is nothing to move, so the catalogue right is
+ * enough: the first operation is made before any program can be given an allowance (19 Dec 2026). Null: still reading.
  */
-export function canStartRound(catalogue: boolean, rows: CurrentRoundRow[] | null): boolean {
-  return catalogue && !!rows?.length && rows.every((r) => r.canMove);
+export function canStartRound(catalogue: boolean, rows: CurrentRoundRow[] | null, complete = true): boolean {
+  // An empty list counts as a new system only when every program was read: a failed read must not offer the first
+  // operation to a system that has relief programs.
+  return catalogue && Array.isArray(rows) && (rows.length ? rows.every((r) => r.canMove) : complete);
 }

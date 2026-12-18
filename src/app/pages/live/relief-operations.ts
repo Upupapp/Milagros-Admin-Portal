@@ -69,7 +69,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             </div>
             <app-pager [total]="list.length" [(page)]="page" />
           } @else {
-            <p class="rhint">No relief operation yet. Start one with New operation.</p>
+            <p class="rhint">No relief operation yet. {{ mayStart() ? 'Start one with New operation.' : 'Ask the Super Admin to start one.' }}</p>
           }
         }
       </section>
@@ -121,7 +121,7 @@ export class ReliefOperationsPage {
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics'),
   );
   readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
-  readonly mayStart = computed(() => canStartRound(this.catalogue(), this.current.rows()));
+  readonly mayStart = computed(() => canStartRound(this.catalogue(), this.current.rows(), this.current.complete()));
   readonly rows = signal<ReliefCycle[] | null>(null);
   readonly more = signal(false);
   readonly page = signal(0);

@@ -8,7 +8,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { exactDecimalValid } from '../../core/relief-stock-api';
-import { ReliefApi } from '../../core/relief-api';
+import { ReliefApi, reliefOfficeChoices } from '../../core/relief-api';
 import type {
   ReliefBarangayOption,
   ReliefContext,
@@ -348,14 +348,7 @@ export class ReliefReferencesPanel {
     () => this.canView() && this.actual() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Manage relief catalogue'),
   );
   /** Office names come with the relief context. Super Admin (office_ids null) chooses any office; others only their relief offices. */
-  readonly offices = computed<ReliefOfficeOption[]>(() => {
-    const c = this.context();
-    if (!c) return [];
-    const known = c.offices ?? this.directory() ?? [],
-      named = new Map(known.map((o) => [o.id, o.name]));
-    if (c.office_ids === null) return known.map((o) => ({ id: o.id, name: o.name }));
-    return c.office_ids.map((id) => ({ id, name: named.get(id) ?? null }));
-  });
+  readonly offices = computed<ReliefOfficeOption[]>(() => reliefOfficeChoices(this.context(), this.directory()));
   readonly barangays = computed(() => {
     const allowed = visibleBarangays(this.access.current());
     return allowed === null ? this.barangayList() : this.barangayList().filter((b) => allowed.includes(b.name));

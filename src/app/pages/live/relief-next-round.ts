@@ -5,7 +5,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
-import { ReliefApi } from '../../core/relief-api';
+import { ReliefApi, type ReliefOfficeOption } from '../../core/relief-api';
 import { CurrentRound, canStartRound } from '../../core/relief-current-round';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
@@ -58,36 +58,68 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
     </header>
     @if (!allowed()) {
       <p class="rnote" role="status">Sign in with your own staff account to start a relief operation.</p>
+    } @else if (!done() && current.rows()?.length === 0 && !current.complete()) {
+      <div class="rnote warn" role="status">
+        <p>The relief programs could not all be read, so a new operation can't be started yet.</p>
+        <div class="racts"><button class="btn small" type="button" (click)="current.load(true)">Try again</button></div>
+      </div>
     } @else if (current.rows() !== null && !mayStart()) {
       <p class="rnote" role="status">Starting a relief operation needs Manage relief catalogue and the right to publish the rule of every relief program. Ask the Super Admin if you need it.</p>
     } @else if (done(); as d) {
       <app-saved-card
         [title]="'Operation started: ' + d.name"
-        sub="New requests go into it from now on."
+        [sub]="d.programs ? 'New requests go into it from now on.' : 'Requests go into it once a program has its allowance.'"
         [facts]="[
           { label: 'Opens', value: day(d.opens) },
           { label: 'Closes', value: d.kind === 'disaster' ? 'When you close it' : day(d.closes) },
-          { label: 'Programs', value: d.programs, highlight: true },
+          { label: 'Programs', value: d.programs || 'None yet', highlight: true },
         ]"
-        note="The earlier operation is still open. Packs approved in it can still be handed out; close it in Operations when you are ready."
+        [note]="
+          d.programs
+            ? 'The earlier operation is still open. Packs approved in it can still be handed out; close it in Operations when you are ready.'
+            : ''
+        "
       >
-        <a class="btn primary" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
-        <a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Go to Requests</a>
+        @if (d.programs) {
+          <a class="btn primary" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
+          <a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Go to Requests</a>
+        } @else {
+          <!-- 19 Dec 2026: the first operation on a new system; a program's allowance is set next. -->
+          <a class="btn primary" routerLink="/sakuna/relief-and-logistics/program-rules">Next: give a program its allowance</a>
+          <a class="btn" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
+        }
       </app-saved-card>
     } @else {
       @if (current.rows() === null) {
         <p class="rhint" role="status">Reading the current relief operation…</p>
-      } @else if (!programs().length) {
-        <section class="rcard">
-          <h2>No program gives relief yet</h2>
-          <p>Publish a relief rule for a program first in More › Programs &amp; allowances. Then you can start relief operations here.</p>
-          <a class="btn" routerLink="/sakuna/relief-and-logistics/program-rules">Open Programs &amp; allowances</a>
-        </section>
       } @else {
         <section class="rcard nr">
-          <p class="now">
-            Now: <b>{{ programs()[0].label }}</b> · {{ day(programs()[0].opens_at) }} {{ openEnded(programs()[0]) ? 'until it is closed' : 'to ' + day(programs()[0].closes_at) }}
-          </p>
+          @if (programs().length) {
+            <p class="now">
+              Now: <b>{{ programs()[0].label }}</b> · {{ day(programs()[0].opens_at) }} {{ openEnded(programs()[0]) ? 'until it is closed' : 'to ' + day(programs()[0].closes_at) }}
+            </p>
+          } @else {
+            <!-- 19 Dec 2026: no relief program yet (a new system). The first operation is made here, then a program gets its
+                 allowance in Programs & allowances. -->
+            <p class="now">No relief program gives relief yet. Start the first operation here; then give a program its allowance.</p>
+            @if (offices(); as list) {
+              <label class="rfield"
+                >Office *<select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event)" [disabled]="busy()">
+                  <option value="">Choose the office</option>
+                  @for (o of list; track o.id) {
+                    <option [value]="o.id">{{ o.name ?? 'Office ' + o.id.slice(0, 8) }}</option>
+                  }
+                </select></label
+              >
+              @if (!list.length) {
+                <p class="rnote warn" role="status">No office is in your relief access yet. Ask the Super Admin to add one.</p>
+              }
+            } @else if (officesError()) {
+              <p class="rnote bad" role="alert">{{ officesError() }}</p>
+            } @else {
+              <p class="rhint" role="status">Reading your relief offices…</p>
+            }
+          }
           <div class="field" role="radiogroup" aria-labelledby="kind-label">
             <span id="kind-label" class="flabel">What is the new operation for?</span>
             <div class="picks">
@@ -125,20 +157,22 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                 <div class="rfield"><span>Closes</span><p class="rhint">When you close it.</p></div>
               }
             </div>
-            <p class="rhint">Programs that move to it: <b>{{ programNames() }}</b>.</p>
-            <p class="rnote info" role="note">
-              @if (waitingPacks() === null) {
-                Counting the families approved in {{ programs()[0].label }} who have not collected…
-              } @else if (waitingPacks()! < 0) {
-                The families still to collect could not be counted.
-              } @else if (waitingPacks() === 0) {
-                No family approved in {{ programs()[0].label }} is waiting to collect.
-              } @else {
-                <b>{{ waitingPacks() }}{{ waitingMore() ? '+' : '' }} {{ waitingPacks() === 1 ? 'family is' : 'families are' }}</b> approved in {{ programs()[0].label }} and
-                {{ waitingPacks() === 1 ? 'has' : 'have' }} not collected.
-              }
-              Their packs stay valid after the new operation starts: hand them out as usual.
-            </p>
+            @if (programs().length) {
+              <p class="rhint">Programs that move to it: <b>{{ programNames() }}</b>.</p>
+              <p class="rnote info" role="note">
+                @if (waitingPacks() === null) {
+                  Counting the families approved in {{ programs()[0].label }} who have not collected…
+                } @else if (waitingPacks()! < 0) {
+                  The families still to collect could not be counted.
+                } @else if (waitingPacks() === 0) {
+                  No family approved in {{ programs()[0].label }} is waiting to collect.
+                } @else {
+                  <b>{{ waitingPacks() }}{{ waitingMore() ? '+' : '' }} {{ waitingPacks() === 1 ? 'family is' : 'families are' }}</b> approved in {{ programs()[0].label }} and
+                  {{ waitingPacks() === 1 ? 'has' : 'have' }} not collected.
+                }
+                Their packs stay valid after the new operation starts: hand them out as usual.
+              </p>
+            }
             @if (problem()) {
               <p class="rnote warn" role="status">{{ problem() }}</p>
             }
@@ -183,7 +217,9 @@ export class ReliefNextRoundPage {
   readonly waitingPacks = signal<number | null>(null);
   readonly waitingMore = signal(false);
   /** Plan B2: Manage relief catalogue and the right to publish every program's rule. */
-  readonly mayStart = computed(() => canStartRound(reliefCatalogueShown(this.access, this.config), this.current.rows()));
+  readonly mayStart = computed(() =>
+    canStartRound(reliefCatalogueShown(this.access, this.config), this.current.rows(), this.current.complete()),
+  );
   protected readonly day = fmtDate;
   protected openEnded(r: { opens_at: string; closes_at: string }) {
     return Date.parse(r.closes_at) - Date.parse(r.opens_at) > 200 * 86400_000;
@@ -198,6 +234,10 @@ export class ReliefNextRoundPage {
   readonly error = signal('');
   readonly progress = signal<{ label: string; done: boolean }[]>([]);
   readonly done = signal<{ name: string; kind: Kind; opens: string; closes: string; programs: string } | null>(null);
+  /** With no relief program yet, the first operation's office is chosen here (null while the offices are read). */
+  readonly offices = signal<ReliefOfficeOption[] | null>(null);
+  readonly officesError = signal('');
+  readonly office = signal('');
   private autoName = '';
   readonly programs = computed(() => this.current.rows() ?? []);
   readonly programNames = computed(() =>
@@ -208,6 +248,7 @@ export class ReliefNextRoundPage {
   readonly problem = computed(() => {
     const o = Date.parse(this.opens()),
       c = Date.parse(this.closes());
+    if (!this.programs().length && !this.office()) return 'Choose the office the operation belongs to.';
     if (!this.name().trim()) return 'Give the operation a name.';
     if (!Number.isFinite(o)) return 'Choose when the operation opens.';
     if (!Number.isFinite(c) || c <= o) return 'The operation must close after it opens.';
@@ -229,8 +270,21 @@ export class ReliefNextRoundPage {
       if (this.allowed()) untracked(() => void this.current.load());
     });
     effect(() => {
-      if (this.allowed() && this.mayStart()) untracked(() => void this.countWaiting());
+      const rows = this.current.rows();
+      if (!this.allowed() || !this.mayStart() || !rows) return;
+      untracked(() => void (rows.length ? this.countWaiting() : this.readOffices()));
     });
+  }
+  /** The offices the first operation can belong to; the only one is chosen already. */
+  private async readOffices() {
+    this.officesError.set('');
+    try {
+      const list = await this.relief.officeChoices();
+      this.offices.set(list);
+      if (list.length === 1 && !this.office()) this.office.set(list[0]!.id);
+    } catch (e) {
+      this.officesError.set('Your relief offices could not be read. ' + describeError(e as never));
+    }
   }
   /** Counts the approved requests not yet collected, up to five pages of 50 ("250+" past that). */
   private async countWaiting() {
@@ -282,9 +336,9 @@ export class ReliefNextRoundPage {
   /** Makes the round, then moves each relief program's rule to it: save the rule with the new round, then publish it. */
   async start() {
     const kind = this.kind();
-    if (!kind || this.problem() || this.busy() || !this.programs().length || !this.mayStart()) return;
+    if (!kind || this.problem() || this.busy() || !this.mayStart()) return;
     const programs = this.programs(),
-      office = programs[0]!.office_id,
+      office = programs.length ? programs[0]!.office_id : this.office(),
       me = this.access.signedIn()?.name || this.access.current().name;
     this.busy.set(true);
     this.error.set('');

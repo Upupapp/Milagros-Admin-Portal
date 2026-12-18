@@ -172,6 +172,17 @@ export interface ReliefOfficeOption {
   id: string;
   name: string | null;
 }
+/**
+ * The offices a relief record can be made for. The Super Admin (office_ids null) chooses any office; others only their
+ * relief offices. Names come with the relief context, or from the office directory on older servers; null without one.
+ */
+export function reliefOfficeChoices(c: ReliefContext | null, directory: ReliefOfficeOption[] | null): ReliefOfficeOption[] {
+  if (!c) return [];
+  const known = c.offices ?? directory ?? [],
+    named = new Map(known.map((o) => [o.id, o.name]));
+  if (c.office_ids === null) return known.map((o) => ({ id: o.id, name: o.name }));
+  return c.office_ids.map((id) => ({ id, name: named.get(id) ?? null }));
+}
 export interface ReliefBarangayOption {
   id: string;
   name: string;
@@ -289,6 +300,18 @@ export class ReliefApi {
       cursor = r.next_cursor;
     }
     return out;
+  }
+  /** The offices this person can make a relief record for ({@link reliefOfficeChoices}), with the directory read only if needed. */
+  async officeChoices(signal?: AbortSignal): Promise<ReliefOfficeOption[]> {
+    const c = await this.context(signal);
+    let directory: ReliefOfficeOption[] | null = null;
+    if (!c.offices)
+      try {
+        directory = await this.offices(signal);
+      } catch {
+        directory = null;
+      }
+    return reliefOfficeChoices(c, directory);
   }
   async barangays(signal?: AbortSignal): Promise<ReliefBarangayOption[]> {
     const r = await this.client.get<{ items: { id: string; name: string }[] }>('/barangays', { anonymous: true, signal });
