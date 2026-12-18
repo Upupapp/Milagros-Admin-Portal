@@ -3,8 +3,9 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { describeError } from '../../core/api-client';
-import { fmtDate } from '../../core/dates';
+import { ApiError, describeError } from '../../core/api-client';
+import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
+import { fmtDate, manilaDay } from '../../core/dates';
 import { ReliefApi, type ReliefOfficeOption } from '../../core/relief-api';
 import { CurrentRound, canStartRound } from '../../core/relief-current-round';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
@@ -134,14 +135,56 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             </div>
           </div>
           @if (kind() === 'disaster') {
-            <label class="rfield"
-              >Name of the typhoon or disaster (Optional)<input
-                name="event"
-                maxlength="80"
-                placeholder="For example Typhoon Kristine"
-                [ngModel]="event()"
-                (ngModelChange)="setEvent($event)"
-            /></label>
+            <!-- 19 Dec 2026: a disaster operation belongs to a disaster recorded in Damage & needs (the server refuses one
+                 without it). Choose a recorded one, or record a new one when the operation starts. -->
+            @if (disasters(); as list) {
+              @if (list.length) {
+                <label class="rfield"
+                  >Which disaster? *<select name="round-disaster" aria-required="true" [ngModel]="disaster()" (ngModelChange)="setDisaster($event)" [disabled]="busy()">
+                    <option value="">Choose the disaster</option>
+                    @for (e of list; track e.id) {
+                      <option [value]="e.id">{{ e.name }} · {{ day(e.started_on) }}</option>
+                    }
+                    @if (canRecordDisaster()) {
+                      <option value="new">A new disaster</option>
+                    }
+                  </select></label
+                >
+              }
+              @if (newDisaster()) {
+                @if (canRecordDisaster()) {
+                  <label class="rfield"
+                    >Name of the typhoon or disaster *<input
+                      name="event"
+                      maxlength="80"
+                      required
+                      aria-required="true"
+                      placeholder="For example Typhoon Kristine"
+                      [ngModel]="event()"
+                      (ngModelChange)="setEvent($event)"
+                  /></label>
+                } @else {
+                  <p class="rnote warn" role="status">
+                    No disaster is recorded yet. Recording one needs Consolidate assessments for the whole municipality: ask someone who has it to record the disaster in
+                    Sakuna › Damage &amp; needs, then choose it here.
+                  </p>
+                }
+              } @else if (!canRecordDisaster()) {
+                <p class="rhint">Not in the list? Staff who consolidate damage assessments record a new disaster in Sakuna › Damage &amp; needs.</p>
+              }
+            } @else if (disastersError()) {
+              <div class="rnote bad" role="alert">
+                <p>{{ disastersError() }}</p>
+                @if (canOpenDamage()) {
+                  <div class="racts">
+                    <button class="btn small" type="button" (click)="readDisasters()">Try again</button>
+                    <a class="btn small" routerLink="/sakuna/damage-and-needs">Open Damage &amp; needs</a>
+                  </div>
+                }
+              </div>
+            } @else {
+              <p class="rhint" role="status">Reading the recorded disasters…</p>
+            }
           }
           @if (kind()) {
             <label class="rfield">Name of the new operation *<input name="round-name" maxlength="200" required aria-required="true" [ngModel]="name()" (ngModelChange)="name.set($event)" /></label>
@@ -177,7 +220,12 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               <p class="rnote warn" role="status">{{ problem() }}</p>
             }
             @if (error()) {
-              <p class="rnote bad" role="alert">{{ error() }}</p>
+              <div class="rnote bad" role="alert">
+                <p>{{ error() }}</p>
+                @if (suggestDamage() && canOpenDamage()) {
+                  <div class="racts"><a class="btn small" routerLink="/sakuna/damage-and-needs">Open Damage &amp; needs</a></div>
+                }
+              </div>
             }
             @if (busy()) {
               <ul class="progress" role="status">
@@ -213,6 +261,7 @@ export class ReliefNextRoundPage {
   private readonly relief = inject(ReliefApi);
   private readonly operations = inject(ReliefOperationsApi);
   private readonly intakes = inject(ReliefIntakeApi);
+  private readonly damage = inject(DamageApi);
   /** Families approved (or with stock reserved) and not yet collected; null while counting, -1 when it can't be read. */
   readonly waitingPacks = signal<number | null>(null);
   readonly waitingMore = signal(false);
@@ -238,6 +287,26 @@ export class ReliefNextRoundPage {
   readonly offices = signal<ReliefOfficeOption[] | null>(null);
   readonly officesError = signal('');
   readonly office = signal('');
+  /** The recorded disasters (damage events), newest first; null until read, when the disaster kind is chosen. */
+  readonly disasters = signal<DamageEvent[] | null>(null);
+  readonly disastersError = signal('');
+  /** The chosen disaster's id, 'new' for a disaster recorded when the operation starts, or '' before a choice. */
+  readonly disaster = signal('');
+  /** An error about recording or reading a disaster: Damage & needs is offered beside it. */
+  readonly suggestDamage = signal(false);
+  private readingDisasters = false;
+  /** Damage & needs opens for this person: the same check as its own pages. */
+  readonly canOpenDamage = computed(() => {
+    const p = this.access.current();
+    return canOpenSub(p, 'sakuna', 'damage-and-needs') && can(p, 'sakuna', 'Damage & needs', 'View');
+  });
+  /** The server records a disaster for Consolidate assessments with the whole municipality (as Damage & needs shows it). */
+  readonly canRecordDisaster = computed(() => {
+    const p = this.access.current();
+    return this.canOpenDamage() && (p.superAdmin || p.scope === 'lgu') && can(p, 'sakuna', 'Damage & needs', 'Consolidate assessments');
+  });
+  /** The operation's disaster is recorded when it starts: chosen as new, or none is recorded yet. */
+  readonly newDisaster = computed(() => this.kind() === 'disaster' && (this.disaster() === 'new' || this.disasters()?.length === 0));
   private autoName = '';
   readonly programs = computed(() => this.current.rows() ?? []);
   readonly programNames = computed(() =>
@@ -249,6 +318,12 @@ export class ReliefNextRoundPage {
     const o = Date.parse(this.opens()),
       c = Date.parse(this.closes());
     if (!this.programs().length && !this.office()) return 'Choose the office the operation belongs to.';
+    if (this.kind() === 'disaster') {
+      if (!this.newDisaster()) {
+        if (!this.disasters()?.some((e) => e.id === this.disaster())) return 'Choose which disaster the operation is for.';
+      } else if (!this.canRecordDisaster()) return 'Choose which disaster the operation is for.';
+      else if (!this.event().trim()) return 'Give the name of the typhoon or disaster.';
+    }
     if (!this.name().trim()) return 'Give the operation a name.';
     if (!Number.isFinite(o)) return 'Choose when the operation opens.';
     if (!Number.isFinite(c) || c <= o) return 'The operation must close after it opens.';
@@ -315,6 +390,36 @@ export class ReliefNextRoundPage {
     this.opens.set(new Date(now).toISOString());
     this.closes.set(new Date(closes).toISOString());
     this.fillName();
+    if (kind === 'disaster' && this.disasters() === null && !this.readingDisasters) void this.readDisasters();
+  }
+  /** Reads the recorded disasters, newest first, for Which disaster?. */
+  async readDisasters() {
+    this.disastersError.set('');
+    if (!this.canOpenDamage()) {
+      this.disastersError.set(
+        'A disaster operation belongs to a disaster recorded in Sakuna › Damage & needs, and your account cannot open it. Ask the Super Admin if you need it.',
+      );
+      return;
+    }
+    this.readingDisasters = true;
+    try {
+      const list = await allDamageEvents(this.damage);
+      this.disasters.set([...list].sort((a, b) => b.started_on.localeCompare(a.started_on) || b.created_at.localeCompare(a.created_at)));
+      if (this.disaster() && this.disaster() !== 'new' && !list.some((e) => e.id === this.disaster())) this.disaster.set('');
+    } catch (e) {
+      this.disastersError.set(
+        e instanceof ApiError && e.status === 403
+          ? 'Your account cannot read the disasters recorded in Sakuna › Damage & needs. Ask the Super Admin if you need it.'
+          : 'The recorded disasters could not be read. ' + describeError(e),
+      );
+    } finally {
+      this.readingDisasters = false;
+    }
+    this.fillName();
+  }
+  setDisaster(v: string) {
+    this.disaster.set(v);
+    this.fillName();
   }
   setEvent(v: string) {
     this.event.set(v);
@@ -329,9 +434,45 @@ export class ReliefNextRoundPage {
       n =
         k === 'regular'
           ? regularRoundName(Date.parse(this.opens()), Date.parse(this.closes()))
-          : disasterRoundName(this.event(), this.programs()[0]?.label ?? '');
+          : disasterRoundName(this.disasterName(), this.programs()[0]?.label ?? '');
     if (!this.name().trim() || this.name() === this.autoName) this.name.set(n);
     this.autoName = n;
+  }
+  /** The disaster's name the operation's name is made from: the one typed for a new disaster, else the chosen one's. */
+  private disasterName() {
+    return this.newDisaster() ? this.event() : (this.disasters()?.find((e) => e.id === this.disaster())?.name ?? '');
+  }
+  /**
+   * Records the new disaster (a damage event) the operation belongs to. It started on the day the operation opens, in
+   * Manila, and never later than today (the server refuses a future day). Kept as the chosen disaster, so trying again
+   * after a later step fails does not record it twice.
+   */
+  private async recordDisaster(me: string): Promise<string> {
+    const today = manilaDay(),
+      opens = manilaDay(this.opens()) || today;
+    try {
+      const saved = await this.damage.createEvent({
+        client_uuid: crypto.randomUUID(),
+        name: this.event().trim(),
+        started_on: opens < today ? opens : today,
+        source: 'Recorded in the admin portal by ' + me,
+      });
+      this.disasters.update((list) => [saved, ...(list ?? [])]);
+      this.disaster.set(saved.id);
+      return saved.id;
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      this.suggestDamage.set(e.status === 403 || e.code === 'EVENT_ALREADY_EXISTS');
+      if (e.status === 403)
+        throw new Error(
+          'You cannot record a new disaster: that needs Consolidate assessments for the whole municipality and an assigned office. Ask someone who has it to record the disaster in Sakuna › Damage & needs, then choose it here.',
+        );
+      if (e.code === 'EVENT_ALREADY_EXISTS') {
+        void this.readDisasters();
+        throw new Error('A disaster with this name and start day is already recorded. Choose it under Which disaster?');
+      }
+      throw e;
+    }
   }
   /** Makes the round, then moves each relief program's rule to it: save the rule with the new round, then publish it. */
   async start() {
@@ -340,14 +481,23 @@ export class ReliefNextRoundPage {
     const programs = this.programs(),
       office = programs.length ? programs[0]!.office_id : this.office(),
       me = this.access.signedIn()?.name || this.access.current().name;
+    const recordNew = kind === 'disaster' && this.newDisaster(),
+      first = recordNew ? 1 : 0;
     this.busy.set(true);
     this.error.set('');
+    this.suggestDamage.set(false);
     this.progress.set([
+      ...(recordNew ? [{ label: 'Record the disaster', done: false }] : []),
       { label: 'Make the new operation', done: false },
       ...programs.map((p) => ({ label: 'Move ' + p.program.label, done: false })),
     ]);
     const tick = (i: number) => this.progress.update((list) => list.map((s, j) => (j === i ? { ...s, done: true } : s)));
     try {
+      let eventId: string | null = null;
+      if (kind === 'disaster') {
+        eventId = recordNew ? await this.recordDisaster(me) : this.disaster();
+        if (recordNew) tick(0);
+      }
       const existing: { code: string; name: string; opens_at: string }[] = [];
       for (let cursor: string | undefined, i = 0; i < 10; i++) {
         const page = await this.relief.cycles({ office_id: office, cursor, limit: 50 });
@@ -363,11 +513,10 @@ export class ReliefNextRoundPage {
           name: this.name().trim(),
           opens_at: this.opens(),
           closes_at: this.closes(),
-          event_id: null,
+          // A disaster operation names its damage event (plan 4.1); the server refuses one without it.
+          event_id: eventId,
           active: true,
-          // A disaster operation names its damage event (plan 4.1); this page has only the disaster's name, so it sends
-          // the kind for a regular operation only.
-          ...(this.kind() === 'regular' ? { kind: 'regular' as const } : {}),
+          kind,
           provenance: {
             source: 'Started in the admin portal by ' + me,
             checked_at: new Date(Date.now() - 60_000).toISOString(),
@@ -375,7 +524,7 @@ export class ReliefNextRoundPage {
           },
         },
       });
-      tick(0);
+      tick(first);
       for (const [i, p] of programs.entries()) {
         const model = new ReliefRuleModel(
           this.operations,
@@ -401,7 +550,7 @@ export class ReliefNextRoundPage {
         if (!published)
           throw new Error(p.program.label + ': ' + (model.error() || 'the rule could not be published with the new operation.'));
         model.destroy();
-        tick(i + 1);
+        tick(first + i + 1);
       }
       await this.current.load(true);
       this.done.set({

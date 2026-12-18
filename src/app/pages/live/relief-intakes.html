@@ -27,7 +27,7 @@
      <td class="needcell"><span class="needtext" [attr.title]="row.intake.need">{{row.intake.need}}</span></td>
      <td><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage,row.intake.eligible_from)}}</span></td>
      <td class="when">{{sentAt(row.intake)}}</td>
-     <td class="act"><a class="btn small" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [attr.aria-label]="'Open the request of the ' + row.family.family_name + ' family'">Open</a></td>
+     <td class="act"><a class="btn small" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [attr.aria-label]="'Open the request: ' + row.family.family_name">Open</a></td>
     </tr>}@empty{@if(!list.busy()){<tr><td colspan="5" class="none">{{list.applied().stage||list.applied().program||list.applied().query?'No requests match.':'No requests are waiting.'}}</td></tr>}}</tbody>
    </table></div>}@else{
    <ul class="rows">@for(row of rows();track row.intake.id){<li><a class="row" [class.on]="row.intake.id===id()" [attr.aria-current]="row.intake.id===id()?'page':null" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]">

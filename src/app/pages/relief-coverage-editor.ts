@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ManilaPipe } from '../core/dates';
+import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { coverageHasKnownRecords } from '../core/relief-coverage-records';
 import { exactDecimalValid } from '../core/relief-stock-api';
@@ -62,6 +62,13 @@ function coverageLocalTime(value: string): string | null {
   styleUrl: './relief-rule-editor.css',
 })
 export class ReliefCoverageEditor {
+  /** The operation's dates; one made to stay open reads "until it is closed", as on Operations (19 Dec 2026). */
+  cycleDates(c: { starts_at: string; ends_at: string }) {
+    const from = fmtDate(c.starts_at);
+    return Date.parse(c.ends_at) - Date.parse(c.starts_at) > 200 * 86400_000
+      ? from + ', until it is closed'
+      : from + ' to ' + fmtDate(c.ends_at);
+  }
   readonly context = input.required<CoverageContextR3>();
   /** Redesign A (16 Dec 2026): inside the request page's step card, which already names the family and the step. */
   readonly embedded = input(false);

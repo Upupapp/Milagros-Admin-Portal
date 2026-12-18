@@ -53,8 +53,8 @@ const day = (d: Date) => manilaDay(d);
            page that lists what it counts. Released opens Requests › Collected, the requests whose relief was released
            or received (19 Dec 2026). -->
       <div class="kpis">
-        <app-kpi-card class="rise d1" label="Requests waiting" icon="mail" tone="tone-blue" [value]="waitingValue()" [note]="waitingNote()"
-          [chart]="false" [link]="[base, 'needs']" linkWords="Go to Requests" [side]="!!waitingMix().length">
+        <app-kpi-card class="rise d1" label="To review" icon="mail" tone="tone-blue" [value]="waitingValue()" [note]="waitingNote()"
+          [chart]="false" [link]="[base, 'needs']" linkWords="Open To review" [side]="!!waitingMix().length">
           <span kpiSide class="kb">@for (m of waitingMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
         <!-- Relief plan 5.2 (18 Dec 2026): the families approved and not yet collected, approved or with stock reserved; opens Requests › Approved. -->
@@ -274,7 +274,7 @@ export class ReliefBoard {
     if (f?.state === 'no_assignment')
       return this.canAssign() ? 'Open Requests to start reviewing' : 'Only reviewers see them. Ask the Super Admin.';
     if (f?.state === 'unknown') return 'Not counted';
-    return 'Families waiting for a review';
+    return 'New or under review';
   }
   /** Releases in the chosen period: the barangay rows' total when they are read, else the summary's count. */
   protected releasedValue() {

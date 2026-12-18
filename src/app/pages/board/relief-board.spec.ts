@@ -151,7 +151,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     );
     expect(api.summary.mock.calls[1][0]).toEqual(expect.objectContaining({ event_id: 'd1', from: '2026-11-26' }));
     // Owner's pick A (17 Dec 2026): the number cards; requests waiting are not counted by disaster.
-    expect(el.textContent).toContain('Requests waiting3');
+    expect(el.textContent).toContain('To review3');
     // Relief plan B4 (18 Dec 2026): the old staff-draft queue is not counted or tagged; beside the figure, new and under review.
     expect(el.textContent).not.toContain('Staff drafts');
     expect(el.textContent).toContain('New2');
@@ -164,7 +164,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
   it('New-user walk (16 Dec 2026): counts the family requests the Requests tab opens, or says a review assignment is needed', async () => {
     const counted = await render();
     await until(
-      () => counted.el.textContent!.includes('Requests waiting3'),
+      () => counted.el.textContent!.includes('To review3'),
       () => counted.f.detectChanges(),
     );
     expect(counted.el.querySelector('.bfigs, [aria-label="Key figures"]')?.textContent ?? counted.el.textContent).toContain('5');
