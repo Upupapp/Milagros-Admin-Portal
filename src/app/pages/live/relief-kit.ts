@@ -6,8 +6,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
-import { CurrentRound, canStartRound } from '../../core/relief-current-round';
-import { fmtDate } from '../../core/dates';
+import { CurrentRound } from '../../core/relief-current-round';
 
 const BASE = '/sakuna/relief-and-logistics';
 
@@ -46,14 +45,18 @@ export interface ReliefPageLink {
 export const RELIEF_PAGES: { group: 'requests' | 'stock'; heading: string; pages: ReliefPageLink[] }[] = [
   {
     group: 'requests',
-    heading: 'Requests',
-    pages: [{ key: 'rules', label: 'Program rules', path: 'program-rules' }],
+    heading: 'Setup',
+    // Relief plan 5.1 (18 Dec 2026): Programs & allowances (was Program rules) and Operations (was Start the next round).
+    pages: [
+      { key: 'rules', label: 'Programs & allowances', path: 'program-rules' },
+      { key: 'operations', label: 'Operations', path: 'operations' },
+    ],
   },
   {
     group: 'stock',
     heading: 'Stock',
     pages: [
-      { key: 'setup', label: 'Warehouses, items & rounds', path: 'inventory', fragment: 'relief-references' },
+      { key: 'setup', label: 'Warehouses & items', path: 'inventory', fragment: 'relief-references' },
       { key: 'batch', label: 'New empty batch', path: 'batch-create' },
     ],
   },
@@ -77,7 +80,7 @@ const DESC: Record<ReliefTabKey, string> = {
   imports: [RouterLink, Icon, PageFrame],
   host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'open.set(false)' },
   template: `
-    <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()" [desc]="bannerDesc()">
+    <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" icon="box" [figures]="figures()" [desc]="bannerDesc()">
       <ng-container ngProjectAs="[inBanner]"><ng-content select="[inBanner]" /></ng-container>
     </app-page-frame>
     <div class="rtrow">
@@ -108,19 +111,21 @@ const DESC: Record<ReliefTabKey, string> = {
         </div>
       }
     </div>
-    @if (rounds().length) {
-      <!-- Owner (17 Dec 2026, "for even a beginner"): which round new requests go into, on every relief page. -->
+    @if (giving().length) {
+      <!-- Relief plan 5.1 (18 Dec 2026): what each program gives now, and in which operation, on every relief page. -->
       <div class="roundstrip" role="note">
         <app-icon name="calendar" [size]="16" />
         <span class="rt">
-          @for (r of rounds(); track r.cycleId; let last = $last) {
-            Current round: <b>{{ r.label }}</b> · {{ day(r.opens_at) }} {{ openEnded(r) ? 'until the next round' : 'to ' + day(r.closes_at) }}@if (rounds().length > 1) { ({{ r.programs }}) }@if (!last) {<br />}
+          @for (g of giving().slice(0, 3); track g.key; let last = $last) {
+            <span>Now giving: <b>{{ g.operation }}</b> · {{ g.program }}: {{ g.summary }}</span>
           }
-          <small>New requests go into this round. The program's rule says how much a family can get in it.</small>
+          @if (giving().length > 3) {
+            <small>and {{ giving().length - 3 }} more</small>
+          }
         </span>
         <span class="sp"></span>
-        @if (sub() !== 'next-round' && canStart()) {
-          <a class="btn small" [routerLink]="base + '/next-round'">Start the next round</a>
+        @if (sub() !== 'operations' && sub() !== 'next-round' && catalogue()) {
+          <a class="btn small" [routerLink]="base + '/operations'">Manage operation</a>
         }
       </div>
     }
@@ -185,33 +190,20 @@ export class ReliefTabs {
   private readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly current = inject(CurrentRound);
-  protected readonly day = fmtDate;
-  /** A typhoon or disaster round stays open until the next round starts (it is made to close a year on). */
-  protected openEnded(r: { opens_at: string; closes_at: string }) {
-    return Date.parse(r.closes_at) - Date.parse(r.opens_at) > 200 * 86400_000;
-  }
-  /** The current round of each relief program, one line per round (programs sharing a round share its line). */
-  protected readonly rounds = computed(() => {
-    const byCycle = new Map<string, { cycleId: string; label: string; opens_at: string; closes_at: string; programs: string }>();
-    for (const r of this.current.rows() ?? []) {
-      const had = byCycle.get(r.cycleId);
-      if (had) had.programs += ', ' + r.program.label;
-      else
-        byCycle.set(r.cycleId, {
-          cycleId: r.cycleId,
-          label: r.label,
-          opens_at: r.opens_at,
-          closes_at: r.closes_at,
-          programs: r.program.label,
-        });
-    }
-    return [...byCycle.values()];
-  });
   constructor() {
     if (this.config.mode === 'api' && this.access.signedIn()) void this.current.load();
   }
-  /** Start the next round shows only to someone who can make a round and publish every program's rule (plan B2). */
-  protected readonly canStart = computed(() => canStartRound(reliefCatalogueShown(this.access, this.config), this.current.rows()));
+  protected readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
+  /** Each relief program that gives relief now: its operation and its allowance in words (plan 5.1). */
+  protected readonly giving = computed(() => {
+    const summaries = new Map(this.current.summaries().map((p) => [p.key, p.summary]));
+    return (this.current.rows() ?? []).map((r) => ({
+      key: r.program.key,
+      program: r.program.label,
+      operation: r.label,
+      summary: summaries.get(r.program.key) || 'see its allowance',
+    }));
+  });
   /**
    * Groups for the More menu: no Stock pages without stock recording, and no catalogue link for someone who cannot edit
    * it. Relief plan B6 (18 Dec 2026): New empty batch also needs Manage relief catalogue.

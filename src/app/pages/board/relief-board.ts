@@ -56,6 +56,11 @@ const day = (d: Date) => manilaDay(d);
           [chart]="false" [link]="[base, 'needs']" linkWords="Go to Requests" [side]="!!waitingMix().length">
           <span kpiSide class="kb">@for (m of waitingMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
+        <!-- Relief plan 5.2 (18 Dec 2026): the families approved and not yet collected, by program (the list has no barangay); opens Requests › Approved. -->
+        <app-kpi-card class="rise d1" label="Ready to hand out" icon="tick" tone="tone-brand-soft" [value]="readyValue()" [note]="readyNote()"
+          [chart]="false" [link]="ready()?.state === 'counted' ? [base, 'needs'] : null" [query]="{ stage: 'approved' }" linkWords="See the approved requests" [side]="!!readyMix().length">
+          <span kpiSide class="kb">@for (m of readyMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
+        </app-kpi-card>
         <app-kpi-card class="rise d1" [label]="'Released ' + periodWords()" icon="box" tone="tone-green" [value]="releasedValue()"
           [note]="releasedNote()" [chart]="false" [side]="!!byBrgy()">
           <span kpiSide class="kb">
@@ -87,7 +92,9 @@ const day = (d: Date) => manilaDay(d);
             } @else { <app-list-state [empty]="'No relief was released ' + periodWords() + '.'" icon="box" /> }
           } @else if (pBusy() || busy()) { <p class="loadline" role="status">Loading…</p> }
           @else { <app-list-state empty="Relief figures are not available to you." icon="lock" /> }
-          <p class="bfoot">Release details: coming in Reports.</p>
+          <!-- Relief plan 4.10 (18 Dec 2026): the releases list is Reports & executive's relief report, filtered by period. -->
+          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive">See every release in Reports</a> }
+          @else { <p class="bfoot">Every release is listed in Reports &amp; executive.</p> }
         </section>
         <section class="bcard rise d2" aria-labelledby="ri-h">
           <h2 id="ri-h">By item</h2>
@@ -99,7 +106,9 @@ const day = (d: Date) => manilaDay(d);
             } @else { <app-list-state [empty]="'Nothing was released ' + periodWords() + '.'" icon="box" /> }
           } @else if (pBusy() || busy()) { <p class="loadline" role="status">Loading…</p> }
           @else { <app-list-state empty="Relief figures are not available to you." icon="lock" /> }
-          <p class="bfoot">Release details: coming in Reports.</p>
+          <!-- Relief plan 4.10 (18 Dec 2026): the releases list is Reports & executive's relief report, filtered by period. -->
+          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive">See every release in Reports</a> }
+          @else { <p class="bfoot">Every release is listed in Reports &amp; executive.</p> }
         </section>
       </div>
       <section class="bcard rise d3" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
@@ -125,8 +134,9 @@ const day = (d: Date) => manilaDay(d);
   styles:
     BOARD_STYLES +
     `
-    .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
-    @media (max-width: 900px) { .kpis { grid-template-columns: minmax(0, 1fr); } }
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
+    @media (max-width: 1280px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 700px) { .kpis { grid-template-columns: minmax(0, 1fr); } }
     .brow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }
     @media (max-width: 1100px) { .brow { grid-template-columns: minmax(0, 1fr); } }
     a.bcard.go { color: inherit; text-decoration: none; cursor: pointer; }
@@ -270,8 +280,9 @@ export class ReliefBoard {
     const rows = this.byBrgy();
     return rows ? String(rows.reduce((a, r) => a + r.releases, 0)) : this.num(this.relief()?.releases_in_range);
   }
+  protected readonly reportsOpen = computed(() => canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive'));
   protected releasedNote() {
-    return 'Relief handed out. Details: coming in Reports';
+    return 'Relief handed out';
   }
   protected lowNote() {
     const s = this.stock();
@@ -284,14 +295,63 @@ export class ReliefBoard {
     [...this.lots()].sort((a, b) => Number(!!b.balance.low_stock) - Number(!!a.balance.low_stock)),
   );
   /** Reads the family-request queue, 20 at a time, up to 100. */
+  /** Relief plan 5.2: families approved and not collected yet (Requests › Approved), by program. */
+  protected readonly ready = signal<
+    { state: 'counted'; count: string; byBarangay: { label: string; n: number }[] } | { state: 'unknown' } | null
+  >(null);
+  protected readyValue() {
+    const r = this.ready();
+    return r?.state === 'counted' ? r.count : r ? '–' : '…';
+  }
+  protected readyNote() {
+    const r = this.ready();
+    return r?.state === 'counted'
+      ? r.count === '0'
+        ? 'No pack waiting to be handed out'
+        : 'Approved, not collected yet'
+      : r
+        ? 'Could not be counted'
+        : '';
+  }
+  protected readonly readyMix = computed(() => {
+    const r = this.ready();
+    if (r?.state !== 'counted') return [];
+    const top = r.byBarangay.slice(0, 3).map((b, i) => ({ label: b.label, n: b.n, tone: ['gr', 'b', 'p'][i]! }));
+    const rest = r.byBarangay.slice(3).reduce((a, b) => a + b.n, 0);
+    return rest ? [...top, { label: 'Other programs', n: rest, tone: 's' }] : top;
+  });
+  private async countReady(epoch: number) {
+    try {
+      const by = new Map<string, number>();
+      let count = 0,
+        cursor: string | undefined;
+      for (let page = 0; page < 5; page++) {
+        const r = await this.intakeApi.queue({ contract: ASSESSMENT_CONTRACT, limit: 20, cursor, stage: 'approved' });
+        if (epoch !== this.epoch) return;
+        count += r.items.length;
+        for (const i of r.items) {
+          const b = i.program?.label ?? 'No program yet';
+          by.set(b, (by.get(b) ?? 0) + 1);
+        }
+        cursor = r.next_cursor ?? undefined;
+        if (!cursor) break;
+      }
+      const byBarangay = [...by].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+      this.ready.set({ state: 'counted', count: count + (cursor ? '+' : ''), byBarangay });
+    } catch {
+      if (epoch === this.epoch) this.ready.set({ state: 'unknown' });
+    }
+  }
   private async countFamily(epoch: number) {
     try {
       const ctx = await this.intakeApi.context();
       if (epoch !== this.epoch) return;
       if (!ctx.capabilities.view_queue.allowed) {
         this.family.set({ state: 'no_assignment' });
+        this.ready.set({ state: 'unknown' });
         return;
       }
+      void this.countReady(epoch);
       let count = 0,
         fresh = 0,
         cursor: string | undefined;
@@ -324,6 +384,7 @@ export class ReliefBoard {
     const epoch = ++this.epoch;
     this.summary.set(null);
     this.family.set(null);
+    this.ready.set(null);
     this.inv.set(null);
     this.lots.set([]);
     this.error.set('');

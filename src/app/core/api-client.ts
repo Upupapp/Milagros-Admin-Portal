@@ -50,6 +50,7 @@ const COPY: Record<string, string> = {
   RELIEF_MAKEUP_SELF_APPROVAL: 'Someone else must approve the make-up pack you asked for.',
   RELIEF_APPEAL_WINDOW_CLOSED: 'The 30 days to appeal have passed.',
   RELIEF_APPEAL_ALREADY_USED: 'This decision was already appealed once.',
+  RELIEF_OPERATION_EVENT_REQUIRED: 'Choose the disaster this relief operation is for.',
   NO_API: 'This is not available in the sample version.',
   NETWORK: "The server can't be reached. Check your connection and try again.",
   TIMEOUT: 'The server is taking too long to answer. Try again.',

@@ -1,0 +1,205 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { describeError } from '../../core/api-client';
+import { fmtDate } from '../../core/dates';
+import { ReliefApi, type ReliefCloseImpact, type ReliefCycle } from '../../core/relief-api';
+import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { CurrentRound, canStartRound } from '../../core/relief-current-round';
+import { Pager, pageOf } from '../pager';
+import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+
+/** An operation made to stay open (a disaster's, or one with no end set) shows "until closed", not its far-off end. */
+export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | 'closed_at' | 'active'>) {
+  const from = fmtDate(c.opens_at);
+  if (c.closed_at) return `${from} to ${fmtDate(c.closed_at)}`;
+  return Date.parse(c.closes_at) - Date.parse(c.opens_at) > 200 * 86400_000
+    ? `${from}, until closed`
+    : `${from} to ${fmtDate(c.closes_at)}`;
+}
+
+/**
+ * Relief plan 4.1, 5.10 and 5.12 (owner's decision D1, 18 Dec 2026): relief operations in one list, with their kind,
+ * dates, status and the programs that give relief in them. New operation replaces Start the next round, and Close
+ * operation shows who it affects first and asks for a reason. Packs approved in a closed operation stay valid.
+ */
+@Component({
+  selector: 'app-relief-operations',
+  imports: [FormsModule, RouterLink, ReliefTabs, Pager],
+  template: `
+    <app-relief-tabs active="requests" sub="operations" desc="Relief operations: when relief is given, and which programs give it.">
+      @if (mayStart()) {
+        <a inBanner class="btn primary" routerLink="/sakuna/relief-and-logistics/next-round">New operation</a>
+      }
+    </app-relief-tabs>
+    @if (!allowed()) {
+      <p class="rnote" role="status">Sign in with your own staff account to see relief operations.</p>
+    } @else {
+      @if (error()) {
+        <p class="rnote bad" role="alert">{{ error() }}</p>
+      }
+      <section class="rcard">
+        <div class="rtitle"><h2>Operations</h2><span class="sp"></span><span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + ' in your relief offices' }}</span></div>
+        @if (rows(); as list) {
+          @if (list.length) {
+            <div class="scroll-x">
+              <table class="ops">
+                <thead><tr><th>Operation</th><th>Kind</th><th>Dates</th><th>Programs</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody>
+                  @for (c of shown(); track c.id) {
+                    <tr [class.sel]="closing()?.id === c.id">
+                      <td><b>{{ c.name }}</b></td>
+                      <td>{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</td>
+                      <td>{{ dates(c) }}</td>
+                      <td>{{ programsOf(c.id) || 'None now' }}</td>
+                      <td><span class="tag" [class.on]="isOpen(c)">{{ isOpen(c) ? 'Open' : 'Closed' }}</span></td>
+                      <td class="act">
+                        @if (isOpen(c) && catalogue()) {
+                          <button type="button" class="btn small" [disabled]="busy()" (click)="startClose(c)">Close operation</button>
+                        } @else if (c.close_reason) {
+                          <span class="rhint">{{ c.close_reason }}</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <app-pager [total]="list.length" [(page)]="page" />
+          } @else {
+            <p class="rhint">No relief operation yet. Start one with New operation.</p>
+          }
+        }
+      </section>
+      @if (closing(); as c) {
+        <section class="rcard" aria-labelledby="close-h">
+          <h2 id="close-h">Close {{ c.name }}</h2>
+          @if (impact(); as n) {
+            <ul class="facts">
+              <li><b>{{ n.approved }}</b> approved, not collected yet: their packs stay valid until they are handed out.</li>
+              <li><b>{{ n.under_review }}</b> under review and <b>{{ n.waiting }}</b> waiting: they need a program in another open operation.</li>
+              <li>Programs giving relief in it now: <b>{{ names(n) }}</b>. Start a new operation for them, or they stop taking requests.</li>
+            </ul>
+          } @else {
+            <p class="rhint" role="status">Counting the requests it affects…</p>
+          }
+          <label class="rfield">Why are you closing it?<span class="req" aria-hidden="true">*</span>
+            <textarea rows="2" maxlength="2000" aria-required="true" [ngModel]="reason()" (ngModelChange)="reason.set($event)" placeholder="For example: the flood response has ended"></textarea>
+          </label>
+          <div class="wrap">
+            <button type="button" class="btn primary" [disabled]="busy() || !reason().trim() || !impact()" (click)="close()">Close operation</button>
+            <button type="button" class="btn" [disabled]="busy()" (click)="cancel()">Keep it open</button>
+          </div>
+        </section>
+      }
+    }
+  `,
+  styles: [
+    RELIEF_STYLES,
+    `.ops th,.ops td{text-align:left;padding:var(--s-2) var(--s-3);border-top:1px solid var(--line);font-size:var(--fs-sm);vertical-align:middle}
+    .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
+    .ops b{font-weight:500;color:var(--ink)}.ops tr.sel td{background:var(--brand-wash)}
+    .ops td.act{text-align:right;white-space:nowrap}
+    .tag{display:inline-flex;align-items:center;padding:var(--s-0) var(--s-2);border-radius:var(--r-pill);background:var(--slate-50);color:var(--slate);font-size:var(--fs-xs)}
+    .tag.on{background:var(--brand-50);color:var(--brand-700)}
+    .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:600;color:var(--ink)}
+    .req{color:var(--rose);margin-left:var(--s-0)}`,
+  ],
+})
+export class ReliefOperationsPage {
+  private readonly access = inject(AccessService);
+  private readonly config = inject(API_CONFIG);
+  private readonly api = inject(ReliefApi);
+  private readonly current = inject(CurrentRound);
+  readonly allowed = computed(
+    () =>
+      this.config.mode === 'api' &&
+      this.access.signedIn() &&
+      !this.access.viewingAs() &&
+      canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics'),
+  );
+  readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
+  readonly mayStart = computed(() => canStartRound(this.catalogue(), this.current.rows()));
+  readonly rows = signal<ReliefCycle[] | null>(null);
+  readonly more = signal(false);
+  readonly page = signal(0);
+  readonly shown = computed(() => pageOf(this.rows() ?? [], this.page()).rows);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  readonly closing = signal<ReliefCycle | null>(null);
+  readonly impact = signal<ReliefCloseImpact | null>(null);
+  readonly reason = signal('');
+  protected readonly dates = operationDates;
+  constructor() {
+    effect(() => {
+      if (this.allowed()) untracked(() => void this.load());
+    });
+  }
+  isOpen(c: ReliefCycle) {
+    return c.active && !c.closed_at;
+  }
+  programsOf(id: string) {
+    return (this.current.rows() ?? [])
+      .filter((r) => r.cycleId === id)
+      .map((r) => r.program.label)
+      .join(', ');
+  }
+  names(n: ReliefCloseImpact) {
+    return n.programs.map((p) => p.label).join(', ') || 'none';
+  }
+  async load() {
+    this.error.set('');
+    void this.current.load(true);
+    try {
+      const out: ReliefCycle[] = [];
+      let cursor: string | undefined,
+        more = false;
+      for (let i = 0; i < 4; i++) {
+        const page = await this.api.cycles({ cursor, limit: 50 });
+        out.push(...page.items);
+        cursor = page.next_cursor ?? undefined;
+        if (!cursor) break;
+        more = i === 3;
+      }
+      // Open operations first, then the newest.
+      out.sort((a, b) => Number(this.isOpen(b)) - Number(this.isOpen(a)) || b.opens_at.localeCompare(a.opens_at));
+      this.rows.set(out);
+      this.more.set(more);
+    } catch (e) {
+      this.rows.set([]);
+      this.error.set(describeError(e));
+    }
+  }
+  async startClose(c: ReliefCycle) {
+    this.closing.set(c);
+    this.reason.set('');
+    this.impact.set(null);
+    this.error.set('');
+    try {
+      this.impact.set(await this.api.closeImpact(c.id));
+    } catch (e) {
+      this.error.set(describeError(e));
+    }
+  }
+  cancel() {
+    this.closing.set(null);
+    this.impact.set(null);
+  }
+  async close() {
+    const c = this.closing();
+    if (!c || !this.reason().trim()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.api.closeCycle(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version, reason: this.reason().trim() });
+      this.closing.set(null);
+      await this.load();
+    } catch (e) {
+      this.error.set(describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

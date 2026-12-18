@@ -64,6 +64,22 @@ export class ReliefCoverageApi {
       { retryUnauthorized: false },
     );
   }
+  /** Relief plan 4.6: a second person approves or refuses a make-up pack (Approve make-up packs). */
+  makeUpApproval(
+    id: string,
+    body: {
+      contract: 'S07-RELIEF-DECISION-1';
+      client_uuid: string;
+      attempt_id: string;
+      expected_intake_version: number;
+      approve: boolean;
+      reason: string | null;
+    },
+  ) {
+    return this.client.post<DecisionDetailR2>('/staff/relief-operations/' + encodeURIComponent(id) + '/make-up-approval', body, {
+      retryUnauthorized: false,
+    });
+  }
   decide(id: string, body: T.Decide) {
     return this.client.post<DecisionOutcomeR2>(this.root(id) + '/decision', body, { retryUnauthorized: false });
   }

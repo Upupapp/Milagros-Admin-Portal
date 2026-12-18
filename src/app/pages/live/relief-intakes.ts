@@ -304,6 +304,10 @@ export class ReliefIntakesPage {
         void binding;
         this.list.destroy();
         this.lastPage.set(null);
+        // Relief plan 5.2: an Overview card opens the list on its chip (?stage=approved).
+        const stage = this.route.snapshot.queryParamMap.get('stage');
+        if (stage && this.stageChips.some((c) => c.key === stage))
+          this.list.filter.update((f) => ({ ...f, stage: stage as AssessmentFilter['stage'] }));
         if (allowed && this.enabled) void this.list.initialize(this.access.current().id, undefined);
       });
     });

@@ -5,8 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { exactDecimalEquivalent, exactDecimalValid } from '../core/relief-stock-api';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
-import type { Decide } from '../core/relief-coverage-types';
-import { decisionBasis, decisionBasisChanges } from '../core/relief-decision-model';
+import { MAKE_UP_REASONS, type Decide, type MakeUpReason } from '../core/relief-coverage-types';
+import { decisionBasis, decisionBasisChanges, decisionOpen } from '../core/relief-decision-model';
 import { reasonText } from '../core/relief-reason-text';
 import { Icon } from '../core/ui';
 import { reliefStageTone } from './relief-steps';
@@ -14,9 +14,19 @@ type Keys = 'contract' | 'client_uuid' | 'attempt_id';
 export type DecisionEditorIntent =
   | { kind: 'approve'; fields: Omit<Extract<Decide, { decision: 'approve' }>, Keys> }
   | { kind: 'decline'; fields: Omit<Extract<Decide, { decision: 'decline' }>, Keys> }
+  | { kind: 'make-up-approve' }
+  | { kind: 'make-up-refuse'; reason: string }
   | { kind: 'refresh' | 'compare' | 'recover' | 'coverage' | 'mapping' | 'physical' | 'waiting' };
-type Form = { decision: '' | 'approve' | 'decline'; quantity: string; citizenReason: string; note: string; reference: string };
-const blank = (): Form => ({ decision: '', quantity: '', citizenReason: '', note: '', reference: '' });
+type Form = {
+  decision: '' | 'approve' | 'decline' | 'make_up';
+  quantity: string;
+  citizenReason: string;
+  note: string;
+  reference: string;
+  makeUpReason: '' | MakeUpReason;
+  makeUpNote: string;
+};
+const blank = (): Form => ({ decision: '', quantity: '', citizenReason: '', note: '', reference: '', makeUpReason: '', makeUpNote: '' });
 @Component({
   selector: 'app-relief-decision-editor',
   host: { '[class.embedded]': 'embedded()' },
@@ -61,8 +71,32 @@ export class ReliefDecisionEditor {
       this.conflict() ||
       this.changed() ||
       !this.context().applicable_assignment ||
-      this.context().intake.stage !== 'under_review',
+      !decisionOpen(this.context()),
   );
+  protected readonly isOpen = computed(() => decisionOpen(this.context()));
+  protected readonly appealing = computed(() => this.context().intake.stage === 'appeal_under_review');
+  protected readonly makeUpReasons = MAKE_UP_REASONS;
+  /** Relief plan 4.6: the reason's words for a saved make-up pack. */
+  protected makeUpLabel(code: string) {
+    return MAKE_UP_REASONS.find((r) => r.code === code)?.label ?? code;
+  }
+  /** The second person's refusal reason, for a make-up pack waiting for approval. */
+  protected readonly refuseReason = signal('');
+  protected readonly refusing = signal(false);
+  /** Relief plan 4.6 (D6): a make-up pack is offered when the allowance is all that stops the pack. */
+  readonly mayMakeUp = computed(() => {
+    const c = this.context(),
+      e = c.make_up_evaluation;
+    return (
+      !this.appealing() &&
+      !!c.mapping &&
+      e?.status === 'eligible' &&
+      !!e.binding &&
+      c.identity.status === 'current' &&
+      c.coverage.status === 'current' &&
+      c.coverage.gaps.length === 0
+    );
+  });
   readonly mayApprove = computed(() => {
     const c = this.context(),
       e = c.evaluation;
@@ -95,6 +129,12 @@ export class ReliefDecisionEditor {
       f.reference.length <= 2000 &&
       f.citizenReason.length <= 2000 &&
       ((f.decision === 'approve' && this.mayApprove() && this.quantityValid()) ||
+        (f.decision === 'make_up' &&
+          this.mayMakeUp() &&
+          this.quantityValid() &&
+          !!f.makeUpReason &&
+          (f.makeUpReason !== 'other' || !!f.makeUpNote.trim()) &&
+          f.makeUpNote.length <= 2000) ||
         (f.decision === 'decline' && this.mayDecline() && !!f.citizenReason.trim()))
     );
   });
@@ -110,6 +150,9 @@ export class ReliefDecisionEditor {
         ? `The amount must be ${plainQty(m.line.quantity)} ${m.line.item.unit.unit_code}, as on the Program step. Reload the request.`
         : 'Choose a program first.';
     }
+    if (f.decision === 'make_up' && !this.mayMakeUp()) return 'A make-up pack is not open for this request.';
+    if (f.decision === 'make_up' && !f.makeUpReason) return 'Choose why the family needs a make-up pack.';
+    if (f.decision === 'make_up' && f.makeUpReason === 'other' && !f.makeUpNote.trim()) return 'Say why the family needs a make-up pack.';
     if (f.decision === 'decline' && !this.mayDecline()) return 'Declining is not open for this request.';
     if (f.decision === 'decline' && !f.citizenReason.trim()) return 'Write the reason the resident will see.';
     if (f.note && !this.noteAllowed()) return 'Remove the staff note: your role can’t add one.';
@@ -122,7 +165,7 @@ export class ReliefDecisionEditor {
     return decisionBasis(c);
   }
   private open(c: DecisionDetailR2) {
-    return c.intake.stage === 'under_review' && !c.manual_decision;
+    return decisionOpen(c);
   }
   constructor() {
     effect(() => {
@@ -161,10 +204,11 @@ export class ReliefDecisionEditor {
   }
   update(key: keyof Form, value: string) {
     if (this.locked() || (key === 'note' && !this.noteAllowed())) return;
-    if (key === 'decision' && !['', 'approve', 'decline'].includes(value)) return;
+    if (key === 'decision' && !['', 'approve', 'decline', 'make_up'].includes(value)) return;
     // Redesign A (16 Dec 2026): approving uses the amount saved on the Program step, so it is not typed twice.
     const m = this.context().mapping;
-    if (key === 'decision' && value === 'approve' && m) this.form.update((f) => ({ ...f, quantity: m.line.quantity }));
+    if (key === 'decision' && (value === 'approve' || value === 'make_up') && m)
+      this.form.update((f) => ({ ...f, quantity: m.line.quantity }));
     this.form.update((f) => ({ ...f, [key]: value }));
     this.dirty.set(true);
     this.reviewed.set(false);
@@ -177,8 +221,13 @@ export class ReliefDecisionEditor {
     this.reviewedContext.set(c);
     this.changed.set(false);
     this.reviewed.set(false);
-    if (this.form().decision === 'approve' && c.mapping) this.form.update((f) => ({ ...f, quantity: c.mapping!.line.quantity }));
-    if ((this.form().decision === 'approve' && !this.mayApprove()) || (this.form().decision === 'decline' && !this.mayDecline()))
+    if ((this.form().decision === 'approve' || this.form().decision === 'make_up') && c.mapping)
+      this.form.update((f) => ({ ...f, quantity: c.mapping!.line.quantity }));
+    if (
+      (this.form().decision === 'approve' && !this.mayApprove()) ||
+      (this.form().decision === 'make_up' && !this.mayMakeUp()) ||
+      (this.form().decision === 'decline' && !this.mayDecline())
+    )
       this.form.update((f) => ({ ...f, decision: '' }));
   }
   acknowledgeRecorded(c: DecisionDetailR2) {
@@ -205,7 +254,19 @@ export class ReliefDecisionEditor {
         note: f.note.trim() || null,
         supporting_reference: f.reference.trim() || null,
       };
-    if (f.decision === 'approve') {
+    if (f.decision === 'make_up') {
+      this.action.emit({
+        kind: 'approve',
+        fields: {
+          ...common,
+          decision: 'approve',
+          evaluation_binding: c.make_up_evaluation!.binding!,
+          lines: [{ item_id: m.line.item.id, unit: structuredClone(m.line.item.unit), quantity: f.quantity }],
+          citizen_reason: f.citizenReason.trim() || null,
+          make_up: { reason_code: f.makeUpReason as MakeUpReason, note: f.makeUpNote.trim() || null },
+        },
+      });
+    } else if (f.decision === 'approve') {
       this.action.emit({
         kind: 'approve',
         fields: {

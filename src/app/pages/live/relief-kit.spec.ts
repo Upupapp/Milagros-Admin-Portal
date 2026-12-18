@@ -69,7 +69,7 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out']);
     (x.el.querySelector('.rmenu button') as HTMLButtonElement).click();
     x.fixture.detectChanges();
-    expect(x.links('.rpop a').map((a) => a.textContent!.trim())).toEqual(['Program rules']);
+    expect(x.links('.rpop a').map((a) => a.textContent!.trim())).toEqual(['Programs & allowances', 'Operations']);
   });
 
   it('keeps the other relief pages in one More menu, which closes on Escape or a click outside', () => {
@@ -83,7 +83,7 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     // Flow 3 walk (17 Dec 2026): the catalogue link shows only to someone who can edit it, never in the sample build.
     // Relief plan B6 (18 Dec 2026): New empty batch too.
     expect(items.length).toBe(RELIEF_PAGES.reduce((n, g) => n + g.pages.length, 0) - 2);
-    expect(items.find((a) => a.getAttribute('aria-current') === 'page')!.textContent).toContain('Program rules');
+    expect(items.find((a) => a.getAttribute('aria-current') === 'page')!.textContent).toContain('Programs & allowances');
     expect(items.some((a) => a.getAttribute('href')!.endsWith('#relief-references'))).toBe(false);
     expect(items.some((a) => a.textContent!.includes('New empty batch'))).toBe(false);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

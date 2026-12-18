@@ -27,11 +27,12 @@ export function regularRoundName(opens: number, closes: number) {
   const y = a.getUTCFullYear() === b.getUTCFullYear() ? ' ' + b.getUTCFullYear() : '';
   return `Regular relief, ${MONTH[a.getUTCMonth()]}${y ? '' : ' ' + a.getUTCFullYear()}–${MONTH[b.getUTCMonth()]}${y || ' ' + b.getUTCFullYear()}`;
 }
-/** "Typhoon Kristine relief, round 1"; the next number when the current round already has that name. */
-export function disasterRoundName(event: string, current: string) {
-  const base = (event.trim() ? event.trim().replace(/\s+relief$/i, '') : 'Typhoon') + ' relief, round ';
-  const m = current.startsWith(base) ? /round (\d+)$/.exec(current) : null;
-  return base + (m ? Number(m[1]) + 1 : 1);
+/** "Typhoon Kristine relief, Dec 2026" (relief plan 5.10: one word, operation, and no "round" in its name). */
+export function disasterRoundName(event: string, current: string, opens = Date.now()) {
+  const a = manila(opens),
+    name =
+      (event.trim() ? event.trim().replace(/\s+relief$/i, '') : 'Typhoon') + ` relief, ${MONTH[a.getUTCMonth()]} ${a.getUTCFullYear()}`;
+  return name === current ? name + ' (2)' : name;
 }
 
 /**
@@ -39,55 +40,56 @@ export function disasterRoundName(event: string, current: string) {
  * name, code and dates fill in; one button makes the round and moves every relief program's rule to it (save, then
  * publish), so new requests go into it and every family can get one pack again.
  *
- * Relief plan B1 (18 Dec 2026): families approved in the earlier round who have not collected can't be handed their pack
- * once the new round starts (the server checks the round of the approval), so the page says so and counts them first.
- * B2: it opens only for someone who can make a round and publish every program's rule.
+ * Relief plan 5.10 and 5.12 (owner's decision D1, 18 Dec 2026): this is now New relief operation, opened from Operations.
+ * Families keep their allowance across operations, and packs approved earlier stay valid (plan 4.2), so the page counts
+ * the families still to collect only to say their packs carry on. B2: it opens only for someone who can make an
+ * operation and publish every program's rule.
  */
 @Component({
   selector: 'app-relief-next-round',
   imports: [FormsModule, RouterLink, Icon, SavedCard, ReliefTabs],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="requests" sub="next-round" desc="Move every relief program to a new round, after a disaster or when regular relief ends." />
+      <app-relief-tabs active="requests" sub="operations" desc="Start a new relief operation, after a disaster or when regular relief ends." />
     }
     <header class="rhead">
-      <h2>Start the next round</h2>
-      <span class="lead">New requests go into the new round, and every family can get one pack again.</span>
+      <h2>New relief operation</h2>
+      <span class="lead">New requests go into it. Families keep their allowance: their next pack date does not change.</span>
     </header>
     @if (!allowed()) {
-      <p class="rnote" role="status">Sign in with your own staff account to start a round.</p>
+      <p class="rnote" role="status">Sign in with your own staff account to start a relief operation.</p>
     } @else if (current.rows() !== null && !mayStart()) {
-      <p class="rnote" role="status">Starting a round needs Manage relief catalogue and the right to publish the rule of every relief program. Ask the Super Admin if you need it.</p>
+      <p class="rnote" role="status">Starting a relief operation needs Manage relief catalogue and the right to publish the rule of every relief program. Ask the Super Admin if you need it.</p>
     } @else if (done(); as d) {
       <app-saved-card
-        [title]="'Round started: ' + d.name"
-        sub="New requests go into this round from now on."
+        [title]="'Operation started: ' + d.name"
+        sub="New requests go into it from now on."
         [facts]="[
           { label: 'Opens', value: day(d.opens) },
-          { label: 'Closes', value: d.kind === 'disaster' ? 'When you start the next round' : day(d.closes) },
+          { label: 'Closes', value: d.kind === 'disaster' ? 'When you close it' : day(d.closes) },
           { label: 'Programs', value: d.programs, highlight: true },
         ]"
-        note="The earlier round stays as history. Families approved in it who had not collected need a new request."
+        note="The earlier operation is still open. Packs approved in it can still be handed out; close it in Operations when you are ready."
       >
-        <a class="btn primary" routerLink="/sakuna/relief-and-logistics/needs">Go to Requests</a>
-        <a class="btn" routerLink="/sakuna/relief-and-logistics">Back to Overview</a>
+        <a class="btn primary" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
+        <a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Go to Requests</a>
       </app-saved-card>
     } @else {
       @if (current.rows() === null) {
-        <p class="rhint" role="status">Reading the current round…</p>
+        <p class="rhint" role="status">Reading the current relief operation…</p>
       } @else if (!programs().length) {
         <section class="rcard">
           <h2>No program gives relief yet</h2>
-          <p>Publish a relief rule for a program first in More › Program rules. Then you can start rounds here.</p>
-          <a class="btn" routerLink="/sakuna/relief-and-logistics/program-rules">Open Program rules</a>
+          <p>Publish a relief rule for a program first in More › Programs &amp; allowances. Then you can start relief operations here.</p>
+          <a class="btn" routerLink="/sakuna/relief-and-logistics/program-rules">Open Programs &amp; allowances</a>
         </section>
       } @else {
         <section class="rcard nr">
           <p class="now">
-            Now: <b>{{ programs()[0].label }}</b> · {{ day(programs()[0].opens_at) }} {{ openEnded(programs()[0]) ? 'until the next round' : 'to ' + day(programs()[0].closes_at) }}
+            Now: <b>{{ programs()[0].label }}</b> · {{ day(programs()[0].opens_at) }} {{ openEnded(programs()[0]) ? 'until it is closed' : 'to ' + day(programs()[0].closes_at) }}
           </p>
           <div class="field" role="radiogroup" aria-labelledby="kind-label">
-            <span id="kind-label" class="flabel">What is the new round for?</span>
+            <span id="kind-label" class="flabel">What is the new operation for?</span>
             <div class="picks">
               <label class="pick" [class.on]="kind() === 'regular'">
                 <input type="radio" name="round-kind" value="regular" [checked]="kind() === 'regular'" (change)="choose('regular')" />
@@ -95,7 +97,7 @@ export function disasterRoundName(event: string, current: string) {
               </label>
               <label class="pick" [class.on]="kind() === 'disaster'">
                 <input type="radio" name="round-kind" value="disaster" [checked]="kind() === 'disaster'" (change)="choose('disaster')" />
-                <b>Typhoon or other disaster</b><span>A hand-out after a disaster. Stays open until you start the next round.</span>
+                <b>Typhoon or other disaster</b><span>Relief after a disaster. Stays open until you close it.</span>
               </label>
             </div>
           </div>
@@ -110,7 +112,7 @@ export function disasterRoundName(event: string, current: string) {
             /></label>
           }
           @if (kind()) {
-            <label class="rfield">Name of the new round *<input name="round-name" maxlength="200" required aria-required="true" [ngModel]="name()" (ngModelChange)="name.set($event)" /></label>
+            <label class="rfield">Name of the new operation *<input name="round-name" maxlength="200" required aria-required="true" [ngModel]="name()" (ngModelChange)="name.set($event)" /></label>
             <div class="rgrid2">
               <label class="rfield"
                 >Opens *<input name="round-opens" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(opens())" (ngModelChange)="setTime('opens', $event)"
@@ -120,11 +122,11 @@ export function disasterRoundName(event: string, current: string) {
                   >Closes *<input name="round-closes" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)"
                 /></label>
               } @else {
-                <div class="rfield"><span>Closes</span><p class="rhint">When you start the next round.</p></div>
+                <div class="rfield"><span>Closes</span><p class="rhint">When you close it.</p></div>
               }
             </div>
-            <p class="rhint">Moves to the new round: <b>{{ programNames() }}</b>.</p>
-            <p class="rnote warn" role="note">
+            <p class="rhint">Programs that move to it: <b>{{ programNames() }}</b>.</p>
+            <p class="rnote info" role="note">
               @if (waitingPacks() === null) {
                 Counting the families approved in {{ programs()[0].label }} who have not collected…
               } @else if (waitingPacks()! < 0) {
@@ -135,8 +137,7 @@ export function disasterRoundName(event: string, current: string) {
                 <b>{{ waitingPacks() }}{{ waitingMore() ? '+' : '' }} {{ waitingPacks() === 1 ? 'family is' : 'families are' }}</b> approved in {{ programs()[0].label }} and
                 {{ waitingPacks() === 1 ? 'has' : 'have' }} not collected.
               }
-              Families approved in {{ programs()[0].label }} who haven't collected can't be handed their pack after you start a new round. Hand them out
-              first, or cancel and let them ask again.
+              Their packs stay valid after the new operation starts: hand them out as usual.
             </p>
             @if (problem()) {
               <p class="rnote warn" role="status">{{ problem() }}</p>
@@ -153,7 +154,7 @@ export function disasterRoundName(event: string, current: string) {
             }
             <div class="racts rfoot">
               <span class="sp"></span>
-              <button class="btn primary" type="button" [disabled]="!!problem() || busy()" (click)="start()">Start the new round</button>
+              <button class="btn primary" type="button" [disabled]="!!problem() || busy()" (click)="start()">Start the operation</button>
             </div>
           }
         </section>
@@ -207,10 +208,10 @@ export class ReliefNextRoundPage {
   readonly problem = computed(() => {
     const o = Date.parse(this.opens()),
       c = Date.parse(this.closes());
-    if (!this.name().trim()) return 'Give the round a name.';
-    if (!Number.isFinite(o)) return 'Choose when the round opens.';
-    if (!Number.isFinite(c) || c <= o) return 'The round must close after it opens.';
-    if (c <= Date.now()) return 'The round must close in the future.';
+    if (!this.name().trim()) return 'Give the operation a name.';
+    if (!Number.isFinite(o)) return 'Choose when the operation opens.';
+    if (!Number.isFinite(c) || c <= o) return 'The operation must close after it opens.';
+    if (c <= Date.now()) return 'The operation must close in the future.';
     return '';
   });
   canOpen() {
@@ -288,7 +289,7 @@ export class ReliefNextRoundPage {
     this.busy.set(true);
     this.error.set('');
     this.progress.set([
-      { label: 'Make the new round', done: false },
+      { label: 'Make the new operation', done: false },
       ...programs.map((p) => ({ label: 'Move ' + p.program.label, done: false })),
     ]);
     const tick = (i: number) => this.progress.update((list) => list.map((s, j) => (j === i ? { ...s, done: true } : s)));
@@ -310,6 +311,9 @@ export class ReliefNextRoundPage {
           closes_at: this.closes(),
           event_id: null,
           active: true,
+          // A disaster operation names its damage event (plan 4.1); this page has only the disaster's name, so it sends
+          // the kind for a regular operation only.
+          ...(this.kind() === 'regular' ? { kind: 'regular' as const } : {}),
           provenance: {
             source: 'Started in the admin portal by ' + me,
             checked_at: new Date(Date.now() - 60_000).toISOString(),
@@ -332,13 +336,16 @@ export class ReliefNextRoundPage {
         const c = model.context(),
           form = c?.head?.draft?.form;
         if (!c?.head || !form)
-          throw new Error(p.program.label + ': its rule could not be read. Open it in Program rules and move it to the new round there.');
+          throw new Error(
+            p.program.label + ': its rule could not be read. Open it in Programs & allowances and move it to the new operation there.',
+          );
         const saved = await model.save({ ...form, cycle_id: round.id }, c.head.version, c.head.draft?.version ?? 0);
         const after = model.context()?.head;
         if (!saved || !after?.draft?.preview.material_hash)
-          throw new Error(p.program.label + ': ' + (model.error() || 'the rule could not be saved with the new round.'));
+          throw new Error(p.program.label + ': ' + (model.error() || 'the rule could not be saved with the new operation.'));
         const published = await model.publish(after.version, after.draft.version, after.draft.preview.material_hash);
-        if (!published) throw new Error(p.program.label + ': ' + (model.error() || 'the rule could not be published with the new round.'));
+        if (!published)
+          throw new Error(p.program.label + ': ' + (model.error() || 'the rule could not be published with the new operation.'));
         model.destroy();
         tick(i + 1);
       }

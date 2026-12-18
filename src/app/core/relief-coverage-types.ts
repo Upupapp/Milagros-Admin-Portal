@@ -159,7 +159,18 @@ export type CoverageClaim = {
   state: 'approved' | 'reserved' | 'released' | 'received' | 'cancelled';
   decision_id: UUID;
   recorded_at: string;
+  /** Relief plan 4.6: a make-up pack sits outside the family's allowance. */
+  make_up?: { reason_code: string; note: string | null } | null;
 };
+/** Relief plan 4.6 (owner's decision D6): why a family gets a make-up pack, in the server's codes and staff words. */
+export const MAKE_UP_REASONS = [
+  { code: 'missed_handout', label: 'Missed the hand-out' },
+  { code: 'left_off_list', label: 'Left off the list' },
+  { code: 'lost_or_damaged', label: 'Pack lost or damaged' },
+  { code: 'large_family', label: 'Large family' },
+  { code: 'other', label: 'Other (say why)' },
+] as const;
+export type MakeUpReason = (typeof MAKE_UP_REASONS)[number]['code'];
 export type ManualDecision = {
   id: UUID;
   version: number;
@@ -177,6 +188,8 @@ export type ManualDecision = {
   note: string | null;
   supporting_reference: string | null;
   recorded_at: string;
+  /** Relief plan 4.6: a make-up pack, and the second person who approved it (null while it waits). */
+  make_up?: { reason_code: string; note: string | null; approval: { actor: Actor; recorded_at: string } | null } | null;
 };
 /** New B read family; never widen A's manual_decision:null response in place. */
 /** A family's allowance in a program now (relief plan 4.3; backend `AllowanceView`). */
@@ -213,7 +226,11 @@ export type DecisionDetail = {
   coverage: { scope: CoverageScope; generation: string; status: 'current' | 'needs_verification'; gaps: CoverageGap[] };
   mapping: Mapping | null;
   evaluation: Evaluation | null;
+  /** Relief plan 4.6: the same checks for a make-up pack, when the allowance is what stops the pack. */
+  make_up_evaluation?: Evaluation | null;
   manual_decision: ManualDecision | null;
+  /** Relief plan 4.8: the family's appeal of the decline in `manual_decision`. */
+  appeal?: { reason: string; sent_at: string; declined_at: string } | null;
   capabilities: { approve: Capability; decline: Capability };
   stock_effect: 'none';
   server_time: string;
@@ -240,6 +257,8 @@ export type Decide = Key<'S07-RELIEF-DECISION-1'> &
         evaluation_binding: string;
         lines: [{ item_id: UUID; unit: Unit; quantity: Decimal }];
         citizen_reason: string | null;
+        /** Relief plan 4.6: approve as a make-up pack, with `make_up_evaluation`'s binding. */
+        make_up?: { reason_code: MakeUpReason; note: string | null } | null;
       }
     | { decision: 'decline'; lines: []; citizen_reason: string }
   );

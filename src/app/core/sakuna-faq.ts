@@ -272,57 +272,83 @@ export const SAKUNA_FAQ: FaqGroup[] = [
     title: 'Relief & stock',
     items: [
       {
+        id: 'allowance',
+        q: 'How often can a family get relief?',
+        a: [
+          'Each program\'s allowance says it, in the same words the app shows the family, for example "1 family food pack every 7 days". The period counts from the day the family received its last pack. Families in an evacuation centre can have a shorter period.',
+          'The allowance follows the family across relief operations, so starting a new operation does not reset it. Set it in Relief & logistics › More › Programs & allowances.',
+        ],
+        where: 'Programs & allowances, Requests, a request’s Approve or decline step',
+      },
+      {
         id: 'eligibility',
         q: 'What makes a family eligible for relief?',
         a: [
-          "The system's evaluation of the published program rules, followed by a person's decision. A request, the requested quantity, the family's identity, a catalog choice, a relief cycle, a saved draft, an administrative recommendation or the stock on hand does not establish eligibility or entitlement, and unknown rules do not mean eligible.",
-          'A relief QR only reads a request reference. It does not establish eligibility, verify the person presenting it, approve relief or record a handover. Scanning it or opening a page never creates assistance.',
+          "The program's published allowance and rules, checked by the system, and then a person's decision. A request, the family's identity, the stock on hand or a saved draft does not make a family eligible.",
+          'A relief QR only finds the request. It does not approve relief or record a hand-out by itself.',
         ],
-        where: 'Relief drafts, Submitted relief needs, Relief assessment, QR distribution lookup, Program rules',
+        where: 'Requests, Hand out, Programs & allowances',
       },
       {
-        id: 'approval',
-        q: 'Does an "Eligible" result, a started review or published rules mean relief is approved?',
+        id: 'waiting',
+        q: 'A family asks before its next pack date. Do I decline?',
         a: [
-          'No. An eligible result is not a manual approval, a stock reservation or a handover. Starting an assessment records who began the review; it is not an exclusive claim, an eligibility decision or an approved allocation, and it does not move stock.',
-          'Review records do not approve entitlement or reserve stock, and a coverage review is not proof of handover. Publishing program rules does not approve a request or move stock.',
+          'No. Put the request on the waiting list. It comes back to To review by itself on the next pack date, and the family is told that date.',
+          'If the family really cannot wait (a missed hand-out, a lost or damaged pack), choose Make-up pack with a reason. A second person with Approve make-up packs approves it before it is handed out; one make-up pack per period.',
         ],
-        where: 'Submitted relief needs, Relief assessment, Relief coverage, Relief decision, Staff draft reviews, Program rules',
+        where: 'Requests › Waiting, a request’s Approve or decline step',
+      },
+      {
+        id: 'appeal',
+        q: 'A family appealed a decline. What do I do?',
+        a: [
+          'The request comes back to To review with an Appeal tag and the family’s reason. Decide it again: Approve on appeal runs the normal checks; Keep the decline needs a reason the family reads. A family can appeal once, within 30 days of the decline.',
+        ],
+        where: 'Requests › To review, a request’s Approve or decline step',
+      },
+      {
+        id: 'operations',
+        q: 'When do I start or close a relief operation?',
+        a: [
+          'Start one after a disaster, or when regular relief ends, in More › Operations › New operation. Close an operation when it ends: the page shows the requests it affects first and asks for a reason.',
+          'Packs approved in a closed operation are still valid: hand them out as usual. Requests still under review need a program in another open operation.',
+        ],
+        where: 'Operations, New relief operation',
       },
       {
         id: 'handover',
         q: 'Approved, reserved, released: when have the goods reached the family?',
         a: [
-          'Only when the receipt is recorded. Approval, a stock hold, warehouse release, delivery and verified receipt are separate records. A reservation holds stock apart from what is on hand; it is not an issue or a handover.',
-          "Warehouse release does not prove delivery to the destination, and a planned carrier, a route, an identity match or an approval does not prove the goods were handed over. A consignment to a center is not an individual family's confirmed distribution.",
+          'Only when the receipt is recorded. Approval, reserving stock, releasing it from the warehouse, delivery and the receipt are separate records. Reserving holds stock apart; it is not a hand-out.',
+          'Releasing from the warehouse does not prove the family received it. A delivery to a centre is not a family’s confirmed hand-out.',
         ],
-        where: 'Relief decision, Physical relief records, Relief operations',
+        where: 'A request’s Hand out step, Hand out',
       },
       {
         id: 'coverage',
-        q: 'No coverage entries show for a family. Have they had no assistance?',
+        q: 'No past relief shows for a family. Have they had no assistance?',
         a: [
-          'Not necessarily. An empty coverage list, page or source is not proof that no assistance was given, unless the full authorized check is complete. Loading pages is not a completed source review, and a mapping does not establish complete coverage or a current eligibility result.',
+          'Not necessarily. An empty list is not proof that no assistance was given until the full check is done. Check past relief on the request’s step 3, and add relief from a paper list there if the family got some outside the system.',
         ],
-        where: 'Relief assessment, Relief coverage, Relief distribution',
+        where: 'A request’s Check past relief step',
       },
       {
         id: 'stock-levels',
         q: 'How do I read stock balances?',
         a: [
-          'Unknown balances are not zero. Available is the recorded balance after reservations and quarantine; it does not make anyone eligible for relief.',
-          "On the Command overview, ledger unheld is not issuable stock: check each lot's expiry, unit and reference first. Quantities keep their recorded unit and precision, and quantities in different units are never added together.",
+          'Unknown balances are not zero. Available is what is on hand after reserved and quarantined stock; it does not make anyone eligible for relief.',
+          'Quantities keep their unit, and quantities in different units are never added together. Check each batch’s expiry before handing it out.',
         ],
-        where: 'Relief stock, Command overview, Relief operations',
+        where: 'Stock, Command overview',
       },
       {
         id: 'stock-changes',
         q: 'Does a new batch, a stock count or a cancelled release change what is on hand?',
         a: [
-          'A new batch is an empty reference: it records no delivery, count, eligibility or usable stock, and a past or unknown expiry does not become usable when the batch is created. Current stock can still change through later recorded movements.',
-          'A stock correction is a physical count, not a receipt, return, replacement or distribution. Counting never renews an expiry or makes stock issuable. Receipts at a destination do not add warehouse stock, and expiry after release is not a stock return.',
+          'A new batch is empty: it records no delivery or count. Receive stock to add to it.',
+          'Correct a count records a physical count, not a delivery or a return. Counting never renews an expiry. A pack that expires after it was released is not a stock return.',
         ],
-        where: 'Create inventory batch, Physical stock correction, Program rules, Relief operations',
+        where: 'Stock › Receive stock, Correct a count, New empty batch',
       },
     ],
   },

@@ -33,6 +33,15 @@ export type RuleMaterial = {
     unit: 'canonical_family' | 'canonical_person';
     shared_family_centre_history_required: true;
     repeat: 'once_per_cycle' | 'within_published_quantity_cap';
+    /** Relief plan 4.3 (D1–D5): the family's allowance; absent on rules published before it. */
+    allowance?: {
+      period: 'rolling_days' | 'calendar_week' | 'calendar_month' | 'once_per_operation';
+      days: number | null;
+      evacuation_centre_days: number | null;
+      count_from: 'received' | 'approved';
+      operation_cap: number | null;
+      large_family: { min_members: number; extra_amount: Decimal } | null;
+    } | null;
   };
   reservation: {
     validity: { kind: 'no_auto_expiry' } | { kind: 'duration'; seconds: number };

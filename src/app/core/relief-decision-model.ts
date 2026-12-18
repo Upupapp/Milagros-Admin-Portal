@@ -19,6 +19,16 @@ import { readCoveragePending, readDecisionPending, readMappingPending, reliefBPe
 import type { BActor, CoveragePending, DecisionPending } from './relief-b-pending';
 import type * as T from './relief-coverage-types';
 import type { DecisionDetailR2, DecisionOutcomeR2 } from './relief-coverage-extension';
+/**
+ * A request is decided while Under review with no decision yet, and, after the family appeals a decline (relief plan
+ * 4.8, D7), while its appeal is under review.
+ */
+export function decisionOpen(c: { intake: { stage: string }; manual_decision: { kind: string } | null }) {
+  return (
+    (c.intake.stage === 'under_review' && !c.manual_decision) ||
+    (c.intake.stage === 'appeal_under_review' && c.manual_decision?.kind === 'decline')
+  );
+}
 type Keys = 'contract' | 'client_uuid' | 'attempt_id';
 export type ApproveFields = Omit<Extract<T.Decide, { decision: 'approve' }>, Keys>;
 export type DeclineFields = Omit<Extract<T.Decide, { decision: 'decline' }>, Keys>;
@@ -195,8 +205,7 @@ export class ReliefDecisionModel {
       !c ||
       !m ||
       !c.applicable_assignment ||
-      c.intake.stage !== 'under_review' ||
-      c.manual_decision ||
+      !decisionOpen(c) ||
       !c.capabilities[kind].allowed ||
       fields.decision !== kind
     )
@@ -258,7 +267,7 @@ export class ReliefDecisionModel {
         this.context.set(fresh);
         this.checkOther();
         // QA follow-up: a decision recorded in another session closes this form; say so instead of swapping it silently.
-        if (fresh.manual_decision || fresh.intake.stage !== 'under_review') {
+        if (!decisionOpen(fresh)) {
           this.error.set(
             fresh.manual_decision
               ? 'This request was decided elsewhere while you were reviewing; nothing you entered was sent. The recorded decision is shown below.'
@@ -391,7 +400,8 @@ export class ReliefDecisionModel {
           r.before_operation_version === before.expected_operation_version &&
           c.intake.version === r.intake_version &&
           c.operation.version === r.operation_version &&
-          c.intake.stage === (p.kind === 'approve' ? 'approved' : 'declined') &&
+          c.intake.stage ===
+            (p.kind === 'approve' ? ('make_up' in before && before.make_up ? 'make_up_pending' : 'approved') : 'declined') &&
           d.mapping_version === before.expected_mapping_version &&
           d.publication.id === before.expected_publication_id &&
           d.publication.revision === before.expected_rule_revision &&

@@ -75,7 +75,7 @@ export const blankReferenceDraft = (): ReferenceDraft => ({
   checked_at: '',
   expires_at: '',
 });
-const referenceKindLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouse', item: 'Item', cycle: 'Round' };
+const referenceKindLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouse', item: 'Item', cycle: 'Relief operation' };
 const referenceFieldLabel: Record<DraftField, string> = {
   office_id: 'Office',
   barangay_id: 'Barangay',
@@ -165,7 +165,7 @@ export function referenceData(kind: ReliefReferenceKind, d: ReferenceDraft, now 
       problem: 'Enter when the cycle opens and closes.',
       fields: [...(Number.isFinite(opens) ? [] : ['opens_at' as const]), ...(Number.isFinite(closes) ? [] : ['closes_at' as const])],
     };
-  if (closes <= opens) return { problem: 'The cycle must close after it opens.', fields: ['closes_at'] };
+  if (closes <= opens) return { problem: 'The operation must close after it opens.', fields: ['closes_at'] };
   if (d.event_id.trim() && !uuid.test(d.event_id.trim()))
     return { problem: 'The damage event ID must be a full record ID, or left empty.', fields: ['event_id'] };
   return {
@@ -226,18 +226,18 @@ function alreadyExists(e: unknown) {
 /** Plain words for the refusals this form can meet, with the fields they concern; everything else uses the shared wording. */
 function referenceError(e: unknown): Problem {
   if (is(e, 409, 'RELIEF_CYCLE_CODE_EXISTS'))
-    return { problem: 'This office already has a round with that code. Use a different code.', fields: ['code'] };
+    return { problem: 'This office already has a relief operation with that code. Use a different code.', fields: ['code'] };
   if (is(e, 409, 'DUPLICATE')) {
     const fields = detail<unknown>(e, 'fields');
     if (Array.isArray(fields) && fields.includes('code'))
-      return { problem: 'This office already has a round with that code. Use a different code.', fields: ['code'] };
+      return { problem: 'This office already has a relief operation with that code. Use a different code.', fields: ['code'] };
   }
   if (is(e, 422, 'RELIEF_SOURCE_NOT_CURRENT'))
     return {
       problem: 'The checked time must not be in the future, and the re-check time must still be ahead.',
       fields: ['checked_at', 'expires_at'],
     };
-  if (is(e, 422, 'RELIEF_CYCLE_WINDOW')) return { problem: 'The cycle must close after it opens.', fields: ['closes_at'] };
+  if (is(e, 422, 'RELIEF_CYCLE_WINDOW')) return { problem: 'The operation must close after it opens.', fields: ['closes_at'] };
   if (is(e, 422, 'RELIEF_NEGATIVE_BUFFER')) return { problem: 'The low-stock level cannot be negative.', fields: ['low_buffer'] };
   if (is(e, 409, 'IDEMPOTENCY_CONFLICT')) return { problem: 'This request reference was already used for a different change.', fields: [] };
   const fields: DraftField[] = [];
@@ -331,7 +331,7 @@ export class ReliefReferencesPanel {
   readonly list = signal<ReliefReferenceKind>('warehouse');
   readonly formOpen = signal(false);
   readonly lookupOpen = signal(false);
-  readonly listLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouses', item: 'Items', cycle: 'Rounds' };
+  readonly listLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouses', item: 'Items', cycle: 'Operations' };
   readonly lookupKind = signal<'warehouse' | 'item'>('warehouse');
   readonly lookupId = signal('');
   readonly found = signal<{ kind: ReliefReferenceKind; record: ReferenceRecord } | null>(null);
@@ -522,7 +522,7 @@ export class ReliefReferencesPanel {
     } catch (e) {
       if (epoch === this.epoch) {
         this.cyclesRead.set(false);
-        this.fail(join('Rounds could not be listed', describeError(e)));
+        this.fail(join('Relief operations could not be listed', describeError(e)));
       }
     }
   }

@@ -323,3 +323,121 @@ describe('relief plan 4.3 and 4.5: the allowance and the waiting list', () => {
     expect(intents).toEqual([{ kind: 'waiting' }]);
   });
 });
+
+describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
+  const evaluation = (binding: string) => ({
+    status: 'eligible' as const,
+    intake_id: id(2),
+    intake_version: 3,
+    operation_version: 2,
+    mapping_version: 1,
+    publication_id: id(11),
+    publication_revision: 1,
+    material_hash: 'a'.repeat(64),
+    identity_fingerprint: 'SYNTHETIC fingerprint',
+    coverage_generation: 'SYNTHETIC generation',
+    binding,
+    reasons: [],
+    evaluated_at: time,
+    valid_until: '2026-10-18T10:01:00Z',
+    manual_approval_recorded: false as const,
+    stock_effect: 'none' as const,
+  });
+  const declined = {
+    id: id(40),
+    version: 1,
+    kind: 'decline' as const,
+    actor,
+    assignment_id: id(4),
+    assignment_version: 1,
+    mapping_version: 1,
+    publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
+    identity_fingerprint: 'SYNTHETIC fingerprint',
+    coverage_generation: 'SYNTHETIC generation',
+    line: null,
+    claim: null,
+    citizen_reason: 'SYNTHETIC: not on the list',
+    note: null,
+    supporting_reference: null,
+    recorded_at: time,
+  };
+  it('offers a make-up pack with a reason, sent with its own binding, when the allowance stops the pack', async () => {
+    const { fixture } = await setup();
+    const c = context();
+    fixture.componentRef.setInput('context', {
+      ...c,
+      coverage: { ...c.coverage, status: 'current' },
+      evaluation: { ...evaluation('normal'), status: 'ineligible', binding: null, valid_until: null },
+      make_up_evaluation: evaluation('make-up'),
+    });
+    const intents: { kind: string; fields?: { evaluation_binding: string; make_up?: unknown } }[] = [];
+    fixture.componentInstance.action.subscribe((i) => intents.push(i as never));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const pick = [...el.querySelectorAll<HTMLInputElement>('input[name=decision]')].find((i) => i.value === 'make_up')!;
+    expect(pick).toBeTruthy();
+    pick.click();
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.update('makeUpReason', 'other');
+    expect(page.decideBlocker()).toBe('Say why the family needs a make-up pack.');
+    page.update('makeUpNote', 'SYNTHETIC: the pack got wet');
+    page.reviewed.set(true);
+    fixture.detectChanges();
+    expect(page.canDecide()).toBe(true);
+    page.decide();
+    expect(intents[0]!.kind).toBe('approve');
+    expect(intents[0]!.fields!.evaluation_binding).toBe('make-up');
+    expect(intents[0]!.fields!.make_up).toEqual({ reason_code: 'other', note: 'SYNTHETIC: the pack got wet' });
+  });
+  it('shows the appeal and decides it again: Approve on appeal or Keep the decline', async () => {
+    const { fixture } = await setup();
+    const c = context();
+    fixture.componentRef.setInput('context', {
+      ...c,
+      intake: { ...c.intake, stage: 'appeal_under_review' },
+      manual_decision: declined,
+      appeal: { reason: 'SYNTHETIC: we are on the barangay list', sent_at: time, declined_at: time },
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.appeal')!.textContent).toContain('SYNTHETIC: we are on the barangay list');
+    expect(el.textContent).toContain('Declined earlier');
+    expect(el.textContent).toContain('Decide the appeal');
+    expect(el.textContent).toContain('Approve on appeal');
+    expect(el.textContent).toContain('Keep the decline');
+  });
+  it('a make-up pack waiting for its second approval can be approved or refused with a reason', async () => {
+    const { fixture } = await setup();
+    const c = context();
+    fixture.componentRef.setInput('context', {
+      ...c,
+      intake: { ...c.intake, stage: 'make_up_pending' },
+      manual_decision: {
+        ...declined,
+        kind: 'approve',
+        citizen_reason: null,
+        line: { item_id: id(7), unit, quantity: '1.000' },
+        claim: null,
+        make_up: { reason_code: 'missed_handout', note: null, approval: null },
+      },
+    });
+    const intents: unknown[] = [];
+    fixture.componentInstance.action.subscribe((i) => intents.push(i));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      box = el.querySelector('.makeup')!;
+    expect(box.textContent).toContain('Waiting for a second person to approve');
+    expect(el.textContent).toContain('Missed the hand-out');
+    const button = (t: string) => [...box.querySelectorAll('button')].find((b) => b.textContent!.trim() === t)!;
+    button('Refuse').click();
+    fixture.detectChanges();
+    const area = box.querySelector('textarea')!;
+    area.value = 'SYNTHETIC: given at the centre';
+    area.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    button('Save refusal').click();
+    expect(intents).toEqual([{ kind: 'make-up-refuse', reason: 'SYNTHETIC: given at the centre' }]);
+  });
+});

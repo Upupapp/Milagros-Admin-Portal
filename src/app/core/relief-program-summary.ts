@@ -12,7 +12,7 @@ export interface ProgramRuleSummary {
   label: string;
   /** published: gives relief now; none: no published rule; unknown: its rule could not be read. */
   state: 'published' | 'none' | 'unknown';
-  /** "1 pack of Family food pack per family, once per relief cycle", or '' without a published rule. */
+  /** "1 pack of Family food pack per family, every 7 days", or '' without a published rule. */
   summary: string;
   /** The relief cycle the published rule uses. */
   cycleId: string | null;
@@ -36,7 +36,19 @@ export function ruleSummary(context: RuleContext): string {
   const label = context.options.items.find((i) => i.id === item.item_id)?.label ?? 'the item',
     amount = plainQty(item.quantity_rule.amount) + ' ' + item.unit.unit_code,
     who = active.material.coverage.unit === 'canonical_person' ? 'person' : 'family',
-    often = active.material.coverage.repeat === 'once_per_cycle' ? 'once per round' : 'more than once, up to that amount';
+    allowance = active.material.coverage.allowance,
+    // Relief plan 4.3: the allowance in the words the app shows; older rules keep their repeat rule.
+    often = allowance
+      ? allowance.period === 'rolling_days'
+        ? `every ${allowance.days} ${allowance.days === 1 ? 'day' : 'days'}`
+        : allowance.period === 'calendar_week'
+          ? 'once a week'
+          : allowance.period === 'calendar_month'
+            ? 'once a month'
+            : 'once in this operation'
+      : active.material.coverage.repeat === 'once_per_cycle'
+        ? 'once per operation'
+        : 'more than once, up to that amount';
   return `${item.quantity_rule.kind === 'maximum' ? 'Up to ' : ''}${amount} of ${label} per ${who}, ${often}`;
 }
 

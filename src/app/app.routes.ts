@@ -327,8 +327,17 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Start the next round · Milagros Admin',
+        title: 'New relief operation · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-next-round').then((m) => m.ReliefNextRoundPage),
+      },
+      {
+        path: 'sakuna/relief-and-logistics/operations',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
+        title: 'Relief operations · Milagros Admin',
+        loadComponent: () => import('./pages/live/relief-operations').then((m) => m.ReliefOperationsPage),
       },
       {
         path: 'sakuna/relief-and-logistics/mapping-recovery',

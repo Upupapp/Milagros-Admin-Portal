@@ -104,6 +104,26 @@ export class ReliefDecisionPage {
       revealAlert(this.host, this.injector);
     }
   }
+  /** Relief plan 4.6: the second person approves or refuses a make-up pack, then the page reads it again. */
+  private async makeUp(approve: boolean, reason: string | null) {
+    const c = this.model.context();
+    if (!c) return;
+    try {
+      await this.coverageApi.makeUpApproval(this.id(), {
+        contract: 'S07-RELIEF-DECISION-1',
+        client_uuid: crypto.randomUUID(),
+        attempt_id: crypto.randomUUID(),
+        expected_intake_version: c.intake.version,
+        approve,
+        reason,
+      });
+      await this.model.refresh();
+      this.changed.emit();
+    } catch (e) {
+      this.model.error.set(describeError(e));
+      revealAlert(this.host, this.injector);
+    }
+  }
   async dispatch(intent: DecisionEditorIntent) {
     if (!this.canView() || !this.enabled || this.pendingElsewhere()) return;
     let ok = false;
@@ -125,6 +145,12 @@ export class ReliefDecisionPage {
         return;
       case 'waiting':
         await this.waitingList();
+        return;
+      case 'make-up-approve':
+        await this.makeUp(true, null);
+        return;
+      case 'make-up-refuse':
+        await this.makeUp(false, intent.reason);
         return;
       case 'recover':
         await this.model.recover();

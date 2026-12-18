@@ -36,6 +36,21 @@ export interface ReliefCycle extends ReliefRow {
   event_id: string | null;
   active: boolean;
   provenance: ReliefProvenance;
+  /** Relief plan 4.1: a regular operation, or one for a disaster (which names its damage event). */
+  kind?: 'regular' | 'disaster';
+  closed_at?: string | null;
+  closed_by_user_id?: string | null;
+  close_reason?: string | null;
+}
+/** Relief plan 4.1: who closing a relief operation affects, counted before it is closed. */
+export interface ReliefCloseImpact {
+  cycle_id: string;
+  open: boolean;
+  programs: { key: string; label: string }[];
+  approved: number;
+  under_review: number;
+  waiting: number;
+  server_time: string;
 }
 export interface ReliefLot extends ReliefRow {
   warehouse_id: string;
@@ -136,7 +151,7 @@ export interface ReliefContext {
 /** The body of a warehouse, item or cycle create: the record without its server-set row fields. */
 export type ReliefWarehouseData = Omit<ReliefWarehouse, keyof ReliefRow>;
 export type ReliefItemData = Omit<ReliefItem, keyof ReliefRow>;
-export type ReliefCycleData = Omit<ReliefCycle, keyof ReliefRow>;
+export type ReliefCycleData = Omit<ReliefCycle, keyof ReliefRow | 'closed_at' | 'closed_by_user_id' | 'close_reason'>;
 export type ReliefReferenceKind = 'warehouse' | 'item' | 'cycle';
 export interface ReliefReferenceCreate<T> {
   client_uuid: string;
@@ -241,6 +256,14 @@ export class ReliefApi {
   }
   editCycle(id: string, body: ReliefReferenceEdit<ReliefCycleData>) {
     return this.client.patch<ReliefCycle>('/staff/relief-cycles/' + encodeURIComponent(id), body);
+  }
+  /** Relief plan 4.1: the requests closing an operation affects. */
+  closeImpact(id: string, signal?: AbortSignal) {
+    return this.client.get<ReliefCloseImpact>('/staff/relief-cycles/' + encodeURIComponent(id) + '/close-impact', { signal });
+  }
+  /** Relief plan 4.1: close a relief operation with a reason (Manage relief catalogue). */
+  closeCycle(id: string, body: { client_uuid: string; expected_version: number; reason: string }) {
+    return this.client.post<ReliefCycle>('/staff/relief-cycles/' + encodeURIComponent(id) + '/close', body);
   }
   /** Cycles in the caller's relief offices, or one of them; the server refuses an office outside that scope. */
   cycles(query: { office_id?: string; cursor?: string; limit?: number } = {}, signal?: AbortSignal) {

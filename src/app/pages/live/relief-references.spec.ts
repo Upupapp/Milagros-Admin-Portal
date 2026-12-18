@@ -281,7 +281,7 @@ describe('ReliefReferencesPanel', () => {
     const x = await setup();
     const seg = () => [...x.el().querySelectorAll<HTMLButtonElement>('.seg button')];
     x.render();
-    expect(seg().map((b) => b.textContent!.trim().replace(/ ·.*$/, ''))).toEqual(['Warehouses', 'Items', 'Rounds']);
+    expect(seg().map((b) => b.textContent!.trim().replace(/ ·.*$/, ''))).toEqual(['Warehouses', 'Items', 'Operations']);
     expect(seg()[0]!.getAttribute('aria-pressed')).toBe('true');
     expect(x.el().querySelector('input[name=ref-name]')).toBeNull();
     seg()[1]!.click();
@@ -386,7 +386,7 @@ describe('ReliefReferencesPanel', () => {
     x.api.createCycle.mockRejectedValueOnce(new ApiError(409, 'DUPLICATE', 'Exists', { fields: ['office_id', 'code'] }));
     await x.panel.save();
     expect(x.panel.error()).toBe(
-      'This office already has a round with that code. Use a different code. Nothing was saved. Your entries are kept.',
+      'This office already has a relief operation with that code. Use a different code. Nothing was saved. Your entries are kept.',
     );
     expect(x.panel.invalid()).toEqual(['code']);
     expect(x.panel.pending()).toBeNull();
@@ -536,7 +536,7 @@ describe('ReliefReferencesPanel', () => {
     expect(x.panel.draft().name).toBe('My new name (synthetic)');
     expect(x.panel.editing()?.record.version).toBe(2);
     expect(x.panel.error()).toBe(
-      'Someone else saved this round (now version 2) while you were editing. Your changes are kept. Check them against the current values below, then save again.',
+      'Someone else saved this relief operation (now version 2) while you were editing. Your changes are kept. Check them against the current values below, then save again.',
     );
     expect(x.panel.conflictRows().map((r) => r.field)).toEqual(['Name', 'Active']);
     expect(x.render()).toContain('Changed by someone else');

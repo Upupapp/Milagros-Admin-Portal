@@ -253,3 +253,27 @@ details.checked > summary h2 {
 .checklist.numbered .ckn::before {
   content: counter(ck);
 }
+/* Relief plan 4.6 (D6): a make-up pack's reason and note, and its second approval. */
+.mugrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+@media (max-width: 640px) {
+  .mugrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.makeup {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.makeup h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.makeup p {
+  margin: 0;
+}

@@ -216,7 +216,8 @@ export function verifyDecisionDetail(c: DecisionDetailR2, personId: string, id: 
         exactDecimalValid(c.mapping.line.quantity, c.mapping.line.item.unit.precision) &&
         actor(c.mapping.actor),
     );
-  if (c.intake.stage !== 'under_review')
+  // Relief plan 4.8: an appealed decline is decided again, so it carries an evaluation and capabilities too.
+  if (c.intake.stage !== 'under_review' && c.intake.stage !== 'appeal_under_review')
     requireOperation(!c.capabilities.approve.allowed && !c.capabilities.decline.allowed && c.evaluation === null);
   if (c.evaluation) {
     const e = c.evaluation;
@@ -264,11 +265,18 @@ export function verifyDecisionDetail(c: DecisionDetailR2, personId: string, id: 
       operationDate(d.recorded_at),
   );
   if (d.kind === 'decline') {
-    requireOperation(['declined', 'cancelled'].includes(c.intake.stage) && d.line === null && d.claim === null && text(d.citizen_reason));
+    // Relief plan 4.8: a decline the family appealed reads Appeal under review until it is decided again.
+    requireOperation(
+      ['declined', 'cancelled', 'appeal_under_review'].includes(c.intake.stage) &&
+        d.line === null &&
+        d.claim === null &&
+        text(d.citizen_reason),
+    );
     return;
   }
   requireOperation(
-    ['approved', 'reserved', 'released', 'delivery_recorded', 'received', 'cancelled'].includes(c.intake.stage) &&
+    // Relief plan 4.6: a make-up pack waits for its second approval as make_up_pending.
+    ['approved', 'reserved', 'released', 'delivery_recorded', 'received', 'cancelled', 'make_up_pending'].includes(c.intake.stage) &&
       !!d.line &&
       operationUUID(d.line.item_id) &&
       coverageUnit(d.line.unit) &&
