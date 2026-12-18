@@ -454,6 +454,20 @@ describe('Section 33: the contact on one page', () => {
     expect(Array.from(el.querySelectorAll('button')).some((b) => /^Verify/.test(b.textContent!.trim()))).toBe(false);
     expect(el.querySelector('.outlink')).toBeNull();
   });
+
+  it('Section 36: the name and its two labels open the Contact card; the header keeps only the back link', async () => {
+    const { el, settle } = await setup('verify');
+    await settle(() => !!el.querySelector('.cdtitle h1'));
+    const card = el.querySelector('.cd')!;
+    const title = card.firstElementChild!;
+    expect(title.classList.contains('cdtitle')).toBe(true);
+    expect(title.nextElementSibling!.textContent!.trim()).toBe('Contact');
+    expect(title.querySelector('h1')!.textContent).toBe('Sample Rescue Desk');
+    expect(Array.from(title.querySelectorAll('.pill')).map((p) => p.textContent!.trim())).toEqual(['Staff only', 'Needs verification']);
+    expect(el.querySelectorAll('h1').length).toBe(1);
+    expect(el.querySelector('header.chead .pill')).toBeNull();
+    expect(el.querySelector('header.chead .vr')).toBeNull();
+  });
 });
 
 describe('Board 30 A: a contact outside your access', () => {

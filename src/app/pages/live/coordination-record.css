@@ -55,6 +55,24 @@
 .cd > h2 app-icon {
   color: var(--brand);
 }
+/* Section 36: the contact's name and its In the app and Verified labels, the first row of the Contact card. */
+.cdtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+.cdtitle h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 .g2,
 .g3 {
   display: grid;

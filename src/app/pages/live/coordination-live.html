@@ -12,13 +12,7 @@
      History on the left, the phone on the right; the take-out actions in a pop-up. -->
 <header class="chead">
   <a class="back" appBackLink="/sakuna/hotlines/coordination" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Directory') }}</a
-  ><span class="vr" aria-hidden="true"></span>
-  <h1>{{contact()?.state?.data?.name || (id==='new'?'New contact':'Emergency contact')}}</h1>
-  @if(contact();as c){<span [class]="'pill tone-'+(c.publication_current?'green':'slate')"
-    >{{c.publication_current?'In the app':c.state.data.visibility==='internal'?'Staff only':'Not in the app'}}</span
-  ><span [class]="'pill tone-'+(c.verification_current?'green':'gold')"
-    >{{c.verification_current&&c.state.verification?'Verified until '+fmtDate(c.state.verification.expires_at):'Needs verification'}}</span
-  >}
+  >@if(!contact()&&id!=='new'){<h1 class="sr-only">Emergency contact</h1>}
 </header>
 @if(busy()&&!contact()&&id!=='new'){
 <p role="status" class="muted">Loading…</p>
@@ -57,6 +51,15 @@
     <form id="contact-form" class="rform" (ngSubmit)="save()">
       <fieldset class="rfs" [disabled]="busy()||conflict()||!allowed('Edit')">
         <section class="cd">
+          <!-- Section 36 (owner, 18 Dec 2026): the name and its two labels open the Contact card. -->
+          <div class="cdtitle">
+            <h1>{{contact()?.state?.data?.name || (id==='new'?'New contact':'Emergency contact')}}</h1>
+            @if(contact();as c){<span [class]="'pill tone-'+(c.publication_current?'green':'slate')"
+            >{{c.publication_current?'In the app':c.state.data.visibility==='internal'?'Staff only':'Not in the app'}}</span
+            ><span [class]="'pill tone-'+(c.verification_current?'green':'gold')"
+            >{{c.verification_current&&c.state.verification?'Verified until '+fmtDate(c.state.verification.expires_at):'Needs verification'}}</span
+            >}
+          </div>
           <h2><app-icon name="phone" [size]="18" />Contact</h2>
           <div class="g2">
             <label class="field"
