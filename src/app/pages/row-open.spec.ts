@@ -29,4 +29,14 @@ describe('rowDoubleClickTarget: a double click on a table row opens what the row
     const t = table('<td class="c">x</td><td><button>Delete</button><button>View details</button></td>');
     expect(rowDoubleClickButton(t.querySelector('td.c'))?.textContent).toBe('View details');
   });
+
+  it('presses the name that opens the record beside the list, as on Admin users (owner, 18 Dec 2026)', () => {
+    const t = table(
+      '<td><button class="link" aria-pressed="false">Content Editor 1</button><div>editor1@x.test</div></td><td class="c">Content editor</td><td><button class="link">Show everyone</button></td>',
+    );
+    expect(rowDoubleClickButton(t.querySelector('td.c'))?.textContent).toBe('Content Editor 1');
+    // A link-styled button that is not the row's opener (not first, not chosen) is never pressed.
+    const u = table('<td class="c">x</td><td><button class="link">Edit</button></td>');
+    expect(rowDoubleClickButton(u.querySelector('td.c'))).toBeNull();
+  });
 });

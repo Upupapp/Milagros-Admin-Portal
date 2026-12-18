@@ -43,7 +43,12 @@ export function rowDoubleClickTarget(target: EventTarget | null): string | null 
   return null;
 }
 
-/** A row with no link but its own Open, View or Review button: that button (pressed for the double click). */
+/**
+ * A row with no link but its own Open, View or Review button: that button (pressed for the double click). Otherwise the
+ * button that opens the row's record beside the list (a name styled as a link, in its first cell or marked as the
+ * chosen one: Admin users, Office assignments, Advisory audiences, settings lists). Owner, 18 Dec 2026: on Admin users a
+ * double click on the row opened nothing, because the name was a button, not a link.
+ */
 export function rowDoubleClickButton(target: EventTarget | null): HTMLButtonElement | null {
   const el = target as HTMLElement | null;
   if (!el?.closest || el.closest('a, button, input, select, textarea, label, summary, [contenteditable="true"]')) return null;
@@ -52,6 +57,10 @@ export function rowDoubleClickButton(target: EventTarget | null): HTMLButtonElem
   return (
     Array.from(row.querySelectorAll<HTMLButtonElement>('button:not([disabled])')).find((b) =>
       /^(open|view|review)\b/i.test((b.textContent ?? '').trim()),
-    ) ?? null
+    ) ??
+    row.querySelector<HTMLButtonElement>(
+      'button.link[aria-pressed]:not([disabled]), button.link[aria-current]:not([disabled]), :scope > :first-child button.link:not([disabled])',
+    ) ??
+    null
   );
 }
