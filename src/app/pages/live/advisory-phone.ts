@@ -134,7 +134,7 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
     .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); flex: none; }
     .screen { position: relative; height: 100%; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
     .screen.lock { background: linear-gradient(var(--brand-800), var(--brand-900)); color: var(--white); }
-    .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 76px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); }
+    .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 84px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); }
     .sbar { flex: none; display: flex; justify-content: space-between; padding: var(--s-2) var(--s-5) var(--s-1); min-height: var(--s-7); font-size: var(--fs-2xs); font-weight: 600; }
     .pbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) var(--s-3) var(--s-2); color: var(--ink); }
     .pbar b { font-size: var(--fs-sm); font-weight: 600; }
