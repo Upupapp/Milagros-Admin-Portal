@@ -210,7 +210,8 @@ const OFFICE_SECTIONS: { key: RoleOfficeKey; label: string }[] = [
   { key: 'command', label: 'Incident reports (Command & response)' },
   { key: 'alert', label: 'Advisories & alerts' },
   { key: 'damage', label: 'Damage & needs' },
-  { key: 'report', label: 'Reports & executive' },
+  // The sidebar says Reports (owner, 18 Dec 2026); the access item keeps the name Reports & executive.
+  { key: 'report', label: 'Reports' },
   { key: 'evacuation', label: 'Evacuee monitoring' },
   { key: 'relief', label: 'Relief & logistics' },
 ];

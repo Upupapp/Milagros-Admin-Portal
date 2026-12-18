@@ -6,7 +6,7 @@ import { Icon } from '../core/ui';
 export type ReliefStep = 'request' | 'program' | 'coverage' | 'decision' | 'handout';
 const STEPS: readonly { key: ReliefStep; label: string; path: string | null }[] = [
   { key: 'request', label: 'Request', path: null },
-  { key: 'program', label: 'Program', path: 'assessment' },
+  { key: 'program', label: 'What to give', path: 'assessment' },
   { key: 'coverage', label: 'Past relief', path: 'coverage' },
   { key: 'decision', label: 'Decision', path: 'decision' },
   { key: 'handout', label: 'Hand-out', path: 'physical' },
@@ -100,21 +100,21 @@ export function reliefGuide(current: ReliefStep, stage: string | null | undefine
         return "Read what the family asked for, then start the review. The resident's app then shows Under review.";
       if (stage === 'under_review')
         return mapped
-          ? 'The review has started and a program is chosen. Next: step 3, Past relief.'
-          : 'The review has started. The app shows Under review. Next: step 2, choose a program.';
+          ? 'The review has started and what to give is chosen. Next: step 3, Past relief.'
+          : 'The review has started. The app shows Under review. Next: step 2, choose what to give.';
       return 'This request is past the review. Next: step 5, Hand-out.';
     case 'program':
-      if (decided) return 'The program was chosen and the request is decided. Next: step 5, Hand-out.';
+      if (decided) return 'What to give was chosen and the request is decided. Next: step 5, Hand-out.';
       return mapped
-        ? 'Program chosen. Next: step 3, check past relief.'
-        : 'Choose the program, the item and how many, then save. The app still shows Under review.';
+        ? 'What to give is chosen. Next: step 3, check past relief.'
+        : 'Choose the item and how many for what the family wrote, then save. The app still shows Under review.';
     case 'coverage':
       if (decided) return 'Past relief was checked before the decision.';
-      if (mapped === false) return 'This step opens once a program is chosen. Go to step 2, Program.';
+      if (mapped === false) return 'This step opens once what to give is chosen. Go to step 2, What to give.';
       return 'Check what the family already got in this cycle, so no family gets more than its share. Then go to step 4, Decision.';
     case 'decision':
       if (decided) return "Decided. The resident's app shows Approved. Next: step 5, Hand-out.";
-      if (mapped === false) return 'This step opens once a program is chosen. Go to step 2, Program.';
+      if (mapped === false) return 'This step opens once what to give is chosen. Go to step 2, What to give.';
       return "Approve or decline the request. Approving makes the resident's app show Approved.";
     case 'handout':
       if (stage === 'received' || stage === 'distributed')
@@ -210,7 +210,7 @@ export class ReliefSteps {
       open: i <= Math.max(p.reach, at),
       now: s.key === now,
       app: RELIEF_STEP_APP[s.key],
-      wait: i <= 1 ? 'start the review first' : i <= 3 ? 'choose a program first' : 'approve the request first',
+      wait: i <= 1 ? 'start the review first' : i <= 3 ? 'choose what to give first' : 'approve the request first',
       link: ['/sakuna/relief-and-logistics/needs', this.id(), ...(s.path ? [s.path] : [])],
     }));
   });

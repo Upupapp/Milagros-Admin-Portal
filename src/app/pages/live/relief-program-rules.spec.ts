@@ -8,6 +8,7 @@ import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefRuleModel } from '../../core/relief-rule-model';
 import type { RuleEditorIntent } from '../relief-rule-editor';
 import { ReliefProgramRulesPage } from './relief-program-rules';
+import { until } from '../../../testing/until';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -17,7 +18,40 @@ const person = (actions = ['View'], id = 'staff-person'): Person => ({
   scope: 'lgu',
   tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } },
 });
-async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; url?: string } = {}) {
+/** A program's relief rule as the server sends it: published, saved but not published, or none. */
+const ruleCtx = (kind: 'published' | 'draft' | 'none') => ({
+  head:
+    kind === 'none'
+      ? null
+      : {
+          active:
+            kind === 'published'
+              ? {
+                  material: {
+                    cycle_id: 'c1',
+                    items: [{ item_id: 'i1', quantity_rule: { kind: 'exact', amount: '1' }, unit: { unit_code: 'pack' } }],
+                    coverage: { unit: 'family', allowance: { period: 'rolling_days', days: 7 } },
+                  },
+                }
+              : null,
+          draft: kind === 'draft' ? { id: 'd1' } : null,
+          last_revocation: null,
+        },
+  options: {
+    items: [{ id: 'i1', label: 'Family food pack' }],
+    cycles: [{ id: 'c1', label: 'Sample operation', opens_at: '', closes_at: '', active: true, office: { id: 'o1' } }],
+  },
+  capabilities: { save_draft: { allowed: true } },
+});
+async function setup(
+  opts: {
+    who?: Person;
+    viewingAs?: string | null;
+    mode?: 'api' | 'local';
+    url?: string;
+    rules?: Record<string, 'published' | 'draft' | 'none'>;
+  } = {},
+) {
   const who = opts.who ?? person(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
@@ -37,7 +71,16 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
         provide: API_CONFIG,
         useValue: opts.mode === 'local' ? { mode: 'local', baseUrl: null } : { mode: 'api', baseUrl: 'https://api.test/api/v1' },
       },
-      { provide: ReliefOperationsApi, useValue: {} },
+      {
+        provide: ReliefOperationsApi,
+        useValue: {
+          rules: async (key: string) => {
+            const kind = opts.rules?.[key];
+            if (!kind) throw new Error('Not readable in this test');
+            return ruleCtx(kind);
+          },
+        },
+      },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -60,7 +103,7 @@ describe('ReliefProgramRulesPage', () => {
   it('loads the program list, or one routed program, for the actual staff member', async () => {
     const list = await setup();
     expect(list.init).toHaveBeenCalledWith('staff-person', undefined);
-    expect(list.render()).toContain('Relief program rules');
+    expect(list.render()).toContain('Programs & allowances');
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const one = await setup({ url: '/sakuna/relief-and-logistics/program-rules/sample-program' });
@@ -77,97 +120,53 @@ describe('ReliefProgramRulesPage', () => {
     }
   });
 
-  it('links each program it may open and explains the ones it may not', async () => {
-    const x = await setup();
+  it('lists only relief programs (owner, 19 Dec 2026); other programs it may open are behind Give relief from another program', async () => {
+    const x = await setup({ rules: { food: 'published', hygiene: 'draft', medical: 'none' } });
     x.page.model.programs.set({
       items: [
-        { program: { key: 'open-program', label: 'Sample open program' }, can_open: { allowed: true, reasons: [] } },
+        { program: { key: 'hygiene', label: 'Sample hygiene kits' }, can_open: { allowed: true, reasons: [] } },
+        { program: { key: 'medical', label: 'Medical Assistance (AICS)' }, can_open: { allowed: true, reasons: [] } },
         {
-          program: { key: 'closed-program', label: 'Sample closed program' },
-          can_open: { allowed: false, reasons: [{ code: 'RULE_ASSIGNMENT_REQUIRED', detail: 'An assignment is required.' }] },
+          program: { key: 'pension', label: 'Social Pension (Indigent Senior Citizen)' },
+          can_open: { allowed: false, reasons: [{ code: 'RULE_OFFICE_SOURCE_UNAVAILABLE', detail: 'office missing' }] },
         },
-      ],
-      next_cursor: null,
-      server_time: '2026-11-09T02:00:00Z',
-    } as never);
-    const text = x.render();
-    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/program-rules/open-program"]')).not.toBeNull();
-    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/program-rules/closed-program"]')).toBeNull();
-    // Relief plan B11: the reason in plain words by its code, never the server's own text.
-    expect(text).toContain('You need an assignment to this program.');
-  });
-
-  it('names the office of a program whose office is not in the directory, and keeps the others working (E2E1-04)', async () => {
-    const x = await setup();
-    const detail =
-      'The programme\'s office "Office for Senior Citizens Affairs" is not in the office directory; ask the LGU to name it as the directory does, or add it';
-    x.page.model.programs.set({
-      items: [
-        { program: { key: 'tulong_medical', label: 'Medical Assistance (AICS)' }, can_open: { allowed: true, reasons: [] } },
-        {
-          program: { key: 'tulong_social_pension', label: 'Social Pension (Indigent Senior Citizen)' },
-          can_open: { allowed: false, reasons: [{ code: 'RULE_OFFICE_SOURCE_UNAVAILABLE', detail }] },
-        },
-      ],
-      next_cursor: null,
-      server_time: '2026-11-10T02:00:00Z',
-    } as never);
-    x.render();
-    const rows = [...x.el().querySelectorAll('tbody tr')];
-    const pension = rows.find((c) => c.textContent!.includes('Social Pension'))!;
-    expect(pension.querySelector('.why')?.textContent).toContain('Office for Senior Citizens Affairs');
-    expect(pension.textContent).toContain('Not open');
-    expect(pension.querySelector('a')).toBeNull();
-    const medical = rows.find((c) => c.textContent!.includes('Medical Assistance'))!;
-    expect(medical.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/tulong_medical"]')).not.toBeNull();
-    expect(medical.textContent).toContain('Yes');
-    expect(medical.querySelector('.why')).toBeNull();
-  });
-
-  it('shows each program as a row with its assignment, and a closed one shows its full reason (board 37 A)', async () => {
-    const x = await setup();
-    x.page.model.programs.set({
-      items: [
-        {
-          program: { key: 'tulong_medical', label: 'Medical Assistance (AICS)' },
-          applicable_assignment: {
-            id: 'a1',
-            version: 1,
-            scope: { kind: 'program', program: { key: 'tulong_medical', label: 'Medical Assistance (AICS)' } },
-          },
-          can_open: { allowed: true, reasons: [] },
-        },
-        {
-          program: { key: 'tulong_burial', label: 'Burial Assistance (AICS)' },
-          applicable_assignment: { id: 'a2', version: 1, scope: { kind: 'tulong_overall' } },
-          can_open: { allowed: true, reasons: [] },
-        },
-        {
-          program: { key: 'closed-program', label: 'Sample closed program' },
-          applicable_assignment: null,
-          can_open: { allowed: false, reasons: [{ code: 'RULE_ASSIGNMENT_REQUIRED', detail: 'An assignment is required.' }] },
-        },
+        { program: { key: 'food', label: 'Food / Relief Assistance' }, can_open: { allowed: true, reasons: [] } },
       ],
       next_cursor: 'next',
       server_time: '2026-11-10T02:00:00Z',
     } as never);
-    x.render();
+    await until(
+      () => x.page.givesReady(),
+      () => x.render(),
+    );
+    const text = x.render();
     const rows = [...x.el().querySelectorAll('tbody tr')];
-    expect(rows.map((r) => r.querySelector('td.asg')!.textContent!.trim())).toEqual(['This program', 'All of Tulong', 'None']);
-    const closed = rows[2]!;
-    expect(closed.querySelector('.why')?.textContent).toContain('You need an assignment to this program.');
-    expect(closed.querySelector('a.btn')).toBeNull();
-    expect(rows[0]!.querySelector('a.btn')?.textContent).toContain('Open');
-    expect(x.render()).toContain('Next program page');
-    expect(x.render()).toContain('Checked');
+    // Relief programs only, the one that gives relief first; no Tulong column.
+    expect(rows.map((r) => r.querySelector('th')!.textContent!.trim())).toEqual(['Food / Relief Assistance', 'Sample hygiene kits']);
+    expect(rows[0]!.textContent).toContain('1 pack of Family food pack per family, every 7 days');
+    expect(rows[1]!.textContent).toContain('Not published');
+    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/program-rules/food"]')).not.toBeNull();
+    expect(x.el().querySelector('thead')!.textContent).not.toContain('You change it through');
+    expect(text).not.toContain('All of Tulong');
+    // A Tulong program with no relief rule is only behind the closed "Give relief from another program"; one it can't open is not shown.
+    const other = x.el().querySelector('details.other')!;
+    expect(other.querySelector('summary')!.textContent).toContain('Give relief from another program');
+    expect(other.hasAttribute('open')).toBe(false);
+    expect(other.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/medical"]')).not.toBeNull();
+    expect(text).not.toContain('Social Pension');
+    expect(text).toContain('Next program page');
+    expect(text).toContain('Checked');
   });
 
   it('shows the empty state with its reason and Refresh programs', async () => {
     const x = await setup();
     x.page.model.programs.set({ items: [], next_cursor: null, server_time: '2026-11-10T02:00:00Z' } as never);
+    await until(
+      () => x.page.givesReady(),
+      () => x.render(),
+    );
     const text = x.render();
-    expect(text).toContain('No programs are open to you yet');
-    expect(text).toContain('Programs show here once you hold a program or Tulong assignment.');
+    expect(text).toContain('No relief program is open to you yet');
     const refresh = [...x.el().querySelectorAll('button')].filter((b) => b.textContent!.includes('Refresh programs'));
     expect(refresh.length).toBeGreaterThan(0);
   });

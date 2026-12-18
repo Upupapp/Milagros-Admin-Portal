@@ -46,7 +46,7 @@ const STEP_BY_PATH = Object.fromEntries(Object.entries(STEP_PATHS).map(([k, v]) 
 const ORDER: RequestStep[] = ['request', 'program', 'coverage', 'decision', 'handout'];
 const TITLES: Record<RequestStep, string> = {
   request: 'Start the review',
-  program: 'Choose the program',
+  program: 'Choose what to give',
   coverage: 'Check past relief',
   decision: 'Approve or decline',
   handout: 'Hand out the relief',
@@ -104,7 +104,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
   };
   const todo: Record<RequestStep, string> = {
     request: 'Read what the family asked for, then start the review.',
-    program: 'Choose the program, the item and how much to give.',
+    program: 'Read what the family wrote, then choose the item and how much to give.',
     coverage: 'Did this family already get relief in this operation?',
     decision:
       stage === 'waiting'
@@ -122,7 +122,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
   const wait: Record<RequestStep, string> = {
     request: '',
     program: 'Opens once the review starts.',
-    coverage: 'Opens once a program is chosen.',
+    coverage: 'Opens once what to give is chosen.',
     decision: 'Opens once past relief is checked.',
     handout: 'Opens once the request is approved.',
   };
@@ -227,7 +227,8 @@ export class ReliefIntakesPage {
           .map((r) => r.program?.key)
           .filter((k): k is string => !!k),
       );
-    return keys ? this.assignedPrograms().filter((p) => keys.has(p.key) || listed.has(p.key)) : this.assignedPrograms();
+    // Until the relief rules are read, no program is offered, so Tulong programs never flash in the filter.
+    return keys ? this.assignedPrograms().filter((p) => keys.has(p.key) || listed.has(p.key)) : [];
   });
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.intake_id !== this.id());
   /** The last list and request shown, kept on screen while a fresh copy loads after a save. */

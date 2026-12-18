@@ -1,4 +1,3 @@
-import { reasonTexts } from '../../core/relief-reason-text';
 import { Component, DestroyRef, ViewChild, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../../core/dates';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -11,7 +10,6 @@ import { projectRules } from '../../core/relief-operation-projections';
 import { ruleDraftToForm } from '../../core/relief-rule-form';
 import { ReliefRuleEditor } from '../relief-rule-editor';
 import type { RuleEditorIntent } from '../relief-rule-editor';
-import type { Assignment } from '../../core/relief-intake-types';
 import { Icon } from '../../core/ui';
 import { RowOpen } from '../row-open';
 import { SavedCard } from '../saved-card';
@@ -28,8 +26,8 @@ import { BackLink } from '../back-link';
 
     @if (!key()) {
       <header class="rhead">
-        <h2>Relief program rules</h2>
-        <span class="lead">How much each family gets, and how often. Open a program to change it.</span>
+        <h2>Programs &amp; allowances</h2>
+        <span class="lead">How much each family gets, and how often (the allowance). Open a program to change it.</span>
         <span class="sp"></span>
         @if (canView() && enabled && model.programs()?.items?.length !== 0) {
           <button type="button" class="btn rbtn" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" />Refresh programs</button>
@@ -75,60 +73,44 @@ import { BackLink } from '../back-link';
       }
       @if (!key()) {
         @if (model.programs(); as page) {
-          @if (page.items.length) {
-            <section class="rcard tcard" aria-label="Programs">
+          @if (!givesReady() && page.items.length) {
+            <p class="rhint" role="status">Reading the programs…</p>
+          } @else if (reliefRows().length) {
+            <section class="rcard tcard" aria-label="Relief programs">
               <div class="scroll-x" tabindex="0" aria-label="Relief programs">
                 <table>
                   <caption class="sr-only">
                     Relief programs
                   </caption>
-                  <colgroup><col class="c1" /><col class="cg" /><col class="c2" /><col class="c3" /><col class="c4" /></colgroup>
+                  <colgroup><col class="c1" /><col class="cg" /><col class="c4" /></colgroup>
                   <thead>
                     <tr>
                       <th scope="col">Program</th>
                       <th scope="col">What families get</th>
-                      <th scope="col">You change it through</th>
-                      <th scope="col">Can you change it?</th>
                       <th scope="col"><span class="sr-only">Open</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    @for (row of listRows(); track row.program.key) {
-                      <tr [appRowOpen]="row.can_open.allowed ? ['/sakuna/relief-and-logistics/program-rules', row.program.key] : null">
+                    @for (row of reliefRows(); track row.program.key) {
+                      <tr [appRowOpen]="['/sakuna/relief-and-logistics/program-rules', row.program.key]">
                         <th scope="row">{{ row.program.label }}</th>
                         <td class="gives"><div class="gv">
                           @switch (gives().get(row.program.key)?.state) {
                             @case ('published') {
-                              <span class="pill tone-green">Gives relief</span>
                               @if (gives().get(row.program.key)!.cycleOpen === false) {
-                                <span class="pill tone-gold">Cycle closed</span>
+                                <span class="pill tone-gold">Operation closed</span>
                               }
                               <span class="gl">{{ gives().get(row.program.key)!.summary }}</span>
                             }
-                            @case ('none') {
-                              <span class="none">Not set up for relief</span>
-                            }
                             @default {
-                              <span class="none">{{ row.can_open.allowed && gives().size === 0 ? 'Checking…' : '—' }}</span>
+                              <span class="pill tone-gold">Not published</span>
+                              <span class="none">Families get nothing from it until its rule is published.</span>
                             }
                           }
-                          </div>
-                        </td>
-                        <td class="asg" [class.none]="!row.applicable_assignment">{{ assignment(row.applicable_assignment) }}</td>
-                        <td>
-                          <div class="rules">
-                            @if (row.can_open.allowed) {
-                              <span class="pill tone-green">Yes</span>
-                            } @else {
-                              <span class="pill tone-gold">Not open</span>
-                              <span class="why" role="status">{{ reasons(row.can_open.reasons) }}</span>
-                            }
                           </div>
                         </td>
                         <td class="act">
-                          @if (row.can_open.allowed) {
-                            <a class="btn" [routerLink]="['/sakuna/relief-and-logistics/program-rules', row.program.key]">Open</a>
-                          }
+                          <a class="btn" [routerLink]="['/sakuna/relief-and-logistics/program-rules', row.program.key]">Open</a>
                         </td>
                       </tr>
                     }
@@ -147,12 +129,23 @@ import { BackLink } from '../back-link';
             <section class="rcard emptyrow">
               <app-icon name="info" [size]="18" />
               <div>
-                <h2>No programs are open to you yet</h2>
-                <p class="rhint">Programs show here once you hold a program or Tulong assignment.</p>
+                <h2>No relief program is open to you yet</h2>
+                <p class="rhint">A relief program shows here once it has a relief rule and you have access to it. Ask the Super Admin.</p>
               </div>
               <span class="sp"></span>
               <button type="button" class="btn rbtn" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" />Refresh programs</button>
             </section>
+          }
+          @if (givesReady() && otherRows().length) {
+            <details class="rcard other">
+              <summary>Give relief from another program</summary>
+              <p class="rhint">Relief requests use the programs above. Open another program only to give it a relief rule.</p>
+              <ul>
+                @for (row of otherRows(); track row.program.key) {
+                  <li><a [routerLink]="['/sakuna/relief-and-logistics/program-rules', row.program.key]">{{ row.program.label }}</a></li>
+                }
+              </ul>
+            </details>
           }
         }
       }
@@ -192,7 +185,7 @@ import { BackLink } from '../back-link';
   styles: [
     RELIEF_STYLES,
     `.tcard{padding:var(--s-3) 0;gap:0}
-    table{min-width:56rem;table-layout:fixed}col.c1{width:22%}col.c2{width:10rem}col.c3{width:9rem}col.c4{width:6rem}th,td{padding:var(--s-3) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
+    table{min-width:40rem;table-layout:fixed}col.c1{width:30%}col.c4{width:6rem}th,td{padding:var(--s-3) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
     th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
     thead th{padding-top:0;font-size:var(--fs-xs);font-weight:500;color:var(--muted)}
     tbody tr{border-top:1px solid var(--line)}tbody th{font-weight:500;color:var(--ink);overflow-wrap:anywhere}
@@ -202,7 +195,8 @@ import { BackLink } from '../back-link';
     tbody tr[appRowOpen]{cursor:pointer}td.gives .gv{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-1) var(--s-2)}td.gives .gl{color:var(--text)}td.gives .none{color:var(--muted)}tbody tr:hover{background:var(--paper)}td.act .btn{min-height:var(--ctl-sm)}
     .tcard .rfoot{padding:var(--s-3) var(--s-4) 0}
     .emptyrow{flex-direction:row;align-items:center;gap:var(--s-3);color:var(--muted)}.emptyrow h2{font-size:var(--fs-md)}
-    .emptyrow>div{display:flex;flex-direction:column;gap:var(--s-0)}.emptyrow .sp{flex:1 1 auto}`,
+    .emptyrow>div{display:flex;flex-direction:column;gap:var(--s-0)}.emptyrow .sp{flex:1 1 auto}
+    .other{gap:var(--s-2)}.other summary{cursor:pointer;font-weight:500;color:var(--ink)}.other ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:var(--s-1) var(--s-4)}.other a{font-size:var(--fs-sm)}`,
   ],
 })
 export class ReliefProgramRulesPage {
@@ -237,12 +231,22 @@ export class ReliefProgramRulesPage {
   });
   /** What each program gives now, read from its rule (owner, 17 Dec 2026: which Tulong programs are relief). */
   readonly gives = signal<Map<string, ProgramRuleSummary>>(new Map());
-  /** Programs that give relief first, then the rest in the server's order. */
-  readonly listRows = computed(() => {
-    const items = this.model.programs()?.items ?? [],
-      g = this.gives(),
+  /** True once each program's rule has been read (or there was nothing to read). */
+  readonly givesReady = signal(false);
+  /** Only relief programs (owner, 19 Dec 2026): those with a relief rule, published first. Other Tulong programs stay in Tulong. */
+  readonly reliefRows = computed(() => {
+    const g = this.gives(),
       rank = (key: string) => (g.get(key)?.state === 'published' ? 0 : 1);
-    return [...items].sort((a, b) => rank(a.program.key) - rank(b.program.key));
+    return (this.model.programs()?.items ?? [])
+      .filter((r) => r.can_open.allowed && g.get(r.program.key)?.hasRule)
+      .sort((a, b) => rank(a.program.key) - rank(b.program.key));
+  });
+  /** Programs this person may give a relief rule to that have none yet, behind "Give relief from another program". */
+  readonly otherRows = computed(() => {
+    const g = this.gives();
+    return (this.model.programs()?.items ?? []).filter(
+      (r) => r.can_open.allowed && g.get(r.program.key)?.state === 'none' && !g.get(r.program.key)?.hasRule,
+    );
   });
   private givesRead: AbortController | null = null;
   canOpen() {
@@ -250,24 +254,6 @@ export class ReliefProgramRulesPage {
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View')
     );
-  }
-  assignment(a: Assignment | null | undefined) {
-    return !a ? 'None' : a.scope.kind === 'program' ? 'This program' : 'All of Tulong';
-  }
-  /** Relief plan B11 (18 Dec 2026): the server's reasons in plain words, chosen by their codes; the generic line when it gave none. */
-  reasons(list: { code: string; detail?: string }[]) {
-    if (!list.length) return 'Not open for rules with your current access.';
-    return [
-      ...new Set(
-        list.map((r) => {
-          // E2E1-04: an office missing from the directory is named, so staff know which one to add.
-          const office = r.code === 'RULE_OFFICE_SOURCE_UNAVAILABLE' ? /"([^"]{1,120})"/.exec(r.detail ?? '')?.[1] : undefined;
-          return office
-            ? `This program's office, ${office}, is not in the office list. Ask the Super Admin to add it.`
-            : reasonTexts([r])[0]!;
-        }),
-      ),
-    ].join(' ');
   }
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.program_key !== this.key());
   @ViewChild(ReliefRuleEditor) private editor?: ReliefRuleEditor;
@@ -287,11 +273,14 @@ export class ReliefProgramRulesPage {
         listing = !this.key();
       untracked(() => {
         this.givesRead?.abort();
+        this.givesReady.set(false);
         if (!page || !listing) return;
         const controller = (this.givesRead = new AbortController()),
           open = page.items.filter((r) => r.can_open.allowed).map((r) => ({ key: r.program.key, label: r.program.label }));
         void readProgramRules(this.operations, open, controller.signal).then((list) => {
-          if (!controller.signal.aborted) this.gives.set(new Map(list.map((r) => [r.key, r])));
+          if (controller.signal.aborted) return;
+          this.gives.set(new Map(list.map((r) => [r.key, r])));
+          this.givesReady.set(true);
         });
       });
     });

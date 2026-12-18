@@ -134,6 +134,9 @@ describe('ReliefIntakesPage', () => {
         { scope: { kind: 'tulong_overall' } },
       ],
     } as never);
+    // Until the relief rules are read no program is offered, so Tulong programs never flash in the filter (owner, 19 Dec 2026).
+    expect(x.page.programs()).toEqual([]);
+    (x.page as unknown as { reliefKeys: { set(v: Set<string>): void } }).reliefKeys.set(new Set(['p1']));
     expect(x.page.programs()).toEqual([{ key: 'p1', label: 'Sample program' }]);
     expect(x.page.hasOverall()).toBe(true);
     expect(x.page.historyLabel('requested')).toBe('Request sent');
@@ -191,7 +194,7 @@ describe('ReliefIntakesPage', () => {
     const choosing = requestSteps(detail('under_review'), null);
     expect(states(choosing)).toBe('done now later later later');
     expect(choosing[0].line).toContain('Review started');
-    expect(choosing[2].line).toBe('Opens once a program is chosen.');
+    expect(choosing[2].line).toBe('Opens once what to give is chosen.');
     expect(states(requestSteps(detail('under_review'), decision(false)))).toBe('done done now later later');
     const deciding = requestSteps(detail('under_review'), decision(true));
     expect(states(deciding)).toBe('done done done now later');

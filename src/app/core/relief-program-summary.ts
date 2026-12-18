@@ -3,9 +3,9 @@ import type { RuleContext } from './relief-operations-types';
 import { plainQty } from './relief-qty';
 
 /**
- * Owner (17 Dec 2026, "why is other tulong programs like aics are here if this is in relief?"): every Tulong program
- * can be given a relief rule, so the Program rules list holds all of them. Only a program with a published rule gives
- * relief, so Hand out offers only those, and the Program rules list says which ones give relief and what.
+ * Owner (17 Dec 2026, "why is other tulong programs like aics are here if this is in relief?"; again 19 Dec 2026, "tulong
+ * is in a separate tab, this relief and logistics is only for relief requests"): Programs & allowances lists only the
+ * programs that give relief (a relief rule, published or not). Hand out offers only those with a published rule.
  */
 export interface ProgramRuleSummary {
   key: string;
@@ -22,6 +22,8 @@ export interface ProgramRuleSummary {
   cycle?: { label: string; opens_at: string; closes_at: string; office_id: string } | null;
   /** True when this person may save and publish the program's rule (Tulong Approve on the program). */
   canMove?: boolean;
+  /** True when the program has a relief rule at all: published, saved but not published, or stopped. */
+  hasRule?: boolean;
 }
 
 const roundOf = (context: RuleContext, id: string) => {
@@ -74,6 +76,7 @@ export async function readProgramRules(
           cycleOpen: active ? (context.options.cycles ?? []).some((c) => c.id === active.material.cycle_id && c.active) : undefined,
           cycle: active ? roundOf(context, active.material.cycle_id) : null,
           canMove: !!context.capabilities?.save_draft?.allowed,
+          hasRule: !!(context.head && (context.head.active || context.head.draft || context.head.last_revocation)),
         };
       } catch {
         // Left as unknown: a failed read is not a sign the program gives no relief.

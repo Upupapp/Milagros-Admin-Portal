@@ -88,8 +88,8 @@ describe('Flow 3 (16 Dec 2026): the steps bar says what to do and what the app s
     expect(Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
       '/sakuna/relief-and-logistics/needs/intake-1/assessment',
     ]);
-    expect(el.querySelector('li.now')?.textContent).toContain('Program');
-    expect(el.querySelector('.later')?.textContent).toContain('not yet: choose a program first');
+    expect(el.querySelector('li.now')?.textContent).toContain('What to give');
+    expect(el.querySelector('.later')?.textContent).toContain('not yet: choose what to give first');
   });
 
   it("names the resident app's status under each step and in the guide line, in the app's words", async () => {
