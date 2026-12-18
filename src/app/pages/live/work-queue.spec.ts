@@ -81,6 +81,30 @@ describe('API work queue currentness and privacy', () => {
     expect(s.fixture.nativeElement.textContent).toContain('Nothing is waiting');
     expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
   });
+  it('keeps the four lanes, the search and the filters when nothing is waiting (owner, 18 Dec 2026)', async () => {
+    const s = setup();
+    await settled(s);
+    s.get.mockResolvedValueOnce({ total: 0, counts: {}, items: [] });
+    await s.page.refresh();
+    s.fixture.detectChanges();
+    const el: HTMLElement = s.fixture.nativeElement;
+    const lanes = [...el.querySelectorAll('section.lane')];
+    expect(lanes.map((l) => l.querySelector('h3')!.textContent!.trim())).toEqual([
+      'To check',
+      'To approve',
+      'In progress',
+      'Ready to release',
+    ]);
+    expect(lanes.map((l) => l.querySelector('.n')!.textContent!.trim())).toEqual(['0', '0', '0', '0']);
+    expect(lanes.map((l) => l.querySelector('.nil strong')!.textContent!.trim())).toEqual([
+      'Nothing to check',
+      'Nothing to approve',
+      'Nothing in progress',
+      'Nothing to release',
+    ]);
+    expect(lanes.every((l) => l.querySelector('.nil app-icon') && /New records show here/.test(l.textContent!))).toBe(true);
+    expect(el.querySelector('input[aria-label="Search my work"]')).not.toBeNull();
+  });
   it('clears private records on permission loss without granting from a role title', async () => {
     const s = setup();
     await settled(s);

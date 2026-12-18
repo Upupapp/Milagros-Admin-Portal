@@ -44,12 +44,10 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
           <p class="note bad" role="alert">{{ error() }}</p>
           <p>No saved queue is shown. Use Refresh queue to try again.</p>
         } @else if (result(); as queue) {
-          @if (!queue.items.length) {
-            <p>Nothing is waiting on an action available to you.</p>
-          } @else {
-            <app-work-board [cards]="cards()" [isNew]="isNewCard" [lastVisit]="lastVisit()" [barOutside]="true" />
-            @if (queue.total > queue.items.length) { <p>Showing the oldest {{ queue.items.length }} records. Complete or review these first, then refresh for the remaining work.</p> }
-          }
+          <!-- Owner (18 Dec 2026): the lanes, search and filters stay when nothing is waiting; each empty lane says so. -->
+          @if (!queue.items.length) { <p class="sr-only">Nothing is waiting on an action available to you.</p> }
+          <app-work-board [cards]="cards()" [isNew]="isNewCard" [lastVisit]="lastVisit()" [barOutside]="true" />
+          @if (queue.total > queue.items.length) { <p>Showing the oldest {{ queue.items.length }} records. Complete or review these first, then refresh for the remaining work.</p> }
         }
       </section>
     } @else {

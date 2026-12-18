@@ -74,8 +74,10 @@ type Range = '7d' | 'today' | '30d' | 'all';
         </div>
         @if (feed.more()) { <button type="button" class="btn small more" (click)="feed.loadMore()" [disabled]="feed.loading()">Load more</button> }
       } @else if (feed.loaded() && !feed.loading() && !error()) {
-        <p class="none" role="status">{{ filtered() ? 'No notices match these filters.' : 'No notices in this time.' }}
-          @if (filtered()) { <button type="button" class="btn small" (click)="clear()">Clear filters</button> }</p>
+        <!-- Owner (18 Dec 2026): an empty list keeps a card, with the bell and a line, like the empty work lanes. -->
+        <div class="nil" role="status"><span class="ic"><app-icon name="bell" [size]="22" /></span><strong>No new notices</strong>
+          <span class="hint">{{ narrowed() ? 'No notices match these filters.' : 'Nothing in this time. New notices show here.' }}</span>
+          @if (narrowed()) { <button type="button" class="btn small" (click)="clear()">Clear filters</button> }</div>
       } @else if (feed.loading()) {
         <p role="status" class="muted">Loading notices…</p>
       }
@@ -97,7 +99,10 @@ type Range = '7d' | 'today' | '30d' | 'all';
     .txt b{font-weight:500;font-size:var(--fs-sm)}
     .notice .btn{flex:none}
     .more{align-self:center}
-    .none{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);margin:0;padding:var(--s-3);border-radius:var(--r-md);background:var(--white);border:1px solid var(--line)}
+    .nil{display:flex;flex-direction:column;align-items:center;gap:6px;padding:var(--s-4) var(--s-3);text-align:center;border-radius:var(--r-md);background:var(--white);border:1px solid var(--line)}
+    .nil .ic{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--slate-50);color:var(--brand-700)}
+    .nil strong{font-size:var(--fs-sm);font-weight:600}
+    .nil .hint{font-size:var(--fs-xs);color:var(--muted)}
     .calm{margin:0;padding:var(--s-3) var(--s-4);border-radius:var(--r-md);background:var(--white);border:1px solid var(--line);color:var(--text)}
     .bad{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);color:var(--rose)}
     @media (max-width:640px){.notice{flex-wrap:wrap}.notice .btn{margin-left:calc(var(--ctl-sm) + var(--s-3))}}`,
@@ -127,7 +132,8 @@ export class SystemNotices {
     const counts = this.svc.summary()?.counts;
     return NOTICE_GROUPS.map((g) => ({ ...g, n: counts ? g.cats.reduce((a, c) => a + counts[c], 0) : 0 }));
   });
-  protected readonly filtered = computed(() => !!(this.q() || this.group() || this.unreadOnly() || this.range() !== 'all'));
+  /** Search, Category or Unread only is on: the date alone (Last 7 days by default) is not a filter to clear. */
+  protected readonly narrowed = computed(() => !!(this.q() || this.group() || this.unreadOnly()));
   protected readonly days = computed(() => {
     const out: { label: string; items: StaffNotice[] }[] = [];
     for (const n of this.feed.items()) {

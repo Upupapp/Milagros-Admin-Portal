@@ -28,11 +28,9 @@ import { WorkBoard } from './work-board';
     @if (view() === 'work') {
       <section id="np-work" role="tabpanel" aria-labelledby="nt-work" class="stack panel">
         <h2 class="sr-only">Waiting for action</h2>
-        @if (cards().length) {
-          <app-work-board [cards]="cards()" [isNew]="isNew" [lastVisit]="lastVisit()" [barOutside]="true" />
-        } @else {
-          <p class="none">Nothing is waiting on you.</p>
-        }
+        <!-- Owner (18 Dec 2026): the lanes stay when nothing is waiting; each empty lane says so. -->
+        @if (!cards().length) { <p class="sr-only">Nothing is waiting on you.</p> }
+        <app-work-board [cards]="cards()" [isNew]="isNew" [lastVisit]="lastVisit()" [barOutside]="true" />
       </section>
     } @else {
       <section id="np-system" role="tabpanel" aria-labelledby="nt-system" class="stack panel">

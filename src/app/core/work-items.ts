@@ -69,11 +69,23 @@ const KIND_ORDER = ['Verification', 'Possible duplicate', 'Dokyu', 'Tulong', 'Sa
 
 /** The phases of My work queue, in the order work moves through them (Kim, 25 Nov 2026). */
 export const PHASES = [
-  { key: 'check', label: 'To check', hint: 'New: verify the details and documents first.', edge: 'var(--gold)' },
-  { key: 'decide', label: 'To approve', hint: 'Checked: waiting for a decision.', edge: 'var(--processing)' },
-  { key: 'work', label: 'In progress', hint: 'Approved or accepted: being processed or responded to.', edge: 'var(--brand)' },
-  { key: 'release', label: 'Ready to release', hint: 'Done: hand over to the resident.', edge: 'var(--brand-800)' },
-  { key: 'other', label: 'Other', hint: 'Waiting on another kind of action.', edge: 'var(--slate)' },
+  { key: 'check', label: 'To check', none: 'Nothing to check', hint: 'New: verify the details and documents first.', edge: 'var(--gold)' },
+  { key: 'decide', label: 'To approve', none: 'Nothing to approve', hint: 'Checked: waiting for a decision.', edge: 'var(--processing)' },
+  {
+    key: 'work',
+    label: 'In progress',
+    none: 'Nothing in progress',
+    hint: 'Approved or accepted: being processed or responded to.',
+    edge: 'var(--brand)',
+  },
+  {
+    key: 'release',
+    label: 'Ready to release',
+    none: 'Nothing to release',
+    hint: 'Done: hand over to the resident.',
+    edge: 'var(--brand-800)',
+  },
+  { key: 'other', label: 'Other', none: 'Nothing else waiting', hint: 'Waiting on another kind of action.', edge: 'var(--slate)' },
 ];
 /** The next action decides the phase. */
 export function phaseOf(action: string): string {

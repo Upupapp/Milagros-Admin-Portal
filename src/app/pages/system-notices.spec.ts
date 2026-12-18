@@ -103,6 +103,18 @@ describe('System notices (API builds)', () => {
     expect(Array.from(el.querySelectorAll('button')).some((b) => text(b) === 'Load more')).toBe(false);
   });
 
+  it('keeps a card with the bell when there are no notices (owner, 18 Dec 2026)', async () => {
+    const { f, el } = setup(server([]));
+    await until(
+      () => !!el.querySelector('.nil'),
+      () => f.detectChanges(),
+    );
+    const nil = el.querySelector('.nil')!;
+    expect(nil.querySelector('app-icon')).not.toBeNull();
+    expect(text(nil.querySelector('strong'))).toBe('No new notices');
+    expect(text(nil.querySelector('.hint'))).toBe('Nothing in this time. New notices show here.');
+  });
+
   it('sends each filter to the server and lists what comes back', async () => {
     const rows = [
       make(1, 'imports', { title: 'Import finished' }),

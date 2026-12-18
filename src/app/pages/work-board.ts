@@ -58,7 +58,10 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
         @for (lane of lanes(); track lane.key) {
           <section class="lane" [style.--edge]="lane.edge" [attr.aria-labelledby]="'wq-' + lane.key">
             <header><h3 [id]="'wq-' + lane.key">{{ lane.label }}</h3><span class="n">{{ lane.items.length }}</span></header>
-            @if (!lane.items.length) { <p class="empty">Nothing here.</p> }
+            <!-- Owner (18 Dec 2026): an empty lane stays, with an icon in its own colour and a line, never a bare Nothing here. -->
+            @if (!lane.items.length) {
+              <div class="nil"><span class="ic"><app-icon name="inbox" [size]="22" /></span><strong>{{ lane.none }}</strong><span class="hint">{{ shownCount() < cards().length ? 'None match your search or filters.' : 'New records show here.' }}</span></div>
+            }
             <ul>
               @for (item of shown(lane); track item.key) {
                 <li class="card-item" [class.fresh]="isNew()(item)">
@@ -83,7 +86,7 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
   styles: [
     ROW_FILTER_CSS,
     `.filters.out { flex-wrap: nowrap; } .filters.out > * { flex-shrink: 0; } .filters.out > .srch { flex-shrink: 1; } @media (max-width: 700px) { .filters.out { flex-wrap: wrap; } }`,
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.none{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);margin:0;padding:var(--s-3);border-radius:var(--r-md);background:var(--white);border:1px solid var(--line)}.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--s-3);align-items:start}.lane{--edge:var(--line);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--white);box-shadow:inset 0 3px 0 var(--edge),var(--shadow-sm)}.lane header{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-3)}.lane h3{margin:0;font-size:var(--fs-md);font-weight:600}.lane .n{margin-left:auto;padding:0 var(--s-2);border-radius:var(--r-pill);background:var(--slate-50);color:var(--slate);font-size:var(--fs-xs)}.empty{margin:0;padding:var(--s-2) var(--s-3) var(--s-3);color:var(--muted)}.lane ul{list-style:none;margin:0;padding:0 var(--s-2) var(--s-2);display:flex;flex-direction:column;gap:var(--s-2)}.card-item{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--white)}.card-item.fresh{background:var(--brand-wash)}.top{display:flex;align-items:center;gap:var(--s-2);font-size:var(--fs-xs)}.kind{font-weight:500;color:var(--brand-700)}.age{color:var(--muted)}.top .pill{margin-left:auto}.ref{font-size:var(--fs-sm)}.foot{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);margin-top:var(--s-1);flex-wrap:wrap}.next{font-size:var(--fs-xs);color:var(--muted)}.more{border:0;background:none;color:var(--brand-700);font:inherit;font-weight:500;padding:var(--s-2) var(--s-3) var(--s-3);text-align:left;cursor:pointer}p,span,strong{overflow-wrap:anywhere}`,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.none{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);margin:0;padding:var(--s-3);border-radius:var(--r-md);background:var(--white);border:1px solid var(--line)}.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:var(--s-3);align-items:start}.lane{--edge:var(--line);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--white);box-shadow:inset 0 3px 0 var(--edge),var(--shadow-sm)}.lane header{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-3)}.lane h3{margin:0;font-size:var(--fs-md);font-weight:600}.lane .n{margin-left:auto;padding:0 var(--s-2);border-radius:var(--r-pill);background:var(--slate-50);color:var(--slate);font-size:var(--fs-xs)}.nil{display:flex;flex-direction:column;align-items:center;gap:6px;padding:var(--s-3) var(--s-3) var(--s-4);text-align:center}.nil .ic{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--slate-50);color:var(--edge)}.nil strong{font-size:var(--fs-sm);font-weight:600}.nil .hint{font-size:var(--fs-xs);color:var(--muted)}.lane ul{list-style:none;margin:0;padding:0 var(--s-2) var(--s-2);display:flex;flex-direction:column;gap:var(--s-2)}.card-item{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--white)}.card-item.fresh{background:var(--brand-wash)}.top{display:flex;align-items:center;gap:var(--s-2);font-size:var(--fs-xs)}.kind{font-weight:500;color:var(--brand-700)}.age{color:var(--muted)}.top .pill{margin-left:auto}.ref{font-size:var(--fs-sm)}.foot{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);margin-top:var(--s-1);flex-wrap:wrap}.next{font-size:var(--fs-xs);color:var(--muted)}.more{border:0;background:none;color:var(--brand-700);font:inherit;font-weight:500;padding:var(--s-2) var(--s-3) var(--s-3);text-align:left;cursor:pointer}p,span,strong{overflow-wrap:anywhere}`,
   ],
 })
 export class WorkBoard {
@@ -92,7 +95,7 @@ export class WorkBoard {
   /** The filter bar, for a page that draws it on its own row. */
   readonly bar = viewChild.required<TemplateRef<unknown>>('bar');
   /** Every record waiting, before the filters. */
-  readonly cards = input.required<readonly WorkCard[]>();
+  readonly cards = input<readonly WorkCard[]>([]);
   /** Marks a record New on its card (new since the person looked, on this page). */
   readonly isNew = input<(c: WorkCard) => boolean>(() => false);
   /** The records there at the person's last visit; null when this is the first. */
