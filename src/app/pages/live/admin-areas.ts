@@ -425,6 +425,12 @@ export const A5_AREAS: Record<string, Area> = {
     noun: 'question',
     listOnly: true,
     search: true,
+    localSearch: {
+      lines: (x) => [
+        ['Answer', s(x['answer'])],
+        ['Section', s(x['section'])],
+      ],
+    },
     statuses: ['All', 'Published', 'Draft'],
     name: (x) => s(x['question']),
     columns: [

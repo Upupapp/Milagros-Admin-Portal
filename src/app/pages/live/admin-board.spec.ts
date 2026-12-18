@@ -74,6 +74,48 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(pills.slice(0, 2)).toEqual(['In the app', 'Live data']);
   });
 
+  it('narrows Help & FAQ in the portal: search and Draft tab, questions first, the answer line (owner, 18 Dec 2026)', async () => {
+    // The server's staff list ignores q and status (as the fake does), so the portal narrows the loaded questions.
+    const { body, settle, text, type } = await open('sa', '/support/help-and-faq');
+    await settle(() => text().includes('How do I verify my account?') && text().includes('Can I pay with GCash?'));
+    const loads = calls('/staff/faq').length;
+    const rows = () => [...body.querySelectorAll('main tbody tr')].map((tr) => tr.querySelector('td .link')!.textContent!.trim());
+    const count = () => body.querySelector('main .tcount')!.textContent!.replace(/\s+/g, ' ').trim();
+    const marks = () => [...body.querySelectorAll('main tbody mark')].map((m) => m.textContent);
+
+    type('Search Help & FAQ', 'barangay');
+    await settle(() => rows().length === 1);
+    expect(rows()).toEqual(['How do I verify my account?']);
+    expect(body.querySelector('main tbody .hitline')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'Answer: Visit your barangay hall with a valid ID.',
+    );
+    expect(marks()).toEqual(['barangay']);
+    expect(count()).toBe('1 of 2 questions');
+
+    type('Search Help & FAQ', 'gcash');
+    await settle(() => rows()[0] === 'Can I pay with GCash?');
+    expect(body.querySelector('main tbody .hitline')).toBeNull();
+    expect(marks()).toEqual(['GCash']);
+
+    type('Search Help & FAQ', 'id'); // a word's start only: "ID", never "valid" or "provide"
+    await settle(() => marks()[0] === 'ID');
+    expect(rows()).toEqual(['How do I verify my account?']);
+    expect(marks()).toEqual(['ID']);
+
+    type('Search Help & FAQ', 'zzzz');
+    await settle(() => text().includes('Nothing matches these filters.'));
+    expect(count()).toBe('0 of 2 questions');
+
+    type('Search Help & FAQ', '');
+    await settle(() => rows().length === 2);
+    expect(count()).toBe('2 questions');
+
+    [...body.querySelectorAll<HTMLButtonElement>('main button.filter')].find((b) => b.textContent!.trim().startsWith('Draft'))!.click();
+    await settle(() => rows().length === 1);
+    expect(rows()).toEqual(['Can I pay with GCash?']);
+    expect(calls('/staff/faq').length).toBe(loads); // no extra server reads for the search or the tab
+  });
+
   it('edits a FAQ answer with expected_version and no re-read first (v1.1.5)', async () => {
     const { settle, text, click, type } = await open('sa', '/support/help-and-faq');
     await settle(() => text().includes('How do I verify my account?'));

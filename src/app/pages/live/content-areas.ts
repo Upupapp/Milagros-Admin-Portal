@@ -88,6 +88,12 @@ export interface Area {
   /** Barangay-scoped on the server: a barangay filter is offered within the person's scope. */
   scoped?: boolean;
   search?: boolean;
+  /**
+   * The server sends the whole list and ignores the search and the status tab (Help & FAQ, owner 18 Dec 2026), so the
+   * portal narrows the loaded list itself. The name is searched with these labelled texts; when only a text holds the
+   * words, its line shows under the name.
+   */
+  localSearch?: { lines: (x: ContentItem) => [label: string, text: string][] };
   statuses?: readonly string[];
   columns: Column[];
   /** Read-only facts in the side panel (narrow: label left, value right). */

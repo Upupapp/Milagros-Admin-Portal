@@ -21,6 +21,7 @@ import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { phaseTone, toneOf } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
+import { holdsAll, holdsAny, lineAround, markWords, queryWords } from '../../core/text-match';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -129,21 +130,28 @@ const PAGE = 50;
           @if (area.search) {
             <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" (keyup.enter)="search.now($any($event.target).value)" placeholder="Search" /></label>
           }
-          <span class="muted tcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
+          @if (area.localSearch && filtered()) {
+            <span class="muted tcount">{{ rows().length }} of {{ items().length }} {{ items().length === 1 ? area.noun : plural(area.noun) }}</span>
+          } @else {
+            <span class="muted tcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
+          }
         </div>
         }
         @if (area.note) { <p class="muted">{{ area.note }}</p> }
-        <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
-        @if (items().length) {
+        <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
+        @if (rows().length) {
           <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">{{ area.title }}</caption>
             <thead><tr>@if (area.image) { <th class="pic-h">Picture</th> }@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }<th>Status</th></tr></thead>
-            <tbody>@for (x of items(); track x.id) {
+            <tbody>@for (r of rows(); track r.x.id) { @let x = r.x;
               <!-- QA (10 Dec 2026): the whole row opens the record; the name stays the keyboard's button. -->
               <tr class="rowpick" [class.picked]="x.id === picked()?.id" (click)="pick(x)">
                 @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></td> }
                 @for (c of area.columns; track c.label; let first = $first) {
                   <td [class.nowrap]="c.nowrap" [class.main]="first">
-                    @if (first) { <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">{{ c.value(x) || 'Untitled' }}</button> } @else if (c.pill) { <span [class]="'pill tone-' + c.pill(x)">{{ c.value(x) }}</span> } @else { {{ show(c, x) }} }
+                    @if (first) {
+                      <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">@for (p of mark(c.value(x) || 'Untitled'); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</button>
+                      @if (r.line) { <span class="hitline">{{ r.line.label }}: @for (p of mark(r.line.text); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</span> }
+                    } @else if (c.pill) { <span [class]="'pill tone-' + c.pill(x)">{{ c.value(x) }}</span> } @else { {{ show(c, x) }} }
                     @if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }
                   </td>
                 }
@@ -265,6 +273,8 @@ const PAGE = 50;
     @media (hover: hover) and (pointer: fine) { tr.rowpick:hover td { background: var(--slate-50); } tr.rowpick.picked:hover td { background: var(--brand-50); } }
     td.main .link { padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
     td.main .link:hover { text-decoration: underline; }
+    td.main mark { padding: 0 var(--s-0); border-radius: 3px; background: var(--gold-50); color: inherit; font-weight: 600; }
+    td.main .hitline { display: block; margin-top: var(--s-0); color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; white-space: normal; }
     .upd { margin-left: var(--s-1); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }
@@ -382,6 +392,31 @@ export class LiveContentBoard {
     !this.area.image ? null : this.area.image.shape >= 1 ? '96px' : this.area.image.shape > 0.6 ? '60px' : '44px',
   );
   protected readonly filtered = computed(() => this.status() !== 'All' || !!this.q().trim());
+  /**
+   * The rows the table shows. Help & FAQ (owner, 18 Dec 2026, before/after section 40): the server sends every question
+   * and ignores the search and the tab, so the portal narrows the loaded list: the tab, then every word typed. Questions
+   * holding the words come first; the others show the answer or section line that holds them.
+   */
+  protected readonly rows = computed(() => {
+    const ls = this.area.localSearch;
+    if (!ls) return this.items().map((x) => ({ x, line: null as { label: string; text: string } | null }));
+    const st = this.status(),
+      q = queryWords(this.q());
+    const inTab = this.items().filter((x) => st === 'All' || String(x.status ?? '') === st);
+    if (!q.length) return inTab.map((x) => ({ x, line: null }));
+    const first: { x: ContentItem; line: { label: string; text: string } | null }[] = [];
+    const then: typeof first = [];
+    for (const x of inTab) {
+      const lines = ls.lines(x);
+      if (!holdsAll([this.area.name(x), ...lines.map(([, t]) => t)].join(' '), q)) continue;
+      if (holdsAll(this.area.name(x), q)) first.push({ x, line: null });
+      else {
+        const [label, text] = lines.find(([, t]) => holdsAny(t, q)) ?? lines[0];
+        then.push({ x, line: { label, text: lineAround(text, q) } });
+      }
+    }
+    return [...first, ...then];
+  });
   /** List and detail (owner's board 27 B): the level filter, and the page of the two-line list. */
   protected readonly level = signal('All');
   protected readonly mpage = signal(0);
@@ -422,8 +457,10 @@ export class LiveContentBoard {
     )
       void this.loadCategories();
     effect(() => {
-      this.status();
-      this.q();
+      if (!this.area.localSearch) {
+        this.status();
+        this.q();
+      }
       this.me();
       if (this.area.scoped) this.access.scopeFilter();
       untracked(() => {
@@ -473,8 +510,8 @@ export class LiveContentBoard {
     try {
       const scope = this.area.scoped && this.access.scopeFilter() !== 'ALL' ? this.access.scopeFilter() : undefined;
       const r = await this.api.list(this.area.path, {
-        status: this.status() === 'All' ? undefined : this.status(),
-        q: this.area.search ? this.q().trim() || undefined : undefined,
+        status: this.area.localSearch || this.status() === 'All' ? undefined : this.status(),
+        q: this.area.search && !this.area.localSearch ? this.q().trim() || undefined : undefined,
         barangay: scope,
         limit: PAGE,
         cursor: cursor ?? undefined,
@@ -900,6 +937,10 @@ export class LiveContentBoard {
   protected isUpdated(x: ContentItem, keys: string[]) {
     const u = this.updated();
     return !!u && u.id === x.id && keys.some((k) => u.keys.has(k));
+  }
+  /** The text split into parts, the words typed marked (only where the portal narrows the list itself). */
+  protected mark(text: string) {
+    return markWords(text, this.area.localSearch ? this.q() : '');
   }
   protected statusOf(x: ContentItem) {
     return this.tab.key === 'app-content' ? appStatus(x) : String(x.status ?? '');
