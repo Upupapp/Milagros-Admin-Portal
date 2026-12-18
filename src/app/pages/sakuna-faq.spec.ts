@@ -3,7 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { AccessService } from '../core/access';
-import { FAQ_ITEMS, SAKUNA_FAQ, groupOfAnchor, searchFaq } from '../core/sakuna-faq';
+import { FAQ_ITEMS, SAKUNA_FAQ, groupOfAnchor, markFaq, rankFaq, searchFaq } from '../core/sakuna-faq';
 import { SearchService } from '../core/search-service';
 import { until } from '../../testing/until';
 
@@ -52,6 +52,27 @@ describe('Sakuna FAQ content', () => {
     expect(groupOfAnchor('reservations')?.id).toBe('centres');
     expect(groupOfAnchor('relief')?.id).toBe('relief');
     expect(groupOfAnchor('nope')).toBeNull();
+  });
+
+  it('lists the answers whose question holds the words first (owner, 18 Dec 2026)', () => {
+    const r = rankFaq('stock');
+    expect(r.inQuestion.map((h) => h.item.id)).toEqual(['stock-levels', 'stock-changes', 'planning']);
+    expect(r.also.length).toBe(searchFaq('stock').size - 3);
+    expect(r.also.every((h) => /stock/i.test(h.snippet))).toBe(true);
+    expect(r.inQuestion.every((h) => h.snippet === '')).toBe(true);
+    expect(rankFaq('   ')).toEqual({ inQuestion: [], also: [] });
+  });
+
+  it('marks every word that starts with a word typed', () => {
+    expect(markFaq('Relief stock, Stock correction', 'stock')).toEqual([
+      { t: 'Relief ', m: false },
+      { t: 'stock', m: true },
+      { t: ', ', m: false },
+      { t: 'Stock', m: true },
+      { t: ' correction', m: false },
+    ]);
+    expect(markFaq('restock', 'stock')).toEqual([{ t: 'restock', m: false }]);
+    expect(markFaq('Plain text', '')).toEqual([{ t: 'Plain text', m: false }]);
   });
 });
 
@@ -106,20 +127,71 @@ describe('the Sakuna FAQ page', () => {
     expect(body.querySelector<HTMLDetailsElement>('#faq-capacity')?.open).toBe(false);
   });
 
-  it('searches every answer and shows the matches open', async () => {
+  it('lists the topics without numbers, and a topic opens on its own', async () => {
+    const { body, go, harness } = await open('sa');
+    await go('/sakuna/faq');
+    const topics = Array.from(body.querySelectorAll<HTMLButtonElement>('main nav.topics button'));
+    expect(topics.map((b) => b.textContent!.trim())).toEqual(SAKUNA_FAQ.map((g) => g.title));
+    expect(topics.some((b) => /\d/.test(b.textContent!))).toBe(false);
+    expect(topics[0].classList).toContain('on');
+    topics[3].click();
+    harness.detectChanges();
+    expect(openGroups(body)).toEqual(['faq-relief']);
+    expect(body.querySelector('main nav.topics button.on')?.textContent?.trim()).toBe('Relief & stock');
+    // On a phone the same topics are a dropdown.
+    expect(Array.from(body.querySelectorAll('main .pick select option')).map((o) => o.textContent!.trim())).toEqual(
+      SAKUNA_FAQ.map((g) => g.title),
+    );
+  });
+
+  it('puts the questions that hold the word first, marks it, and narrows by topic (owner, 18 Dec 2026)', async () => {
+    const { body, go, harness } = await open('sa');
+    await go('/sakuna/faq');
+    const input = body.querySelector<HTMLInputElement>('main input[type=search]')!;
+    input.value = 'stock';
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    const status = body.querySelector('main [role=status]')!.textContent!.replace(/\s+/g, ' ');
+    expect(status).toContain(searchFaq('stock').size + ' answers mention “stock”.');
+    expect(status).toContain('3 have it in the question.');
+    const heads = Array.from(body.querySelectorAll('main .results h2')).map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
+    expect(heads[0]).toBe('In the question 3');
+    expect(heads[1]).toMatch(/^Also mentioned \d+$/);
+    const ids = Array.from(body.querySelectorAll<HTMLDetailsElement>('main .results details.q')).map((d) => d.id);
+    expect(ids.slice(0, 3)).toEqual(['faq-stock-levels', 'faq-stock-changes', 'faq-planning']);
+    expect(body.querySelector<HTMLDetailsElement>('#faq-stock-levels')!.open).toBe(true);
+    expect(body.querySelector<HTMLDetailsElement>('#faq-stock-changes')!.open).toBe(false);
+    expect(body.querySelector('#faq-stock-levels summary mark')?.textContent).toBe('stock');
+    expect(body.querySelectorAll('main details.group').length).toBe(0);
+    // Topics with no match are off; pressing one narrows the results and keeps the search.
+    const btn = (t: string) =>
+      Array.from(body.querySelectorAll<HTMLButtonElement>('main nav.topics button')).find((b) => b.textContent!.trim() === t)!;
+    expect(btn('Advisories').disabled).toBe(true);
+    btn('Relief & stock').click();
+    harness.detectChanges();
+    expect(input.value).toBe('stock');
+    expect(body.querySelector('main [role=status]')!.textContent).toContain('Showing Relief & stock only.');
+    expect(Array.from(body.querySelectorAll('main .results .tag')).every((t) => t.textContent === 'Relief & stock')).toBe(true);
+    btn('Relief & stock').click();
+    harness.detectChanges();
+    expect(body.querySelectorAll('main .results details.q').length).toBe(searchFaq('stock').size);
+  });
+
+  it('searches every answer, and says so when nothing matches', async () => {
     const { body, go, harness } = await open('sa');
     await go('/sakuna/faq');
     const input = body.querySelector<HTMLInputElement>('main input[type=search]')!;
     input.value = 'all-clear';
     input.dispatchEvent(new Event('input'));
     harness.detectChanges();
-    expect(body.querySelector('main [role=status]')?.textContent).toContain('1 answer matches.');
-    expect(openGroups(body)).toEqual(['faq-advisories']);
+    expect(body.querySelector('main [role=status]')?.textContent?.replace(/\s+/g, ' ')).toContain(
+      '1 answer mentions “all-clear”. 1 has it in the question.',
+    );
     expect(body.querySelector<HTMLDetailsElement>('#faq-all-clear')?.open).toBe(true);
     input.value = 'zzzz';
     input.dispatchEvent(new Event('input'));
     harness.detectChanges();
-    expect(body.querySelector('main [role=status]')?.textContent).toContain('No answer matches "zzzz".');
+    expect(body.querySelector('main [role=status]')?.textContent).toContain('No answer mentions “zzzz”.');
     body.querySelector<HTMLButtonElement>('main [role=status] button')!.click();
     harness.detectChanges();
     expect(body.querySelectorAll('main details.group').length).toBe(SAKUNA_FAQ.length);
