@@ -73,12 +73,12 @@ describe('S10 connected screen boundaries', () => {
       .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'))
       .mockResolvedValueOnce({ entity_id: 'contact', version: 2, command_uuid: 'receipt', recorded_at: 'now', content_revision: 2 });
     page.reason.set('Retained retry reason');
-    page.availabilityEvidence.set('Retained retry evidence');
+    page.takeOut.set({ kind: 'withdraw', why: 'Other', other: 'Retained retry evidence' });
     page.save();
     await fixture.whenStable();
     await vi.waitFor(() => expect(page.busy()).toBe(false));
     expect(page.reason()).toBe('Retained retry reason');
-    expect(page.availabilityEvidence()).toBe('Retained retry evidence');
+    expect(page.takeOut()?.other).toBe('Retained retry evidence');
     page.save();
     await fixture.whenStable();
     await vi.waitFor(() => expect(page.busy()).toBe(false));
@@ -91,7 +91,7 @@ describe('S10 connected screen boundaries', () => {
     const { page, api, fixture } = await setup();
     page.setField('name', 'Retained');
     page.reason.set('Retained conflict reason');
-    page.availabilityEvidence.set('Retained conflict evidence');
+    page.takeOut.set({ kind: 'withdraw', why: 'Other', other: 'Retained conflict evidence' });
     api.edit.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
     page.save();
     await fixture.whenStable();
@@ -106,10 +106,10 @@ describe('S10 connected screen boundaries', () => {
     await vi.waitFor(() => expect(page.busy()).toBe(false));
     expect(page.contact()?.version).toBe(1);
     expect(page.reason()).toBe('Retained conflict reason');
-    expect(page.availabilityEvidence()).toBe('Retained conflict evidence');
+    expect(page.takeOut()?.other).toBe('Retained conflict evidence');
     page.adoptLatest();
     expect(page.reason()).toBe('');
-    expect(page.availabilityEvidence()).toBe('');
+    expect(page.takeOut()).toBeNull();
     expect(page.contact()?.version).toBe(3);
     expect(page.conflict()).toBe(false);
   });
@@ -143,14 +143,14 @@ describe('S10 connected screen boundaries', () => {
     api.edit.mockResolvedValue({ entity_id: 'contact', version: 2, command_uuid: 'receipt', recorded_at: 'now', content_revision: 2 });
     api.get.mockRejectedValue(new ApiError(status, 'NO_ACCESS', 'denied'));
     page.reason.set('Private denied reason');
-    page.availabilityEvidence.set('Private denied evidence');
+    page.takeOut.set({ kind: 'withdraw', why: 'Other', other: 'Private denied evidence' });
     page.save();
     await fixture.whenStable();
     await vi.waitFor(() => expect(page.busy()).toBe(false));
     expect(page.contact()).toBeNull();
     expect(page.context()).toBeNull();
     expect(page.reason()).toBe('');
-    expect(page.availabilityEvidence()).toBe('');
+    expect(page.takeOut()).toBeNull();
     expect(page.receipt()?.version).toBe(2);
   });
   it('a contact outside the scope still says what the person can see (live Flow 4, 15 Dec 2026)', async () => {
@@ -183,20 +183,12 @@ it('clears lifecycle evidence across contact route and actor changes without a w
   const { page, api, fixture, current, params } = await setup();
   const fill = () => {
     page.reason.set('Private previous reason');
-    page.availabilityValue.set('reported_available');
-    page.availabilityEvidence.set('Private previous evidence');
-    page.availabilityChecked.set('2026-10-16T00:00:00Z');
-    page.availabilityExpires.set('2026-10-16T01:00:00Z');
-    page.evidence.set('Private attestation');
+    page.takeOut.set({ kind: 'revoke', why: 'Other', other: 'Private previous evidence' });
     page.attested.set(true);
   };
   const cleared = () => {
     expect(page.reason()).toBe('');
-    expect(page.availabilityValue()).toBe('unknown');
-    expect(page.availabilityEvidence()).toBe('');
-    expect(page.availabilityChecked()).toBe('');
-    expect(page.availabilityExpires()).toBe('');
-    expect(page.evidence()).toBe('');
+    expect(page.takeOut()).toBeNull();
     expect(page.attested()).toBe(false);
   };
   fill();
@@ -206,12 +198,17 @@ it('clears lifecycle evidence across contact route and actor changes without a w
   await vi.waitFor(() => expect(page.busy()).toBe(false));
   cleared();
   expect(page.contact()).toBeNull();
-  // A new contact starts empty, its source read as checked now and good for six months (Flow 4, 17 Dec 2026).
+  // A new contact starts empty, its source read as checked now and good for six months (Flow 4, 17 Dec 2026), the
+  // Source at LGU website and the line that does not answer at Call 911 (section 33, 18 Dec 2026).
   expect(page.draft()).toEqual({
     ...emptyCoordinationData(),
     source_checked_at: expect.any(String),
     source_expires_at: expect.any(String),
+    public_source_label: 'Municipality of Milagros website',
+    source_evidence: 'Municipality of Milagros website',
+    fallback: 'If this line does not answer, call 911.',
   });
+  expect(page.goodFor()).toBe(6);
   fill();
   current.set({ id: 'different', superAdmin: true });
   fixture.detectChanges();
@@ -226,17 +223,11 @@ it('clears action evidence on signed-in session identity refresh and view-as cha
   const { page, fixture, signedIn, viewingAs } = await setup();
   const fill = () => {
     page.reason.set('Private session reason');
-    page.availabilityValue.set('reported_available');
-    page.availabilityEvidence.set('Private session evidence');
-    page.availabilityChecked.set('2026-10-16T00:00:00Z');
-    page.availabilityExpires.set('2026-10-16T01:00:00Z');
+    page.takeOut.set({ kind: 'withdraw', why: 'Other', other: 'Private session evidence' });
   };
   const cleared = () => {
     expect(page.reason()).toBe('');
-    expect(page.availabilityValue()).toBe('unknown');
-    expect(page.availabilityEvidence()).toBe('');
-    expect(page.availabilityChecked()).toBe('');
-    expect(page.availabilityExpires()).toBe('');
+    expect(page.takeOut()).toBeNull();
   };
   fill();
   signedIn.set({ id: 'actor', superAdmin: true });

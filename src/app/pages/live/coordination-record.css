@@ -1,0 +1,810 @@
+/* Section 33 (owner, 18 Dec 2026): the contact as one page, the take-out pop-up, and the directory's tiles and rows.
+   Portal tokens only. */
+
+/* ── The contact page ─────────────────────────────────────────────────────── */
+.rec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--s-5);
+  align-items: start;
+  margin-top: var(--s-3);
+}
+.rcol {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+}
+.rform {
+  display: block;
+  min-width: 0;
+}
+.rfs {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rside {
+  position: sticky;
+  top: var(--s-4);
+  display: grid;
+  gap: var(--s-2);
+  justify-items: center;
+}
+.cd {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+.cd > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--ink);
+}
+.cd > h2 app-icon {
+  color: var(--brand);
+}
+.g2,
+.g3 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3) var(--s-4);
+}
+.g3 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.g2 .wide {
+  grid-column: 1 / -1;
+}
+.rec .field {
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink);
+}
+.rec .flabel {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink);
+}
+.rec input:not([type='checkbox']):not([type='radio']),
+.rec select {
+  min-height: var(--ctl);
+  font-weight: 400;
+}
+.rec select {
+  padding-right: calc(var(--s-4) + var(--s-5));
+  field-sizing: fixed;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rec textarea {
+  min-height: calc(var(--ctl) * 2);
+  font-weight: 400;
+}
+.rec .phint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+.rec .tick {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--ctl);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink);
+}
+.rec .tick input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.org .tick {
+  min-height: var(--ctl);
+}
+/* Chips (Service, Also for a disaster) and segmented choices: buttons, one on. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.chipb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chipb.on {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--white);
+}
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0;
+  padding: var(--s-0);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+.seg > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.seg > button.on {
+  background: var(--brand);
+  color: var(--white);
+}
+.seg.fill {
+  display: flex;
+}
+.seg.fill > button {
+  flex: 1;
+}
+.chipb:disabled,
+.seg > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.chipb:focus-visible,
+.seg > button:focus-visible,
+.ddbtn:focus-visible,
+.add:focus-visible,
+.outlink:focus-visible,
+.dtile:focus-visible,
+.xx:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.until {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--brand-700);
+}
+/* Covers › Some barangays: a dropdown with a search and a checklist. */
+.dd {
+  position: relative;
+}
+.ddbtn {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: var(--ctl);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.ddbtn span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--s-1));
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--white);
+  box-shadow: var(--shadow-card-on-brand);
+}
+.pop .srch {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-2);
+  border: 1px solid var(--muted);
+  border-radius: var(--r-md);
+}
+.pop .srch input[type='search'] {
+  min-height: var(--ctl-sm);
+  padding: 0;
+  border: 0;
+}
+.pop .plist {
+  display: grid;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.pop .tick {
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-2);
+  border-radius: var(--r-sm);
+}
+.pop .tick:has(input:checked) {
+  background: var(--paper);
+}
+.pop .phint {
+  padding: 0 var(--s-2);
+}
+/* Show to residents, and the closed "+" extras beside it. */
+.rowx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+.sw {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 16rem;
+  cursor: pointer;
+}
+.sw input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.sw .track {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  border-radius: var(--r-pill);
+  background: var(--slate);
+  transition: background 0.15s;
+}
+.sw .track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--white);
+  transition: transform 0.15s;
+}
+.sw input:checked + .track {
+  background: var(--brand);
+}
+.sw input:checked + .track::after {
+  transform: translateX(18px);
+}
+.sw input:focus-visible + .track {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.sw input:disabled + .track {
+  opacity: 0.6;
+}
+.sw b {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+.sw small {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+.adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: var(--ctl-sm);
+  padding: 0 var(--s-3);
+  border: 1px dashed var(--brand-300);
+  border-radius: var(--r-pill);
+  background: var(--white);
+  color: var(--brand-700);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+/* Check and publish */
+.steps3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steps3 li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.steps3 .dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--white);
+}
+.steps3 li.no .dot {
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+.steps3 li > span:nth-child(2) {
+  min-width: 0;
+}
+.steps3 b {
+  display: block;
+  font-weight: 600;
+}
+.steps3 small {
+  display: block;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp .act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.cp .act .btn {
+  flex: none;
+}
+.ls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-1) var(--s-4);
+}
+.ls .under {
+  grid-column: 2;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.outlink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rose);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.outlink:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+/* History, folded into one row. */
+.hist {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+.hrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: var(--fs-sm);
+}
+.hrow h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+}
+.hrow > app-icon {
+  color: var(--brand);
+}
+.hrow .lnk {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.hist.open .hrow .lnk app-icon {
+  transform: rotate(180deg);
+}
+.savebar2 {
+  display: flex;
+  justify-content: flex-end;
+}
+/* The phone: the contact as residents will see it, the other published ones dimmed under it. */
+.pc {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-3);
+  border-radius: var(--r-lg);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+.pc b {
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+.pc .call {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-1);
+  margin-top: var(--s-1);
+  min-height: var(--ctl-sm);
+  border-radius: var(--r-pill);
+  background: var(--brand);
+  color: var(--white);
+  font-weight: 600;
+}
+.pc.off {
+  outline: 1px dashed var(--brand-300);
+}
+.pc.dim {
+  opacity: 0.45;
+}
+.phcap {
+  margin: 0;
+  max-width: 300px;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* ── Take this contact out: a centred dialog, a bottom sheet on a phone ──── */
+.tdlg {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s-4);
+}
+.tdlg .scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--brand-veil);
+}
+.tbox {
+  position: relative;
+  display: grid;
+  gap: var(--s-3);
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--s-5);
+  border-radius: var(--r-lg);
+  background: var(--white);
+  box-shadow: var(--shadow-card-on-brand);
+  color: var(--ink);
+}
+.tbox:focus {
+  outline: none;
+}
+.thd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.thd h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.xx {
+  display: grid;
+  place-items: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--muted);
+  cursor: pointer;
+}
+.tbox .what {
+  margin: calc(var(--s-2) * -1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.tbox .phint {
+  margin: calc(var(--s-2) * -1) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.tbox .seg + .phint {
+  margin-top: calc(var(--s-1) * -1);
+}
+.tbox .field {
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.tbox select,
+.tbox input:not([type='checkbox']) {
+  min-height: var(--ctl);
+}
+.tft {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  padding-top: var(--s-1);
+}
+
+/* ── The directory: tiles that filter, service chips, rows ─────────────────── */
+.dtiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+}
+.dtile {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.dtile.on {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+.dtile .ic,
+.who .ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--brand-50);
+  color: var(--brand);
+}
+.dtile b {
+  display: block;
+  font-size: var(--fs-2xl);
+  line-height: 1;
+}
+.dtile small {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.svc {
+  margin: var(--s-3) 0;
+}
+.dtable tr.rowlink {
+  cursor: pointer;
+}
+.dtable tr.rowlink:hover td {
+  background: var(--brand-wash);
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.who a {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+.who a:hover {
+  text-decoration: underline;
+}
+.who small {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--muted);
+}
+.dtable td.num {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--brand-700);
+  white-space: nowrap;
+}
+.life {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 9rem;
+}
+.life small {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.life .bb {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--brand-50);
+}
+.life .bb i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--brand);
+}
+.ldot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ldot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ldot.ok {
+  color: var(--brand-700);
+}
+.ldot.bad {
+  color: var(--rose);
+}
+.dtable td.go {
+  color: var(--brand);
+}
+
+@media (max-width: 1100px) {
+  .rec {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rside {
+    position: static;
+  }
+}
+@media (max-width: 900px) {
+  .dtiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .g2,
+  .g3,
+  .steps3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cd {
+    padding: var(--s-4);
+  }
+  .cp .act {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cp .act .sp {
+    display: none;
+  }
+  .cp .act .btn {
+    align-self: flex-start;
+  }
+  .ls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ls .under {
+    grid-column: 1;
+  }
+  .seg.fill > button {
+    padding: 0 var(--s-2);
+  }
+  .tdlg {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .tbox {
+    width: 100%;
+    max-height: 90%;
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sw .track,
+  .sw .track::after {
+    transition: none;
+  }
+}
+
+/* The directory table scrolls sideways inside its card on a narrow screen; the page itself never does. */
+.dtable {
+  min-width: 0;
+  max-width: 100%;
+}
+.dtable table {
+  min-width: 900px;
+}
+.who {
+  min-width: 14rem;
+}
+/* The hidden "Open" column name is positioned; without this it sits outside the scroll box and widens the page. */
+.dtable .scroll-x {
+  position: relative;
+}

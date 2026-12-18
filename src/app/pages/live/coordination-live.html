@@ -8,13 +8,17 @@
   [retrying]="busy()"
   (retry)="retry()"
 />} @else{
+<!-- Section 33 (owner, 18 Dec 2026): one page per contact. Contact, Where the number came from, Check and publish and
+     History on the left, the phone on the right; the take-out actions in a pop-up. -->
 <header class="chead">
   <a class="back" appBackLink="/sakuna/hotlines/coordination" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Directory') }}</a
   ><span class="vr" aria-hidden="true"></span>
-  <h1>{{contact()?.state?.data?.name || (id==='new'?'New contact':'Review emergency contact')}}</h1>
+  <h1>{{contact()?.state?.data?.name || (id==='new'?'New contact':'Emergency contact')}}</h1>
   @if(contact();as c){<span [class]="'pill tone-'+(c.publication_current?'green':'slate')"
-    >{{c.publication_current?'Published':c.state.data.visibility==='internal'?'Staff only':'Not published'}}</span
-  ><span [class]="'pill tone-'+(c.verification_current?'green':'gold')">{{c.verification_current?'Verified':'Needs verification'}}</span>}
+    >{{c.publication_current?'In the app':c.state.data.visibility==='internal'?'Staff only':'Not in the app'}}</span
+  ><span [class]="'pill tone-'+(c.verification_current?'green':'gold')"
+    >{{c.verification_current&&c.state.verification?'Verified until '+fmtDate(c.state.verification.expires_at):'Needs verification'}}</span
+  >}
 </header>
 @if(busy()&&!contact()&&id!=='new'){
 <p role="status" class="muted">Loading…</p>
@@ -22,350 +26,434 @@
 <p class="note bad" role="alert">{{error()}}</p>
 }@if(notice()){
 <p [appDidNote]="notice()" role="status">{{notice()}}</p>
+} @if(conflict()){
+<section class="note warn">
+  <h2>Someone saved a newer version</h2>
+  <p>Your input is kept until you choose.</p>
+  <button class="btn" [disabled]="busy()" (click)="compare()">Read the latest</button>@if(latest();as c){
+  <h3>Latest saved</h3>
+  <details>
+    <summary>Latest contact</summary>
+    <app-plain-record [value]="c.state.data" />
+  </details>
+  <h3>Your input</h3>
+  <details>
+    <summary>Your input</summary>
+    <app-plain-record [value]="draft()" />
+  </details>
+  <button class="btn" (click)="adoptLatest()">Discard input and use the latest</button>}
+</section>
+} @if(contact()||id==='new'){ @if(!allowed('Edit')){
+<p class="viewonly">
+  <app-icon name="lock" [size]="16" /><span
+    ><b>View only.</b>{{' '}}@if(access.viewingAs()){{{access.current().name}}’s role can read this contact, not change it. To let them edit, go
+    back to your own view and give them a role that can change contacts in Admin users. Their contacts area stays the same.}@else{Your role
+    can read this contact, not change it. The Super Admin can give you a role that can change contacts.}</span
+  >
+</p>
 }
-<app-page-parts label="Steps on this page" [open]="'Details'" (shown)="stepShown($event)">
-  @if(contact();as c){
-  <section class="card stack">
-    <h2>Summary</h2>
-    <dl class="facts">
-      <div>
-        <dt>Organization</dt>
-        <dd>{{c.state.data.organization||'Not set'}} · {{c.state.data.group}}</dd>
-      </div>
-      <div>
-        <dt>Phone or website</dt>
-        <dd>{{c.state.data.phone||c.state.data.website||'Not set'}}</dd>
-      </div>
-      <div>
-        <dt>Shown to</dt>
-        <dd>{{visibility(c.state.data.visibility)}}</dd>
-      </div>
-      <div>
-        <dt>Verified until</dt>
-        <dd>{{c.verification_current&&c.state.verification?when(c.state.verification.expires_at):'Not verified'}}</dd>
-      </div>
-      <div>
-        <dt>Availability</dt>
-        <dd>{{availability(c.state.availability.value)}}</dd>
-      </div>
-      <div>
-        <dt>Last saved</dt>
-        <dd>{{when(c.updated_at)||'Not recorded'}}</dd>
-      </div>
-    </dl>
-  </section>
-  } @if(contact()||id==='new'){ @if(conflict()){
-  <section class="note warn">
-    <h2>Someone saved a newer version</h2>
-    <p>Your input is kept until you choose.</p>
-    <button class="btn" [disabled]="busy()" (click)="compare()">Read the latest</button>@if(latest();as c){
-    <h3>Latest saved</h3>
-    <details>
-      <summary>Latest contact</summary>
-      <app-plain-record [value]="c.state.data" />
-    </details>
-    <h3>Your input</h3>
-    <details>
-      <summary>Your input</summary>
-      <app-plain-record [value]="draft()" />
-    </details>
-    <button class="btn" (click)="adoptLatest()">Discard input and use the latest</button>}
-  </section>
-  } @if(allowed('Edit')){ @let
-  need=['name','organization','office_id','public_source_label','source_evidence','source_checked_at','source_expires_at','fallback'];
-  <form class="stack details" (ngSubmit)="save()">
-    <h2 class="sr-only">Details</h2>
-    <fieldset class="groups" [disabled]="busy()||conflict()">
-      @for(g of sections;track g.title){
-      <div class="group">
-        <h3><app-icon [name]="g.icon" [size]="16" />{{g.title}}</h3>
-        @for(key of g.keys;track key){@let
-        req=key==='phone'?!draft().website:key==='website'?!draft().phone:need.includes(key);@switch(kinds[key]){ @case('group'){<label
-          class="field"
-          >{{labels[key]}}<select [name]="key" [ngModel]="draft().group" (ngModelChange)="setChoice('group',$event)">
-            @for(group of groups;track group){
-            <option [value]="group">{{group}}</option>
-            }
-          </select></label
-        >} @case('visibility'){<label class="field"
-          >{{labels[key]}}<select [name]="key" [ngModel]="draft().visibility" (ngModelChange)="setChoice('visibility',$event)">
-            <option value="internal">{{visibilityLabels.internal}}</option>
-            <option value="public">{{visibilityLabels.public}}</option>
-          </select></label
-        >} @case('office'){@if(officeOptions().length){<label class="field"
-          >{{labels[key]}}@if(req){<span class="req-mark" aria-hidden="true">*</span>}<select
-            [attr.aria-required]="req"
-            [name]="key"
-            [ngModel]="draft().office_id"
-            (ngModelChange)="setField('office_id',$event)"
-          >
-            @if(!draft().office_id){
-            <option value="">Choose an office</option>
-            }@for(o of officeOptions();track o.id){
-            <option [value]="o.id">{{label(o)}}</option>
-            }
-          </select></label
-        >}@else{<label class="field"
-          >{{labels[key]}} ID@if(req){<span class="req-mark" aria-hidden="true">*</span>}<input
-            [attr.aria-required]="req"
-            [name]="key"
-            class="mono"
-            [ngModel]="draft().office_id"
-            (ngModelChange)="setField('office_id',$event)" /></label
-        >}} @case('date'){<label class="field"
-          >{{labels[key]}}@if(req){<span class="req-mark" aria-hidden="true">*</span>}<input
-            [attr.aria-required]="req"
-            type="datetime-local"
-            [name]="key"
-            [ngModel]="local(draft()[dateKey(key)])"
-            (ngModelChange)="setDate(dateKey(key),$event)" /></label
-        >} @case('ids'){@let opts=key==='barangay_ids'?barangayOptions():eventOptions();@if(opts.length||key==='barangay_ids'){
-        <fieldset class="pick" [attr.aria-label]="labels[key]">
-          <legend>{{labels[key]}}</legend>
-          <p class="phint">
-            {{key==='barangay_ids'?(opts.length>1?'None ticked: a contact for the whole municipality.':'The only barangay in your contacts
-            area.'):'Tick the disaster events this contact serves, if any.'}}
-          </p>
-          @if(opts.length){ @if(draft()[idsKey(key)].length&&opts.length>1){
-          <p class="chosen">
-            Chosen: @for(id of draft()[idsKey(key)];track id){<span class="pill plain tone-brand-soft">{{allNames().get(id)??names().get(id)??id}}</span>}
-          </p>
-          }
-          <div class="ticks" [class.long]="opts.length>8">
-            @for(o of opts;track o.id){<label class="tick"
+<div class="rec">
+  <div class="rcol">
+    <form id="contact-form" class="rform" (ngSubmit)="save()">
+      <fieldset class="rfs" [disabled]="busy()||conflict()||!allowed('Edit')">
+        <section class="cd">
+          <h2><app-icon name="phone" [size]="18" />Contact</h2>
+          <div class="g2">
+            <label class="field"
+              >Name<span class="req-mark" aria-hidden="true">*</span
+              ><input name="name" aria-required="true" [ngModel]="draft().name" (ngModelChange)="setField('name',$event)"
+            /></label>
+            <label class="field"
+              >Phone@if(!draft().website){<span class="req-mark" aria-hidden="true">*</span>}<input
+                name="phone"
+                type="tel"
+                [attr.aria-required]="!draft().website"
+                [ngModel]="draft().phone??''"
+                (ngModelChange)="setField('phone',$event)" /><span class="phint">Or a website, if there is no phone.</span></label
+            >
+            @if(officeOptions().length){<label class="field"
+              >Office in charge<span class="req-mark" aria-hidden="true">*</span
+              ><select name="office_id" aria-required="true" [ngModel]="draft().office_id" (ngModelChange)="setField('office_id',$event)">
+                @if(!draft().office_id){
+                <option value="">Choose an office</option>
+                }@for(o of officeOptions();track o.id){
+                <option [value]="o.id">{{label(o)}}</option>
+                }
+              </select></label
+            >}@else{<label class="field"
+              >Office in charge ID<span class="req-mark" aria-hidden="true">*</span
+              ><input name="office_id" class="mono" aria-required="true" [ngModel]="draft().office_id" (ngModelChange)="setField('office_id',$event)"
+            /></label>}
+            <div class="field org">
+              <span class="flabel" id="org-l">Organization<span class="req-mark" aria-hidden="true">*</span></span>
+              @if(officeName()){<label class="tick"
+                ><input type="checkbox" name="same-org" [checked]="!typedOrganization()" (change)="sameAsOffice($any($event.target).checked)" />Same as
+                the office</label
+              >} @if(typedOrganization()||!officeName()){<input
+                name="organization"
+                aria-labelledby="org-l"
+                aria-required="true"
+                [ngModel]="draft().organization"
+                (ngModelChange)="setField('organization',$event)"
+              />}
+            </div>
+          </div>
+          <div class="field">
+            <span class="flabel" id="svc-l">Service<span class="req-mark" aria-hidden="true">*</span></span>
+            <div class="chips" role="radiogroup" aria-labelledby="svc-l">
+              @for(g of groups;track g){<button
+                type="button"
+                class="chipb"
+                role="radio"
+                [class.on]="draft().group===g"
+                [attr.aria-checked]="draft().group===g"
+                (click)="setChoice('group',g)"
+              >
+                @if(draft().group===g){<app-icon [name]="groupIcons[g]" [size]="14" />}{{g}}</button
+              >}
+            </div>
+          </div>
+          <div class="g2">
+            <div class="field">
+              <span class="flabel" id="cov-l">Covers</span>
+              <div class="seg" role="radiogroup" aria-labelledby="cov-l">
+                <button type="button" role="radio" [class.on]="!someBarangays()" [attr.aria-checked]="!someBarangays()" (click)="setCovers(false)">
+                  Whole municipality</button
+                ><button type="button" role="radio" [class.on]="someBarangays()" [attr.aria-checked]="someBarangays()" (click)="setCovers(true)">
+                  Some barangays
+                </button>
+              </div>
+              @if(someBarangays()){ @if(barangayOptions().length){
+              <div class="dd" (focusout)="closeBarangays($event)" (keydown.escape)="barangayOpen.set(false)">
+                <button
+                  type="button"
+                  class="ddbtn"
+                  aria-haspopup="true"
+                  [attr.aria-expanded]="barangayOpen()"
+                  aria-label="Barangays this contact covers"
+                  (click)="barangayOpen.set(!barangayOpen())"
+                >
+                  <span>{{barangayLine()}}</span><app-icon name="down" [size]="16" />
+                </button>
+                @if(barangayOpen()){
+                <div class="pop">
+                  <span class="srch"
+                    ><app-icon name="search" [size]="14" /><input
+                      name="barangay-find"
+                      type="search"
+                      placeholder="Find a barangay"
+                      aria-label="Find a barangay"
+                      [ngModel]="barangayFind()"
+                      (ngModelChange)="barangayFind.set($event)"
+                  /></span>
+                  <div class="plist">
+                    @for(o of barangayMatches();track o.id){<label class="tick"
+                      ><input
+                        type="checkbox"
+                        [name]="'barangay_ids-'+o.id"
+                        [checked]="draft().barangay_ids.includes(o.id)"
+                        (change)="toggleId('barangay_ids',o.id,$any($event.target).checked)"
+                      />{{label(o)}}</label
+                    >}@empty{
+                    <p class="phint">No barangay matches.</p>
+                    }
+                  </div>
+                  <p class="phint">{{barangayOptions().length}} barangays · type to find one</p>
+                </div>
+                }
+              </div>
+              }@else if(!namesTried()){
+              <p class="phint">Reading the barangays…</p>
+              }@else{<input
+                name="barangay_ids"
+                aria-label="Barangay IDs, comma-separated"
+                [ngModel]="draft().barangay_ids.join(', ')"
+                (ngModelChange)="setArray('barangay_ids',$event)"
+              />} }
+            </div>
+            <div class="field">
+              <span class="flabel" id="ev-l">Also for a disaster</span>
+              @if(eventOptions().length){
+              <div class="chips" role="group" aria-labelledby="ev-l">
+                @for(o of eventOptions();track o.id){<button
+                  type="button"
+                  class="chipb"
+                  [class.on]="draft().event_ids.includes(o.id)"
+                  [attr.aria-pressed]="draft().event_ids.includes(o.id)"
+                  (click)="toggleId('event_ids',o.id,!draft().event_ids.includes(o.id))"
+                >
+                  <app-icon [name]="draft().event_ids.includes(o.id)?'tick':'alert'" [size]="14" />{{label(o)}}</button
+                >}
+              </div>
+              <span class="phint">Optional. Tap to add.</span>
+              }@else{
+              <span class="phint">No disaster events to choose from.</span>
+              }
+            </div>
+          </div>
+          <div class="rowx">
+            <label class="sw"
               ><input
                 type="checkbox"
-                [name]="key+'-'+o.id"
-                [checked]="draft()[idsKey(key)].includes(o.id)"
-                (change)="toggleId(idsKey(key),o.id,$any($event.target).checked)"
-              />{{label(o)}}</label
-            >}
+                role="switch"
+                name="visibility"
+                [checked]="draft().visibility==='public'"
+                (change)="setChoice('visibility',$any($event.target).checked?'public':'internal')" /><span class="track" aria-hidden="true"></span
+              ><span><b>Show to residents in the app</b><small>Only after it is verified. Off: staff only.</small></span></label
+            >
+            <div class="adds">
+              @if(!shows('website')){<button type="button" class="add" (click)="openExtra('website')">
+                <app-icon name="plus" [size]="14" />Website</button
+              >}@if(!shows('public_location')){<button type="button" class="add" (click)="openExtra('public_location')">
+                <app-icon name="plus" [size]="14" />Location residents see</button
+              >}@if(!shows('private_note')&&!hiddenPrivate('private_note')){<button type="button" class="add" (click)="openExtra('private_note')">
+                <app-icon name="lock" [size]="14" />Staff note
+              </button>}
+            </div>
           </div>
-          }@else if(!namesTried()){
-          <p class="phint">Reading the barangays…</p>
-          }@else{<input
-            [name]="key"
-            [attr.aria-label]="labels[key]+' IDs, comma-separated'"
-            [ngModel]="draft()[idsKey(key)].join(', ')"
-            (ngModelChange)="setArray(idsKey(key),$event)"
-          />}
-        </fieldset>
-        }@else{
-        <p class="field none">{{labels[key]}}<span class="phint">No disaster events to choose from.</span></p>
-        }} @case('long'){<label class="field"
-          >{{labels[key]}}@if(req){<span class="req-mark" aria-hidden="true">*</span>}<textarea
-            [attr.aria-required]="req"
-            [name]="key"
-            rows="2"
-            [ngModel]="draft()[textKey(key)]??''"
-            (ngModelChange)="setField(textKey(key),$event)"
-            [placeholder]="key==='source_evidence'?'What you checked, and where':''"
-          ></textarea></label
-        >} @default{<label class="field"
-          >{{labels[key]}}@if(req){<span class="req-mark" aria-hidden="true">*</span>}<input
-            [attr.aria-required]="req"
-            [name]="key"
-            [ngModel]="draft()[textKey(key)]??''"
-            (ngModelChange)="setField(textKey(key),$event)" /></label
-        >} }}
-      </div>
-      }
-    </fieldset>
-    <div class="actions"><button class="btn primary" [disabled]="busy()||conflict()">Save changes</button></div>
-  </form>
-  }@else{
-  <section class="stack details">
-    <h2 class="sr-only">Details</h2>
-    <p class="viewonly">
-      <app-icon name="lock" [size]="16" /><span
-        ><b>View only.</b>{{' '}}@if(access.viewingAs()){{{access.current().name}}’s role can read this contact, not change it. To let them edit,
-        go back to your own view and give them a role that can change contacts in Admin users. Their contacts area stays the same.}@else{Your
-        role can read this contact, not change it. The Super Admin can give you a role that can change contacts.}</span
-      >
-    </p>
-    <div class="groups">
-      @for(g of sections;track g.title){
-      <div class="group">
-        <h3><app-icon [name]="g.icon" [size]="16" />{{g.title}}</h3>
-        <dl class="ro">
-          @for(key of g.keys;track key){
-          <div>
-            <dt>{{labels[key]}}</dt>
-            @if(key==='barangay_ids'&&draft().barangay_ids.length){
-            <dd class="chips">
-              @for(b of draft().barangay_ids;track b){<span class="pill plain tone-brand-soft">{{names().get(b)??b}}</span>}
-            </dd>
-            }@else{
-            <dd [class.unset]="isUnset(key)" [class.mono]="key==='office_id'&&!allNames().has(draft().office_id)">{{value(key)}}</dd>
-            }
+          @if(shows('website')||shows('public_location')||shows('private_note')||shows('private_location')){
+          <div class="g2">
+            @if(shows('website')){<label class="field"
+              >Website@if(!draft().phone){<span class="req-mark" aria-hidden="true">*</span>}<input
+                name="website"
+                [attr.aria-required]="!draft().phone"
+                [ngModel]="draft().website??''"
+                (ngModelChange)="setField('website',$event)"
+            /></label>}@if(shows('public_location')){<label class="field"
+              >Location residents see<input name="public_location" [ngModel]="draft().public_location??''" (ngModelChange)="setField('public_location',$event)"
+            /></label>}@if(shows('private_location')){<label class="field"
+              >Location · staff only<input name="private_location" [ngModel]="draft().private_location" (ngModelChange)="setField('private_location',$event)"
+            /></label>}@if(shows('private_note')){<label class="field wide"
+              >Staff note<textarea name="private_note" rows="2" [ngModel]="draft().private_note" (ngModelChange)="setField('private_note',$event)"></textarea>
+            </label>}
           </div>
           }
-        </dl>
+        </section>
+        <section class="cd">
+          <h2><app-icon name="shield" [size]="18" />Where the number came from</h2>
+          <div class="g2">
+            <label class="field"
+              >Source<span class="req-mark" aria-hidden="true">*</span
+              ><select name="source" aria-required="true" [ngModel]="source().key" (ngModelChange)="setSource({key:$event})">
+                @for(s of sourceChoices;track s.key){
+                <option [value]="s.key">{{s.label}}</option>
+                }
+              </select></label
+            >
+            <label class="field"
+              >Link or document<input
+                name="source_link"
+                placeholder="A web address, or the letter's number and date"
+                [ngModel]="source().link"
+                (ngModelChange)="setSource({link:$event})"
+            /></label>
+            @if(source().key==='other'){<label class="field"
+              >The source, in a few words<span class="req-mark" aria-hidden="true">*</span
+              ><input name="source_other" aria-required="true" [ngModel]="source().other" (ngModelChange)="setSource({other:$event})"
+            /></label>}
+          </div>
+          <div class="g3">
+            <label class="field"
+              >Checked on<span class="req-mark" aria-hidden="true">*</span
+              ><input
+                name="checked_on"
+                type="date"
+                aria-required="true"
+                [max]="today"
+                [ngModel]="checkedDay()"
+                (ngModelChange)="setCheckedOn($event)"
+            /></label>
+            <div class="field">
+              <span class="flabel" id="gf-l">Good for<span class="req-mark" aria-hidden="true">*</span></span>
+              <div class="seg fill" role="radiogroup" aria-labelledby="gf-l">
+                @for(g of goodForChoices;track g.months){<button
+                  type="button"
+                  role="radio"
+                  [class.on]="goodFor()===g.months"
+                  [attr.aria-checked]="goodFor()===g.months"
+                  (click)="setGoodFor(g.months)"
+                >
+                  {{g.label}}</button
+                >}
+              </div>
+              @if(draft().source_expires_at){<span class="until"><app-icon name="clock" [size]="13" />Until {{fmtDate(draft().source_expires_at)}}</span>}
+            </div>
+            <label class="field"
+              >If the line does not answer<span class="req-mark" aria-hidden="true">*</span
+              ><select name="fallback" aria-required="true" [ngModel]="fallbackKey()" (ngModelChange)="setFallback($event)">
+                @if(!fallbackKey()){
+                <option value="">Choose one</option>
+                }@if(fallbackKey()==='keep'){
+                <option value="keep">{{draft().fallback}}</option>
+                }@for(f of fallbackChoices;track f.key){
+                <option [value]="f.key">{{f.label}}</option>
+                }
+              </select>
+              @if(draft().fallback){<span class="phint">Residents see: “{{draft().fallback}}”</span>}</label
+            >
+          </div>
+        </section>
+      </fieldset>
+    </form>
+    @if(contact();as c){
+    <section class="cd cp">
+      <h2><app-icon name="check" [size]="18" />Check and publish</h2>
+      <ol class="steps3">
+        @for(s of steps();track s.label){
+        <li [class.no]="!s.done">
+          <span class="dot" aria-hidden="true">@if(s.done){<app-icon name="tick" [size]="14" />}</span
+          ><span><b>{{s.label}}</b><small>{{s.line}}</small></span>@if(!s.done){<span class="sr-only">(not yet)</span>}
+        </li>
+        }
+      </ol>
+      @if(allowed('Verify')||canPublish()){
+      <div class="act">
+        @if(allowed('Verify')){<label class="tick"
+          ><input
+            type="checkbox"
+            name="checked-today"
+            [checked]="attested()"
+            [disabled]="busy()||conflict()||dirty()"
+            (change)="attested.set($any($event.target).checked)"
+          />I checked this number against its source today</label
+        >}<span class="sp"></span>@if(canPublish()){<button class="btn primary" [disabled]="busy()||conflict()||dirty()" (click)="publish()">
+          <app-icon name="megaphone" [size]="16" />Put in the app</button
+        >}@if(allowed('Verify')){<button
+          class="btn"
+          [class.primary]="!canPublish()"
+          [disabled]="busy()||conflict()||dirty()||!attested()"
+          (click)="verify()"
+        >
+          <app-icon name="shield" [size]="16" />{{c.verification_current?'Verify again':'Verify'}}</button
+        >}
+      </div>
+      } @if(dirty()){
+      <p class="phint">Save changes first: verifying and the line status act on the saved contact.</p>
+      }
+      <div class="ls">
+        <span class="flabel" id="ls-l">Line status</span>
+        <div class="seg fill" role="radiogroup" aria-labelledby="ls-l">
+          @for(v of lineValues;track v){<button
+            type="button"
+            role="radio"
+            [class.on]="lineOf(c)===v"
+            [attr.aria-checked]="lineOf(c)===v"
+            [disabled]="busy()||conflict()||dirty()||!allowed('Availability')"
+            (click)="setLine(v)"
+          >
+            {{lineLabels[v]}}</button
+          >}
+        </div>
+        <div class="under">
+          <span class="phint">After a test call. It lasts {{lineDays}} days.</span>@if(takeOutKinds().length){<button
+            type="button"
+            class="outlink"
+            [disabled]="busy()||conflict()||dirty()"
+            (click)="openTakeOut()"
+          >
+            {{takeOutKinds().includes('withdraw')?'Take out of the app…':'Unverify…'}}</button
+          >}
+        </div>
+      </div>
+    </section>
+    <section class="hist" [class.open]="historyOpen()">
+      <div class="hrow">
+        <app-icon name="clock" [size]="18" />
+        <h2>History</h2>
+        <span class="muted">Last change {{when(c.updated_at)}}</span><span class="sp"></span
+        ><button type="button" class="lnk" [attr.aria-expanded]="historyOpen()" (click)="toggleHistory()">
+          {{historyOpen()?'Hide':'Show'}}<app-icon name="down" [size]="14" />
+        </button>
+      </div>
+      @if(historyOpen()){ @if(allowed('Audit')){
+      <div class="bhead">
+        <span class="muted">Newest first</span><span class="sp"></span
+        ><label class="switch"
+          ><input type="checkbox" role="switch" [checked]="hideViews()" (change)="hideViews.set($any($event.target).checked)" /><span
+            class="track"
+            aria-hidden="true"
+          ></span
+          >Hide views</label
+        >
+      </div>
+      <app-contact-timeline
+        [entries]="audit()"
+        [versions]="history()"
+        [names]="allNames()"
+        [hideViews]="hideViews()"
+        [more]="!!auditNext()"
+        [busy]="busy()"
+        (loadMore)="loadTimeline(true)"
+      />}@else{
+      <p class="muted">Your access does not include this contact's history.</p>
+      }}
+    </section>
+    } @if(allowed('Edit')){
+    <div class="savebar2"><button type="submit" form="contact-form" class="btn primary" [disabled]="busy()||conflict()">Save changes</button></div>
+    }
+  </div>
+  <aside class="rside" aria-label="As residents see it">
+    <app-phone-frame title="Emergency contacts">
+      <div class="pc" [class.off]="!contact()?.publication_current">
+        <b>{{draft().name||'New contact'}}</b><span>{{draft().organization||'Organization'}} · {{draft().group}}</span>@if(draft().source_checked_at){<span
+          >Checked {{fmtDate(draft().source_checked_at)}} · {{sourceSays()}}</span
+        >}@if(draft().fallback){<span>{{draft().fallback}}</span>}@if(draft().phone||draft().website){<span class="call"
+          ><app-icon [name]="draft().phone?'phone':'browser'" [size]="13" />{{previewNumber()}}</span
+        >}
+      </div>
+      @for(n of neighbours();track n.id){
+      <div class="pc dim">
+        <b>{{n.name}}</b><span>{{n.organization}} · {{n.group}}</span>
       </div>
       }
-    </div>
-  </section>
-  } @if(contact();as c){
-  <section class="card stack">
-    <h2>Verify</h2>
-    <p class="muted">Save changes first. Record the check you made on the source; publishing is a separate step.</p>
-    @if(c.state.verification;as v){
-    <p>Last verified {{when(v.recorded_at)}} · checked {{when(v.checked_at)}} · expires {{when(v.expires_at)}}</p>
-    }@else{
-    <p>Not verified yet.</p>
-    } @if(allowed('Verify')){<label class="field"
-      >Verification evidence<span class="req-mark" aria-hidden="true">*</span
-      ><textarea aria-required="true" [ngModel]="evidence()" (ngModelChange)="evidence.set($event);attested.set(false)"></textarea>
-    </label>
-    <div class="two">
-      <label class="field"
-        >Checked<span class="req-mark" aria-hidden="true">*</span
-        ><input
-          aria-required="true"
-          type="datetime-local"
-          [ngModel]="local(checked())"
-          (ngModelChange)="checked.set(fromLocal($event));attested.set(false)" /></label
-      ><label class="field"
-        >Expires<span class="req-mark" aria-hidden="true">*</span
-        ><input
-          aria-required="true"
-          type="datetime-local"
-          [ngModel]="local(expires())"
-          (ngModelChange)="expires.set(fromLocal($event));attested.set(false)"
-      /></label>
-    </div>
-    <label class="check"
-      ><input type="checkbox" [ngModel]="attested()" (ngModelChange)="attested.set($event)" />I checked the saved contact against its
-      source.</label
-    >}
-    <div class="row wrap">
-      @if(allowed('Verify')){<button class="btn" [disabled]="busy()||conflict()||dirty()||!attested()" (click)="verify()">
-        Record verification</button
-      >}@if(allowed('Publish')){<button
-        class="btn primary"
-        [disabled]="busy()||conflict()||dirty()||!c.verification_current"
-        (click)="publish()"
-      >
-        Publish the verified contact</button
-      >}
-    </div>
-    @if(allowed('Publish')||allowed('Revoke')){<label class="field"
-      >Reason to withdraw or revoke<span class="req-mark" aria-hidden="true">*</span
-      ><textarea aria-required="true" [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea>
-    </label>
-    <div class="row wrap">
-      <button class="btn" [disabled]="busy()||conflict()||dirty()||!reason().trim()||!allowed('Publish')" (click)="suppress('withdraw')">
-        Withdraw publication</button
-      ><button class="btn" [disabled]="busy()||conflict()||dirty()||!reason().trim()||!allowed('Revoke')" (click)="suppress('revoke')">
-        Revoke verification
-      </button>
-    </div>
-    }
-    <div class="row wrap">
-      <button class="btn" [disabled]="busy()" (click)="compare()">Read latest saved contact</button>@if(latest();as current){<span
-        class="muted"
-        >Latest saved · {{current.publication_current?'Published':'Not published'}}</span
-      ><button class="btn" (click)="adoptLatest()">Discard input and load latest</button>}
-    </div>
-  </section>
-  } } @if(contact();as c){
-  <section class="card stack">
-    <h2>Availability</h2>
-    <p>
-      {{availability(c.state.availability.value)}}@if(c.state.availability.checked_at){ · checked
-      {{when(c.state.availability.checked_at)}}}@if(c.state.availability.expires_at){ · expires {{when(c.state.availability.expires_at)}}}
-    </p>
-    @if(allowed('Availability')){<label class="field"
-      >Report<select [ngModel]="availabilityValue()" (ngModelChange)="availabilityValue.set($event)">
-        <option value="unknown">Unknown</option>
-        <option value="reported_available">Reported available</option>
-        <option value="reported_unavailable">Reported unavailable</option>
-      </select></label
-    ><label class="field"
-      >Availability evidence<textarea [ngModel]="availabilityEvidence()" (ngModelChange)="availabilityEvidence.set($event)"></textarea>
-    </label>
-    <div class="two">
-      <label class="field"
-        >Checked<input
-          type="datetime-local"
-          [ngModel]="local(availabilityChecked())"
-          (ngModelChange)="availabilityChecked.set(fromLocal($event))" /></label
-      ><label class="field"
-        >Expires<input
-          type="datetime-local"
-          [ngModel]="local(availabilityExpires())"
-          (ngModelChange)="availabilityExpires.set(fromLocal($event))"
-      /></label>
-    </div>
-    <div class="row">
-      <button class="btn" [disabled]="busy()||conflict()||dirty()" (click)="reportAvailability()">Record availability</button>
-    </div>
-    }
-  </section>
-  <section class="card stack">
-    <h2>Resident view</h2>
-    <p class="muted">As residents see it in the app. Private sources and who verified it are left out; links and numbers show as text.</p>
-    <div class="row"><button class="btn" [disabled]="busy()" (click)="previewPublic()"><app-icon name="rotate" [size]="16" />Check again</button></div>
-    <p role="status" class="muted">{{publicNotice()}}</p>
-    @if(publicContact();as p){
-    <div class="member stack">
-      <h3>{{p.name}}</h3>
-      <p>{{p.organization}} · {{p.group}}</p>
-      <p>{{p.verification_statement}} · {{when(p.checked_at)}}</p>
-      <p>Verification expires {{when(p.verification_expires_at)}}</p>
-      <p>Phone: {{p.phone||'Not listed'}} · Website: {{p.website||'Not listed'}}</p>
-      <p>{{p.public_location}} · {{p.public_source_label}}</p>
-      <p>Availability: {{availability(p.availability)}} · {{p.fallback}}</p>
-    </div>
-    }
-  </section>
-  <section class="card stack hist">
-    <div class="bhead">
-      <h2>History</h2>
-      <span class="muted">newest first</span><span class="sp"></span>@if(allowed('Audit')){<label class="switch"
-        ><input type="checkbox" role="switch" [checked]="hideViews()" (change)="hideViews.set($any($event.target).checked)" /><span
-          class="track"
-          aria-hidden="true"
-        ></span
-        >Hide views</label
-      >}
-    </div>
-    @if(allowed('Audit')){<app-contact-timeline
-      [entries]="audit()"
-      [versions]="history()"
-      [names]="names()"
-      [hideViews]="hideViews()"
-      [more]="!!auditNext()"
-      [busy]="busy()"
-      (loadMore)="loadTimeline(true)"
-    />
-    <h3>Saved contact history</h3>
-    <div class="row"><button class="btn" [disabled]="busy()" (click)="loadHistory()">Read saved versions</button></div>
-    @if(versionsShown()){@for(row of history();track row.id){
-    <article class="member">
-      <h3>{{verbOf(row.action)}}</h3>
-      <p>{{when(row.recorded_at)}}</p>
-      @if(row.reason){
-      <p>{{row.reason}}</p>
-      }
-      <details>
-        <summary>Saved content</summary>
-        <app-plain-record [value]="row.snapshot.state.data" />
-      </details>
-    </article>
-    }@if(historyNext()){
-    <div class="row"><button class="btn" [disabled]="busy()" (click)="loadHistory(true)">Load more saved versions</button></div>
-    }}} @else{
-    <p class="muted">Your access does not include this contact's history.</p>
-    }
-  </section>
-  }
-</app-page-parts>
-@if(receipt();as r){ @if(!contact()){
+    </app-phone-frame>
+    <p class="phcap">{{phoneCaption()}}</p>
+  </aside>
+</div>
+} @if(receipt();as r){ @if(!contact()){
 <section class="card">
   <h2>Saved</h2>
   <p>Recorded {{when(r.recorded_at)}}.</p>
 </section>
+} } @if(takeOut();as t){ @if(contact();as c){
+<div class="tdlg" (keydown.escape)="closeTakeOut()">
+  <div class="scrim" (click)="closeTakeOut()"></div>
+  <div class="tbox" role="dialog" aria-modal="true" aria-labelledby="takeout-t" tabindex="-1">
+    <div class="thd">
+      <h2 id="takeout-t">Take this contact out?</h2>
+      <button type="button" class="xx" aria-label="Close" (click)="closeTakeOut()"><app-icon name="close" [size]="16" /></button>
+    </div>
+    <p class="what">{{c.state.data.name}}@if(phoneText(c)){ · {{phoneText(c)}}}</p>
+    @if(takeOutKinds().length>1){
+    <div class="seg fill" role="radiogroup" aria-label="What to do">
+      <button type="button" role="radio" [class.on]="t.kind==='withdraw'" [attr.aria-checked]="t.kind==='withdraw'" (click)="setTakeOut({kind:'withdraw'})">
+        Out of the app</button
+      ><button type="button" role="radio" [class.on]="t.kind==='revoke'" [attr.aria-checked]="t.kind==='revoke'" (click)="setTakeOut({kind:'revoke'})">
+        Unverify
+      </button>
+    </div>
+    }
+    <p class="phint">{{t.kind==='withdraw'?'Residents stop seeing it. Staff still see it.':'It loses Verified and leaves the app.'}}</p>
+    <label class="field"
+      >Why<span class="req-mark" aria-hidden="true">*</span
+      ><select name="why" aria-required="true" [ngModel]="t.why" (ngModelChange)="setTakeOut({why:$event})">
+        @for(r of reasons;track r){
+        <option [value]="r">{{r}}</option>
+        }
+      </select></label
+    >
+    @if(t.why==='Other'){<label class="field"
+      >Say why<span class="req-mark" aria-hidden="true">*</span
+      ><input name="why-other" aria-required="true" [ngModel]="t.other" (ngModelChange)="setTakeOut({other:$event})"
+    /></label>}
+    <div class="tft">
+      <button type="button" class="btn" (click)="closeTakeOut()">Cancel</button
+      ><button type="button" class="btn danger solid" [disabled]="busy()||!takeOutReason()" (click)="confirmTakeOut()">
+        {{t.kind==='withdraw'?'Take out of the app':'Unverify'}}
+      </button>
+    </div>
+  </div>
+</div>
 } } }} @else{ @switch(view){ @case('directory'){
 <app-page-frame [tab]="sakunaTab" active="hotlines" title="Coordination directory" [board]="true" [live]="true" icon="phone" [desc]="directoryDesc">
   @if(allowed('Edit')&&!noScope()){<a inBanner class="btn light" routerLink="/sakuna/hotlines/verify/new"><app-icon name="plus" [size]="16" />Add contact</a>}<button
@@ -441,6 +529,16 @@
 }@if(notice()){
 <p [appDidNote]="notice()" role="status">{{notice()}}</p>
 } @if(view==='directory'){
+<!-- Section 33: tiles that filter, service chips, and one row per contact that opens it. -->
+<div class="dtiles" role="group" aria-label="Show contacts">
+  @for(t of tiles;track t.key){<button type="button" class="dtile" [class.on]="filter()===t.key" [attr.aria-pressed]="filter()===t.key" (click)="filter.set(t.key)">
+    <span class="ic" aria-hidden="true"><app-icon [name]="t.icon" [size]="16" /></span><span><b>{{counts()[t.key]}}</b><small>{{t.label}}</small></span>
+  </button>}
+</div>
+<div class="svc seg" role="group" aria-label="Service">
+  <button type="button" [class.on]="!service()" [attr.aria-pressed]="!service()" (click)="service.set('')">All services</button
+  >@for(g of groups;track g){<button type="button" [class.on]="service()===g" [attr.aria-pressed]="service()===g" (click)="service.set(g)">{{g}}</button>}
+</div>
 <section class="card dtable" [attr.aria-busy]="busy()">
   <h2 class="sr-only">Contacts</h2>
   <div class="scroll-x">
@@ -451,40 +549,46 @@
       <thead>
         <tr>
           <th>Contact</th>
-          <th>Organization · service</th>
-          <th>Shown in the app</th>
-          <th>Verification</th>
+          <th>Number</th>
+          <th>Service</th>
+          <th>In the app</th>
+          <th>Verified until</th>
+          <th>Line</th>
           <th><span class="sr-only">Open</span></th>
         </tr>
       </thead>
       <tbody>
-        @for(c of rows();track c.id){
-        <tr>
-          <td class="main">{{c.state.data.name}}</td>
-          <td>{{c.state.data.organization}} · {{c.state.data.group}}</td>
+        @for(c of shown();track c.id){@let life2=life(c);@let app2=appPill(c);@let line2=lineOf(c);
+        <tr class="rowlink" (click)="open(c)">
+          <td class="main">
+            <div class="who">
+              <span class="ic" aria-hidden="true"><app-icon [name]="groupIcons[c.state.data.group]" [size]="17" /></span
+              ><span
+                ><a [routerLink]="['/sakuna/hotlines/verify',c.id]" (click)="$event.stopPropagation()">{{c.state.data.name}}</a
+                ><small>{{c.state.data.organization}}</small></span
+              >
+            </div>
+          </td>
+          <td class="num">{{phoneText(c)}}</td>
+          <td><span class="pill plain tone-brand-soft">{{c.state.data.group}}</span></td>
+          <td><span [class]="'pill tone-'+app2.tone">{{app2.text}}</span></td>
           <td>
-            <span [class]="'pill tone-'+(c.publication_current?'green':'slate')"
-              >{{c.publication_current?'Published':c.state.data.visibility==='internal'?'Staff only':'Not published'}}</span
-            >
+            <div class="life">
+              <small>{{life2.text}}</small><span class="bb" aria-hidden="true"><i [style.width.%]="life2.left"></i></span>
+            </div>
           </td>
-          <td>
-            <span [class]="'pill tone-'+(c.verification_current?'green':'gold')"
-              >{{c.verification_current?'Verified':'Needs verification'}}</span
-            >
-          </td>
-          <td class="go">
-            <a class="lnk" [routerLink]="['/sakuna/hotlines/verify',c.id]" [attr.aria-label]="'Review ' + c.state.data.name"
-              ><app-icon name="chevron" [size]="14" />Review</a
-            >
-          </td>
+          <td><span class="ldot" [class.ok]="line2==='reported_available'" [class.bad]="line2==='reported_unavailable'">{{lineLabels[line2]}}</span></td>
+          <td class="go"><app-icon name="chevron" [size]="16" /></td>
         </tr>
         } @empty{
         <tr>
-          <td colspan="5">
+          <td colspan="7">
             @if(busy()){
             <p role="status" class="muted">Loading…</p>
             }@else if(noScope()){
             <p class="note" role="status">{{noScopeNote}}</p>
+            }@else if(rows().length){
+            <p class="muted">No contacts here. Choose All contacts or All services to see the others.</p>
             }@else{
             <p class="muted">No contacts match this search.</p>
             }

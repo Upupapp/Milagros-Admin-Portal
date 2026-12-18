@@ -1,10 +1,10 @@
 import { PlainRecord } from '../plain-record';
 import { DidNote } from '../../core/did-note';
-import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { opensFromPerson } from '../../core/guards';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
@@ -25,7 +25,6 @@ import {
   CoordinationAvailability,
   CoordinationChoice,
   PublicCoordinationContact,
-  coordinationLeaseRemaining,
   emptyCoordinationScope,
   emptyCoordinationData,
   noDirectoryScope,
@@ -34,26 +33,26 @@ import {
   NO_DIRECTORY_SCOPE,
 } from '../../core/coordination-api';
 
-import { PageParts } from '../page-parts';
 import { NotHere } from '../not-here';
 import { ContactTimeline } from './contact-timeline';
 import { printSheet } from '../../core/print';
 import { localPhone } from '../../core/phone';
-import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
+import { dateTime, fmtDate, fromManilaInput, manilaDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import {
-  AVAILABILITY_LABELS,
   CONTACT_FIELD_LABELS,
-  CONTACT_KIND,
-  CONTACT_LABELS,
-  CONTACT_SECTIONS,
-  ContactKey,
-  VISIBILITY_LABELS,
-  auditActor,
-  auditVerb,
-  contactValue,
+  FALLBACK_CHOICES,
+  GOOD_FOR,
+  GROUP_ICONS,
+  LINE_DAYS,
+  LINE_LABELS,
+  SOURCE_CHOICES,
+  SourcePick,
+  TAKE_OUT_REASONS,
   FieldChange,
+  sourceLabel,
+  sourcePick,
 } from '../../core/coordination-words';
 import { BackLink } from '../back-link';
 import { OfficeAccessApi } from '../../core/office-access-api';
@@ -62,89 +61,37 @@ import type { TabGrant } from '../../core/access';
 import { PageFrame } from '../page-frame';
 import { BoardTabs } from '../board/board-kit';
 import { groupChips } from '../board/sakuna-chips';
-type TextKey =
-  | 'name'
-  | 'organization'
-  | 'office_id'
-  | 'private_location'
-  | 'public_location'
-  | 'phone'
-  | 'website'
-  | 'public_source_label'
-  | 'source_evidence'
-  | 'source_checked_at'
-  | 'source_expires_at'
-  | 'fallback'
-  | 'private_note';
-type IdsKey = 'barangay_ids' | 'event_ids' | 'centre_ids';
-type DateKey = 'source_checked_at' | 'source_expires_at';
+import { PhoneFrame } from '../board/phone-frame';
+type Extra = 'website' | 'public_location' | 'private_note' | 'private_location';
+type DirFilter = 'all' | 'app' | 'staff' | 'due';
+const DAY = 86_400_000;
 /** Codes that mean the contact is outside what this person may open (403s from the directory's scope checks). */
 const OUTSIDE = ['DIRECTORY_OBJECT_SCOPE', 'DIRECTORY_OFFICE_SCOPE'];
 @Component({
   selector: 'app-coordination-live',
-  imports: [DidNote, BackLink, PlainRecord, PageParts, FormsModule, RouterLink, NotHere, ContactTimeline, Icon, PageFrame, BoardTabs],
+  imports: [DidNote, BackLink, PlainRecord, FormsModule, RouterLink, NotHere, ContactTimeline, Icon, PageFrame, BoardTabs, PhoneFrame],
   templateUrl: './coordination-live.html',
-  styleUrls: ['../vulnerability.css', '../centres.css', './coordination-live.css'],
+  styleUrls: ['../vulnerability.css', '../centres.css', './coordination-live.css', './coordination-record.css'],
   styles: [ROW_FILTER_CSS, 'pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}'],
 })
 export class LiveCoordinationPage {
   /** QA9-02: tab names, sub-function names and keys in plain words. */
   readonly w = plainKey;
   readonly when = dateTime;
-  /** Owner's redesign (8 Dec 2026): the contact's fields in three groups with plain labels. */
-  readonly sections = CONTACT_SECTIONS;
-  readonly labels = CONTACT_LABELS;
-  readonly kinds = CONTACT_KIND;
-  readonly visibilityLabels = VISIBILITY_LABELS;
-  visibility(v: string) {
-    return VISIBILITY_LABELS[v as keyof typeof VISIBILITY_LABELS] ?? v;
-  }
-  availability(v: string) {
-    return AVAILABILITY_LABELS[v] ?? plainKey(v);
-  }
-  verbOf(action: string) {
-    return auditVerb(action).verb;
-  }
-  /** "MDRRMO Staff 1 · MDRRMO staff", "Unknown staff" without a name. */
-  actorOf(a: CoordinationAudit) {
-    const who = auditActor(a);
-    return who.name + (who.role ? ' · ' + who.role : '');
-  }
-  /** A date for a datetime-local input, to the minute (Manila time); the saved value is kept until the person changes it. */
-  local(iso: string | null | undefined) {
-    return manilaInput(iso).slice(0, 16);
-  }
-  /** What is typed is read as Manila time. */
-  fromLocal(v: string) {
-    return v ? (fromManilaInput(v) ?? '') : '';
-  }
-  textKey(k: ContactKey) {
-    return k as TextKey;
-  }
-  idsKey(k: ContactKey) {
-    return k as IdsKey;
-  }
-  dateKey(k: ContactKey) {
-    return k as DateKey;
-  }
-  /** Flow 4 (16 Dec 2026): without "See private details" the server blanks these; they read as hidden, not "Not set". */
-  hiddenPrivate(k: ContactKey) {
+  readonly fmtDate = fmtDate;
+  /** Section 33 (owner, 18 Dec 2026): the contact as one page of chips, ticks and dropdowns, and the directory as tiles that filter. */
+  readonly sourceChoices = SOURCE_CHOICES;
+  readonly fallbackChoices = FALLBACK_CHOICES;
+  readonly goodForChoices = GOOD_FOR;
+  readonly lineLabels = LINE_LABELS;
+  readonly lineDays = LINE_DAYS;
+  readonly lineValues: readonly CoordinationAvailability['value'][] = ['unknown', 'reported_available', 'reported_unavailable'];
+  readonly reasons = TAKE_OUT_REASONS;
+  readonly groupIcons = GROUP_ICONS;
+  /** Flow 4 (16 Dec 2026): without "See private details" the server blanks these; they read as hidden, not empty. */
+  hiddenPrivate(k: 'private_location' | 'source_evidence' | 'private_note') {
     const c = this.context();
-    return (
-      ['private_location', 'source_evidence', 'private_note'].includes(k) &&
-      !!c &&
-      !c.super_admin &&
-      !c.actions.includes('View coordination private') &&
-      this.isUnset(k)
-    );
-  }
-  value(k: ContactKey) {
-    if (this.hiddenPrivate(k)) return 'Hidden: this role can’t see staff-only details';
-    return contactValue(k, this.draft()[k], this.allNames());
-  }
-  isUnset(k: ContactKey) {
-    const v = this.draft()[k];
-    return Array.isArray(v) ? !v.length : !String(v ?? '').trim();
+    return !!c && !c.super_admin && !c.actions.includes('View coordination private') && !String(this.draft()[k] ?? '').trim();
   }
   tabLabel(k: string) {
     return tabByKey(k)?.label ?? plainKey(k);
@@ -182,10 +129,9 @@ export class LiveCoordinationPage {
   readonly search = signal('');
   readonly person = signal('');
   readonly auditId = signal('');
-  readonly evidence = signal('');
-  readonly checked = signal('');
-  readonly expires = signal('');
+  /** "I checked this number against its source today": Verify again needs it, and any change to the contact clears it. */
   readonly attested = signal(false);
+  /** The reason sent when the contact is taken out of the app or loses Verified. */
   readonly reason = signal('');
   readonly scopeKeys = ['office_ids', 'barangay_ids', 'event_ids', 'centre_ids'] as const;
   /** FE-40: a person with directory actions but no directory scope sees no contact and cannot add one (the server's DIRECTORY_OBJECT_SCOPE), so the page says why instead of "No contacts match". */
@@ -193,13 +139,27 @@ export class LiveCoordinationPage {
   readonly noScopeNote = NO_DIRECTORY_SCOPE;
   readonly history = signal<CoordinationHistory[]>([]);
   readonly historyNext = signal<string | null>(null);
-  readonly publicContact = signal<PublicCoordinationContact | null>(null);
-  readonly publicNotice = signal('Not read yet.');
-  readonly availabilityValue = signal<CoordinationAvailability['value']>('unknown');
-  readonly availabilityEvidence = signal('');
-  readonly availabilityChecked = signal('');
-  readonly availabilityExpires = signal('');
-  private leaseTimer?: ReturnType<typeof setTimeout>;
+  /** The other contacts residents see now, dimmed under this one in the phone (the public list: a guest read, no history line). */
+  readonly neighbours = signal<PublicCoordinationContact[]>([]);
+  /** Where the number came from: the Source choice, the typed source for Other, and the link. */
+  readonly source = signal<SourcePick>({ key: 'lgu', other: '', link: '' });
+  /** Organization: "Same as the office" ticked off (true) or on (false) this visit; null reads it from the saved contact. */
+  readonly ownOrganization = signal<boolean | null>(null);
+  /** Covers: Some barangays is picked (the barangays stay empty until one is ticked). */
+  readonly someBarangays = signal(false);
+  readonly barangayOpen = signal(false);
+  readonly barangayFind = signal('');
+  /** The closed "+" extras opened this visit; one with a value is always open. */
+  readonly extras = signal<ReadonlySet<Extra>>(new Set());
+  /** History: one row until Show. */
+  readonly historyOpen = signal(false);
+  /** Take this contact out: the pop-up, what it does, why. */
+  readonly takeOut = signal<{ kind: 'withdraw' | 'revoke'; why: string; other: string } | null>(null);
+  /** Directory: the tile and the service chip that filter the loaded contacts. */
+  readonly filter = signal<DirFilter>('all');
+  readonly service = signal<CoordinationData['group'] | ''>('');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly router = inject(Router);
   /** Barangay names by id, from the public barangay list (a contact's office is shown by its ID: no list of those offices is open to this page). */
   readonly names = signal<ReadonlyMap<string, string>>(new Map());
   /**
@@ -240,8 +200,6 @@ export class LiveCoordinationPage {
   readonly auditContact = signal<{ id: string; name: string } | null>(null);
   readonly typedAudit = signal(false);
   readonly auditListed = signal(false);
-  /** The saved versions are listed once the person asks for them (the timeline reads them too, for its before → after). */
-  readonly versionsShown = signal(false);
   /** History step (board 31 A): views fold into one line while this is on. */
   readonly hideViews = signal(true);
   /** The contact whose history the timeline has read (it reads when the History step first opens). */
@@ -274,21 +232,6 @@ export class LiveCoordinationPage {
     const denied = code === 'OUT_OF_SCOPE' || OUTSIDE.includes(code) || code === 'NO_ACCESS' || code === 'MISSING_ACTION';
     return denied ? directoryScopeLine(this.ownScope(), this.names(), this.allNames()) : '';
   });
-  readonly textFields = [
-    'name',
-    'organization',
-    'office_id',
-    'private_location',
-    'public_location',
-    'phone',
-    'website',
-    'public_source_label',
-    'source_evidence',
-    'source_checked_at',
-    'source_expires_at',
-    'fallback',
-    'private_note',
-  ] as const;
   readonly arrayFields = ['barangay_ids', 'event_ids', 'centre_ids'] as const;
   readonly groups = ['MDRRMO', 'Responder', 'PNP', 'BFP', 'Hospital', 'Agency'] as const;
   private generation = 0;
@@ -306,15 +249,15 @@ export class LiveCoordinationPage {
     this.destroy.onDestroy(() => {
       this.generation++;
       this.controller?.abort();
-      clearTimeout(this.leaseTimer);
     });
   }
   private reset() {
     this.generation++;
     this.controller?.abort();
     this.controller = new AbortController();
-    clearTimeout(this.leaseTimer);
-    this.publicContact.set(null);
+    this.neighbours.set([]);
+    this.filter.set('all');
+    this.service.set('');
     this.history.set([]);
     this.historyNext.set(null);
     this.busy.set(false);
@@ -333,11 +276,9 @@ export class LiveCoordinationPage {
     this.draft.set(emptyCoordinationData());
     this.pending = null;
     this.timelineFor = null;
-    this.versionsShown.set(false);
     this.readDone.set(false);
     this.failCode.set('');
     this.failText.set('');
-    this.publicNotice.set('Not read yet.');
     this.next.set(null);
     this.auditNext.set(null);
     this.search.set('');
@@ -380,8 +321,7 @@ export class LiveCoordinationPage {
           this.latestAssignment.set(null);
           this.draft.set(emptyCoordinationData());
           this.history.set([]);
-          clearTimeout(this.leaseTimer);
-          this.publicContact.set(null);
+          this.neighbours.set([]);
           this.clearActionInputs();
         }
       }
@@ -433,6 +373,7 @@ export class LiveCoordinationPage {
     if (this.view === 'verify') {
       this.readDone.set(true);
       void this.readNames();
+      void this.readNeighbours();
       if (this.id === 'new') this.defaultOffice();
     }
     if (this.view === 'matrix') {
@@ -468,11 +409,17 @@ export class LiveCoordinationPage {
     const now = new Date();
     const until = new Date(now);
     until.setMonth(until.getMonth() + 6);
+    // Section 33: the Source starts at LGU website and the line that does not answer at Call 911; both can be changed.
+    const label = sourceLabel({ key: 'lgu', other: '', link: '' });
     this.draft.update((d) => ({
       ...d,
       source_checked_at: d.source_checked_at || now.toISOString(),
       source_expires_at: d.source_expires_at || until.toISOString(),
+      public_source_label: d.public_source_label || label,
+      source_evidence: d.source_evidence || label,
+      fallback: d.fallback || FALLBACK_CHOICES[0].says,
     }));
+    this.formFromDraft();
   }
   /**
    * Directory access: office and event names from the context's choices (every one, for the Super Admin), else from
@@ -745,13 +692,12 @@ export class LiveCoordinationPage {
     this.names.set(new Map((barangays?.items ?? []).map((b) => [String(b.id), String(b.name)] as const)));
     this.namesTried.set(true);
   }
-  /** The History step reads the contact's audit and saved versions the first time it opens. */
-  stepShown(label: string) {
+  /** History: one row until Show; the first Show reads the contact's audit and saved versions (each read is a history line). */
+  toggleHistory() {
+    const open = !this.historyOpen();
+    this.historyOpen.set(open);
     const id = this.contact()?.id;
-    // Live run (18 Dec 2026): the Resident view reads itself when it opens; no button to press first.
-    if (label === 'Resident view' && id && !this.publicContact() && !this.busy()) this.previewPublic();
-    if (label !== 'History' || !id || this.timelineFor === id || !this.allowed('Audit')) return;
-    this.loadTimeline();
+    if (open && id && this.timelineFor !== id && this.allowed('Audit')) this.loadTimeline();
   }
   /** The contact's audit (the timeline) with its saved versions (for an edit's before → after), or their next pages. */
   loadTimeline(more = false) {
@@ -804,18 +750,10 @@ export class LiveCoordinationPage {
   }
   private clearActionInputs() {
     this.reason.set('');
-    this.availabilityValue.set('unknown');
-    this.availabilityEvidence.set('');
-    this.availabilityChecked.set('');
-    this.availabilityExpires.set('');
-    this.evidence.set('');
-    this.checked.set('');
-    this.expires.set('');
     this.attested.set(false);
+    this.takeOut.set(null);
   }
   private apply(c: CoordinationContact) {
-    clearTimeout(this.leaseTimer);
-    this.publicContact.set(null);
     this.history.set([]);
     this.historyNext.set(null);
     this.audit.set([]);
@@ -823,32 +761,295 @@ export class LiveCoordinationPage {
     this.timelineFor = null;
     this.contact.set(c);
     this.draft.set(structuredClone(c.state.data));
+    this.formFromDraft();
     this.latest.set(null);
     this.conflict.set(false);
     this.clearActionInputs();
     this.pending = null;
   }
+  /** The page's choices read back from the saved contact: Source and link, Same as the office, Covers. */
+  private formFromDraft() {
+    const d = this.draft();
+    this.source.set(sourcePick(d.public_source_label));
+    this.ownOrganization.set(null);
+    this.someBarangays.set(d.barangay_ids.length > 0);
+    this.barangayOpen.set(false);
+    this.barangayFind.set('');
+    this.extras.set(new Set());
+  }
+  /** Any change to the contact clears "I checked this number…": the check was of the saved contact. */
+  private change(patch: Partial<CoordinationData>) {
+    this.draft.update((d) => ({ ...d, ...patch }));
+    this.attested.set(false);
+  }
   setChoice<K extends 'group' | 'visibility'>(key: K, value: CoordinationData[K]) {
-    this.draft.update((d) => ({ ...d, [key]: value }));
-    this.attested.set(false);
+    this.change({ [key]: value } as Partial<CoordinationData>);
   }
-  setDate(key: DateKey, value: string) {
-    this.setField(key, this.fromLocal(value));
+  setField(
+    key: 'name' | 'organization' | 'office_id' | 'phone' | 'website' | 'public_location' | 'private_location' | 'private_note',
+    value: string,
+  ) {
+    const d = this.draft(),
+      names = this.allNames(),
+      patch: Partial<CoordinationData> = { [key]: ['phone', 'website', 'public_location'].includes(key) ? value || null : value };
+    // Flow 4 (17 Dec 2026): the Organization follows the Office while "Same as the office" is ticked.
+    if (key === 'office_id' && (!this.typedOrganization() || !d.organization.trim()) && names.get(value))
+      patch.organization = names.get(value)!;
+    this.change(patch);
   }
-  setField(key: (typeof this.textFields)[number], value: string) {
-    const names = this.allNames();
-    this.draft.update((d) => {
-      const next = { ...d, [key]: ['phone', 'website', 'public_location'].includes(key) ? value || null : value };
-      // Flow 4 (17 Dec 2026): the Organization follows the Office unless someone typed their own.
-      if (key === 'office_id' && (!d.organization.trim() || d.organization === names.get(d.office_id)) && names.get(value))
-        next.organization = names.get(value)!;
-      return next;
-    });
-    this.attested.set(false);
+  /** The office's name, for "Same as the office"; empty while the office names are not read. */
+  readonly officeName = computed(() => this.allNames().get(this.draft().office_id) ?? '');
+  /** The Organization is typed: "Same as the office" is off, or the saved one is not the office's name. */
+  readonly typedOrganization = computed(() => {
+    const own = this.ownOrganization(),
+      org = this.draft().organization.trim();
+    return own ?? (!!org && org !== this.officeName());
+  });
+  sameAsOffice(on: boolean) {
+    this.ownOrganization.set(!on);
+    if (on && this.officeName()) this.change({ organization: this.officeName() });
   }
+  /** Covers: the whole municipality (no barangay) or the barangays ticked in the dropdown. */
+  setCovers(some: boolean) {
+    this.someBarangays.set(some);
+    this.barangayOpen.set(some);
+    if (!some && this.draft().barangay_ids.length) this.change({ barangay_ids: [] });
+  }
+  readonly barangayMatches = computed(() => {
+    const q = this.barangayFind().trim().toLowerCase();
+    return this.barangayOptions().filter((o) => !q || this.label(o).toLowerCase().includes(q));
+  });
+  /** "2 barangays", "Tawad", or "Choose barangays". */
+  readonly barangayLine = computed(() => {
+    const ids = this.draft().barangay_ids,
+      names = this.allNames();
+    if (!ids.length) return 'Choose barangays';
+    return ids.length === 1 ? (names.get(ids[0]) ?? '1 barangay') : ids.length + ' barangays';
+  });
+  closeBarangays(e: FocusEvent) {
+    const box = (e.currentTarget as HTMLElement | null) ?? null;
+    if (box && e.relatedTarget instanceof Node && box.contains(e.relatedTarget)) return;
+    this.barangayOpen.set(false);
+  }
+  /** A "+" extra is open when it has a value or was opened this visit. */
+  shows(x: Extra) {
+    return this.extras().has(x) || !!String(this.draft()[x] ?? '').trim();
+  }
+  openExtra(x: Extra) {
+    this.extras.update((s) => new Set([...s, x]));
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`[name="${x}"]`)?.focus());
+  }
+  /** Where the number came from: the choice and the link write the label residents see and the staff-only evidence. */
+  setSource(patch: Partial<SourcePick>) {
+    const p = { ...this.source(), ...patch };
+    this.source.set(p);
+    const label = sourceLabel(p);
+    this.change({ public_source_label: label, source_evidence: label });
+  }
+  /** Checked on is a day (Manila); the same day keeps the saved time. Good for keeps its length. */
+  readonly checkedDay = computed(() => manilaDay(this.draft().source_checked_at));
+  readonly today = manilaDay();
+  setCheckedOn(day: string) {
+    if (!day || day === this.checkedDay()) return;
+    const at = fromManilaInput(day + 'T00:00');
+    if (!at) return;
+    const months = this.goodFor() || 6;
+    this.change({ source_checked_at: at, source_expires_at: this.addMonths(at, months) });
+  }
+  /** Good for: 6, 12 or 24 months after Checked on; 0 when the saved dates are some other length. */
+  readonly goodFor = computed(() => {
+    const d = this.draft();
+    const from = Date.parse(d.source_checked_at),
+      to = Date.parse(d.source_expires_at);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
+    return GOOD_FOR.find((g) => Math.abs(Date.parse(this.addMonths(d.source_checked_at, g.months)) - to) < DAY)?.months ?? 0;
+  });
+  setGoodFor(months: number) {
+    const at = this.draft().source_checked_at || new Date().toISOString();
+    this.change({ source_checked_at: at, source_expires_at: this.addMonths(at, months) });
+  }
+  private addMonths(iso: string, months: number) {
+    const t = new Date(iso);
+    t.setUTCMonth(t.getUTCMonth() + months);
+    return t.toISOString();
+  }
+  /** If the line does not answer: one of the two choices, or the saved words when they are neither. */
+  readonly fallbackKey = computed(
+    () => FALLBACK_CHOICES.find((f) => f.says === this.draft().fallback)?.key ?? (this.draft().fallback ? 'keep' : ''),
+  );
+  setFallback(key: string) {
+    const f = FALLBACK_CHOICES.find((c) => c.key === key);
+    if (f) this.change({ fallback: f.says });
+  }
+  /** The three steps of Check and publish. */
+  readonly steps = computed(() => {
+    const c = this.contact();
+    if (!c) return [];
+    const v = c.state.verification,
+      d = c.state.data;
+    return [
+      { label: 'Saved', done: true, line: this.when(c.updated_at) || 'Saved' },
+      {
+        label: 'Verified',
+        done: c.verification_current,
+        line:
+          c.verification_current && v ? 'Until ' + fmtDate(v.expires_at) : c.state.revoked_at ? 'Taken back' : v ? 'Ran out' : 'Not yet',
+      },
+      {
+        label: 'In the app',
+        done: c.publication_current,
+        line: c.publication_current ? 'Residents can call it' : d.visibility === 'internal' ? 'Staff only' : 'Not yet',
+      },
+    ];
+  });
+  /** Publish is its own step, as before: Verify again never puts the contact in the app by itself. */
+  readonly canPublish = computed(() => {
+    const c = this.contact();
+    return !!c && c.verification_current && !c.publication_current && c.state.data.visibility === 'public' && this.allowed('Publish');
+  });
+  /** Line status: Working or Not working while the test call's 3 days last, else Not checked. */
+  lineOf(c: Pick<CoordinationContact, 'state'>): CoordinationAvailability['value'] {
+    const a = c.state.availability;
+    const until = Date.parse(a?.expires_at ?? '');
+    return a && a.value !== 'unknown' && Number.isFinite(until) && until > Date.now() ? a.value : 'unknown';
+  }
+  setLine(value: CoordinationAvailability['value']) {
+    const c = this.contact();
+    if (!c || this.dirty() || !this.allowed('Availability') || value === this.lineOf(c)) return;
+    // A minute back, so a computer clock a little ahead of the server's never reads as a check in the future.
+    const now = Date.now() - 60_000;
+    const availability: CoordinationAvailability =
+      value === 'unknown'
+        ? { value, source_evidence: '', checked_at: null, expires_at: null }
+        : {
+            value,
+            source_evidence:
+              value === 'reported_available' ? 'Test call by staff: the line answered.' : 'Test call by staff: the line did not answer.',
+            checked_at: new Date(now).toISOString(),
+            expires_at: new Date(now + LINE_DAYS * DAY).toISOString(),
+          };
+    void this.write('availability', availability, (key) => this.api.availability(c.id, { ...key, availability }));
+  }
+  /** "Take out of the app…" is offered when the contact is in the app (Publish) or verified (Revoke). */
+  readonly takeOutKinds = computed(() => {
+    const c = this.contact();
+    if (!c) return [] as ('withdraw' | 'revoke')[];
+    return [
+      ...(this.allowed('Publish') && c.publication_current ? (['withdraw'] as const) : []),
+      ...(this.allowed('Revoke') && !!c.state.verification && !c.state.revoked_at ? (['revoke'] as const) : []),
+    ];
+  });
+  openTakeOut() {
+    const kinds = this.takeOutKinds();
+    if (!kinds.length || this.dirty()) return;
+    this.reason.set('');
+    this.takeOut.set({ kind: kinds[0], why: TAKE_OUT_REASONS[0], other: '' });
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('.tbox')?.focus());
+  }
+  closeTakeOut() {
+    this.takeOut.set(null);
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('.outlink')?.focus());
+  }
+  setTakeOut(patch: Partial<{ kind: 'withdraw' | 'revoke'; why: string; other: string }>) {
+    const t = this.takeOut();
+    if (t) this.takeOut.set({ ...t, ...patch });
+  }
+  readonly takeOutReason = computed(() => {
+    const t = this.takeOut();
+    return !t ? '' : t.why === 'Other' ? t.other.trim() : t.why;
+  });
+  async confirmTakeOut() {
+    const t = this.takeOut();
+    if (!t || !this.takeOutReason()) return;
+    this.reason.set(this.takeOutReason());
+    await this.suppress(t.kind);
+    if (!this.error()) this.takeOut.set(null);
+  }
+  /** Directory: counts for the tiles, over the contacts loaded. */
+  readonly counts = computed(() => {
+    const rows = this.rows();
+    return {
+      all: rows.length,
+      app: rows.filter((c) => c.publication_current).length,
+      staff: rows.filter((c) => c.state.data.visibility === 'internal').length,
+      due: rows.filter((c) => this.due(c)).length,
+    };
+  });
+  /** Needs a check within 30 days: not verified, or its verification runs out within 30 days. */
+  due(c: CoordinationContact) {
+    const until = Date.parse(c.state.verification?.expires_at ?? '');
+    return !c.verification_current || !Number.isFinite(until) || until - Date.now() <= 30 * DAY;
+  }
+  readonly shown = computed(() => {
+    const f = this.filter(),
+      g = this.service();
+    return this.rows().filter(
+      (c) =>
+        (!g || c.state.data.group === g) &&
+        (f === 'all' ||
+          (f === 'app' && c.publication_current) ||
+          (f === 'staff' && c.state.data.visibility === 'internal') ||
+          (f === 'due' && this.due(c))),
+    );
+  });
+  /** Verified until: "2 Oct 2027 · 288 days", and how much of the check is left for the bar (0–100). */
+  life(c: CoordinationContact) {
+    const v = c.state.verification;
+    if (!c.verification_current || !v) return { text: c.state.revoked_at ? 'Taken back' : v ? 'Ran out' : 'Not verified', left: 0 };
+    const from = Date.parse(v.checked_at),
+      to = Date.parse(v.expires_at),
+      days = Math.max(0, Math.ceil((to - Date.now()) / DAY));
+    const left = to > from ? Math.round(Math.min(1, Math.max(0, (to - Date.now()) / (to - from))) * 100) : 0;
+    return { text: fmtDate(v.expires_at) + ' · ' + days + (days === 1 ? ' day' : ' days'), left };
+  }
+  appPill(c: CoordinationContact) {
+    return c.publication_current
+      ? { text: 'Shown', tone: 'green' }
+      : c.state.data.visibility === 'internal'
+        ? { text: 'Staff only', tone: 'slate' }
+        : { text: 'Not shown', tone: 'gold' };
+  }
+  readonly tiles: readonly { key: DirFilter; label: string; icon: string }[] = [
+    { key: 'all', label: 'All contacts', icon: 'phone' },
+    { key: 'app', label: 'In the app', icon: 'eye' },
+    { key: 'staff', label: 'Staff only', icon: 'lock' },
+    { key: 'due', label: 'Check due in 30 days', icon: 'clock' },
+  ];
+  phoneText(c: CoordinationContact) {
+    const d = c.state.data;
+    return d.phone ? localPhone(d.phone) : (d.website ?? '');
+  }
+  /** The source as residents read it in the phone: the choice's words, without the link. */
+  readonly sourceSays = computed(() => {
+    const p = this.source();
+    return p.key === 'other' ? p.other : (SOURCE_CHOICES.find((c) => c.key === p.key)?.says ?? '');
+  });
+  /** The number on the phone's call button as residents read it ("0963 226 0916"), else the website. */
+  readonly previewNumber = computed(() => {
+    const d = this.draft();
+    return d.phone ? localPhone(d.phone) : (d.website ?? '');
+  });
+  readonly phoneCaption = computed(() => {
+    const c = this.contact();
+    if (this.draft().visibility === 'internal') return 'Staff only: residents do not see this contact.';
+    if (c?.publication_current && !this.dirty()) return 'In the app, as residents see it.';
+    return 'How residents will see it once it is verified and in the app.';
+  });
+  open(c: CoordinationContact) {
+    void this.router.navigate(['/sakuna/hotlines/verify', c.id]);
+  }
+  /** The other published contacts, read once, for the phone preview. A failure leaves the phone with this contact only. */
+  private async readNeighbours() {
+    const g = this.generation;
+    const page = await Promise.resolve()
+      .then(() => this.api.publicList({ limit: 6 }, this.controller?.signal))
+      .catch(() => null);
+    if (g !== this.generation || !page) return;
+    this.neighbours.set(page.items.filter((p) => p.id !== this.contact()?.id).slice(0, 4));
+  }
+  /** Barangays typed as IDs, when the barangay list could not be read. */
   setArray(key: (typeof this.arrayFields)[number], value: string) {
-    this.draft.update((d) => ({ ...d, [key]: this.ids(value) }));
-    this.attested.set(false);
+    this.change({ [key]: this.ids(value) } as Partial<CoordinationData>);
   }
   setScope(key: (typeof this.scopeKeys)[number], value: string) {
     this.scope.update((s) => ({ ...s, [key]: this.ids(value) }));
@@ -861,66 +1062,6 @@ export class LiveCoordinationPage {
       .split(',')
       .map((v) => v.trim())
       .filter(Boolean);
-  }
-  reportAvailability() {
-    const c = this.contact();
-    if (!c || this.dirty()) return;
-    const availability: CoordinationAvailability = {
-      value: this.availabilityValue(),
-      source_evidence: this.availabilityEvidence(),
-      checked_at: this.availabilityChecked() || null,
-      expires_at: this.availabilityExpires() || null,
-    };
-    this.write('availability', availability, (key) => this.api.availability(c.id, { ...key, availability }));
-  }
-  loadHistory(more = false) {
-    const id = this.contact()?.id;
-    if (!id) return;
-    this.versionsShown.set(true);
-    void this.run(async (g) => {
-      const p = await this.api.history(id, more ? (this.historyNext() ?? undefined) : undefined, this.controller?.signal);
-      if (g === this.generation && id === this.contact()?.id) {
-        this.history.set(more ? [...this.history(), ...p.items] : p.items);
-        this.historyNext.set(p.next_cursor);
-      }
-    });
-  }
-  previewPublic() {
-    const id = this.contact()?.id;
-    if (!id) return;
-    clearTimeout(this.leaseTimer);
-    this.publicContact.set(null);
-    this.publicNotice.set('Reading what residents see…');
-    void this.run(async (g) => {
-      try {
-        const started = performance.now(),
-          c = await this.api.publicDetail(id, this.controller?.signal);
-        if (g !== this.generation) return;
-        const remaining = coordinationLeaseRemaining(c, started, performance.now());
-        if (!remaining) {
-          this.publicNotice.set('This view has expired or can’t be shown. Show it again to check.');
-          return;
-        }
-        this.publicContact.set(c);
-        this.publicNotice.set('Read just now, as a resident would. Nothing is dialled or opened.');
-        this.leaseTimer = setTimeout(() => {
-          this.publicContact.set(null);
-          this.publicNotice.set('This view has expired. Show it again to check.');
-        }, remaining);
-      } catch (e) {
-        if (g === this.generation) {
-          this.publicContact.set(null);
-          this.publicNotice.set(
-            this.contact()?.state.data.visibility === 'public'
-              ? 'Residents can’t see this contact now: it isn’t published yet. No other contact is shown in its place.'
-              : 'Residents can’t see this contact: it’s staff only.',
-          );
-        }
-        // Not published or staff only is an answer, not a failure: no red message above the page (live run, 18 Dec 2026).
-        if (e instanceof ApiError && e.code === 'PUBLIC_CONTACT_UNAVAILABLE') return;
-        throw e;
-      }
-    });
   }
   dirty() {
     return !!this.contact() && JSON.stringify(this.contact()!.state.data) !== JSON.stringify(this.draft());
@@ -942,21 +1083,28 @@ export class LiveCoordinationPage {
     if (this.pending?.fingerprint !== fingerprint) this.pending = { fingerprint, uuid: crypto.randomUUID() };
     return { client_uuid: this.pending.uuid, expected_version: this.contact()?.version ?? 0 };
   }
+  /** What each write says when it is done. */
+  private readonly doneWords: Record<string, string> = {
+    save: 'Contact saved.',
+    verify: 'Verified.',
+    publish: 'In the app: residents can see and call it.',
+    withdraw: 'Taken out of the app.',
+    revoke: 'Verified taken away.',
+    availability: 'Line status saved.',
+  };
   private write(
     action: string,
     body: unknown,
     request: (key: { client_uuid: string; expected_version: number }) => Promise<CoordinationReceipt>,
-  ) {
-    if (this.conflict()) return;
-    clearTimeout(this.leaseTimer);
-    this.publicContact.set(null);
+  ): Promise<void> {
+    if (this.conflict()) return Promise.resolve();
     const key = this.key(action, body);
-    void this.run(async (g) => {
+    return this.run(async (g) => {
       const receipt = await request(key);
       if (g !== this.generation) return;
       this.receipt.set(receipt);
       this.notice.set('Saved. Reading the contact again…');
-      this.toasts.success('Contact saved.');
+      this.toasts.success(this.doneWords[action] ?? 'Contact saved.');
       try {
         const current = await this.api.get(receipt.entity_id, this.controller?.signal);
         if (g === this.generation) {
@@ -975,27 +1123,39 @@ export class LiveCoordinationPage {
   save() {
     const data = structuredClone(this.draft()),
       c = this.contact();
-    if (!c && this.id !== 'new') return;
-    this.write('save', data, (key) =>
+    if (!c && this.id !== 'new') return Promise.resolve();
+    return this.write('save', data, (key) =>
       c ? this.api.edit(c.id, { ...key, data }) : this.api.create({ client_uuid: key.client_uuid, data }),
     );
   }
+  /**
+   * Verify again: the saved source, checked now (never before Checked on), good until the source's own Good for date.
+   * The server takes Verified away from a contact whose source has run out, and says so.
+   */
   verify() {
     const c = this.contact();
-    if (!c || this.dirty() || !this.attested()) return;
-    const body = { attested: true as const, evidence: this.evidence(), checked_at: this.checked(), expires_at: this.expires() };
-    this.write('verify', body, (key) => this.api.verify(c.id, { ...key, ...body }));
+    if (!c || this.dirty() || !this.attested()) return Promise.resolve();
+    const d = c.state.data,
+      from = Date.parse(d.source_checked_at),
+      now = Date.now() - 60_000;
+    const body = {
+      attested: true as const,
+      evidence: 'Checked against the source: ' + (d.public_source_label || 'the saved source'),
+      checked_at: new Date(Number.isFinite(from) ? Math.max(from, now) : now).toISOString(),
+      expires_at: d.source_expires_at,
+    };
+    return this.write('verify', body, (key) => this.api.verify(c.id, { ...key, ...body }));
   }
   publish() {
     const c = this.contact();
-    if (!c || this.dirty()) return;
-    this.write('publish', {}, (key) => this.api.publish(c.id, key));
+    if (!c || this.dirty()) return Promise.resolve();
+    return this.write('publish', {}, (key) => this.api.publish(c.id, key));
   }
   suppress(action: 'withdraw' | 'revoke') {
     const c = this.contact();
-    if (!c || this.dirty()) return;
+    if (!c || this.dirty()) return Promise.resolve();
     const reason = this.reason();
-    this.write(action, { reason }, (key) => this.api.suppress(c.id, action, { ...key, reason }));
+    return this.write(action, { reason }, (key) => this.api.suppress(c.id, action, { ...key, reason }));
   }
   compare() {
     const id = this.contact()?.id ?? this.id;

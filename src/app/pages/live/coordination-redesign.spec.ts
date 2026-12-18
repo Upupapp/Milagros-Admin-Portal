@@ -18,7 +18,10 @@ import { ApiError } from '../../core/api-client';
 import { auditActor, auditVerb, contactValue, editChanges } from '../../core/coordination-words';
 import { OfficeAccessApi } from '../../core/office-access-api';
 
-/** Owner's redesign boards 28–31 A (8 Dec 2026): the directory table, the grouped contact, not-here, the history timeline. */
+/**
+ * Owner's redesign boards 28–31 A (8 Dec 2026), and section 33 (18 Dec 2026): the directory as tiles and rows, the
+ * contact as one page of chips and dropdowns with the take-out pop-up, not-here, the history timeline.
+ */
 
 const ALL = [
   'View',
@@ -105,6 +108,11 @@ async function setup(
     audit: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     edit: vi.fn(),
+    verify: vi.fn(),
+    publish: vi.fn(),
+    suppress: vi.fn(),
+    availability: vi.fn(),
+    publicList: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
   };
   TestBed.configureTestingModule({
     imports: [LiveCoordinationPage],
@@ -138,7 +146,32 @@ async function setup(
   return { page: fixture.componentInstance, fixture, api, el, text, button, settle, current };
 }
 
-describe('Board 28 A: the coordination directory as a table', () => {
+/** A verified contact in the app (section 33 tests): verification current until 8 Jun 2027, published. */
+const live = (id = 'contact', over: Partial<CoordinationData> = {}): CoordinationContact => {
+  const c = contact(id, { visibility: 'public', ...over });
+  return {
+    ...c,
+    state: {
+      ...c.state,
+      verification: {
+        id: 'v1',
+        content_revision: 1,
+        verified_by: null,
+        recorded_at: '2026-12-08T04:00:00.000Z',
+        checked_at: '2026-12-08T03:59:00.000Z',
+        expires_at: '2027-06-08T03:59:00.000Z',
+        evidence: 'x',
+      },
+      publication: { content_revision: 1, verification_id: 'v1', published_by: null, at: '2026-12-08T04:01:00.000Z' },
+      revoked_at: null,
+      revoked_reason: null,
+    },
+    verification_current: true,
+    publication_current: true,
+  } as CoordinationContact;
+};
+
+describe('Section 33: the directory as tiles, service chips and rows', () => {
   it('searches on Enter, reads again from the arrow, prints from beside the title and loads more at the foot', async () => {
     const { page, api, el, text, button, settle } = await setup('directory');
     api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: 'c2' });
@@ -147,18 +180,23 @@ describe('Board 28 A: the coordination directory as a table', () => {
     input.value = 'rescue';
     input.dispatchEvent(new Event('input'));
     el.querySelector('form.dsearch')!.dispatchEvent(new Event('submit'));
-    await settle(() => el.querySelectorAll('tbody tr').length === 1 && !!el.querySelector('tbody td.main'));
+    await settle(() => el.querySelectorAll('tbody tr.rowlink').length === 1);
     expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: undefined }, expect.anything());
-    // One row per contact: name, organization · service, the two status chips, and Review.
+    // One row per contact: the name (a link), its organization, the number, the service, In the app, Verified until, Line.
     const row = el.querySelector('tbody tr')!;
-    expect(row.querySelector('td.main')!.textContent!.trim()).toBe('Sample Rescue Desk');
-    expect(row.textContent).toContain('Sample responder group · MDRRMO');
-    expect(Array.from(row.querySelectorAll('.pill')).map((p) => p.textContent!.trim())).toEqual(['Staff only', 'Needs verification']);
-    const review = row.querySelector<HTMLAnchorElement>('a.lnk')!;
-    expect(review.textContent!.trim()).toBe('Review');
-    expect(review.getAttribute('aria-label')).toBe('Review Sample Rescue Desk');
-    expect(review.getAttribute('href')).toBe('/sakuna/hotlines/verify/a');
+    const link = row.querySelector<HTMLAnchorElement>('.who a')!;
+    expect(link.textContent!.trim()).toBe('Sample Rescue Desk');
+    expect(link.getAttribute('href')).toBe('/sakuna/hotlines/verify/a');
+    expect(row.querySelector('.who small')!.textContent).toBe('Sample responder group');
+    expect(row.querySelector('td.num')!.textContent!.trim()).toBe('09170000000');
+    expect(Array.from(row.querySelectorAll('.pill')).map((p) => p.textContent!.trim())).toEqual(['MDRRMO', 'Staff only']);
+    expect(row.querySelector('.life small')!.textContent).toBe('Not verified');
+    expect(row.querySelector('.ldot')!.textContent).toBe('Not checked');
     expect(text()).toContain('1 contact');
+    // The whole row opens the contact.
+    const open = vi.spyOn(page, 'open').mockImplementation(() => undefined);
+    (row.querySelector('td.num') as HTMLElement).click();
+    expect(open).toHaveBeenCalledTimes(1);
     // The arrow reads the same search again.
     const calls = api.list.mock.calls.length;
     api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: 'c2' });
@@ -175,10 +213,43 @@ describe('Board 28 A: the coordination directory as a table', () => {
     // Load more contacts reads the next page and appends it.
     api.list.mockResolvedValueOnce({ items: [contact('b', { name: 'Sample Health Desk' })], next_cursor: null });
     button('Load more contacts')!.click();
-    await settle(() => el.querySelectorAll('tbody tr').length === 2);
+    await settle(() => el.querySelectorAll('tbody tr.rowlink').length === 2);
     expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: 'c2' }, expect.anything());
     expect(button('Load more contacts')).toBeUndefined();
     expect(text()).toContain('2 contacts');
+  });
+
+  it('counts in the tiles, and the tiles and service chips filter the rows', async () => {
+    const { el, settle } = await setup('directory', {
+      list: () =>
+        Promise.resolve({
+          items: [live('a', { name: 'Sample Rescue Desk' }), contact('b', { name: 'Sample Fire Desk', group: 'BFP' })],
+          next_cursor: null,
+        }),
+    });
+    await settle(() => el.querySelectorAll('tbody tr.rowlink').length === 2);
+    const tiles = () =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.dtile')).map(
+        (t) => t.querySelector('b')!.textContent + ' ' + t.querySelector('small')!.textContent,
+      );
+    expect(tiles()).toEqual(['2 All contacts', '1 In the app', '1 Staff only', '1 Check due in 30 days']);
+    const names = () => Array.from(el.querySelectorAll('tbody .who a')).map((a) => a.textContent!.trim());
+    // The verified one in the app: its row reads Shown, the date, the days left and the bar.
+    const first = el.querySelector('tbody tr')!;
+    expect(first.querySelector('.pill.tone-green')!.textContent!.trim()).toBe('Shown');
+    expect(first.querySelector('.life small')!.textContent).toMatch(/^8 Jun 2027 · \d+ days?$/);
+    el.querySelectorAll<HTMLButtonElement>('.dtile')[1].click();
+    await settle(() => names().length === 1);
+    expect(names()).toEqual(['Sample Rescue Desk']);
+    expect(el.querySelectorAll('.dtile')[1].getAttribute('aria-pressed')).toBe('true');
+    el.querySelectorAll<HTMLButtonElement>('.dtile')[0].click();
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.svc button'))
+      .find((b) => b.textContent!.trim() === 'BFP')!
+      .click();
+    await settle(() => names().length === 1 && names()[0] === 'Sample Fire Desk');
+    // A filter with no contact says how to see the others.
+    el.querySelectorAll<HTMLButtonElement>('.dtile')[1].click();
+    await settle(() => (el.textContent ?? '').includes('Choose All contacts or All services'));
   });
 
   it('shows one tab row (the Hotlines group) and links to who can work on the contacts only for someone who can open it', async () => {
@@ -191,77 +262,197 @@ describe('Board 28 A: the coordination directory as a table', () => {
   });
 });
 
-describe('Board 29 A: the contact in three groups', () => {
+describe('Section 33: the contact on one page', () => {
   /** The control of the form field whose label starts with `label`. */
   const control = <T extends HTMLElement>(el: HTMLElement, label: string) =>
     Array.from(el.querySelectorAll('label.field'))
       .find((l) => l.firstChild!.textContent!.trim() === label)
       ?.querySelector<T>('input, select, textarea') ?? null;
-  const stepNames = (el: HTMLElement) =>
-    Array.from(el.querySelectorAll('.steps a')).map((a) => a.textContent!.replace(/^\s*\d+/, '').trim());
-
-  it('gives editors every field as an input in Contact, Location and Source, with plain labels and human dates', async () => {
-    const { el, text, settle } = await setup('verify');
-    await settle(() => stepNames(el).length === 6);
-    expect(stepNames(el)).toEqual(['Summary', 'Details', 'Verify', 'Availability', 'Resident view', 'History']);
-    expect(text()).toContain('Step 2 of 6');
-    const form = el.querySelector('form')!;
-    expect(Array.from(form.querySelectorAll('.group h3')).map((h) => h.textContent!.trim())).toEqual(['Contact', 'Location', 'Source']);
-    // Every field is editable; centers are left out (the server refuses any), and no field asks for typed IDs.
-    expect(form.querySelectorAll('input, select, textarea').length).toBe(16);
-    expect(form.textContent).not.toContain('comma-separated');
-    const labels = Array.from(form.querySelectorAll('label.field')).map((l) => l.firstChild!.textContent!.trim());
-    expect(labels).toContain('If unreachable');
-    expect(labels).toContain('Shown to');
-    expect(labels).not.toContain('fallback');
-    // The office is chosen from a list; barangays are ticked by name.
-    await settle(() => control<HTMLSelectElement>(form, 'Office')?.value === 'off-1');
-    await settle(() => !!form.querySelector('.pick .tick'));
-    const tawad = Array.from(form.querySelectorAll<HTMLLabelElement>('.pick .tick')).find((t) => t.textContent!.trim() === 'Tawad')!;
-    expect(tawad.querySelector('input')!.checked).toBe(true);
-    // Dates are inputs in Manila time, and read as people write them on the Summary; no ISO timestamp anywhere.
-    const checked = control<HTMLInputElement>(form, 'Checked')!;
-    expect(checked.type).toBe('datetime-local');
-    await settle(() => checked.value.startsWith('2026-12-08T11:59'));
-    const summary = Array.from(el.querySelectorAll('dl.facts > div')).map(
-      (d) => d.querySelector('dt')!.textContent + ': ' + d.querySelector('dd')!.textContent,
+  const radio = (el: HTMLElement, group: string, name: string) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>(`[aria-labelledby="${group}"] [role=radio]`)).find(
+      (b) => b.textContent!.trim() === name,
+    )!;
+  const steps = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('.steps3 li')).map(
+      (l) =>
+        l.querySelector('b')!.textContent + ' ' + l.querySelector('small')!.textContent + (l.classList.contains('no') ? ' (not yet)' : ''),
     );
-    expect(summary).toContain('Last saved: 8 Dec 2026, 11:59 AM');
-    expect(summary).toContain('Shown to: Staff only (internal)');
+
+  it('is one page: Contact, Where the number came from, Check and publish, History and the phone; no steps', async () => {
+    const { el, text, settle } = await setup('verify');
+    await settle(() => !!el.querySelector('.steps3'));
+    expect(el.querySelector('nav.steps')).toBeNull();
+    expect(Array.from(el.querySelectorAll('.cd > h2')).map((h) => h.textContent!.trim())).toEqual([
+      'Contact',
+      'Where the number came from',
+      'Check and publish',
+    ]);
+    expect(el.querySelector('.hist h2')!.textContent).toBe('History');
+    expect(el.querySelector('app-phone-frame .pc b')!.textContent).toBe('Sample Rescue Desk');
+    expect(text()).toContain('Staff only: residents do not see this contact.');
+    // Chips and dropdowns, not typed fields: the service, Covers with the barangay checklist, Good for.
+    expect(radio(el, 'svc-l', 'MDRRMO').getAttribute('aria-checked')).toBe('true');
+    expect(radio(el, 'cov-l', 'Some barangays').getAttribute('aria-checked')).toBe('true');
+    await settle(() => el.querySelector('.ddbtn span')?.textContent === 'Tawad');
+    el.querySelector<HTMLButtonElement>('.ddbtn')!.click();
+    await settle(() => !!el.querySelector('.pop .tick'));
+    const tawad = Array.from(el.querySelectorAll<HTMLLabelElement>('.pop .tick')).find((t) => t.textContent!.trim() === 'Tawad')!;
+    expect(tawad.querySelector('input')!.checked).toBe(true);
+    // A source the page has no choice for reads as Other, in the staff's own words.
+    await settle(() => control<HTMLSelectElement>(el, 'Source')?.value === 'other');
+    await settle(() => control<HTMLInputElement>(el, 'The source, in a few words')?.value === 'Sample source');
+    // Checked on is a day; Good for is 6 months, with its Until line.
+    const day = control<HTMLInputElement>(el, 'Checked on')!;
+    expect(day.type).toBe('date');
+    await settle(() => day.value === '2026-12-08');
+    expect(radio(el, 'gf-l', '6 mo').getAttribute('aria-checked')).toBe('true');
+    expect(el.querySelector('.until')!.textContent!.trim()).toBe('Until 8 Jun 2027');
+    // A "does not answer" line the page has no choice for stays as it was.
+    await settle(() => control<HTMLSelectElement>(el, 'If the line does not answer')?.value === 'keep');
+    expect(steps(el)).toEqual(['Saved 8 Dec 2026, 11:59 AM', 'Verified Not yet (not yet)', 'In the app Staff only (not yet)']);
+    // Website, Location residents see and Staff note stay closed until opened; the staff location has a value, so it shows.
+    expect(Array.from(el.querySelectorAll('.add')).map((b) => b.textContent!.trim())).toEqual([
+      'Website',
+      'Location residents see',
+      'Staff note',
+    ]);
+    expect(control<HTMLInputElement>(el, 'Location · staff only')!.value).toBe('Sample staff room');
     expect(text()).not.toMatch(/\d{4}-\d\d-\d\dT\d\d:\d\d/);
     expect(text()).not.toContain('View only');
-    expect(form.textContent).toContain('Save changes');
+    expect(text()).toContain('Save changes');
+    // Nothing is in the app or verified, so there is nothing to take out.
+    expect(el.querySelector('.outlink')).toBeNull();
   });
 
-  it('says View only once to someone who can only read it, and shows the same groups as text', async () => {
+  it('saves what the chips and dropdowns chose into the same fields as before', async () => {
+    const { el, api, page, settle } = await setup('verify', {
+      context: { choices: { offices: [{ id: 'off-1', name: 'Sample office' }], events: [] } },
+    });
+    await settle(() => !!el.querySelector('.steps3') && !!control(el, 'Source'));
+    const source = control<HTMLSelectElement>(el, 'Source')!;
+    source.value = 'lgu';
+    source.dispatchEvent(new Event('change'));
+    const link = control<HTMLInputElement>(el, 'Link or document')!;
+    link.value = 'milagrosmasbate.gov.ph/company';
+    link.dispatchEvent(new Event('input'));
+    radio(el, 'gf-l', '1 year').click();
+    radio(el, 'cov-l', 'Whole municipality').click();
+    const fallback = control<HTMLSelectElement>(el, 'If the line does not answer')!;
+    fallback.value = '911';
+    fallback.dispatchEvent(new Event('change'));
+    // The Organization is typed (it is not the office's name); ticking Same as the office takes the office's name.
+    el.querySelector<HTMLInputElement>('input[name=same-org]')!.click();
+    el.querySelector<HTMLInputElement>('input[name=visibility]')!.click();
+    api.edit.mockResolvedValue({ entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 2 });
+    page.save();
+    await settle(() => api.edit.mock.calls.length === 1);
+    expect(api.edit.mock.calls[0][1].data).toEqual(
+      data({
+        organization: 'Sample office',
+        barangay_ids: [],
+        visibility: 'public',
+        public_source_label: 'Municipality of Milagros website, milagrosmasbate.gov.ph/company',
+        source_evidence: 'Municipality of Milagros website, milagrosmasbate.gov.ph/company',
+        source_expires_at: '2027-12-08T03:59:00.000Z',
+        fallback: 'If this line does not answer, call 911.',
+      }),
+    );
+  });
+
+  it('Verify again, Put in the app and Line status act on the saved contact', async () => {
+    const saved = { ...live(), publication_current: false } as CoordinationContact;
+    const { el, api, settle, button } = await setup('verify', { get: () => Promise.resolve(saved) });
+    const receipt = { entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 1 };
+    api.verify.mockResolvedValue(receipt);
+    api.publish.mockResolvedValue(receipt);
+    api.availability.mockResolvedValue(receipt);
+    await settle(() => !!button('Put in the app'));
+    expect(steps(el)).toEqual(['Saved 8 Dec 2026, 11:59 AM', 'Verified Until 8 Jun 2027', 'In the app Not yet (not yet)']);
+    // Verify again needs the tick; it sends the saved source, checked now, good until the source's own date.
+    const again = button('Verify again') as HTMLButtonElement;
+    expect(again.disabled).toBe(true);
+    el.querySelector<HTMLInputElement>('input[name=checked-today]')!.click();
+    await settle(() => !again.disabled);
+    again.click();
+    await settle(() => api.verify.mock.calls.length === 1);
+    const body = api.verify.mock.calls[0][1];
+    expect(body).toMatchObject({
+      attested: true,
+      evidence: 'Checked against the source: Sample source',
+      expires_at: '2027-06-08T03:59:00.000Z',
+    });
+    expect(Date.parse(body.checked_at)).toBeGreaterThanOrEqual(Date.parse('2026-12-08T03:59:00.000Z'));
+    // Publishing stays its own step, as before.
+    await settle(() => !!button('Put in the app') && !(button('Put in the app') as HTMLButtonElement).disabled);
+    button('Put in the app')!.click();
+    await settle(() => api.publish.mock.calls.length === 1);
+    // Working lasts 3 days from the test call.
+    await settle(() => !(radio(el, 'ls-l', 'Working') as HTMLButtonElement).disabled);
+    radio(el, 'ls-l', 'Working').click();
+    await settle(() => api.availability.mock.calls.length === 1);
+    const a = api.availability.mock.calls[0][1].availability;
+    expect(a.value).toBe('reported_available');
+    expect(a.source_evidence).toBe('Test call by staff: the line answered.');
+    expect(Date.parse(a.expires_at) - Date.parse(a.checked_at)).toBe(3 * 86_400_000);
+  });
+
+  it('Take out of the app… opens a pop-up: Out of the app or Unverify, a reason, Cancel or the red button', async () => {
+    const { el, api, settle } = await setup('verify', { get: () => Promise.resolve(live()) });
+    api.suppress.mockResolvedValue({ entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 1 });
+    await settle(() => !!el.querySelector('.outlink'));
+    const link = el.querySelector<HTMLButtonElement>('.outlink')!;
+    expect(link.textContent!.trim()).toBe('Take out of the app…');
+    link.click();
+    await settle(() => !!el.querySelector('[role=dialog]'));
+    const dlg = el.querySelector('[role=dialog]')!;
+    expect(dlg.getAttribute('aria-modal')).toBe('true');
+    expect(dlg.querySelector('h2')!.textContent).toBe('Take this contact out?');
+    expect(dlg.querySelector('.what')!.textContent).toBe('Sample Rescue Desk · 09170000000');
+    const red = () => dlg.querySelector<HTMLButtonElement>('.btn.danger')!;
+    expect(red().textContent!.trim()).toBe('Take out of the app');
+    expect(dlg.textContent).toContain('Residents stop seeing it. Staff still see it.');
+    // Escape closes it without a write; it opens again.
+    dlg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle(() => !el.querySelector('[role=dialog]'));
+    el.querySelector<HTMLButtonElement>('.outlink')!.click();
+    await settle(() => !!el.querySelector('[role=dialog]'));
+    const box = el.querySelector('[role=dialog]')!;
+    Array.from(box.querySelectorAll<HTMLButtonElement>('[role=radio]'))
+      .find((b) => b.textContent!.trim() === 'Unverify')!
+      .click();
+    await settle(() => box.querySelector('.btn.danger')!.textContent!.trim() === 'Unverify');
+    expect(box.textContent).toContain('It loses Verified and leaves the app.');
+    const why = box.querySelector<HTMLSelectElement>('select')!;
+    expect(Array.from(why.options).map((o) => o.textContent)).toEqual([
+      'The number no longer works',
+      'Moved to another number',
+      'Duplicate',
+      'Other',
+    ]);
+    // Other asks for the reason in words; the red button waits for it.
+    why.value = 'Other';
+    why.dispatchEvent(new Event('change'));
+    await settle(() => !!box.querySelector('input[name=why-other]'));
+    expect(box.querySelector<HTMLButtonElement>('.btn.danger')!.disabled).toBe(true);
+    why.value = 'Duplicate';
+    why.dispatchEvent(new Event('change'));
+    await settle(() => !box.querySelector<HTMLButtonElement>('.btn.danger')!.disabled);
+    box.querySelector<HTMLButtonElement>('.btn.danger')!.click();
+    await settle(() => api.suppress.mock.calls.length === 1);
+    expect(api.suppress.mock.calls[0][1]).toBe('revoke');
+    expect(api.suppress.mock.calls[0][2]).toMatchObject({ reason: 'Duplicate' });
+    await settle(() => !el.querySelector('[role=dialog]'));
+  });
+
+  it('says View only once to someone who can only read it; every control is locked and nothing can be saved', async () => {
     const { el, text, settle } = await setup('verify', { actions: ['View', 'View coordination private'] });
     await settle(() => text().includes('Tawad'));
     expect(text().match(/View only/g)?.length).toBe(1);
-    const details = Array.from(el.querySelectorAll('app-page-parts section')).find(
-      (s) => s.querySelector(':scope > h2')?.textContent === 'Details',
-    )!;
-    expect(details.querySelectorAll('input, select, textarea').length).toBe(0);
-    expect(Array.from(details.querySelectorAll('.group h3')).map((h) => h.textContent!.trim())).toEqual(['Contact', 'Location', 'Source']);
-    const facts = Object.fromEntries(
-      Array.from(details.querySelectorAll('dl.ro > div')).map((d) => [
-        d.querySelector('dt')!.textContent!.trim(),
-        d.querySelector('dd')!.textContent!.trim(),
-      ]),
-    );
-    expect(facts).toMatchObject({
-      Name: 'Sample Rescue Desk',
-      Office: 'off-1',
-      'Shown to': 'Staff only (internal)',
-      Barangays: 'Tawad',
-      Checked: '8 Dec 2026, 11:59 AM',
-      Expires: '8 Jun 2027, 11:59 AM',
-      'If unreachable': 'Call the sample desk line',
-      'Private note · staff only': 'Not set',
-      'Disaster events': 'None',
-    });
-    expect(Object.keys(facts).length).toBe(17);
+    expect(el.querySelector<HTMLFieldSetElement>('fieldset.rfs')!.disabled).toBe(true);
     expect(text()).not.toMatch(/\d{4}-\d\d-\d\dT\d\d:\d\d/);
     expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Save changes')).toBe(false);
+    expect(Array.from(el.querySelectorAll('button')).some((b) => /^Verify/.test(b.textContent!.trim()))).toBe(false);
+    expect(el.querySelector('.outlink')).toBeNull();
   });
 });
 
@@ -350,14 +541,15 @@ const VERSIONS = [version(1, { phone: '09170000000' }), version(2, { phone: '091
 
 describe('Board 31 A: the contact history as a timeline', () => {
   it('reads when History opens, newest first, with plain verbs, who and their role then, and edits before → after', async () => {
-    const { page, el, text, api, settle } = await setup('verify');
+    const { el, api, settle } = await setup('verify');
     api.audit.mockResolvedValueOnce({ items: AUDIT, next_cursor: 'n2' });
     api.history.mockResolvedValue({ items: VERSIONS, next_cursor: null });
-    await settle(() => el.querySelectorAll('.steps a').length === 6);
+    // Section 33: History is one row with Show; nothing is read until it opens.
+    await settle(() => !!el.querySelector('.hist .lnk'));
+    expect(el.querySelector('.hist .muted')!.textContent).toBe('Last change 8 Dec 2026, 11:59 AM');
+    expect(el.querySelector('app-contact-timeline')).toBeNull();
     expect(api.audit).not.toHaveBeenCalled();
-    Array.from(el.querySelectorAll<HTMLElement>('.steps a'))
-      .find((a) => a.textContent!.includes('History'))!
-      .click();
+    el.querySelector<HTMLButtonElement>('.hist .lnk')!.click();
     await settle(() => el.querySelectorAll('app-contact-timeline li.ev').length > 0);
     expect(api.audit).toHaveBeenCalledWith('contact', undefined, expect.anything(), 50);
     const tl = el.querySelector('app-contact-timeline')!;
@@ -394,38 +586,32 @@ describe('Board 31 A: the contact history as a timeline', () => {
       .click();
     await settle(() => verbs().length === 3);
     // The Hide views switch, on by default, turns the folding off.
-    const sw = el.querySelector<HTMLInputElement>('input[role=switch]')!;
+    const sw = el.querySelector<HTMLInputElement>('.hist input[role=switch]')!;
     expect(sw.checked).toBe(true);
     sw.click();
     await settle(() => verbs().length === 6);
     expect(tl.querySelector('li.fold')).toBeNull();
     // Flow 4 (16 Dec 2026): every page is read before the timeline shows, so the newest edit is on top with no Load more history.
-    expect(text()).toContain('Saved contact history');
-    expect(text()).toContain('Read saved versions');
     expect(api.audit).toHaveBeenCalledTimes(2);
     expect(api.audit).toHaveBeenLastCalledWith('contact', 'n2', expect.anything(), 50);
     expect(Array.from(tl.querySelectorAll<HTMLButtonElement>('button')).some((b) => b.textContent!.trim() === 'Load more history')).toBe(
       false,
     );
-    // The saved versions the timeline read are listed only when the person asks for them.
-    await settle(() => !page.busy());
-    expect(el.querySelectorAll('article.member').length).toBe(0);
-    Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
-      .find((b) => b.textContent!.trim() === 'Read saved versions')!
-      .click();
-    await settle(() => el.querySelectorAll('article.member').length === 2);
-    expect(api.history).toHaveBeenLastCalledWith('contact', undefined, expect.anything());
+    // Hide folds the row again, and Show again does not read it a second time.
+    el.querySelector<HTMLButtonElement>('.hist .lnk')!.click();
+    await settle(() => !el.querySelector('app-contact-timeline'));
+    el.querySelector<HTMLButtonElement>('.hist .lnk')!.click();
+    await settle(() => !!el.querySelector('app-contact-timeline'));
+    expect(api.audit).toHaveBeenCalledTimes(2);
   });
 
   it('says so without the audit grant, and reads nothing', async () => {
     const { el, text, api, settle } = await setup('verify', { actions: ALL.filter((a) => a !== 'View coordination audit') });
-    await settle(() => el.querySelectorAll('.steps a').length === 6);
-    Array.from(el.querySelectorAll<HTMLElement>('.steps a'))
-      .find((a) => a.textContent!.includes('History'))!
-      .click();
+    await settle(() => !!el.querySelector('.hist .lnk'));
+    el.querySelector<HTMLButtonElement>('.hist .lnk')!.click();
     await settle(() => text().includes("Your access does not include this contact's history."));
     expect(api.audit).not.toHaveBeenCalled();
-    expect(el.querySelector('input[role=switch]')).toBeNull();
+    expect(el.querySelector('.hist input[role=switch]')).toBeNull();
   });
 });
 
@@ -483,12 +669,16 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     const form = el.querySelector('form')!;
     const office = () =>
       Array.from(form.querySelectorAll('label.field'))
-        .find((l) => l.firstChild!.textContent!.trim() === 'Office')
+        .find((l) => l.firstChild!.textContent!.trim() === 'Office in charge')
         ?.querySelector('select');
     await settle(() => !!office());
     expect(Array.from(office()!.options).map((o) => o.textContent)).toEqual(['MDRRMO']);
-    await settle(() => ticks(el, 'Barangays').length === 1);
-    expect(tick(el, 'Barangays', 'Tawad').checked).toBe(true);
+    // Section 33: the barangays are a checklist in the Covers dropdown.
+    await settle(() => !!form.querySelector('.ddbtn'));
+    form.querySelector<HTMLButtonElement>('.ddbtn')!.click();
+    await settle(() => form.querySelectorAll('.pop .tick').length === 1);
+    expect(form.querySelector<HTMLInputElement>('.pop .tick input')!.checked).toBe(true);
+    expect(form.querySelector('.pop .tick')!.textContent!.trim()).toBe('Tawad');
     expect(form.textContent).toContain('No disaster events to choose from.');
     expect(form.textContent).not.toContain('comma-separated');
   });
