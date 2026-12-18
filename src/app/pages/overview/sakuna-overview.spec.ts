@@ -610,7 +610,7 @@ describe('DB-13 Sakuna overview', () => {
         .trim() ?? '';
     expect(card('Evacuation centers')).toMatch(/Not shown\s*No center is assigned to you for readiness/);
     expect(card('Barangay preparedness')).toContain('Not in your access');
-    expect(card('Reports & executive')).toContain('Not in your access');
+    expect(card('Reports')).toContain('Not in your access');
     expect(card('Damage & needs')).toContain('Not in your access');
   });
 

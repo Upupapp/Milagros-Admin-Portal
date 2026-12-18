@@ -265,10 +265,11 @@ export const SAKUNA_GROUPS: Group[] = [
   },
   {
     key: 'reports-and-executive',
-    label: 'Reports & executive',
+    // Owner (18 Dec 2026): the sidebar says Reports. The access item keeps the name Reports & executive.
+    label: 'Reports',
     tabs: [
       {
-        label: 'Reports & executive',
+        label: 'Reports',
         path: '/sakuna/reports-and-executive',
         subs: ['reports-and-executive'],
         match: /^\/sakuna\/reports-and-executive(\/|$)/,

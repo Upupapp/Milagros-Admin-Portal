@@ -18,7 +18,7 @@ export const REPORTS_LIBRARY = REPORTS_BASE + '/library';
   selector: 'app-reports-head',
   imports: [PageFrame, BoardTabs, RouterLink, Icon],
   template: `
-    <app-page-frame [tab]="tab" active="reports-and-executive" title="Reports & executive" [board]="true" [live]="true" icon="dash" [chip]="chip()"
+    <app-page-frame [tab]="tab" active="reports-and-executive" title="Reports" [board]="true" [live]="true" icon="dash" [chip]="chip()"
       desc="What the Mayor and council need now.">
       <div bannerAside class="add">
         @if (canMake()) {

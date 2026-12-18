@@ -70,7 +70,7 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
       'Barangay preparedness',
       'Relief & logistics',
       'Damage & needs',
-      'Reports & executive',
+      'Reports',
     ]);
     expect(labels(ROLES['desk'])).toEqual([
       'Disasters',
@@ -173,7 +173,7 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
       'Barangay preparedness',
       'Relief & logistics',
       'Damage & needs',
-      'Reports & executive',
+      'Reports',
     ]);
     const ec = SAKUNA_GROUPS.find((g) => g.key === 'evacuation-centres')!;
     expect(visibleTabs(ec, ROLES['sa'], 'local').map((t) => t.path)).toEqual([
@@ -263,7 +263,7 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
       'Barangay preparedness',
       'Relief & logistics',
       'Damage & needs',
-      'Reports & executive',
+      'Reports',
       'FAQ',
     ]);
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Incident reports');

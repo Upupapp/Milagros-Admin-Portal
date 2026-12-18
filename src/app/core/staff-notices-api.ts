@@ -150,7 +150,7 @@ function sampleNotices(now: number): Omit<StaffNotice, 'read_at'>[] {
       title: 'Disaster started: Sample Typhoon',
       detail: 'Recorded by MDRRMO Staff 1',
       link: '/sakuna/reports-and-executive',
-      link_label: 'Open Reports & executive',
+      link_label: 'Open Reports',
       created_at: at(60 * 26),
     },
     {

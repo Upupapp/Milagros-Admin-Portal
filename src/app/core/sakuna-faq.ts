@@ -491,7 +491,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'report-ready',
         q: 'Does a report, a validated stage or a finished plan mean operations are ready?',
         a: ['No. None of these means operations are ready or checked.'],
-        where: 'Reports & executive',
+        where: 'Reports',
       },
       {
         id: 'report-period',
@@ -500,7 +500,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'Damage indicators are snapshots: the latest observation up to the end of the period that was known at the cutoff. They can include observations from before the period start, so they are not only the damage that happened in the period. Flows over a period include its first and last day.',
           'With a past cutoff, it is not known whether past files and memberships were current at that time, and recorded values stay Preliminary even if their past stage says validated. Current mode reads the sources when the report is generated; saved values and downloads stay locked until you generate a new report.',
         ],
-        where: 'Reports & executive',
+        where: 'Reports',
       },
       {
         id: 'report-totals',
@@ -509,7 +509,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'No. Reported population sums can overlap and are not deduplicated totals. Separate peso loss categories are not added together, statuses and units are never merged, and each status, unit and qualification stays with its value. A relief stock ledger group is not distributed aid.',
           'Missing coverage is not zero. No figure rows does not mean zero impact, and an empty report list does not mean there was no disaster activity.',
         ],
-        where: 'Reports & executive',
+        where: 'Reports',
       },
       {
         id: 'report-sources',
@@ -518,13 +518,13 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           'A saved report is locked at its cutoff. Each source keeps its own authority and the scope it was evaluated in: partial figures cover only the part you were allowed to evaluate, and a denied source shows no counts or hidden scope.',
           'Opening a source now checks it against your current access. It does not change the saved report or show what was current then. Source references do not open private household or incident records.',
         ],
-        where: 'Reports & executive',
+        where: 'Reports',
       },
       {
         id: 'report-compare',
         q: 'Two reports differ. Does that show what caused the change?',
         a: ['No. Differences between comparable reports do not establish cause or performance.'],
-        where: 'Reports & executive',
+        where: 'Reports',
       },
     ],
   },
