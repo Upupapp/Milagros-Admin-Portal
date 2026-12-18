@@ -681,7 +681,8 @@ export class LiveExecutivePage {
       }
     }
   }
-  async export(format: 'json' | 'csv') {
+  /** Section 32 (Kim, 18 Dec 2026): Excel is a real workbook in the portal's greens; the server still offers CSV. */
+  async export(format: 'json' | 'xlsx') {
     const r = this.report();
     if (!r || !this.permission('Export reports') || this.busy() || this.writing()) return;
     const epoch = this.epoch;

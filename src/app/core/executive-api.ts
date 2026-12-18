@@ -208,7 +208,7 @@ export class ExecutiveApi {
   get(id: string, signal?: AbortSignal) {
     return this.api.get<ExecutiveReport>('/staff/disaster-reports/' + id, { signal });
   }
-  export(id: string, format: 'json' | 'csv', signal?: AbortSignal) {
+  export(id: string, format: 'json' | 'csv' | 'xlsx', signal?: AbortSignal) {
     return this.api.getBlob('/staff/disaster-reports/' + id + '/export', { query: { format }, signal });
   }
   compare(id: string, other: string, signal?: AbortSignal) {

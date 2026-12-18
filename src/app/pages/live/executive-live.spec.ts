@@ -557,7 +557,7 @@ describe('Reports: six cards, one place to make a report', () => {
       'Barangays that reported',
     ]);
     expect(el.querySelector('table')).toBeNull();
-    expect(Array.from(el.querySelectorAll('app-action-menu .list button')).map(words)).toEqual(['Spreadsheet', 'Data file (JSON)']);
+    expect(Array.from(el.querySelectorAll('app-action-menu .list button')).map(words)).toEqual(['Excel', 'Data file (JSON)']);
     press(el, 'Details');
     fixture.detectChanges();
     expect(words(el.querySelector('app-report-pop'))).toContain('A saved report never changes.');
