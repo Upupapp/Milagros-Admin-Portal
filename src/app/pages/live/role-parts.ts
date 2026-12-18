@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, input, model, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, model, output, signal } from '@angular/core';
 import { CoordinationApi, type CoordinationChoice } from '../../core/coordination-api';
 import { CONTACT_ACTIONS, contactActions, withContactAction } from '../../core/contacts-access';
 import type { GrantDraft } from '../../core/permission-draft';
@@ -233,7 +233,10 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
   selector: 'app-role-offices',
   template: `
     @if (!sections().length) {
-      <p class="muted">This role opens no Sakuna section, so it needs no offices. Give it Sakuna pages in What it can do first.</p>
+      <div class="none">
+        <p class="muted">This role opens no Sakuna page yet, so its people see no office's records. Offices are set here once it has Sakuna pages, given in What it can do.</p>
+        @if (accessLink()) { <button type="button" class="btn small" (click)="toAccess.emit()">Open What it can do</button> }
+      </div>
     } @else {
       <p class="lead">
         Whose records its people see.
@@ -269,6 +272,7 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
     FIELD_STYLES,
     `:host{display:flex;flex-direction:column;gap:var(--s-3)}
     .lead,.hint,.muted,.warn{margin:0;font-size:var(--fs-sm);color:var(--muted)}
+    .none{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
     .lead b{font-weight:500;color:var(--ink)}
     .warn{color:var(--gold-800)}
     .rows{margin:0;padding:0;border:0;display:flex;flex-direction:column;min-width:0}
@@ -293,6 +297,9 @@ export class RoleOfficesEditor {
   readonly roleOffice = input('');
   readonly offices = input<readonly { id: string; name: string }[]>([]);
   readonly locked = input(false);
+  /** On a role's page: a button to the What it can do tab when the role opens no Sakuna page. */
+  readonly accessLink = input(false);
+  readonly toAccess = output<void>();
   protected readonly sections = computed(() => roleOfficeSections(this.tabs()));
   modeOf(k: RoleOfficeKey): RoleOfficeMode {
     return this.value()?.[k]?.mode ?? (this.roleOffice() ? 'own' : 'none');
@@ -330,7 +337,7 @@ export function roleOfficesText(
   names: (id: string) => string,
 ): string {
   const shown = roleOfficeSections(tabs);
-  if (!shown.length) return 'No Sakuna section';
+  if (!shown.length) return 'None: it opens no Sakuna page';
   const words = (k: RoleOfficeKey) => {
     const c = v?.[k];
     const mode = c?.mode ?? (roleOffice ? 'own' : 'none');

@@ -16,7 +16,7 @@ import { PageFrame } from '../page-frame';
 import { Pager } from '../pager';
 import { GrantEditor, accessLines, withoutRepeats } from './grant-editor';
 import { ConfirmDialog } from './live-bits';
-import { RoleContactsEditor, RoleDetails, RoleOfficesEditor, roleOfficeSections, roleOfficesReady, roleOfficesText } from './role-parts';
+import { RoleContactsEditor, RoleDetails, RoleOfficesEditor, roleOfficesReady, roleOfficesText } from './role-parts';
 import { OfficeAccessApi } from '../../core/office-access-api';
 
 type RoleTab = 'details' | 'access' | 'offices' | 'contacts' | 'people';
@@ -93,7 +93,7 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
             @if (mayDelete(r)) { <button type="button" class="btn small danger" (click)="startDelete()"><app-icon name="trash" [size]="14" />Delete</button> }
           </div>
           <div class="tabs" role="tablist" aria-label="Parts of the role">
-            @for (t of tabs(); track t.key) {
+            @for (t of tabs; track t.key) {
               <button type="button" role="tab" [id]="'rt-' + t.key" [attr.aria-selected]="openTab() === t.key" [attr.aria-controls]="'rp-' + t.key" [class.on]="openTab() === t.key" (click)="setTab(t.key)">
                 {{ t.label }}@if (t.key === 'people') { <span class="c">{{ r.holders.length }}</span> }@if (changedTab(t.key)) { <span class="dot" aria-label="changed"></span> }
               </button>
@@ -105,7 +105,7 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
                 <app-role-details [(value)]="details" [locked]="!mayGive() || viewingAs() || saving()" [officeNames]="officeNames()" [groupNames]="groupNames()" />
                 <dl class="gives" aria-label="What the role gives">
                   <div><dt>What it can do</dt><dd>{{ sectionsText() }}</dd><button type="button" class="btn small" (click)="setTab('access')">Change</button></div>
-                  @if (hasOffices()) { <div><dt>Offices</dt><dd>{{ officesText() }}</dd><button type="button" class="btn small" (click)="setTab('offices')">Change</button></div> }
+                  <div><dt>Offices</dt><dd>{{ officesText() }}</dd><button type="button" class="btn small" (click)="setTab('offices')">Change</button></div>
                   <div><dt>Emergency contacts</dt><dd>{{ contactsText() }}</dd><button type="button" class="btn small" (click)="setTab('contacts')">Change</button></div>
                 </dl>
               }
@@ -124,7 +124,7 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
                 } @else { <p class="muted">The list of sections couldn't be read. <button type="button" class="btn small" (click)="load()">Try again</button></p> }
               }
               @case ('offices') {
-                <app-role-offices [(value)]="roleOffices" [tabs]="draft().tabs" [roleOffice]="details().office" [offices]="officeList()" [locked]="!mayGive() || viewingAs() || saving()" />
+                <app-role-offices [(value)]="roleOffices" [tabs]="draft().tabs" [roleOffice]="details().office" [offices]="officeList()" [locked]="!mayGive() || viewingAs() || saving()" [accessLink]="true" (toAccess)="setTab('access')" />
               }
               @case ('contacts') {
                 <app-role-contacts [(draft)]="draft" [(area)]="area" [barangayRole]="details().scope === 'barangay'" [canToggle]="toggleCheck" [locked]="!mayGive() || viewingAs() || saving()" />
@@ -234,10 +234,9 @@ export class RolesLive {
   private readonly toasts = inject(Toasts);
   private readonly coord = inject(CoordinationApi);
   readonly accessTab = tabByKey('access')!;
-  /** Offices shows only for a role that opens a Sakuna section whose records belong to offices. */
-  protected readonly hasOffices = computed(() => roleOfficeSections(this.draft().tabs).length > 0);
-  protected readonly tabs = computed(() => TABS.filter((t) => t.key !== 'offices' || this.hasOffices()));
-  protected readonly openTab = computed<RoleTab>(() => (this.tab() === 'offices' && !this.hasOffices() ? 'details' : this.tab()));
+  /** Owner, 19 Dec 2026: Offices shows on every role, as New role always has the step. */
+  protected readonly tabs = TABS;
+  protected readonly openTab = computed<RoleTab>(() => this.tab());
   protected readonly levels = LEVELS;
   protected readonly pageSize = 10;
   readonly roles = signal<RoleRecord[]>([]);

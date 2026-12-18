@@ -20,7 +20,8 @@ since 19 December 2026 (option A, below). Anyone who can open Permissions but no
 - **Roles › Offices** (`RoleOfficesEditor` in `pages/live/role-parts.ts`): for each Sakuna section the role opens whose
   records belong to offices (Command & response, Advisories & alerts, Damage & needs, Reports & executive, Evacuee
   monitoring, Relief & logistics), whose records its people see: its own office (the default), every office, offices
-  chosen by hand, or no office. The tab shows only on a role that opens such a section. New role has the same step,
+  chosen by hand, or no office. The tab shows on every role (owner, 19 Dec 2026); on one with no Sakuna page it says so and
+  opens What it can do. New role has the same step,
   between What it can do and Emergency contacts. The backend keeps it on the role (`offices`, Milagros-Backend,
   19 Dec 2026); changing it needs Grant on Roles.
 - **Giving the role sets them.** In the sections the role sets, the person's offices become the role's

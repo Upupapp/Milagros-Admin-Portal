@@ -295,7 +295,7 @@ describe('A5 roles (API mode)', () => {
     next().click();
     // Option A (owner, 19 Dec 2026): Offices comes next; a role with no Sakuna section needs none.
     await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('Offices'));
-    expect(text()).toContain('This role opens no Sakuna section, so it needs no offices.');
+    expect(text()).toContain('This role opens no Sakuna page yet, so its people see no office');
     next().click();
     await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('Emergency contacts'));
     expect(text()).toContain('What they can do with emergency contacts');
@@ -344,10 +344,21 @@ describe('A5 roles (API mode)', () => {
     expect(Array.from(body.querySelectorAll('[role=tab]')).map((t) => t.textContent!.replace(/\d+$/, '').trim())).toEqual([
       'Details',
       'What it can do',
+      'Offices',
       'Emergency contacts',
       'People',
     ]);
-    // Offices (option A) shows only on a role that opens a Sakuna section with office records; Desk clerk opens none.
+    // Offices shows on every role (owner, 19 Dec 2026); Desk clerk opens no Sakuna page, so it says so and leads to What it can do.
+    const tabNamed = (l: string) =>
+      Array.from(body.querySelectorAll<HTMLButtonElement>('[role=tab]')).find((t) => t.textContent!.trim().startsWith(l))!;
+    tabNamed('Offices').click();
+    await settle(() => text().includes('This role opens no Sakuna page yet'));
+    Array.from(body.querySelectorAll<HTMLButtonElement>('app-role-offices button'))
+      .find((b) => b.textContent!.trim() === 'Open What it can do')!
+      .click();
+    await settle(() => tabNamed('What it can do').getAttribute('aria-selected') === 'true');
+    tabNamed('Details').click();
+    await settle(() => tabNamed('Details').getAttribute('aria-selected') === 'true');
     // The level filter and the search.
     const seg = (l: string) =>
       Array.from(body.querySelectorAll<HTMLButtonElement>('.segs button')).find((b) => b.textContent!.trim() === l)!;
