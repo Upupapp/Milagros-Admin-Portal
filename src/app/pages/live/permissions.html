@@ -41,7 +41,7 @@
     >Staff member<select [ngModel]="target()?.id??''" (ngModelChange)="select($event)" [disabled]="locked()||dirty()">
       <option value="">Choose a staff member</option>
       @for(u of editable();track u.id){
-      <option [value]="u.id">{{u.name}} · {{w(u.role)}}{{u.disabled_at?' · disabled account':''}}</option>
+      <option [value]="u.id">{{u.name}}, {{w(u.role)}}{{u.disabled_at?', turned off':''}}</option>
       }
     </select></label
   >
@@ -113,7 +113,7 @@
 </section>
 <section class="card stack">
   <h2>Review and save</h2>
-  <p>{{addedLines().length}} to give · {{removedLines().length}} to take away. Everything else stays as it is.</p>
+  <p>{{addedLines().length}} to give and {{removedLines().length}} to take away. Everything else stays as it is.</p>
   <div class="change-list">
     @if(addedLines().length){
     <h3>Give access</h3>
@@ -144,7 +144,7 @@
 </section>
 } @if(conflict()||requiresReadback()){
 <section class="note warn">
-  <h2>{{conflict()?'Newer server access · edits retained':'Current readback required'}}</h2>
+  <h2>{{conflict()?'Someone changed their access; your edits are kept':'Check their current access'}}</h2>
   <p>
     Someone else changed this staff member’s access, so nothing was saved. Reload their current access, compare it with your changes, then
     edit again.

@@ -231,7 +231,7 @@ describe('AC 1.3 office assignment hint on the advisory library', () => {
     const { fixture, hint } = await render(0);
     expect(hint.asked).toEqual(['alert']);
     expect(hintText(fixture)).toContain('Why is this queue empty?');
-    expect(hintText(fixture)).toContain('Advisories & alerts advisory registry shows only records from the offices assigned to you');
+    expect(hintText(fixture)).toContain('advisory registry (Advisories & alerts) shows only records from the offices assigned to you');
   });
   it('stays hidden once an office is assigned', async () => {
     const { fixture } = await render(1);

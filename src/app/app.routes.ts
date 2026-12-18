@@ -369,7 +369,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'access', sub: 'admin-users' },
-        title: 'Relief review assignments · Milagros Admin',
+        title: 'Relief reviews · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-intake-assignments').then((m) => m.ReliefIntakeAssignmentsPage),
       },
       // Redesign A (owner's pick, 16 Dec 2026): one page per relief request. `needs` lists them; `needs/:id` opens a

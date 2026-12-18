@@ -57,7 +57,7 @@ describe('ReliefIntakeAssignmentsPage', () => {
   it('loads the routed staff account for an administrator with Grant or Revoke', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('admin-person', 'staff-target');
-    expect(x.render()).toContain('Relief review assignments');
+    expect(x.render()).toContain('Relief reviews');
   });
 
   it('keeps the controls closed without Admin users View, without Grant or Revoke, or while viewing as someone else', async () => {

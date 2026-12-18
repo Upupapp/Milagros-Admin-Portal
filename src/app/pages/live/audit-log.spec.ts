@@ -100,6 +100,40 @@ describe('Audit log sentences (Flow 4)', () => {
     });
     expect(auditSentence(note)).toBe('Changed the role Content editor');
   });
+  it('says which account change, whose offices in which section, barangays only, and a role put back (owner, 19 Dec 2026)', () => {
+    const off = entry('o', 'staff_user.update', 'staff_user', {
+      entity_id: 'editor1',
+      before: { name: 'Content Editor 1', disabled_at: null },
+      after: { name: 'Content Editor 1', disabled_at: '2026-12-19T00:00:00Z' },
+    });
+    expect(auditSentence(off, names)).toBe("Turned off Content Editor 1's account");
+    const on = { ...off, before: off.after, after: off.before };
+    expect(auditSentence(on, names)).toBe("Turned on Content Editor 1's account");
+    const offices = entry('d', 'damage.office_access', 'damage_office_access', { after: { person_id: 'editor1', office_ids: ['o1'] } });
+    expect(auditSentence(offices, names)).toBe("Changed Content Editor 1's offices for Damage & needs");
+    expect(auditRecord(offices, names)).toEqual({ text: 'Content Editor 1', link: '/access/admin-users', query: { person: 'editor1' } });
+    const cmd = entry('c', 'command.office_access', 'command_office_access', { after: { person_id: 'editor1' } });
+    expect(auditSentence(cmd, names)).toBe("Changed Content Editor 1's offices for Incident reports");
+    const tabs = { sakuna: { subs: ['hotlines'], items: {} } };
+    const brgy = entry('b', 'staff_user.grants.update', 'staff_user', {
+      entity_id: 'editor1',
+      before: { scope: 'lgu', tabs },
+      after: { scope: ['Tawad'], tabs: { sakuna: { items: {}, subs: ['hotlines'] } } },
+    });
+    expect(auditSentence(brgy, names)).toBe('Changed which barangays Content Editor 1 works in');
+    const back = entry('r', 'role.restore', 'role', { entity_id: 'tourism', after: { title: 'Tourism Officer' } });
+    expect(auditSentence(back)).toBe('Put back the role Tourism Officer');
+  });
+  it('keeps turning an account off and then on as two entries', () => {
+    const a = entry('a', 'staff_user.update', 'staff_user', {
+      actor_user_id: 'u',
+      entity_id: 'editor1',
+      at: '2026-12-12T01:00:30Z',
+      after: { disabled_at: null },
+    });
+    const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z', after: { disabled_at: '2026-12-12T01:00:00Z' } };
+    expect(withoutRepeats([a, b]).map((x) => x.id)).toEqual(['a', 'b']);
+  });
   it('shows a repeat of the same entry once', () => {
     const a = entry('a', 'view_as.start', 'staff_user', { actor_user_id: 'u', entity_id: 'editor1', at: '2026-12-12T01:00:03Z' });
     const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z' };

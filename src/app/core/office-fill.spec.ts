@@ -1,4 +1,5 @@
-import { fillOfficesFromRole, fillWords, officeFor, officeIdsFor, sectionsWithQueues } from './office-fill';
+import { fillContactsFromRole, fillOfficesFromRole, fillWords, officeFor, officeIdsFor, sectionsWithQueues } from './office-fill';
+import type { CoordinationApi } from './coordination-api';
 import type { DomainSpec, Holding, OfficeAccessApi } from './office-access-api';
 
 describe('Offices from the role (owner, 18 Dec 2026)', () => {
@@ -74,9 +75,37 @@ describe('Offices set on the role (owner, 19 Dec 2026, option A)', () => {
     ]);
     expect(r).toEqual({
       filled: ['Advisories & alerts', 'Damage & needs'],
-      kept: ['Command & response'],
+      kept: ['Incident reports'],
       needsSuperAdmin: [],
       noOffice: false,
     });
+  });
+});
+
+describe('Contacts from the role (owner, 19 Dec 2026)', () => {
+  const tabs = { sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } };
+  const coord = (scope: unknown) => {
+    const assigned: unknown[] = [];
+    const api = {
+      assignment: async () => ({ scope, version: 4 }),
+      context: async () => ({ choices: { offices: [{ id: 'o1', name: 'MDRRMO' }] } }),
+      barangays: async () => ({ items: [{ id: 'b1', name: 'Tawad' }] }),
+      assign: async (_p: string, body: unknown) => {
+        assigned.push(body);
+      },
+    } as unknown as CoordinationApi;
+    return { api, assigned };
+  };
+  const role = { lgu: true, office_ids: [], barangay_ids: [] };
+  it('replaces the area they have with the contacts the role sets when giving the role', async () => {
+    const c = coord({ lgu: false, office_ids: ['o9'], barangay_ids: [] });
+    const words = await fillContactsFromRole(c.api, { personId: 'p1', tabs, scope: 'lgu' }, 'MDRRMO', role, true);
+    expect(c.assigned).toEqual([{ lgu: true, office_ids: [], barangay_ids: [], event_ids: [], centre_ids: [], expected_version: 4 }]);
+    expect(words).toBe('They see every emergency contact, as their role sets.');
+  });
+  it("keeps the area they have when only filling (Back to the role's access)", async () => {
+    const c = coord({ lgu: false, office_ids: ['o9'], barangay_ids: [] });
+    expect(await fillContactsFromRole(c.api, { personId: 'p1', tabs, scope: 'lgu' }, 'MDRRMO', role, false)).toBe('');
+    expect(c.assigned).toEqual([]);
   });
 });

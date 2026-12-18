@@ -1,6 +1,6 @@
-<app-page-frame [tab]="tab" active="admin-users" title="Relief review assignments" desc="Which relief requests a staff member reviews." [live]="true">
- <a inBanner class="btn light" routerLink="/access/admin-users" [queryParams]="{ person: target() }">Back to the staff member</a>
-</app-page-frame>
+<!-- Owner, 19 Dec 2026: the same as a person's other pages (Offices, What they can do, Emergency contacts): their name in
+     the description and a back link to their page, not a banner button. -->
+<app-page-frame [tab]="tab" active="admin-users" title="Relief reviews" [desc]="'Which relief requests ' + (model.control()?.target?.label ?? 'this staff member') + ' reviews.'" [live]="true" [backTo]="{ label: model.control()?.target?.label ?? 'Back to their page', link: '/access/admin-users', query: { person: target() } }" />
 @if (!canView()) {
  <section class="card"><h2>Assignment controls unavailable</h2><p>Use your actual account with Admin users visibility and Permissions Grant or Revoke access.</p></section>
 } @else {
@@ -14,15 +14,15 @@
  }
  @if (model.conflict() && !model.pending()) {
   <section class="card stack"><h2>Review current assignments</h2><p>The previous selection is no longer ready to change. Load and review the current record first.</p><button class="btn" type="button" [disabled]="model.busy()" (click)="model.compare()">Load current records</button>
-  @if (model.comparison(); as current) {<p>Current account: {{current.target.label}} · {{current.target.active?'Active':'Turned off'}}.</p>@for(record of current.assignments;track record.id){<p>{{scopeLabel(record.scope)}} · {{record.active?'Active':'Revoked'}}</p>}<button class="btn" type="button" [disabled]="model.busy()" (click)="model.adopt()">Use these records and choose again</button>}
+  @if (model.comparison(); as current) {<p>Current account: {{current.target.label}}, {{current.target.active?'active':'turned off'}}.</p>@for(record of current.assignments;track record.id){<p>{{scopeLabel(record.scope)}} · {{record.active?'Active':'Revoked'}}</p>}<button class="btn" type="button" [disabled]="model.busy()" (click)="model.adopt()">Use these records and choose again</button>}
   </section>
  }
  @if (model.control(); as control) {
   <section class="card stack"><div class="summary"><div><h2>{{control.target.label}}</h2><p>{{control.target.active?'Active account':'Account turned off'}}</p></div><p class="muted">Current as of {{control.server_time | manila}}</p></div>
-   <p class="notice">This lets the staff member review relief requests for the chosen programs. They still need the Relief permissions and access to the barangays. It doesn’t approve any request or change stock.</p>
+   <p class="notice">This lets them review relief requests. They still need Relief &amp; logistics in What they can do and the barangays. It doesn’t approve any request or change stock.</p>
    <h3>Recorded assignments</h3>
    @for (record of control.assignments;track record.id) {<article class="entry"><h3>{{scopeLabel(record.scope)}}</h3><p>{{record.active?'Active':'Revoked'}}</p><p class="muted">Recorded {{record.recorded_at | manila:'exact'}}</p></article>} @empty {<p>No relief review assignments recorded.</p>}
-   <label class="field">What they review<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="model.selected()" (ngModelChange)="model.select($event)" [disabled]="model.locked()"><option value="">Choose what they review</option><option value="overall">All of Tulong (every program, and requests with no program yet)</option>@for (program of model.programs();track program.key) {<option [value]="'program:'+program.key">{{program.label}}</option>}</select></label>
+   <label class="field">What they review<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="model.selected()" (ngModelChange)="model.select($event)" [disabled]="model.locked()"><option value="">Choose what they review</option><option value="overall">Every relief request, new ones included</option>@for (program of reliefPrograms();track program.key) {<option [value]="'program:'+program.key">Only {{program.label}}</option>}</select></label>
    @if (model.record(); as record) {<p>Selected assignment is {{record.active?'active':'revoked'}}.</p>}
    @if (!control.target.active) {<p class="notice warning">This account is turned off. An existing assignment can be revoked; activation is unavailable.</p>}
    @for(r of control.capabilities.grant.reasons;track $index){<p class="muted">Activation: {{reason(r.code)}}</p>}

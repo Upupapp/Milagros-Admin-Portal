@@ -10,8 +10,8 @@ import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { OfficeAccessApi } from '../../core/office-access-api';
 import { CoordinationApi } from '../../core/coordination-api';
-import { contactActionWords, contactActions } from '../../core/contacts-access';
-import { fillContactsFromRole, fillOfficesFromRole, fillWords } from '../../core/office-fill';
+import { setUpFromRole } from '../../core/office-fill';
+import { RoleGives } from './role-gives';
 import type { PermissionCatalog, PermissionUserDetail } from '../../core/admin-permissions-api';
 import { plainKey } from '../../core/plain-words';
 import { Toasts } from '../../core/toast';
@@ -41,11 +41,11 @@ export function validStaffCreatePending(value: unknown, actor: string): value is
 }
 @Component({
   selector: 'app-staff-create',
-  imports: [DidNote, FormsModule, RouterLink, InfoTip, PageFrame],
+  imports: [DidNote, FormsModule, RouterLink, InfoTip, PageFrame, RoleGives],
   templateUrl: './staff-create.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    ':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}input,select,textarea{max-width:100%;min-width:0}fieldset{min-width:0;border:0;padding:0;margin:0}p,dd,code{overflow-wrap:anywhere}.scope-list{display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-5);max-height:18rem;overflow:auto}.scope-list legend{margin-bottom:var(--s-2)}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s-3)}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}dl.preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--s-2);margin:0}dl.preview div{padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-wash)}dl.preview dt{font-size:var(--fs-sm);color:var(--muted)}dl.preview dd{margin:0;font-weight:500}dl.preview small{display:block;margin-top:var(--s-1);color:var(--muted);font-size:var(--fs-sm);font-weight:400}',
+    ':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}input,select,textarea{max-width:100%;min-width:0}fieldset{min-width:0;border:0;padding:0;margin:0}p,dd,code{overflow-wrap:anywhere}.scope-list{display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-5);max-height:18rem;overflow:auto}.scope-list legend{margin-bottom:var(--s-2)}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s-3)}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}.wrap .why{align-self:center}',
   ],
 })
 export class StaffCreatePage {
@@ -147,11 +147,13 @@ export class StaffCreatePage {
   /** What is still missing, in words. */
   readonly missing = computed(() => {
     const b = this.body();
-    if (!b.name) return 'Type their name.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)) return 'Type their email.';
-    if (this.roles().length && !this.role()) return 'Choose their role.';
-    if (!this.scopeMode()) return 'Choose their barangays.';
-    if (this.scopeMode() === 'barangays' && !this.selected().length) return 'Tick at least one barangay.';
+    if (!b.name) return 'Still needed: their name.';
+    if (!b.email) return 'Still needed: their email.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email))
+      return 'Check their email: it needs a name, @ and a domain, like name@milagros.gov.ph.';
+    if (this.roles().length && !this.role()) return 'Still needed: their role.';
+    if (!this.scopeMode()) return 'Still needed: their barangays.';
+    if (this.scopeMode() === 'barangays' && !this.selected().length) return 'Still needed: at least one barangay.';
     return '';
   });
   private epoch = 0;
@@ -274,33 +276,8 @@ export class StaffCreatePage {
     }
     this.review.set(false);
   }
-  /** The sections a role opens, by name. */
   /** Office and barangay names, for saying which contacts a role gives. */
   private readonly places = signal<Map<string, string>>(new Map());
-  /** "See contacts only (view only): MDRRMO in Tawad", from the role (owner, 18 Dec 2026). */
-  contactsOf(r: StaffRoleOption) {
-    const acts = contactActions(r.grant);
-    if (!acts.includes('View')) return "Can't open emergency contacts";
-    const a = r.contacts,
-      n = this.places();
-    const which = !a
-      ? r.office
-        ? 'the contacts of ' + r.office
-        : 'none until chosen on their page'
-      : a.lgu
-        ? 'all contacts'
-        : (a.office_ids.map((id) => n.get(id) ?? 'an office').join(', ') || 'no office') +
-          (a.barangay_ids.length
-            ? ' in ' + a.barangay_ids.map((id) => n.get(id) ?? 'a barangay').join(', ')
-            : r.scope === 'barangay'
-              ? ' in their barangays'
-              : '');
-    return contactActionWords(acts) + '; ' + which + '.';
-  }
-  sectionsOf(r: StaffRoleOption) {
-    const tabs = Object.keys(r.grant ?? {});
-    return tabs.length ? tabs.map((t) => tabByKey(t)?.label ?? t).join(', ') : 'Nothing yet (set it in Roles)';
-  }
   /** Create account: one press, no separate review step. */
   async create() {
     this.touched.set(true);
@@ -440,33 +417,13 @@ export class StaffCreatePage {
     try {
       const withRole = await this.api.applyRole(created.id, r.key, created.version);
       if (epoch !== this.epoch) return;
-      let words = '';
-      if (r.office || r.contacts || r.offices) {
-        try {
-          const me = this.access.signedIn();
-          const tabs = withRole.person?.tabs ?? {};
-          const f = await fillOfficesFromRole(
-            this.injector.get(OfficeAccessApi),
-            { personId: created.person_id, profileId: created.id, tabs },
-            r.office ?? '',
-            !!me?.superAdmin && !this.access.viewingAs(),
-            r.offices ?? null,
-          );
-          words = r.office || r.offices ? fillWords(f, r.office ?? '') : '';
-          words = (
-            words +
-            ' ' +
-            (await fillContactsFromRole(
-              this.injector.get(CoordinationApi),
-              { personId: created.person_id, tabs, scope: withRole.scope },
-              r.office ?? '',
-              r.contacts ?? null,
-            ))
-          ).trim();
-        } catch {
-          words = "Their Sakuna offices and emergency contacts couldn't be set from the role; set them on their page.";
-        }
-      }
+      const me = this.access.signedIn();
+      const words = await setUpFromRole(
+        { offices: this.injector.get(OfficeAccessApi), coord: this.injector.get(CoordinationApi) },
+        { personId: created.person_id, profileId: created.id, tabs: withRole.person?.tabs ?? {}, scope: withRole.scope },
+        r,
+        !!me?.superAdmin && !this.access.viewingAs(),
+      );
       if (!this.clear(p)) return;
       const done = `${created.name}'s account is ready with the role ${r.title}.`;
       this.toasts.success(done);

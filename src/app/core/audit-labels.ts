@@ -1,3 +1,4 @@
+import { DOMAINS } from './office-access-api';
 import { fmtDate } from './dates';
 /**
  * Plain words for the server's audit log (`GET /staff/audit-log`). The server records a dotted action key
@@ -241,14 +242,39 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
         was = str(b['role']);
       return to ? `Gave ${who} the role ${to}${was && was !== to ? ` (was ${was})` : ''}` : `Gave ${who} a role`;
     }
-    case 'staff_user.grants.update':
-      return `Changed what ${subjectName(e, n) || 'a staff member'} can open and do`;
+    case 'staff_user.grants.update': {
+      const who = subjectName(e, n) || 'a staff member';
+      const sameTabs = JSON.stringify(sortDeep(a['tabs'] ?? null)) === JSON.stringify(sortDeep(b['tabs'] ?? null));
+      return sameTabs && JSON.stringify(a['scope'] ?? null) !== JSON.stringify(b['scope'] ?? null)
+        ? `Changed which barangays ${who} works in`
+        : `Changed what ${who} can open and do`;
+    }
     case 'view_as.start':
       return `Looked at the portal as ${e.viewing_as_name || subjectName(e, n) || 'another staff member'}`;
     case 'coordination.scope_assign': {
       const id = str(a['person_id']);
       return `Set which emergency contacts ${(id && n?.people.get(id)) || 'a staff member'} can see`;
     }
+    // Owner, 19 Dec 2026: an account turned off or on, renamed or given a title says which.
+    case 'staff_user.update': {
+      const who = subjectName(e, n) || 'a staff member';
+      if (!!a['disabled_at'] !== !!b['disabled_at']) return a['disabled_at'] ? `Turned off ${who}'s account` : `Turned on ${who}'s account`;
+      if (str(a['role']) && str(a['role']) !== str(b['role'])) return `Set ${who}'s role title to ${str(a['role'])}`;
+      if (str(a['name']) && str(a['name']) !== str(b['name'])) return `Renamed ${str(b['name']) || 'a staff member'} to ${str(a['name'])}`;
+      return `Updated ${who}'s account`;
+    }
+    case 'command.office_access':
+    case 'alert.office_access':
+    case 'damage.office_access':
+    case 'report.office_access':
+    case 'evacuation.assign_scope':
+    case 'relief.assign_scope': {
+      const id = str(a['person_id']) || str(b['person_id']);
+      const section = DOMAINS.find((d) => d.key === e.action.split('.')[0])?.label ?? 'a Sakuna section';
+      return `Changed ${(id && n?.people.get(id)) || 'a staff member'}'s offices for ${section}`;
+    }
+    case 'role.restore':
+      return `Put back the role ${str(a['title']) || e.entity_id || ''}`.trim();
     // Roles carry access (owner, 18 Dec 2026), so a role's entry names it and says whether its access changed.
     case 'role.create':
       return `Added the role ${str(a['title']) || e.entity_id || ''}`.trim();
@@ -266,12 +292,40 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
   return contact ? base.replace(/\ban? emergency contact$/, 'the emergency contact ' + contact) : base;
 }
 
+/** The rows that hold one person's offices in one Sakuna section. */
+const OFFICE_ENTITIES = new Set([
+  'command_office_access',
+  'alert_office_access',
+  'damage_office_access',
+  'report_office_access',
+  'evacuation_access',
+  'relief_access',
+]);
+/** A value with its object keys sorted, so the same access saved in another order compares equal. */
+function sortDeep(x: unknown): unknown {
+  if (Array.isArray(x)) return x.map(sortDeep);
+  if (!x || typeof x !== 'object') return x;
+  return Object.fromEntries(
+    Object.keys(x as object)
+      .sort()
+      .map((k) => [k, sortDeep((x as Record<string, unknown>)[k])]),
+  );
+}
+
 /** The record an entry is about, by name where known, and where to open it (Admin users, or the contact's history). */
 export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link: string | null; query: Record<string, string> | null } {
   if (e.entity === 'staff_user' && e.entity_id)
     return { text: subjectName(e, n) || recordLabel(e.entity), link: '/access/admin-users', query: { person: e.entity_id } };
   if (e.entity === 'coordination_access') {
     const id = str(obj(e.after)['person_id']);
+    return {
+      text: (id && n?.people.get(id)) || recordLabel(e.entity),
+      link: id ? '/access/admin-users' : null,
+      query: id ? { person: id } : null,
+    };
+  }
+  if (OFFICE_ENTITIES.has(e.entity)) {
+    const id = str(obj(e.after)['person_id']) || str(obj(e.before)['person_id']);
     return {
       text: (id && n?.people.get(id)) || recordLabel(e.entity),
       link: id ? '/access/admin-users' : null,
@@ -304,6 +358,8 @@ export function withoutRepeats(rows: AuditEntry[]): AuditEntry[] {
       prev.entity_id === x.entity_id &&
       prev.actor_user_id === x.actor_user_id &&
       prev.viewing_as_person_id === x.viewing_as_person_id &&
+      // Turning an account off and then on is two changes, not a repeat (owner, 19 Dec 2026).
+      JSON.stringify(prev.after ?? null) === JSON.stringify(x.after ?? null) &&
       Math.abs(Date.parse(prev.at) - Date.parse(x.at)) < 120_000;
     if (!same) out.push(x);
   }

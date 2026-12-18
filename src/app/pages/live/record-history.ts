@@ -4,7 +4,7 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, describeError } from '../../core/api-client';
 import { AuditEntry, AuditNames, actorLabel, auditRecord, auditSentence, isView, recordLabel } from '../../core/audit-labels';
 import { fmtDate, manilaDay, timeOfDay } from '../../core/dates';
-import { tabByKey } from '../../core/nav';
+import { TABS, tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
@@ -50,8 +50,8 @@ const LABELS: Record<string, string> = {
   grant: 'What this role can do',
   scope: 'Barangays',
   role: 'Role',
-  office_access: 'Office assignments',
-  officeAccess: 'Office assignments',
+  office_access: 'Offices',
+  officeAccess: 'Offices',
   disabled_at: 'Turned off',
   email: 'Email',
   name: 'Name',
@@ -75,11 +75,30 @@ export function valueWords(key: string, v: unknown): string {
   }
   // Access trees (sections → pages) read as their section names.
   if (key === 'tabs' || key === 'grant') {
-    const names = Object.keys(obj(v)).map((t) => tabByKey(t)?.label ?? t);
+    // In the sidebar's order, so the same sections never read as a change (owner, 19 Dec 2026).
+    const order = (t: string) => TABS.findIndex((x) => x.key === t);
+    const names = Object.keys(obj(v))
+      .sort((x, y) => order(x) - order(y))
+      .map((t) => tabByKey(t)?.label ?? t);
     return names.length ? names.join(', ') : 'Nothing';
   }
   const n = Object.keys(obj(v)).length;
   return n === 1 ? '1 detail' : n + ' details';
+}
+
+/** A value as JSON with every object's keys sorted, so the same value saved in another order is not a change. */
+function canonical(v: unknown): string {
+  const sort = (x: unknown): unknown =>
+    Array.isArray(x)
+      ? x.map(sort)
+      : x && typeof x === 'object'
+        ? Object.fromEntries(
+            Object.keys(x as object)
+              .sort()
+              .map((k) => [k, sort((x as Record<string, unknown>)[k])]),
+          )
+        : x;
+  return JSON.stringify(sort(v));
 }
 
 /** What a change did, field by field: the top-level fields whose value differs before and after. */
@@ -89,7 +108,7 @@ export function changedFields(e: Pick<AuditEntry, 'before' | 'after'>): Change[]
   if (!Object.keys(b).length || !Object.keys(a).length) return [];
   const out: Change[] = [];
   for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
-    if (QUIET.has(k) || JSON.stringify(b[k] ?? null) === JSON.stringify(a[k] ?? null)) continue;
+    if (QUIET.has(k) || canonical(b[k] ?? null) === canonical(a[k] ?? null)) continue;
     const label = LABELS[k] ?? plainKey(k.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase());
     const before = valueWords(k, b[k]),
       after = valueWords(k, a[k]);
@@ -98,7 +117,7 @@ export function changedFields(e: Pick<AuditEntry, 'before' | 'after'>): Change[]
       before === after && (k === 'tabs' || k === 'grant')
         ? 'Pages or actions changed in ' +
           Object.keys({ ...obj(b[k]), ...obj(a[k]) })
-            .filter((t) => JSON.stringify(obj(b[k])[t] ?? null) !== JSON.stringify(obj(a[k])[t] ?? null))
+            .filter((t) => canonical(obj(b[k])[t] ?? null) !== canonical(obj(a[k])[t] ?? null))
             .map((t) => tabByKey(t)?.label ?? t)
             .join(', ')
         : undefined;

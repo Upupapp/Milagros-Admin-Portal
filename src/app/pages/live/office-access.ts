@@ -140,7 +140,7 @@ export class OfficeAccessPage {
   protected readonly editReason = computed(() => {
     if (this.access.viewingAs()) return 'You are viewing as another person. Return to your own account to change assignments.';
     if (this.domain().superAdminOnly)
-      return 'Only the Super Admin, signed in as themselves, can change ' + this.domain().item + ' assignments.';
+      return 'Only the Super Admin, signed in as themselves, can change ' + this.domain().label + ' assignments.';
     return 'Changing assignments needs Grant and Revoke on Access control › Permissions.';
   });
   protected readonly mayOpenPermissions = computed(() => this.access.mode === 'api' && this.canView());
@@ -346,8 +346,8 @@ export class OfficeAccessPage {
       this.holdingsError.set(
         e instanceof ApiError && e.status === 403
           ? d.superAdminOnly
-            ? 'Only the Super Admin, signed in as themselves, can see and change ' + d.item + ' assignments.'
-            : 'Your account cannot read ' + d.item + ' assignments. Ask for View on Access control › Permissions.'
+            ? 'Only the Super Admin, signed in as themselves, can see and change ' + d.label + ' assignments.'
+            : 'Your account cannot read ' + d.label + ' assignments. Ask for View on Access control › Permissions.'
           : describeError(e),
       );
     } finally {
@@ -478,8 +478,15 @@ export class OfficeAccessPage {
   }
   protected changeText(c: { kind: string; id: string; give: boolean }) {
     if (c.kind === 'all-events') return c.give ? 'Every event (no event limit)' : 'Limit to chosen events';
-    const what = c.kind === 'office' ? 'Office' : c.kind === 'events' ? 'Event' : c.kind === 'centres' ? 'Receiving center' : 'Warehouse';
-    return what + ': ' + this.label(c.kind, c.id);
+    const what =
+      c.kind === 'office'
+        ? 'the office'
+        : c.kind === 'events'
+          ? 'the event'
+          : c.kind === 'centres'
+            ? 'the receiving center'
+            : 'the warehouse';
+    return what + ' ' + this.label(c.kind, c.id);
   }
   protected officeNames(h: Holding) {
     return h.office_ids.map((id) => this.label('office', id));
@@ -509,9 +516,9 @@ export class OfficeAccessPage {
       case 'assigned':
         return 'Sees ' + r.holding.office_ids.length + (r.holding.office_ids.length === 1 ? ' office' : ' offices');
       case 'waiting':
-        return "Has an office, but can't open " + d.item;
+        return "Has an office, but can't open " + d.label;
       default:
-        return "Can't open " + d.item;
+        return "Can't open " + d.label;
     }
   }
   /**
@@ -551,7 +558,7 @@ export class OfficeAccessPage {
     }
     await this.loadHoldings();
     const msg =
-      (done.length ? `Filled ${d.item} from their roles' offices for ${done.join(', ')}.` : '') +
+      (done.length ? `Filled ${d.label} from their roles' offices for ${done.join(', ')}.` : '') +
       (failed.length ? ` Couldn't fill ${failed.join(', ')}; open them to set it.` : '');
     this.notice.set(msg.trim());
     if (done.length) this.toasts.success(`Filled ${done.length} from their roles.`);
@@ -602,7 +609,7 @@ export class OfficeAccessPage {
           p.staff.name +
           (n ? ' now works in ' + n + (n === 1 ? ' office' : ' offices') : ' now has no office') +
           ' for ' +
-          d.item +
+          d.label +
           '. They see the change the next time their queue loads.',
       );
       if (this.live) await this.loadHoldings();
@@ -622,7 +629,7 @@ export class OfficeAccessPage {
           'Someone else changed ' +
             p.staff.name +
             "'s " +
-            d.item +
+            d.label +
             ' assignment while you had it open. The current assignment is shown above your changes; check them and save again.',
         );
       } else this.problem.set(describeError(e));
@@ -668,7 +675,7 @@ export class OfficeAssignmentHint {
       s = this.scope();
     if (!d || !s || s.offices === null) return '';
     if (s.offices === 0)
-      return 'Your ' + d.item + ' ' + d.queue + ' shows only records from the offices assigned to you, and you have none yet.';
+      return 'Your ' + d.queue + ' (' + d.label + ') shows only records from the offices assigned to you, and you have none yet.';
     if (d.key === 'evacuation' && s.extra === 0)
       return 'Transfers arrive in your receiving inbox only for receiving centers assigned to you, and you have none yet.';
     if (d.key === 'relief' && s.extra === 0) return 'Stock work shows only warehouses assigned to you, and you have none yet.';

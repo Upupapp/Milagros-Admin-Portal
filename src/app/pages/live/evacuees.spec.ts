@@ -478,7 +478,7 @@ describe('AC 1.3 office assignment hint on the family registry', () => {
     expect(hint.asked).toEqual(['evacuation']);
     expect(hintText(fixture)).toContain('Why is this queue empty?');
     expect(hintText(fixture)).toContain(
-      'Evacuee monitoring evacuee registry and receiving inbox shows only records from the offices assigned to you',
+      'evacuee registry and receiving inbox (Evacuees) shows only records from the offices assigned to you',
     );
   });
   it('stays hidden once an office and a receiving center are assigned', async () => {

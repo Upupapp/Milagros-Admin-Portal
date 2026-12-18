@@ -316,6 +316,52 @@ describe('A5 roles (API mode)', () => {
     });
   });
 
+  it('New role: Next stays on Offices until "Offices I choose" has an office (owner, 19 Dec 2026)', async () => {
+    fa.db['roles'].push({
+      key: 'damage-staff',
+      title: 'Sample damage staff',
+      office: 'MSWDO',
+      group: 'Sample',
+      level: 'Staff',
+      basis: 'Sample basis',
+      listed: true,
+      scope: 'lgu',
+      note: null,
+      grant: { sakuna: { subs: ['damage-and-needs'], items: { 'Damage & needs': ['View'] } } },
+      holders: [],
+      version: 1,
+      built_in: false,
+      customized_at: null,
+    } as unknown as ContentItem);
+    const { body, settle, text } = await open('/access/roles/new');
+    await settle(() => !!body.querySelector('input[name=role-title]'));
+    const next = () => Array.from(body.querySelectorAll<HTMLAnchorElement>('.pager a')).find((a) => a.textContent!.startsWith('Next'))!;
+    const step = () => body.querySelector('.steps [aria-current=step]')!.textContent!;
+    const title = body.querySelector<HTMLInputElement>('input[name=role-title]')!;
+    title.value = 'Records clerk';
+    title.dispatchEvent(new Event('input'));
+    await settle(() => !text().includes('Still needed'));
+    next().click();
+    await settle(() => step().includes('What it can do'));
+    const from = body.querySelector<HTMLSelectElement>('select[aria-label="Start from another role\'s access"]')!;
+    from.value = 'damage-staff';
+    from.dispatchEvent(new Event('change'));
+    next().click();
+    await settle(() => step().includes('Offices') && !!body.querySelector('app-role-offices select'));
+    const sel = body.querySelector<HTMLSelectElement>('app-role-offices select')!;
+    sel.value = 'list';
+    sel.dispatchEvent(new Event('change'));
+    await settle(() => text().includes('Still needed: at least one office, in Offices.'));
+    next().click();
+    await settle(() => text().includes('Still needed: at least one office, in Offices.'));
+    expect(step()).toContain('Offices');
+    sel.value = 'all';
+    sel.dispatchEvent(new Event('change'));
+    await settle(() => !text().includes('Still needed'));
+    next().click();
+    await settle(() => step().includes('Emergency contacts'));
+  });
+
   it('Roles: a two-line list with search and a level filter; the role on the right with four tabs and one Save', async () => {
     fa.db['roles'].push({
       key: 'mho',
@@ -423,7 +469,7 @@ describe('A5 roles (API mode)', () => {
     // Only the sections the role opens, each starting as the role's own office.
     const selects = () => Array.from(body.querySelectorAll<HTMLSelectElement>('app-role-offices select'));
     expect(Array.from(body.querySelectorAll('app-role-offices .lbl')).map((l) => l.textContent!.trim())).toEqual([
-      'Incident reports (Command & response)',
+      'Incident reports',
       'Damage & needs',
     ]);
     expect(selects().map((x) => x.value)).toEqual(['own', 'own']);

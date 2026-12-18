@@ -38,6 +38,11 @@ export interface DomainSpec {
   item: string;
   /** Its sub function slug. */
   slug: string;
+  /**
+   * The section's name as the sidebar shows it (owner, 19 Dec 2026: one name per section on every Access control page).
+   * `item` stays the access item's own name, used in grants.
+   */
+  label: string;
   /** What the assignment scopes, in the queue's words. */
   queue: string;
   /** Where that queue opens in the portal. */
@@ -52,6 +57,7 @@ export interface DomainSpec {
 export const DOMAINS: readonly DomainSpec[] = [
   {
     key: 'command',
+    label: 'Incident reports',
     item: 'Command & response',
     slug: 'command-and-response',
     queue: 'incident queue',
@@ -62,6 +68,7 @@ export const DOMAINS: readonly DomainSpec[] = [
   },
   {
     key: 'alert',
+    label: 'Advisories & alerts',
     item: 'Advisories & alerts',
     slug: 'advisories-and-alerts',
     queue: 'advisory registry',
@@ -72,6 +79,7 @@ export const DOMAINS: readonly DomainSpec[] = [
   },
   {
     key: 'damage',
+    label: 'Damage & needs',
     item: 'Damage & needs',
     slug: 'damage-and-needs',
     queue: 'assessment registry',
@@ -82,6 +90,7 @@ export const DOMAINS: readonly DomainSpec[] = [
   },
   {
     key: 'report',
+    label: 'Reports',
     item: 'Reports & executive',
     slug: 'reports-and-executive',
     queue: 'report library',
@@ -92,6 +101,7 @@ export const DOMAINS: readonly DomainSpec[] = [
   },
   {
     key: 'evacuation',
+    label: 'Evacuees',
     item: 'Evacuee monitoring',
     slug: 'evacuee-monitoring',
     queue: 'evacuee registry and receiving inbox',
@@ -102,6 +112,7 @@ export const DOMAINS: readonly DomainSpec[] = [
   },
   {
     key: 'relief',
+    label: 'Relief & logistics',
     item: 'Relief & logistics',
     slug: 'relief-and-logistics',
     queue: 'stock and relief work',

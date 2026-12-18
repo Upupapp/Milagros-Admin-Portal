@@ -14,7 +14,8 @@ import { CoordinationApi, scopeWords } from '../../core/coordination-api';
 import { contactActionWords, contactActions } from '../../core/contacts-access';
 import { load as loadSaved, save as saveSaved } from '../../core/persist';
 import { DOMAINS, DomainSpec, Holding, OfficeAccessApi, Ref, hasFunction } from '../../core/office-access-api';
-import { fillContactsFromRole, fillOfficesFromRole, fillWords, officeFor, officeIdsFor } from '../../core/office-fill';
+import { officeFor, officeIdsFor, setUpFromRole } from '../../core/office-fill';
+import { RoleGives } from './role-gives';
 
 /** A role change within this long of the one before it, back to what that one replaced, is a Put back of it. */
 const PUT_BACK_WINDOW_MS = 30 * 60 * 1000;
@@ -127,7 +128,8 @@ interface RoleOpt {
 interface RoleUndo {
   personId: string;
   name: string;
-  fromKey: string;
+  /** Null when the role they had isn't one of the roles (Put back then sets its title and its exact access). */
+  fromKey: string | null;
   fromTitle: string;
   toKey: string;
   scope: Scope;
@@ -164,7 +166,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
  */
 @Component({
   selector: 'app-live-admin-users',
-  imports: [PageFrame, ListState, ConfirmDialog, RouterLink, Icon],
+  imports: [PageFrame, ListState, ConfirmDialog, RouterLink, Icon, RoleGives],
   template: `
     <app-page-frame [tab]="tab" active="admin-users" title="Admin users" desc="Who can sign in to the portal." [live]="true">
       @if (mayCreate()) { <a inBanner class="btn light" routerLink="/access/admin-users/create"><app-icon name="plus" [size]="16" />Create staff account</a> }
@@ -222,7 +224,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
                   }
                 }</div>@if (mayChangeSections(u)) { <a class="btn small" routerLink="/access/permissions" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change what ' + u.name + ' can do'">Change</a> }</li>
             @if (mayOpenDirectoryAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Emergency contacts</span><b>{{ areaText(u) }}</b><span class="hint">{{ contactWords(u) }}</span>@if (mayLetThemSee(u)) { <button type="button" class="btn small seeview" [disabled]="busy()" (click)="letThemSee(u)" [attr.aria-label]="'Let ' + u.name + ' see contacts (view only)'" title="View only: they can see contacts, not change them"><app-icon name="eye" [size]="14" />Let them see contacts</button> }</div><a class="btn small" routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the emergency contacts of ' + u.name">Change</a></li>}
-            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Offices</span>@if (officeSum(u); as o) { @if (o.held.length) { <b>{{ o.held.join('; ') }}</b><span class="hint">{{ o.asRole ? 'As their role, in' : o.asRole === false ? 'Set for them, in' : 'In' }} {{ o.sections }} Sakuna {{ o.sections === 1 ? 'section' : 'sections' }}</span> } @else if (!o.empty.length) { <b>None needed</b><span class="hint">They don't work on a Sakuna queue.</span> } @if (o.empty.length) { <span class="hint warn">Needs an office for {{ o.empty.join(', ') }}: that queue is empty for them until then.</span> } } @else { <span class="hint">Which offices' records they work on in Sakuna.</span> }</div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the offices of ' + u.name + ' for this person only'">Change</a></li>}
+            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Offices</span>@if (officeSum(u); as o) { @if (o.held.length) { <b>{{ o.held.join('; ') }}</b><span class="hint">{{ o.asRole ? 'Comes with the role, in' : o.asRole === false ? 'Different from the role, in' : 'In' }} {{ o.sections }} Sakuna {{ o.sections === 1 ? 'section' : 'sections' }}</span> } @else if (!o.empty.length) { <b>None needed</b><span class="hint">They don't work on a Sakuna queue.</span> } @if (o.empty.length) { <span class="hint warn">Needs an office for {{ o.empty.join(', ') }}: that queue is empty for them until then.</span> } } @else { <span class="hint">Which offices' records they work on in Sakuna.</span> }</div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the offices of ' + u.name + ' for this person only'">Change</a></li>}
             @if (mayManageIntakeAssignments()) {<li><div class="av2"><span class="lbl">Relief reviews</span><span class="hint">Which relief requests they review.</span></div><a class="btn small" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>}
           </ul>
           @if (maySeeAs(u)) { <button type="button" class="btn seeas" [disabled]="busy()" (click)="seeAs(u)"><app-icon name="eye" [size]="16" />See the portal as {{ u.name }}</button> }
@@ -248,11 +250,9 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
             <p>The role's access replaces what {{ picked()?.name }} has now.</p>
             <label class="field full">Role<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [value]="roleKey()" (change)="roleKey.set($any($event.target).value)"><option value="">Choose a role</option>@for (g of roleGroups(); track g.office) { <optgroup [label]="g.office">@for (r of g.roles; track r.key) { <option [value]="r.key" [selected]="r.key === roleKey()">{{ r.title }}</option> }</optgroup> }</select></label>
             @if (rolePreview(); as rp) {
-              <dl class="preview" aria-label="What this role gives">
-                <div><dt>What they can do</dt><dd>{{ rp.sections }}</dd></div>
-                <div><dt>With emergency contacts</dt><dd>{{ rp.contacts }}</dd></div>
-                @if (rp.area) { <div><dt>Which contacts</dt><dd>Stays the same: {{ rp.area }}</dd></div> }
-              </dl>
+              <app-role-gives [role]="rp.role" [names]="placeNames()" [keep]="rp.keep" />
+            } @else if (roleKey() && roleKey() === picked()?.role_key) {
+              <p class="muted">{{ picked()?.name }} has this role already. To give its access again, use Back to the role's access.</p>
             }
           }
           @case ('reset') {
@@ -264,7 +264,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
                 @if (d.inside.length) { <li>{{ d.inside.join(', ') }}: pages and actions go back to the role's</li> }
               </ul>
             }
-            <p class="muted">Their barangays, emergency contacts and office assignments stay as they are.</p>
+            <p class="muted">Their barangays, emergency contacts and offices stay as they are.</p>
           }
           @case ('scope') {
             <label class="opt"><input type="radio" name="sc" [checked]="lgu()" (change)="lgu.set(true)" /> Whole LGU</label>
@@ -310,8 +310,6 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     ul.gone { margin: 0; padding-left: var(--s-5); }
     .acc .btn.small { flex: none; }
     .acc .btns { display: flex; flex-direction: column; gap: var(--s-1); flex: none; }
-    .preview { margin: 0; display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); font-size: var(--fs-sm); }
-    .preview div { display: grid; gap: var(--s-0); } .preview dt { font-size: var(--fs-xs); color: var(--muted); } .preview dd { margin: 0; color: var(--ink); }
     .seeas { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
     .av { flex: none; width: var(--ctl); height: var(--ctl); border-radius: 50%; display: grid; place-items: center; background: var(--brand-100); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 600; }
     .side .kv { row-gap: var(--s-2); padding: var(--s-3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -388,22 +386,17 @@ export class LiveAdminUsers {
       .sort((a, b) => (a[0] === 'Other roles' ? 1 : b[0] === 'Other roles' ? -1 : a[0].localeCompare(b[0])))
       .map(([office, roles]) => ({ office, roles: [...roles].sort((a, b) => a.title.localeCompare(b.title)) }));
   });
-  /** What the chosen role gives, before it is given: its sections, what it allows with emergency contacts, and the area kept. */
+  /** What the chosen role gives, before it is given (the shared RoleGives cards), and the contacts area kept when the role sets none. */
   protected readonly rolePreview = computed(() => {
     const u = this.picked(),
       r = this.roles().find((x) => x.key === this.roleKey());
     if (!u || !r?.grant || r.key === u.role_key) return null;
-    const actions = contactActions(r.grant);
-    const area = this.areas().get(u.person_id);
-    return {
-      sections:
-        Object.keys(r.grant)
-          .map((t) => tabByKey(t)?.label ?? t)
-          .join(', ') || 'None',
-      contacts: contactActionWords(actions),
-      area: !actions.includes('View') || !area ? '' : area,
-    };
+    const area = this.areas().get(u.person_id) ?? '';
+    const keep = !r.contacts && area && !area.startsWith('None yet') ? area : '';
+    return { role: r, keep };
   });
+  /** Office and barangay names, for the role preview. */
+  protected readonly placeNames = signal<ReadonlyMap<string, string>>(new Map());
   private readonly undos = signal<Record<string, RoleUndo>>(loadSaved<Record<string, RoleUndo>>(UNDO_KEY, {}));
   /** When this browser pressed Put back, by person, so that change is never offered back again. */
   private readonly putBacks = signal<Record<string, string>>(loadSaved<Record<string, string>>(PUT_BACKS_KEY, {}));
@@ -417,23 +410,27 @@ export class LiveAdminUsers {
     type Snap = { name?: string; role?: string; roleKey?: string; scope?: Scope; tabs?: RoleUndo['tabs'] };
     try {
       const r = await this.api.get<{ items: { at?: string; before?: Snap | null; after?: Snap | null }[] }>('/staff/audit-log', {
-        query: { action: 'staff_user.role.apply', entity_id: u.person_id, limit: 2 },
+        query: { action: 'staff_user.role.apply', entity_id: u.person_id, limit: 6 },
       });
-      const [last, prev] = r.items;
-      const b = last?.before,
-        a = last?.after;
+      const items = r.items;
       // Put back pressed in this browser is known for sure; from another browser, a change that reversed the one just
       // before it (within half an hour) counts as one. A role given back hours later is a new change (live run, 18 Dec).
       const mark = this.putBacks()[u.person_id];
-      const ours = !!mark && !!last?.at && Math.abs(Date.parse(last.at) - Date.parse(mark)) < 5 * 60 * 1000;
-      const reversal = ours || undidTheOneBefore(last, prev);
+      const ours = !!mark && !!items[0]?.at && Math.abs(Date.parse(items[0].at) - Date.parse(mark)) < 5 * 60 * 1000;
+      // Owner, 19 Dec 2026: a change and its reversal cancel out, so Put back offers the change before them (a role
+      // given and then taken back, as moving people off a deleted role does).
+      let i = 0;
+      while (items[i + 1] && undidTheOneBefore(items[i], items[i + 1])) i += 2;
+      const last = items[i],
+        b = last?.before,
+        a = last?.after;
       const un: RoleUndo | null =
-        b?.roleKey && a?.roleKey && b.roleKey !== a.roleKey && !reversal
+        !ours && b && a?.roleKey && a.roleKey === u.role_key && (b.roleKey ?? '') !== a.roleKey && (b.roleKey || b.role)
           ? {
               personId: u.person_id,
               name: u.name,
-              fromKey: b.roleKey,
-              fromTitle: b.role ?? b.roleKey,
+              fromKey: b.roleKey ?? null,
+              fromTitle: b.role ?? b.roleKey ?? 'their old role',
               toKey: a.roleKey,
               scope: b.scope ?? u.scope,
               tabs: b.tabs ?? {},
@@ -514,14 +511,14 @@ export class LiveAdminUsers {
         }
         // Every office in a section (the MDRRMO consolidates damage reports, owner 21 Nov 2026) reads as that, not as 24 names.
         if (offices.length > 1 && offices.every((o) => ids.includes(o.id))) {
-          every.push(d.item);
+          every.push(d.label);
           continue;
         }
         for (const id of ids) {
           const name = offices.find((o) => o.id === id)?.name ?? 'An office';
-          byOffice.set(name, [...(byOffice.get(name) ?? []), d.item]);
+          byOffice.set(name, [...(byOffice.get(name) ?? []), d.label]);
         }
-        if (!ids.length && hasFunction(person, d)) empty.push(d.item);
+        if (!ids.length && hasFunction(person, d)) empty.push(d.label);
       }
       // Short on the panel (owner: "be very mindful of the ui"): the offices by name, how many sections; Change shows which.
       const names = [...byOffice.keys()];
@@ -731,7 +728,9 @@ export class LiveAdminUsers {
     this.problem.set('');
     this.notice.set('');
     this.conflict.set('');
-    this.roleKey.set(u.role_key ?? '');
+    // Owner, 19 Dec 2026: Change role starts with nothing chosen, so the preview shows what the new role gives.
+    this.roleKey.set('');
+    if (a.kind === 'role') void this.names().then((n) => this.placeNames.set(new Map([...n.offices, ...n.barangays])));
     this.lgu.set(u.scope === 'lgu');
     this.chosen.set(u.scope === 'lgu' ? [] : [...u.scope]);
     this.acting.set(a);
@@ -740,7 +739,7 @@ export class LiveAdminUsers {
     this.chosen.update((all) => (all.includes(b) ? all.filter((x) => x !== b) : [...all, b]));
   }
   protected ready(a: Act) {
-    if (a.kind === 'role') return !!this.roleKey();
+    if (a.kind === 'role') return !!this.roleKey() && this.roleKey() !== this.picked()?.role_key;
     if (a.kind === 'scope') return this.lgu() || this.chosen().length > 0;
     return true;
   }
@@ -776,10 +775,13 @@ export class LiveAdminUsers {
     this.problem.set('');
     this.conflict.set('');
     try {
-      await this.api.post(base + '/apply-role', { role_key: un.fromKey, expected_version: u.version });
+      if (un.fromKey) await this.api.post(base + '/apply-role', { role_key: un.fromKey, expected_version: u.version });
       const fresh = await this.api.get<AdminUser>(base);
+      let version = fresh.version;
       if (!same(fresh.person?.tabs ?? {}, un.tabs) || !same(fresh.scope, un.scope))
-        await this.api.put(base + '/grants', { scope: un.scope, tabs: un.tabs, expected_version: fresh.version });
+        version = (await this.api.put<AdminUser>(base + '/grants', { scope: un.scope, tabs: un.tabs, expected_version: version })).version;
+      // A role that isn't one of the roles: its title back, which also ends holding the role given here (server, 19 Dec).
+      if (!un.fromKey && fresh.role !== un.fromTitle) await this.api.patch(base, { role_title: un.fromTitle, expected_version: version });
       this.setUndo(u.person_id, null);
       const marks = { ...this.putBacks(), [u.person_id]: new Date().toISOString() };
       this.putBacks.set(marks);
@@ -801,37 +803,23 @@ export class LiveAdminUsers {
    * Owner, 18 Dec 2026: after a role is given, their Sakuna offices and their emergency contacts start as the role's
    * office, only where they have none yet. A failure here never undoes the role; it says what to do instead.
    */
-  private async fillOffices(u: AdminUser, roleKey: string): Promise<string> {
+  private async fillOffices(u: AdminUser, roleKey: string, replace = true): Promise<string> {
     const role = this.roles().find((r) => r.key === roleKey);
-    if (!role?.office && !role?.contacts && !role?.offices) return '';
+    if (!role) return '';
     try {
       const fresh = await this.api.get<AdminUser>('/staff/users/' + encodeURIComponent(u.id));
       const me = this.accessSvc.signedIn();
-      const r = await fillOfficesFromRole(
-        this.offices,
-        { personId: u.person_id, profileId: u.id, tabs: fresh.person?.tabs ?? {} },
-        role.office ?? '',
+      return await setUpFromRole(
+        { offices: this.offices, coord: this.coord },
+        { personId: u.person_id, profileId: u.id, tabs: fresh.person?.tabs ?? {}, scope: fresh.scope },
+        role,
         !!me?.superAdmin && !this.accessSvc.viewingAs(),
-        role.offices ?? null,
+        replace,
       );
-      let words = role.office || role.offices ? fillWords(r, role.office ?? '') : '';
-      try {
-        words = (
-          words +
-          ' ' +
-          (await fillContactsFromRole(
-            this.coord,
-            { personId: u.person_id, tabs: fresh.person?.tabs ?? {}, scope: fresh.scope },
-            role.office ?? '',
-            role.contacts ?? null,
-          ))
-        ).trim();
-      } catch (e) {
-        words += " Their emergency contacts couldn't be set from the role (" + describeError(e) + '); choose them on their page.';
-      }
-      return words;
     } catch (e) {
-      return "Their Sakuna offices couldn't be filled from the role (" + describeError(e) + '); set them under Offices on their page.';
+      return (
+        "Their Sakuna offices and emergency contacts couldn't be set from the role (" + describeError(e) + '); set them on their page.'
+      );
     }
   }
   protected async run(a: Act) {
@@ -849,7 +837,7 @@ export class LiveAdminUsers {
         done = (done + ' ' + (await this.fillOffices(u, to))).trim();
         // Flow 4: what they had before, for "Put back" (kept from the first change, so a second change still goes back to the start).
         const had = this.undos()[u.person_id];
-        if (u.role_key && u.role_key !== to)
+        if (u.role_key !== to)
           this.setUndo(
             u.person_id,
             had && had.toKey === u.role_key
@@ -867,7 +855,14 @@ export class LiveAdminUsers {
         if (had && had.fromKey === to && same(had.tabs, u.person?.tabs ?? {})) this.setUndo(u.person_id, null);
       } else if (a.kind === 'reset') {
         await this.api.post(base + '/apply-role', { role_key: u.role_key, expected_version: ev });
-        done = (u.name + ' has the access of the role ' + u.role + ' again. ' + (await this.fillOffices(u, u.role_key ?? ''))).trim();
+        // What they can do only: their barangays, emergency contacts and offices stay (the dialog says so).
+        done = (
+          u.name +
+          ' has the access of the role ' +
+          u.role +
+          ' again. ' +
+          (await this.fillOffices(u, u.role_key ?? '', false))
+        ).trim();
       } else if (a.kind === 'scope') {
         await this.api.put(base + '/grants', {
           scope: this.lgu() ? 'lgu' : this.chosen(),

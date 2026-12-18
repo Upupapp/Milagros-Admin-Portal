@@ -10,6 +10,8 @@ import { ReliefIntakeAssignmentModel, scopeLabel } from '../../core/relief-intak
 import { tabByKey } from '../../core/nav';
 import { reasonText } from '../../core/relief-reason-text';
 import { PageFrame } from '../page-frame';
+import { ReliefOperationsApi } from '../../core/relief-operations-api';
+import { readProgramRules } from '../../core/relief-program-summary';
 
 @Component({
   selector: 'app-relief-intake-assignments',
@@ -47,6 +49,15 @@ export class ReliefIntakeAssignmentsPage {
   );
   readonly reviewed = signal(false);
   readonly scopeLabel = scopeLabel;
+  private readonly operations = inject(ReliefOperationsApi);
+  /** Programs with a relief rule, once read (null until then). Tulong's other programs are not relief (owner, 19 Dec 2026). */
+  private readonly reliefKeys = signal<Set<string> | null>(null);
+  /** The relief programs to choose from, plus any program they already have a review assignment for (so it can be revoked). */
+  readonly reliefPrograms = computed(() => {
+    const keys = this.reliefKeys(),
+      held = new Set((this.model.control()?.assignments ?? []).flatMap((a) => (a.scope.kind === 'program' ? [a.scope.program.key] : [])));
+    return keys ? this.model.programs().filter((p) => keys.has(p.key) || held.has(p.key)) : [];
+  });
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.target_person_id !== this.target());
   constructor() {
     effect(() => {
@@ -73,7 +84,23 @@ export class ReliefIntakeAssignmentsPage {
       this.model.conflict();
       untracked(() => this.reviewed.set(false));
     });
-    inject(DestroyRef).onDestroy(() => this.model.destroy());
+    let read: AbortController | null = null;
+    effect(() => {
+      const programs = (this.model.control()?.programs ?? []).map((p) => ({ key: p.key, label: p.label }));
+      untracked(() => {
+        read?.abort();
+        if (!programs.length) return;
+        const controller = (read = new AbortController());
+        void readProgramRules(this.operations, programs, controller.signal).then((list) => {
+          if (!controller.signal.aborted)
+            this.reliefKeys.set(new Set(list.filter((p) => p.hasRule || p.state === 'published').map((p) => p.key)));
+        });
+      });
+    });
+    inject(DestroyRef).onDestroy(() => {
+      read?.abort();
+      this.model.destroy();
+    });
   }
   may(action: 'Grant' | 'Revoke') {
     return this.actual() && can(this.access.current(), 'access', 'Permissions', action);

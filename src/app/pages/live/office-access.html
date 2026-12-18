@@ -14,7 +14,7 @@
       ><span>Sakuna section</span>
       <select aria-label="Sakuna section" (change)="chooseDomain($any($event.target).value)">
         @for (d of domains; track d.key) {
-        <option [value]="d.key" [selected]="d.key === domain().key">{{ d.item }}</option>
+        <option [value]="d.key" [selected]="d.key === domain().key">{{ d.label }}</option>
         }
       </select>
     </label>
@@ -24,7 +24,7 @@
       class="btn small primary"
       [disabled]="filling()"
       (click)="fillFromRoles()"
-      [attr.title]="'Gives ' + fillable().length + (fillable().length === 1 ? ' person' : ' people') + ' their role\'s office for ' + domain().item"
+      [attr.title]="'Gives ' + fillable().length + (fillable().length === 1 ? ' person' : ' people') + ' their role\'s office for ' + domain().label"
     >
       {{ filling() ? 'Filling…' : 'Fill ' + fillable().length + ' from their roles' }}
     </button>
@@ -81,7 +81,7 @@
   @if (!fromPerson || holdingsError()) {
   <section class="card" aria-labelledby="held-h">
     <div class="head">
-      <h2 id="held-h">Who holds what · {{ domain().item }}</h2>
+      <h2 id="held-h">Who holds which offices: {{ domain().label }}</h2>
       @if (loading()) { <span class="muted" role="status">Loading…</span> }@if (!holdingsError() && visible().length) {
       <app-pager [total]="shown().length" [(page)]="page" label="Pages of staff" /> }
     </div>
@@ -97,7 +97,7 @@
     <div class="tablewrap">
       <table>
         <caption class="sr-only">
-          Who holds what · {{ domain().item }}
+          Who holds which offices: {{ domain().label }}
         </caption>
         <thead>
           <tr>
@@ -116,7 +116,7 @@
               <button type="button" class="link" [attr.aria-pressed]="r.staff.person_id === pickedId()" (click)="pick(r.staff.person_id)">
                 {{ r.staff.name }}
               </button>
-              <div class="muted small">{{ r.staff.role }}@if (r.staff.disabled_at) { · turned off }</div>
+              <div class="muted small">{{ r.staff.role }}@if (r.staff.disabled_at) {, turned off }</div>
             </td>
             <td>
               @if (r.staff.super_admin) { Every office } @else if (r.holding.office_ids.length) { {{ officeNames(r.holding).join(', ') }} }
@@ -137,17 +137,17 @@
 
   <aside class="card side stack" aria-label="Selected staff member">
     @if (picked(); as p) { @if (fromPerson) {
-    <h2>{{ domain().item }}</h2>
+    <h2>{{ domain().label }}</h2>
     } @else {
     <h2>{{ p.staff.name }}</h2>
-    <p class="muted">{{ p.staff.role }} · {{ domain().item }}</p>
+    <p class="muted">{{ p.staff.role }}, {{ domain().label }}</p>
     } @if (fromPerson && !holdingsError() && p.fn) {
     <p><span class="state" [class.warn]="p.state === 'empty'" [class.ok]="p.state === 'assigned'">{{ stateText(p) }}</span></p>
     } @if (!p.staff.super_admin) { @if (p.fn) {
-    <p>Has {{ domain().item }}, so the {{ domain().queue }} shows records from the offices below.</p>
+    <p>Can open {{ domain().label }}, so the {{ domain().queue }} shows records from the offices below.</p>
     } @else {
     <p class="msg warn">
-      They can't open {{ domain().item }} yet. Offices ticked here count once they can. @if (mayOpenPermissions()) {
+      They can't open {{ domain().label }} yet. Offices ticked here count once they can. @if (mayOpenPermissions()) {
       <a [routerLink]="['/access/permissions']" [queryParams]="{ person: p.staff.person_id }">Change {{ p.staff.name }}'s sections</a> }
     </p>
     } @if (p.holding.at) {
@@ -242,7 +242,7 @@
     </div>
     } } @else {
     <!-- Owner (17 Dec 2026, "tidy up this ui"): the queue note moved here from its own card above the bar. -->
-    <p class="muted">Choose a staff member to see and change their {{ domain().item }} assignment.</p>
+    <p class="muted">Choose a staff member to see and change their {{ domain().label }} assignment.</p>
     <div class="why">
       <h2 id="why-h">Why is a queue empty?</h2>
       <p>
@@ -257,7 +257,7 @@
 
 @if (confirming() && picked(); as p) {
 <app-confirm-dialog
-  [title]="'Save ' + p.staff.name + '\'s ' + domain().item + ' assignment?'"
+  [title]="'Save ' + p.staff.name + '\'s ' + domain().label + ' assignment?'"
   confirmLabel="Save assignment"
   [danger]="!draft().office_ids.length"
   [busy]="saving()"
@@ -266,7 +266,7 @@
 >
   <ul>
     @for (c of changes(); track c.kind + c.id) {
-    <li>{{ c.give ? 'Give' : 'Take away' }} · {{ changeText(c) }}</li>
+    <li>{{ c.give ? 'Give' : 'Take away' }} {{ changeText(c) }}</li>
     }
   </ul>
   @if (!draft().office_ids.length && p.fn) {

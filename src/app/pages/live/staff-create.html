@@ -80,22 +80,7 @@
       </select></label
     >
     @if(role();as r){
-    <dl class="preview" aria-label="What this role gives">
-      <div>
-        <dt>What they can do</dt>
-        <dd>{{sectionsOf(r)}}</dd>
-      </div>
-      @if(r.office){
-      <div>
-        <dt>Their office</dt>
-        <dd>{{r.office}}<small>Their Sakuna offices start here.</small></dd>
-      </div>
-      }
-      <div>
-        <dt>Emergency contacts</dt>
-        <dd>{{contactsOf(r)}}</dd>
-      </div>
-    </dl>
+    <app-role-gives [role]="r" [names]="places()" />
     } } @else {
     <p class="note warn">
       The list of roles couldn't be read, so the account starts with no access. Give it a role on their page afterwards.
@@ -129,13 +114,12 @@
       >}
     </fieldset>
     }
+    <!-- Owner, 19 Dec 2026: a disabled Create account says why, beside it, as New role's steps do. -->
     <div class="wrap">
       <button class="btn primary" [disabled]="!createReady()">Create account</button
       ><a class="btn" routerLink="/access/admin-users">Cancel</a>
+      @if(!valid()&&(touched()||form().name||form().email)){<span class="hint why" role="status">{{missing()}}</span>}
     </div>
-    @if(!valid()&&touched()){
-    <p class="hint">{{missing()}}</p>
-    }
   </fieldset>
 </form>
 } } @if(account();as u){

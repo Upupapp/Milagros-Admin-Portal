@@ -18,6 +18,7 @@ import { GrantEditor, accessLines, withoutRepeats } from './grant-editor';
 import { ConfirmDialog } from './live-bits';
 import { RoleContactsEditor, RoleDetails, RoleOfficesEditor, roleOfficesReady, roleOfficesText } from './role-parts';
 import { OfficeAccessApi } from '../../core/office-access-api';
+import { setUpFromRole } from '../../core/office-fill';
 
 type RoleTab = 'details' | 'access' | 'offices' | 'contacts' | 'people';
 const TABS: { key: RoleTab; label: string }[] = [
@@ -284,21 +285,37 @@ export class RolesLive {
   readonly filtered = computed(() => {
     const q = this.query().trim().toLowerCase(),
       l = this.level();
+    // An office's short name works too ("mdrrmo" finds the Municipal Disaster Risk Reduction Management Office's roles).
+    const initials = (office: string) =>
+      office
+        .split(/[^A-Za-z]+/)
+        .filter((w) => w && !['of', 'and', 'the', 'for'].includes(w.toLowerCase()))
+        .map((w) => w[0])
+        .join('')
+        .toLowerCase();
     return this.roles().filter(
-      (r) => (l === 'All' || r.level === l) && (!q || r.title.toLowerCase().includes(q) || (r.office ?? '').toLowerCase().includes(q)),
+      (r) =>
+        (l === 'All' || r.level === l) &&
+        (!q ||
+          r.title.toLowerCase().includes(q) ||
+          (r.office ?? '').toLowerCase().includes(q) ||
+          (q.length > 2 && initials(r.office ?? '') === q)),
     );
   });
   readonly shown = computed(() => this.filtered().slice(this.page() * this.pageSize, (this.page() + 1) * this.pageSize));
   readonly picked = computed(() => this.roles().find((r) => r.key === this.pickedKey()) ?? null);
+  /** Office suggestions in Details: the office list first, then any other office a role already names. */
   readonly officeNames = computed(() =>
     [
-      ...new Set(
-        this.roles()
+      ...new Set([
+        ...this.officeList().map((o) => o.name),
+        ...this.roles()
           .map((r) => r.office)
-          .filter(Boolean),
-      ),
+          .filter((o): o is string => !!o),
+      ]),
     ].sort(),
   );
+
   readonly groupNames = computed(() =>
     [
       ...new Set(
@@ -364,8 +381,9 @@ export class RolesLive {
       const lines = withoutRepeats([...accessLines(g.added, this.catalog()), ...accessLines(g.removed, this.catalog())]);
       out.push('What it can do (' + lines.length + (lines.length === 1 ? ' change)' : ' changes)'));
     }
-    if (this.areaChanged()) out.push('Which emergency contacts');
+    // In the order of the tabs, by their names (owner, 19 Dec 2026).
     if (this.officesChanged()) out.push('Offices');
+    if (this.areaChanged() || this.contactsActionsChanged()) out.push('Emergency contacts');
     return out;
   });
   readonly blockReason = computed(() => {
@@ -510,12 +528,21 @@ export class RolesLive {
       const back = await this.rolesApi.restore(r.key);
       this.removed.update((list) => list.filter((x) => x.key !== r.key));
       this.roles.update((list) => [...list, back].sort((a, b) => a.title.localeCompare(b.title)));
+      // The role put back opens on the right (owner, 19 Dec 2026: no empty panel after a change).
+      this.openAfterChange(back.key);
       this.toasts.success(`The role ${r.title} is back.`);
     } catch (e) {
       this.error.set(describeError(e));
     } finally {
       this.saving.set(false);
     }
+  }
+  /** After a delete or a put back: open that role, else the first one the list shows (clearing a search that now hides all). */
+  private openAfterChange(key = '') {
+    if (!key && !this.filtered().length) this.query.set('');
+    const next = key || this.filtered()[0]?.key || '';
+    if (next) this.pick(next);
+    else this.pickedKey.set('');
   }
   protected copyFrom(key: string) {
     const from = this.roles().find((r) => r.key === key);
@@ -586,11 +613,21 @@ export class RolesLive {
     this.saving.set(true);
     try {
       // Its people get the chosen role first (the server refuses to delete a role someone holds).
-      const target = this.moveTo();
+      const target = this.moveTo(),
+        to = this.roles().find((x) => x.key === target);
+      const me = this.access.signedIn();
       for (const h of r.holders) {
         const id = this.holderId(h);
         const person = await this.createApi.current(id);
-        await this.createApi.applyRole(id, target, person.version);
+        const given = await this.createApi.applyRole(id, target, person.version);
+        // The same as giving the role in Admin users (owner, 19 Dec 2026): their offices and contacts become the new role's.
+        if (to)
+          await setUpFromRole(
+            { offices: this.officeApi, coord: this.coord },
+            { personId: given.person_id, profileId: given.id, tabs: given.person?.tabs ?? {}, scope: given.scope },
+            to,
+            !!me?.superAdmin && !this.viewingAs(),
+          );
       }
       const fresh = r.holders.length ? await this.rolesApi.get(r.key) : r;
       await this.rolesApi.remove(r.key, fresh.version);
@@ -598,7 +635,7 @@ export class RolesLive {
       if (r.holders.length) void this.load();
       this.deleting.set(false);
       this.roles.update((list) => list.filter((x) => x.key !== r.key));
-      this.pickedKey.set(this.filtered()[0]?.key ?? '');
+      this.openAfterChange();
       this.toasts.success(`The role ${r.title} is deleted.`);
     } catch (e) {
       this.deleting.set(false);

@@ -110,7 +110,8 @@ export class PageParts implements AfterViewInit {
    * Optional: asked when the person moves to another step, with whether that is forward (a form saves its draft here).
    * A false answer keeps them on the step when they go forward; going back is never held up.
    */
-  readonly leave = input<((forward: boolean) => Promise<boolean>) | null>(null);
+  /** Asked before moving to another part; `from` is the heading of the part being left. */
+  readonly leave = input<((forward: boolean, from: string) => Promise<boolean>) | null>(null);
   private asking = false;
   private told = '';
   private readonly host = inject(ElementRef<HTMLElement>);
@@ -152,7 +153,7 @@ export class PageParts implements AfterViewInit {
     if (!leave) return this.move(p);
     if (this.asking) return;
     this.asking = true;
-    void leave(i > from)
+    void leave(i > from, this.parts()[from]?.label ?? '')
       .catch(() => false)
       .then((ok) => {
         this.asking = false;

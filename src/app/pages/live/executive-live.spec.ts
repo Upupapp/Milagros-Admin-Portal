@@ -344,7 +344,7 @@ describe('AC 1.3 office assignment hint on the report library', () => {
     const { fixture, hint } = await render(0);
     expect(hint.asked).toEqual(['report']);
     expect(hintText(fixture)).toContain('Why is this queue empty?');
-    expect(hintText(fixture)).toContain('Reports & executive report library shows only records from the offices assigned to you');
+    expect(hintText(fixture)).toContain('report library (Reports) shows only records from the offices assigned to you');
   });
   it('stays hidden once an office is assigned', async () => {
     const { fixture } = await render(1);

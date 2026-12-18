@@ -1,5 +1,6 @@
 import type { Scope, TabGrant } from './access';
 import { CoordinationApi } from './coordination-api';
+import { describeError } from './api-client';
 import { contactActions } from './contacts-access';
 import type { RoleContacts, RoleOfficeKey, RoleOfficeMode, RoleOffices } from './roles-api';
 import { DOMAINS, DomainSpec, OfficeAccessApi, Ref, hasFunction, noHolding } from './office-access-api';
@@ -46,7 +47,7 @@ export async function fillOfficesFromRole(
   let office: Ref | null | undefined;
   for (const d of sections) {
     if (d.superAdminOnly && !actorIsSuperAdmin) {
-      out.needsSuperAdmin.push(d.item);
+      out.needsSuperAdmin.push(d.label);
       continue;
     }
     const { holdings, offices } = await api.holdings(d);
@@ -66,15 +67,15 @@ export async function fillOfficesFromRole(
         continue;
       }
       if (!sameIds(ids, h.office_ids)) await api.save(d, who.personId, who.profileId, h.version, { office_ids: ids, extra: h.extra });
-      out.filled.push(d.item);
+      out.filled.push(d.label);
       continue;
     }
     if (h.office_ids.length || !office) {
-      out.kept.push(d.item);
+      out.kept.push(d.label);
       continue;
     }
     await api.save(d, who.personId, who.profileId, h.version, { office_ids: [office.id], extra: h.extra });
-    out.filled.push(d.item);
+    out.filled.push(d.label);
   }
   return out;
 }
@@ -109,10 +110,12 @@ export async function fillContactsFromRole(
   who: { personId: string; tabs: Record<string, TabGrant>; scope: Scope },
   roleOffice: string,
   roleContacts: RoleContacts | null = null,
+  /** Owner, 19 Dec 2026: a role that sets its contacts gives them, like its offices, replacing the person's area. */
+  replace = false,
 ): Promise<string> {
   if (!contactActions(who.tabs).includes('View') || (!roleOffice.trim() && !roleContacts)) return '';
   const a = await coord.assignment(who.personId);
-  if (a.scope) return '';
+  if (a.scope && !(replace && roleContacts)) return '';
   const [ctx, brgys] = await Promise.all([coord.context(), coord.barangays()]);
   // The role sets which contacts (owner, 18 Dec 2026): copy it. A barangay role with no barangays of its own keeps the
   // person's barangays.
@@ -150,4 +153,40 @@ export async function fillContactsFromRole(
     expected_version: a.version,
   });
   return `They see the emergency contacts of ${roleOffice}${who.scope === 'lgu' ? '' : ' in their barangays'}.`;
+}
+
+/** The parts of a role that giving it sets on a person. */
+export interface RoleSetup {
+  office?: string;
+  offices?: RoleOffices | null;
+  contacts?: RoleContacts | null;
+}
+
+/**
+ * Owner, 19 Dec 2026 ("make sure all is centralized"): what happens after a role is given, the same wherever it is given
+ * (Admin users, Create staff account, moving people off a deleted role): their Sakuna offices and their emergency contacts
+ * become the role's. `replace: false` (Back to the role's access) only fills what is empty, so their offices and contacts
+ * stay as they are. Returns one line for the person giving the role; a failure never undoes the role, it says what to do.
+ */
+export async function setUpFromRole(
+  apis: { offices: OfficeAccessApi; coord: CoordinationApi },
+  who: { personId: string; profileId: string | null; tabs: Record<string, TabGrant>; scope: Scope },
+  role: RoleSetup,
+  actorIsSuperAdmin: boolean,
+  replace = true,
+): Promise<string> {
+  if (!role.office && !role.contacts && !role.offices) return '';
+  let words = '';
+  try {
+    const r = await fillOfficesFromRole(apis.offices, who, role.office ?? '', actorIsSuperAdmin, replace ? (role.offices ?? null) : null);
+    words = role.office || role.offices ? fillWords(r, role.office ?? '') : '';
+  } catch (e) {
+    words = "Their Sakuna offices couldn't be set from the role (" + describeError(e) + '); set them under Offices on their page.';
+  }
+  try {
+    words = (words + ' ' + (await fillContactsFromRole(apis.coord, who, role.office ?? '', role.contacts ?? null, replace))).trim();
+  } catch (e) {
+    words += " Their emergency contacts couldn't be set from the role (" + describeError(e) + '); choose them on their page.';
+  }
+  return words.trim();
 }

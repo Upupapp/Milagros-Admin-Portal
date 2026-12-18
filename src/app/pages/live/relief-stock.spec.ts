@@ -576,7 +576,7 @@ describe('AC 1.3 office assignment hint on stock work', () => {
   });
   it('explains it to staff with no office either', async () => {
     const { fixture } = await render({ offices: 0, extra: 0 });
-    expect(hintText(fixture)).toContain('Relief & logistics stock and relief work shows only records from the offices assigned to you');
+    expect(hintText(fixture)).toContain('stock and relief work (Relief & logistics) shows only records from the offices assigned to you');
   });
   it("stays hidden when the person's own scope has a warehouse", async () => {
     const { fixture } = await render({ offices: 1, extra: 1 });

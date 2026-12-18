@@ -27,7 +27,8 @@ const mismatch = () =>
 const inputScope = (scope: T.AssignmentRecord['scope']): T.AssignmentScopeInput =>
   scope.kind === 'tulong_overall' ? { kind: 'tulong_overall' } : { kind: 'program', program_key: scope.program.key };
 export const scopeLabel = (scope: T.AssignmentRecord['scope']) =>
-  scope.kind === 'tulong_overall' ? 'All of Tulong (every program, and requests with no program yet)' : scope.program.label;
+  // Owner, 19 Dec 2026: relief reviews are about relief requests, so the overall scope is named for them, not for Tulong.
+  scope.kind === 'tulong_overall' ? 'Every relief request, new ones included' : scope.program.label;
 
 export class ReliefIntakeAssignmentModel {
   readonly control = signal<T.AssignmentControl | null>(null);

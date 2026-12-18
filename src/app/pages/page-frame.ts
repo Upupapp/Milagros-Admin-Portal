@@ -1,4 +1,5 @@
-import { Component, OnDestroy, OnInit, computed, inject, input, output } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, input, output } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { GroupBar } from '../core/group-bar';
@@ -147,6 +148,16 @@ export class PageFrame implements OnInit, OnDestroy {
   ngOnInit() {
     this.bar.claim(this);
   }
+  /**
+   * Owner, 19 Dec 2026 ("all aligns to each other"): on Access control pages the browser tab says what the heading says
+   * (a person's Offices page was "Office assignments", What they can do was "Permissions"). Set after the router's own title.
+   */
+  private readonly titles = inject(Title);
+  private readonly sameTitle = effect(() => {
+    if (this.tab().key !== 'access') return;
+    const t = this.title() + ' · Milagros Admin';
+    setTimeout(() => this.titles.setTitle(t));
+  });
   ngOnDestroy() {
     this.bar.release(this);
   }

@@ -297,14 +297,14 @@ describe('office assignments page (API mode)', () => {
     expect(document.querySelector('a.pback')!.getAttribute('href')).toBe('/access/admin-users?person=mdr-synthetic');
     expect(document.querySelector('td button')).toBeNull();
     expect(text()).not.toContain('Sees everything (Super Admin)');
-    await settle(() => text().includes('Has Command & response'));
+    await settle(() => text().includes('Can open Incident reports'));
     expect(button('Save assignment').disabled).toBe(true);
     tick('Sample office A');
-    expect(text()).toContain('Give Office: Sample office A');
+    expect(text()).toContain('Give the office Sample office A');
     click('Save assignment');
-    await settle(() => text().includes("Save Synthetic MDRRMO Staff's Command & response assignment?"));
+    await settle(() => text().includes("Save Synthetic MDRRMO Staff's Incident reports assignment?"));
     click('Save assignment', '[role=alertdialog] button');
-    await settle(() => text().includes('now works in 1 office for Command & response'));
+    await settle(() => text().includes('now works in 1 office for Incident reports'));
     expect(puts('/staff/command-office-access/' + MDR.person_id)[0].body).toEqual({
       expected_version: 0,
       office_ids: [OFFICE.id],
@@ -317,11 +317,11 @@ describe('office assignments page (API mode)', () => {
     expect(text()).not.toContain('2026-11-09T00:07:32');
     // Revoke: take every office away, with the version the read reports.
     click('Take away every office');
-    expect(text()).toContain('Take away Office: Sample office A');
+    expect(text()).toContain('Take away the office Sample office A');
     click('Save assignment');
     await settle(() => text().includes('will be empty'));
     click('Save assignment', '[role=alertdialog] button');
-    await settle(() => text().includes('now has no office for Command & response'));
+    await settle(() => text().includes('now has no office for Incident reports'));
     expect(puts('/staff/command-office-access/' + MDR.person_id)[1].body).toEqual({ expected_version: 1, office_ids: [], event_ids: null });
     // Current rows come from the function's own read; the audit log is never read.
     expect(reads('/staff/command-office-access').length).toBeGreaterThan(0);
@@ -340,18 +340,18 @@ describe('office assignments page (API mode)', () => {
     expect(document.querySelector('app-access-tabs nav.segbar')).toBeNull();
     // Choosing someone in the list opens them in the side panel, as before.
     click('Synthetic MDRRMO Staff', 'td button');
-    await settle(() => text().includes('Has Command & response'));
+    await settle(() => text().includes('Can open Incident reports'));
   });
 
   it('keeps the changes on a version conflict and saves again with the server version', async () => {
     const { settle, text, click, tick } = await open('/access/permissions/office-access?domain=command&person=mdr-synthetic');
-    await settle(() => text().includes('Has Command & response'));
+    await settle(() => text().includes('Can open Incident reports'));
     conflictOnce = 4;
     tick('Sample office B');
     click('Save assignment');
     click('Save assignment', '[role=alertdialog] button');
     await settle(() => text().includes('Someone else changed Synthetic MDRRMO Staff'));
-    expect(text()).toContain('Give Office: Sample office B');
+    expect(text()).toContain('Give the office Sample office B');
     click('Save assignment');
     click('Save assignment', '[role=alertdialog] button');
     await settle(() => text().includes('now works in 1 office'));
@@ -363,12 +363,12 @@ describe('office assignments page (API mode)', () => {
 
   it('assigns evacuation offices and receiving centers through the staff profile id', async () => {
     const { settle, text, click, tick } = await open('/access/permissions/office-access?domain=evacuation&person=mdr-synthetic');
-    await settle(() => text().includes('Has Evacuee monitoring') && !text().includes('Loading'));
+    await settle(() => text().includes('Can open Evacuees') && !text().includes('Loading'));
     tick('Sample office A');
     tick('Sample center');
     click('Save assignment');
     click('Save assignment', '[role=alertdialog] button');
-    await settle(() => text().includes('now works in 1 office for Evacuee monitoring'));
+    await settle(() => text().includes('now works in 1 office for Evacuees'));
     expect(puts('/staff/evacuation-office-access/profile-mdr')[0].body).toEqual({
       expected_version: 0,
       office_ids: [OFFICE.id],
@@ -379,7 +379,7 @@ describe('office assignments page (API mode)', () => {
 
   it('offers warehouses only under a chosen relief office and links the relief review assignment', async () => {
     const { settle, text, click, tick, body } = await open('/access/permissions/office-access?domain=relief&person=mdr-synthetic');
-    await settle(() => text().includes('Has Relief & logistics') && !text().includes('Loading'));
+    await settle(() => text().includes('Can open Relief & logistics') && !text().includes('Loading'));
     expect(text()).toContain('No warehouses under the chosen offices.');
     expect(body.querySelector('a[href="/access/admin-users/mdr-synthetic/relief-intake-assignments"]')).not.toBeNull();
     tick('Sample office A');
@@ -397,7 +397,7 @@ describe('office assignments page (API mode)', () => {
   it('says current assignments are unavailable when they cannot be read, and blocks changes', async () => {
     readDenied = true;
     const { settle, text, button } = await open('/access/permissions/office-access?domain=command&person=mdr-synthetic');
-    await settle(() => text().includes('cannot read Command & response assignments'));
+    await settle(() => text().includes('cannot read Incident reports assignments'));
     expect(text()).not.toContain('Needs an office');
     expect(text()).toContain('Ask for View on Access control › Permissions');
     expect(() => button('Save assignment')).toThrow();
@@ -419,12 +419,10 @@ describe('office assignments page (API mode)', () => {
     expect(puts('/staff/alert-office-access/' + MDR.person_id)[0].body).toEqual({ expected_version: 0, office_ids: [OFFICE.id] });
     // Evacuation and relief stay with the actual Super Admin, as the backend enforces.
     section(body, 'evacuation');
-    await settle(() =>
-      text().includes('Only the Super Admin, signed in as themselves, can see and change Evacuee monitoring assignments.'),
-    );
+    await settle(() => text().includes('Only the Super Admin, signed in as themselves, can see and change Evacuees assignments.'));
     // A rule, not a failure: nothing to retry, and the panel says who may change it.
     expect(() => button('Try again')).toThrow();
-    expect(text()).toContain('Only the Super Admin, signed in as themselves, can change Evacuee monitoring assignments.');
+    expect(text()).toContain('Only the Super Admin, signed in as themselves, can change Evacuees assignments.');
     expect(text()).toContain('cannot read the list of receiving centers');
     expect(reads('/staff/audit-log')).toEqual([]);
   });
@@ -562,7 +560,7 @@ describe('office assignments page (sample mode)', () => {
       .find((b) => b.textContent!.trim() === 'Save assignment')!
       .click();
     await until(
-      () => text().includes("Has an office, but can't open Command & response"),
+      () => text().includes("Has an office, but can't open Incident reports"),
       () => harness.detectChanges(),
     );
     expect(localStorage.length).toBeGreaterThan(0);

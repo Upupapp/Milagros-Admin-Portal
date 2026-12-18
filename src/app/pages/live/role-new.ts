@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ViewChild, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { AdminPermissionsApi, type PermissionCatalog } from '../../core/admin-permissions-api';
@@ -61,15 +61,12 @@ import { OfficeAccessApi } from '../../core/office-access-api';
         </section>
         <section class="card stack">
           <h2>Review</h2>
+          <!-- The same parts as the role's own page, each with Change to go back to its step (owner, 19 Dec 2026). -->
           <dl class="sum">
-            <div><dt>Name</dt><dd>{{ details().title || 'Not given yet' }}</dd></div>
-            <div><dt>Office</dt><dd>{{ details().office || 'None' }}</dd></div>
-            <div><dt>Level and group</dt><dd>{{ details().level }}{{ details().group ? ', ' + details().group : '' }}</dd></div>
-            <div><dt>Barangays</dt><dd>{{ details().scope === 'barangay' ? "Each person's own barangays" : 'Whole LGU' }}</dd></div>
-            <div class="wide"><dt>What it can do</dt><dd>{{ sectionsText() }}</dd></div>
-            <div class="wide"><dt>Offices</dt><dd>{{ officesText() }}</dd></div>
-            <div><dt>With emergency contacts</dt><dd>{{ contactsText() }}</dd></div>
-            <div><dt>Which contacts</dt><dd>{{ areaText() }}</dd></div>
+            <div><dt>Details</dt><dd>{{ detailsText() }}</dd><button type="button" class="btn small" (click)="toStep('Details')">Change</button></div>
+            <div><dt>What it can do</dt><dd>{{ sectionsText() }}</dd><button type="button" class="btn small" (click)="toStep('What it can do')">Change</button></div>
+            <div><dt>Offices</dt><dd>{{ officesText() }}</dd><button type="button" class="btn small" (click)="toStep('Offices')">Change</button></div>
+            <div><dt>Emergency contacts</dt><dd>{{ contactsText() }}; {{ areaText() }}</dd><button type="button" class="btn small" (click)="toStep('Emergency contacts')">Change</button></div>
           </dl>
           <p class="hint">Nobody has it yet. Give it in Admin users, or when creating an account; they start with exactly this.</p>
         </section>
@@ -83,12 +80,11 @@ import { OfficeAccessApi } from '../../core/office-access-api';
     `:host{display:flex;flex-direction:column;gap:var(--s-4);min-width:0}
     .copy{align-self:flex-start}
     .muted,.hint{margin:0;color:var(--muted);font-size:var(--fs-sm)}
-    dl.sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2);margin:0}
-    dl.sum div{padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-wash)}
-    dl.sum .wide{grid-column:1/-1}
-    dl.sum dt{font-size:var(--fs-sm);color:var(--muted)}
-    dl.sum dd{margin:0;font-weight:500}
-    @media (max-width:700px){dl.sum{grid-template-columns:minmax(0,1fr)}}`,
+    dl.sum{display:flex;flex-direction:column;gap:var(--s-2);margin:0}
+    dl.sum div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--s-3);padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-wash)}
+    dl.sum dt{grid-column:1;font-size:var(--fs-sm);color:var(--muted)}
+    dl.sum dd{grid-column:1;margin:0;font-weight:500;overflow-wrap:anywhere}
+    dl.sum .btn{grid-column:2;grid-row:1/span 2}`,
   ],
 })
 export class RoleNew {
@@ -108,6 +104,20 @@ export class RoleNew {
   /** Owner, 19 Dec 2026 (option A): whose records its people see, per Sakuna section. */
   readonly roleOffices = signal<RoleOffices | null>(null);
   readonly officeList = signal<{ id: string; name: string }[]>([]);
+  /** "Records clerk, Municipal Health Office, Staff in Health, whole LGU". */
+  readonly detailsText = computed(() => {
+    const d = this.details();
+    return [
+      d.title.trim() || 'No title yet',
+      d.office.trim() || 'no office',
+      d.level + (d.group.trim() ? ' in ' + d.group.trim() : ''),
+      d.scope === 'barangay' ? "each person's own barangays" : 'whole LGU',
+    ].join(', ');
+  });
+  @ViewChild(PageParts) private parts?: PageParts;
+  protected toStep(label: string) {
+    this.parts?.show(label);
+  }
   readonly officesText = computed(() =>
     roleOfficesText(
       this.roleOffices(),
@@ -124,15 +134,18 @@ export class RoleNew {
 
   readonly viewingAs = computed(() => !!this.access.viewingAs());
   readonly mayGive = computed(() => can(this.access.current(), 'access', 'Roles', 'Grant'));
+  /** Office suggestions in Details: the office list first, then any other office a role already names. */
   readonly officeNames = computed(() =>
     [
-      ...new Set(
-        this.roles()
+      ...new Set([
+        ...this.officeList().map((o) => o.name),
+        ...this.roles()
           .map((r) => r.office)
-          .filter(Boolean),
-      ),
+          .filter((o): o is string => !!o),
+      ]),
     ].sort(),
   );
+
   readonly groupNames = computed(() =>
     [
       ...new Set(
@@ -178,11 +191,18 @@ export class RoleNew {
         : ', every barangay';
     return offices + brgys;
   });
-  /** Leaving Details needs a title that no other role has. */
-  readonly leave = async (forward: boolean) => {
+  /**
+   * Next stays on a step until what it needs is there (owner, 19 Dec 2026: every step, not only Details): a title no other
+   * role has, at least one office where "Offices I choose" is picked, and at least one office for ticked contacts.
+   * What is still needed is said beside Next (pagerNote), so it goes away as soon as it is fixed.
+   */
+  readonly leave = async (forward: boolean, from = '') => {
     if (!forward) return true;
-    // What is still needed is said beside Next (pagerNote), so it goes away as soon as it is fixed.
-    return !!this.details().title.trim() && !this.titleTaken();
+    if (!this.details().title.trim() || this.titleTaken()) return false;
+    if (from.startsWith('Offices') && !roleOfficesReady(this.roleOffices())) return false;
+    const a = this.area();
+    if (from.startsWith('Emergency contacts') && a && !a.lgu && !a.office_ids.length) return false;
+    return true;
   };
 
   constructor() {

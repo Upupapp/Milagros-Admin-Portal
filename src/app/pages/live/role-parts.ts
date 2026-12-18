@@ -205,16 +205,8 @@ export class RoleContactsEditor {
   }
 }
 
-/** The Sakuna sections whose records belong to offices, in the words the menu uses. */
-const OFFICE_SECTIONS: { key: RoleOfficeKey; label: string }[] = [
-  { key: 'command', label: 'Incident reports (Command & response)' },
-  { key: 'alert', label: 'Advisories & alerts' },
-  { key: 'damage', label: 'Damage & needs' },
-  // The sidebar says Reports (owner, 18 Dec 2026); the access item keeps the name Reports & executive.
-  { key: 'report', label: 'Reports' },
-  { key: 'evacuation', label: 'Evacuee monitoring' },
-  { key: 'relief', label: 'Relief & logistics' },
-];
+/** The Sakuna sections whose records belong to offices, by the one name each has on every page (DOMAINS). */
+const OFFICE_SECTIONS: { key: RoleOfficeKey; label: string }[] = DOMAINS.map((d) => ({ key: d.key as RoleOfficeKey, label: d.label }));
 
 /** The Sakuna sections whose records belong to offices that the access opens (the section's page, with View). */
 export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleOfficeKey; label: string }[] {
@@ -241,7 +233,9 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
     } @else {
       <p class="lead">
         Whose records its people see.
-        @if (roleOffice()) { Its own office is <b>{{ roleOffice() }}</b>. } @else { It has no office yet (Details), so "Its own office" can't be chosen. }
+        @if (!roleOffice()) { It has no office yet (Details), so "Its own office" can't be chosen. }
+        @else if (!ownKnown()) { Its office, <b>{{ roleOffice() }}</b>, isn't in the office list, so "Its own office" can't be chosen. Pick it from the list in Details. }
+        @else { Its own office is <b>{{ roleOffice() }}</b>. }
         Giving someone this role sets these; one person who differs is changed on their page in Admin users.
       </p>
       <fieldset class="rows" [disabled]="locked()">
@@ -249,7 +243,7 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
           <div class="row">
             <label class="lbl" [for]="'ro-' + s.key">{{ s.label }}</label>
             <select [id]="'ro-' + s.key" [value]="modeOf(s.key)" (change)="setMode(s.key, $any($event.target).value)">
-              <option value="own" [selected]="modeOf(s.key) === 'own'" [disabled]="!roleOffice()">Its own office</option>
+              <option value="own" [selected]="modeOf(s.key) === 'own'" [disabled]="!roleOffice() || !ownKnown()">Its own office</option>
               <option value="all" [selected]="modeOf(s.key) === 'all'">Every office</option>
               <option value="list" [selected]="modeOf(s.key) === 'list'">Offices I choose</option>
               <option value="none" [selected]="modeOf(s.key) === 'none'">No office</option>
@@ -302,8 +296,13 @@ export class RoleOfficesEditor {
   readonly accessLink = input(false);
   readonly toAccess = output<void>();
   protected readonly sections = computed(() => roleOfficeSections(this.tabs()));
+  /** The role's office is in the office list (or the list isn't read yet), so "Its own office" gives that office. */
+  protected readonly ownKnown = computed(() => {
+    const want = this.roleOffice().trim().toLowerCase();
+    return !this.offices().length || this.offices().some((o) => o.name.trim().toLowerCase() === want);
+  });
   modeOf(k: RoleOfficeKey): RoleOfficeMode {
-    return this.value()?.[k]?.mode ?? (this.roleOffice() ? 'own' : 'none');
+    return this.value()?.[k]?.mode ?? (this.roleOffice() && this.ownKnown() ? 'own' : 'none');
   }
   chosen(k: RoleOfficeKey, id: string) {
     return !!this.value()?.[k]?.office_ids.includes(id);

@@ -12,7 +12,7 @@ Code: `src/app/core/roles.ts` (the list), `pages/roles.ts` (the list page), `pag
 Everything about one staff member is changed from their page in Access control › Admin users: role, barangays,
 what they can do, emergency contacts, offices and relief reviews, plus See the portal as and Put back.
 For someone who can open Admin users, Permissions is not a menu item: What they can do, the contacts area and their
-offices open from a person (Offices says "As their role" or "Set for them"). Admin users has no Office assignments tab
+offices open from a person (Offices says "Comes with the role" or "Different from the role"). Admin users has no Office assignments tab
 since 19 December 2026 (option A, below). Anyone who can open Permissions but not Admin users keeps the Permissions tabs.
 
 ## Offices are on the role (owner, 19 Dec 2026, option A)
@@ -24,9 +24,17 @@ since 19 December 2026 (option A, below). Anyone who can open Permissions but no
   opens What it can do. New role has the same step,
   between What it can do and Emergency contacts. The backend keeps it on the role (`offices`, Milagros-Backend,
   19 Dec 2026); changing it needs Grant on Roles.
-- **Giving the role sets them.** In the sections the role sets, the person's offices become the role's
-  (`fillOfficesFromRole`); a section the role does not set keeps the old rule (the role's office, only where none is
-  set). Evacuee monitoring and Relief & logistics are set only when the Super Admin gives the role (the server's rule).
+- **Giving the role sets them, the same everywhere** (owner, 19 Dec 2026, "make sure all is centralized"). Admin users,
+  Create staff account and moving people off a deleted role all call `setUpFromRole` (`core/office-fill.ts`): in the
+  sections the role sets, the person's offices become the role's; a role that sets its emergency contacts replaces the
+  person's contacts area. Back to the role's access only fills what is empty. Evacuee monitoring and Relief & logistics
+  are set only when the Super Admin gives the role (the server's rule).
+- **One preview of what a role gives** (`RoleGives`, `pages/live/role-gives.ts`) on Create staff account and a person's
+  Change role: what they can do, offices and emergency contacts, as three cards.
+- **One name per Sakuna section** on every Access control page (`DOMAINS[].label`): Incident reports, Advisories &
+  alerts, Damage & needs, Reports, Evacuees, Relief & logistics. The access item keeps its own name in grants.
+- **A role that sets no offices shows what the server gives** for it (Milagros-Backend `rulingOffices`): the MDRRMO
+  roles show their own office, and every office for Damage & needs.
 - **One person who differs** is changed on their page (Offices › Change), which opens the office page for that person.
   Warehouses, receiving centres and disasters stay set per person there.
 - **Deleting a role** (owner, 19 Dec 2026): any role can be deleted, built-in ones too. If people hold it, the dialog
