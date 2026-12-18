@@ -14,6 +14,10 @@ const stages = [
   'received',
   'declined',
   'cancelled',
+  // Relief plan 4.5, 4.6, 4.8 (18 Dec 2026).
+  'waiting',
+  'make_up_pending',
+  'appeal_under_review',
 ];
 
 type Actor = T.StaffContext['actor'];
@@ -33,7 +37,7 @@ export interface AssessmentStorage {
 }
 export interface AssessmentFilter {
   /** '' is the work queue (New and Under review); the groups list every submitted request for the records. */
-  stage: '' | 'requested' | 'under_review' | 'approved' | 'given_out' | 'closed' | 'all';
+  stage: '' | 'requested' | 'under_review' | 'waiting' | 'approved' | 'given_out' | 'closed' | 'all';
   program: string;
   query: string;
 }
@@ -73,12 +77,26 @@ const failure = () =>
 export const STAGE_GROUPS: Record<Exclude<AssessmentFilter['stage'], ''>, string[]> = {
   requested: ['requested'],
   under_review: ['under_review'],
+  waiting: ['waiting'],
   approved: ['approved', 'reserved'],
   given_out: ['released', 'delivery_recorded', 'received'],
   closed: ['declined', 'cancelled'],
-  all: ['requested', 'under_review', 'approved', 'reserved', 'released', 'delivery_recorded', 'received', 'declined', 'cancelled'],
+  all: [
+    'requested',
+    'under_review',
+    'waiting',
+    'make_up_pending',
+    'appeal_under_review',
+    'approved',
+    'reserved',
+    'released',
+    'delivery_recorded',
+    'received',
+    'declined',
+    'cancelled',
+  ],
 };
-const OLD_SERVER_STAGES: AssessmentFilter['stage'][] = ['approved', 'given_out', 'closed', 'all'];
+const OLD_SERVER_STAGES: AssessmentFilter['stage'][] = ['waiting', 'approved', 'given_out', 'closed', 'all'];
 const emptyFilter = (): AssessmentFilter => ({ stage: '', program: '', query: '' });
 
 /** Staff need triage only. No rule evaluation, eligibility, approval or stock mutation. */
@@ -279,7 +297,8 @@ export class ReliefIntakeAssessmentModel {
       intake.history.some((event) => !stages.includes(event.kind) || event.version > intake.version)
     )
       throw failure();
-    const early = ['requested', 'under_review'].includes(intake.stage),
+    // A waiting request has a started review and no decision yet, like one under review (relief plan 4.5).
+    const early = ['requested', 'under_review', 'waiting'].includes(intake.stage),
       item = intake.item;
     if (
       item &&
@@ -325,7 +344,7 @@ export class ReliefIntakeAssessmentModel {
       intake.dependency.reasons.some((reason) => typeof reason !== 'string')
     )
       throw failure();
-    if (intake.stage === 'under_review' && !value.assessment) throw failure();
+    if (['under_review', 'waiting'].includes(intake.stage) && !value.assessment) throw failure();
   }
   private checkDetail(value: T.StaffDetail, id: string) {
     if (

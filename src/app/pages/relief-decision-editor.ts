@@ -1,6 +1,6 @@
 import { plainQty } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ManilaPipe } from '../core/dates';
+import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { exactDecimalEquivalent, exactDecimalValid } from '../core/relief-stock-api';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
@@ -14,7 +14,7 @@ type Keys = 'contract' | 'client_uuid' | 'attempt_id';
 export type DecisionEditorIntent =
   | { kind: 'approve'; fields: Omit<Extract<Decide, { decision: 'approve' }>, Keys> }
   | { kind: 'decline'; fields: Omit<Extract<Decide, { decision: 'decline' }>, Keys> }
-  | { kind: 'refresh' | 'compare' | 'recover' | 'coverage' | 'mapping' | 'physical' };
+  | { kind: 'refresh' | 'compare' | 'recover' | 'coverage' | 'mapping' | 'physical' | 'waiting' };
 type Form = { decision: '' | 'approve' | 'decline'; quantity: string; citizenReason: string; note: string; reference: string };
 const blank = (): Form => ({ decision: '', quantity: '', citizenReason: '', note: '', reference: '' });
 @Component({
@@ -26,6 +26,10 @@ const blank = (): Form => ({ decision: '', quantity: '', citizenReason: '', note
 })
 export class ReliefDecisionEditor {
   readonly context = input.required<DecisionDetailR2>();
+  /** "17 Dec 2026" for a Manila day (YYYY-MM-DD), as the app says it. */
+  protected day(d: string | null | undefined) {
+    return d ? fmtDate(d + 'T00:00:00+08:00') : '';
+  }
   /** Redesign A (16 Dec 2026): inside the request page's step card, which already shows the program and past relief. */
   readonly embedded = input(false);
   protected readonly plainQty = plainQty;

@@ -879,6 +879,8 @@ label.field > .req-mark {
 .wrap {
   display: flex;
   flex-wrap: wrap;
+  /* Owner (18 Dec 2026): a row of buttons that wraps never puts one line of buttons against the next. */
+  row-gap: var(--s-2);
 }
 /*
  * Details layout (Ericson, A3):

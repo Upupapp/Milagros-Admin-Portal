@@ -87,7 +87,11 @@ export type IntakeStage =
   | 'delivery_recorded'
   | 'received'
   | 'declined'
-  | 'cancelled';
+  | 'cancelled'
+  // Relief plan 4.5, 4.6, 4.8 (18 Dec 2026).
+  | 'waiting'
+  | 'make_up_pending'
+  | 'appeal_under_review';
 export type OwnIntake = {
   contract: 'S07-OWN-RELIEF-1';
   id: UUID;
@@ -103,6 +107,8 @@ export type OwnIntake = {
   received_quantity: Decimal | null;
   variance: { recorded: Decimal; follow_up_pending: boolean } | null;
   decision: { kind: 'approve' | 'decline'; recorded_at: string; citizen_reason: string | null } | null;
+  /** Relief plan 4.5: a waiting request's next pack date (Manila day). */
+  eligible_from?: string | null;
   dependency: { status: 'available' | 'needs_configuration' | 'needs_verification'; reasons: string[] };
   history_complete: boolean;
   history: { id: UUID; version: number; kind: IntakeStage; recorded_at: string }[];

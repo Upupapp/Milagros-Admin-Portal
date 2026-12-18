@@ -163,6 +163,7 @@ import { BackLink } from '../back-link';
           [error]="model.error()"
           [uncertain]="model.pending()?.uuid ?? ''"
           [conflict]="model.conflict() || model.storageError()"
+          [impact]="impact()"
           (action)="dispatch($event)"
         />
         @if (model.context()?.history_complete === false) {
@@ -304,6 +305,9 @@ export class ReliefProgramRulesPage {
     if (this.model.context() && !this.model.pending()) void this.model.refresh();
     else void this.model.initialize(this.access.current().id, this.key() || undefined);
   }
+  /** Relief plan 4.2: the requests stopping the rule would affect. */
+  readonly impact = signal<{ approved: number; released: number; under_review: number; waiting: number } | null>(null);
+  private readonly operationsApi = inject(ReliefOperationsApi);
   async dispatch(intent: RuleEditorIntent) {
     if (!this.canView() || !this.enabled || this.pendingElsewhere()) return;
     switch (intent.kind) {
@@ -319,6 +323,15 @@ export class ReliefProgramRulesPage {
         break;
       case 'revoke':
         await this.model.revoke(intent.reason, intent.expected_version);
+        this.impact.set(null);
+        break;
+      case 'impact':
+        try {
+          const n = await this.operationsApi.revokeImpact(this.key());
+          this.impact.set({ approved: n.approved, released: n.released, under_review: n.under_review, waiting: n.waiting });
+        } catch {
+          this.impact.set(null);
+        }
         break;
       case 'recover':
         await this.model.recover();

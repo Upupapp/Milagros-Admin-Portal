@@ -39,6 +39,17 @@ export function fieldProblems(err: ApiError): FieldProblem[] {
 
 /** What a person reads for an error code. Copy is the portal's own; the server's message is only a last resort. */
 const COPY: Record<string, string> = {
+  // Relief plan 4.12 (18 Dec 2026): the allowance, waiting list and one-open-request codes, in staff words.
+  RELIEF_NOT_YET_ELIGIBLE: 'This family can’t get its next pack yet. Put the request on the waiting list.',
+  RELIEF_PENDING_PACK: 'This family has a pack waiting to be collected. Hand that one out first.',
+  RELIEF_OPERATION_CAP_REACHED: 'This family has had all the packs this relief operation allows.',
+  RELIEF_OPERATION_CLOSED: 'This relief operation has ended. Choose the operation now running.',
+  RELIEF_REQUEST_ALREADY_OPEN: 'This family already has a request open. Open that one instead.',
+  RELIEF_WAITING_NOT_NEEDED: 'This family can get a pack now, or the request needs a decision. Reload and decide it.',
+  RELIEF_MAKEUP_LIMIT: 'This family already had a make-up pack this period.',
+  RELIEF_MAKEUP_SELF_APPROVAL: 'Someone else must approve the make-up pack you asked for.',
+  RELIEF_APPEAL_WINDOW_CLOSED: 'The 30 days to appeal have passed.',
+  RELIEF_APPEAL_ALREADY_USED: 'This decision was already appealed once.',
   NO_API: 'This is not available in the sample version.',
   NETWORK: "The server can't be reached. Check your connection and try again.",
   TIMEOUT: 'The server is taking too long to answer. Try again.',

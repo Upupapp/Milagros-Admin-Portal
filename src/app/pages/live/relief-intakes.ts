@@ -28,7 +28,7 @@ import { ReliefOperationPage } from './relief-operation';
 import { ReliefCoveragePage } from './relief-coverage';
 import { ReliefDecisionPage } from './relief-decision';
 import { ReliefPhysicalPage } from './relief-physical';
-import { dateTime } from '../../core/dates';
+import { dateTime, fmtDate } from '../../core/dates';
 import { CursorPager } from './live-bits';
 
 const BASE = '/sakuna/relief-and-logistics/needs';
@@ -69,6 +69,8 @@ export interface StepView {
 export function requestNow(stage: string, mapped: boolean, checked: boolean | null): RequestStep | null {
   if (stage === 'requested') return 'request';
   if (stage === 'under_review') return !mapped ? 'program' : checked ? 'decision' : 'coverage';
+  // Relief plan 4.5: a waiting request waits at the decision until its next pack date.
+  if (stage === 'waiting' || stage === 'make_up_pending' || stage === 'appeal_under_review') return 'decision';
   if (HANDING_OUT.includes(stage)) return 'handout';
   return null;
 }
@@ -104,7 +106,10 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     request: 'Read what the family asked for, then start the review.',
     program: 'Choose the program, the item and how much to give.',
     coverage: 'Did this family already get relief in this round?',
-    decision: 'Everything is checked. Approve or decline the request.',
+    decision:
+      stage === 'waiting'
+        ? `On the waiting list until ${detail.intake.eligible_from ? fmtDate(detail.intake.eligible_from + 'T00:00:00+08:00') : 'its next pack date'}. It comes back to To review by itself.`
+        : 'Everything is checked. Approve or decline the request.',
     handout:
       stage === 'reserved'
         ? 'The stock is reserved. Next: release it from the warehouse.'
@@ -379,6 +384,8 @@ export class ReliefIntakesPage {
   /** To review is the work queue; the others are the records of every submitted request (owner, 17 Dec 2026). */
   readonly stageChips: { key: AssessmentFilter['stage']; label: string }[] = [
     { key: '', label: 'To review' },
+    // Relief plan 5.3 (D1): requests from families who can't get their next pack yet.
+    { key: 'waiting', label: 'Waiting' },
     { key: 'approved', label: 'Approved' },
     { key: 'given_out', label: 'Collected' },
     { key: 'closed', label: 'Declined' },
@@ -462,7 +469,8 @@ export class ReliefIntakesPage {
     return sent ? dateTime(sent.recorded_at) : 'Not recorded';
   }
   /** A list row's short status: New for a request nobody has opened yet. */
-  rowStatus(stage: string) {
+  rowStatus(stage: string, eligibleFrom?: string | null) {
+    if (stage === 'waiting' && eligibleFrom) return 'Waiting · from ' + fmtDate(eligibleFrom + 'T00:00:00+08:00');
     return stage === 'requested' ? 'New' : this.stageLabel(stage as never);
   }
   historyLabel(kind: string) {

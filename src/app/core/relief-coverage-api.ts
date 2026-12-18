@@ -47,6 +47,23 @@ export class ReliefCoverageApi {
   decision(id: string, signal?: AbortSignal) {
     return this.client.get<DecisionDetailR2>(this.root(id) + '/decision', { query: { contract: DECISION_CONTRACT }, signal });
   }
+  /** Relief plan 4.5: put a request on the waiting list until the family's next pack date. */
+  waitingList(
+    id: string,
+    body: {
+      contract: 'S07-RELIEF-DECISION-1';
+      client_uuid: string;
+      attempt_id: string;
+      expected_intake_version: number;
+      note: string | null;
+    },
+  ) {
+    return this.client.post<{ intake_id: string; intake_version: number; stage: 'waiting'; eligible_from: string; recorded_at: string }>(
+      '/staff/relief-operations/' + encodeURIComponent(id) + '/waiting-list',
+      body,
+      { retryUnauthorized: false },
+    );
+  }
   decide(id: string, body: T.Decide) {
     return this.client.post<DecisionOutcomeR2>(this.root(id) + '/decision', body, { retryUnauthorized: false });
   }

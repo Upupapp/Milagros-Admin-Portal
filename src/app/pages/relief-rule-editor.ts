@@ -8,7 +8,7 @@ export type RuleEditorIntent =
   | { kind: 'save'; draft: RuleEditorDraft; expected_version: number; expected_material_version: number }
   | { kind: 'publish'; expected_version: number; expected_material_version: number; reviewed_material_hash: string }
   | { kind: 'revoke'; expected_version: number; reason: string }
-  | { kind: 'refresh' | 'recover' | 'compare' };
+  | { kind: 'refresh' | 'recover' | 'compare' | 'impact' };
 const RULE_PARTS = [
   { key: 'get', label: 'What families get' },
   { key: 'app', label: 'Resident app' },
@@ -28,6 +28,28 @@ export class ReliefRuleEditor {
   readonly error = input('');
   readonly uncertain = input('');
   readonly conflict = input(false);
+  /** Relief plan 4.2: the requests "Stop giving relief now" would affect, read when staff open it. */
+  readonly impact = input<{ approved: number; released: number; under_review: number; waiting: number } | null>(null);
+  /** Reservation hold in hours, as staff say it (the form keeps seconds). */
+  protected hours() {
+    const s = Number(this.draft().seconds);
+    return this.draft().seconds && Number.isSafeInteger(s) && s % 3600 === 0
+      ? String(s / 3600)
+      : this.draft().seconds
+        ? String(s / 3600)
+        : '';
+  }
+  protected setHours(v: string) {
+    const h = v.trim();
+    this.update('seconds', /^[1-9]\d*$/.test(h) ? String(Number(h) * 3600) : h);
+  }
+  /** Choosing a period fills the owner's defaults (D3): every 7 days, 3 in an evacuation centre, from receipt. */
+  protected setPeriod(v: string) {
+    this.update('allowancePeriod', v);
+    if (v === 'rolling_days' && !this.draft().allowanceDays) this.update('allowanceDays', '7');
+    if (v === 'rolling_days' && !this.draft().allowanceEvacDays) this.update('allowanceEvacDays', '3');
+    if (v && !this.draft().allowanceCountFrom) this.update('allowanceCountFrom', 'received');
+  }
   readonly action = output<RuleEditorIntent>();
   readonly draft = signal<RuleEditorDraft>(blankRuleDraft());
   readonly dirty = signal(false);

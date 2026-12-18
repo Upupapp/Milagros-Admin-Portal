@@ -45,7 +45,12 @@ export function reliefAppWord(stage: string | null | undefined): string {
     case 'requested':
       return 'Requested';
     case 'under_review':
+    case 'make_up_pending':
       return 'Under review';
+    case 'waiting':
+      return 'Waiting';
+    case 'appeal_under_review':
+      return 'Under Review';
     case 'approved':
       return 'Approved';
     case 'declined':
@@ -127,6 +132,8 @@ export function reliefStageTone(stage: string | null | undefined): string {
     case 'received':
     case 'distributed':
       return 'tone-green';
+    case 'waiting':
+      return 'tone-slate';
     case 'declined':
     case 'cancelled':
       return 'tone-rose';

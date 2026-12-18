@@ -33,6 +33,14 @@ export type RuleDraftForm = {
   distinct_delivery_required: '' | 'yes' | 'no';
   supporting_reference_raw: string;
   source_note_raw: string;
+  // Relief plan 4.3 (owner's decisions D1–D5, 18 Dec 2026): the allowance. Absent on forms saved before it.
+  allowance_period?: '' | 'rolling_days' | 'calendar_week' | 'calendar_month' | 'once_per_operation';
+  allowance_days_raw?: string;
+  allowance_evacuation_days_raw?: string;
+  allowance_count_from?: '' | 'received' | 'approved';
+  allowance_cap_raw?: string;
+  large_family_min_raw?: string;
+  large_family_extra_raw?: string;
 };
 type FormIssue = { field: keyof RuleDraftForm; code: string; detail: string; severity: 'error' | 'warning' };
 export type EligibilityOption = {

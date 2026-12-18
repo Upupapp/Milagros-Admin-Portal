@@ -15,6 +15,10 @@ export const reliefStages = [
   'received',
   'declined',
   'cancelled',
+  // Relief plan 4.5, 4.6, 4.8 (18 Dec 2026).
+  'waiting',
+  'make_up_pending',
+  'appeal_under_review',
 ] as const;
 const text = (v: unknown): v is string => typeof v === 'string' && !!v.trim();
 const actor = (v: CoverageContextR3['actor']) => !!v && operationUUID(v.user_id) && text(v.person_id);

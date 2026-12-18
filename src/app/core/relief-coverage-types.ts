@@ -179,11 +179,35 @@ export type ManualDecision = {
   recorded_at: string;
 };
 /** New B read family; never widen A's manual_decision:null response in place. */
+/** A family's allowance in a program now (relief plan 4.3; backend `AllowanceView`). */
+export type AllowanceView = {
+  can_get_now: boolean;
+  next_pack_date: string | null;
+  last_pack: { date: string; quantity: string; unit_code: string; intake_id: UUID } | null;
+  pending: { intake_id: UUID; stage: string } | null;
+  used_in_operation: number;
+  cap: number | null;
+  reason_code:
+    | 'OK'
+    | 'RELIEF_NOT_YET_ELIGIBLE'
+    | 'RELIEF_PENDING_PACK'
+    | 'RELIEF_OPERATION_CAP_REACHED'
+    | 'RELIEF_OPERATION_CLOSED'
+    | 'COVERAGE_ALREADY_ALLOCATED';
+  allowance_text: string;
+  period: 'rolling_days' | 'calendar_week' | 'calendar_month' | 'once_per_operation';
+  period_days: number | null;
+  in_evacuation_centre: boolean;
+  extra_amount: string | null;
+  make_up_this_period: number;
+};
 export type DecisionDetail = {
   contract: 'S07-RELIEF-DECISION-1';
   actor: Actor;
   intake: { id: UUID; version: number; stage: 'under_review' | 'approved' | 'declined'; need: string; family_label: string };
   operation: { id: UUID; version: number };
+  /** Relief plan 4.3: present when the program's rule has an allowance and the request is being decided. */
+  allowance?: AllowanceView | null;
   applicable_assignment: Assignment | null;
   identity: OperationContext['identity'];
   coverage: { scope: CoverageScope; generation: string; status: 'current' | 'needs_verification'; gaps: CoverageGap[] };

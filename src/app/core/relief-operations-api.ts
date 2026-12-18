@@ -19,6 +19,13 @@ export class ReliefOperationsApi {
       signal,
     });
   }
+  /** Relief plan 4.2: who "Stop giving relief now" would affect, before it is saved. */
+  revokeImpact(key: string, signal?: AbortSignal) {
+    return this.client.get<{ approved: number; released: number; under_review: number; waiting: number }>(
+      '/staff/relief-programs/' + encodeURIComponent(key) + '/rules/revoke-impact',
+      { query: { contract: RULE_CONTRACT }, signal },
+    );
+  }
   saveRule(key: string, body: T.SaveRuleDraft) {
     return this.client.put<T.RuleOutcome>('/staff/relief-programs/' + encodeURIComponent(key) + '/rules/draft', body, {
       retryUnauthorized: false,

@@ -1,7 +1,16 @@
 import type { ReliefRequestRecord } from './relief-api';
 
 /** Presentation contract only. Wire DTOs and operational authority remain coordinated with backend. */
-export type DistributionPhase = ReliefRequestRecord['phase'] | 'requested' | 'under_review' | 'released' | 'delivery_recorded' | 'declined';
+export type DistributionPhase =
+  | ReliefRequestRecord['phase']
+  | 'requested'
+  | 'under_review'
+  | 'released'
+  | 'delivery_recorded'
+  | 'declined'
+  | 'waiting'
+  | 'make_up_pending'
+  | 'appeal_under_review';
 export type DistributionStep =
   'program' | 'request' | 'verification' | 'approval' | 'reservation' | 'handover' | 'delivery' | 'receipt' | 'history';
 export interface DistributionEvidence {
@@ -135,6 +144,10 @@ export function distributionPhaseLabel(phase: DistributionPhase): string {
     in_transit: 'In transit',
     received: 'Collected',
     distributed: 'Collected',
+    // Relief plan 4.5, 4.6, 4.8 (18 Dec 2026).
+    waiting: 'Waiting',
+    make_up_pending: 'Make-up pack to approve',
+    appeal_under_review: 'Appeal',
     cancelled: 'Cancelled',
   }[phase];
 }

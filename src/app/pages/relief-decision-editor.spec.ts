@@ -287,3 +287,39 @@ describe('New-user walk (16 Dec 2026): a grey Save says what is missing', () => 
     expect(page.decideBlocker()).toBe('Approve opens once the checks above are done.');
   });
 });
+
+describe('relief plan 4.3 and 4.5: the allowance and the waiting list', () => {
+  it('shows the allowance in words and offers the waiting list when the next pack date has not come', async () => {
+    const { fixture } = await setup();
+    const c = context();
+    fixture.componentRef.setInput('context', {
+      ...c,
+      allowance: {
+        can_get_now: false,
+        next_pack_date: '2026-12-17',
+        last_pack: { date: '2026-12-10', quantity: '1.000', unit_code: 'pack', intake_id: id(90) },
+        pending: null,
+        used_in_operation: 1,
+        cap: null,
+        reason_code: 'RELIEF_NOT_YET_ELIGIBLE',
+        allowance_text: 'Each family gets 1 pack of Sample family food pack every 7 days',
+        period: 'rolling_days',
+        period_days: 7,
+        in_evacuation_centre: false,
+        extra_amount: null,
+        make_up_this_period: 0,
+      },
+    });
+    const intents: unknown[] = [];
+    fixture.componentInstance.action.subscribe((i) => intents.push(i));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      box = el.querySelector('.allowance')!;
+    expect(box.textContent).toContain('Each family gets 1 pack of Sample family food pack every 7 days.');
+    expect(box.textContent).toContain('10 Dec 2026 · 1 pack');
+    expect(box.textContent).toContain('17 Dec 2026');
+    const wait = [...box.querySelectorAll('button')].find((b) => b.textContent!.includes('Put on the waiting list'))!;
+    wait.click();
+    expect(intents).toEqual([{ kind: 'waiting' }]);
+  });
+});

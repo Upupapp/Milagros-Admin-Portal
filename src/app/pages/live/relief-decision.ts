@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { describeError } from '../../core/api-client';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefDecisionModel } from '../../core/relief-decision-model';
 import { ReliefDecisionEditor } from '../relief-decision-editor';
@@ -83,6 +84,26 @@ export class ReliefDecisionPage {
     if (this.model.context() && !this.model.pending()) void this.model.refresh();
     else void this.model.initialize(this.access.current().id, this.id());
   }
+  private readonly coverageApi = inject(ReliefCoverageApi);
+  /** Relief plan 4.5: put the request on the waiting list until the family's next pack date, then read it again. */
+  private async waitingList() {
+    const c = this.model.context();
+    if (!c) return;
+    try {
+      await this.coverageApi.waitingList(this.id(), {
+        contract: 'S07-RELIEF-DECISION-1',
+        client_uuid: crypto.randomUUID(),
+        attempt_id: crypto.randomUUID(),
+        expected_intake_version: c.intake.version,
+        note: null,
+      });
+      await this.model.refresh();
+      this.changed.emit();
+    } catch (e) {
+      this.model.error.set(describeError(e));
+      revealAlert(this.host, this.injector);
+    }
+  }
   async dispatch(intent: DecisionEditorIntent) {
     if (!this.canView() || !this.enabled || this.pendingElsewhere()) return;
     let ok = false;
@@ -101,6 +122,9 @@ export class ReliefDecisionPage {
         return;
       case 'physical':
         void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'physical']);
+        return;
+      case 'waiting':
+        await this.waitingList();
         return;
       case 'recover':
         await this.model.recover();

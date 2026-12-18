@@ -24,13 +24,13 @@
     <tbody>@for(row of rows();track row.intake.id){<tr [appRowOpen]="['/sakuna/relief-and-logistics/needs',row.intake.id]">
      <td class="famcell"><a [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]">{{row.family.family_name}}</a><span class="needline" [attr.title]="row.intake.need">{{row.intake.need}}</span></td>
      <td class="muted">{{row.program?.label??(row.intake.stage==='requested'||row.intake.stage==='under_review'?'Not chosen yet':'Chosen in the review')}}</td>
-     <td><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage)}}</span></td>
+     <td><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage,row.intake.eligible_from)}}</span></td>
      <td class="when">{{sentAt(row.intake)}}</td>
      <td class="act"><a class="btn small" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [attr.aria-label]="'Open the request of the ' + row.family.family_name + ' family'">Open</a></td>
     </tr>}@empty{@if(!list.busy()){<tr><td colspan="5" class="none">{{list.applied().stage||list.applied().program||list.applied().query?'No requests match.':'No requests are waiting.'}}</td></tr>}}</tbody>
    </table></div>}@else{
    <ul class="rows">@for(row of rows();track row.intake.id){<li><a class="row" [class.on]="row.intake.id===id()" [attr.aria-current]="row.intake.id===id()?'page':null" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]">
-    <span class="rtop"><b>{{row.family.family_name}}</b><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage)}}</span></span>
+    <span class="rtop"><b>{{row.family.family_name}}</b><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage,row.intake.eligible_from)}}</span></span>
     <span class="rneed">{{row.intake.need}}</span>
     <span class="rmeta">@if(row.program){ {{row.program.label}} · }sent {{sentAt(row.intake)}}</span>
    </a></li>}@empty{@if(!list.busy()){<li class="none">{{list.applied().stage||list.applied().program||list.applied().query?'No requests match.':'No requests are waiting.'}}</li>}}</ul>}

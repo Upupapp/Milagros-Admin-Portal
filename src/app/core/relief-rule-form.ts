@@ -20,7 +20,24 @@ const fields: Record<keyof RuleEditorDraft, keyof RuleDraftForm> = {
   delivery: 'distinct_delivery_required',
   supportingReference: 'supporting_reference_raw',
   sourceNote: 'source_note_raw',
+  allowancePeriod: 'allowance_period',
+  allowanceDays: 'allowance_days_raw',
+  allowanceEvacDays: 'allowance_evacuation_days_raw',
+  allowanceCountFrom: 'allowance_count_from',
+  allowanceCap: 'allowance_cap_raw',
+  largeMin: 'large_family_min_raw',
+  largeExtra: 'large_family_extra_raw',
 };
+/** Relief plan 4.3: fields a form saved before allowances does not have; they read as empty. */
+const OPTIONAL = new Set<keyof RuleDraftForm>([
+  'allowance_period',
+  'allowance_days_raw',
+  'allowance_evacuation_days_raw',
+  'allowance_count_from',
+  'allowance_cap_raw',
+  'large_family_min_raw',
+  'large_family_extra_raw',
+]);
 const enums: Partial<Record<keyof RuleDraftForm, string[]>> = {
   quantity_kind: ['', 'exact', 'maximum'],
   citizen_selectable: ['', 'yes', 'no'],
@@ -33,23 +50,30 @@ const enums: Partial<Record<keyof RuleDraftForm, string[]>> = {
   separate_issuer_receiver: ['', 'yes', 'no'],
   receipt_mode: ['', 'full_usable_only', 'record_variance_for_assigned_resolution'],
   distinct_delivery_required: ['', 'yes', 'no'],
+  allowance_period: ['', 'rolling_days', 'calendar_week', 'calendar_month', 'once_per_operation'],
+  allowance_count_from: ['', 'received', 'approved'],
 };
 export function validRuleForm(value: unknown): value is RuleDraftForm {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const form = value as Record<string, unknown>,
     keys = Object.values(fields);
   return (
-    Object.keys(form).length === keys.length &&
+    Object.keys(form).every((key) => (keys as string[]).includes(key)) &&
     keys.every(
       (key) =>
-        typeof form[key] === 'string' && (form[key] as string).length <= 2000 && (!enums[key] || enums[key]!.includes(form[key] as string)),
+        (OPTIONAL.has(key) && form[key] === undefined) ||
+        (typeof form[key] === 'string' &&
+          (form[key] as string).length <= 2000 &&
+          (!enums[key] || enums[key]!.includes(form[key] as string))),
     )
   );
 }
 /** Renames fields only: raw whitespace, unfinished tokens and explicit blanks round-trip. */
 export function ruleDraftToForm(draft: RuleEditorDraft): RuleDraftForm {
-  return Object.fromEntries(Object.entries(fields).map(([ui, wire]) => [wire, draft[ui as keyof RuleEditorDraft]])) as RuleDraftForm;
+  const form = Object.fromEntries(Object.entries(fields).map(([ui, wire]) => [wire, draft[ui as keyof RuleEditorDraft]])) as RuleDraftForm;
+  // Relief plan 5.11: the only supported batch rule is a line of text, not a one-option select.
+  return { ...form, stock_expiry: 'known_current_or_not_applicable' };
 }
 export function ruleFormToDraft(form: RuleDraftForm): RuleEditorDraft {
-  return Object.fromEntries(Object.entries(fields).map(([ui, wire]) => [ui, form[wire]])) as unknown as RuleEditorDraft;
+  return Object.fromEntries(Object.entries(fields).map(([ui, wire]) => [ui, form[wire] ?? ''])) as unknown as RuleEditorDraft;
 }

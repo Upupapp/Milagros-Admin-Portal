@@ -78,13 +78,13 @@ const TEXT: Record<string, string> = {
 
   // Matching the request to a program
   ASSESSMENT_STAGE_REQUIRED: 'Start the review of this request first.',
-  MAPPING_OR_PUBLICATION_CHANGED: 'Choose a published program, relief cycle and item for this request first.',
+  MAPPING_OR_PUBLICATION_CHANGED: 'Choose a published program, relief operation and item for this request first.',
   MAPPING_QUANTITY_RULE: "The quantity does not follow this program's rule. Check the allowed amount.",
-  MAPPING_REFERENCE_REQUIRED: "Choose the relief cycle and item from this program's list.",
+  MAPPING_REFERENCE_REQUIRED: "Choose the relief operation and item from this program's list.",
   MAPPING_HISTORY_INCONSISTENT: `This request's program history cannot be confirmed. ${SYSTEM}`,
   MAPPING_COMMAND_UNRESOLVED: UNCONFIRMED,
   IDENTITY_VERIFICATION_REQUIRED: "The resident's identity is not verified yet. Verify their account before going on.",
-  SHARED_COVERAGE_UNAVAILABLE: 'First check whether this family already received relief in this cycle.',
+  SHARED_COVERAGE_UNAVAILABLE: 'First check whether this family already received relief in this relief operation.',
   RELIEF_SOURCE_NOT_CURRENT: `The relief records changed. ${RELOAD}`,
   IDEMPOTENCY_CONFLICT: 'This action was already sent once. Reload the page and start again.',
   VERSION_CONFLICT: `This record changed since you opened it. ${RELOAD}`,
@@ -94,7 +94,12 @@ const TEXT: Record<string, string> = {
   COVERAGE_WRITE_UNAVAILABLE: 'You can record this only while the request is under review and every relief list can be read.',
   COVERAGE_STAGE_REQUIRED: 'You can record this only while the request is under review.',
   COVERAGE_MAPPING_REQUIRED: 'Choose a program and item for this request before checking past relief.',
-  COVERAGE_ALREADY_ALLOCATED: "This family already received relief in this cycle, up to the program's limit.",
+  COVERAGE_ALREADY_ALLOCATED: 'This family already got what the program gives in this relief operation.',
+  // Relief plan 4.12 (18 Dec 2026): the allowance.
+  RELIEF_NOT_YET_ELIGIBLE: 'This family can’t get its next pack yet. Put the request on the waiting list.',
+  RELIEF_PENDING_PACK: 'This family has a pack waiting to be collected. Hand that one out first.',
+  RELIEF_OPERATION_CAP_REACHED: 'This family has had all the packs this relief operation allows.',
+  RELIEF_OPERATION_CLOSED: 'This relief operation has ended. Choose the operation now running.',
   ASSISTANCE_RECONCILIATION_REQUIRED: 'Some relief already given is not on a relief list yet. Add it to the family or center list first.',
   COVERAGE_ASSISTANCE_UNRECONCILED: 'Match every earlier relief record to a relief list first, then try again.',
   COVERAGE_RECORDS_EXIST: 'Relief records were found for this family, so choose "Matched the records".',
@@ -109,7 +114,7 @@ const TEXT: Record<string, string> = {
   COVERAGE_SOURCE_UNAVAILABLE: 'This relief list is not available. Choose another list.',
   COVERAGE_UNIT_CHANGED: 'Earlier relief was recorded in a different unit. Correct or remove that record.',
   CLAIM_UNIT_CHANGED: 'Earlier relief for this family uses a different unit. Correct those records first.',
-  COVERAGE_EVIDENCE_INTERVAL: "The dates must fall within the relief list's dates and the relief cycle, and cannot be in the future.",
+  COVERAGE_EVIDENCE_INTERVAL: "The dates must fall within the relief list's dates and the relief operation, and cannot be in the future.",
   COVERAGE_OPERATIONAL_OCCURRENCE: 'Use the exact date and time the relief was given.',
   COVERAGE_ENTRY_CHANGED: `This record changed. ${RELOAD}`,
   COVERAGE_CHANGED: `This family's relief records changed. ${RELOAD}`,
@@ -140,7 +145,8 @@ const TEXT: Record<string, string> = {
   PROGRAMME_RECIPIENT_LIMIT: "This family reached the program's limit on how often relief can be given.",
 
   // Stock and hand-out
-  APPROVED_SOURCE_CHANGED: 'The program, cycle, item or family changed after approval. The approval must be checked again.',
+  APPROVED_SOURCE_CHANGED:
+    "The program's rule was stopped, or its item or the family changed, after approval. The approval must be checked again.",
   PHYSICAL_RESERVE_UNAVAILABLE: 'Reserve stock only for a current approval, from a batch you choose.',
   PHYSICAL_CANCEL_UNAVAILABLE: 'Relief can be cancelled only before it is released.',
   PHYSICAL_EXPIRE_UNAVAILABLE: 'Only a reservation that has passed its end time can be returned to stock.',

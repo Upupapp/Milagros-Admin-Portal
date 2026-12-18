@@ -11,6 +11,16 @@
  <details><summary>Reference for support</summary><p>Decision version {{decision.version}}@if(decision.claim;as claim){<span> · count version {{claim.version}}</span>} · staff {{decision.actor.person_id}}</p>@if(savedRef()){<code>{{savedRef()}}</code>}</details>
  @if(decision.kind==='approve'&&!embedded()){<div class="nextcard"><div><h3>Next: reserve stock and hand out the relief</h3><p>Do it on the Hand-out step.</p></div><button type="button" class="btn primary" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'physical'})">Go to the hand-out<app-icon name="arrow" [size]="16"/></button></div>}</section>}
 
+<!-- Relief plan 4.3 and 5.4 (owner's decisions D1–D3, 18 Dec 2026): the family's allowance, in the words the app shows,
+     and, when its next pack date has not come, the waiting list instead of a decline. -->
+@if(c.intake.stage==='waiting'){<p class="notice" role="status">On the waiting list. It comes back here by itself on its next pack date.</p>}
+@if(c.allowance;as al){<section class="card stack allowance" aria-labelledby="allow-h"><div class="head"><h2 id="allow-h">This family's allowance</h2><span class="pill" [class]="al.can_get_now?'tone-green':'tone-gold'">{{al.can_get_now?'Can get a pack now':al.reason_code==='RELIEF_NOT_YET_ELIGIBLE'?'Not yet':'Not now'}}</span></div>
+ <p>{{al.allowance_text}}.@if(al.in_evacuation_centre){ The family is in an evacuation centre, so the shorter period applies.}@if(al.extra_amount){ A large family: {{al.extra_amount}} more.}</p>
+ <dl class="facts"><div><dt>Last pack</dt><dd>{{al.last_pack?day(al.last_pack.date)+' · '+plainQty(al.last_pack.quantity)+' '+al.last_pack.unit_code:'None yet'}}</dd></div><div><dt>Next pack date</dt><dd>{{al.can_get_now?'Now':al.next_pack_date?day(al.next_pack_date):al.reason_code==='RELIEF_PENDING_PACK'?'After the waiting pack is collected':'Not in this operation'}}</dd></div>@if(al.cap){<div><dt>Packs in this operation</dt><dd>{{al.used_in_operation}} of {{al.cap}}</dd></div>}</dl>
+ @if(al.reason_code==='RELIEF_NOT_YET_ELIGIBLE'&&c.intake.stage==='under_review'&&!c.manual_decision){<div class="nextcard"><div><h3>Not yet: put it on the waiting list</h3><p>It comes back to To review by itself on {{day(al.next_pack_date)}}, and the family is told that date. Decline only if the family can't get relief then.</p></div><button type="button" class="btn primary" [disabled]="busy()||!!uncertain()||blocked()" (click)="action.emit({kind:'waiting'})">Put on the waiting list</button></div>}
+ @else if(al.reason_code==='RELIEF_PENDING_PACK'){<p class="notice">This family has a pack waiting to be collected. Hand that one out first, or decline this request.</p>}
+ @else if(al.reason_code==='RELIEF_OPERATION_CAP_REACHED'||al.reason_code==='COVERAGE_ALREADY_ALLOCATED'){<p class="notice">This family has had what this relief operation gives. Decline this request with the reason.</p>}
+</section>}
 <section class="card stack"><h2>{{c.manual_decision?'What was checked':'Check these before you decide'}}</h2>
  <!-- Relief plan B9 (18 Dec 2026): the items shown are numbered 1, 2, 3… (CSS counter), never "2" and "4". -->
  <ol class="checklist numbered">

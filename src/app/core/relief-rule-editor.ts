@@ -22,6 +22,14 @@ export interface RuleEditorDraft {
   delivery: '' | 'yes' | 'no';
   supportingReference: string;
   sourceNote: string;
+  /** Relief plan 4.3: how often a family can get a pack; '' keeps the older repeat rule. */
+  allowancePeriod: '' | 'rolling_days' | 'calendar_week' | 'calendar_month' | 'once_per_operation';
+  allowanceDays: string;
+  allowanceEvacDays: string;
+  allowanceCountFrom: '' | 'received' | 'approved';
+  allowanceCap: string;
+  largeMin: string;
+  largeExtra: string;
 }
 export interface RuleEditorContext {
   program: { key: string; label: string };
@@ -75,6 +83,13 @@ export const blankRuleDraft = (): RuleEditorDraft => ({
   delivery: '',
   supportingReference: '',
   sourceNote: '',
+  allowancePeriod: '',
+  allowanceDays: '',
+  allowanceEvacDays: '',
+  allowanceCountFrom: '',
+  allowanceCap: '',
+  largeMin: '',
+  largeExtra: '',
 });
 const ruleChoices = (draft: RuleEditorDraft) =>
   draft.citizenQuantities
@@ -105,11 +120,23 @@ export function ruleDraftProblems(draft: RuleEditorDraft, context: RuleEditorCon
   if (draft.citizenSelectable === 'yes' && draft.citizenQuantityMode === 'explicit_choices' && new Set(choices).size !== choices.length)
     problems.push('Remove duplicate resident quantity choices.');
   if (!draft.coverage) problems.push('Choose family or person coverage.');
-  if (!draft.repeat) problems.push('Choose the repeat-assistance rule.');
+  if (!draft.repeat && !draft.allowancePeriod) problems.push('Choose how often a family can get relief.');
+  const whole = (v: string, max: number) => /^\d+$/.test(v.trim()) && Number(v) >= 1 && Number(v) <= max;
+  if (draft.allowancePeriod === 'rolling_days' && !whole(draft.allowanceDays, 365))
+    problems.push('Enter the days between packs, 1 to 365.');
+  if (draft.allowancePeriod === 'rolling_days' && draft.allowanceEvacDays.trim() && !whole(draft.allowanceEvacDays, 365))
+    problems.push('Enter the days between packs in an evacuation centre, 1 to 365, or leave it empty.');
+  if (draft.allowancePeriod && draft.allowanceCap.trim() && !whole(draft.allowanceCap, 100))
+    problems.push('Enter the most packs in one operation, 1 to 100, or leave it empty.');
+  if (
+    draft.allowancePeriod &&
+    (draft.largeMin.trim() || draft.largeExtra.trim()) &&
+    (!whole(draft.largeMin, 30) || !draft.largeExtra.trim())
+  )
+    problems.push('For large families, enter both the family size and the extra amount, or leave both empty.');
   if (!draft.lifetime) problems.push('Choose reservation expiry behavior.');
   if (draft.lifetime === 'duration' && (!/^[1-9]\d*$/.test(draft.seconds) || !Number.isSafeInteger(Number(draft.seconds))))
     problems.push('Enter a positive whole number of reservation seconds.');
-  if (!draft.expiry) problems.push('Confirm supported lot-expiry handling.');
   if (!draft.separateApproverIssuer || !draft.separateIssuerReceiver) problems.push('Explicitly choose both staff separation rules.');
   if (!draft.receipt) problems.push('Choose receipt and variance handling.');
   if (!draft.delivery) problems.push('Choose whether a separate delivery event is required.');
