@@ -71,10 +71,20 @@ dd {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: var(--s-3);
 }
+/* Owner's design rule: no coloured left borders (the same note as the relief request pages). */
 .notice {
-  padding: var(--s-3);
-  border-left: 3px solid var(--brand);
-  background: var(--paper);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+  color: var(--text);
+}
+.notice.bad {
+  background: var(--rose-50);
+  color: var(--rose);
+}
+.notice.warning {
+  background: var(--gold-50);
+  color: var(--gold-800);
 }
 .bad {
   border-color: var(--red);
