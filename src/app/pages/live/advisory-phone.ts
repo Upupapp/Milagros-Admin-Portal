@@ -112,7 +112,7 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
     .pvtabs > button { flex: 1 1 0; min-width: 0; padding-inline: var(--s-2); white-space: nowrap; font-size: var(--fs-sm); }
     /* Owner (14 Dec 2026): a phone with a phone's proportions, the whole screen from the status bar to the home bar,
        as a 390 × 844 screen. The app page scrolls inside it as it does on the phone. */
-    .phone { width: min(100%, 22rem); aspect-ratio: 9 / 19.5; padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); flex: none; }
+    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); flex: none; }
     .screen { position: relative; height: 100%; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
     .screen.lock { background: linear-gradient(var(--brand-800), var(--brand-900)); color: var(--white); }
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 76px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); }

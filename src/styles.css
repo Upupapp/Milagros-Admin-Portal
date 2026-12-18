@@ -130,6 +130,9 @@
   --r-tile: 10px;
   --r-phone: 48px;
   --r-phone-in: 39px;
+  /* Section 34 (Kim, 18 Dec 2026): every phone preview is this one size; a long screen scrolls inside it. */
+  --phone-w: 300px;
+  --phone-ratio: 300 / 620;
   --r-md: 12px;
   --r-lg: 16px;
   --r-xl: 22px;

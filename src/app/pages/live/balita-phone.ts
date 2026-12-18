@@ -128,10 +128,10 @@ export type PreviewMode = 'feed' | 'opened' | 'notification';
   styles: `
     :host { display: block; }
     .stage { display: flex; justify-content: center; padding: var(--s-5) var(--s-3); border-radius: var(--r-lg); background: radial-gradient(60% 50% at 50% 30%, var(--brand-100) 0%, var(--brand-100-clear) 100%), linear-gradient(180deg, var(--brand-wash), var(--brand-50)); }
-    .phone { width: min(100%, 340px); aspect-ratio: 340 / 700; border: 9px solid var(--ink); border-radius: var(--r-phone); box-shadow: var(--shadow-card-on-brand); background: var(--ink); }
+    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); border: 9px solid var(--ink); border-radius: var(--r-phone); box-shadow: var(--shadow-card-on-brand); background: var(--ink); }
     .screen { position: relative; height: 100%; border-radius: var(--r-phone-in); border: 1px solid var(--slate); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); }
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 92px; height: 22px; border-radius: var(--r-pill); background: var(--ink); z-index: 2; }
-    .app { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-2); padding: calc(var(--s-7) + var(--s-3)) var(--s-3) var(--s-2); }
+    .app { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: var(--s-2); padding: calc(var(--s-7) + var(--s-3)) var(--s-3) var(--s-2); }
     .app > * { flex-shrink: 0; }
     .ah { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); } .ah .ht { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s-1); white-space: nowrap; overflow: hidden; } .ah b { font-size: var(--fs-xl); font-weight: 600; color: var(--ink); } .ah small { font-size: var(--fs-2xs); color: var(--muted); }
     .circ { flex: none; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; display: grid; place-items: center; background: var(--white); color: var(--ink); box-shadow: var(--shadow-sm); }

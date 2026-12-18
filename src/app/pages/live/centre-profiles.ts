@@ -211,11 +211,13 @@ export function centreCommandCopy(
     .pview { display: block; min-width: 0; }
     .pgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); gap: var(--s-3); align-items: stretch; }
     .pgrid h3 { margin: 0; font-size: var(--fs-lg); }
-    .phone { width: 100%; max-width: 16rem; margin: 0 auto; border: var(--s-2) solid var(--ink); border-radius: var(--r-xl); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; }
+    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); margin: 0 auto; border: var(--s-2) solid var(--ink); border-radius: var(--r-phone); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; }
+    .pnotch, .ptop { flex: none; }
     .pnotch { display: flex; justify-content: center; padding: var(--s-1) 0; background: var(--white); }
     .pnotch span { width: 3.5rem; height: var(--s-1); border-radius: var(--r-pill); background: var(--ink); }
     .ptop { background: var(--white); padding: var(--s-2) var(--s-3); font-size: var(--fs-sm); font-weight: 600; border-bottom: 1px solid var(--line); }
-    .pbody { padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-2); min-height: 16rem; }
+    .pbody { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-2); }
+    .pbody > * { flex-shrink: 0; }
     .pbody > .btn { align-self: center; }
     .pcard { background: var(--white); border-radius: var(--r-md); padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); }
     .pcard b { font-weight: 500; color: var(--ink); }
@@ -317,7 +319,6 @@ export function centreCommandCopy(
     .dhd h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
     .x { flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
     .dfoot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
-    .dlg .phone { max-width: 18rem; }
     @media (max-width: 900px) { .dlg .cset { grid-template-columns: minmax(0, 1fr); } }
     @media (max-width: 600px) { .kv2, .rgrid2 { grid-template-columns: minmax(0, 1fr); } .rbig { flex-direction: column; } .rside { padding: var(--s-3) 0 0; border-left: 0; border-top: 1px solid var(--line); } }`,
     `/* Readiness is a status summary with Send and Review pop-ups; Setup is a pop-up of four parts (owner, 15 Dec 2026). */

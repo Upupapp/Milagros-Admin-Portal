@@ -33,17 +33,18 @@ import { ServiceDefinition } from '../core/service-def';
     </div>
   `,
   styles: `
-    .phone { width: 100%; max-width: 320px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--white); overflow: hidden; display: flex; flex-direction: column; }
-    .head { padding: var(--s-3) var(--s-4); background: var(--banner); color: var(--white); display: flex; flex-direction: column; } .head small { font-size: var(--fs-xs); color: var(--brand-200); } .head b { font-size: var(--fs-md); font-weight: 600; }
+    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); border-radius: var(--r-phone); border: var(--s-2) solid var(--ink); background: var(--white); overflow: hidden; display: flex; flex-direction: column; }
+    .head, .chips, .foot { flex: none; }
+    .head { padding: var(--s-6) var(--s-5) var(--s-3); background: var(--banner); color: var(--white); display: flex; flex-direction: column; } .head small { font-size: var(--fs-xs); color: var(--brand-200); } .head b { font-size: var(--fs-md); font-weight: 600; }
     .chips { padding: var(--s-2); border-bottom: 1px solid var(--line); }
     .chips .segbar { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     .chips .segbar > button { flex: none; font-size: var(--fs-xs); }
-    .body { padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); min-height: 220px; max-height: 320px; overflow-y: auto; }
+    .body { padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
     label { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-xs); color: var(--slate); } label span[aria-hidden] { color: var(--rose); }
     .box { min-height: var(--ctl-sm); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid #e2e8f0; background: var(--paper); color: var(--muted); font-size: var(--fs-xs); display: flex; align-items: center; } .box.tall { min-height: var(--ctl-xl); }
     .tickbox { width: 18px; height: 18px; border-radius: 3px; border: 1px solid #cbd5e1; }
     .body p { font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; }
-    .foot { margin: var(--s-2) var(--s-4) var(--s-4); min-height: var(--ctl); border-radius: var(--r-md); background: var(--brand); color: var(--white); font-size: var(--fs-md); font-weight: 500; display: flex; align-items: center; justify-content: center; }
+    .foot { margin: var(--s-2) var(--s-4) var(--s-5); min-height: var(--ctl); border-radius: var(--r-md); background: var(--brand); color: var(--white); font-size: var(--fs-md); font-weight: 500; display: flex; align-items: center; justify-content: center; }
   `,
 })
 export class FormPreview {
