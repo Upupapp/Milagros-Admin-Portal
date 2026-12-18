@@ -8,7 +8,7 @@ import { CoordinationApi } from '../../core/coordination-api';
 import { displayLabel } from '../../core/display-text';
 import { tabByKey } from '../../core/nav';
 import { GrantDraft, catalogueUnknowns, permissionDiff, withoutUnknowns } from '../../core/permission-draft';
-import { RolesApi, detailsOf, type RoleContacts, type RoleDetailsValue, type RoleRecord } from '../../core/roles-api';
+import { RolesApi, detailsOf, type RoleContacts, type RoleDetailsValue, type RoleOffices, type RoleRecord } from '../../core/roles-api';
 import { StaffCreateApi } from '../../core/staff-create-api';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
@@ -16,12 +16,15 @@ import { PageFrame } from '../page-frame';
 import { Pager } from '../pager';
 import { GrantEditor, accessLines, withoutRepeats } from './grant-editor';
 import { ConfirmDialog } from './live-bits';
-import { RoleContactsEditor, RoleDetails } from './role-parts';
+import { RoleContactsEditor, RoleDetails, RoleOfficesEditor, roleOfficeSections, roleOfficesReady, roleOfficesText } from './role-parts';
+import { OfficeAccessApi } from '../../core/office-access-api';
 
-type RoleTab = 'details' | 'access' | 'contacts' | 'people';
+type RoleTab = 'details' | 'access' | 'offices' | 'contacts' | 'people';
 const TABS: { key: RoleTab; label: string }[] = [
   { key: 'details', label: 'Details' },
   { key: 'access', label: 'What it can do' },
+  // Owner, 19 Dec 2026 (option A): whose records its people see in each Sakuna section, on the role.
+  { key: 'offices', label: 'Offices' },
   { key: 'contacts', label: 'Emergency contacts' },
   { key: 'people', label: 'People' },
 ];
@@ -39,9 +42,9 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
  */
 @Component({
   selector: 'app-roles-live',
-  imports: [PageFrame, RouterLink, Icon, Pager, GrantEditor, RoleDetails, RoleContactsEditor, ConfirmDialog],
+  imports: [PageFrame, RouterLink, Icon, Pager, GrantEditor, RoleDetails, RoleContactsEditor, RoleOfficesEditor, ConfirmDialog],
   template: `
-    <app-page-frame [tab]="accessTab" active="roles" title="Roles" [live]="true" desc="What each role can open and do, and which emergency contacts its people see.">
+    <app-page-frame [tab]="accessTab" active="roles" title="Roles" [live]="true" desc="What each role can open and do, whose records and which emergency contacts its people see.">
       @if (mayGive() && !viewingAs()) { <a inBanner class="btn light" routerLink="/access/roles/new"><app-icon name="plus" [size]="16" />New role</a> }
     </app-page-frame>
     @if (error()) { <p class="note bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
@@ -90,18 +93,19 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
             @if (mayDelete(r)) { <button type="button" class="btn small danger" (click)="startDelete()"><app-icon name="trash" [size]="14" />Delete</button> }
           </div>
           <div class="tabs" role="tablist" aria-label="Parts of the role">
-            @for (t of tabs; track t.key) {
-              <button type="button" role="tab" [id]="'rt-' + t.key" [attr.aria-selected]="tab() === t.key" [attr.aria-controls]="'rp-' + t.key" [class.on]="tab() === t.key" (click)="setTab(t.key)">
+            @for (t of tabs(); track t.key) {
+              <button type="button" role="tab" [id]="'rt-' + t.key" [attr.aria-selected]="openTab() === t.key" [attr.aria-controls]="'rp-' + t.key" [class.on]="openTab() === t.key" (click)="setTab(t.key)">
                 {{ t.label }}@if (t.key === 'people') { <span class="c">{{ r.holders.length }}</span> }@if (changedTab(t.key)) { <span class="dot" aria-label="changed"></span> }
               </button>
             }
           </div>
-          <div class="panel" role="tabpanel" [id]="'rp-' + tab()" [attr.aria-labelledby]="'rt-' + tab()">
-            @switch (tab()) {
+          <div class="panel" role="tabpanel" [id]="'rp-' + openTab()" [attr.aria-labelledby]="'rt-' + openTab()">
+            @switch (openTab()) {
               @case ('details') {
                 <app-role-details [(value)]="details" [locked]="!mayGive() || viewingAs() || saving()" [officeNames]="officeNames()" [groupNames]="groupNames()" />
                 <dl class="gives" aria-label="What the role gives">
                   <div><dt>What it can do</dt><dd>{{ sectionsText() }}</dd><button type="button" class="btn small" (click)="setTab('access')">Change</button></div>
+                  @if (hasOffices()) { <div><dt>Offices</dt><dd>{{ officesText() }}</dd><button type="button" class="btn small" (click)="setTab('offices')">Change</button></div> }
                   <div><dt>Emergency contacts</dt><dd>{{ contactsText() }}</dd><button type="button" class="btn small" (click)="setTab('contacts')">Change</button></div>
                 </dl>
               }
@@ -118,6 +122,9 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
                   }
                   <app-grant-editor [catalog]="c" [(draft)]="draft" subject="this role" [(selected)]="open" [canToggle]="toggleCheck" [locked]="!editable() || saving()" />
                 } @else { <p class="muted">The list of sections couldn't be read. <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+              }
+              @case ('offices') {
+                <app-role-offices [(value)]="roleOffices" [tabs]="draft().tabs" [roleOffice]="details().office" [offices]="officeList()" [locked]="!mayGive() || viewingAs() || saving()" />
               }
               @case ('contacts') {
                 <app-role-contacts [(draft)]="draft" [(area)]="area" [barangayRole]="details().scope === 'barangay'" [canToggle]="toggleCheck" [locked]="!mayGive() || viewingAs() || saving()" />
@@ -227,7 +234,10 @@ export class RolesLive {
   private readonly toasts = inject(Toasts);
   private readonly coord = inject(CoordinationApi);
   readonly accessTab = tabByKey('access')!;
-  protected readonly tabs = TABS;
+  /** Offices shows only for a role that opens a Sakuna section whose records belong to offices. */
+  protected readonly hasOffices = computed(() => roleOfficeSections(this.draft().tabs).length > 0);
+  protected readonly tabs = computed(() => TABS.filter((t) => t.key !== 'offices' || this.hasOffices()));
+  protected readonly openTab = computed<RoleTab>(() => (this.tab() === 'offices' && !this.hasOffices() ? 'details' : this.tab()));
   protected readonly levels = LEVELS;
   protected readonly pageSize = 10;
   readonly roles = signal<RoleRecord[]>([]);
@@ -247,6 +257,22 @@ export class RolesLive {
   readonly details = signal<RoleDetailsValue>(detailsOf({} as RoleRecord));
   readonly draft = signal<GrantDraft>({ scope: 'lgu', tabs: {} });
   readonly area = signal<RoleContacts | null>(null);
+  /** Owner, 19 Dec 2026 (option A): the role's offices, per Sakuna section. */
+  readonly roleOffices = signal<RoleOffices | null>(null);
+  readonly officeList = signal<{ id: string; name: string }[]>([]);
+  private readonly officeApi = inject(OfficeAccessApi);
+  readonly officesText = computed(() =>
+    roleOfficesText(
+      this.roleOffices(),
+      this.draft().tabs,
+      this.details().office,
+      (id) => this.officeList().find((o) => o.id === id)?.name ?? 'an office',
+    ),
+  );
+  private readonly officesChanged = computed(() => {
+    const r = this.picked();
+    return !!r && !same(r.offices ?? null, this.roleOffices());
+  });
   readonly gone = signal<string[]>([]);
   private abort = new AbortController();
 
@@ -330,7 +356,7 @@ export class RolesLive {
     const r = this.picked();
     return !!r && !same(contactActions(r.grant), contactActions(this.draft().tabs));
   });
-  readonly dirty = computed(() => this.detailsChanged() || this.grantChanged() || this.areaChanged());
+  readonly dirty = computed(() => this.detailsChanged() || this.grantChanged() || this.areaChanged() || this.officesChanged());
   readonly changedParts = computed(() => {
     const out: string[] = [];
     if (this.detailsChanged()) out.push('Details');
@@ -340,6 +366,7 @@ export class RolesLive {
       out.push('What it can do (' + lines.length + (lines.length === 1 ? ' change)' : ' changes)'));
     }
     if (this.areaChanged()) out.push('Which emergency contacts');
+    if (this.officesChanged()) out.push('Offices');
     return out;
   });
   readonly blockReason = computed(() => {
@@ -347,9 +374,11 @@ export class RolesLive {
     if (!d.title.trim()) return 'Give the role a title.';
     const a = this.area();
     if (a && !a.lgu && !a.office_ids.length) return 'Tick at least one office under Emergency contacts.';
+    if (!roleOfficesReady(this.roleOffices())) return 'Choose at least one office under Offices.';
     if (this.grantDiff().added.length && !this.mayGive()) return 'Giving access needs the Grant action on Roles.';
     if (this.grantDiff().removed.length && !this.mayTake()) return 'Taking access away needs the Revoke action on Roles.';
-    if ((this.detailsChanged() || this.areaChanged()) && !this.mayGive()) return 'Changing a role needs the Grant action on Roles.';
+    if ((this.detailsChanged() || this.areaChanged() || this.officesChanged()) && !this.mayGive())
+      return 'Changing a role needs the Grant action on Roles.';
     return '';
   });
   readonly canSave = computed(() => this.dirty() && !this.saving() && !this.viewingAs() && !this.blockReason());
@@ -379,6 +408,10 @@ export class RolesLive {
       void this.readNames();
       void this.readPlaces();
       void this.readRemoved();
+      void this.officeApi
+        .offices(this.abort.signal)
+        .then((list) => this.officeList.set([...list].sort((a, b) => a.name.localeCompare(b.name))))
+        .catch(() => undefined);
     } catch (e) {
       this.error.set(describeError(e));
     } finally {
@@ -420,6 +453,7 @@ export class RolesLive {
     if (c && stale.length) d = withoutUnknowns(d, c);
     this.draft.set(d);
     this.area.set(sortedArea(r.contacts));
+    this.roleOffices.set(r.offices ? structuredClone(r.offices) : null);
     this.open.set('');
   }
   /** A holder is a person id (an older server sent { name }). */
@@ -436,6 +470,7 @@ export class RolesLive {
     if (t === 'details') return this.detailsChanged();
     if (t === 'access') return this.grantChanged();
     if (t === 'contacts') return this.areaChanged() || this.contactsActionsChanged();
+    if (t === 'offices') return this.officesChanged();
     return false;
   }
   protected pick(key: string) {
@@ -488,6 +523,7 @@ export class RolesLive {
     if (!from) return;
     this.draft.set({ scope: 'lgu', tabs: structuredClone(from.grant ?? {}) });
     if (from.contacts) this.area.set(sortedArea(from.contacts));
+    if (from.offices) this.roleOffices.set(structuredClone(from.offices));
     this.open.set('');
   }
   /** Set when the server says someone else changed the role: Discard then reads their version. */
@@ -517,6 +553,7 @@ export class RolesLive {
     }
     if (this.grantChanged()) body.grant = this.draft().tabs;
     if (this.areaChanged()) body.contacts = this.area();
+    if (this.officesChanged()) body.offices = this.roleOffices();
     if (r.version) body.expected_version = r.version;
     this.saving.set(true);
     this.error.set('');
@@ -540,7 +577,7 @@ export class RolesLive {
       this.error.set(
         conflict
           ? 'Someone else changed this role while you had it open. Press Discard to see their version, then make your change again.'
-          : describeError(e, { contacts: 'Emergency contacts', title: 'Title' }),
+          : describeError(e, { contacts: 'Emergency contacts', offices: 'Offices', title: 'Title' }),
       );
     } finally {
       this.saving.set(false);

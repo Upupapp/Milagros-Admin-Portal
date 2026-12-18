@@ -28,7 +28,7 @@ Rules:
   directory say "confidential" at the foot of every page. Printing is not recorded on the server. Owner, 18 Nov 2026
   (FE-29): the MDRRMO roles hold exactly these, with View, and no write action on evacuee records (`docs/ROLES.md`); the
   server also needs the person to have an evacuation office (the backend gives MDRRMO holders the MDRRMO office; a
-  Super Admin can still remove it under Access control › Admin users › Office assignments, owner 19 Nov 2026).
+  Super Admin can still remove it on the person's page in Access control › Admin users, under Offices, owner 19 Nov 2026).
 - **Closing a problem report (FE-26, FE-29)**: whoever holds Close on Support › Problem reports closes a new or a replied
   report, with a closing note (5 to 500 characters) the resident reads on the report. With no reply yet the note is the
   only answer they get, so the dialog says so and the server refuses a close without one (`VALIDATION_FAILED` on `note`).

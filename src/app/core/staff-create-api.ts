@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import type { RoleOffices } from './roles-api';
 import { ApiClient, ApiError } from './api-client';
 import { AdminPermissionsApi, PermissionUserDetail } from './admin-permissions-api';
 import type { Scope } from './access';
@@ -23,6 +24,8 @@ export interface StaffRoleOption {
   grant?: Record<string, { subs: string[]; items: Record<string, string[]> }>;
   /** Which emergency contacts the role gives (null: not set on the role). */
   contacts?: { lgu: boolean; office_ids: string[]; barangay_ids: string[] } | null;
+  /** Owner, 19 Dec 2026 (option A): whose records the role's people see, per Sakuna section (null: not set). */
+  offices?: RoleOffices | null;
 }
 @Injectable({ providedIn: 'root' })
 export class StaffCreateApi {

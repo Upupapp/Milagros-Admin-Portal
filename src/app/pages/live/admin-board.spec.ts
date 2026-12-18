@@ -278,7 +278,7 @@ describe('A5 roles (API mode)', () => {
     b.click();
   };
 
-  it('New role: four steps, then the role is made with what it gives (option B)', async () => {
+  it('New role: five steps, then the role is made with what it gives (option B, Offices from option A)', async () => {
     const { body, settle, text } = await open('/access/roles/new');
     await settle(() => !!body.querySelector('input[name=role-title]'));
     const next = () => Array.from(body.querySelectorAll<HTMLAnchorElement>('.pager a')).find((a) => a.textContent!.startsWith('Next'))!;
@@ -292,6 +292,10 @@ describe('A5 roles (API mode)', () => {
     await settle(() => !text().includes('Still needed'));
     next().click();
     await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('What it can do'));
+    next().click();
+    // Option A (owner, 19 Dec 2026): Offices comes next; a role with no Sakuna section needs none.
+    await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('Offices'));
+    expect(text()).toContain('This role opens no Sakuna section, so it needs no offices.');
     next().click();
     await settle(() => body.querySelector('.steps [aria-current=step]')!.textContent!.includes('Emergency contacts'));
     expect(text()).toContain('What they can do with emergency contacts');
@@ -308,6 +312,7 @@ describe('A5 roles (API mode)', () => {
       scope: 'lgu',
       grant: {},
       contacts: null,
+      offices: null,
     });
   });
 
@@ -342,6 +347,7 @@ describe('A5 roles (API mode)', () => {
       'Emergency contacts',
       'People',
     ]);
+    // Offices (option A) shows only on a role that opens a Sakuna section with office records; Desk clerk opens none.
     // The level filter and the search.
     const seg = (l: string) =>
       Array.from(body.querySelectorAll<HTMLButtonElement>('.segs button')).find((b) => b.textContent!.trim() === l)!;
@@ -359,11 +365,11 @@ describe('A5 roles (API mode)', () => {
     search.value = '';
     search.dispatchEvent(new Event('input'));
     await settle(() => rowNames(body).length === 3);
-    // Delete only on a role added here that nobody holds; built-in roles have none.
+    // Owner, 19 Dec 2026: every role can be deleted, built-in ones too, and one people hold (they move to another first).
     expect(Array.from(body.querySelectorAll('.hd button')).map((b) => b.textContent!.trim())).toEqual(['Delete']);
     pickRole(body, 'MSWDO staff');
     await settle(() => body.querySelector('#role-h')!.textContent!.trim() === 'MSWDO staff');
-    expect(Array.from(body.querySelectorAll('.hd button')).length).toBe(0);
+    expect(Array.from(body.querySelectorAll('.hd button')).map((b) => b.textContent!.trim())).toEqual(['Delete']);
     // A change shows the Save bar; Save sends only what changed, with expected_version.
     const group = body.querySelector<HTMLInputElement>('input[name=role-group]')!;
     group.value = 'Welfare';
@@ -376,6 +382,58 @@ describe('A5 roles (API mode)', () => {
     await settle(() => calls('/staff/roles/mswdo-staff', 'PATCH').length === 1);
     expect(calls('/staff/roles/mswdo-staff', 'PATCH')[0].body).toMatchObject({ group: 'Welfare', expected_version: 1 });
     expect(calls('/staff/roles/mswdo-staff', 'PATCH')[0].body).not.toHaveProperty('grant');
+    await settle(() => !body.querySelector('.bar'));
+  });
+
+  it('Offices (option A, owner 19 Dec 2026): whose records its people see, per Sakuna section the role opens', async () => {
+    fa.db['roles'].push({
+      key: 'mdrrmo-staff',
+      title: 'MDRRMO staff',
+      office: 'Municipal Disaster Risk Reduction Management Office',
+      group: 'Disaster risk reduction',
+      level: 'Staff',
+      basis: 'Sample basis',
+      listed: true,
+      scope: 'lgu',
+      note: null,
+      grant: {
+        sakuna: {
+          subs: ['command-and-response', 'damage-and-needs'],
+          items: { 'Command & response': ['View'], 'Damage & needs': ['View'] },
+        },
+      },
+      holders: [],
+      version: 1,
+      built_in: true,
+      customized_at: null,
+    } as unknown as ContentItem);
+    const { body, settle, text } = await open('/access/roles?id=mdrrmo-staff&tab=offices');
+    await settle(() => !!body.querySelector('app-role-offices select'));
+    // Only the sections the role opens, each starting as the role's own office.
+    const selects = () => Array.from(body.querySelectorAll<HTMLSelectElement>('app-role-offices select'));
+    expect(Array.from(body.querySelectorAll('app-role-offices .lbl')).map((l) => l.textContent!.trim())).toEqual([
+      'Incident reports (Command & response)',
+      'Damage & needs',
+    ]);
+    expect(selects().map((x) => x.value)).toEqual(['own', 'own']);
+    expect(text()).toContain('Its own office is Municipal Disaster Risk Reduction Management Office.');
+    // "Offices I choose" needs at least one office before Save.
+    selects()[1].value = 'list';
+    selects()[1].dispatchEvent(new Event('change'));
+    await settle(() => text().includes('Choose at least one office.'));
+    expect(body.querySelector('.bar')!.textContent).toContain('Choose at least one office under Offices.');
+    selects()[1].value = 'all';
+    selects()[1].dispatchEvent(new Event('change'));
+    await settle(() => !text().includes('Choose at least one office.'));
+    expect(body.querySelector('.bar')!.textContent).toContain('Not saved: Offices.');
+    Array.from(body.querySelectorAll<HTMLButtonElement>('.bar button'))
+      .find((b) => b.textContent!.trim() === 'Save role')!
+      .click();
+    await settle(() => calls('/staff/roles/mdrrmo-staff', 'PATCH').length === 1);
+    expect(calls('/staff/roles/mdrrmo-staff', 'PATCH')[0].body).toEqual({
+      offices: { command: { mode: 'own', office_ids: [] }, damage: { mode: 'all', office_ids: [] } },
+      expected_version: 1,
+    });
     await settle(() => !body.querySelector('.bar'));
   });
 

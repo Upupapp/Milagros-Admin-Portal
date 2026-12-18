@@ -1,7 +1,7 @@
 import type { Scope, TabGrant } from './access';
 import { CoordinationApi } from './coordination-api';
 import { contactActions } from './contacts-access';
-import type { RoleContacts } from './roles-api';
+import type { RoleContacts, RoleOfficeKey, RoleOfficeMode, RoleOffices } from './roles-api';
 import { DOMAINS, DomainSpec, OfficeAccessApi, Ref, hasFunction, noHolding } from './office-access-api';
 
 /** The office in the list whose name is the role's office ("Municipal Disaster Risk Reduction Management Office"). */
@@ -37,6 +37,8 @@ export async function fillOfficesFromRole(
   who: { personId: string; profileId: string | null; tabs: Record<string, TabGrant> },
   roleOffice: string,
   actorIsSuperAdmin: boolean,
+  /** Owner, 19 Dec 2026 (option A): the offices set on the role, which replace the person's offices in those sections. */
+  roleOffices: RoleOffices | null = null,
 ): Promise<FillResult> {
   const out: FillResult = { filled: [], kept: [], needsSuperAdmin: [], noOffice: false };
   const sections = sectionsWithQueues(who.tabs);
@@ -49,12 +51,25 @@ export async function fillOfficesFromRole(
     }
     const { holdings, offices } = await api.holdings(d);
     if (office === undefined) office = officeFor(roleOffice, offices);
-    if (!office) {
+    // Without the role's own office only the sections the role sets to every office, chosen offices or none can be filled.
+    if (!office && !(roleOffices?.[d.key as RoleOfficeKey] && roleOffices[d.key as RoleOfficeKey]!.mode !== 'own')) {
       out.noOffice = true;
-      return out;
+      if (!roleOffices) return out;
+      continue;
     }
     const h = holdings.get(who.personId) ?? noHolding(who.personId, d);
-    if (h.office_ids.length) {
+    const set = roleOffices?.[d.key as RoleOfficeKey];
+    if (set) {
+      const ids = officeIdsFor(set, office, offices);
+      if (!ids) {
+        out.noOffice = true;
+        continue;
+      }
+      if (!sameIds(ids, h.office_ids)) await api.save(d, who.personId, who.profileId, h.version, { office_ids: ids, extra: h.extra });
+      out.filled.push(d.item);
+      continue;
+    }
+    if (h.office_ids.length || !office) {
       out.kept.push(d.item);
       continue;
     }
@@ -64,12 +79,22 @@ export async function fillOfficesFromRole(
   return out;
 }
 
+/** The office ids a role's choice gives, or null when it is "its own office" and the role's office is not in the list. */
+export function officeIdsFor(set: { mode: RoleOfficeMode; office_ids: string[] }, own: Ref | null | undefined, offices: readonly Ref[]) {
+  if (set.mode === 'own') return own ? [own.id] : null;
+  if (set.mode === 'all') return offices.map((o) => o.id).sort();
+  if (set.mode === 'none') return [];
+  return [...set.office_ids].sort();
+}
+const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
+
 /** One line for after a role is given: "Their Sakuna office is now MDRRMO for Command & response and Damage & needs." */
 export function fillWords(r: FillResult, roleOffice: string): string {
   const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1));
   const parts: string[] = [];
-  if (r.filled.length) parts.push(`Their office for ${list(r.filled)} is now ${roleOffice}.`);
-  if (r.noOffice) parts.push(`Their role's office isn't in the office list, so set their Sakuna offices in Office assignments.`);
+  if (r.filled.length > 2) parts.push(`Their offices in ${r.filled.length} Sakuna sections are now the role's.`);
+  else if (r.filled.length) parts.push(`Their offices for ${list(r.filled)} are now the role's.`);
+  if (r.noOffice) parts.push(`Their role's office isn't in the office list, so set their Sakuna offices on their page (Offices).`);
   if (r.needsSuperAdmin.length) parts.push(`Only the Super Admin can set their office for ${list(r.needsSuperAdmin)}.`);
   return parts.join(' ');
 }

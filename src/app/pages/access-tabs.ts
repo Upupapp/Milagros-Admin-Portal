@@ -12,17 +12,15 @@ import { hiddenInNav } from '../core/guards';
  */
 const SECTIONS: Record<string, { label: string; link: string; sub?: string }[]> = {
   // One person page (owner, 18 Dec 2026): someone who can open Admin users changes a person's access from that
-  // person's page, so for them these pages open from a person (a back link, no tabs) and Admin users carries the one
-  // page that is about everyone at once: who holds which offices (below). Anyone else keeps the three tabs.
+  // person's page, so for them these pages open from a person (a back link, no tabs). Anyone else keeps the three tabs.
   permissions: [
     { label: 'Staff permissions', link: '/access/permissions' },
     { label: 'Office assignments', link: '/access/permissions/office-access' },
     { label: 'Emergency contacts', link: '/access/permissions/operational' },
   ],
-  'admin-users': [
-    { label: 'Admin users', link: '/access/admin-users' },
-    { label: 'Office assignments', link: '/access/permissions/office-access', sub: 'permissions' },
-  ],
+  // Owner, 19 Dec 2026 (option A): offices are on the role (Roles › Offices), and one person who differs is changed on
+  // their page (Offices), so Admin users has no Office assignments tab.
+  'admin-users': [{ label: 'Admin users', link: '/access/admin-users' }],
   // Owner, 18 Dec 2026: the Audit log is one page; its Record filter shows emergency contacts, and double-clicking a
   // row opens that record's history (the old Emergency contacts tab).
 };

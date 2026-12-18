@@ -56,7 +56,7 @@ describe('A5 admin users (API mode)', () => {
     expect(text()).toContain('Brgy. Tawad, Bacolod');
     // Redesign A: one row per thing they can do, each with what they have now and one Change.
     expect(body.querySelector('a[href="/access/permissions/office-access?person=mswdo2"]')?.getAttribute('aria-label')).toBe(
-      'Change the office assignments of MSWDO Staff 2',
+      'Change the offices of MSWDO Staff 2 for this person only',
     );
     click('Change', 'button[aria-label="Change the role of MSWDO Staff 2"]');
     await settle(() => body.querySelectorAll('[role=alertdialog] option').length > 1);

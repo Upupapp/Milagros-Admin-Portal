@@ -2,7 +2,9 @@ import { Component, DestroyRef, computed, inject, input, model, signal } from '@
 import { CoordinationApi, type CoordinationChoice } from '../../core/coordination-api';
 import { CONTACT_ACTIONS, contactActions, withContactAction } from '../../core/contacts-access';
 import type { GrantDraft } from '../../core/permission-draft';
-import type { RoleContacts, RoleDetailsValue } from '../../core/roles-api';
+import type { RoleContacts, RoleDetailsValue, RoleOfficeKey, RoleOfficeMode, RoleOffices } from '../../core/roles-api';
+import type { TabGrant } from '../../core/access';
+import { DOMAINS } from '../../core/office-access-api';
 import { FIELD_STYLES } from './live-bits';
 
 /**
@@ -201,4 +203,157 @@ export class RoleContactsEditor {
       return { ...cur, lgu: false, [k]: list };
     });
   }
+}
+
+/** The Sakuna sections whose records belong to offices, in the words the menu uses. */
+const OFFICE_SECTIONS: { key: RoleOfficeKey; label: string }[] = [
+  { key: 'command', label: 'Incident reports (Command & response)' },
+  { key: 'alert', label: 'Advisories & alerts' },
+  { key: 'damage', label: 'Damage & needs' },
+  { key: 'report', label: 'Reports & executive' },
+  { key: 'evacuation', label: 'Evacuee monitoring' },
+  { key: 'relief', label: 'Relief & logistics' },
+];
+
+/** The Sakuna sections whose records belong to offices that the access opens (the section's page, with View). */
+export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleOfficeKey; label: string }[] {
+  const t = tabs['sakuna'];
+  return OFFICE_SECTIONS.filter((s) => {
+    const d = DOMAINS.find((x) => x.key === s.key);
+    return !!d && !!t && t.subs.includes(d.slug) && (t.items[d.item]?.includes('View') ?? false);
+  });
+}
+
+/**
+ * Owner, 19 Dec 2026 (option A, "offices go on the role"): whose records the role's people see in each Sakuna section
+ * the role opens. Giving the role sets these on the person; one person who differs is changed on their own page.
+ * Warehouses, receiving centres and disasters stay set per person.
+ */
+@Component({
+  selector: 'app-role-offices',
+  template: `
+    @if (!sections().length) {
+      <p class="muted">This role opens no Sakuna section, so it needs no offices. Give it Sakuna pages in What it can do first.</p>
+    } @else {
+      <p class="lead">
+        Whose records its people see.
+        @if (roleOffice()) { Its own office is <b>{{ roleOffice() }}</b>. } @else { It has no office yet (Details), so "Its own office" can't be chosen. }
+        Giving someone this role sets these; one person who differs is changed on their page in Admin users.
+      </p>
+      <fieldset class="rows" [disabled]="locked()">
+        @for (s of sections(); track s.key) {
+          <div class="row">
+            <label class="lbl" [for]="'ro-' + s.key">{{ s.label }}</label>
+            <select [id]="'ro-' + s.key" [value]="modeOf(s.key)" (change)="setMode(s.key, $any($event.target).value)">
+              <option value="own" [selected]="modeOf(s.key) === 'own'" [disabled]="!roleOffice()">Its own office</option>
+              <option value="all" [selected]="modeOf(s.key) === 'all'">Every office</option>
+              <option value="list" [selected]="modeOf(s.key) === 'list'">Offices I choose</option>
+              <option value="none" [selected]="modeOf(s.key) === 'none'">No office</option>
+            </select>
+            @if (modeOf(s.key) === 'list') {
+              <div class="pick" role="group" [attr.aria-label]="'Offices for ' + s.label">
+                @for (o of offices(); track o.id) {
+                  <label class="opt" [class.on]="chosen(s.key, o.id)"><input type="checkbox" [checked]="chosen(s.key, o.id)" (change)="toggle(s.key, o.id)" />{{ o.name }}</label>
+                }
+                @if (!offices().length) { <p class="muted">The office list couldn't be read.</p> }
+              </div>
+              @if (!(value()?.[s.key]?.office_ids?.length)) { <p class="warn">Choose at least one office.</p> }
+            }
+          </div>
+        }
+      </fieldset>
+      <p class="hint">Warehouses, receiving centres and disasters someone works stay on their own page.</p>
+    }
+  `,
+  styles: [
+    FIELD_STYLES,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3)}
+    .lead,.hint,.muted,.warn{margin:0;font-size:var(--fs-sm);color:var(--muted)}
+    .lead b{font-weight:500;color:var(--ink)}
+    .warn{color:var(--gold-800)}
+    .rows{margin:0;padding:0;border:0;display:flex;flex-direction:column;min-width:0}
+    .row{display:grid;grid-template-columns:minmax(12rem,18rem) minmax(0,16rem);gap:var(--s-2) var(--s-3);align-items:center;padding:var(--s-2) 0;border-top:1px solid var(--line)}
+    .row .lbl{font-size:var(--fs-sm);color:var(--ink)}
+    .row select{min-height:var(--ctl);padding:0 var(--s-3);border:1px solid var(--muted);border-radius:var(--r-md);background:var(--white);color:var(--ink);font:inherit;font-size:var(--fs-md);min-width:0}
+    .row .pick,.row .warn{grid-column:2 / -1}
+    .row:has(.pick){grid-template-columns:minmax(12rem,18rem) minmax(0,16rem) minmax(0,1fr)}
+    .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-1);max-height:16rem;overflow:auto}
+    .opt{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-1) var(--s-2);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-sm);cursor:pointer}
+    .opt.on{border-color:var(--brand-200);background:var(--brand-wash)}
+    .opt input{margin:0;accent-color:var(--brand)}
+    @media (max-width:900px){.row{grid-template-columns:minmax(0,1fr)}.row .pick,.row .warn{grid-column:1}.pick{grid-template-columns:minmax(0,1fr)}}`,
+  ],
+})
+export class RoleOfficesEditor {
+  /** The role's offices; a section not in it shows its default, the role's own office. */
+  readonly value = model<RoleOffices | null>(null);
+  /** The role's pages and actions (its draft): only the Sakuna sections it opens are shown. */
+  readonly tabs = input<Record<string, TabGrant>>({});
+  /** The role's office (Details), for "Its own office". */
+  readonly roleOffice = input('');
+  readonly offices = input<readonly { id: string; name: string }[]>([]);
+  readonly locked = input(false);
+  protected readonly sections = computed(() => roleOfficeSections(this.tabs()));
+  modeOf(k: RoleOfficeKey): RoleOfficeMode {
+    return this.value()?.[k]?.mode ?? (this.roleOffice() ? 'own' : 'none');
+  }
+  chosen(k: RoleOfficeKey, id: string) {
+    return !!this.value()?.[k]?.office_ids.includes(id);
+  }
+  setMode(k: RoleOfficeKey, mode: RoleOfficeMode) {
+    this.value.update((v) => ({ ...this.filled(v), [k]: { mode, office_ids: mode === 'list' ? (v?.[k]?.office_ids ?? []) : [] } }));
+  }
+  toggle(k: RoleOfficeKey, id: string) {
+    this.value.update((v) => {
+      const ids = v?.[k]?.office_ids ?? [];
+      return { ...this.filled(v), [k]: { mode: 'list', office_ids: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] } };
+    });
+  }
+  /** Every shown section written out, so saving keeps what the page shows (the default too). */
+  private filled(v: RoleOffices | null): RoleOffices {
+    const out: RoleOffices = { ...(v ?? {}) };
+    for (const s of this.sections()) out[s.key] ??= { mode: this.modeOf(s.key), office_ids: [] };
+    return out;
+  }
+}
+
+/** True when the role's offices are complete: a section set to "Offices I choose" has at least one office. */
+export function roleOfficesReady(v: RoleOffices | null): boolean {
+  return !v || Object.values(v).every((x) => x.mode !== 'list' || x.office_ids.length > 0);
+}
+
+/** "Incident reports: its own office; Relief & logistics: every office" for a summary line. */
+export function roleOfficesText(
+  v: RoleOffices | null,
+  tabs: Record<string, TabGrant>,
+  roleOffice: string,
+  names: (id: string) => string,
+): string {
+  const shown = roleOfficeSections(tabs);
+  if (!shown.length) return 'No Sakuna section';
+  const words = (k: RoleOfficeKey) => {
+    const c = v?.[k];
+    const mode = c?.mode ?? (roleOffice ? 'own' : 'none');
+    if (mode === 'own') return roleOffice || 'its own office';
+    if (mode === 'all') return 'every office';
+    if (mode === 'none') return 'no office';
+    return c!.office_ids.map(names).join(', ') || 'no office chosen';
+  };
+  // The choice most sections share, then only the sections that differ: "MDRRMO, except Damage & needs: every office".
+  const count = new Map<string, number>();
+  for (const s of shown) count.set(words(s.key), (count.get(words(s.key)) ?? 0) + 1);
+  const common = [...count.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+  const short = (s: (typeof shown)[number]) => s.label.replace(/ \(.*\)$/, '');
+  if (count.size === 1) return common + (shown.length > 1 ? ', in every section' : '');
+  const rest = shown.filter((s) => words(s.key) !== common).map((s) => `${short(s)}: ${words(s.key)}`);
+  return `${common}, except ${rest.join('; ')}`;
+}
+
+/** The role's offices for every Sakuna section it opens, a section left alone taking its default (its own office). */
+export function roleOfficesFull(v: RoleOffices | null, tabs: Record<string, TabGrant>, roleOffice: string): RoleOffices | null {
+  const out: RoleOffices = {};
+  for (const s of roleOfficeSections(tabs)) {
+    out[s.key] = v?.[s.key] ?? { mode: roleOffice.trim() ? 'own' : 'none', office_ids: [] };
+  }
+  return Object.keys(out).length ? out : null;
 }

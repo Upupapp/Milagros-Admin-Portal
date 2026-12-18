@@ -4,7 +4,8 @@ import { opensFromPerson } from '../../core/guards';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { officeFor } from '../../core/office-fill';
+import { officeFor, officeIdsFor } from '../../core/office-fill';
+import type { RoleOfficeKey, RoleOffices } from '../../core/roles-api';
 import { tabByKey } from '../../core/nav';
 import {
   AssignmentDraft,
@@ -100,7 +101,7 @@ export class OfficeAccessPage {
   protected readonly holdings = signal<Map<string, Holding> | null>(null);
   protected readonly refs = signal<OfficeRefs | null>(null);
   /** Roles and their offices, to fill a person's office from their role (owner, 18 Dec 2026). */
-  private readonly roleOffices = signal<Map<string, string>>(new Map());
+  private readonly roleOffices = signal<Map<string, { office: string; offices: RoleOffices | null }>>(new Map());
   private readonly client = inject(ApiClient);
   protected readonly filter = signal<Filter>('open');
   protected readonly page = signal(0);
@@ -295,12 +296,14 @@ export class OfficeAccessPage {
       const [staff, refs, roles] = await Promise.all([
         this.api.staff(signal),
         this.api.references(signal),
-        this.client.get<{ items: { key: string; office?: string }[] }>('/staff/roles', { signal }).catch(() => ({ items: [] })),
+        this.client
+          .get<{ items: { key: string; office?: string; offices?: RoleOffices | null }[] }>('/staff/roles', { signal })
+          .catch(() => ({ items: [] })),
       ]);
       if (epoch !== this.epoch) return;
       this.staff.set(staff);
       this.refs.set(refs);
-      this.roleOffices.set(new Map(roles.items.map((r) => [r.key, r.office ?? ''] as const)));
+      this.roleOffices.set(new Map(roles.items.map((r) => [r.key, { office: r.office ?? '', offices: r.offices ?? null }] as const)));
     } catch (e) {
       if (epoch === this.epoch) this.error.set(describeError(e));
     } finally {
@@ -511,13 +514,22 @@ export class OfficeAccessPage {
         return "Can't open " + d.item;
     }
   }
-  /** People whose queue is empty and whose role's office is in the office list: one press fills them all. */
+  /**
+   * People whose queue is empty and whose role gives offices in this section (owner, 19 Dec 2026, option A: the offices
+   * set on the role, else the role's own office): one press fills them all.
+   */
   protected readonly fillable = computed(() => {
-    const offices = this.refs()?.offices ?? [];
+    const offices = this.refs()?.offices ?? [],
+      d = this.domain();
     return this.rows()
       .filter((r) => r.state === 'empty' && !r.staff.super_admin)
-      .map((r) => ({ r, office: officeFor(this.roleOffices().get(r.staff.role_key ?? '') ?? '', offices) }))
-      .filter((x): x is { r: Row; office: { id: string; name: string } } => !!x.office);
+      .map((r) => {
+        const role = this.roleOffices().get(r.staff.role_key ?? '');
+        const own = officeFor(role?.office ?? '', offices);
+        const set = role?.offices?.[d.key as RoleOfficeKey];
+        return { r, ids: set ? officeIdsFor(set, own, offices) : own ? [own.id] : null };
+      })
+      .filter((x): x is { r: Row; ids: string[] } => !!x.ids?.length);
   });
   protected readonly filling = signal(false);
   /** Owner, 18 Dec 2026: fills everyone who needs an office in this section with their role's office, in one press. */
@@ -529,9 +541,9 @@ export class OfficeAccessPage {
     this.clearMessages();
     const done: string[] = [],
       failed: string[] = [];
-    for (const { r, office } of list) {
+    for (const { r, ids } of list) {
       try {
-        await this.api.save(d, r.staff.person_id, r.staff.id, r.holding.version, { office_ids: [office.id], extra: r.holding.extra });
+        await this.api.save(d, r.staff.person_id, r.staff.id, r.holding.version, { office_ids: ids, extra: r.holding.extra });
         done.push(r.staff.name);
       } catch {
         failed.push(r.staff.name);
@@ -633,7 +645,7 @@ export class OfficeAccessPage {
       <aside class="assignment-hint" role="note">
         <b>Why is this queue empty?</b> {{ t }}
         @if (mayOpen()) { <a [routerLink]="path" [queryParams]="{ domain: domain() }">Open office assignments</a> }
-        @else { Ask an administrator to assign one: Admin users › Office assignments. }
+        @else { Ask an administrator for an office: it comes with your role, or is set for you under Offices in Admin users. }
       </aside>
     }
   `,

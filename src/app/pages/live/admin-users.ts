@@ -1,3 +1,4 @@
+import type { RoleOfficeKey, RoleOffices } from '../../core/roles-api';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -13,7 +14,7 @@ import { CoordinationApi, scopeWords } from '../../core/coordination-api';
 import { contactActionWords, contactActions } from '../../core/contacts-access';
 import { load as loadSaved, save as saveSaved } from '../../core/persist';
 import { DOMAINS, DomainSpec, Holding, OfficeAccessApi, Ref, hasFunction } from '../../core/office-access-api';
-import { fillContactsFromRole, fillOfficesFromRole, fillWords } from '../../core/office-fill';
+import { fillContactsFromRole, fillOfficesFromRole, fillWords, officeFor, officeIdsFor } from '../../core/office-fill';
 
 /** A role change within this long of the one before it, back to what that one replaced, is a Put back of it. */
 const PUT_BACK_WINDOW_MS = 30 * 60 * 1000;
@@ -116,6 +117,8 @@ interface RoleOpt {
   office?: string;
   grant?: Record<string, { subs: string[]; items: Record<string, string[]> }>;
   contacts?: { lgu: boolean; office_ids: string[]; barangay_ids: string[] } | null;
+  /** Owner, 19 Dec 2026 (option A): whose records the role's people see, per Sakuna section. */
+  offices?: RoleOffices | null;
 }
 /**
  * Flow 4 (17 Dec 2026): what a person had before a role was given to them here, so "Put back" restores exactly that
@@ -219,7 +222,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
                   }
                 }</div>@if (mayChangeSections(u)) { <a class="btn small" routerLink="/access/permissions" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change what ' + u.name + ' can do'">Change</a> }</li>
             @if (mayOpenDirectoryAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Emergency contacts</span><b>{{ areaText(u) }}</b><span class="hint">{{ contactWords(u) }}</span>@if (mayLetThemSee(u)) { <button type="button" class="btn small seeview" [disabled]="busy()" (click)="letThemSee(u)" [attr.aria-label]="'Let ' + u.name + ' see contacts (view only)'" title="View only: they can see contacts, not change them"><app-icon name="eye" [size]="14" />Let them see contacts</button> }</div><a class="btn small" routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the emergency contacts of ' + u.name">Change</a></li>}
-            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Office assignments</span>@if (officeSum(u); as o) { @if (o.held.length) { <b>{{ o.held.join('; ') }}</b><span class="hint">In {{ o.sections }} Sakuna {{ o.sections === 1 ? 'section' : 'sections' }}</span> } @else if (!o.empty.length) { <b>None needed</b><span class="hint">They don't work on a Sakuna queue.</span> } @if (o.empty.length) { <span class="hint warn">Needs an office for {{ o.empty.join(', ') }}: that queue is empty for them until then.</span> } } @else { <span class="hint">Which offices' records they work on in Sakuna.</span> }</div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the office assignments of ' + u.name">Change</a></li>}
+            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Offices</span>@if (officeSum(u); as o) { @if (o.held.length) { <b>{{ o.held.join('; ') }}</b><span class="hint">{{ o.asRole ? 'As their role, in' : o.asRole === false ? 'Set for them, in' : 'In' }} {{ o.sections }} Sakuna {{ o.sections === 1 ? 'section' : 'sections' }}</span> } @else if (!o.empty.length) { <b>None needed</b><span class="hint">They don't work on a Sakuna queue.</span> } @if (o.empty.length) { <span class="hint warn">Needs an office for {{ o.empty.join(', ') }}: that queue is empty for them until then.</span> } } @else { <span class="hint">Which offices' records they work on in Sakuna.</span> }</div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the offices of ' + u.name + ' for this person only'">Change</a></li>}
             @if (mayManageIntakeAssignments()) {<li><div class="av2"><span class="lbl">Relief reviews</span><span class="hint">Which relief requests they review.</span></div><a class="btn small" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>}
           </ul>
           @if (maySeeAs(u)) { <button type="button" class="btn seeas" [disabled]="busy()" (click)="seeAs(u)"><app-icon name="eye" [size]="16" />See the portal as {{ u.name }}</button> }
@@ -476,11 +479,13 @@ export class LiveAdminUsers {
   }
   /** Each Sakuna section's office assignments, read once per visit (fresh after a change on this page). */
   private officeLists?: Promise<{ d: DomainSpec; holdings: Map<string, Holding>; offices: Ref[] }[]>;
-  protected readonly offSums = signal<Map<string, { held: string[]; sections: number; empty: string[] } | null>>(new Map());
+  protected readonly offSums = signal<Map<string, { held: string[]; sections: number; empty: string[]; asRole: boolean | null } | null>>(
+    new Map(),
+  );
   protected officeSum(u: AdminUser) {
     return this.offSums().get(u.person_id) ?? null;
   }
-  /** Reads which offices the person holds in each Sakuna section, for the panel's Office assignments row. */
+  /** Reads which offices the person holds in each Sakuna section, for the panel's Offices row. */
   private async readOffices(u: AdminUser | null, fresh = false) {
     if (fresh) {
       this.officeLists = undefined;
@@ -496,8 +501,17 @@ export class LiveAdminUsers {
       const empty: string[] = [];
       const person = { superAdmin: false, tabs: u.person?.tabs ?? {} };
       const every: string[] = [];
+      // Option A (owner, 19 Dec 2026): whether their offices are the ones their role gives, or set for them only.
+      const role = this.roleOf(u);
+      let asRole: boolean | null = role ? true : null;
       for (const { d, holdings, offices } of lists) {
         const ids = holdings.get(u.person_id)?.office_ids ?? [];
+        if (role && hasFunction(person, d)) {
+          const set = role.offices?.[d.key as RoleOfficeKey];
+          const own = officeFor(role.office ?? '', offices);
+          const want = set ? officeIdsFor(set, own, offices) : own ? [own.id] : null;
+          if (!want || want.length !== ids.length || want.some((x) => !ids.includes(x))) asRole = false;
+        }
         // Every office in a section (the MDRRMO consolidates damage reports, owner 21 Nov 2026) reads as that, not as 24 names.
         if (offices.length > 1 && offices.every((o) => ids.includes(o.id))) {
           every.push(d.item);
@@ -516,7 +530,7 @@ export class LiveAdminUsers {
         ...(every.length ? ['every office in ' + every.join(', ')] : []),
       ];
       const sections = new Set([...byOffice.values()].flat()).size + every.length;
-      this.offSums.update((m) => new Map(m).set(u.person_id, { held, sections, empty }));
+      this.offSums.update((m) => new Map(m).set(u.person_id, { held, sections, empty, asRole }));
     } catch {
       this.officeLists = undefined;
       this.offSums.update((m) => new Map(m).set(u.person_id, null));
@@ -789,7 +803,7 @@ export class LiveAdminUsers {
    */
   private async fillOffices(u: AdminUser, roleKey: string): Promise<string> {
     const role = this.roles().find((r) => r.key === roleKey);
-    if (!role?.office && !role?.contacts) return '';
+    if (!role?.office && !role?.contacts && !role?.offices) return '';
     try {
       const fresh = await this.api.get<AdminUser>('/staff/users/' + encodeURIComponent(u.id));
       const me = this.accessSvc.signedIn();
@@ -798,8 +812,9 @@ export class LiveAdminUsers {
         { personId: u.person_id, profileId: u.id, tabs: fresh.person?.tabs ?? {} },
         role.office ?? '',
         !!me?.superAdmin && !this.accessSvc.viewingAs(),
+        role.offices ?? null,
       );
-      let words = role.office ? fillWords(r, role.office) : '';
+      let words = role.office || role.offices ? fillWords(r, role.office ?? '') : '';
       try {
         words = (
           words +
@@ -816,7 +831,7 @@ export class LiveAdminUsers {
       }
       return words;
     } catch (e) {
-      return "Their Sakuna offices couldn't be filled from the role (" + describeError(e) + '); set them in Office assignments.';
+      return "Their Sakuna offices couldn't be filled from the role (" + describeError(e) + '); set them under Offices on their page.';
     }
   }
   protected async run(a: Act) {

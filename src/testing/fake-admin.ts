@@ -400,7 +400,6 @@ export function fakeAdmin(api: ReturnType<typeof fakeBackend>) {
     delete b['expected_version'];
     if (spec.versioned && !rest[1] && ev !== undefined && ev !== x.version)
       return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this');
-    if (!rest[1] && c.method === 'DELETE' && x['built_in']) return envelope(409, 'ROLE_BUILT_IN', 'Built-in role');
     if (!rest[1] && c.method === 'DELETE' && Array.isArray(x['holders']) && x['holders'].length)
       return envelope(409, 'ROLE_IN_USE', 'Held', { details: { holders: x['holders'] } });
     if (!rest[1] && (c.method === 'PATCH' || c.method === 'PUT')) {

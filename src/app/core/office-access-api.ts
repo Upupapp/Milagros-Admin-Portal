@@ -460,9 +460,9 @@ export class OfficeAccessApi {
 
   /**
    * The office catalogue: the assignment reads give every office to anyone with View on Permissions; the Sakuna
-   * context routes (every office for the Super Admin) are the fallback.
+   * context routes (every office for the Super Admin) are the fallback. Roles › Offices reads it too (option A).
    */
-  private async offices(signal?: AbortSignal): Promise<Ref[]> {
+  async offices(signal?: AbortSignal): Promise<Ref[]> {
     const reads: (() => Promise<Ref[]>)[] = [
       ...DOMAINS.filter((d) => !d.superAdminOnly).map(
         (d) => async () => (await this.client.get<AccessList>(d.listPath, { query: { limit: 1 }, signal })).offices,

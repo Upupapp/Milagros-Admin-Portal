@@ -441,7 +441,7 @@ export class StaffCreatePage {
       const withRole = await this.api.applyRole(created.id, r.key, created.version);
       if (epoch !== this.epoch) return;
       let words = '';
-      if (r.office || r.contacts) {
+      if (r.office || r.contacts || r.offices) {
         try {
           const me = this.access.signedIn();
           const tabs = withRole.person?.tabs ?? {};
@@ -450,8 +450,9 @@ export class StaffCreatePage {
             { personId: created.person_id, profileId: created.id, tabs },
             r.office ?? '',
             !!me?.superAdmin && !this.access.viewingAs(),
+            r.offices ?? null,
           );
-          words = r.office ? fillWords(f, r.office) : '';
+          words = r.office || r.offices ? fillWords(f, r.office ?? '') : '';
           words = (
             words +
             ' ' +

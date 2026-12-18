@@ -14,6 +14,13 @@ export interface RoleContacts {
 }
 
 /** A role as `GET /staff/roles` gives it. */
+/**
+ * Owner, 19 Dec 2026 (option A): whose records a role's people see in each Sakuna section. own: the role's office;
+ * all: every office; list: the offices listed; none: no office. Absent for a section: not set on the role.
+ */
+export type RoleOfficeMode = 'own' | 'all' | 'list' | 'none';
+export type RoleOfficeKey = 'command' | 'alert' | 'damage' | 'report' | 'evacuation' | 'relief';
+export type RoleOffices = Partial<Record<RoleOfficeKey, { mode: RoleOfficeMode; office_ids: string[] }>>;
 export interface RoleRecord {
   /** Owner, 19 Dec 2026: when a built-in role was deleted (only in the removed list). */
   deleted_at?: string | null;
@@ -32,6 +39,7 @@ export interface RoleRecord {
   built_in?: boolean;
   customized_at?: string | null;
   contacts?: RoleContacts | null;
+  offices?: RoleOffices | null;
 }
 
 /** The fields a role's Details step and tab edit. */
@@ -81,7 +89,14 @@ export class RolesApi {
   get(key: string, signal?: AbortSignal) {
     return this.client.get<RoleRecord>('/staff/roles/' + encodeURIComponent(key), { signal });
   }
-  create(body: Omit<RoleDetailsValue, 'note'> & { note: string | null; grant: Record<string, TabGrant>; contacts: RoleContacts | null }) {
+  create(
+    body: Omit<RoleDetailsValue, 'note'> & {
+      note: string | null;
+      grant: Record<string, TabGrant>;
+      contacts: RoleContacts | null;
+      offices?: RoleOffices | null;
+    },
+  ) {
     return this.client.post<RoleRecord>('/staff/roles', body);
   }
   update(
@@ -90,6 +105,7 @@ export class RolesApi {
       note?: string | null;
       grant?: Record<string, TabGrant>;
       contacts?: RoleContacts | null;
+      offices?: RoleOffices | null;
       expected_version?: number;
     },
   ) {

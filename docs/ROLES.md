@@ -10,17 +10,34 @@ Code: `src/app/core/roles.ts` (the list), `pages/roles.ts` (the list page), `pag
 ## One page per person (owner, 18 Dec 2026)
 
 Everything about one staff member is changed from their page in Access control › Admin users: role, barangays,
-what they can do, emergency contacts, office assignments and relief reviews, plus See the portal as and Put back.
-For someone who can open Admin users, Permissions is not a menu item: What they can do and the contacts area open from a
-person, and Admin users › Office assignments is the one page about everyone at once (who holds which offices for each
-Sakuna section). Anyone who can open Permissions but not Admin users keeps the Permissions tabs.
+what they can do, emergency contacts, offices and relief reviews, plus See the portal as and Put back.
+For someone who can open Admin users, Permissions is not a menu item: What they can do, the contacts area and their
+offices open from a person (Offices says "As their role" or "Set for them"). Admin users has no Office assignments tab
+since 19 December 2026 (option A, below). Anyone who can open Permissions but not Admin users keeps the Permissions tabs.
+
+## Offices are on the role (owner, 19 Dec 2026, option A)
+
+- **Roles › Offices** (`RoleOfficesEditor` in `pages/live/role-parts.ts`): for each Sakuna section the role opens whose
+  records belong to offices (Command & response, Advisories & alerts, Damage & needs, Reports & executive, Evacuee
+  monitoring, Relief & logistics), whose records its people see: its own office (the default), every office, offices
+  chosen by hand, or no office. The tab shows only on a role that opens such a section. New role has the same step,
+  between What it can do and Emergency contacts. The backend keeps it on the role (`offices`, Milagros-Backend,
+  19 Dec 2026); changing it needs Grant on Roles.
+- **Giving the role sets them.** In the sections the role sets, the person's offices become the role's
+  (`fillOfficesFromRole`); a section the role does not set keeps the old rule (the role's office, only where none is
+  set). Evacuee monitoring and Relief & logistics are set only when the Super Admin gives the role (the server's rule).
+- **One person who differs** is changed on their page (Offices › Change), which opens the office page for that person.
+  Warehouses, receiving centres and disasters stay set per person there.
+- **Deleting a role** (owner, 19 Dec 2026): any role can be deleted, built-in ones too. If people hold it, the dialog
+  asks which role they get instead and moves them first. A deleted built-in role stays deleted across restarts and can
+  be put back from Deleted built-in roles, under the list.
 
 ## Roles carry the access (owner, 18 Dec 2026)
 
 - **Everything a role gives is set on the role** (owner, 18 Dec 2026 evening, option B). Roles (`pages/live/roles-live.ts`):
-  the list on the left; the chosen role on the right with four tabs, Details, What it can do, Emergency contacts
+  the list on the left; the chosen role on the right with tabs, Details, What it can do, Offices (option A, above), Emergency contacts
   (what they can do with contacts, and which contacts: all, or ticked offices and barangays) and People, and one Save.
-  New role (`pages/live/role-new.ts`) is four steps: Details, What it can do, Emergency contacts, Review. The parts are
+  New role (`pages/live/role-new.ts`) is five steps: Details, What it can do, Offices, Emergency contacts, Review. The parts are
   shared (`pages/live/role-parts.ts`, `pages/live/grant-editor.ts`, whose sections open in place). The backend keeps
   which contacts on the role (`contacts`, Milagros-Backend, 18 Dec 2026). Saving changes the role for people given it
   from then on; the people who already hold it keep their access ("only new people get it").
@@ -164,11 +181,11 @@ registered by the backend (`src/modules/access/section-permissions.ts` in Milagr
 `roles.ts` lists them in `SERVER_SAKUNA_SUBS` and `SERVER_ADVISORY_ACTIONS` so a role can name them.
 
 **Office assignments are separate.** The command queue, the advisory registry and the evacuee registry show only
-records of the offices assigned to the person (Access control › Admin users › Office assignments; the server's
+records of the offices assigned to the person (the role's Offices, or Offices on their page in Admin users; the server's
 `command-office-access`, `alert-office-access` and `evacuation-office-access` rows). The backend gives the MDRRMO office
 with an MDRRMO role (BE-14 for advisories and Command & response, BE-22 for Evacuee monitoring); anywhere else an
 administrator assigns it there. That office is given automatically, not locked: a Super Admin can still remove it from a
-person under Access control › Admin users › Office assignments (owner, 19 Nov 2026), and the person then sees no records
+person on their page in Access control › Admin users (Offices; owner, 19 Nov 2026), and the person then sees no records
 of that office there.
 
 In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 (the whole LGU) hold these two roles.
@@ -184,7 +201,7 @@ In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 (the whole LG
    (`damage-office-access`), and an assessment is filed under whichever office its author was assigned (the Super Admin
    picks any), so the backend gives holders of the head role every office there: the head consolidates the
    municipality's assessments. That is the one office assignment that is not the role's own office only; nobody else's
-   changes. A Super Admin can still narrow it under Access control › Admin users › Office assignments. Consolidate assessments also lets
+   changes. A Super Admin can still narrow it on the person's page in Access control › Admin users (Offices). Consolidate assessments also lets
    the head see the named farmers and fisherfolk on a disaster's Affected people page, as every municipal holder of it does.
 2. **Every MDRRMO person can edit the hotlines.** "All of the mdrrmo should be able to edit the hotlines." The MDRRMO roles
    already held the Coordination directory actions (head and staff: Edit, Verify and Report contact availability; the

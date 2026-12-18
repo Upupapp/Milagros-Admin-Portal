@@ -8,24 +8,26 @@ import { contactActionWords, contactActions } from '../../core/contacts-access';
 import { displayLabel } from '../../core/display-text';
 import { tabByKey } from '../../core/nav';
 import type { GrantDraft } from '../../core/permission-draft';
-import { RolesApi, emptyDetails, type RoleContacts, type RoleDetailsValue, type RoleRecord } from '../../core/roles-api';
+import { RolesApi, emptyDetails, type RoleContacts, type RoleDetailsValue, type RoleOffices, type RoleRecord } from '../../core/roles-api';
 import { Toasts } from '../../core/toast';
 import { PageFrame } from '../page-frame';
 import { PageParts } from '../page-parts';
 import { GrantEditor } from './grant-editor';
-import { RoleContactsEditor, RoleDetails } from './role-parts';
+import { RoleContactsEditor, RoleDetails, RoleOfficesEditor, roleOfficesFull, roleOfficesReady, roleOfficesText } from './role-parts';
+import { OfficeAccessApi } from '../../core/office-access-api';
 
 /**
- * Access control › Roles › New role (owner, 18 Dec 2026, option B): a role is made in four steps, Details, What it can
- * do, Emergency contacts and Review, so nothing it gives is left out, and nothing is created until the last step.
+ * Access control › Roles › New role (owner, 18 Dec 2026, option B): a role is made in steps, Details, What it can do,
+ * Offices (owner, 19 Dec 2026, option A), Emergency contacts and Review, so nothing it gives is left out, and nothing is
+ * created until the last step.
  * Afterwards the role opens on Roles, where the same parts are tabs.
  */
 @Component({
   selector: 'app-role-new',
-  imports: [PageFrame, PageParts, RouterLink, GrantEditor, RoleDetails, RoleContactsEditor],
+  imports: [PageFrame, PageParts, RouterLink, GrantEditor, RoleDetails, RoleContactsEditor, RoleOfficesEditor],
   template: `
     <app-page-frame [tab]="accessTab" active="roles" title="New role" [live]="true" [backTo]="{ label: 'Roles', link: '/access/roles' }"
-      desc="Name it, choose what it can do and which emergency contacts its people see, then create it." />
+      desc="Name it, choose what it can do, whose records and which emergency contacts its people see, then create it." />
     @if (!mayGive() || viewingAs()) {
       <section class="card"><h2>You can't make roles</h2><p>Making a role needs the Grant action on Roles, from your own account.</p></section>
     } @else {
@@ -50,6 +52,10 @@ import { RoleContactsEditor, RoleDetails } from './role-parts';
           } @else { <p class="muted">Reading the list of sections…</p> }
         </section>
         <section class="card stack">
+          <h2>Offices</h2>
+          <app-role-offices [(value)]="roleOffices" [tabs]="draft().tabs" [roleOffice]="details().office" [offices]="officeList()" [locked]="saving()" />
+        </section>
+        <section class="card stack">
           <h2>Emergency contacts</h2>
           <app-role-contacts [(draft)]="draft" [(area)]="area" [barangayRole]="details().scope === 'barangay'" [locked]="saving()" />
         </section>
@@ -61,6 +67,7 @@ import { RoleContactsEditor, RoleDetails } from './role-parts';
             <div><dt>Level and group</dt><dd>{{ details().level }}{{ details().group ? ', ' + details().group : '' }}</dd></div>
             <div><dt>Barangays</dt><dd>{{ details().scope === 'barangay' ? "Each person's own barangays" : 'Whole LGU' }}</dd></div>
             <div class="wide"><dt>What it can do</dt><dd>{{ sectionsText() }}</dd></div>
+            <div class="wide"><dt>Offices</dt><dd>{{ officesText() }}</dd></div>
             <div><dt>With emergency contacts</dt><dd>{{ contactsText() }}</dd></div>
             <div><dt>Which contacts</dt><dd>{{ areaText() }}</dd></div>
           </dl>
@@ -87,6 +94,7 @@ import { RoleContactsEditor, RoleDetails } from './role-parts';
 export class RoleNew {
   private readonly router = inject(Router);
   private readonly rolesApi = inject(RolesApi);
+  private readonly officeApi = inject(OfficeAccessApi);
   private readonly perms = inject(AdminPermissionsApi);
   private readonly coord = inject(CoordinationApi);
   private readonly access = inject(AccessService);
@@ -97,6 +105,17 @@ export class RoleNew {
   readonly details = signal<RoleDetailsValue>(emptyDetails());
   readonly draft = signal<GrantDraft>({ scope: 'lgu', tabs: {} });
   readonly area = signal<RoleContacts | null>(null);
+  /** Owner, 19 Dec 2026 (option A): whose records its people see, per Sakuna section. */
+  readonly roleOffices = signal<RoleOffices | null>(null);
+  readonly officeList = signal<{ id: string; name: string }[]>([]);
+  readonly officesText = computed(() =>
+    roleOfficesText(
+      this.roleOffices(),
+      this.draft().tabs,
+      this.details().office,
+      (id) => this.officeList().find((o) => o.id === id)?.name ?? 'an office',
+    ),
+  );
   readonly open = signal('');
   readonly saving = signal(false);
   readonly error = signal('');
@@ -132,6 +151,7 @@ export class RoleNew {
     if (this.titleTaken()) return 'A role with this title already exists.';
     const a = this.area();
     if (a && !a.lgu && !a.office_ids.length) return 'Still needed: at least one office, in Emergency contacts.';
+    if (!roleOfficesReady(this.roleOffices())) return 'Still needed: at least one office, in Offices.';
     return '';
   });
   readonly canCreate = computed(() => !this.missing());
@@ -168,6 +188,10 @@ export class RoleNew {
   constructor() {
     inject(DestroyRef).onDestroy(() => this.abort.abort());
     void this.load();
+    void this.officeApi
+      .offices(this.abort.signal)
+      .then((list) => this.officeList.set([...list].sort((a, b) => a.name.localeCompare(b.name))))
+      .catch(() => undefined);
   }
   private async load() {
     try {
@@ -192,6 +216,7 @@ export class RoleNew {
     if (!from) return;
     this.draft.set({ scope: 'lgu', tabs: structuredClone(from.grant ?? {}) });
     if (from.contacts) this.area.set(structuredClone(from.contacts));
+    if (from.offices) this.roleOffices.set(structuredClone(from.offices));
     this.open.set('');
   }
   async create() {
@@ -210,11 +235,12 @@ export class RoleNew {
         note: d.note.trim() || null,
         grant: this.draft().tabs,
         contacts: this.area(),
+        offices: roleOfficesFull(this.roleOffices(), this.draft().tabs, d.office),
       });
       this.toasts.success(`The role ${made.title} is made. Give it in Admin users, or when creating an account.`);
       void this.router.navigate(['/access/roles'], { queryParams: { id: made.key, tab: 'details' } });
     } catch (e) {
-      this.error.set(describeError(e, { title: 'Title', contacts: 'Emergency contacts', key: 'Title' }));
+      this.error.set(describeError(e, { title: 'Title', contacts: 'Emergency contacts', offices: 'Offices', key: 'Title' }));
     } finally {
       this.saving.set(false);
     }

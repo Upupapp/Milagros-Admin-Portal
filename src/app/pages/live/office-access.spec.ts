@@ -335,10 +335,9 @@ describe('office assignments page (API mode)', () => {
     expect(TestBed.inject(Router).url).toBe('/access/permissions/office-access?domain=command');
     expect(text()).toContain('Why is a queue empty?');
     expect(text()).toContain('Sees everything (Super Admin)');
-    // Its tabs are Admin users' (Permissions is not a menu item for someone who can open Admin users).
-    const tabs = [...document.querySelectorAll('app-access-tabs nav.segbar a')];
-    expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Admin users', 'Office assignments']);
-    expect(tabs.find((a) => a.getAttribute('aria-current') === 'page')!.textContent!.trim()).toBe('Office assignments');
+    // Option A (owner, 19 Dec 2026): offices are on the role and on a person's page, so Admin users has no Office
+    // assignments tab, and this page shows no tab row for someone who can open Admin users.
+    expect(document.querySelector('app-access-tabs nav.segbar')).toBeNull();
     // Choosing someone in the list opens them in the side panel, as before.
     click('Synthetic MDRRMO Staff', 'td button');
     await settle(() => text().includes('Has Command & response'));

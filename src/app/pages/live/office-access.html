@@ -2,7 +2,7 @@
   [tab]="tab"
   active="permissions"
   title="Office assignments"
-  [desc]="fromPerson && picked() ? 'Which offices\' records ' + picked()!.staff.name + ' works on, for each Sakuna section.' : 'Which offices\' records each person sees in Sakuna. Giving someone a role fills in the role\'s office; change it here for exceptions.'"
+  [desc]="fromPerson && picked() ? 'Which offices\' records ' + picked()!.staff.name + ' works on, for each Sakuna section.' : 'Which offices\' records each person sees in Sakuna. Giving someone a role sets the role\'s offices (Roles › Offices); change one person here.'"
   [live]="live"
   [backTo]="personBack()"
 >
@@ -247,8 +247,8 @@
       <h2 id="why-h">Why is a queue empty?</h2>
       <p>
         A Sakuna queue shows only records from a person's offices, so someone who can open a section but has no office there sees an empty
-        queue. Giving them a role in <a routerLink="/access/admin-users">Admin users</a> fills in the role's office; which office each
-        person works for is the LGU's decision.
+        queue. Giving them a role in <a routerLink="/access/admin-users">Admin users</a> sets the role's offices (Roles › Offices); which
+        office each person works for is the LGU's decision.
       </p>
     </div>
     }
