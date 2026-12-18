@@ -70,7 +70,7 @@ const COPY: Record<string, string> = {
   ALREADY_PAID: 'This request is already paid.',
   VIEW_AS_FORBIDDEN: 'Only the Super Admin can view the portal as someone else.',
   VERSION_CONFLICT: 'Someone else changed this record. Reload it and try again.',
-  ROLE_BUILT_IN: 'This is a built-in role, so it cannot be deleted. Change it instead.',
+  ROLE_BUILT_IN: 'This role cannot be deleted on this server yet. Change it instead.',
   ROLE_IN_USE: 'People still hold this role. Give them another role first, then delete it.',
   NOT_FOUND: 'That record no longer exists.',
   VALIDATION_FAILED: 'Some details need fixing.',

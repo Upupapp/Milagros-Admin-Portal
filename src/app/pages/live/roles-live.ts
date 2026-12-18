@@ -9,6 +9,7 @@ import { displayLabel } from '../../core/display-text';
 import { tabByKey } from '../../core/nav';
 import { GrantDraft, catalogueUnknowns, permissionDiff, withoutUnknowns } from '../../core/permission-draft';
 import { RolesApi, detailsOf, type RoleContacts, type RoleDetailsValue, type RoleRecord } from '../../core/roles-api';
+import { StaffCreateApi } from '../../core/staff-create-api';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
@@ -63,6 +64,17 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
           } @empty { <li class="none">No roles match.</li> }
         </ul>
         <div class="foot"><span class="muted">{{ filtered().length }} {{ filtered().length === 1 ? 'role' : 'roles' }}</span><app-pager [total]="filtered().length" [size]="pageSize" [(page)]="page" label="Pages of roles" /></div>
+        <!-- Owner, 19 Dec 2026: deleted built-in roles can be put back as they were. -->
+        @if (removed().length) {
+          <details class="removed">
+            <summary>Deleted built-in roles ({{ removed().length }})</summary>
+            <ul>
+              @for (r of removed(); track r.key) {
+                <li><span>{{ r.title }}</span>@if (mayGive() && !viewingAs()) { <button type="button" class="btn small" [disabled]="saving()" (click)="restore(r)">Put back</button> }</li>
+              }
+            </ul>
+          </details>
+        }
       </section>
 
       @if (picked(); as r) {
@@ -75,7 +87,7 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
             <span class="tag">{{ r.built_in === false ? 'Added here' : 'Built-in' }}</span>
             <span class="tag">{{ r.level }}</span>
             <span class="tag brand">{{ r.scope === 'barangay' ? "Each person's barangays" : 'Whole LGU' }}</span>
-            @if (mayDelete(r)) { <button type="button" class="btn small danger" (click)="deleting.set(true)"><app-icon name="trash" [size]="14" />Delete</button> }
+            @if (mayDelete(r)) { <button type="button" class="btn small danger" (click)="startDelete()"><app-icon name="trash" [size]="14" />Delete</button> }
           </div>
           <div class="tabs" role="tablist" aria-label="Parts of the role">
             @for (t of tabs; track t.key) {
@@ -135,8 +147,15 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
       }
     </div>
     @if (deleting() && picked(); as r) {
-      <app-confirm-dialog [title]="'Delete the role ' + r.title + '?'" confirmLabel="Delete role" [danger]="true" [busy]="saving()" (confirm)="remove(r)" (cancel)="deleting.set(false)">
-        <p>Nobody holds it. It is removed from the list of roles; the Audit log keeps a record.</p>
+      <app-confirm-dialog [title]="'Delete the role ' + r.title + '?'" [confirmLabel]="r.holders.length ? 'Move them and delete' : 'Delete role'" [danger]="true" [busy]="saving()" [disabled]="!!r.holders.length && !moveTo()" (confirm)="remove(r)" (cancel)="deleting.set(false)">
+        <!-- Owner, 19 Dec 2026: any role can be deleted, built-in ones too. Its people move to another role first. -->
+        @if (r.holders.length) {
+          <p>{{ r.holders.length === 1 ? '1 person holds it' : r.holders.length + ' people hold it' }}. Choose the role they get instead; it replaces what they can open and do.</p>
+          <label class="field">Give them<select [value]="moveTo()" (change)="moveTo.set($any($event.target).value)"><option value="">Choose a role</option>@for (o of otherRoles(); track o.key) { <option [value]="o.key">{{ o.title }}</option> }</select></label>
+        } @else {
+          <p>Nobody holds it.</p>
+        }
+        <p class="muted">{{ r.built_in === false ? 'It is removed from the list of roles.' : 'A built-in role can be put back later from Deleted built-in roles, under the list.' }} The Audit log keeps a record.</p>
       </app-confirm-dialog>
     }
   `,
@@ -145,6 +164,12 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
     .split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:var(--s-4);align-items:start}
     @media (max-width:1000px){.split{grid-template-columns:minmax(0,1fr)}}
     .list{display:flex;flex-direction:column;gap:var(--s-3)}
+    .removed{border-top:1px solid var(--line);padding-top:var(--s-2);font-size:var(--fs-sm)}
+    .field{display:flex;flex-direction:column;gap:var(--s-1);font-size:var(--fs-sm);color:var(--text)}
+    .field select{min-height:var(--ctl);padding:0 var(--s-3);border:1px solid var(--muted);border-radius:var(--r-md);background:var(--white);color:var(--ink);font:inherit;font-size:var(--fs-md)}
+    .removed summary{cursor:pointer;color:var(--brand-700);font-weight:500}
+    .removed ul{list-style:none;margin:var(--s-2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--s-1)}
+    .removed li{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}
     .srch{display:flex;align-items:center;gap:var(--s-2);min-height:var(--ctl);padding:0 var(--s-3);border:1px solid var(--line-strong, var(--muted));border-radius:var(--r-md);color:var(--muted)}
     .srch input{flex:1;min-width:0;border:0;outline:0;font:inherit;background:none;color:var(--ink)}
     .segs{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s-1);padding:var(--s-1);border-radius:var(--r-md);background:var(--slate-50)}
@@ -197,6 +222,7 @@ export class RolesLive {
   private readonly rolesApi = inject(RolesApi);
   private readonly api = inject(ApiClient);
   private readonly perms = inject(AdminPermissionsApi);
+  private readonly createApi = inject(StaffCreateApi);
   private readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private readonly coord = inject(CoordinationApi);
@@ -352,6 +378,7 @@ export class RolesLive {
       this.pageTo(this.pickedKey());
       void this.readNames();
       void this.readPlaces();
+      void this.readRemoved();
     } catch (e) {
       this.error.set(describeError(e));
     } finally {
@@ -424,8 +451,37 @@ export class RolesLive {
     this.tab.set(t);
     void this.router.navigate([], { queryParams: { id: this.pickedKey(), tab: t }, replaceUrl: true });
   }
+  /** Owner, 19 Dec 2026: any role, built-in too; its people move to another role first (that needs Grant as well). */
   protected mayDelete(r: RoleRecord) {
-    return r.built_in === false && !r.holders.length && this.mayTake() && !this.viewingAs();
+    return this.mayTake() && !this.viewingAs() && (!r.holders.length || this.mayGive());
+  }
+  protected readonly moveTo = signal('');
+  protected readonly otherRoles = computed(() => this.roles().filter((x) => x.key !== this.picked()?.key));
+  protected startDelete() {
+    this.moveTo.set('');
+    this.deleting.set(true);
+  }
+  readonly removed = signal<RoleRecord[]>([]);
+  private async readRemoved() {
+    try {
+      const r = await this.rolesApi.removed(this.abort.signal);
+      this.removed.set([...r.items].sort((a, b) => a.title.localeCompare(b.title)));
+    } catch {
+      this.removed.set([]);
+    }
+  }
+  async restore(r: RoleRecord) {
+    this.saving.set(true);
+    try {
+      const back = await this.rolesApi.restore(r.key);
+      this.removed.update((list) => list.filter((x) => x.key !== r.key));
+      this.roles.update((list) => [...list, back].sort((a, b) => a.title.localeCompare(b.title)));
+      this.toasts.success(`The role ${r.title} is back.`);
+    } catch (e) {
+      this.error.set(describeError(e));
+    } finally {
+      this.saving.set(false);
+    }
   }
   protected copyFrom(key: string) {
     const from = this.roles().find((r) => r.key === key);
@@ -493,7 +549,17 @@ export class RolesLive {
   async remove(r: RoleRecord) {
     this.saving.set(true);
     try {
-      await this.rolesApi.remove(r.key, r.version);
+      // Its people get the chosen role first (the server refuses to delete a role someone holds).
+      const target = this.moveTo();
+      for (const h of r.holders) {
+        const id = this.holderId(h);
+        const person = await this.createApi.current(id);
+        await this.createApi.applyRole(id, target, person.version);
+      }
+      const fresh = r.holders.length ? await this.rolesApi.get(r.key) : r;
+      await this.rolesApi.remove(r.key, fresh.version);
+      if (r.built_in !== false) void this.readRemoved();
+      if (r.holders.length) void this.load();
       this.deleting.set(false);
       this.roles.update((list) => list.filter((x) => x.key !== r.key));
       this.pickedKey.set(this.filtered()[0]?.key ?? '');

@@ -15,6 +15,8 @@ export interface RoleContacts {
 
 /** A role as `GET /staff/roles` gives it. */
 export interface RoleRecord {
+  /** Owner, 19 Dec 2026: when a built-in role was deleted (only in the removed list). */
+  deleted_at?: string | null;
   key: string;
   title: string;
   office: string;
@@ -68,6 +70,13 @@ export class RolesApi {
   private readonly client = inject(ApiClient);
   list(signal?: AbortSignal) {
     return this.client.get<{ items: RoleRecord[] }>('/staff/roles', { signal });
+  }
+  /** Owner, 19 Dec 2026: the built-in roles that were deleted, to put one back. */
+  removed(signal?: AbortSignal) {
+    return this.client.get<{ items: RoleRecord[] }>('/staff/roles', { query: { removed: 'true' }, signal });
+  }
+  restore(key: string) {
+    return this.client.post<RoleRecord>('/staff/roles/' + encodeURIComponent(key) + '/restore', {});
   }
   get(key: string, signal?: AbortSignal) {
     return this.client.get<RoleRecord>('/staff/roles/' + encodeURIComponent(key), { signal });
