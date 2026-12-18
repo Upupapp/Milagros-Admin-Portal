@@ -811,7 +811,7 @@ export class LiveAdminUsers {
       const me = this.accessSvc.signedIn();
       return await setUpFromRole(
         { offices: this.offices, coord: this.coord },
-        { personId: u.person_id, profileId: u.id, tabs: fresh.person?.tabs ?? {}, scope: fresh.scope },
+        { personId: u.person_id, tabs: fresh.person?.tabs ?? {}, scope: fresh.scope },
         role,
         !!me?.superAdmin && !this.accessSvc.viewingAs(),
         replace,

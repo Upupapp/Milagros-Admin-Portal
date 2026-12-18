@@ -334,16 +334,20 @@ export class OfficeAccessApi {
   }
 
   /**
-   * Saves one assignment. `profileId` is required for evacuation and relief (their routes take the staff profile id).
+   * Saves one assignment. Evacuation and relief take the staff profile id: pass it when known (the Offices page reads
+   * it), or null to have it read here. Never a staff user's id.
    * Returns the new version.
    */
   async save(domain: DomainSpec, personId: string, profileId: string | null, version: number, draft: AssignmentDraft): Promise<number> {
     const offices = [...new Set(draft.office_ids)].sort();
     const extra = draft.extra === null ? null : [...new Set(draft.extra)].sort();
     const by = (path: string) => path + encodeURIComponent(personId);
-    const byProfile = (path: string) => {
-      if (!profileId) throw new ApiError(0, 'PROFILE_REQUIRED', 'The staff profile could not be read');
-      return path + encodeURIComponent(profileId);
+    // Null: read the staff profile id here (live test, 19 Dec 2026: a staff user's id is not their profile id, and the
+    // evacuation and relief routes refused it with 404).
+    const byProfile = async (path: string) => {
+      const id = profileId ?? (await this.reliefTarget(personId)).target.profile_id;
+      if (!id) throw new ApiError(0, 'PROFILE_REQUIRED', 'The staff profile could not be read');
+      return path + encodeURIComponent(id);
     };
     let r: { version: number };
     switch (domain.key) {
@@ -364,14 +368,14 @@ export class OfficeAccessApi {
         r = await this.client.put(by('/staff/report-office-access/'), { expected_version: version, office_ids: offices });
         break;
       case 'evacuation':
-        r = await this.client.put(byProfile('/staff/evacuation-office-access/'), {
+        r = await this.client.put(await byProfile('/staff/evacuation-office-access/'), {
           expected_version: version,
           office_ids: offices,
           receiving_centre_ids: extra ?? [],
         });
         break;
       case 'relief':
-        r = await this.client.put(byProfile('/staff/relief-access/'), {
+        r = await this.client.put(await byProfile('/staff/relief-access/'), {
           expected_version: version,
           office_ids: offices,
           warehouse_ids: extra ?? [],

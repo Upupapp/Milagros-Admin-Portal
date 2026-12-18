@@ -91,16 +91,42 @@ export class ReliefIntakeAssignmentsPage {
         read?.abort();
         if (!programs.length) return;
         const controller = (read = new AbortController());
-        void readProgramRules(this.operations, programs, controller.signal).then((list) => {
-          if (!controller.signal.aborted)
-            this.reliefKeys.set(new Set(list.filter((p) => p.hasRule || p.state === 'published').map((p) => p.key)));
-        });
+        void this.openable(controller.signal)
+          .then((keys) =>
+            readProgramRules(
+              this.operations,
+              programs.filter((p) => keys.has(p.key)),
+              controller.signal,
+            ),
+          )
+          .then((list) => {
+            if (!controller.signal.aborted)
+              this.reliefKeys.set(new Set(list.filter((p) => p.hasRule || p.state === 'published').map((p) => p.key)));
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) this.reliefKeys.set(new Set());
+          });
       });
     });
     inject(DestroyRef).onDestroy(() => {
       read?.abort();
       this.model.destroy();
     });
+  }
+  /**
+   * The programs whose rules this person may open (live test, 19 Dec 2026): reading the rules of any other program is
+   * refused, so only these are asked whether they give relief.
+   */
+  private async openable(signal: AbortSignal) {
+    const keys = new Set<string>();
+    let cursor: string | undefined;
+    for (let i = 0; i < 5; i++) {
+      const page = await this.operations.programs(cursor, signal);
+      for (const row of page.items) if (row.can_open.allowed) keys.add(row.program.key);
+      if (!page.next_cursor) break;
+      cursor = page.next_cursor;
+    }
+    return keys;
   }
   may(action: 'Grant' | 'Revoke') {
     return this.actual() && can(this.access.current(), 'access', 'Permissions', action);

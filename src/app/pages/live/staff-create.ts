@@ -144,17 +144,24 @@ export class StaffCreatePage {
       !this.pending() &&
       !this.storageError(),
   );
-  /** What is still missing, in words. */
+  /** What is still missing, in words: every part at once, and a mistyped email first (live test, 19 Dec 2026). */
   readonly missing = computed(() => {
     const b = this.body();
-    if (!b.name) return 'Still needed: their name.';
-    if (!b.email) return 'Still needed: their email.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email))
-      return 'Check their email: it needs a name, @ and a domain, like name@milagros.gov.ph.';
-    if (this.roles().length && !this.role()) return 'Still needed: their role.';
-    if (!this.scopeMode()) return 'Still needed: their barangays.';
-    if (this.scopeMode() === 'barangays' && !this.selected().length) return 'Still needed: at least one barangay.';
-    return '';
+    const badEmail = !!b.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email);
+    const need = [
+      !b.name && 'their name',
+      !b.email && 'their email',
+      this.roles().length && !this.role() && 'their role',
+      !this.scopeMode() && 'their barangays',
+      this.scopeMode() === 'barangays' && !this.selected().length && 'at least one barangay',
+    ].filter((x): x is string => !!x);
+    const list = need.length < 2 ? need.join('') : need.slice(0, -1).join(', ') + ' and ' + need.at(-1);
+    return [
+      badEmail && 'Check their email: it needs a name, @ and a domain, like name@milagros.gov.ph.',
+      need.length && 'Still needed: ' + list + '.',
+    ]
+      .filter(Boolean)
+      .join(' ');
   });
   private epoch = 0;
   private controller: AbortController | null = null;
@@ -420,7 +427,7 @@ export class StaffCreatePage {
       const me = this.access.signedIn();
       const words = await setUpFromRole(
         { offices: this.injector.get(OfficeAccessApi), coord: this.injector.get(CoordinationApi) },
-        { personId: created.person_id, profileId: created.id, tabs: withRole.person?.tabs ?? {}, scope: withRole.scope },
+        { personId: created.person_id, tabs: withRole.person?.tabs ?? {}, scope: withRole.scope },
         r,
         !!me?.superAdmin && !this.access.viewingAs(),
       );

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { RoleGives, roleContactsText, roleSectionsText } from './role-gives';
+import { roleOfficesReady, roleOfficesText } from './role-parts';
 
 describe('What a role gives, shown the same everywhere (owner, 19 Dec 2026)', () => {
   const names = new Map([
@@ -45,5 +46,13 @@ describe('What a role gives, shown the same everywhere (owner, 19 Dec 2026)', ()
       'Offices: Municipal Disaster Risk Reduction Management Office, except Damage & needs: every office',
       'Emergency contacts: See contacts only (view only); the contacts of Municipal Disaster Risk Reduction Management Office.',
     ]);
+  });
+  it('"Its own office" is not complete, and says so, for a role with no office of its own (live test, 19 Dec 2026)', () => {
+    const offices = { command: { mode: 'all' as const, office_ids: [] }, damage: { mode: 'own' as const, office_ids: [] } };
+    expect(roleOfficesReady(offices, 'Municipal Disaster Risk Reduction Management Office')).toBe(true);
+    expect(roleOfficesReady(offices, '')).toBe(false);
+    expect(roleOfficesReady(offices)).toBe(true);
+    expect(roleOfficesReady({ alert: { mode: 'list', office_ids: [] } })).toBe(false);
+    expect(roleOfficesText(offices, grant, '', (id) => id)).toBe('every office, except Damage & needs: no office (the role has none)');
   });
 });

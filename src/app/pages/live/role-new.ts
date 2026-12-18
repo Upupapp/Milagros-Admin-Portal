@@ -4,7 +4,7 @@ import { AccessService, can } from '../../core/access';
 import { AdminPermissionsApi, type PermissionCatalog } from '../../core/admin-permissions-api';
 import { describeError } from '../../core/api-client';
 import { CoordinationApi } from '../../core/coordination-api';
-import { contactActionWords, contactActions } from '../../core/contacts-access';
+import { roleContactsText } from './role-gives';
 import { displayLabel } from '../../core/display-text';
 import { tabByKey } from '../../core/nav';
 import type { GrantDraft } from '../../core/permission-draft';
@@ -66,7 +66,7 @@ import { OfficeAccessApi } from '../../core/office-access-api';
             <div><dt>Details</dt><dd>{{ detailsText() }}</dd><button type="button" class="btn small" (click)="toStep('Details')">Change</button></div>
             <div><dt>What it can do</dt><dd>{{ sectionsText() }}</dd><button type="button" class="btn small" (click)="toStep('What it can do')">Change</button></div>
             <div><dt>Offices</dt><dd>{{ officesText() }}</dd><button type="button" class="btn small" (click)="toStep('Offices')">Change</button></div>
-            <div><dt>Emergency contacts</dt><dd>{{ contactsText() }}; {{ areaText() }}</dd><button type="button" class="btn small" (click)="toStep('Emergency contacts')">Change</button></div>
+            <div><dt>Emergency contacts</dt><dd>{{ contactsText() }}</dd><button type="button" class="btn small" (click)="toStep('Emergency contacts')">Change</button></div>
           </dl>
           <p class="hint">Nobody has it yet. Give it in Admin users, or when creating an account; they start with exactly this.</p>
         </section>
@@ -165,6 +165,8 @@ export class RoleNew {
     const a = this.area();
     if (a && !a.lgu && !a.office_ids.length) return 'Still needed: at least one office, in Emergency contacts.';
     if (!roleOfficesReady(this.roleOffices())) return 'Still needed: at least one office, in Offices.';
+    if (!roleOfficesReady(this.roleOffices(), this.details().office))
+      return 'Still needed: an office for the role in Details, or another choice than "Its own office" in Offices.';
     return '';
   });
   readonly canCreate = computed(() => !this.missing());
@@ -176,21 +178,13 @@ export class RoleNew {
       .map((x) => `${displayLabel(x.label)} (${t[x.key].subs.length} ${t[x.key].subs.length === 1 ? 'page' : 'pages'})`);
     return parts.length ? parts.join(', ') : 'Nothing yet';
   });
-  readonly contactsText = computed(() => contactActionWords(contactActions(this.draft().tabs)));
-  readonly areaText = computed(() => {
-    const a = this.area();
-    if (!contactActions(this.draft().tabs).includes('View')) return "Doesn't apply";
-    if (!a) return "Not set: the role's office";
-    if (a.lgu) return 'All contacts';
-    const n = this.names();
-    const offices = a.office_ids.map((id) => n.get(id) ?? id).join(', ') || 'No office';
-    const brgys = a.barangay_ids.length
-      ? ' in ' + a.barangay_ids.map((id) => n.get(id) ?? id).join(', ')
-      : this.details().scope === 'barangay'
-        ? " in each person's own barangays"
-        : ', every barangay';
-    return offices + brgys;
-  });
+  /** The same words as wherever a role is given (RoleGives). */
+  readonly contactsText = computed(() =>
+    roleContactsText(
+      { office: this.details().office, scope: this.details().scope, grant: this.draft().tabs, contacts: this.area() },
+      this.names(),
+    ),
+  );
   /**
    * Next stays on a step until what it needs is there (owner, 19 Dec 2026: every step, not only Details): a title no other
    * role has, at least one office where "Offices I choose" is picked, and at least one office for ticked contacts.
@@ -199,7 +193,7 @@ export class RoleNew {
   readonly leave = async (forward: boolean, from = '') => {
     if (!forward) return true;
     if (!this.details().title.trim() || this.titleTaken()) return false;
-    if (from.startsWith('Offices') && !roleOfficesReady(this.roleOffices())) return false;
+    if (from.startsWith('Offices') && !roleOfficesReady(this.roleOffices(), this.details().office)) return false;
     const a = this.area();
     if (from.startsWith('Emergency contacts') && a && !a.lgu && !a.office_ids.length) return false;
     return true;

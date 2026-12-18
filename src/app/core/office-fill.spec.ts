@@ -61,13 +61,9 @@ describe('Offices set on the role (owner, 19 Dec 2026, option A)', () => {
         items: { 'Command & response': ['View'], 'Damage & needs': ['View'], 'Advisories & alerts': ['View'] },
       },
     };
-    const r = await fillOfficesFromRole(
-      api,
-      { personId: 'p1', profileId: 'u1', tabs },
-      'Municipal Disaster Risk Reduction Management Office',
-      false,
-      { damage: { mode: 'all', office_ids: [] } },
-    );
+    const r = await fillOfficesFromRole(api, { personId: 'p1', tabs }, 'Municipal Disaster Risk Reduction Management Office', false, {
+      damage: { mode: 'all', office_ids: [] },
+    });
     // Damage is set on the role (every office); Command keeps the office set by hand; Advisories had none, so it gets the role's office.
     expect(saved).toEqual([
       { key: 'alert', ids: ['o1'] },

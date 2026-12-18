@@ -36,13 +36,13 @@ export function roleContactsText(r: RoleGivesRole, names: ReadonlyMap<string, st
         (a.barangay_ids.length
           ? ' in ' + a.barangay_ids.map((id) => names.get(id) ?? 'a barangay').join(', ')
           : r.scope === 'barangay'
-            ? ' in their barangays'
-            : '')
+            ? " in each person's own barangays"
+            : ', every barangay')
     : keep
       ? 'the contacts they see now stay: ' + keep
       : r.office
         ? 'the contacts of ' + r.office
-        : 'none until chosen on their page';
+        : 'none yet: the role has no office';
   return contactActionWords(acts) + '; ' + which + '.';
 }
 

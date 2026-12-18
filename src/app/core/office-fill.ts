@@ -35,7 +35,7 @@ export interface FillResult {
  */
 export async function fillOfficesFromRole(
   api: OfficeAccessApi,
-  who: { personId: string; profileId: string | null; tabs: Record<string, TabGrant> },
+  who: { personId: string; tabs: Record<string, TabGrant> },
   roleOffice: string,
   actorIsSuperAdmin: boolean,
   /** Owner, 19 Dec 2026 (option A): the offices set on the role, which replace the person's offices in those sections. */
@@ -66,7 +66,7 @@ export async function fillOfficesFromRole(
         out.noOffice = true;
         continue;
       }
-      if (!sameIds(ids, h.office_ids)) await api.save(d, who.personId, who.profileId, h.version, { office_ids: ids, extra: h.extra });
+      if (!sameIds(ids, h.office_ids)) await api.save(d, who.personId, null, h.version, { office_ids: ids, extra: h.extra });
       out.filled.push(d.label);
       continue;
     }
@@ -74,7 +74,7 @@ export async function fillOfficesFromRole(
       out.kept.push(d.label);
       continue;
     }
-    await api.save(d, who.personId, who.profileId, h.version, { office_ids: [office.id], extra: h.extra });
+    await api.save(d, who.personId, null, h.version, { office_ids: [office.id], extra: h.extra });
     out.filled.push(d.label);
   }
   return out;
@@ -170,7 +170,7 @@ export interface RoleSetup {
  */
 export async function setUpFromRole(
   apis: { offices: OfficeAccessApi; coord: CoordinationApi },
-  who: { personId: string; profileId: string | null; tabs: Record<string, TabGrant>; scope: Scope },
+  who: { personId: string; tabs: Record<string, TabGrant>; scope: Scope },
   role: RoleSetup,
   actorIsSuperAdmin: boolean,
   replace = true,

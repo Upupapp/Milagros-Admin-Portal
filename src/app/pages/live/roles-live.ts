@@ -3,7 +3,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { AdminPermissionsApi, type PermissionCatalog } from '../../core/admin-permissions-api';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
-import { contactActionWords, contactActions } from '../../core/contacts-access';
+import { contactActions } from '../../core/contacts-access';
+import { roleContactsText } from './role-gives';
 import { CoordinationApi } from '../../core/coordination-api';
 import { displayLabel } from '../../core/display-text';
 import { tabByKey } from '../../core/nav';
@@ -158,7 +159,7 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
       <app-confirm-dialog [title]="'Delete the role ' + r.title + '?'" [confirmLabel]="r.holders.length ? 'Move them and delete' : 'Delete role'" [danger]="true" [busy]="saving()" [disabled]="!!r.holders.length && !moveTo()" (confirm)="remove(r)" (cancel)="deleting.set(false)">
         <!-- Owner, 19 Dec 2026: any role can be deleted, built-in ones too. Its people move to another role first. -->
         @if (r.holders.length) {
-          <p>{{ r.holders.length === 1 ? '1 person holds it' : r.holders.length + ' people hold it' }}. Choose the role they get instead; it replaces what they can open and do.</p>
+          <p>{{ r.holders.length === 1 ? '1 person holds it' : r.holders.length + ' people hold it' }}. Choose the role they get instead: they get what it can do, its offices and its emergency contacts.</p>
           <label class="field">Give them<select [value]="moveTo()" (change)="moveTo.set($any($event.target).value)"><option value="">Choose a role</option>@for (o of otherRoles(); track o.key) { <option [value]="o.key">{{ o.title }}</option> }</select></label>
         } @else {
           <p>Nobody holds it.</p>
@@ -335,23 +336,13 @@ export class RolesLive {
       .map((x) => `${displayLabel(x.label)} (${t[x.key].subs.length} ${t[x.key].subs.length === 1 ? 'page' : 'pages'})`);
     return parts.length ? parts.join(', ') : 'Nothing yet';
   });
-  readonly contactsText = computed(() => {
-    const acts = contactActions(this.draft().tabs);
-    if (!acts.includes('View')) return "Can't open emergency contacts";
-    const a = this.area(),
-      n = this.placeNames();
-    const which = !a
-      ? "the role's office"
-      : a.lgu
-        ? 'all contacts'
-        : (a.office_ids.map((id) => n.get(id) ?? 'an office').join(', ') || 'no office') +
-          (a.barangay_ids.length
-            ? ' in ' + a.barangay_ids.map((id) => n.get(id) ?? 'a barangay').join(', ')
-            : this.details().scope === 'barangay'
-              ? " in each person's own barangays"
-              : ', every barangay');
-    return contactActionWords(acts) + '; ' + which + '.';
-  });
+  /** The same words as wherever a role is given (RoleGives). */
+  readonly contactsText = computed(() =>
+    roleContactsText(
+      { office: this.details().office, scope: this.details().scope, grant: this.draft().tabs, contacts: this.area() },
+      this.placeNames(),
+    ),
+  );
   readonly others = computed(() => this.roles().filter((r) => r.key !== this.pickedKey() && Object.keys(r.grant ?? {}).length));
 
   private readonly grantDiff = computed(() => {
@@ -392,6 +383,8 @@ export class RolesLive {
     const a = this.area();
     if (a && !a.lgu && !a.office_ids.length) return 'Tick at least one office under Emergency contacts.';
     if (!roleOfficesReady(this.roleOffices())) return 'Choose at least one office under Offices.';
+    if (!roleOfficesReady(this.roleOffices(), d.office) && this.officesChanged())
+      return 'Give the role an office in Details, or choose another option than "Its own office" under Offices.';
     if (this.grantDiff().added.length && !this.mayGive()) return 'Giving access needs the Grant action on Roles.';
     if (this.grantDiff().removed.length && !this.mayTake()) return 'Taking access away needs the Revoke action on Roles.';
     if ((this.detailsChanged() || this.areaChanged() || this.officesChanged()) && !this.mayGive())
@@ -624,7 +617,7 @@ export class RolesLive {
         if (to)
           await setUpFromRole(
             { offices: this.officeApi, coord: this.coord },
-            { personId: given.person_id, profileId: given.id, tabs: given.person?.tabs ?? {}, scope: given.scope },
+            { personId: given.person_id, tabs: given.person?.tabs ?? {}, scope: given.scope },
             to,
             !!me?.superAdmin && !this.viewingAs(),
           );

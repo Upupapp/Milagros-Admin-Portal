@@ -325,8 +325,10 @@ export class RoleOfficesEditor {
 }
 
 /** True when the role's offices are complete: a section set to "Offices I choose" has at least one office. */
-export function roleOfficesReady(v: RoleOffices | null): boolean {
-  return !v || Object.values(v).every((x) => x.mode !== 'list' || x.office_ids.length > 0);
+export function roleOfficesReady(v: RoleOffices | null, roleOffice = '-'): boolean {
+  // "Its own office" means nothing for a role with no office of its own (live test, 19 Dec 2026: a role started from
+  // another role's access copied it).
+  return !v || Object.values(v).every((x) => (x.mode !== 'list' || x.office_ids.length > 0) && (x.mode !== 'own' || !!roleOffice.trim()));
 }
 
 /** "Incident reports: its own office; Relief & logistics: every office" for a summary line. */
@@ -341,7 +343,7 @@ export function roleOfficesText(
   const words = (k: RoleOfficeKey) => {
     const c = v?.[k];
     const mode = c?.mode ?? (roleOffice ? 'own' : 'none');
-    if (mode === 'own') return roleOffice || 'its own office';
+    if (mode === 'own') return roleOffice || 'no office (the role has none)';
     if (mode === 'all') return 'every office';
     if (mode === 'none') return 'no office';
     return c!.office_ids.map(names).join(', ') || 'no office chosen';

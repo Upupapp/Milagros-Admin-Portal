@@ -550,7 +550,7 @@ export class OfficeAccessPage {
       failed: string[] = [];
     for (const { r, ids } of list) {
       try {
-        await this.api.save(d, r.staff.person_id, r.staff.id, r.holding.version, { office_ids: ids, extra: r.holding.extra });
+        await this.api.save(d, r.staff.person_id, null, r.holding.version, { office_ids: ids, extra: r.holding.extra });
         done.push(r.staff.name);
       } catch {
         failed.push(r.staff.name);

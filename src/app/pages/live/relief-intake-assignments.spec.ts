@@ -6,6 +6,8 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-api';
 import { ReliefIntakeAssignmentModel } from '../../core/relief-intake-assignment-model';
+import { ReliefOperationsApi } from '../../core/relief-operations-api';
+import { until } from '../../../testing/until';
 import { ReliefIntakeAssignmentsPage } from './relief-intake-assignments';
 
 const admin = (permissions = ['Grant', 'Revoke'], adminUsers = ['View']): Person => ({
@@ -16,7 +18,9 @@ const admin = (permissions = ['Grant', 'Revoke'], adminUsers = ['View']): Person
   scope: 'lgu',
   tabs: { access: { subs: ['admin-users'], items: { 'Admin users': adminUsers, Permissions: permissions } } },
 });
-async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; target?: string } = {}) {
+async function setup(
+  opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; target?: string; operations?: unknown } = {},
+) {
   const who = opts.who ?? admin(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
@@ -33,6 +37,7 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
         useValue: opts.mode === 'local' ? { mode: 'local', baseUrl: null } : { mode: 'api', baseUrl: 'https://api.test/api/v1' },
       },
       { provide: ReliefIntakeAssignmentApi, useValue: {} },
+      ...(opts.operations ? [{ provide: ReliefOperationsApi, useValue: opts.operations }] : []),
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -101,5 +106,46 @@ describe('ReliefIntakeAssignmentsPage', () => {
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/access/admin-users/other-target/relief-intake-assignments"]'),
     ).not.toBeNull();
+  });
+
+  it('offers only relief programs, and asks only about the programs this person may open (live test, 19 Dec 2026)', async () => {
+    const asked: string[] = [];
+    const operations = {
+      programs: async () => ({
+        items: [
+          { program: { key: 'tulong_food', label: 'Food / Relief Assistance' }, can_open: { allowed: true } },
+          { program: { key: 'tulong_pension', label: 'Social Pension' }, can_open: { allowed: true } },
+          { program: { key: 'tulong_burial', label: 'Burial Assistance' }, can_open: { allowed: false } },
+        ],
+        next_cursor: null,
+      }),
+      rules: async (key: string) => {
+        asked.push(key);
+        return key === 'tulong_food'
+          ? { head: { active: null, draft: { id: 'd' }, last_revocation: null }, options: {} }
+          : { head: null, options: {} };
+      },
+    };
+    const x = await setup({ operations });
+    x.page.model.control.set({
+      programs: ['tulong_food', 'tulong_pension', 'tulong_burial', 'tulong_medical'].map((key) => ({
+        key,
+        label: key,
+        label_source: 'current_lookup',
+      })),
+      assignments: [],
+      target: { label: 'Synthetic staff', active: true },
+      capabilities: { grant: { allowed: true, reason: null }, revoke: { allowed: true, reason: null } },
+      server_time: '2026-12-19T00:00:00Z',
+    } as never);
+    await until(() => x.page.reliefPrograms().length > 0);
+    expect(asked.sort()).toEqual(['tulong_food', 'tulong_pension']);
+    expect(x.page.reliefPrograms().map((p) => p.key)).toEqual(['tulong_food']);
+    x.render();
+    expect([...(x.harness.routeNativeElement as HTMLElement).querySelectorAll('option')].map((o) => o.textContent!.trim())).toEqual([
+      'Choose what they review',
+      'Every relief request, new ones included',
+      'Only tulong_food',
+    ]);
   });
 });

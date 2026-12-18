@@ -279,7 +279,7 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
     case 'role.create':
       return `Added the role ${str(a['title']) || e.entity_id || ''}`.trim();
     case 'role.delete':
-      return `Removed the role ${str(b['title']) || e.entity_id || ''}`.trim();
+      return `Deleted the role ${str(b['title']) || e.entity_id || ''}`.trim();
     case 'role.update': {
       const title = str(a['title']) || str(b['title']) || e.entity_id || 'a role';
       return JSON.stringify(a['grant'] ?? null) !== JSON.stringify(b['grant'] ?? null)
