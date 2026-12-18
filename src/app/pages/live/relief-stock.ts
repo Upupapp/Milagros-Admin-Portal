@@ -32,6 +32,7 @@ import { Icon } from '../../core/ui';
 import { RowOpen } from '../row-open';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
+import { Pager, pageOf } from '../pager';
 
 type Input = { quantity: string; source: string; provider: string; reason: string; occurred_at: string; confirmed: boolean };
 type Pending = {
@@ -106,6 +107,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
     StockHistory,
     RowOpen,
     SavedCard,
+    Pager,
   ],
   templateUrl: './relief-stock.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
@@ -116,7 +118,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
     @media (max-width:1100px){.stockgrid{grid-template-columns:minmax(0,1fr)}}
     .tcard{padding:var(--s-4) var(--s-4) var(--s-3);gap:var(--s-2)}.tcard>.scroll-x{margin:0 calc(-1 * var(--s-4))}
     .intobatch{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-50);font-size:var(--fs-sm);color:var(--text)}.intobatch b{font-weight:500;color:var(--ink)}
-    .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-2)}.filters .wh{flex:1 1 14rem;max-width:20rem}.filters .it{flex:1 1 10rem;max-width:13rem}
+    .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-2)}.filters .wh{flex:1 1 14rem;max-width:20rem}.filters .it{flex:1 1 10rem;max-width:13rem}.filters .lv{flex:0 1 10rem}
     .filters .rfield select{min-height:var(--ctl-sm)}.filters .btn{min-height:var(--ctl-sm)}
     table{min-width:34rem}th,td{padding:var(--s-2) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
     th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
@@ -151,6 +153,16 @@ export class ReliefStockPage {
   readonly item = signal('');
   readonly lots = signal<StockLot[]>([]);
   readonly cursor = signal<string | null>(null);
+  /** Relief plan B5 (18 Dec 2026): "Low" shows only the batches below their low-stock line (the Overview's Low stock opens it). */
+  readonly level = signal<'all' | 'low'>('all');
+  /** The batches the Level filter keeps, ten to a page (plan 8.4: `app-pager`, not "Load more batches"). */
+  readonly shownLots = computed(() => (this.level() === 'low' ? this.lots().filter((l) => l.balance.low_stock === true) : this.lots()));
+  readonly lotPage = signal(0);
+  readonly pageLots = computed(() => pageOf(this.shownLots(), this.lotPage()).rows);
+  /** Plan B6: Correct a count only for someone with Adjust stock on a warehouse they are assigned to. */
+  readonly canCorrect = computed(
+    () => !!this.context()?.capabilities.adjust_stock && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Adjust stock'),
+  );
   readonly selected = signal<StockLot | null>(null);
   readonly latest = signal<StockLot | null>(null);
   readonly entries = signal<LedgerEntry[]>([]);
@@ -279,7 +291,7 @@ export class ReliefStockPage {
         if (!validStockPending(p, this.actor())) throw Error('Invalid recovery reference');
         this.pending.set(p);
         this.mode.set(p.kind);
-        this.notice.set('An earlier stock entry needs recovery. No new entry will be created in its place.');
+        this.notice.set('An earlier stock entry may not have saved. Check it below before you record anything else.');
       }
     } catch {
       this.storageError.set(true);
@@ -313,7 +325,12 @@ export class ReliefStockPage {
         this.notice.set('Stock recording is not available yet. No balances or receipts are shown.');
         return;
       }
-      // Owner (17 Dec 2026): Stock and Receive stock never open empty; the first warehouse is chosen already.
+      // Owner (17 Dec 2026): Stock and Receive stock never open empty; the first warehouse is chosen already. A link may
+      // name the warehouse and the level (the Overview's Low stock: `?warehouse=…&level=low`).
+      const q = this.route.snapshot.queryParamMap,
+        wantWarehouse = q?.get('warehouse');
+      if (q?.get('level') === 'low') this.level.set('low');
+      if (!this.warehouse() && wantWarehouse && c.warehouses.some((w) => w.id === wantWarehouse)) this.warehouse.set(wantWarehouse);
       if (!this.warehouse() && c.warehouses.length) this.warehouse.set(c.warehouses[0]!.id);
       const requested = this.route.snapshot.queryParamMap?.get('lot');
       if (requested && !this.pending() && c.capabilities.view_inventory) {
@@ -357,9 +374,17 @@ export class ReliefStockPage {
     const epoch = this.epoch,
       w = this.warehouse(),
       i = this.item();
-    const r = await this.api.inventory(w, i || undefined, more ? (this.cursor() ?? undefined) : undefined, this.controller?.signal);
+    // Every batch of the warehouse is read (up to ten server pages), then shown ten to a page.
+    let r = await this.api.inventory(w, i || undefined, more ? (this.cursor() ?? undefined) : undefined, this.controller?.signal);
+    const all = more ? [...this.lots(), ...r.items] : [...r.items];
+    for (let n = 0; n < 9 && r.next_cursor; n++) {
+      r = await this.api.inventory(w, i || undefined, r.next_cursor, this.controller?.signal);
+      if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
+      all.push(...r.items);
+    }
     if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
-    this.lots.set(more ? [...this.lots(), ...r.items] : r.items);
+    this.lots.set(all);
+    if (!more) this.lotPage.set(0);
     this.cursor.set(r.next_cursor);
     this.checked.set(r.server_time);
   }
@@ -579,7 +604,7 @@ export class ReliefStockPage {
     } catch {
       this.storageError.set(true);
       this.error.set(
-        'The original receipt is available, but the recovery marker could not be cleared. Resolve recovery before another entry.',
+        'Your entry was saved, but this browser could not clear its note of it. Reload the page before you record another entry.',
       );
     }
   }

@@ -12,6 +12,8 @@ export interface CurrentRoundRow {
   closes_at: string;
   office_id: string;
   open: boolean;
+  /** True when this person may move the program to a new round (save and publish its rule). */
+  canMove: boolean;
 }
 
 /**
@@ -56,10 +58,20 @@ export class CurrentRound {
             closes_at: p.cycle!.closes_at,
             office_id: p.cycle!.office_id,
             open: p.cycleOpen !== false,
+            canMove: p.canMove === true,
           })),
       );
     } catch {
       this.rows.set([]);
     }
   }
+}
+
+/**
+ * Relief plan B2 (18 Dec 2026): Start the next round moves every relief program to the new round, so it is offered only
+ * to someone who can add rounds (Manage relief catalogue, on their own account on the live system) and may save and
+ * publish the rule of every program it moves.
+ */
+export function canStartRound(catalogue: boolean, rows: CurrentRoundRow[] | null): boolean {
+  return catalogue && !!rows?.length && rows.every((r) => r.canMove);
 }

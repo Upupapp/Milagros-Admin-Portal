@@ -242,3 +242,14 @@ details.checked > summary h2 {
   display: inline;
   font-size: var(--fs-md);
 }
+
+/* Relief plan B9 (18 Dec 2026): a checklist's open items show their place among the items shown. */
+.checklist.numbered {
+  counter-reset: ck;
+}
+.checklist.numbered > li {
+  counter-increment: ck;
+}
+.checklist.numbered .ckn::before {
+  content: counter(ck);
+}

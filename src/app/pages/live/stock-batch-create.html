@@ -1,5 +1,5 @@
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="batch" />
+  <app-relief-tabs active="inventory" sub="batch" desc="Add a batch to a warehouse before stock goes into it." />
 }
 <header class="rhead">
   <h2>New empty batch</h2>
@@ -36,7 +36,7 @@
         <fieldset [disabled]="!canCreate() || busy() || writing() || storageError() || !!pending() || !!current()">
           <div class="rgrid2">
           <label class="rfield"
-            >Warehouse<select name="batch-warehouse" required [ngModel]="form().warehouse" (ngModelChange)="select($event, '')">
+            >Warehouse *<select name="batch-warehouse" required aria-required="true" [ngModel]="form().warehouse" (ngModelChange)="select($event, '')">
               <option value="">Choose a warehouse</option>
               @for (w of c.warehouses; track w.id) {
                 <option [value]="w.id">{{ w.name }}</option>
@@ -44,7 +44,7 @@
             </select></label
           >
           <label class="rfield"
-            >Item<select name="batch-item" required [ngModel]="form().item" (ngModelChange)="select(form().warehouse, $event)">
+            >Item *<select name="batch-item" required aria-required="true" [ngModel]="form().item" (ngModelChange)="select(form().warehouse, $event)">
               <option value="">{{ form().warehouse ? 'Choose an item' : 'Choose a warehouse first' }}</option>
               @for (i of items(); track i.id) {
                 <option [value]="i.id">{{ i.name }} · {{ i.unit_code }}</option>
@@ -56,9 +56,9 @@
             <p class="rhint">Counted in {{ i.unit_code }}{{ i.precision ? ', up to ' + i.precision + ' decimal places' : ', whole numbers' }}.</p>
           }
           <div class="rgrid2">
-            <label class="rfield">Batch code<input name="batch-code" placeholder="For example FFP-2026-12-B" maxlength="2000" required [ngModel]="form().code" (ngModelChange)="set('code', $event)" /></label>
+            <label class="rfield">Batch code *<input name="batch-code" placeholder="For example FFP-2026-12-B" maxlength="2000" required aria-required="true" [ngModel]="form().code" (ngModelChange)="set('code', $event)" /></label>
             <label class="rfield"
-              >Expiry<select name="batch-expiry" required [ngModel]="form().expiry" (ngModelChange)="set('expiry', $event)">
+              >Expiry *<select name="batch-expiry" required aria-required="true" [ngModel]="form().expiry" (ngModelChange)="set('expiry', $event)">
                 <option value="">Choose expiry</option>
                 <option value="known">Has an expiry date</option>
                 <option value="not_applicable">Doesn't expire</option>
@@ -68,7 +68,7 @@
           </div>
           @if (form().expiry === 'known') {
             <label class="rfield"
-              >Expiry date<input name="batch-date" type="date" required [ngModel]="form().date" (ngModelChange)="set('date', $event)"
+              >Expiry date *<input name="batch-date" type="date" required aria-required="true" [ngModel]="form().date" (ngModelChange)="set('date', $event)"
             /></label>
           }
           @if (warehouse(); as w) {
@@ -177,7 +177,7 @@
                 <dd>{{ b.balance.reserved === null ? 'Unknown' : b.balance.reserved }} <small>{{ b.unit.unit_code }}</small></dd>
               </div>
               <div>
-                <dt>Set aside</dt>
+                <dt>Quarantined</dt>
                 <dd>{{ b.balance.quarantined === null ? 'Unknown' : b.balance.quarantined }} <small>{{ b.unit.unit_code }}</small></dd>
               </div>
               <div>

@@ -252,9 +252,9 @@ describe('ReliefReferencesPanel', () => {
     expect(x.api.createWarehouse).not.toHaveBeenCalled();
   });
 
-  it('needs Manage relief catalog', async () => {
+  it('needs Manage relief catalog: without it the panel shows nothing and reads nothing (relief plan 5.10)', async () => {
     const x = await setup({ who: person(['View']) });
-    expect(x.text()).toContain('Manage relief catalog');
+    expect(x.text()).not.toContain('New warehouse');
     expect(x.api.context).not.toHaveBeenCalled();
     fill(x.panel, draft());
     await x.panel.save();

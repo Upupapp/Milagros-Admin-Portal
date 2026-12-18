@@ -73,13 +73,13 @@ describe('ReliefIntakesPage', () => {
   it('says why nothing loads without an API connection or without the actual authorized account', async () => {
     const local = await setup({ mode: 'local' });
     expect(local.init).not.toHaveBeenCalled();
-    expect(local.render()).toContain('Submitted-need assessment is unavailable.');
+    expect(local.render()).toContain("Families' relief requests show here once the portal is connected to the server.");
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }]) {
       const x = await setup(opts);
       expect(x.init).not.toHaveBeenCalled();
-      expect(x.render()).toContain('Sign in with your own staff account to see submitted needs.');
+      expect(x.render()).toContain('Sign in with your own staff account to see relief requests.');
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }
@@ -136,28 +136,27 @@ describe('ReliefIntakesPage', () => {
     } as never);
     expect(x.page.programs()).toEqual([{ key: 'p1', label: 'Sample program' }]);
     expect(x.page.hasOverall()).toBe(true);
-    expect(x.page.historyLabel('requested')).toBe('Request submitted');
-    expect(x.page.historyLabel('other')).toBe('Recorded stage: other');
+    expect(x.page.historyLabel('requested')).toBe('Request sent');
+    // Relief plan 8.3: no "Recorded stage: …"; a later stage reads as its status.
+    expect(x.page.historyLabel('approved')).toBe('Approved');
     expect(x.page.assessmentActor({ assessment: { acting_person_id: 'staff-person' } } as StaffDetail)).toBe(
       'Synthetic relief staff (this account)',
     );
     expect(x.page.assessmentActor({ assessment: { acting_person_id: 'someone' } } as StaffDetail)).toBe('Assigned staff account');
   });
 
-  it('Flow 3: a request card’s button is the next thing to do, and opens the page where it is done', async () => {
-    const { page } = await setup();
-    const n = '/sakuna/relief-and-logistics/needs/';
-    expect(page.nextAction('i1', 'requested', false)).toEqual({ label: 'Start the review', link: [n.slice(0, -1), 'i1'], request: true });
-    expect(page.nextAction('i1', 'under_review', false)).toEqual({
-      label: 'Choose a program',
-      link: [n.slice(0, -1), 'i1', 'assessment'],
-      request: false,
-    });
-    expect(page.nextAction('i1', 'under_review', true)?.link.at(-1)).toBe('coverage');
-    expect(page.nextAction('i1', 'approved', true)?.label).toBe('Hand out relief');
-    expect(page.nextAction('i1', 'released', true)?.link.at(-1)).toBe('physical');
-    expect(page.nextAction('i1', 'declined', true)).toBeNull();
-    expect(page.nextAction('i1', 'received', true)).toBeNull();
+  it('Relief plan B7: Open the next request opens the one after this request in the filtered list, never this one', async () => {
+    const rows = (ids: string[]) => ({ items: ids.map((id) => ({ intake: { id } })), next_cursor: null }) as never;
+    const mid = await setup({ url: '/sakuna/relief-and-logistics/needs/i2' });
+    mid.page.list.page.set(rows(['i1', 'i2', 'i3']));
+    expect(mid.page.nextRequest()).toBe('i3');
+    mid.page.list.page.set(rows(['i1', 'i2']));
+    expect(mid.page.nextRequest()).toBe('i1');
+    mid.page.list.page.set(rows(['i2']));
+    expect(mid.page.nextRequest()).toBeNull();
+    // A decided request leaves the To review list: the first request still waiting opens.
+    mid.page.list.page.set(rows(['i4', 'i5']));
+    expect(mid.page.nextRequest()).toBe('i4');
   });
 
   it('Redesign A: the step to do follows the status, the program and the past relief check', () => {

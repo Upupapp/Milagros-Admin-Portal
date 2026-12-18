@@ -29,6 +29,7 @@ import { ReliefCoveragePage } from './relief-coverage';
 import { ReliefDecisionPage } from './relief-decision';
 import { ReliefPhysicalPage } from './relief-physical';
 import { dateTime } from '../../core/dates';
+import { CursorPager } from './live-bits';
 
 const BASE = '/sakuna/relief-and-logistics/needs';
 /** The five steps of a family's relief request, shown one under the other on the request's own page. */
@@ -106,7 +107,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     decision: 'Everything is checked. Approve or decline the request.',
     handout:
       stage === 'reserved'
-        ? 'The stock is set aside. Next: release it from the warehouse.'
+        ? 'The stock is reserved. Next: release it from the warehouse.'
         : stage === 'released' || stage === 'in_transit'
           ? 'Released. Next: record what the family received.'
           : stage === 'delivery_recorded'
@@ -152,6 +153,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     ReliefDecisionPage,
     ReliefPhysicalPage,
     RowOpen,
+    CursorPager,
   ],
   templateUrl: './relief-intakes.html',
   styleUrl: './relief-intakes.css',
@@ -228,6 +230,38 @@ export class ReliefIntakesPage {
   private readonly lastDetail = signal<StaffDetail | null>(null);
   readonly rows = computed(() => (this.list.page() ?? this.lastPage())?.items ?? []);
   readonly nextCursor = computed(() => this.list.page()?.next_cursor ?? null);
+  /** The list's page (Previous and Next over the server's pages, plan 8.4), and the cursor that opens each page. */
+  readonly pageNo = signal(0);
+  private cursors: (string | undefined)[] = [undefined];
+  /**
+   * Relief plan B7 (18 Dec 2026): "Open the next request" opens the request after this one in the list as it is filtered,
+   * never this one. After the last, the first other request; with no other request, none.
+   */
+  readonly nextRequest = computed(() => {
+    const rows = this.rows(),
+      id = this.id(),
+      at = rows.findIndex((r) => r.intake.id === id),
+      after = at >= 0 ? rows.slice(at + 1).find((r) => r.intake.id !== id) : undefined;
+    return (after ?? rows.find((r) => r.intake.id !== id))?.intake.id ?? null;
+  });
+  nextPage() {
+    const c = this.nextCursor();
+    if (!c || this.list.busy()) return;
+    this.cursors[this.pageNo() + 1] = c;
+    this.pageNo.update((n) => n + 1);
+    void this.list.loadQueue(c);
+  }
+  prevPage() {
+    if (!this.pageNo() || this.list.busy()) return;
+    this.pageNo.update((n) => n - 1);
+    void this.list.loadQueue(this.cursors[this.pageNo()]);
+  }
+  /** Reads the list again from its first page. */
+  private firstPage() {
+    this.pageNo.set(0);
+    this.cursors = [undefined];
+    return this.list.loadQueue();
+  }
   readonly detail = computed(() => {
     const d = this.model.detail() ?? this.lastDetail();
     return d && d.intake.id === this.id() ? d : null;
@@ -346,17 +380,17 @@ export class ReliefIntakesPage {
   readonly stageChips: { key: AssessmentFilter['stage']; label: string }[] = [
     { key: '', label: 'To review' },
     { key: 'approved', label: 'Approved' },
-    { key: 'given_out', label: 'Given out' },
-    { key: 'closed', label: 'Declined or cancelled' },
+    { key: 'given_out', label: 'Collected' },
+    { key: 'closed', label: 'Declined' },
     { key: 'all', label: 'All' },
   ];
   setFilter(key: keyof AssessmentFilter, value: string) {
     if (this.list.busy()) return;
     this.list.filter.update((filter) => ({ ...filter, [key]: value }));
-    if (key !== 'query') void this.list.loadQueue();
+    if (key !== 'query') void this.firstPage();
   }
   search() {
-    void this.list.loadQueue();
+    void this.firstPage();
   }
   private readonly assignments = inject(ReliefIntakeAssignmentApi);
   readonly starting = signal(false);
@@ -392,13 +426,13 @@ export class ReliefIntakesPage {
     await this.model.initialize(this.access.current().id, id);
     if (this.id() !== id) return;
     if (this.stepParam()) void this.router.navigate([BASE, id], { replaceUrl: true });
-    void this.list.loadQueue();
+    void this.firstPage();
   }
   start() {
     if (this.canReview() && this.reviewed() && this.model.canStart()) void this.model.start().then(() => this.afterStart());
   }
   private afterStart() {
-    if (this.model.original()) void this.list.loadQueue();
+    if (this.model.original()) void this.firstPage();
   }
   recover() {
     if (!this.pendingElsewhere()) void this.model.recover();
@@ -431,32 +465,10 @@ export class ReliefIntakesPage {
   rowStatus(stage: string) {
     return stage === 'requested' ? 'New' : this.stageLabel(stage as never);
   }
-  /**
-   * Flow 3, round 2 (14 Dec 2026): the next thing to do with a request, and where it is done. Null when nothing is left.
-   * `request` marks the first step, done at the top of the request's page.
-   */
-  nextAction(id: string, stage: string, hasProgram: boolean): { label: string; link: string[]; request: boolean } | null {
-    const at = (label: string, step?: string) => ({ label, link: [BASE, id, ...(step ? [step] : [])], request: !step });
-    switch (stage) {
-      case 'requested':
-        return at('Start the review');
-      case 'under_review':
-        return hasProgram ? at('Check past relief', 'coverage') : at('Choose a program', 'assessment');
-      case 'approved':
-        return at('Hand out relief', 'physical');
-      case 'reserved':
-      case 'released':
-      case 'delivery_recorded':
-      case 'in_transit':
-        return at('Finish the hand-out', 'physical');
-      default:
-        return null;
-    }
-  }
   historyLabel(kind: string) {
     return (
-      ({ draft: 'Draft saved', requested: 'Request submitted', under_review: 'Review started' } as Record<string, string>)[kind] ??
-      'Recorded stage: ' + kind
+      ({ draft: 'Draft saved', requested: 'Request sent', under_review: 'Review started' } as Record<string, string>)[kind] ??
+      this.stageLabel(kind as never)
     );
   }
   /** A server reason in plain words, chosen by its code. */

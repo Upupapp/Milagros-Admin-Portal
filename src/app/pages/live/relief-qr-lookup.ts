@@ -27,7 +27,7 @@ const LIST_PAGES = 5;
       <app-relief-tabs active="handoff" sub="lookup" />
     }
     @if (!allowed() || !enabled) {
-      <p class="rnote" role="status">Sign in with your own relief staff account on the live system to look up QR codes. No lookup is available here.</p>
+      <p class="rnote" role="status">Sign in with your own relief staff account to look up QR codes.</p>
     } @else {
       <div class="qrgrid">
         <app-relief-qr-capture [disabled]="model.busy()" [ready]="model.handoutSet() && !editing()" (decoded)="setReference($event)" />
@@ -53,7 +53,7 @@ const LIST_PAGES = 5;
               <div class="rgrid2">
                 @if (programs(); as list) {
                   <label class="rfield"
-                    >Program<select name="program" required [ngModel]="model.program()" (ngModelChange)="setProgram($event)" [disabled]="model.busy()">
+                    >Program *<select name="program" required aria-required="true" [ngModel]="model.program()" (ngModelChange)="setProgram($event)" [disabled]="model.busy()">
                       <option value="">Choose a program</option>
                       @for (o of programOptions(); track o.key) {
                         <option [value]="o.key">{{ o.label }}</option>
@@ -62,8 +62,9 @@ const LIST_PAGES = 5;
                   >
                 } @else {
                   <label class="rfield"
-                    >Program<input
+                    >Program *<input
                       type="text"
+                      aria-required="true"
                       maxlength="200"
                       autocomplete="off"
                       [ngModel]="model.program()"
@@ -76,7 +77,7 @@ const LIST_PAGES = 5;
                 }
                 @if (cycles(); as list) {
                   <label class="rfield"
-                    >Round<select name="cycle" required [ngModel]="model.cycle()" (ngModelChange)="setCycle($event)" [disabled]="model.busy()">
+                    >Round *<select name="cycle" required aria-required="true" [ngModel]="model.cycle()" (ngModelChange)="setCycle($event)" [disabled]="model.busy()">
                       <option value="">Choose a round</option>
                       @for (o of cycleOptions(); track o.id) {
                         <option [value]="o.id">{{ o.label }}{{ o.open ? '' : ' · closed' }}</option>
@@ -85,15 +86,16 @@ const LIST_PAGES = 5;
                   >
                 } @else {
                   <label class="rfield"
-                    >Cycle ID<input
+                    >Round *<input
                       type="text"
+                      aria-required="true"
                       maxlength="36"
                       autocomplete="off"
                       [ngModel]="model.cycle()"
                       name="cycle"
                       (ngModelChange)="setCycle($event)"
                       [disabled]="model.busy()"
-                      [placeholder]="listsRead() ? 'Round ID' : 'Reading cycles…'"
+                      [placeholder]="listsRead() ? 'Round' : 'Reading rounds…'"
                       required
                   /></label>
                 }
@@ -101,7 +103,7 @@ const LIST_PAGES = 5;
               @if (listsRead() && (!programs() || !cycles())) {
                 <p class="rhint">
                   {{ !programs() && !cycles() ? 'The program and round lists' : !programs() ? 'The program list' : 'The round list' }} could not be read
-                  with your access. Open this lookup from the request's stock and hand-out page instead.
+                  with your access. Open the family's request under Requests instead, and hand out from its last step.
                 </p>
               }
               @if (editing()) {
@@ -112,8 +114,9 @@ const LIST_PAGES = 5;
             </fieldset>
           }
           <label class="rfield"
-            >Relief QR code<input
+            >Relief QR code *<input
               type="text"
+              aria-required="true"
               maxlength="2048"
               autocomplete="off"
               spellcheck="false"

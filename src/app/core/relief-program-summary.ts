@@ -20,6 +20,8 @@ export interface ProgramRuleSummary {
   cycleOpen?: boolean;
   /** The round's name, dates and office, for "Current round" and Start the next round. */
   cycle?: { label: string; opens_at: string; closes_at: string; office_id: string } | null;
+  /** True when this person may save and publish the program's rule (Tulong Approve on the program). */
+  canMove?: boolean;
 }
 
 const roundOf = (context: RuleContext, id: string) => {
@@ -59,6 +61,7 @@ export async function readProgramRules(
           cycleId: active?.material.cycle_id ?? null,
           cycleOpen: active ? (context.options.cycles ?? []).some((c) => c.id === active.material.cycle_id && c.active) : undefined,
           cycle: active ? roundOf(context, active.material.cycle_id) : null,
+          canMove: !!context.capabilities?.save_draft?.allowed,
         };
       } catch {
         // Left as unknown: a failed read is not a sign the program gives no relief.

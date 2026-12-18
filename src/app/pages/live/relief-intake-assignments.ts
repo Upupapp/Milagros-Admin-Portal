@@ -7,10 +7,13 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-api';
 import { ReliefIntakeAssignmentModel, scopeLabel } from '../../core/relief-intake-assignment-model';
+import { tabByKey } from '../../core/nav';
+import { reasonText } from '../../core/relief-reason-text';
+import { PageFrame } from '../page-frame';
 
 @Component({
   selector: 'app-relief-intake-assignments',
-  imports: [ManilaPipe, FormsModule, RouterLink],
+  imports: [ManilaPipe, FormsModule, RouterLink, PageFrame],
   templateUrl: './relief-intake-assignments.html',
   styleUrl: './relief-intakes.css',
 })
@@ -18,9 +21,10 @@ export class ReliefIntakeAssignmentsPage {
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   private params = toSignal(inject(ActivatedRoute).paramMap);
-  /** New-user walk (16 Dec 2026): opened from Submitted relief needs or the relief overview, the way back leads there. */
-  private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
-  readonly fromReliefOk = computed(() => this.query()?.get('back') === 'relief');
+  /** Relief plan 5.17 (18 Dec 2026): the Access control banner, as on Admin users. */
+  protected readonly tab = tabByKey('access')!;
+  /** A refusal reason in plain words, chosen by its code (never the server's own text). */
+  protected readonly reason = reasonText;
   readonly target = computed(() => this.params()?.get('personId') ?? '');
   readonly model = new ReliefIntakeAssignmentModel(
     inject(ReliefIntakeAssignmentApi),

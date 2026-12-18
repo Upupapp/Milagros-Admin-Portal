@@ -147,7 +147,7 @@ describe('ReliefQrLookupPage', () => {
   it('offers no lookup without relief View, while viewing as someone else, or without an API connection', async () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup({ ...opts, query: '?program=sample-program' });
-      expect(x.render()).toContain('No lookup is available here.');
+      expect(x.render()).toContain('Sign in with your own relief staff account to look up QR codes.');
       expect(x.el().querySelector('form')).toBeNull();
       x.page.model.update('reference', 'MLG-RD1.' + cycle);
       x.page.lookup();

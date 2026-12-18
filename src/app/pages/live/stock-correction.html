@@ -1,5 +1,5 @@
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="correction" />
+  <app-relief-tabs active="inventory" sub="correction" desc="Record a physical count that differs from the system." />
 }
 <header class="rhead">
   <h2>Correct a stock count</h2>
@@ -57,7 +57,7 @@
     <section class="rcard">
       <h2>The batch now</h2>
       <p>
-        On hand {{ quantity(n.balance.on_hand) }} · reserved {{ quantity(n.balance.reserved) }} · set aside {{ quantity(n.balance.quarantined) }}
+        On hand {{ quantity(n.balance.on_hand) }} · reserved {{ quantity(n.balance.reserved) }} · quarantined {{ quantity(n.balance.quarantined) }}
         {{ n.unit.unit_code }} · checked {{ when(n.server_time) }}
       </p>
       <div class="racts">
@@ -92,7 +92,7 @@
               <dd>{{ quantity(l.balance.reserved) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
-              <dt>Set aside</dt>
+              <dt>Quarantined</dt>
               <dd>{{ quantity(l.balance.quarantined) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
@@ -194,17 +194,18 @@
             @case (2) {
               @if (selected(); as l) {
                 <form class="count" (ngSubmit)="prepareReview()">
-                  <p>Count everything in the batch, reserved and set-aside stock included.</p>
+                  <p>Count everything in the batch, reserved and quarantined stock included.</p>
                   <fieldset [disabled]="locked() || !canAdjust() || !l.adjust?.allowed || storageError()">
                     <div class="rgrid2">
                       <label class="rfield"
-                        >What you counted<span class="runit"
+                        >What you counted *<span class="runit"
                           ><input
                             name="counted-total"
                             type="text"
                             inputmode="decimal"
                             maxlength="25"
                             required
+                            aria-required="true"
                             [placeholder]="l.unit.precision ? 'Up to ' + l.unit.precision + ' decimal places · 0 if empty' : 'Whole number · 0 if empty'"
                             [ngModel]="input().count"
                             (ngModelChange)="set('count', $event)"
@@ -212,11 +213,11 @@
                         ></label
                       >
                       <label class="rfield"
-                        >When you counted<input
+                        >When you counted *<input
                           name="count-time"
                           type="datetime-local"
                           step="1"
-                          required
+                          required aria-required="true"
                           [ngModel]="time(input().occurred)"
                           (ngModelChange)="setTime($event)"
                       /></label>
@@ -225,20 +226,20 @@
                       {{ l.unit.precision ? 'Up to ' + l.unit.precision + ' decimal places' : 'A whole number' }}, in {{ l.unit.unit_code }}. Type 0 if the batch is empty.
                     </p>
                     <label class="rfield"
-                      >Who counted, and how<textarea
+                      >Who counted, and how *<textarea
                         name="count-source"
                         maxlength="2000"
-                        required
+                        required aria-required="true"
                         placeholder="For example: MDRRMO Staff 2, counted by hand"
                         [ngModel]="input().source"
                         (ngModelChange)="set('source', $event)"
                       ></textarea>
                     </label>
                     <label class="rfield"
-                      >Why the count is different<textarea
+                      >Why the count is different *<textarea
                         name="count-reason"
                         maxlength="2000"
-                        required
+                        required aria-required="true"
                         placeholder="For example: 2 packs damaged by water"
                         [ngModel]="input().reason"
                         (ngModelChange)="set('reason', $event)"
@@ -248,7 +249,7 @@
                   @if (preview(); as p) {
                     @if (!p.protected) {
                       <p class="rnote bad" role="alert">
-                        The count is below what is reserved or set aside ({{ p.floor }} {{ l.unit.unit_code }}). Cancel or hand out those first, then count again.
+                        The count is below what is reserved or quarantined ({{ p.floor }} {{ l.unit.unit_code }}). Cancel or hand out those first, then count again.
                       </p>
                     }
                   } @else if (input().count) {
@@ -284,8 +285,8 @@
                       <dd>{{ p.available }} {{ l.unit.unit_code }}</dd>
                     </div>
                     <div>
-                      <dt>Reserved and set aside</dt>
-                      <dd>Unchanged · reserved {{ l.balance.reserved }}, set aside {{ l.balance.quarantined }}</dd>
+                      <dt>Reserved and quarantined</dt>
+                      <dd>Unchanged · reserved {{ l.balance.reserved }}, quarantined {{ l.balance.quarantined }}</dd>
                     </div>
                     <div>
                       <dt>Counted</dt>
@@ -347,9 +348,9 @@
       }
       @if (entries().length) {
         <app-stock-history [entries]="entries()" />
-        <p class="rhint">Set aside: damaged or held back for checking, not usable.</p>
+        <p class="rhint">Quarantined: damaged or held back for checking, not usable.</p>
       } @else {
-        <p>No entries returned in this read. If the count didn’t change, nothing new is recorded.</p>
+        <p>No entries yet. If the count didn’t change, nothing new is recorded.</p>
       }
     </section>
   }

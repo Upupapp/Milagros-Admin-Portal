@@ -640,12 +640,19 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
     vi.restoreAllMocks();
   });
   it('opens the chosen row in place with its balance and Receive, and a second press closes it', async () => {
-    const current = signal(person(['View'])),
+    const current = signal(person(['View', 'Adjust stock'])),
       signedIn = signal({ id: 'staff-person' }),
       viewingAs = signal<string | null>(null);
     const context: InventoryContext = {
       contract: 'S07-STOCK-1',
-      capabilities: { view_inventory: true, receive_stock: false, declare_opening: false, view_ledger: true, recover_own_commands: true },
+      capabilities: {
+        view_inventory: true,
+        receive_stock: true,
+        adjust_stock: true,
+        declare_opening: false,
+        view_ledger: true,
+        recover_own_commands: true,
+      } as InventoryContext['capabilities'],
       dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
       warehouses: [lot().warehouse],
       items: [lot().item],
@@ -683,8 +690,10 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
     );
     // Owner's pick A (17 Dec 2026): Receive stock and Correct a count are the banner's buttons; no row of pages under
     // the tabs, and no "Stock recording" pill.
-    // Without Receive stock permission the banner offers only the count correction (no button that leads nowhere).
-    expect([...el.querySelectorAll('app-page-frame a.btn')].map((a) => a.textContent!.trim())).toEqual(['Correct a count']);
+    expect([...el.querySelectorAll('app-page-frame a.btn')].map((a) => a.textContent!.trim())).toEqual([
+      'Receive stock',
+      'Correct a count',
+    ]);
     expect(el.querySelector('app-relief-tabs .rsub')).toBeNull();
     expect(text()).not.toContain('Stock recording');
     expect(text()).toContain('Double-click a batch to see its history.');
@@ -704,5 +713,13 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
     page.pick('lot');
     text();
     expect(el.querySelector('tr.exp')).toBeNull();
+    // Relief plan B6 (18 Dec 2026): Correct a count needs Adjust stock, and Receive needs Receive stock (no button that
+    // leads nowhere).
+    current.set(person(['View']));
+    page.context.set({ ...context, capabilities: { ...context.capabilities, receive_stock: false, adjust_stock: false } });
+    page.pick('lot');
+    text();
+    expect([...el.querySelectorAll('app-page-frame a.btn')].map((a) => a.textContent!.trim())).toEqual([]);
+    expect(el.querySelector('tr.exp a')).toBeNull();
   });
 });

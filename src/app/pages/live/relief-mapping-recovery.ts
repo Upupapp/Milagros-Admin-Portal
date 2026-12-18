@@ -12,17 +12,17 @@ import { ReliefTabs } from './relief-kit';
   selector: 'app-relief-mapping-recovery',
   imports: [ManilaPipe, RouterLink, ReliefTabs],
   template: `
-@if(allowed()&&enabled){<app-relief-tabs active="requests" />}
+@if(allowed()&&enabled){<app-relief-tabs active="requests" desc="Check whether your last program choice was saved." />}
 
-<header class="rhead"><h2>Find an earlier program choice</h2></header>
-@if(!allowed()||!enabled){<p role="status">Use your own authorized relief staff account on the live system.</p>}@else{
-@if(model.busy()){<p role="status">Checking your access…</p>}
+<!-- Relief plan 5.13 (18 Dec 2026): one sentence, Check again and Back to the request; no versions or IDs on screen. -->
+<header class="rhead"><h2>Check your last program choice</h2></header>
+@if(!allowed()||!enabled){<p role="status">Sign in with your own relief staff account to check it.</p>}@else{
+@if(model.busy()){<p role="status">Checking…</p>}
 @if(model.error()){<p role="alert">{{model.error()}}</p>}
-@if(model.storageError()){<p role="alert">The saved action reference is invalid or unavailable. Keep it before choosing a program again.</p>}
-@if(model.pending();as pending){<section class="card stack"><h2>Program choice not confirmed yet</h2><p>This choice may already be recorded. Checking it does not choose the program again.</p><code>{{pending.uuid}}</code><button type="button" class="btn" [disabled]="model.busy()||model.storageError()" (click)="model.recover()">Check whether it was recorded</button></section>}
-@else if(!model.result()&&!model.busy()&&!model.error()&&!model.storageError()){<section class="card stack"><h2>No program choice is waiting</h2><p role="status">No unconfirmed program choice is saved for this account.</p><p>If a program was chosen for a request and the page closed before the save was confirmed, it shows here, so you can check whether it was recorded without choosing again.</p></section>}
-@if(model.result();as result){<section class="card stack"><h2>The program choice was recorded</h2><p>Recorded {{result.original.recorded_at|manila:'exact'}} · original operation version {{result.original.operation_version}} · mapping version {{result.original.mapping_version}} · publication revision {{result.original.publication_revision}}.</p><code>{{result.original.client_uuid}}</code><p>The matching unconfirmed reference has been resolved.</p></section><section class="card stack"><h2>Current authorized request</h2><p>{{stageLabel(result.current.intake.stage)}} · current request version {{result.current.intake.version}} · current operation version {{result.current.operation.version}}</p><p>{{result.current.intake.family_label}}</p><p>{{result.current.intake.need}}</p><p>Current details may have advanced after the original mapping. This read does not record approval or a physical stock movement.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',result.current.intake.id,result.current.intake.stage==='under_review'?'assessment':'decision']">Continue current relief workflow</a></section>}
-@if(!model.pending()&&!model.result()){<button type="button" class="btn" [disabled]="model.busy()" (click)="initialize()">Check again</button>}
+@if(model.storageError()){<p role="alert">This browser could not read its note of your last program choice. Open the request and check its program before choosing again.</p>}
+@if(model.pending();as pending){<section class="card stack"><h2>Your last program choice may not have saved</h2><p>Check it. Checking does not choose the program again.</p><div class="actions"><button type="button" class="btn primary" [disabled]="model.busy()||model.storageError()" (click)="model.recover()">Check again</button><a class="btn" [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id]">Back to the request</a></div><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details></section>}
+@else if(!model.result()&&!model.busy()&&!model.error()&&!model.storageError()){<section class="card stack"><h2>Nothing to check</h2><p role="status">Every program choice you made was saved.</p><a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Back to Requests</a></section>}
+@if(model.result();as result){<section class="card stack"><h2>Your program choice was saved</h2><p>{{result.current.intake.family_label}} · saved {{result.original.recorded_at|manila:'exact'}} · now {{stageLabel(result.current.intake.stage)}}</p><a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',result.current.intake.id]">Back to the request</a></section>}
 }`,
   styleUrl: '../relief-rule-editor.css',
 })

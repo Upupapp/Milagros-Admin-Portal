@@ -216,7 +216,9 @@ export class StockBatchCreatePage {
       }
     } catch {
       this.storageError.set(true);
-      this.error.set('Earlier batch status cannot be read safely. Creation remains blocked.');
+      this.error.set(
+        'This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.',
+      );
     }
     void this.load();
   }
@@ -306,7 +308,9 @@ export class StockBatchCreatePage {
       return true;
     } catch {
       this.storageError.set(true);
-      this.error.set('Submitted reference changed or is unreadable. No new create request is allowed.');
+      this.error.set(
+        'This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.',
+      );
       return false;
     }
   }
@@ -318,7 +322,7 @@ export class StockBatchCreatePage {
       return true;
     } catch {
       this.storageError.set(true);
-      this.error.set('Cannot clear submitted status safely. Another batch creation remains blocked.');
+      this.error.set('The batch was made, but this browser could not clear its note of it. Reload the page before you add another batch.');
       return false;
     }
   }
@@ -417,7 +421,9 @@ export class StockBatchCreatePage {
         this.pending.set(confirmed);
       } catch {
         this.storageError.set(true);
-        this.notice.set('Creation response received, but status update could not be stored. Do not create again.');
+        this.notice.set(
+          'The batch was made, but this browser could not keep a note of it. Do not add it again: reload the page and check Stock.',
+        );
         return;
       }
       try {

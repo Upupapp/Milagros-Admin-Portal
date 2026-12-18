@@ -80,6 +80,8 @@ export class ReliefPhysicalEditor {
    */
   readonly headless = input(false);
   /** Redesign A (16 Dec 2026): inside the request page's step card, which already names the family and the approval. */
+  /** Relief plan B8 (18 Dec 2026): the page shows the history once it is read, so this card's button then goes. */
+  readonly historyShown = input(false);
   readonly embedded = input(false);
   readonly action = output<PhysicalEditorIntent>();
   readonly kind = signal<FormKind | ''>('');
@@ -104,7 +106,7 @@ export class ReliefPhysicalEditor {
     return this.changed() && before ? physicalBasisChanges(before, this.context()) : [];
   });
   readonly stageLabel = distributionPhaseLabel;
-  readonly reservationLabels = { active: 'On hold', cancelled: 'Cancelled', expired: 'Hold ended', released: 'Released' };
+  readonly reservationLabels = { active: 'Reserved', cancelled: 'Cancelled', expired: 'Reservation ended', released: 'Released' };
   readonly closureLabels = {
     cancel: 'Relief cancelled',
     expire: 'Stock returned from an expired reservation',

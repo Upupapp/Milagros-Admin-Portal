@@ -6,7 +6,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
-import { CurrentRound } from '../../core/relief-current-round';
+import { CurrentRound, canStartRound } from '../../core/relief-current-round';
 import { fmtDate } from '../../core/dates';
 
 const BASE = '/sakuna/relief-and-logistics';
@@ -77,7 +77,7 @@ const DESC: Record<ReliefTabKey, string> = {
   imports: [RouterLink, Icon, PageFrame],
   host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'open.set(false)' },
   template: `
-    <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()" [desc]="desc()">
+    <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()" [desc]="bannerDesc()">
       <ng-container ngProjectAs="[inBanner]"><ng-content select="[inBanner]" /></ng-container>
     </app-page-frame>
     <div class="rtrow">
@@ -119,7 +119,7 @@ const DESC: Record<ReliefTabKey, string> = {
           <small>New requests go into this round. The program's rule says how much a family can get in it.</small>
         </span>
         <span class="sp"></span>
-        @if (sub() !== 'next-round') {
+        @if (sub() !== 'next-round' && canStart()) {
           <a class="btn small" [routerLink]="base + '/next-round'">Start the next round</a>
         }
       </div>
@@ -158,6 +158,8 @@ export class ReliefTabs {
   readonly stock = input<boolean | undefined>(undefined);
   /** The banner's figures (the Overview's). */
   readonly figures = input<BannerFigure[]>([]);
+  /** The page's own line under the banner title; without it, the tab's line. */
+  readonly desc = input('');
   /** A count beside a tab, such as the requests waiting. */
   readonly counts = input<Partial<Record<ReliefTabKey, string | number | null>>>({});
   protected readonly base = BASE;
@@ -169,7 +171,7 @@ export class ReliefTabs {
     const a = this.active();
     return a === 'inventory' || a === 'ledger' ? 'stock' : a;
   });
-  protected readonly desc = computed(() => DESC[this.tab()]);
+  protected readonly bannerDesc = computed(() => this.desc() || DESC[this.tab()]);
   protected readonly tabs = computed(() => {
     const stock = this.stock() !== false,
       n = this.counts();
@@ -208,11 +210,16 @@ export class ReliefTabs {
   constructor() {
     if (this.config.mode === 'api' && this.access.signedIn()) void this.current.load();
   }
-  /** Groups for the More menu: no Stock pages without stock recording, and no catalogue link for someone who cannot edit it. */
+  /** Start the next round shows only to someone who can make a round and publish every program's rule (plan B2). */
+  protected readonly canStart = computed(() => canStartRound(reliefCatalogueShown(this.access, this.config), this.current.rows()));
+  /**
+   * Groups for the More menu: no Stock pages without stock recording, and no catalogue link for someone who cannot edit
+   * it. Relief plan B6 (18 Dec 2026): New empty batch also needs Manage relief catalogue.
+   */
   protected readonly groups = computed(() => {
     const catalogue = reliefCatalogueShown(this.access, this.config);
     return RELIEF_PAGES.filter((g) => this.stock() !== false || g.group !== 'stock')
-      .map((g) => ({ ...g, pages: g.pages.filter((p) => p.key !== 'setup' || catalogue) }))
+      .map((g) => ({ ...g, pages: g.pages.filter((p) => (p.key !== 'setup' && p.key !== 'batch') || catalogue) }))
       .filter((g) => g.pages.length);
   });
   protected outside(e: Event) {

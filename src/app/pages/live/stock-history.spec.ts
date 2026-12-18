@@ -54,7 +54,7 @@ describe('StockHistory', () => {
       'What happened',
       'On hand',
       'Reserved',
-      'Set aside',
+      'Quarantined',
       'Proof',
     ]);
     const [first, second] = [...el.querySelectorAll('tbody tr')].map((tr) => tr.textContent!.replace(/\s+/g, ' '));

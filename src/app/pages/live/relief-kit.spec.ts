@@ -81,10 +81,11 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     x.fixture.detectChanges();
     const items = x.links('.rpop a');
     // Flow 3 walk (17 Dec 2026): the catalogue link shows only to someone who can edit it, never in the sample build.
-    expect(items.length).toBe(RELIEF_PAGES.reduce((n, g) => n + g.pages.length, 0) - 1);
+    // Relief plan B6 (18 Dec 2026): New empty batch too.
+    expect(items.length).toBe(RELIEF_PAGES.reduce((n, g) => n + g.pages.length, 0) - 2);
     expect(items.find((a) => a.getAttribute('aria-current') === 'page')!.textContent).toContain('Program rules');
     expect(items.some((a) => a.getAttribute('href')!.endsWith('#relief-references'))).toBe(false);
-    expect(items.at(-1)!.textContent!.trim()).toBe('New empty batch');
+    expect(items.some((a) => a.textContent!.includes('New empty batch'))).toBe(false);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     x.fixture.detectChanges();
     expect(x.el.querySelector('.rpop')).toBeNull();

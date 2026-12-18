@@ -116,7 +116,11 @@ export const distributionSteps: { key: DistributionStep; label: string }[] = [
   { key: 'receipt', label: 'Receipt and variance' },
   { key: 'history', label: 'History' },
 ];
-/** Flow 3 (16 Dec 2026): the resident app's words (Milagros-Mobile `ReliefDistributionStatusCard.stageLabel`), so staff and residents read the same status. */
+/**
+ * Flow 3 (16 Dec 2026): a request's status as staff read it, close to the resident app's words (Milagros-Mobile
+ * `ReliefDistributionStatusCard.stageLabel`). Relief plan 8.3 (18 Dec 2026): staff read Declined (the resident reads Not
+ * approved) and Collected once the family has the relief.
+ */
 export function distributionPhaseLabel(phase: DistributionPhase): string {
   return {
     draft: 'Draft',
@@ -127,10 +131,10 @@ export function distributionPhaseLabel(phase: DistributionPhase): string {
     reserved: 'Reserved',
     released: 'Released',
     delivery_recorded: 'Delivery update',
-    declined: 'Not approved',
+    declined: 'Declined',
     in_transit: 'In transit',
-    received: 'Receipt recorded',
-    distributed: 'Distributed',
+    received: 'Collected',
+    distributed: 'Collected',
     cancelled: 'Cancelled',
   }[phase];
 }

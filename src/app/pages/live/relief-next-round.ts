@@ -6,7 +6,9 @@ import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
 import { ReliefApi } from '../../core/relief-api';
-import { CurrentRound } from '../../core/relief-current-round';
+import { CurrentRound, canStartRound } from '../../core/relief-current-round';
+import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { nextCycleCode } from '../../core/relief-cycle-code';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefRuleModel } from '../../core/relief-rule-model';
@@ -35,22 +37,27 @@ export function disasterRoundName(event: string, current: string) {
 /**
  * Owner (17 Dec 2026, "for even a beginner"): Start the next round. One question (regular or typhoon/disaster); the
  * name, code and dates fill in; one button makes the round and moves every relief program's rule to it (save, then
- * publish), so new requests go into it and every family can get one pack again. Earlier rounds are left as they are:
- * families approved in them can still be handed their relief.
+ * publish), so new requests go into it and every family can get one pack again.
+ *
+ * Relief plan B1 (18 Dec 2026): families approved in the earlier round who have not collected can't be handed their pack
+ * once the new round starts (the server checks the round of the approval), so the page says so and counts them first.
+ * B2: it opens only for someone who can make a round and publish every program's rule.
  */
 @Component({
   selector: 'app-relief-next-round',
   imports: [FormsModule, RouterLink, Icon, SavedCard, ReliefTabs],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="requests" sub="next-round" />
+      <app-relief-tabs active="requests" sub="next-round" desc="Move every relief program to a new round, after a disaster or when regular relief ends." />
     }
     <header class="rhead">
       <h2>Start the next round</h2>
       <span class="lead">New requests go into the new round, and every family can get one pack again.</span>
     </header>
     @if (!allowed()) {
-      <p class="rnote" role="status">Starting a round opens on the live system, with your own staff account.</p>
+      <p class="rnote" role="status">Sign in with your own staff account to start a round.</p>
+    } @else if (current.rows() !== null && !mayStart()) {
+      <p class="rnote" role="status">Starting a round needs Manage relief catalogue and the right to publish the rule of every relief program. Ask the Super Admin if you need it.</p>
     } @else if (done(); as d) {
       <app-saved-card
         [title]="'Round started: ' + d.name"
@@ -60,7 +67,7 @@ export function disasterRoundName(event: string, current: string) {
           { label: 'Closes', value: d.kind === 'disaster' ? 'When you start the next round' : day(d.closes) },
           { label: 'Programs', value: d.programs, highlight: true },
         ]"
-        note="The earlier round stays as history. Families approved in it can still be handed their relief."
+        note="The earlier round stays as history. Families approved in it who had not collected need a new request."
       >
         <a class="btn primary" routerLink="/sakuna/relief-and-logistics/needs">Go to Requests</a>
         <a class="btn" routerLink="/sakuna/relief-and-logistics">Back to Overview</a>
@@ -94,7 +101,7 @@ export function disasterRoundName(event: string, current: string) {
           </div>
           @if (kind() === 'disaster') {
             <label class="rfield"
-              >Name of the typhoon or disaster (optional)<input
+              >Name of the typhoon or disaster (Optional)<input
                 name="event"
                 maxlength="80"
                 placeholder="For example Typhoon Kristine"
@@ -103,21 +110,33 @@ export function disasterRoundName(event: string, current: string) {
             /></label>
           }
           @if (kind()) {
-            <label class="rfield">Name of the new round<input name="round-name" maxlength="200" [ngModel]="name()" (ngModelChange)="name.set($event)" /></label>
+            <label class="rfield">Name of the new round *<input name="round-name" maxlength="200" required aria-required="true" [ngModel]="name()" (ngModelChange)="name.set($event)" /></label>
             <div class="rgrid2">
               <label class="rfield"
-                >Opens<input name="round-opens" type="datetime-local" step="60" [ngModel]="local(opens())" (ngModelChange)="setTime('opens', $event)"
+                >Opens *<input name="round-opens" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(opens())" (ngModelChange)="setTime('opens', $event)"
               /></label>
               @if (kind() === 'regular') {
                 <label class="rfield"
-                  >Closes<input name="round-closes" type="datetime-local" step="60" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)"
+                  >Closes *<input name="round-closes" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)"
                 /></label>
               } @else {
                 <div class="rfield"><span>Closes</span><p class="rhint">When you start the next round.</p></div>
               }
             </div>
-            <p class="rhint">
-              Moves to the new round: <b>{{ programNames() }}</b>. Families approved in the current round can still be handed their relief.
+            <p class="rhint">Moves to the new round: <b>{{ programNames() }}</b>.</p>
+            <p class="rnote warn" role="note">
+              @if (waitingPacks() === null) {
+                Counting the families approved in {{ programs()[0].label }} who have not collected…
+              } @else if (waitingPacks()! < 0) {
+                The families still to collect could not be counted.
+              } @else if (waitingPacks() === 0) {
+                No family approved in {{ programs()[0].label }} is waiting to collect.
+              } @else {
+                <b>{{ waitingPacks() }}{{ waitingMore() ? '+' : '' }} {{ waitingPacks() === 1 ? 'family is' : 'families are' }}</b> approved in {{ programs()[0].label }} and
+                {{ waitingPacks() === 1 ? 'has' : 'have' }} not collected.
+              }
+              Families approved in {{ programs()[0].label }} who haven't collected can't be handed their pack after you start a new round. Hand them out
+              first, or cancel and let them ask again.
             </p>
             @if (problem()) {
               <p class="rnote warn" role="status">{{ problem() }}</p>
@@ -158,6 +177,12 @@ export class ReliefNextRoundPage {
   readonly current = inject(CurrentRound);
   private readonly relief = inject(ReliefApi);
   private readonly operations = inject(ReliefOperationsApi);
+  private readonly intakes = inject(ReliefIntakeApi);
+  /** Families approved (or with stock reserved) and not yet collected; null while counting, -1 when it can't be read. */
+  readonly waitingPacks = signal<number | null>(null);
+  readonly waitingMore = signal(false);
+  /** Plan B2: Manage relief catalogue and the right to publish every program's rule. */
+  readonly mayStart = computed(() => canStartRound(reliefCatalogueShown(this.access, this.config), this.current.rows()));
   protected readonly day = fmtDate;
   protected openEnded(r: { opens_at: string; closes_at: string }) {
     return Date.parse(r.closes_at) - Date.parse(r.opens_at) > 200 * 86400_000;
@@ -202,6 +227,30 @@ export class ReliefNextRoundPage {
     effect(() => {
       if (this.allowed()) untracked(() => void this.current.load());
     });
+    effect(() => {
+      if (this.allowed() && this.mayStart()) untracked(() => void this.countWaiting());
+    });
+  }
+  /** Counts the approved requests not yet collected, up to five pages of 50 ("250+" past that). */
+  private async countWaiting() {
+    let n = 0,
+      cursor: string | undefined;
+    try {
+      for (let i = 0; i < 5; i++) {
+        const page = await this.intakes.queue({ contract: 'S07-ASSESSMENT-1', stage: 'approved', limit: 50, cursor });
+        n += page.items.length;
+        if (!page.next_cursor) {
+          this.waitingMore.set(false);
+          this.waitingPacks.set(n);
+          return;
+        }
+        cursor = page.next_cursor;
+      }
+      this.waitingMore.set(true);
+      this.waitingPacks.set(n);
+    } catch {
+      this.waitingPacks.set(-1);
+    }
   }
   choose(kind: Kind) {
     if (this.busy()) return;
@@ -232,7 +281,7 @@ export class ReliefNextRoundPage {
   /** Makes the round, then moves each relief program's rule to it: save the rule with the new round, then publish it. */
   async start() {
     const kind = this.kind();
-    if (!kind || this.problem() || this.busy() || !this.programs().length) return;
+    if (!kind || this.problem() || this.busy() || !this.programs().length || !this.mayStart()) return;
     const programs = this.programs(),
       office = programs[0]!.office_id,
       me = this.access.signedIn()?.name || this.access.current().name;

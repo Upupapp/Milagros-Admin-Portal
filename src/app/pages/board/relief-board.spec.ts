@@ -46,8 +46,11 @@ const who: Person = {
 const allowed = { allowed: true, reasons: [] };
 let intake = {
   context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
-  queue: vi.fn().mockResolvedValue({ items: [{}, {}, {}], next_cursor: null }),
+  queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
 };
+function queueRows() {
+  return [{ intake: { stage: 'requested' } }, { intake: { stage: 'requested' } }, { intake: { stage: 'under_review' } }];
+}
 async function render(summary: (q: Record<string, string>) => object = () => SUMMARY, open: Disaster[] = []) {
   const api = { summary: vi.fn((q: Record<string, string>) => Promise.resolve(summary(q))) };
   TestBed.configureTestingModule({
@@ -68,7 +71,7 @@ async function render(summary: (q: Record<string, string>) => object = () => SUM
     () => f.detectChanges(),
   );
   await until(
-    () => api.summary.mock.calls.length > 0 && !!el.querySelector('table.rb, .bempty'),
+    () => api.summary.mock.calls.length > 0 && !!el.querySelector('table.rb, [aria-labelledby="rb-h"] app-list-state'),
     () => f.detectChanges(),
   );
   const card = (id: string) => el.querySelector('#' + id)!.closest('.bcard')!;
@@ -149,7 +152,10 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     expect(api.summary.mock.calls[1][0]).toEqual(expect.objectContaining({ event_id: 'd1', from: '2026-11-26' }));
     // Owner's pick A (17 Dec 2026): the number cards; requests waiting are not counted by disaster.
     expect(el.textContent).toContain('Requests waiting3');
-    expect(el.textContent).toContain('Staff drafts: 2');
+    // Relief plan B4 (18 Dec 2026): the old staff-draft queue is not counted or tagged; beside the figure, new and under review.
+    expect(el.textContent).not.toContain('Staff drafts');
+    expect(el.textContent).toContain('New2');
+    expect(el.textContent).toContain('Under review1');
     expect(el.textContent).toContain('Released in Sample Typhoon2');
     expect(el.textContent).not.toContain('Open the requests');
     expect(el.textContent).not.toContain('test data');
@@ -176,7 +182,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     expect(none.el.textContent).toContain('Ask the Super Admin.');
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
-      queue: vi.fn().mockResolvedValue({ items: [{}, {}, {}], next_cursor: null }),
+      queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
     };
   });
 

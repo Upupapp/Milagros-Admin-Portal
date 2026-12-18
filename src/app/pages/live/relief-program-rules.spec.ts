@@ -71,7 +71,7 @@ describe('ReliefProgramRulesPage', () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup(opts);
       expect(x.init).not.toHaveBeenCalled();
-      expect(x.render()).toContain('Program rules open on the live system, with relief access.');
+      expect(x.render()).toContain('Program rules need Relief & logistics access.');
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }
@@ -93,7 +93,8 @@ describe('ReliefProgramRulesPage', () => {
     const text = x.render();
     expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/program-rules/open-program"]')).not.toBeNull();
     expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/program-rules/closed-program"]')).toBeNull();
-    expect(text).toContain('An assignment is required.');
+    // Relief plan B11: the reason in plain words by its code, never the server's own text.
+    expect(text).toContain('You need an assignment to this program.');
   });
 
   it('names the office of a program whose office is not in the directory, and keeps the others working (E2E1-04)', async () => {
@@ -154,7 +155,7 @@ describe('ReliefProgramRulesPage', () => {
     const rows = [...x.el().querySelectorAll('tbody tr')];
     expect(rows.map((r) => r.querySelector('td.asg')!.textContent!.trim())).toEqual(['This program', 'All of Tulong', 'None']);
     const closed = rows[2]!;
-    expect(closed.querySelector('.why')?.textContent).toContain('An assignment is required.');
+    expect(closed.querySelector('.why')?.textContent).toContain('You need an assignment to this program.');
     expect(closed.querySelector('a.btn')).toBeNull();
     expect(rows[0]!.querySelector('a.btn')?.textContent).toContain('Open');
     expect(x.render()).toContain('Next program page');

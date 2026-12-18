@@ -190,10 +190,10 @@ export class StockCorrectionPage {
     return (
       (
         {
-          ACTION_REQUIRED: 'Current Adjust stock action is required',
-          ASSIGNMENT_REQUIRED: 'Explicit office and warehouse assignment is required, including for administrators',
+          ACTION_REQUIRED: 'You need the Adjust stock permission. Ask the Super Admin.',
+          ASSIGNMENT_REQUIRED: 'You need to be assigned to this office and warehouse, even as an administrator. Ask the Super Admin.',
           OPENING_UNKNOWN: 'Enter this batch’s starting count first',
-          REFERENCE_INACTIVE: 'Item or warehouse is inactive',
+          REFERENCE_INACTIVE: 'This item or warehouse is no longer in use.',
           UNIT_CHANGED: 'The item’s unit changed. Refresh the batch.',
         } as Record<string, string>
       )[code] ?? code

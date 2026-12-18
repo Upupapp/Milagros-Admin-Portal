@@ -1,3 +1,4 @@
+import { reasonTexts } from '../../core/relief-reason-text';
 import { Component, DestroyRef, ViewChild, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../../core/dates';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -22,7 +23,7 @@ import { BackLink } from '../back-link';
   imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs, RowOpen, SavedCard],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="requests" sub="rules" />
+      <app-relief-tabs active="requests" sub="rules" desc="What each relief program gives a family, and how often." />
     }
 
     @if (!key()) {
@@ -40,7 +41,7 @@ import { BackLink } from '../back-link';
       </header>
     }
     @if (!canView() || !enabled) {
-      <p class="rnote" role="status">Program rules open on the live system, with relief access.</p>
+      <p class="rnote" role="status">Program rules need Relief &amp; logistics access. Ask the Super Admin for it.</p>
     } @else {
       @if (model.busy() && !view()) {
         <p class="rhint" role="status">Reading the programs…</p>
@@ -252,9 +253,20 @@ export class ReliefProgramRulesPage {
   assignment(a: Assignment | null | undefined) {
     return !a ? 'None' : a.scope.kind === 'program' ? 'This program' : 'All of Tulong';
   }
-  /** The server's reasons, in its words; the generic line when it gave none. */
-  reasons(list: { detail: string }[]) {
-    return list.length ? list.map((r) => r.detail).join(' ') : 'Not open for rules with your current access.';
+  /** Relief plan B11 (18 Dec 2026): the server's reasons in plain words, chosen by their codes; the generic line when it gave none. */
+  reasons(list: { code: string; detail?: string }[]) {
+    if (!list.length) return 'Not open for rules with your current access.';
+    return [
+      ...new Set(
+        list.map((r) => {
+          // E2E1-04: an office missing from the directory is named, so staff know which one to add.
+          const office = r.code === 'RULE_OFFICE_SOURCE_UNAVAILABLE' ? /"([^"]{1,120})"/.exec(r.detail ?? '')?.[1] : undefined;
+          return office
+            ? `This program's office, ${office}, is not in the office list. Ask the Super Admin to add it.`
+            : reasonTexts([r])[0]!;
+        }),
+      ),
+    ].join(' ');
   }
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.program_key !== this.key());
   @ViewChild(ReliefRuleEditor) private editor?: ReliefRuleEditor;

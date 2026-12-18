@@ -1,6 +1,6 @@
 @if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" />}
-@if(!enabled){<p class="notice" role="status">Submitted-need assessment is unavailable.</p>}
-@else if(!canView()){<p class="notice" role="status">Sign in with your own staff account to see submitted needs.</p>}
+@if(!enabled){<p class="notice" role="status">Families' relief requests show here once the portal is connected to the server.</p>}
+@else if(!canView()){<p class="notice" role="status">Sign in with your own staff account to see relief requests.</p>}
 @else{
  @if(list.error()&&!list.context()){<p class="notice bad" role="alert">{{list.error()}}</p><button type="button" class="btn" (click)="refresh()">Try again</button>}
  @if(context();as context){@if(!context.capabilities.view_queue.allowed){
@@ -34,8 +34,8 @@
     <span class="rneed">{{row.intake.need}}</span>
     <span class="rmeta">@if(row.program){ {{row.program.label}} · }sent {{sentAt(row.intake)}}</span>
    </a></li>}@empty{@if(!list.busy()){<li class="none">{{list.applied().stage||list.applied().program||list.applied().query?'No requests match.':'No requests are waiting.'}}</li>}}</ul>}
-   @if(nextCursor()){<button type="button" class="btn small more" [disabled]="list.busy()" (click)="list.loadQueue(nextCursor()!)">Show more requests</button>}
-   <div class="handoff"><p>{{list.historyUnavailable()?'Approved, given out and closed requests will show under their tabs once the server update is in. On hand-out day, scan the family\'s QR code.':'Approved, given out and closed requests are under their tabs. On hand-out day, scan the family\'s QR code.'}}</p><a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Scan a QR code</a></div>
+   @if(nextCursor()||pageNo()){<app-cursor-pager [page]="pageNo()" [hasNext]="!!nextCursor()" [size]="20" [busy]="list.busy()" label="Pages of requests" (prev)="prevPage()" (next)="nextPage()"/>}
+   <div class="handoff"><p>{{list.historyUnavailable()?'Approved, collected and declined requests will show under their tabs once the server update is in. On hand-out day, scan the family\'s QR code.':'Approved, collected and declined requests are under their tabs. On hand-out day, scan the family\'s QR code.'}}</p><a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Scan a QR code</a></div>
   </aside>
   @if(id()){<div class="main">
    @if(model.error()&&!detail()){<p class="notice bad" role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}
@@ -75,7 +75,7 @@
       @case('handout'){<app-live-relief-physical [intake]="id()" [embedded]="true" (changed)="moved()"/>}
      }</div>}
     </li>}</ol>
-    @if(finished()){<section class="card nextcard alldone"><div><h2>{{detail.intake.stage==='declined'?'This request was declined':detail.intake.stage==='cancelled'?'This relief was cancelled':'All done for this family'}}</h2><p>The resident's app shows {{appWord(detail.intake.stage)}}.</p></div>@if(rows().length){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',rows()[0].intake.id]">Open the next request<app-icon name="arrow" [size]="16"/></a>}</section>}
+    @if(finished()){<section class="card nextcard alldone"><div><h2>{{detail.intake.stage==='declined'?'This request was declined':detail.intake.stage==='cancelled'?'This relief was cancelled':'All done for this family'}}</h2><p>The resident's app shows {{appWord(detail.intake.stage)}}.</p></div>@if(nextRequest();as next){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',next]">Open the next request<app-icon name="arrow" [size]="16"/></a>}</section>}
    }
   </div>}
  </div>

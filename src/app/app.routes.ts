@@ -381,15 +381,6 @@ export const routes: Routes = [
         title: 'Sample relief distribution · Milagros Admin',
         loadComponent: () => import('./pages/relief-distribution-preview').then((m) => m.ReliefDistributionPreview),
       },
-      ...['approval', 'approval/:id'].map((view): Routes[number] => ({
-        path: 'sakuna/relief-and-logistics/' + view,
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Staff relief reviews · Milagros Admin',
-        loadComponent: () => import('./pages/live/relief-review').then((m) => m.ReliefReviewPage),
-      })),
       {
         path: 'sakuna/relief-and-logistics/batch-create',
         pathMatch: 'full',
@@ -426,20 +417,6 @@ export const routes: Routes = [
         title: 'Relief & logistics · Milagros Admin',
         loadComponent: () => import('./pages/board/relief-board').then((m) => m.ReliefBoard),
       },
-      ...[
-        ...['overview', 'inventory', 'stock-receive', 'stock-ledger', 'request', 'approval', 'distribution', 'delivery', 'receipt'].map(
-          (v) => ['/' + v, v],
-        ),
-        ['/request/:id', 'request'],
-      ].map(([path, view]): Routes[number] => ({
-        path: 'sakuna/relief-and-logistics' + path,
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'relief-and-logistics', view },
-        title: 'Relief drafts · Milagros Admin',
-        loadComponent: () => import('./pages/live/relief-live').then((m) => m.LiveReliefPage),
-      })),
       ...['overview', 'inventory', 'stock-receive', 'stock-ledger', 'request', 'approval', 'distribution', 'delivery', 'receipt'].map(
         (view): Routes[number] => ({
           path: 'sakuna/relief-and-logistics/' + view,
@@ -460,6 +437,25 @@ export const routes: Routes = [
         title: 'Relief operations · Milagros Admin',
         loadComponent: () => import('./pages/relief').then((m) => m.ReliefPage),
       },
+      // Relief plan B12 / 5.13 (18 Dec 2026): the old Family drafts and Staff draft reviews pages are gone. Their addresses
+      // open the page that does that job now: the Overview tab, the Requests list, or Hand out. They sit after the sample
+      // build's own routes for these addresses (a redirect can't carry canMatch), so the sample build keeps its pages.
+      ...(
+        [
+          ['overview', ''],
+          ['request', '/needs'],
+          ['request/:id', '/needs'],
+          ['approval', '/needs'],
+          ['approval/:id', '/needs'],
+          ['distribution', '/distribution-lookup'],
+          ['delivery', '/distribution-lookup'],
+          ['receipt', '/distribution-lookup'],
+        ] as const
+      ).map(([path, to]): Routes[number] => ({
+        path: 'sakuna/relief-and-logistics/' + path,
+        pathMatch: 'full',
+        redirectTo: 'sakuna/relief-and-logistics' + to,
+      })),
       {
         path: 'sakuna/evacuee-monitoring/transfer/:id',
         canMatch: [apiMode],

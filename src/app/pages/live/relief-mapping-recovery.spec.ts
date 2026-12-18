@@ -69,14 +69,14 @@ describe('ReliefMappingRecoveryPage', () => {
   it('checks for an unconfirmed mapping of the actual staff member and says when there is none', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person');
-    expect(x.render()).toContain('No unconfirmed program choice is saved for this account.');
+    expect(x.render()).toContain('Every program choice you made was saved.');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup(opts);
       expect(x.init).not.toHaveBeenCalled();
-      expect(x.render()).toContain('Use your own authorized relief staff account on the live system.');
+      expect(x.render()).toContain('Sign in with your own relief staff account to check it.');
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }
@@ -86,7 +86,7 @@ describe('ReliefMappingRecoveryPage', () => {
     const x = await setup();
     const recover = vi.spyOn(x.page.model, 'recover').mockResolvedValue(undefined as never);
     x.page.model.pending.set({ uuid: '00000000-0000-4000-8000-000000000004' } as never);
-    expect(x.render()).toContain('Program choice not confirmed yet');
+    expect(x.render()).toContain('Your last program choice may not have saved');
     (x.el().querySelector('section button.btn') as HTMLButtonElement).click();
     expect(recover).toHaveBeenCalledOnce();
     x.page.model.storageError.set(true);
@@ -94,14 +94,13 @@ describe('ReliefMappingRecoveryPage', () => {
     expect((x.el().querySelector('section button.btn') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('continues to the assessment while under review and to the decision afterwards', async () => {
+  it('goes back to the request, which opens at the step to do (relief plan 5.13: no versions or IDs on screen)', async () => {
     const x = await setup();
     x.page.model.result.set(result('under_review') as never);
-    expect(x.render()).toContain('The program choice was recorded');
-    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-5/assessment"]')).not.toBeNull();
-    x.page.model.result.set(result('approved') as never);
-    x.render();
-    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-5/decision"]')).not.toBeNull();
+    const t = x.render();
+    expect(t).toContain('Your program choice was saved');
+    expect(t).not.toContain('version');
+    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-5"]')).not.toBeNull();
   });
 
   it('refreshes access on request and shows a read failure', async () => {

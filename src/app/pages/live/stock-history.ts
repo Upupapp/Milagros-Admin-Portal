@@ -5,7 +5,7 @@ import { plainQty } from '../../core/relief-qty';
 
 /**
  * A batch's stock history as one table: when each entry happened (and when it was saved), what happened and how
- * much, the on hand, reserved and set aside counts after it with what each was before, and the proof. Relief stock
+ * much, the on hand, reserved and quarantined counts after it with what each was before, and the proof. Relief stock
  * and the stock correction page both show it (15 Dec 2026), so a batch's record reads the same wherever it opens.
  */
 @Component({
@@ -22,7 +22,7 @@ import { plainQty } from '../../core/relief-qty';
             <th scope="col">What happened</th>
             <th scope="col">On hand</th>
             <th scope="col">Reserved</th>
-            <th scope="col">Set aside</th>
+            <th scope="col">Quarantined</th>
             <th scope="col">Proof</th>
           </tr>
         </thead>

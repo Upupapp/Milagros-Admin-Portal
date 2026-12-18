@@ -6,9 +6,11 @@
     ><app-icon name="download" [size]="16" />Receive stock</a
   >
   }
+  @if (canCorrect()) {
   <a inBanner class="btn ghost" [routerLink]="link('stock-adjust')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
     ><app-icon name="edit" [size]="16" />Correct a count</a
   >
+  }
 </app-relief-tabs>
 } @if (error()) {
 <p class="rnote bad" role="alert" data-reveal tabindex="-1">{{ error() }}</p>
@@ -74,6 +76,12 @@
           }
         </select></label
       >
+      <label class="rfield lv"
+        >Level<select [ngModel]="level()" (ngModelChange)="level.set($event); lotPage.set(0)" [disabled]="busy() || locked()">
+          <option value="all">All batches</option>
+          <option value="low">Low stock only</option>
+        </select></label
+      >
       <button class="btn rbtn" [disabled]="!warehouse() || busy() || writing()" (click)="inventory()">
         <app-icon name="rotate" [size]="16" />Refresh
       </button>
@@ -92,14 +100,14 @@
             <th scope="col">Item · batch</th>
             <th scope="col" class="num">On hand</th>
             <th scope="col" class="num">Reserved</th>
-            <th scope="col" class="num">Set aside</th>
+            <th scope="col" class="num">Quarantined</th>
             <th scope="col" class="num">Available</th>
             <th scope="col">Expiry</th>
             <th scope="col">Level</th>
           </tr>
         </thead>
         <tbody>
-          @for (l of lots(); track l.lot_id) {
+          @for (l of pageLots(); track l.lot_id) {
           <tr class="lot" [class.on]="selected()?.lot_id === l.lot_id" (click)="pick(l.lot_id)" [appRowOpen]="view === 'inventory' ? link('stock-ledger') : null" [appRowOpenQuery]="{ lot: l.lot_id }">
             <th scope="row">
               <button
@@ -163,21 +171,22 @@
                   <p class="rhint">{{ reason(r) }}</p>
                   } }
                 </div>
+                @if (context()?.capabilities?.receive_stock) {
                 <a class="btn primary" [routerLink]="link('stock-receive')" [queryParams]="{ lot: s.lot_id }">Receive</a>
+                }
               </div>
             </td>
           </tr>
           } } @empty {
           <tr>
-            <td colspan="7" class="empty">{{ busy() ? 'Loading batches…' : 'No batches returned for this warehouse and item.' }}</td>
+            <td colspan="7" class="empty">{{ busy() ? 'Loading batches…' : level() === 'low' && lots().length ? 'No batch here is below its low-stock line.' : 'No batches in this warehouse for this item yet.' }}</td>
           </tr>
           }
         </tbody>
       </table>
     </div>
-    @if (cursor()) {
-    <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="inventory(true)">Load more batches</button></div>
-    } } @if (view === 'stock-ledger' && lots().length > 1 && !selected()) {
+    <div class="racts"><app-pager [total]="shownLots().length" [(page)]="lotPage" label="Pages of batches" /></div>
+    } @if (view === 'stock-ledger' && lots().length > 1 && !selected()) {
     <p class="rhint">Choose a batch to see its history: received, held for a family and handed out.</p>
     } @else if (view === 'inventory' && lots().length) {
     <p class="rhint">Double-click a batch to see its history.</p>
@@ -206,7 +215,7 @@
       <dd>{{ quantity(l.balance.reserved) }} <small>{{ l.unit.unit_code }}</small></dd>
     </div>
     <div>
-      <dt>Set aside</dt>
+      <dt>Quarantined</dt>
       <dd>{{ quantity(l.balance.quarantined) }} <small>{{ l.unit.unit_code }}</small></dd>
     </div>
     <div>
@@ -246,7 +255,7 @@
 } @if (conflict()) {
 <section class="rcard">
   <h2>Someone changed this stock · your entries are kept</h2>
-  <p>No automatic conversion or version update is applied to your entered quantity.</p>
+  <p>Your entries are kept. Refresh the batch to see the new numbers, then check your entry again.</p>
   <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="compare()">Refresh the batch</button></div>
   @if (latest(); as n) {
   <p>When you started · {{ quantity(l.balance.on_hand) }} {{ l.unit.unit_code }} on hand</p>
@@ -259,12 +268,12 @@
 </section>
 } @if (view === 'stock-receive' && !outcome()) {
 <form class="rcard" (ngSubmit)="submit()">
-  <h2>{{ mode() === 'opening' ? 'Declare the opening physical count' : 'Stock received' }}</h2>
+  <h2>{{ mode() === 'opening' ? 'Enter the starting count' : 'Stock received' }}</h2>
   <p class="intobatch">Into <b>{{ l.item.name }} · {{ batchName(l.lot_code) }}</b> at {{ l.warehouse.name }} · {{ l.balance.on_hand === null ? 'no starting count yet' : 'now ' + quantity(l.balance.on_hand) + ' ' + l.unit.unit_code + ' on hand' }}</p>
   @if (mode() === 'opening') {
   <p>This sets the starting count, once. Enter zero only after counting an empty batch. Corrections are made separately.</p>
   <div class="racts">
-    <button type="button" class="btn" [disabled]="locked()" (click)="changeMode('receive')">Return to stock receipt</button>
+    <button type="button" class="btn" [disabled]="locked()" (click)="changeMode('receive')">Back to stock received</button>
   </div>
   } @else {
   <p class="rhint">Enter what arrived and was counted. Damaged or missing items are fixed with Correct a count.</p>
@@ -272,7 +281,7 @@
   <fieldset [disabled]="locked() || busy() || !canWrite() || storageError()">
     <div class="rgrid2">
       <label class="rfield"
-        >{{ mode() === 'opening' ? 'Starting count' : 'Quantity received' }} ({{ l.unit.unit_code }})
+        >{{ mode() === 'opening' ? 'Starting count' : 'Quantity received' }} ({{ l.unit.unit_code }}) *
         <span class="runit"
           ><input
             name="quantity"
@@ -283,48 +292,53 @@
             (ngModelChange)="set('quantity', $event)"
             aria-describedby="stock-unit-help"
             required
+            aria-required="true"
           /><span class="u">{{ l.unit.unit_code }}</span></span
         ></label
       >
       <label class="rfield"
-        >{{ mode() === 'opening' ? 'Physical count time' : 'When it arrived' }}<input
+        >{{ mode() === 'opening' ? 'When it was counted' : 'When it arrived' }} *<input
           name="occurred"
           type="datetime-local"
           step="1"
           [ngModel]="localTime(input().occurred_at)"
           (ngModelChange)="time($event)"
           required
+          aria-required="true"
       /></label>
     </div>
     <p id="stock-unit-help" class="rhint">
       @if (l.unit.precision) { Up to {{ l.unit.precision }} decimal places. } @else { A whole number, such as 20. }
     </p>
     <label class="rfield"
-      >Delivery proof (receipt number, logbook page or note)<textarea
+      >Delivery proof (receipt number, logbook page or note) *<textarea
         name="source"
         maxlength="2000"
         [ngModel]="input().source"
         (ngModelChange)="set('source', $event)"
         required
+        aria-required="true"
       ></textarea>
     </label>
     @if (mode() === 'receive') {
     <label class="rfield"
-      >Supplier or donor<input
+      >Supplier or donor *<input
         name="provider"
         maxlength="500"
         [ngModel]="input().provider"
         (ngModelChange)="set('provider', $event)"
         required
+        aria-required="true"
     /></label>
     }
     <label class="rfield"
-      >{{ mode() === 'opening' ? 'Reason for opening declaration (required)' : 'Notes (optional)' }}<textarea
+      >{{ mode() === 'opening' ? 'Why you are entering the starting count *' : 'Notes (Optional)' }}<textarea
         name="reason"
         maxlength="2000"
         [ngModel]="input().reason"
         (ngModelChange)="set('reason', $event)"
         [required]="mode() === 'opening'"
+        [attr.aria-required]="mode() === 'opening' ? 'true' : null"
       ></textarea>
     </label>
     <label class="check"
@@ -334,7 +348,7 @@
     <div class="racts">
       <span class="sp"></span>
       <button class="btn primary" [disabled]="mode() === 'receive' && !l.receive.allowed">
-        {{ mode() === 'opening' ? 'Record opening declaration' : 'Save stock received' }}
+        {{ mode() === 'opening' ? 'Save the starting count' : 'Save stock received' }}
       </button>
     </div>
   </fieldset>
@@ -373,9 +387,9 @@
   <p class="rnote bad" role="alert">{{ ledgerError() }}</p>
   } @if (entries().length) {
   <app-stock-history [entries]="entries()" />
-  <p class="rhint">{{ l.unit.unit_code }} throughout. Set aside: damaged or held back for checking, not usable.</p>
+  <p class="rhint">{{ l.unit.unit_code }} throughout. Quarantined: damaged or held back for checking, not usable.</p>
   } @else {
-  <p>No movements returned for this batch.</p>
+  <p>No movements for this batch yet.</p>
   } @if (ledgerCursor()) {
   <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="ledger(true)">Load older movements</button></div>
   }
