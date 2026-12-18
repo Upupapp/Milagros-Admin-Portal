@@ -49,7 +49,7 @@ export function distributionFixture(scenario: DistributionScenario): Distributio
     recipient_kind: 'family',
     warehouse_label: configured ? 'Sample warehouse' : 'Awaiting staff mapping',
     item_label: configured ? 'Sample rice item' : 'Awaiting staff assessment',
-    cycle_label: configured ? 'Sample program cycle' : 'Not assigned',
+    cycle_label: configured ? 'Sample relief operation' : 'Not assigned',
     lot_label: configured ? 'Sample batch A' : null,
     program: {
       label: configured ? 'Sample relief program' : 'Not selected — request for assessment',
@@ -82,7 +82,7 @@ export function distributionFixture(scenario: DistributionScenario): Distributio
       status: configured ? 'current' : 'unknown',
       includes_family_and_centre: configured,
       checked_at: configured ? stamp : null,
-      source: configured ? 'Sample reviewed coverage for the test cycle' : null,
+      source: configured ? 'Sample reviewed coverage for this relief operation' : null,
       entries: [],
       reasons: configured ? [] : ['Shared family/center coverage has not been established.'],
     },

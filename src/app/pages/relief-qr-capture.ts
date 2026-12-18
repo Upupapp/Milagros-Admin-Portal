@@ -75,7 +75,7 @@ import { Icon } from '../core/ui';
 })
 export class ReliefQrCapture {
   readonly disabled = input(false);
-  /** The hand-out is chosen, so a read code is looked up straight away. */
+  /** The program is chosen, so a read code is looked up straight away. */
   readonly ready = input(false);
   readonly decoded = output<string>();
   /** Where the last code came from, so the next family can start the camera again. */
@@ -152,7 +152,7 @@ export class ReliefQrCapture {
     }
     this.lastSource.set(source);
     this.message.set(
-      this.ready() ? 'Code read. Looking up the family.' : 'Code read. Choose this hand-out’s program and round to look the family up.',
+      this.ready() ? 'Code read. Looking up the family.' : 'Code read. Choose the program you are handing out to look the family up.',
     );
     this.decoded.emit(text);
   }

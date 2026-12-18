@@ -1,7 +1,7 @@
 <section class="rcard" aria-labelledby="references-heading">
- <div class="rtitle"><h2 id="references-heading">Warehouses, items &amp; operations</h2><span class="sp"></span>@if(!sample&&canManage()&&context()){<button type="button" class="ibtn" aria-label="Refresh lists" title="Refresh lists" [disabled]="busy()||writing()" (click)="refreshLists()"><app-icon name="rotate" [size]="16" /></button>}</div>
+ <div class="rtitle"><h2 id="references-heading">Warehouses &amp; items</h2><span class="sp"></span>@if(!sample&&canManage()&&context()){<button type="button" class="ibtn" aria-label="Refresh lists" title="Refresh lists" [disabled]="busy()||writing()" (click)="refreshLists()"><app-icon name="rotate" [size]="16" /></button>}</div>
  @if(sample){
-  <p class="rnote" role="note"><b>Sample data.</b> Warehouses, items and relief operations are saved on the live system. This sample cannot create or edit them.</p>
+  <p class="rnote" role="note"><b>Sample data.</b> This sample cannot add or change warehouses and items.</p>
  }@else if(canManage()){
   @if(error()){<p id="ref-error" class="rnote bad" role="alert">{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}
   <!-- 17 Dec 2026: the reading line shows only until the lists first arrive; it stayed on screen beside them. -->@if((busy()&&!context())||writing()){<p role="status" aria-live="polite" class="rhint">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
@@ -11,13 +11,9 @@
    @switch(list()){
     @case('warehouse'){<ul class="records" aria-label="Warehouses you can use for stock">@for(w of warehouses();track w.id){<li><span><b>{{w.name}}</b><small>{{officeShort(w.office_id)}} · {{barangayName(w.barangay_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('warehouse',w.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">No warehouse is assigned to you yet.</li>}</ul>}
     @case('item'){<ul class="records" aria-label="Items">@for(i of items();track i.id){<li><span><b>{{i.name}}</b><small>{{i.unit_code}} · {{i.precision ? i.precision + ' decimal places' : 'whole numbers'}} · {{officeShort(i.office_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">No items in the offices of your warehouses yet.</li>}</ul>}
-    @case('cycle'){
-     <label class="rfield">Office<select name="ref-cycle-office" [ngModel]="cycleOffice()" (ngModelChange)="cyclesFor($event)" [disabled]="busy()"><option value="">All your relief offices</option>@for(o of offices();track o.id){<option [value]="o.id">{{officeName(o)}}</option>}</select></label>
-     <ul class="records" aria-label="Relief operations">@for(c of cycles();track c.id){<li><span><b>{{c.name}}</b><small>{{c.code}} · {{shownTime(c.opens_at)}} to {{shownTime(c.closes_at)}} · {{c.active?'Open':'Closed'}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('cycle',c.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">{{cyclesRead()?'No relief operations in this scope yet.':'Relief operations are not loaded.'}}</li>}</ul>
-     @if(cycleCursor()){<button type="button" class="btn small" [disabled]="busy()" (click)="moreCycles()">Load more operations</button>}
-    }
    }
-   <div class="racts"><span class="sp"></span>@if(!formShown()){<button type="button" class="btn small" [disabled]="formLocked()" (click)="startNew()"><app-icon name="plus" [size]="14" />New {{kindLabel[list()].toLowerCase()}}</button>}</div>
+   <!-- Relief plan 5.10 (19 Dec 2026): relief operations are opened and closed on the Operations page only. -->
+   <div class="racts"><a class="rlink" routerLink="/sakuna/relief-and-logistics/operations">See relief operations</a><span class="sp"></span>@if(!formShown()){<button type="button" class="btn small" [disabled]="formLocked()" (click)="startNew()"><app-icon name="plus" [size]="14" />New {{kindLabel[list()].toLowerCase()}}</button>}</div>
    @if(pending();as p){
     <section class="rnote warn" aria-labelledby="references-pending"><h3 id="references-pending">{{kindLabel[p.kind]}} {{p.op==='edit'?'change':''}} not confirmed</h3>
      <p>"{{p.body.data.name}}" was sent, but no clear answer came back. Check it before doing anything else.</p>
@@ -46,13 +42,6 @@
         <label class="rfield">Low-stock level ({{d.unit_code||'unit'}}) *<input name="ref-buffer" inputmode="decimal" maxlength="25" required aria-required="true" [attr.aria-invalid]="bad('low_buffer')" [attr.aria-describedby]="described('low_buffer')" [ngModel]="d.low_buffer" (ngModelChange)="set('low_buffer',$event)" /></label>
                <label class="check toggle"><input name="ref-active" type="checkbox" [ngModel]="d.active" (ngModelChange)="set('active',$event)" />Active</label>
        }
-       @case('cycle'){<label class="rfield">Name *<input name="ref-name" maxlength="2000" required aria-required="true" placeholder="For example Regular relief, Jan–Mar 2027" [attr.aria-invalid]="bad('name')" [attr.aria-describedby]="described('name')" [ngModel]="d.name" (ngModelChange)="set('name',$event)" /></label>
-        <label class="rfield">Operation code *<input name="ref-code" maxlength="80" required aria-required="true" [disabled]="fixed('code')" [attr.aria-invalid]="bad('code')" [attr.aria-describedby]="described('code')" [ngModel]="d.code" (ngModelChange)="set('code',$event)" />@if(!editing()){<span class="rhint">Filled in for you, one after the last operation. You can change it.</span>}</label>
-        <label class="rfield">Damage event ID (Optional)<input name="ref-event" maxlength="36" autocomplete="off" [attr.aria-invalid]="bad('event_id')" [attr.aria-describedby]="described('event_id')" [ngModel]="d.event_id" (ngModelChange)="set('event_id',$event)" /></label>
-        <label class="rfield">Opens *<input name="ref-opens" type="datetime-local" step="1" required aria-required="true" [attr.aria-invalid]="bad('opens_at')" [attr.aria-describedby]="described('opens_at')" [ngModel]="localTime(d.opens_at)" (ngModelChange)="time('opens_at',$event)" /></label>
-        <label class="rfield">Closes *<input name="ref-closes" type="datetime-local" step="1" required aria-required="true" [attr.aria-invalid]="bad('closes_at')" [attr.aria-describedby]="described('closes_at')" [ngModel]="localTime(d.closes_at)" (ngModelChange)="time('closes_at',$event)" /></label>
-               <label class="check toggle wide"><input name="ref-active" type="checkbox" [ngModel]="d.active" (ngModelChange)="set('active',$event)" />Active</label>
-       }
       }
       <label class="rfield wide">Where these details come from *<textarea name="ref-source" maxlength="2000" required aria-required="true" placeholder="Source" [attr.aria-invalid]="bad('source')" [attr.aria-describedby]="described('source')" [ngModel]="d.source" (ngModelChange)="set('source',$event)"></textarea></label>
       <label class="rfield">Details checked *<input name="ref-checked" type="datetime-local" step="1" required aria-required="true" [attr.aria-invalid]="bad('checked_at')" [attr.aria-describedby]="described('checked_at')" [ngModel]="localTime(d.checked_at)" (ngModelChange)="time('checked_at',$event)" /></label>
@@ -77,7 +66,6 @@
  @switch(r.kind){
   @case('warehouse'){<p>Barangay {{barangayName(asWarehouse(r.record).barangay_id)}}</p>}
   @case('item'){<p>Unit {{asItem(r.record).unit_code}} · {{asItem(r.record).precision ? asItem(r.record).precision + ' decimal places' : 'whole numbers'}} · low-stock level {{asItem(r.record).low_buffer}}</p>}
-  @case('cycle'){<p>Code {{asCycle(r.record).code}} · opens {{shownTime(asCycle(r.record).opens_at)}} · closes {{shownTime(asCycle(r.record).closes_at)}}@if(asCycle(r.record).event_id){ · linked to a damage event}</p>}
  }
  <p>Source: {{r.record.provenance.source}} · checked {{shownTime(r.record.provenance.checked_at)}} · check again by {{shownTime(r.record.provenance.expires_at)}}</p>
 </ng-template>

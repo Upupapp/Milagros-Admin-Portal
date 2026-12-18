@@ -102,7 +102,7 @@ export function ruleDraftProblems(draft: RuleEditorDraft, context: RuleEditorCon
   if (!context.eligibility.some((source) => source.key === draft.eligibility))
     problems.push('Choose a current published eligibility source.');
   if (!context.cycles.some((cycle) => cycle.id === draft.cycle && cycle.active !== false))
-    problems.push('Choose the current program cycle.');
+    problems.push('Choose a relief operation that is open.');
   if (!item || item.active === false) problems.push('Choose a current item and unit.');
   if (!draft.quantityKind) problems.push('Choose exact allocation or maximum quantity.');
   if (!item || !exactDecimalValid(draft.quantity, item.unit.precision))

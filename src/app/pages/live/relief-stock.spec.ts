@@ -723,3 +723,80 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
     expect(el.querySelector('tr.exp a')).toBeNull();
   });
 });
+
+describe('relief plan (19 Dec 2026): Receive stock names only what the person can use', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+  async function receive(actions: string[]) {
+    const current = signal(person(actions)),
+      signedIn = signal({ id: 'staff-person' }),
+      viewingAs = signal<string | null>(null);
+    const context: InventoryContext = {
+      contract: 'S07-STOCK-1',
+      capabilities: { view_inventory: true, receive_stock: true, declare_opening: true, view_ledger: true, recover_own_commands: true },
+      dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
+      warehouses: [lot().warehouse],
+      items: [lot().item],
+    };
+    const api = {
+      context: vi.fn().mockResolvedValue(context),
+      // Two batches: with one, Receive stock opens it straight away and the hint is not needed.
+      inventory: vi.fn().mockResolvedValue({ items: [lot(), { ...lot(), lot_id: 'lot-2' }], next_cursor: null, server_time: serverTime }),
+      ledger: vi.fn().mockResolvedValue({ items: [], next_cursor: null, server_time: serverTime }),
+      balance: vi.fn().mockResolvedValue(lot()),
+      opening: vi.fn(),
+      receive: vi.fn(),
+      recover: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [ReliefStockPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn, viewingAs, mode: 'api' } },
+        { provide: ReliefStockApi, useValue: api },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'stock-receive' }, queryParamMap: { get: () => null } } } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ReliefStockPage),
+      page = fixture.componentInstance;
+    await until(
+      () => !page.busy() && page.lots().length === 2,
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+  const batchLink = 'a[href="/sakuna/relief-and-logistics/batch-create"]';
+
+  it('links New empty batch directly, and only for someone who can make one', async () => {
+    const plain = await receive(['View', 'Receive stock']);
+    expect(plain.textContent).toContain('Click the batch the stock goes into.');
+    expect(plain.textContent).not.toContain('More ›');
+    expect(plain.querySelector(batchLink)).toBeNull();
+    TestBed.resetTestingModule();
+    const catalogue = await receive(['View', 'Receive stock', 'Manage relief catalogue']);
+    expect(catalogue.querySelector(batchLink)?.textContent).toBe('Make a new empty batch');
+    expect(catalogue.textContent).not.toContain('More ›');
+  });
+
+  it('names the tick box by its label on the form when it is not ticked', async () => {
+    const { page } = await setup();
+    enter(page);
+    page.set('confirmed', false);
+    expect(page.problems(page.selected()!, page.input(), false)).toEqual([
+      'Tick "I counted it and checked the batch, quantity, time and proof".',
+    ]);
+    page.changeMode('opening');
+    enter(page, '0');
+    page.set('reason', '');
+    page.set('occurred_at', '');
+    expect(page.problems(page.selected()!, page.input(), true)).toEqual([
+      'When it was counted: fill this in.',
+      'Why you are entering the starting count: fill this in.',
+      'Tick "I counted it and checked the batch, quantity, time and proof".',
+    ]);
+  });
+});

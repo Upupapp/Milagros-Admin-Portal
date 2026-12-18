@@ -40,7 +40,7 @@ function fixture(scenario: Scenario): ReliefAssessmentContext {
         label: 'Sample relief program',
         rule_id: 'SYNTHETIC-rule',
         rule_version: 2,
-        cycle: { id: 'SYNTHETIC-cycle', label: 'Sample cycle' },
+        cycle: { id: 'SYNTHETIC-cycle', label: 'Sample relief operation' },
         items: [{ id: 'SYNTHETIC-item', label: 'Sample rice', unit: { unit_code: 'kg', precision: 3, item_version: 1 } }],
       },
     ];

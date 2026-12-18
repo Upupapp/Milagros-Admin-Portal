@@ -346,6 +346,40 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     });
   });
 
+  it('starts with the batch that expires first, lists batches that do not expire last, and comes first in the step', async () => {
+    const c = physicalFixture();
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    const p = physicalStockFixture(c);
+    const base = p.items[0];
+    const dated = (n: number, expires_on: string) => ({
+      ...physicalClone(base),
+      lot_id: physicalId(n),
+      lot_label: 'SYNTHETIC lot ' + n,
+      expiry_kind: 'known' as const,
+      expires_on,
+      selection_binding: 'SYNTHETIC selection ' + n,
+    });
+    p.items = [base, dated(20, '2027-03-01'), dated(21, '2027-01-15')];
+    const { fixture, page } = await setup(c);
+    fixture.componentRef.setInput('options', p);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const key = (id: string) => id + '|' + base.warehouse.id;
+    expect(page.handRows().map((r) => r.lot_id)).toEqual([physicalId(21), physicalId(20), base.lot_id]);
+    expect(page.handLot()).toBe(key(physicalId(21)));
+    const options = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('select[name=handLot] option')).map(
+      (o) => o.textContent,
+    );
+    expect(options[1]).toContain('expires 15 Jan 2027');
+    expect(options[3]).toContain('does not expire');
+    const sections = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('section'));
+    expect(sections.findIndex((x) => x.classList.contains('handover'))).toBeLessThan(
+      sections.findIndex((x) => x.id === 'handout-progress'),
+    );
+    page.setHand('lot', key(physicalId(20)));
+    expect(page.handLot()).toBe(key(physicalId(20)));
+  });
+
   it('is not offered where the program needs a different staff member to record the receipt', async () => {
     const { fixture } = await setup(physicalFixture());
     expect(fixture.nativeElement.querySelector('section.handover')).toBeNull();

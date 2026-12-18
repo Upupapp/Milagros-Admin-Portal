@@ -192,5 +192,8 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     expect(card('rb-h').textContent).toContain('Releases by barangay can’t be shown yet.');
     expect(card('ri-h').textContent).toContain('Releases by item can’t be shown yet.');
     expect(el.textContent).toContain('Released this week4');
+    // 19 Dec 2026: the Released card opens Requests › Collected, the requests whose relief was released or received.
+    const released = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('Released this week'))!;
+    expect(released.querySelector('a')?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs?stage=given_out');
   });
 });

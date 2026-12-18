@@ -2,6 +2,15 @@ import type * as T from './relief-operations-types';
 import type { RuleEditorContext } from './relief-rule-editor';
 import type { ReliefAssessmentContext } from '../pages/relief-assessment-editor';
 import { ruleFormToDraft } from './relief-rule-form';
+import { reasonTexts } from './relief-reason-text';
+type Reasons = { reasons: readonly { code: string }[] };
+/**
+ * Why mapping or the eligibility check is unavailable, in plain words. Before a program is saved the server marks the
+ * check unavailable with a generic permission code; that only means "not yet" (the page's next step says to save the
+ * program first), so the check's reasons show once a program is saved.
+ */
+export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, mapped: boolean) =>
+  reasonTexts([...caps.map.reasons, ...(mapped ? caps.evaluate.reasons : [])]);
 function assignmentLabel(a: T.RuleContext['applicable_assignment']) {
   return !a
     ? 'No applicable assignment'
@@ -15,10 +24,10 @@ function assignmentLabel(a: T.RuleContext['applicable_assignment']) {
  */
 const PLAIN_RULE_WORDS: Record<string, string> = {
   'Complete current reviewed saved material required': 'Fill in every part and save it before publishing.',
-  'Select a current scoped active cycle': 'Choose a relief cycle that is open.',
+  'Select a current scoped active cycle': 'Choose a relief operation that is open.',
   'Select a current scoped active item': 'Choose an item that is in use.',
   'Select the current same-program eligibility source': 'Choose this program under What families get.',
-  'Cycle and item offices must match': 'The relief cycle and the item must belong to the same office.',
+  'Cycle and item offices must match': 'The relief operation and the item must belong to the same office.',
   'Enter an explicit positive quantity': 'Enter how much each family gets.',
   'Choose quantity selection mode explicitly': 'Choose whether residents can choose how much.',
   'Supply 1–20 complete comma/newline separated quantities': 'Enter 1 to 20 amounts residents can choose, separated by commas.',
@@ -137,14 +146,15 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
       status: c.identity.status,
       source_label: c.identity.source_label,
       checked_at: c.identity.checked_at,
-      reasons: c.identity.reasons.map((x) => x.detail),
+      // Relief plan B11 (19 Dec 2026): each server reason in plain words, chosen by its code, never the server's text.
+      reasons: reasonTexts(c.identity.reasons),
     },
     coverage: {
       status: c.coverage.status,
       includes_family_and_centre: c.coverage.complete_family_and_centre,
       binding: c.coverage.generation,
       checked_at: c.coverage.checked_at,
-      reasons: c.coverage.reasons.map((x) => x.detail),
+      reasons: reasonTexts(c.coverage.reasons),
       entries: c.coverage.entries,
     },
     evaluation: e
@@ -165,9 +175,7 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
     capabilities: {
       map: c.capabilities.map.allowed,
       evaluate: c.capabilities.evaluate.allowed,
-      reasons: [...c.capabilities.map.reasons, ...c.capabilities.evaluate.reasons]
-        .map((x) => x.detail)
-        .filter((x, i, a) => a.indexOf(x) === i),
+      reasons: capabilityReasons(c.capabilities, !!m),
     },
     server_time: c.server_time,
   };

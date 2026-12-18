@@ -21,7 +21,8 @@ function verifyQrResolution(r: ReliefQrResolution, b: ReliefQrLookup) {
     r.program.key !== b.expected_program_key ||
     !text(r.program.label) ||
     !r.cycle ||
-    r.cycle.id !== b.expected_cycle_id ||
+    !uuid(r.cycle.id) ||
+    (!!b.expected_cycle_id && r.cycle.id !== b.expected_cycle_id) ||
     !version(r.cycle.version) ||
     !text(r.cycle.label) ||
     !r.claim ||
@@ -71,7 +72,7 @@ function verifyQrResolution(r: ReliefQrResolution, b: ReliefQrLookup) {
 const errors: Record<string, string> = {
   RELIEF_QR_NOT_AVAILABLE: 'This reference is unavailable or outside your access. Check the readable code with the resident.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
-    'This family’s request is in another program or an earlier round. Press Change above and choose its round.',
+    'This family’s request is for another program. Choose its program above, or open the request under Requests and hand out from its last step.',
   RELIEF_QR_STALE: 'This QR code is out of date. Ask the family to open their request again and show the new QR code.',
   RELIEF_QR_REVOKED: 'This reference has been replaced or revoked. Ask the resident for the current reference.',
   RELIEF_QR_VERSION_CONFLICT: 'The reference changed. Check the current reference again.',
@@ -80,7 +81,6 @@ const errors: Record<string, string> = {
 export class ReliefQrModel {
   readonly reference = signal('');
   readonly program = signal('');
-  readonly cycle = signal('');
   readonly result = signal<ReliefQrResolution | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -103,23 +103,25 @@ export class ReliefQrModel {
     this.invalidate();
     this.reference.set('');
     this.program.set('');
-    this.cycle.set('');
   }
-  /** The next family: its code and result go; the hand-out's program and relief cycle stay. */
+  /** The next family: its code and result go; the program being handed out stays. */
   next() {
     this.invalidate();
     this.reference.set('');
   }
-  /** The program and relief cycle of the hand-out are both chosen. */
-  handoutSet() {
+  /**
+   * The program being handed out is chosen. Relief plan 5.5 (19 Dec 2026): no relief operation is chosen before a scan;
+   * the server finds the request's own operation (`expected_cycle_id` is optional), so only the program is sent.
+   */
+  programSet() {
     const program = this.program().trim();
-    return !!program && program.length <= 200 && uuid(this.cycle().trim());
+    return !!program && program.length <= 200;
   }
-  /** A complete relief code and a chosen hand-out: enough to look the family up. */
+  /** A complete relief code and a chosen program: enough to look the family up. */
   ready() {
-    return this.handoutSet() && reliefReferenceValid(this.reference().trim());
+    return this.programSet() && reliefReferenceValid(this.reference().trim());
   }
-  update(field: 'reference' | 'program' | 'cycle', value: string) {
+  update(field: 'reference' | 'program', value: string) {
     this.invalidate();
     this[field].set(value.slice(0, 2048));
   }
@@ -127,14 +129,13 @@ export class ReliefQrModel {
     if (this.busy()) return;
     this.invalidate();
     const reference = this.reference().trim(),
-      program = this.program().trim(),
-      cycle = this.cycle().trim();
-    if (!reliefReferenceValid(reference) || !program || program.length > 200 || !uuid(cycle)) {
-      this.error.set('Enter the complete relief reference, the program and the cycle ID. A resident ID QR cannot be used here.');
+      program = this.program().trim();
+    if (!reliefReferenceValid(reference) || !program || program.length > 200) {
+      this.error.set('Enter the complete code from the family’s relief QR and choose the program. A Resident ID QR cannot be used here.');
       return;
     }
     const epoch = this.epoch,
-      body: ReliefQrLookup = { contract: RELIEF_QR_CONTRACT, reference, expected_program_key: program, expected_cycle_id: cycle };
+      body: ReliefQrLookup = { contract: RELIEF_QR_CONTRACT, reference, expected_program_key: program };
     this.busy.set(true);
     try {
       const result = await this.api.resolve(body, this.controller.signal);

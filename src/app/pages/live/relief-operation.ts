@@ -8,18 +8,10 @@ import { ReliefOperationModel } from '../../core/relief-operation-model';
 import { projectAssessment } from '../../core/relief-operation-projections';
 import { ReliefAssessmentEditor } from '../relief-assessment-editor';
 import type { AssessmentEditorIntent } from '../relief-assessment-editor';
-import { reasonTexts } from '../../core/relief-reason-text';
 import { ReliefSteps } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
 import { Icon } from '../../core/ui';
-type Reasons = { reasons: readonly { code: string }[] };
-/**
- * Why mapping or the eligibility check is unavailable, in plain words. Before a program is saved the server marks the
- * check unavailable with a generic permission code; that only means "not yet" (the page's next step says to save the
- * program first), so the check's reasons show once a program is saved.
- */
-export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, mapped: boolean) =>
-  reasonTexts([...caps.map.reasons, ...(mapped ? caps.evaluate.reasons : [])]);
+export { capabilityReasons } from '../../core/relief-operation-projections';
 
 @Component({
   selector: 'app-live-relief-operation',
@@ -28,7 +20,7 @@ export const capabilityReasons = (caps: { map: Reasons; evaluate: Reasons }, map
   template: `
  @if(canView()&&enabled&&!embedded()){<app-relief-tabs active="requests" sub="needs" />}
 @if(!embedded()){<app-relief-steps [id]="id()" current="program" [stage]="view()?.request?.stage" [mapped]="view()?(!!view()!.mapped):null">@if(view()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>}
- @if(!canView()||!enabled){<p role="status">Assessing this request needs your own relief staff account on the live system.</p>}
+ @if(!canView()||!enabled){<p role="status">Choosing what to give needs your own staff account with Relief &amp; logistics access.</p>}
  @else{
   @if(model.busy()&&!view()){<p role="status">Loading the request…</p>}
   @if(model.error()&&!view()){<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}
@@ -71,18 +63,10 @@ export class ReliefOperationPage {
     },
     this.config.baseUrl ?? 'unconfigured',
   );
-  /** The editor shows each server reason as a plain sentence chosen by its code, never the server's message. */
+  /** The editor shows each server reason as a plain sentence chosen by its code, never the server's message (B11). */
   readonly view = computed(() => {
     const c = this.model.context();
-    if (!c) return null;
-    const v = projectAssessment(c, this.access.current().name);
-    return {
-      ...v,
-      separate_coverage_review: true,
-      capabilities: { ...v.capabilities, reasons: capabilityReasons(c.capabilities, !!v.mapped) },
-      identity: { ...v.identity, reasons: reasonTexts(c.identity.reasons) },
-      coverage: { ...v.coverage, reasons: reasonTexts(c.coverage.reasons) },
-    };
+    return c ? { ...projectAssessment(c, this.access.current().name), separate_coverage_review: true } : null;
   });
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.intake_id !== this.id());
   @ViewChild(ReliefAssessmentEditor) private editor?: ReliefAssessmentEditor;

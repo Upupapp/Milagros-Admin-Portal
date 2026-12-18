@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, output, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { DidNote } from '../../core/did-note';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -23,7 +24,6 @@ import type {
 import { Toasts } from '../../core/toast';
 import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
-import { nextCycleCode, nextCycleName } from '../../core/relief-cycle-code';
 import { RELIEF_STYLES, officeShortName } from './relief-kit';
 
 /** Everything the three forms can hold. Each kind sends only its own fields. */
@@ -83,7 +83,7 @@ const referenceFieldLabel: Record<DraftField, string> = {
   unit_code: 'Unit',
   precision: 'Decimal places',
   low_buffer: 'Low-stock level',
-  code: 'Cycle code',
+  code: 'Operation code',
   opens_at: 'Opens',
   closes_at: 'Closes',
   event_id: 'Damage event ID',
@@ -159,10 +159,10 @@ export function referenceData(kind: ReliefReferenceKind, d: ReferenceDraft, now 
   }
   const opens = Date.parse(d.opens_at),
     closes = Date.parse(d.closes_at);
-  if (!text(d.code, 80)) return { problem: 'Enter a short cycle code.', fields: ['code'] };
+  if (!text(d.code, 80)) return { problem: 'Enter a short operation code.', fields: ['code'] };
   if (!Number.isFinite(opens) || !Number.isFinite(closes))
     return {
-      problem: 'Enter when the cycle opens and closes.',
+      problem: 'Enter when the operation opens and closes.',
       fields: [...(Number.isFinite(opens) ? [] : ['opens_at' as const]), ...(Number.isFinite(closes) ? [] : ['closes_at' as const])],
     };
   if (closes <= opens) return { problem: 'The operation must close after it opens.', fields: ['closes_at'] };
@@ -274,7 +274,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
 
 @Component({
   selector: 'app-relief-references',
-  imports: [DidNote, FormsModule, NgTemplateOutlet, Icon],
+  imports: [DidNote, FormsModule, NgTemplateOutlet, RouterLink, Icon],
   templateUrl: './relief-references.html',
   styles: [
     RELIEF_STYLES,
@@ -305,7 +305,8 @@ export class ReliefReferencesPanel {
   readonly sample = this.config.mode !== 'api' || !this.config.baseUrl;
   readonly kindLabel = referenceKindLabel;
   readonly fieldLabel = referenceFieldLabel;
-  readonly kinds: ReliefReferenceKind[] = ['warehouse', 'item', 'cycle'];
+  /** Relief plan 5.10 (19 Dec 2026): relief operations are opened and closed on the Operations page, not here. */
+  readonly kinds: ReliefReferenceKind[] = ['warehouse', 'item'];
   readonly precisions = ['0', '1', '2', '3', '4', '5', '6'];
   readonly localTime = reliefLocalTime;
   readonly shownTime = dateTime;
@@ -320,10 +321,6 @@ export class ReliefReferencesPanel {
   readonly context = signal<ReliefContext | null>(null);
   readonly directory = signal<ReliefOfficeOption[] | null>(null);
   readonly barangayList = signal<ReliefBarangayOption[]>([]);
-  readonly cycles = signal<ReliefCycle[]>([]);
-  readonly cycleCursor = signal<string | null>(null);
-  readonly cycleOffice = signal('');
-  readonly cyclesRead = signal(false);
   readonly pending = signal<ReferencePending | null>(null);
   readonly existing = signal<ReferenceRecord | null>(null);
   readonly saved = signal<{ kind: ReliefReferenceKind; record: ReferenceRecord } | null>(null);
@@ -378,8 +375,7 @@ export class ReliefReferencesPanel {
       JSON.stringify(this.draft()) !== JSON.stringify(blankReferenceDraft()),
   );
   count(kind: ReliefReferenceKind) {
-    const n = kind === 'warehouse' ? this.warehouses().length : kind === 'item' ? this.items().length : this.cycles().length;
-    return kind === 'cycle' && this.cycleCursor() ? n + '+' : String(n);
+    return String(kind === 'warehouse' ? this.warehouses().length : this.items().length);
   }
   /** New for the list on show. */
   startNew() {
@@ -406,13 +402,6 @@ export class ReliefReferencesPanel {
   private key: { scope: string; payload: string; uuid: string } | null = null;
 
   constructor() {
-    // A new cycle's code and name follow the newest cycle, so they are filled in again once the cycle list arrives.
-    effect(() => {
-      this.cycles();
-      untracked(() => {
-        if (this.formOpen() && this.kind() === 'cycle' && !this.editing()) this.fillCycle();
-      });
-    });
     effect(() => {
       JSON.stringify([this.access.signedIn()?.id, this.access.current(), this.access.viewingAs()]);
       this.canManage();
@@ -454,10 +443,6 @@ export class ReliefReferencesPanel {
     this.lock.set(null);
     this.conflictWith.set(null);
     this.invalid.set([]);
-    this.cycles.set([]);
-    this.cycleCursor.set(null);
-    this.cycleOffice.set('');
-    this.cyclesRead.set(false);
     this.pending.set(null);
     this.existing.set(null);
     this.saved.set(null);
@@ -492,7 +477,6 @@ export class ReliefReferencesPanel {
           if (epoch === this.epoch) this.directory.set(null);
         }
       }
-      await this.readCycles(false, epoch);
     } catch (e) {
       if (epoch === this.epoch) this.fail(describeError(e));
     } finally {
@@ -508,42 +492,9 @@ export class ReliefReferencesPanel {
       /* The lists stay as they were; Refresh lists reads again. */
     }
   }
-  private async readCycles(more: boolean, epoch = this.epoch) {
-    const office = this.cycleOffice();
-    try {
-      const page = await this.api.cycles(
-        { office_id: office || undefined, cursor: more ? (this.cycleCursor() ?? undefined) : undefined },
-        this.controller?.signal,
-      );
-      if (epoch !== this.epoch || office !== this.cycleOffice()) return;
-      this.cycles.set(more ? [...this.cycles(), ...page.items] : page.items);
-      this.cycleCursor.set(page.next_cursor);
-      this.cyclesRead.set(true);
-    } catch (e) {
-      if (epoch === this.epoch) {
-        this.cyclesRead.set(false);
-        this.fail(join('Relief operations could not be listed', describeError(e)));
-      }
-    }
-  }
-  async cyclesFor(office: string) {
-    if (this.busy()) return;
-    this.list.set('cycle');
-    this.cycleOffice.set(office);
-    this.cycles.set([]);
-    this.cycleCursor.set(null);
-    await this.guarded(() => this.readCycles(false));
-  }
-  async moreCycles() {
-    if (this.busy() || !this.cycleCursor()) return;
-    await this.guarded(() => this.readCycles(true));
-  }
   async refreshLists() {
     if (this.busy() || this.writing()) return;
-    await this.guarded(async () => {
-      await this.readContext();
-      await this.readCycles(false);
-    });
+    await this.guarded(() => this.readContext());
   }
   private async guarded(work: () => Promise<void>) {
     const epoch = this.epoch;
@@ -563,61 +514,31 @@ export class ReliefReferencesPanel {
     this.error.set('');
     this.notice.set('');
     this.invalid.set([]);
-    this.fillCommon(kind);
-    if (kind === 'cycle') this.fillCycle();
+    this.fillCommon();
   }
   /**
-   * Owner (17 Dec 2026, "bakit kailangan ko pa magfill up kung saan saan nang paulit ulit"): a new warehouse, item or
-   * cycle starts filled in where it can: the office when there is one to choose (or the newest cycle's), where the
-   * details come from (this person, in the portal), checked now, check again by the cycle's closing (or in a year),
-   * and a new cycle opens now and closes when the newest cycle closes (or in three months). All stay editable.
+   * Owner (17 Dec 2026, "bakit kailangan ko pa magfill up kung saan saan nang paulit ulit"): a new warehouse or item
+   * starts filled in where it can: the office when there is one to choose, where the details come from (this person,
+   * in the portal), checked now, and check again in a year. All stay editable.
    */
-  private fillCommon(kind: ReliefReferenceKind) {
+  private fillCommon() {
     const now = Date.now(),
       offices = this.offices(),
-      newestCycle = [...this.cycles()].sort((a, b) => Date.parse(b.opens_at) - Date.parse(a.opens_at))[0],
-      office =
-        offices.length === 1
-          ? offices[0]!.id
-          : kind === 'cycle' && newestCycle && offices.some((o) => o.id === newestCycle.office_id)
-            ? newestCycle.office_id
-            : '',
-      closes =
-        kind === 'cycle'
-          ? newestCycle && Date.parse(newestCycle.closes_at) > now
-            ? newestCycle.closes_at
-            : new Date(now + 90 * 86400_000).toISOString()
-          : '',
+      office = offices.length === 1 ? offices[0]!.id : '',
       name = this.access.signedIn()?.name || this.access.current().name;
     this.draft.update((d) => ({
       ...d,
       office_id: d.office_id || office,
       source: d.source || 'Entered in the admin portal by ' + name,
       checked_at: d.checked_at || new Date(now - 60_000).toISOString(),
-      expires_at: d.expires_at || (kind === 'cycle' ? closes : new Date(now + 365 * 86400_000).toISOString()),
-      ...(kind === 'cycle' ? { opens_at: d.opens_at || new Date(now - 60_000).toISOString(), closes_at: d.closes_at || closes } : {}),
+      expires_at: d.expires_at || new Date(now + 365 * 86400_000).toISOString(),
     }));
-  }
-  /** The code and name last filled in for a new cycle: refilled when the office changes, unless the person typed their own. */
-  private autoCycle = { code: '', name: '' };
-  private fillCycle() {
-    const d = this.draft(),
-      mine = this.cycles().filter((c) => !d.office_id || c.office_id === d.office_id),
-      code = nextCycleCode(mine),
-      name = nextCycleName(mine);
-    this.draft.update((x) => ({
-      ...x,
-      code: !x.code || x.code === this.autoCycle.code ? code : x.code,
-      name: !x.name || x.name === this.autoCycle.name ? name : x.name,
-    }));
-    this.autoCycle = { code, name };
   }
   set<K extends DraftField>(key: K, value: ReferenceDraft[K]) {
     if (this.formLocked() || this.fixed(key)) return;
     this.draft.update((d) => ({ ...d, [key]: value }));
     this.error.set('');
     this.invalid.set(this.invalid().filter((f) => f !== key));
-    if (key === 'office_id' && this.kind() === 'cycle' && !this.editing()) this.fillCycle();
   }
   time(key: 'checked_at' | 'expires_at' | 'opens_at' | 'closes_at', value: string) {
     this.set(key, reliefTimeFromPHT(value));
@@ -811,7 +732,7 @@ export class ReliefReferencesPanel {
       ),
     );
     this.changed.emit({ kind, id: record.id });
-    void (kind === 'cycle' ? this.readCycles(false) : this.readContext());
+    void this.readContext();
   }
   /**
    * Reads the retained target back. A create found with the same data, or an edit whose data is now saved: it worked.
@@ -953,9 +874,6 @@ export class ReliefReferencesPanel {
   }
   asItem(r: ReferenceRecord) {
     return r as ReliefItem;
-  }
-  asCycle(r: ReferenceRecord) {
-    return r as ReliefCycle;
   }
   barangayName(id: string) {
     return this.barangayList().find((b) => b.id === id)?.name ?? id;

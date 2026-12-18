@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
@@ -115,6 +116,7 @@ async function setup(opts: { who?: Person; mode?: 'api' | 'local'; ctx?: ReliefC
   TestBed.configureTestingModule({
     imports: [ReliefReferencesPanel],
     providers: [
+      provideRouter([]),
       { provide: AccessService, useValue: { current, signedIn, viewingAs } },
       { provide: ReliefApi, useValue: api },
       {
@@ -281,7 +283,8 @@ describe('ReliefReferencesPanel', () => {
     const x = await setup();
     const seg = () => [...x.el().querySelectorAll<HTMLButtonElement>('.seg button')];
     x.render();
-    expect(seg().map((b) => b.textContent!.trim().replace(/ ·.*$/, ''))).toEqual(['Warehouses', 'Items', 'Operations']);
+    // Relief plan 5.10 (19 Dec 2026): relief operations are opened and closed on the Operations page only.
+    expect(seg().map((b) => b.textContent!.trim().replace(/ ·.*$/, ''))).toEqual(['Warehouses', 'Items']);
     expect(seg()[0]!.getAttribute('aria-pressed')).toBe('true');
     expect(x.el().querySelector('input[name=ref-name]')).toBeNull();
     seg()[1]!.click();
@@ -381,21 +384,19 @@ describe('ReliefReferencesPanel', () => {
 
   it('keeps the entries and uses a new UUID after a definite refusal', async () => {
     const x = await setup();
-    x.panel.choose('cycle');
-    fill(x.panel, cycleDraft());
-    x.api.createCycle.mockRejectedValueOnce(new ApiError(409, 'DUPLICATE', 'Exists', { fields: ['office_id', 'code'] }));
+    x.panel.choose('item');
+    fill(x.panel, draft({ name: 'Sample item (synthetic)', unit_code: 'kg', precision: '3', low_buffer: '1' }));
+    x.api.createItem.mockRejectedValueOnce(new ApiError(422, 'RELIEF_NEGATIVE_BUFFER', 'Negative'));
     await x.panel.save();
-    expect(x.panel.error()).toBe(
-      'This office already has a relief operation with that code. Use a different code. Nothing was saved. Your entries are kept.',
-    );
-    expect(x.panel.invalid()).toEqual(['code']);
+    expect(x.panel.error()).toBe('The low-stock level cannot be negative. Nothing was saved. Your entries are kept.');
+    expect(x.panel.invalid()).toEqual(['low_buffer']);
     expect(x.panel.pending()).toBeNull();
-    expect(x.panel.draft().code).toBe('SAMPLE-1');
-    x.api.createCycle.mockImplementation(echo);
-    x.panel.set('code', 'SAMPLE-2');
+    expect(x.panel.draft().low_buffer).toBe('1');
+    x.api.createItem.mockImplementation(echo);
+    x.panel.set('low_buffer', '2');
     await x.panel.save();
-    expect(x.api.createCycle.mock.calls[1][0].client_uuid).not.toBe(x.api.createCycle.mock.calls[0][0].client_uuid);
-    expect(x.panel.saved()?.kind).toBe('cycle');
+    expect(x.api.createItem.mock.calls[1][0].client_uuid).not.toBe(x.api.createItem.mock.calls[0][0].client_uuid);
+    expect(x.panel.saved()?.kind).toBe('item');
   });
 
   it('retains an unanswered create, confirms it by reading the same ID, and never sends a second UUID', async () => {
@@ -527,24 +528,24 @@ describe('ReliefReferencesPanel', () => {
 
   it("reloads after a stale version, keeps the user's changes, shows what changed and saves against the new version", async () => {
     const x = await setup();
-    x.api.cycle.mockResolvedValueOnce(cycle());
-    await x.panel.edit('cycle', cycleId);
+    x.api.item.mockResolvedValueOnce(item());
+    await x.panel.edit('item', itemId);
     x.panel.set('name', 'My new name (synthetic)');
-    x.api.editCycle.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Stale', { expected: 1, actual: 2 }));
-    x.api.cycle.mockResolvedValueOnce(cycle({ version: 2, active: false }));
+    x.api.editItem.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Stale', { expected: 2, actual: 3 }));
+    x.api.item.mockResolvedValueOnce(item({ version: 3, active: false }));
     await x.panel.save();
     expect(x.panel.draft().name).toBe('My new name (synthetic)');
-    expect(x.panel.editing()?.record.version).toBe(2);
+    expect(x.panel.editing()?.record.version).toBe(3);
     expect(x.panel.error()).toBe(
-      'Someone else saved this relief operation (now version 2) while you were editing. Your changes are kept. Check them against the current values below, then save again.',
+      'Someone else saved this item (now version 3) while you were editing. Your changes are kept. Check them against the current values below, then save again.',
     );
     expect(x.panel.conflictRows().map((r) => r.field)).toEqual(['Name', 'Active']);
     expect(x.render()).toContain('Changed by someone else');
-    x.api.editCycle.mockImplementationOnce(async (id: string, b: { data: object }) => ({ ...b.data, ...row, id, version: 3 }));
+    x.api.editItem.mockImplementationOnce(async (id: string, b: { data: object }) => ({ ...b.data, ...row, id, version: 4 }));
     await x.panel.save();
-    expect(x.api.editCycle.mock.calls[1][1].expected_version).toBe(2);
-    expect(x.api.editCycle.mock.calls[1][1].client_uuid).not.toBe(x.api.editCycle.mock.calls[0][1].client_uuid);
-    expect(x.panel.saved()?.record.version).toBe(3);
+    expect(x.api.editItem.mock.calls[1][1].expected_version).toBe(3);
+    expect(x.api.editItem.mock.calls[1][1].client_uuid).not.toBe(x.api.editItem.mock.calls[0][1].client_uuid);
+    expect(x.panel.saved()?.record.version).toBe(4);
   });
 
   it('fixes the in-use fields at their saved values, explains why, and keeps the other changes', async () => {
@@ -577,22 +578,14 @@ describe('ReliefReferencesPanel', () => {
     expect(x.panel.lock()).toBeNull();
   });
 
-  it('lists cycles page by page, scoped to one office on request', async () => {
+  it('creates no relief operation here: it reads none and leads to the Operations page instead (relief plan 5.10)', async () => {
     const x = await setup();
-    expect(x.api.cycles).toHaveBeenCalledWith({ office_id: undefined, cursor: undefined }, expect.anything());
-    x.api.cycles.mockResolvedValueOnce({ items: [cycle()], next_cursor: 'p2', server_time: at(0) });
-    await x.panel.cyclesFor(office);
-    expect(x.api.cycles).toHaveBeenLastCalledWith({ office_id: office, cursor: undefined }, expect.anything());
-    x.api.cycles.mockResolvedValueOnce({
-      items: [cycle({ id: '00000000-0000-4000-8000-0000000000d2', code: 'SAMPLE-2' })],
-      next_cursor: null,
-      server_time: at(0),
-    });
-    await x.panel.moreCycles();
-    expect(x.api.cycles).toHaveBeenLastCalledWith({ office_id: office, cursor: 'p2' }, expect.anything());
-    expect(x.panel.cycles().map((c) => c.code)).toEqual(['SAMPLE-1', 'SAMPLE-2']);
-    expect(x.panel.cycleCursor()).toBeNull();
-    expect(x.render()).toContain('SAMPLE-2');
+    const text = x.render();
+    expect(x.api.cycles).not.toHaveBeenCalled();
+    expect(text).not.toMatch(/Damage event ID|Operation code|Load more operations/);
+    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/operations"]')?.textContent).toBe('See relief operations');
+    await x.panel.refreshLists();
+    expect(x.api.cycles).not.toHaveBeenCalled();
   });
 
   it('drops a late answer after the account changes', async () => {

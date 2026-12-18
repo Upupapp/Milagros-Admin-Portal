@@ -1,11 +1,11 @@
 import { batchName } from '../core/relief-batch-name';
 import { plainQty } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ManilaPipe } from '../core/dates';
+import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ReliefStockSelector } from './relief-stock-selector';
 import type { StockSelectionIntent } from './relief-stock-selector';
-import { stockChoiceReservable } from '../core/relief-stock-selection';
+import { firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-selection';
 import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../core/relief-time';
@@ -266,9 +266,13 @@ export class ReliefPhysicalEditor {
   readonly handSource = signal('');
   readonly handSeen = signal(false);
   readonly handBlockers = computed(() => handOverBlockers(this.context()));
+  /**
+   * The batches that can cover the approved amount, the one that expires first at the top (first expiry, first out,
+   * 19 Dec 2026). Batches that do not expire come after the dated ones; equal dates keep the server's order.
+   */
   readonly handRows = computed(() => {
     const s = this.stock();
-    return s ? s.options.filter((r) => stockChoiceReservable(r, s.claim)) : [];
+    return s ? firstExpiryFirst(s.options.filter((r) => stockChoiceReservable(r, s.claim))) : [];
   });
   private readonly handRow = computed(() => {
     const key = (r: { lot_id: string; warehouse: { id: string } }) => r.lot_id + '|' + r.warehouse.id;
@@ -276,12 +280,15 @@ export class ReliefPhysicalEditor {
       ? (this.options()?.items.find((r) => key(r) === this.handLot()) ?? null)
       : null;
   });
-  /** Hand over now starts with the only stock batch and the only family member chosen (owner, 17 Dec 2026). */
+  /**
+   * Hand over now starts with the batch that expires first and the only family member chosen (owner, 17 Dec 2026;
+   * relief plan, 19 Dec 2026: first expiry, first out). Staff can still choose another batch.
+   */
   private readonly handDefaults = effect(() => {
     const rows = this.handRows(),
       people = this.context().recipients;
     untracked(() => {
-      if (!this.handLot() && rows.length === 1) this.handLot.set(rows[0]!.lot_id + '|' + rows[0]!.warehouse.id);
+      if (!this.handLot() && rows.length) this.handLot.set(rows[0]!.lot_id + '|' + rows[0]!.warehouse.id);
       if (!this.handRecipient() && people.length === 1) this.handRecipient.set(people[0]!.member_id);
     });
   });
@@ -294,6 +301,11 @@ export class ReliefPhysicalEditor {
       textValid(this.handSource()) &&
       this.handSeen(),
   );
+  /** A batch's expiry for the batch list: "expires 10 Jan 2027", "expiry not recorded" or "does not expire". */
+  expiry(r: { expiry_kind: string; expires_on: string | null }) {
+    if (r.expiry_kind === 'known' && r.expires_on) return 'expires ' + fmtDate(r.expires_on + 'T00:00:00+08:00');
+    return r.expiry_kind === 'unknown' ? 'expiry not recorded' : 'does not expire';
+  }
   setHand(field: 'lot' | 'recipient' | 'source', value: string) {
     if (this.locked()) return;
     (field === 'lot' ? this.handLot : field === 'recipient' ? this.handRecipient : this.handSource).set(value);

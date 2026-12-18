@@ -111,7 +111,7 @@ export function reliefGuide(current: ReliefStep, stage: string | null | undefine
     case 'coverage':
       if (decided) return 'Past relief was checked before the decision.';
       if (mapped === false) return 'This step opens once what to give is chosen. Go to step 2, What to give.';
-      return 'Check what the family already got in this cycle, so no family gets more than its share. Then go to step 4, Decision.';
+      return 'Check what the family already got in this relief operation, so no family gets more than its share. Then go to step 4, Decision.';
     case 'decision':
       if (decided) return "Decided. The resident's app shows Approved. Next: step 5, Hand-out.";
       if (mapped === false) return 'This step opens once what to give is chosen. Go to step 2, What to give.';

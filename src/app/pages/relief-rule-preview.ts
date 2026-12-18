@@ -13,7 +13,7 @@ export function ruleEditorFixture(mode = 'empty'): RuleEditorContext {
     actor: { person_id: 'generated-manager', label: 'Sample manager' },
     assignment: { id: 'generated-assignment', version: 1, label: 'Sample overall Tulong assignment' },
     eligibility: [{ key: 'generated-source', label: 'Sample published program', service_version: 2, window_version: 3 }],
-    cycles: [{ id: 'generated-cycle', label: 'Sample cycle' }],
+    cycles: [{ id: 'generated-cycle', label: 'Sample relief operation' }],
     items: [{ id: 'generated-item', label: 'Sample rice item', unit: { unit_code: 'kg', precision: 3, item_version: 1 } }],
     record: null,
     capabilities: { save: true, publish: true, revoke: true, reasons: [] },

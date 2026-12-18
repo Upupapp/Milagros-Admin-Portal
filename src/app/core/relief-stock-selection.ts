@@ -54,3 +54,14 @@ export function stockChoiceReservable(row: PhysicalStockChoice | undefined, clai
   };
   return atoms(row.recorded_available) >= atoms(claim.quantity);
 }
+/**
+ * Batches in first-expiry, first-out order: dated batches by their expiry, earliest first, then the batches that do not
+ * expire. Batches with the same date keep their order.
+ */
+export function firstExpiryFirst<R extends Pick<PhysicalStockChoice, 'expiry_kind' | 'expires_on'>>(rows: readonly R[]): R[] {
+  const day = (r: R) => (r.expiry_kind === 'known' && r.expires_on ? r.expires_on : null);
+  return rows
+    .map((r, i) => ({ r, i, d: day(r) }))
+    .sort((a, b) => (a.d && b.d ? a.d.localeCompare(b.d) : a.d ? -1 : b.d ? 1 : 0) || a.i - b.i)
+    .map((x) => x.r);
+}

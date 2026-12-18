@@ -191,7 +191,7 @@ const TEXT: Record<string, string> = {
   RELIEF_QR_STALE: 'This QR code is out of date. Ask the resident to open their latest code.',
   RELIEF_QR_VERSION_CONFLICT: 'The request changed. Check the code again.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
-    'This family’s request is in another program or an earlier round. Press Change above and choose its round.',
+    'This family’s request is for another program. Choose its program above, or open the request under Requests and hand out from its last step.',
   RELIEF_QR_MAPPING_REQUIRED: 'This request has no program yet.',
   RELIEF_QR_APPROVAL_REQUIRED: 'This request is not approved yet.',
   RELIEF_QR_REQUEST_CANCELLED: 'This request was cancelled.',

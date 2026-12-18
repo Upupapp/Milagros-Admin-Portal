@@ -449,12 +449,12 @@ export class ReliefStockPage {
       out.push(
         `${opening ? 'Starting count' : 'Quantity received'} (${lot.unit.unit_code}): enter ${lot.unit.precision ? `a number with up to ${lot.unit.precision} decimal places` : 'a whole number'}${opening ? '; zero is allowed' : ', more than zero'}.`,
       );
-    if (!d.occurred_at || !Number.isFinite(time)) out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'}: fill this in.`);
-    else if (time > Date.now()) out.push(`${opening ? 'Physical count time' : 'Receipt occurred time'}: it cannot be in the future.`);
+    if (!d.occurred_at || !Number.isFinite(time)) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: fill this in.`);
+    else if (time > Date.now()) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: it cannot be in the future.`);
     if (!d.source.trim()) out.push('Delivery proof: fill this in.');
     if (!opening && !d.provider.trim()) out.push('Supplier or donor: fill this in.');
-    if (opening && !d.reason.trim()) out.push('Reason for opening declaration: fill this in.');
-    if (!d.confirmed) out.push('Tick "I checked this batch, original unit, physical quantity, time and source".');
+    if (opening && !d.reason.trim()) out.push('Why you are entering the starting count: fill this in.');
+    if (!d.confirmed) out.push('Tick "I counted it and checked the batch, quantity, time and proof".');
     return out;
   }
   private refuse(message: string) {

@@ -65,7 +65,7 @@ describe('ReliefCoveragePage', () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup(opts);
       expect(x.init).not.toHaveBeenCalled();
-      expect(x.render()).toContain('This page needs current relief access on the live system.');
+      expect(x.render()).toContain('Checking past relief needs your own staff account with Relief & logistics access.');
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }

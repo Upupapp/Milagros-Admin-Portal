@@ -45,7 +45,8 @@ export type ResolveBody = {
   contract: typeof CONTRACT;
   reference: string;
   expected_program_key: string;
-  expected_cycle_id: string;
+  /** Optional since relief plan 4.2: without it the server uses the request's own relief operation. */
+  expected_cycle_id?: string | null;
 };
 // POST /staff/relief-distribution-references/resolve -> StaffResolution.
 export type StaffResolution = {

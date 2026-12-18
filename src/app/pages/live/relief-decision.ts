@@ -19,7 +19,7 @@ import { Icon } from '../../core/ui';
   template: `
 @if(canView()&&enabled&&!embedded()){<app-relief-tabs active="requests" sub="needs" />}
 @if(!embedded()){<app-relief-steps [id]="id()" current="decision" [stage]="model.context()?.intake?.stage??(model.needsProgram()?'under_review':null)" [mapped]="model.context()?true:model.needsProgram()?false:null">@if(model.context()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>}
-@if(!canView()||!enabled){<p role="status">This page needs current relief access on the live system.</p>}@else{
+@if(!canView()||!enabled){<p role="status">Deciding on this request needs your own staff account with Relief &amp; logistics access.</p>}@else{
 @if(model.busy()&&!model.context()){<p role="status">Loading the request…</p>}
 @if(model.error()&&!model.context()){@if(model.needsProgram()){<section class="card nextcard"><div><h2>Choose a program first</h2><p>Past relief and the decision are checked against the program, item and amount you choose in step 2.</p></div><a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'assessment']">Go to step 2: Program<app-icon name="arrow" [size]="16"/></a></section>}@else{<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}}
 @if(model.blockingMapping();as mapping){<section class="card stack"><h2>An earlier program choice is not confirmed yet</h2><p>Check it before you save anything on this page.</p><a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Check the earlier program choice</a></section>}

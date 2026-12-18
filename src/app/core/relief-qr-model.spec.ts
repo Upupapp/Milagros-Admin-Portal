@@ -28,7 +28,6 @@ function setup() {
     model = new ReliefQrModel(api);
   model.update('reference', code);
   model.update('program', 'synthetic-rice');
-  model.update('cycle', id(4));
   return { api, model };
 }
 describe('QR-assisted authenticated request lookup', () => {
@@ -39,7 +38,6 @@ describe('QR-assisted authenticated request lookup', () => {
       contract: 'S07-RELIEF-QR-1',
       reference: code,
       expected_program_key: 'synthetic-rice',
-      expected_cycle_id: id(4),
     });
     expect(model.result()?.reference.id).not.toBe(id(1));
     expect(model.physicalOpen()).toBe(false);
@@ -62,7 +60,17 @@ describe('QR-assisted authenticated request lookup', () => {
     }
     expect(reliefReferenceValid(code)).toBe(true);
   });
-  it('clears earlier matches immediately when code or selected program/cycle changes', async () => {
+  it('sends no relief operation: a request from any operation of the chosen program is found (relief plan 5.5)', async () => {
+    const { api, model } = setup();
+    api.resolve.mockResolvedValue({ ...result(), cycle: { id: id(7), version: 3, label: 'Synthetic earlier operation' } });
+    await model.lookup();
+    expect(api.resolve.mock.calls[0][0]).not.toHaveProperty('expected_cycle_id');
+    expect(model.result()?.cycle.id).toBe(id(7));
+    expect(model.ready()).toBe(true);
+    model.update('program', '');
+    expect(model.ready()).toBe(false);
+  });
+  it('clears earlier matches immediately when the code or the chosen program changes', async () => {
     const { model } = setup();
     await model.lookup();
     model.open();

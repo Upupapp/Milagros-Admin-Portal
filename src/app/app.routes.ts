@@ -309,7 +309,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'QR distribution lookup · Milagros Admin',
+        title: 'Hand out · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-qr-lookup').then((m) => m.ReliefQrLookupPage),
       },
       ...['program-rules', 'program-rules/:programKey'].map((path): Routes[number] => ({

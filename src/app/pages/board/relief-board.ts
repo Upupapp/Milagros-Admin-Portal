@@ -50,7 +50,8 @@ const day = (d: Date) => manilaDay(d);
       @if (error()) { <app-list-state [error]="error()" (retry)="load()" /> }
       @if (busy() && !summaryRead()) { <p class="loadline" role="status" aria-live="polite">Loading the relief figures…</p> }
       <!-- Relief plan (18 Dec 2026): each figure card has a small breakdown beside it (no empty space), and opens only a
-           page that lists what it counts. Releases have no list of their own yet, so their cards are not links. -->
+           page that lists what it counts. Released opens Requests › Collected, the requests whose relief was released
+           or received (19 Dec 2026). -->
       <div class="kpis">
         <app-kpi-card class="rise d1" label="Requests waiting" icon="mail" tone="tone-blue" [value]="waitingValue()" [note]="waitingNote()"
           [chart]="false" [link]="[base, 'needs']" linkWords="Go to Requests" [side]="!!waitingMix().length">
@@ -62,7 +63,7 @@ const day = (d: Date) => manilaDay(d);
           <span kpiSide class="kb">@for (m of readyMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
         <app-kpi-card class="rise d1" [label]="'Released ' + periodWords()" icon="box" tone="tone-green" [value]="releasedValue()"
-          [note]="releasedNote()" [chart]="false" [side]="!!byBrgy()">
+          [note]="releasedNote()" [chart]="false" [link]="[base, 'needs']" [query]="{ stage: 'given_out' }" linkWords="See the collected requests" [side]="!!byBrgy()">
           <span kpiSide class="kb">
             <span class="kr"><i class="d gr"></i><span class="kl">Families</span><b>{{ familiesReleased() }}</b></span>
             <span class="kr"><i class="d b"></i><span class="kl">Barangays</span><b>{{ byBrgy()?.length ?? 0 }}</b></span>

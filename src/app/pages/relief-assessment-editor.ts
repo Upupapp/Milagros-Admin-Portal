@@ -229,7 +229,7 @@ export class ReliefAssessmentEditor {
     return {
       current: 'Checked',
       unknown: 'Not checked yet',
-      overlap: 'Already received relief in this cycle',
+      overlap: 'Already received relief in this relief operation',
       changed: 'Changed since the last check',
     }[status];
   }
