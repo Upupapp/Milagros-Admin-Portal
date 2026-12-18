@@ -207,10 +207,11 @@ describe('My notifications › System notices', () => {
     expect(notices(t)[0]).toContain('Disaster started: Sample Typhoon');
     t.search('nothing like this');
     await until(
-      () => t.q('.none').length === 1,
+      () => t.q('.nil').length === 1,
       () => t.tick(),
     );
-    t.click(t.q('.none button')[0]);
+    expect(text(t.q('.nil .hint')[0])).toBe('No notices match these filters.');
+    t.click(t.q('.nil button')[0]);
     await until(
       () => notices(t).length === 6,
       () => t.tick(),
