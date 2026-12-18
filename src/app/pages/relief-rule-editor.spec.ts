@@ -38,6 +38,20 @@ describe('explicit program rule configuration', () => {
     await fixture.whenStable();
     return { fixture, page: fixture.componentInstance };
   }
+  it('says where to add an operation or item when the program office has none (19 Dec 2026)', async () => {
+    TestBed.configureTestingModule({ imports: [ReliefRuleEditor] });
+    const fixture = TestBed.createComponent(ReliefRuleEditor);
+    const base = ruleEditorFixture('empty');
+    fixture.componentRef.setInput('context', { ...base, cycles: [], items: [] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('No relief operation is open for the office that runs this program');
+    expect(text).toContain('has no relief item yet');
+    fixture.componentRef.setInput('context', base);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('No relief operation is open for the office');
+  });
   it('saves the whole incomplete UI draft as intent without publishing or dropping unfinished settings', async () => {
     const { page } = await setup();
     const emit = vi.spyOn(page.action, 'emit');
@@ -120,6 +134,22 @@ describe('explicit program rule configuration', () => {
     });
     expect(page.context().record?.active?.quantity).toBe('1.000');
     expect(page.draft().quantity).toBe('0.500');
+  });
+  it('acknowledges its own save when the server fills the batch rule and keeps its own field order (19 Dec 2026)', async () => {
+    const { fixture, page } = await setup('ready');
+    page.update('expiry', '');
+    page.update('sourceNote', 'SYNTHETIC note');
+    const next = ruleEditorFixture('ready');
+    next.record!.version++;
+    next.record!.material_version++;
+    const sent = { ...page.draft(), expiry: 'known_current_or_not_applicable' as const };
+    next.record!.draft = Object.fromEntries(Object.entries(sent).reverse()) as typeof sent;
+    page.acknowledgeSave(next);
+    fixture.componentRef.setInput('context', next);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.changed()).toBe(false);
+    expect(page.dirty()).toBe(false);
   });
   it('acknowledges only an exact own save without mislabelling it as an external draft replacement', async () => {
     const { fixture, page } = await setup('ready');

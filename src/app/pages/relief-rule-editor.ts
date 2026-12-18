@@ -4,6 +4,7 @@ import { Icon } from '../core/ui';
 import { FormsModule } from '@angular/forms';
 import { blankRuleDraft, completeRuleMaterial, ruleDraftProblems } from '../core/relief-rule-editor';
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
+import { ruleDraftToForm, ruleFormToDraft } from '../core/relief-rule-form';
 export type RuleEditorIntent =
   | { kind: 'save'; draft: RuleEditorDraft; expected_version: number; expected_material_version: number }
   | { kind: 'publish'; expected_version: number; expected_material_version: number; reviewed_material_hash: string }
@@ -121,10 +122,12 @@ export class ReliefRuleEditor {
     this.revokeReason.set('');
   }
   acknowledgeSave(context: RuleEditorContext) {
+    // Compare with what the save sent (ruleDraftToForm fills the one batch rule), field by field: the server's copy of
+    // the draft comes back in its own field order (19 Dec 2026: every first save was shown as "A newer version").
     if (
       context.program.key !== this.context().program.key ||
       !context.record?.draft ||
-      JSON.stringify(context.record.draft) !== JSON.stringify(this.draft())
+      !sameDraft(ruleFormToDraft(ruleDraftToForm(this.draft())), context.record.draft)
     )
       return;
     this.baseline = JSON.stringify([context.program.key, context.record, context.assignment, context.capabilities]);
@@ -167,4 +170,11 @@ export class ReliefRuleEditor {
   checked(event: Event) {
     return (event.target as HTMLInputElement).checked;
   }
+}
+
+/** Two drafts hold the same values, whatever their field order. */
+function sameDraft(a: RuleEditorDraft, b: RuleEditorDraft) {
+  const x = a as unknown as Record<string, unknown>,
+    y = b as unknown as Record<string, unknown>;
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => (x[k] ?? '') === (y[k] ?? ''));
 }
