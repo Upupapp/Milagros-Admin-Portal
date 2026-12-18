@@ -23,9 +23,9 @@
   box-shadow: var(--shadow-sm);
   color: var(--ink);
 }
-/* Overview, first two rows (owner, 18 Dec 2026): Incidents is a thin strip across the page, with its number and facts
-   on the left and the steps on the right. People in centers is the row below it. On a phone both stack, the number
-   beside the title. */
+/* Overview (owner, 18 Dec 2026): Incidents is a thin strip across the page, with its number and facts on the left and
+   the steps on the right. Below it, four cards in a 2×2: People in centers and Damage reports, then Barangay
+   preparedness and Low relief stock. On a phone they stack, the number beside the title. */
 .strip {
   grid-column: 1 / -1;
   display: grid;
@@ -54,35 +54,42 @@
   border-top: 0;
   font-size: var(--fs-sm);
 }
-.wide {
-  grid-column: 1 / -1;
+.w6 {
+  grid-column: span 6;
+}
+/* People in centers: the ring and figures, then the centers. Below 1180px the centers go under the ring. */
+.duo {
+  grid-column: span 6;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
   align-items: center;
-  gap: var(--s-2) var(--s-6);
-  padding: var(--s-4) var(--s-5);
+  gap: var(--s-2) var(--s-5);
 }
-.wide > header {
+.duo > header {
   grid-column: 1 / -1;
 }
-.wide > .gauge,
-.wide > .sm {
+.duo > .gauge,
+.duo > .sm {
   grid-column: 1;
 }
-.wide > .bars {
+.duo > .bars {
   grid-column: 2;
   grid-row: 2;
   justify-content: center;
   gap: var(--s-1);
 }
-.wide .ring {
+.duo .ring {
   width: calc(var(--ctl-xl) * 1.8);
   height: calc(var(--ctl-xl) * 1.8);
 }
-.wide .trio {
+.duo .gauge {
+  gap: var(--s-3);
+}
+.duo .trio {
   gap: var(--s-1);
 }
-.wide .pn {
+.duo .pn {
   display: none;
 }
 .w12 {
@@ -877,8 +884,6 @@ button.plan.add {
   .w12,
   .green,
   .strip,
-  .wide,
-  .lastf,
   .fill3 > .c.c:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
@@ -888,6 +893,13 @@ button.plan.add {
   .relief > .nums {
     grid-column: 1 / -1;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .duo.duo {
+    display: flex;
+    align-items: stretch;
+  }
+  .duo > .bars {
+    flex: none;
   }
   .plan.plan.plan {
     grid-column: span 3;
@@ -963,25 +975,21 @@ button.plan.add {
     align-self: center;
   }
   .strip > .big b,
-  .wide .pn b {
+  .duo .pn b {
     font-size: var(--fs-2xl);
   }
-  .wide.wide {
-    display: flex;
-    align-items: stretch;
-  }
-  .wide .pn {
+  .duo .pn {
     display: flex;
     margin-right: auto;
   }
-  .wide .ring,
-  .wide .ico {
+  .duo .ring,
+  .duo .ico {
     display: none;
   }
-  .wide .trio {
+  .duo .trio {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .wide .trio li {
+  .duo .trio li {
     flex-direction: column-reverse;
     align-items: flex-start;
     gap: 0;

@@ -90,7 +90,7 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
           </div>
         </section>
 
-        <section class="c wide" aria-labelledby="rb-c">
+        <section class="c duo" aria-labelledby="rb-c">
           <header><h2 id="rb-c">@if (open('evacuee-monitoring'); as to) { <a [routerLink]="to">People in centers</a> } @else { People in centers }</h2><p class="big pn"><b>{{ people().present }}</b> {{ people().filled }}</p><span class="ico"><app-icon name="building" [size]="20" /></span></header>
           <div class="gauge">
             <div class="ring">
@@ -105,21 +105,21 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
           </ul>
         </section>
 
-        <section class="c" aria-labelledby="rb-d">
+        <section class="c w6" aria-labelledby="rb-d">
           <header><h2 id="rb-d">@if (open('damage-and-needs'); as to) { <a [routerLink]="to">Damage reports</a> } @else { Damage reports }</h2><span class="ico"><app-icon name="home" [size]="20" /></span></header>
           <p class="big">@if (damage(); as d) { <b>{{ d.barangays_assessed }}</b> of {{ d.barangays_in_scope }} {{ d.barangays_in_scope === 1 ? 'barangay' : 'barangays' }} } @else { <b class="words">{{ state(sum()?.damage) }}</b> }</p>
           <app-squares [cells]="damageCells()" />
           <div class="lgd"><span><i></i>Reported</span><span><i class="none"></i>No report</span></div>
         </section>
 
-        <section class="c" aria-labelledby="rb-p">
+        <section class="c w6" aria-labelledby="rb-p">
           <header><h2 id="rb-p">@if (open('barangay-preparedness'); as to) { <a [routerLink]="to">Barangay preparedness</a> } @else { Barangay preparedness }</h2><span class="ico"><app-icon name="shield" [size]="20" /></span></header>
           <p class="big">@if (ready(); as p) { <b>{{ p.on }}</b> of {{ p.all }} ready } @else { <b class="words">{{ state(preparedness()) }}</b> }</p>
           <app-squares [cells]="readyCells()" />
           <div class="lgd"><span><i></i>Ready</span><span><i class="half"></i>In review</span>@if (ready()?.old) { <span><i class="gold"></i>Review expired</span> }<span><i class="none"></i>Not assessed</span></div>
         </section>
 
-        <section class="c lastf" aria-labelledby="rb-s">
+        <section class="c w6" aria-labelledby="rb-s">
           <header><h2 id="rb-s">@if (open('relief-and-logistics'); as to) { <a [routerLink]="to">Low relief stock</a> } @else { Low relief stock }</h2><span class="ico"><app-icon name="layers" [size]="20" /></span></header>
           <p class="big">@if (stock(); as s) { <b>{{ s.low_stock_lots }}</b> of {{ s.lots }} {{ s.lots === 1 ? 'batch' : 'batches' }} } @else { <b class="words">{{ state(sum()?.stock) }}</b> }</p>
           <div class="stock" [class.many]="low().length > 1">
