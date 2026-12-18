@@ -612,7 +612,6 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s-3);
-  margin-top: var(--s-3);
 }
 .dtile {
   display: flex;
@@ -652,8 +651,16 @@
   font-size: var(--fs-xs);
   color: var(--muted);
 }
+/* Section 35 (Kim, 18 Dec 2026): white like the cards, the choices spread across the full width; the page's own 16px
+   gap is the only space between the tiles, this bar and the table. */
 .svc {
-  margin: var(--s-3) 0;
+  display: flex;
+  margin: 0;
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+.svc > button {
+  flex: 1 1 0;
 }
 .dtable tr.rowlink {
   cursor: pointer;
