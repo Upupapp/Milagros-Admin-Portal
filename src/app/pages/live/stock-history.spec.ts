@@ -46,7 +46,7 @@ describe('StockHistory', () => {
         after: { on_hand: '5.000', reserved: '2.000', quarantined: '0.000' },
         source: 'Relief request',
         provider: 'MSWDO',
-        reason: 'Family relief',
+        reason: 'Explicit approved assistance hold',
       }),
     ]);
     expect([...el.querySelectorAll('thead th')].map((th) => th.textContent!.trim())).toEqual([
@@ -65,6 +65,33 @@ describe('StockHistory', () => {
     expect(second).toContain('2 kg');
     expect(second).toContain('was 0');
     expect(second).toContain('From MSWDO');
-    expect(second).toContain('Family relief');
+    expect(second).toContain('Held for an approved request');
+    expect(second).not.toContain('Explicit');
+  });
+
+  it("shows the hand-out steps' proof in staff words, by the movement's kind (19 Dec 2026)", () => {
+    const el = render([
+      entry({
+        kind: 'stock_release',
+        movement_id: 'release',
+        source: 'Hand-out logbook p. 3',
+        reason: 'Actual physical full-quantity release',
+      }),
+      entry({
+        kind: 'stock_unreserve',
+        movement_id: 'expired',
+        source: 'Hand-out logbook p. 4',
+        reason: 'Published hold duration expired',
+      }),
+      entry({ kind: 'stock_unreserve', movement_id: 'cancelled', source: 'Family moved away', reason: 'Family moved away' }),
+      entry({ kind: 'stock_receive', movement_id: 'receive', source: 'Delivery receipt DR-1', reason: 'Second truck' }),
+    ]);
+    const rows = [...el.querySelectorAll('tbody tr td:last-child')].map((td) => td.textContent!.replace(/\s+/g, ' ').trim());
+    expect(rows).toEqual([
+      'Hand-out logbook p. 3 Handed out in full',
+      'Hand-out logbook p. 4 The hold ran out',
+      'Family moved away',
+      'Delivery receipt DR-1 Second truck',
+    ]);
   });
 });

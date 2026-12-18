@@ -361,13 +361,16 @@ export class ReliefNextRoundPage {
       this.officesError.set('Your relief offices could not be read. ' + describeError(e as never));
     }
   }
-  /** Counts the approved requests not yet collected, up to five pages of 50 ("250+" past that). */
+  /**
+   * Counts the approved requests not yet collected, up to ten pages of 20 ("200+" past that). The server lists at most
+   * 20 a page and refuses a larger limit (19 Dec 2026: the page asked for 50 and always said it could not count).
+   */
   private async countWaiting() {
     let n = 0,
       cursor: string | undefined;
     try {
-      for (let i = 0; i < 5; i++) {
-        const page = await this.intakes.queue({ contract: 'S07-ASSESSMENT-1', stage: 'approved', limit: 50, cursor });
+      for (let i = 0; i < 10; i++) {
+        const page = await this.intakes.queue({ contract: 'S07-ASSESSMENT-1', stage: 'approved', limit: 20, cursor });
         n += page.items.length;
         if (!page.next_cursor) {
           this.waitingMore.set(false);

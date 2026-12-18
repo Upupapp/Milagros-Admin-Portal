@@ -30,20 +30,23 @@ export function reliefProgress(stage: string | null | undefined, mapped: boolean
 
 /**
  * What the resident's app shows once each step is done, in the app's own words (Milagros-Mobile
- * `ReliefDistributionStatusCard.stageLabel`): staff and residents read the same status.
+ * `ReliefDistributionStatusCard.stageLabel`, relief plan 6.3): staff and residents read the same status.
  */
 export const RELIEF_STEP_APP: Record<ReliefStep, string> = {
   request: 'Under review',
   program: 'Under review',
   coverage: 'Under review',
   decision: 'Approved',
-  handout: 'Receipt recorded',
+  handout: 'Collected',
 };
-/** The app's words for a request stage, as the app shows them. */
+/**
+ * The app's words for a request stage, as the app shows them (Milagros-Mobile `stageLabel` and `reliefIntakeLabel`,
+ * 19 Dec 2026): Sent, Under review, Approved, Ready to collect, On the way, Collected.
+ */
 export function reliefAppWord(stage: string | null | undefined): string {
   switch (stage) {
     case 'requested':
-      return 'Requested';
+      return 'Sent';
     case 'under_review':
     case 'make_up_pending':
       return 'Under review';
@@ -56,15 +59,15 @@ export function reliefAppWord(stage: string | null | undefined): string {
     case 'declined':
       return 'Not approved';
     case 'reserved':
-      return 'Reserved';
+      return 'Ready to collect';
     case 'released':
     case 'in_transit':
-      return 'Released';
+      return 'On the way';
     case 'delivery_recorded':
       return 'Delivery update';
     case 'received':
     case 'distributed':
-      return 'Receipt recorded';
+      return 'Collected';
     case 'cancelled':
       return 'Cancelled';
     default:
@@ -118,8 +121,8 @@ export function reliefGuide(current: ReliefStep, stage: string | null | undefine
       return "Approve or decline the request. Approving makes the resident's app show Approved.";
     case 'handout':
       if (stage === 'received' || stage === 'distributed')
-        return "Done. The family received the relief and the resident's app shows Receipt recorded.";
-      return 'On hand-out day: reserve the stock, release it, then record what the family received. The app then shows Receipt recorded.';
+        return "Done. The family received the relief and the resident's app shows Collected.";
+      return 'On hand-out day: reserve the stock, release it, then record what the family received. The app then shows Collected.';
   }
 }
 

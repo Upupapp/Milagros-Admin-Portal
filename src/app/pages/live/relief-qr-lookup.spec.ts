@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { until } from '../../../testing/until';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
@@ -9,6 +10,7 @@ import { ReliefQrApi } from '../../core/relief-qr';
 import { ReliefPhysicalApi } from '../../core/relief-physical-api';
 import { ReliefQrModel } from '../../core/relief-qr-model';
 import { ReliefQrLookupPage } from './relief-qr-lookup';
+import { ReliefQrCapture } from '../relief-qr-capture';
 import { ReliefApi } from '../../core/relief-api';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 
@@ -183,6 +185,23 @@ describe('ReliefQrLookupPage', () => {
       () => x.render(),
     );
     expect(x.render()).not.toContain('ID checked: show the hand-out steps');
+  });
+
+  it('clears "Code read. Looking up the family." once the lookup ends (19 Dec 2026)', async () => {
+    const x = await setup();
+    await listed(x);
+    let finish = () => {};
+    x.lookup.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)) as never);
+    const capture = x.harness.fixture.debugElement.query(By.directive(ReliefQrCapture)).componentInstance as ReliefQrCapture;
+    capture.message.set('Code read. Looking up the family.');
+    x.page.setReference(reference);
+    expect(x.render()).toContain('Looking up the family');
+    finish();
+    await until(
+      () => capture.message() === '',
+      () => x.render(),
+    );
+    expect(x.render()).not.toContain('Looking up the family');
   });
 
   it('says so when no program can be handed out, and keeps the camera off', async () => {

@@ -7,11 +7,20 @@ import { describeError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
 import { ReliefApi, type ReliefCloseImpact, type ReliefCycle } from '../../core/relief-api';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
-import { CurrentRound, canStartRound } from '../../core/relief-current-round';
+import { CurrentRound, canStartRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { Pager, pageOf } from '../pager';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 /** An operation made to stay open (a disaster's, or one with no end set) shows "until closed", not its far-off end. */
+/**
+ * Close operation (19 Dec 2026): where the requests still in review or waiting carry on. When no program gives relief
+ * in this operation any more and every relief program gives relief in another open operation (they moved there when
+ * it started), its requests carry on there: its name. Empty when some program would be left without one.
+ */
+export function closeCarriesOn(n: Pick<ReliefCloseImpact, 'cycle_id' | 'programs'>, rows: CurrentRoundRow[] | null): string {
+  if (n.programs.length || !rows?.length || !rows.every((r) => r.open && r.cycleId !== n.cycle_id)) return '';
+  return [...new Set(rows.map((r) => r.label))].join(', ');
+}
 export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | 'closed_at' | 'active'>) {
   const from = fmtDate(c.opens_at);
   if (c.closed_at) return `${from} to ${fmtDate(c.closed_at)}`;
@@ -79,8 +88,16 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           @if (impact(); as n) {
             <ul class="facts">
               <li><b>{{ n.approved }}</b> approved, not collected yet: their packs stay valid until they are handed out.</li>
-              <li><b>{{ n.under_review }}</b> under review and <b>{{ n.waiting }}</b> waiting: they need a program in another open operation.</li>
-              <li>Programs giving relief in it now: <b>{{ names(n) }}</b>. Start a new operation for them, or they stop taking requests.</li>
+              @if (carriesOn(n); as there) {
+                <li><b>{{ n.under_review }}</b> under review and <b>{{ n.waiting }}</b> waiting: they carry on in <b>{{ there }}</b>, where their programs give relief now.</li>
+              } @else {
+                <li><b>{{ n.under_review }}</b> under review and <b>{{ n.waiting }}</b> waiting: they need a program in another open operation.</li>
+              }
+              @if (n.programs.length) {
+                <li>Programs giving relief in it now: <b>{{ names(n) }}</b>. Start a new operation for them, or they stop taking requests.</li>
+              } @else {
+                <li>No program gives relief in it now.</li>
+              }
             </ul>
           } @else {
             <p class="rhint" role="status">Counting the requests it affects…</p>
@@ -145,6 +162,9 @@ export class ReliefOperationsPage {
       .filter((r) => r.cycleId === id)
       .map((r) => r.program.label)
       .join(', ');
+  }
+  carriesOn(n: ReliefCloseImpact) {
+    return closeCarriesOn(n, this.current.rows());
   }
   names(n: ReliefCloseImpact) {
     return n.programs.map((p) => p.label).join(', ') || 'none';

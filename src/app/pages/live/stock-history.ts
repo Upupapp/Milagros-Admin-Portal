@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import { LedgerEntry, stockLedgerLabel } from '../../core/relief-stock-api';
+import { LedgerEntry, stockLedgerLabel, stockLedgerReason } from '../../core/relief-stock-api';
 import { dateTime } from '../../core/dates';
 import { plainQty } from '../../core/relief-qty';
 
@@ -54,8 +54,8 @@ import { plainQty } from '../../core/relief-qty';
                 @if (e.provider) {
                   <small>From {{ e.provider }}</small>
                 }
-                @if (e.reason) {
-                  <small>{{ e.reason }}</small>
+                @if (reason(e); as r) {
+                  <small>{{ r }}</small>
                 }
               </td>
             </tr>
@@ -77,6 +77,7 @@ export class StockHistory {
   readonly entries = input.required<readonly LedgerEntry[]>();
   readonly when = dateTime;
   readonly movementLabel = stockLedgerLabel;
+  readonly reason = stockLedgerReason;
   /** A count before the batch's first count reads "not counted yet", not "Unknown". */
   /** Flow 3 (16 Dec 2026): amounts as plain numbers, "47" not "47.000". */
   readonly q = plainQty;

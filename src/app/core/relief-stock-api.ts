@@ -147,6 +147,18 @@ export function stockLedgerLabel(kind: LedgerMovementKind): string {
     )[kind] ?? 'Unrecognized stock movement'
   );
 }
+/**
+ * The proof line under a stock movement, in staff words (19 Dec 2026). The hand-out steps write fixed server wording
+ * ("Explicit approved assistance hold", "Actual physical full-quantity release"), so those read by the movement's kind.
+ * A freed reservation is either cancelled (its reason is the staff's own, also its source, so it is not repeated) or
+ * ran out (the server's fixed reason, with the hand-out source). Every other reason is what staff typed.
+ */
+export function stockLedgerReason(e: Pick<LedgerEntry, 'kind' | 'reason' | 'source'>): string {
+  if (e.kind === 'stock_reserve') return 'Held for an approved request';
+  if (e.kind === 'stock_release') return 'Handed out in full';
+  if (e.kind === 'stock_unreserve') return e.reason === e.source ? '' : 'The hold ran out';
+  return e.reason;
+}
 export type LedgerPage = Page<LedgerEntry> & { server_time: string };
 export interface StockError {
   error: { code: string; message: string; details?: unknown };

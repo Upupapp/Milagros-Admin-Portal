@@ -94,12 +94,21 @@ describe('Flow 3 (16 Dec 2026): the steps bar says what to do and what the app s
 
   it("names the resident app's status under each step and in the guide line, in the app's words", async () => {
     expect(reliefNow('approved')).toBe('handout');
-    expect(reliefAppWord('received')).toBe('Receipt recorded');
+    expect(reliefAppWord('received')).toBe('Collected');
+    // The app's own words (Milagros-Mobile stageLabel): a new request reads Sent, never Requested.
+    expect(['requested', 'under_review', 'approved', 'reserved', 'released', 'waiting'].map(reliefAppWord)).toEqual([
+      'Sent',
+      'Under review',
+      'Approved',
+      'Ready to collect',
+      'On the way',
+      'Waiting',
+    ]);
     const el = await render('decision', 'approved', true);
     const apps = Array.from(el.querySelectorAll('.app')).map((a) => a.textContent?.trim());
-    expect(apps).toEqual(['app: Under review', 'app: Under review', 'app: Under review', 'app: Approved', 'app: Receipt recorded']);
+    expect(apps).toEqual(['app: Under review', 'app: Under review', 'app: Under review', 'app: Approved', 'app: Collected']);
     expect(el.querySelector('.guide')?.textContent).toContain('Next: step 5, Hand-out');
     expect(el.querySelector('.appnow')?.textContent).toContain('Approved');
-    expect(reliefGuide('handout', 'received')).toContain('Receipt recorded');
+    expect(reliefGuide('handout', 'received')).toContain('Collected');
   });
 });

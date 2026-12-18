@@ -288,6 +288,8 @@ export class ReliefBoard {
   protected lowNote() {
     const s = this.stock();
     if (!s) return 'Not counted';
+    // 19 Dec 2026: with no batch at all, nothing is above its line yet.
+    if (!s.lots) return 'No stock recorded yet';
     if (!s.low_stock_lots) return 'All warehouses are above their line';
     return 'Below their line, all warehouses';
   }

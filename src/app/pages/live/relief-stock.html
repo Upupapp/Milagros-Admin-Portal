@@ -390,7 +390,7 @@
   <p class="rnote bad" role="alert">{{ ledgerError() }}</p>
   } @if (entries().length) {
   <app-stock-history [entries]="entries()" />
-  <p class="rhint">{{ l.unit.unit_code }} throughout. Quarantined: damaged or held back for checking, not usable.</p>
+  <p class="rhint">All amounts are in {{ l.unit.unit_code }}. Quarantined: damaged or held back for checking, not usable.</p>
   } @else {
   <p>No movements for this batch yet.</p>
   } @if (ledgerCursor()) {

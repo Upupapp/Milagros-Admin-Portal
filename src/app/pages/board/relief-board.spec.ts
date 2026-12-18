@@ -196,4 +196,11 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     const released = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('Released this week'))!;
     expect(released.querySelector('a')?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs?stage=given_out');
   });
+  it('the Low stock card says no stock is recorded yet when there is no batch at all (19 Dec 2026)', async () => {
+    const empty = { ...SUMMARY, stock: ok({ authority: 'test_only', lots: 0, low_stock_lots: 0, unknown_lots: 0, items_low: [] }) };
+    const { el } = await render(() => empty);
+    const low = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('No stock recorded yet'));
+    expect(low).toBeTruthy();
+    expect(el.textContent).not.toContain('All warehouses are above their line');
+  });
 });

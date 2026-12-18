@@ -445,9 +445,9 @@ describe('Flow 3 (16 Dec 2026): hand-out progress comes first and names the one 
     const progress = el.querySelector('#handout-progress') as HTMLElement;
     expect(el.querySelector('section.card:nth-of-type(2)')?.id).toBe('handout-progress');
     expect(Array.from(progress.querySelectorAll('.appw')).map((a) => a.textContent)).toEqual([
-      'app: Reserved',
-      'app: Released',
-      'app: Receipt recorded',
+      'app: Ready to collect',
+      'app: On the way',
+      'app: Collected',
     ]);
     expect(page.nextKind()).toBe('receive');
     expect(Array.from(progress.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual(['Record the receipt']);

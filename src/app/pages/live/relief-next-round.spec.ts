@@ -75,9 +75,11 @@ const context = (over: Partial<ReliefContext> = {}): ReliefContext => ({
   ...over,
 });
 
-async function setup(opts: { who?: Person; ctx?: ReliefContext; complete?: boolean; events?: DamageEvent[] } = {}) {
+async function setup(
+  opts: { who?: Person; ctx?: ReliefContext; complete?: boolean; events?: DamageEvent[]; rows?: CurrentRoundRow[] } = {},
+) {
   const who = opts.who ?? person();
-  const rows = signal<CurrentRoundRow[] | null>([]);
+  const rows = signal<CurrentRoundRow[] | null>(opts.rows ?? []);
   const current = { rows, summaries: signal([]), complete: signal(opts.complete ?? true), load: vi.fn().mockResolvedValue(undefined) };
   const api = {
     context: vi.fn().mockResolvedValue(opts.ctx ?? context()),
@@ -261,5 +263,28 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     expect(text).not.toContain('Open Damage & needs');
     expect(page.problem()).toBe('Choose which disaster the operation is for.');
     expect(damage.events).not.toHaveBeenCalled();
+  });
+});
+
+describe('New relief operation: families still to collect (19 Dec 2026)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('counts them 20 a page, the most the server lists, so the count is not refused', async () => {
+    const row: CurrentRoundRow = {
+      program: { key: 'tulong_food', label: 'Food / Relief Assistance' },
+      cycleId: '00000000-0000-4000-8000-0000000000c1',
+      label: 'Regular relief, Dec 2026–Mar 2027',
+      opens_at: '2026-12-01T00:00:00Z',
+      closes_at: '2027-03-01T00:00:00Z',
+      office_id: office,
+      open: true,
+      canMove: true,
+    };
+    const { page, intakes, render } = await setup({ rows: [row] });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    expect(intakes.queue).toHaveBeenCalled();
+    expect(intakes.queue.mock.calls.every(([q]) => q.stage === 'approved' && q.limit <= 20)).toBe(true);
+    page.choose('regular');
+    expect(render()).not.toContain('could not be counted');
   });
 });

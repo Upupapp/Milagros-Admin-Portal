@@ -31,8 +31,8 @@ const approvalText: Record<ReliefQrResolution['approval_source'], string> = {
   template: `
  <section class="card stack" aria-labelledby="qr-result-title">
   <h2 id="qr-result-title">{{title()}}</h2>
-  <dl class="facts">@if(result().recipient;as recipient){<div><dt>Collecting</dt><dd><b>{{recipient.label}}</b></dd></div>}@if(family()){<div><dt>Family</dt><dd>{{family()}}</dd></div>}<div><dt>{{handOut()?'Hand over':'Relief'}}</dt><dd>{{give()||result().program.label}}</dd></div><div><dt>Status</dt><dd>{{stage(result().claim.state)}}@if(result().approval_source!=='current'){ · {{approval(result().approval_source)}}}</dd></div></dl>
-  @if(result().recipient){@if(handOut()){<p class="notice">Check the ID of the person collecting, then hand over below.</p>}@else{<p class="notice">Check the ID of the person collecting before you hand anything over.</p>}}
+  <dl class="facts">@if(result().recipient;as recipient){<div><dt>Collecting</dt><dd><b>{{recipient.label}}</b></dd></div>}@if(family()){<div><dt>Family</dt><dd>{{family()}}</dd></div>}<div><dt>{{handOut()?'Hand over':'Relief'}}</dt><dd>{{give()||result().program.label}}</dd></div><div><dt>Status</dt><dd>{{stage(handedStage()||result().claim.state)}}@if(result().approval_source!=='current'){ · {{approval(result().approval_source)}}}</dd></div></dl>
+  @if(handedStage()){}@else if(result().recipient){@if(handOut()){<p class="notice">Check the ID of the person collecting, then hand over below.</p>}@else{<p class="notice">Check the ID of the person collecting before you hand anything over.</p>}}
   @else{<p>We could not match this code to a family member. Check the resident's ID and record before you go on.</p>}
   @for(reason of shownReasons();track $index){<p class="notice">{{reasonText(reason)}}</p>}
  </section>
@@ -48,10 +48,19 @@ export class ReliefQrResult {
    */
   readonly family = input('');
   readonly give = input('');
+  /**
+   * Hand out (19 Dec 2026): the stage the hand-out steps' records show once the relief has left the warehouse
+   * (released, delivered or received). The card then says it was handed over instead of Ready to hand over.
+   */
+  readonly handedStage = input('');
   /** The server allows the hand-out steps for this person: they show below the card. */
   readonly handOut = computed(() => this.result().capabilities.open_physical && !!this.result().recipient);
   readonly title = computed(() =>
-    this.result().result === 'matched' && this.handOut() ? 'Ready to hand over' : qrResultLabels[this.result().result],
+    this.handedStage()
+      ? 'Handed over'
+      : this.result().result === 'matched' && this.handOut()
+        ? 'Ready to hand over'
+        : qrResultLabels[this.result().result],
   );
   /** Flow 3 walk (17 Dec 2026): the ID check is said once, above, so its server reason is not repeated. */
   readonly shownReasons = computed(() => this.result().reasons.filter((r) => r !== 'RELIEF_QR_STAFF_VERIFICATION_REQUIRED'));

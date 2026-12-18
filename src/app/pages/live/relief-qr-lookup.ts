@@ -104,7 +104,7 @@ const LIST_PAGES = 5;
               <p class="rnote bad" role="alert">{{ model.error() }}</p>
             }
             @if (model.result(); as result) {
-              <app-relief-qr-result [result]="result" [family]="handout()?.family ?? ''" [give]="handout()?.give ?? ''" />
+              <app-relief-qr-result [result]="result" [family]="handout()?.family ?? ''" [give]="handout()?.give ?? ''" [handedStage]="handout()?.handed ?? ''" />
             } @else if (!model.busy() && !model.error()) {
               <p class="empty"><app-icon name="info" [size]="16" />The family, what to hand over and whether it can be handed over show here after a lookup.</p>
             }
@@ -178,6 +178,8 @@ export class ReliefQrLookupPage {
       ? {
           family: c.intake.family_label,
           give: c.approved.item_label + ': ' + plainQty(c.approved.quantity) + ' ' + c.approved.unit.unit_code,
+          // Once Hand over now is recorded, the card above follows these records (19 Dec 2026).
+          handed: c.receipt ? 'received' : c.delivery ? 'delivery_recorded' : c.release ? 'released' : '',
         }
       : null;
   });
@@ -295,7 +297,12 @@ export class ReliefQrLookupPage {
    * click). Nothing is saved until the person ticks the identity check and presses Hand over now.
    */
   private async find() {
-    await this.model.lookup();
+    try {
+      await this.model.lookup();
+    } finally {
+      // Found or not, "Code read. Looking up the family." is over: the result or the problem shows below.
+      this.capture?.message.set('');
+    }
     this.model.open();
   }
   /** The next family: the code and the result go, the program stays, and a camera scan starts the camera again. */
