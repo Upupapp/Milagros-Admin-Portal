@@ -374,6 +374,7 @@ function mdrrmoSakuna(head: boolean): TabGrant {
         'Share centre profiles',
         'Approve centre readiness',
         'Approve relief',
+        'Approve make-up packs',
         'Validate assessment',
         'Consolidate assessments',
         'Manage disasters',
@@ -445,6 +446,7 @@ function mdrrmoSakuna(head: boolean): TabGrant {
         'Manage relief catalogue',
         'Declare opening stock',
         'View relief notes',
+        'Approve make-up packs',
       ]),
       'Damage & needs': keep([
         'View',
