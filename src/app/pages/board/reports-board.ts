@@ -77,10 +77,10 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
     } @else {
       @if (error()) { <p class="say bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
       <div class="rx" [attr.aria-busy]="busy()">
-        <section class="c green w7" aria-labelledby="rb-i">
-          <header><h2 id="rb-i">@if (open('incident-reports'); as to) { <a [routerLink]="to">Incidents</a> } @else { Incidents }</h2><span class="ico"><app-icon name="alert" [size]="20" /></span></header>
+        <section class="c green strip" aria-labelledby="rb-i">
+          <header><h2 id="rb-i">@if (open('incident-reports'); as to) { <a [routerLink]="to">Incidents</a> } @else { Incidents }</h2></header>
           <p class="big">@if (incidents(); as i) { <b>{{ i.active }}</b> active now } @else { <b class="words">{{ state(inc()?.command) }}</b> }</p>
-          <app-steps [steps]="steps()" />
+          <app-steps class="slim" [steps]="steps()" />
           <div class="facts">
             @if (incidents(); as i) {
               <span><app-icon name="tick" [size]="18" />{{ i.closed }} closed</span>
@@ -90,8 +90,8 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
           </div>
         </section>
 
-        <section class="c w5" aria-labelledby="rb-c">
-          <header><h2 id="rb-c">@if (open('evacuee-monitoring'); as to) { <a [routerLink]="to">People in centers</a> } @else { People in centers }</h2><span class="ico"><app-icon name="building" [size]="20" /></span></header>
+        <section class="c wide" aria-labelledby="rb-c">
+          <header><h2 id="rb-c">@if (open('evacuee-monitoring'); as to) { <a [routerLink]="to">People in centers</a> } @else { People in centers }</h2><p class="big pn"><b>{{ people().present }}</b> {{ people().filled }}</p><span class="ico"><app-icon name="building" [size]="20" /></span></header>
           <div class="gauge">
             <div class="ring">
               <svg viewBox="0 0 118 118" aria-hidden="true"><circle cx="59" cy="59" r="52" />@if (people().share; as s) { <circle class="v" cx="59" cy="59" r="52" [attr.stroke-dasharray]="s * 326.7 + ' 326.7'" transform="rotate(-90 59 59)" /> }</svg>
@@ -328,6 +328,7 @@ export class ReportsBoard {
     return {
       present: show(present),
       of: places === null ? 'people' : 'of ' + num(places),
+      filled: places === null ? 'people' : 'of ' + num(places) + ' places filled',
       share: present && places ? Math.max(0.02, Math.min(1, present / places)) : 0,
       left: show(m?.capacity_residual_people),
       families: show(m?.present_families ?? this.cen()?.families_sheltered),

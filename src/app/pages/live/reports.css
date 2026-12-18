@@ -23,11 +23,67 @@
   box-shadow: var(--shadow-sm);
   color: var(--ink);
 }
-.w5 {
-  grid-column: span 5;
+/* Overview, first two rows (owner, 18 Dec 2026): Incidents is a thin strip across the page, with its number and facts
+   on the left and the steps on the right. People in centers is the row below it. On a phone both stack, the number
+   beside the title. */
+.strip {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas: 'h s' 'n s' 'f s';
+  gap: var(--s-1) var(--s-6);
+  padding: var(--s-4) var(--s-5);
 }
-.w7 {
-  grid-column: span 7;
+.strip > header {
+  grid-area: h;
+}
+.strip > .big {
+  grid-area: n;
+}
+.strip > app-steps {
+  grid-area: s;
+  align-self: center;
+}
+.strip > .facts {
+  grid-area: f;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin-top: 0;
+  padding-top: var(--s-1);
+  border-top: 0;
+  font-size: var(--fs-sm);
+}
+.wide {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--s-2) var(--s-6);
+  padding: var(--s-4) var(--s-5);
+}
+.wide > header {
+  grid-column: 1 / -1;
+}
+.wide > .gauge,
+.wide > .sm {
+  grid-column: 1;
+}
+.wide > .bars {
+  grid-column: 2;
+  grid-row: 2;
+  justify-content: center;
+  gap: var(--s-1);
+}
+.wide .ring {
+  width: calc(var(--ctl-xl) * 1.8);
+  height: calc(var(--ctl-xl) * 1.8);
+}
+.wide .trio {
+  gap: var(--s-1);
+}
+.wide .pn {
+  display: none;
 }
 .w12 {
   grid-column: 1 / -1;
@@ -820,7 +876,8 @@ button.plan.add {
   }
   .w12,
   .green,
-  .w5,
+  .strip,
+  .wide,
   .lastf,
   .fill3 > .c.c:last-child:nth-child(odd) {
     grid-column: 1 / -1;
@@ -894,5 +951,39 @@ button.plan.add {
   }
   .thin {
     height: var(--s-5);
+  }
+  .strip.strip {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: 'h n' 's s' 'f f';
+    align-items: baseline;
+    gap: var(--s-3);
+  }
+  .strip > .big {
+    align-self: center;
+  }
+  .strip > .big b,
+  .wide .pn b {
+    font-size: var(--fs-2xl);
+  }
+  .wide.wide {
+    display: flex;
+    align-items: stretch;
+  }
+  .wide .pn {
+    display: flex;
+    margin-right: auto;
+  }
+  .wide .ring,
+  .wide .ico {
+    display: none;
+  }
+  .wide .trio {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .wide .trio li {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 0;
   }
 }

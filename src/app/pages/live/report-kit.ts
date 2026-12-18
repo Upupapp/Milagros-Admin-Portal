@@ -80,6 +80,9 @@ export class Squares {
     :host { flex: 1; display: grid; } em { font-style: normal; }
     :host(.lite) .steps { padding: var(--s-4) 0; } :host(.lite) b { background: var(--brand); border-color: var(--brand); color: var(--white); }
     :host(.lite) .z b { background: var(--white); color: var(--slate); border-color: var(--brand-200); } :host(.lite) li + li::before { background: var(--brand-200); }
+    /* In the Incidents strip on the Overview (owner, 18 Dec 2026): smaller circles, smaller still on a phone. */
+    :host(.slim) .steps { --dot: var(--ctl-lg); min-height: 0; } :host(.slim) b { font-size: var(--fs-xl); } :host(.slim) li { gap: var(--s-1); }
+    @media (max-width: 700px) { :host(.slim) .steps { --dot: var(--ctl); } :host(.slim) b { font-size: var(--fs-lg); } }
   `,
 })
 export class Steps {
