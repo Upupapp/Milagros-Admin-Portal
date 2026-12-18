@@ -1099,7 +1099,7 @@ export const routes: Routes = [
         pathMatch: 'full',
         canActivate: [sakunaFaqGuard],
         data: { tab: 'sakuna', sub: 'faq' },
-        title: 'Sakuna FAQ · Milagros Admin',
+        title: 'Sakuna staff guide · Milagros Admin',
         loadComponent: () => import('./pages/sakuna-faq').then((m) => m.SakunaFaqPage),
       },
       // Sakuna step 2 (Kim, 19 Nov 2026): every disaster, and one disaster's Overview.

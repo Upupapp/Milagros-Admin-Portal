@@ -162,7 +162,7 @@ export class SearchService {
     if (sakuna && canOpenSakunaFaq(me, this.access.mode === 'local' ? 'local' : 'api', sakuna.subs)) {
       out.push({
         type: 'page',
-        title: 'Sakuna FAQ',
+        title: 'Sakuna staff guide',
         subtitle: 'Services › Sakuna',
         text: FAQ_ITEMS.map(({ item }) => item.q).join(' '),
         icon: 'help',

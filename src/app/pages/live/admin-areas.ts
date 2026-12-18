@@ -421,6 +421,7 @@ export const A5_AREAS: Record<string, Area> = {
     item: 'Help & FAQ',
     path: '/staff/faq',
     title: 'Help & FAQ',
+    bannerPill: 'In the app',
     noun: 'question',
     listOnly: true,
     search: true,

@@ -104,7 +104,8 @@ const PAGE = 50;
       </div>
     </div>
     } @else {
-    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()">
+    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [pillAfter]="!!area.bannerPill" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()">
+      @if (area.bannerPill) { <span inBanner class="pill plain on-brand">{{ area.bannerPill }}</span> }
       <!-- Owner (11 Dec 2026): with no tabs or search, the count goes in the banner instead of a row of its own. -->
       @if (!area.statuses && !area.search) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
     </app-page-frame>

@@ -65,6 +65,15 @@ describe('A5 admin lists from the server (API mode)', () => {
     sessionStorage.clear();
   });
 
+  it('says Help & FAQ is what residents read in the app (owner, 18 Dec 2026)', async () => {
+    const { body, settle, text } = await open('sa', '/support/help-and-faq');
+    await settle(() => text().includes('How do I verify my account?'));
+    const banner = body.querySelector('main .banner')!;
+    expect(banner.querySelector('p')?.textContent?.trim()).toBe('Questions residents read in the app, under Help & Support.');
+    const pills = [...banner.querySelectorAll('.pill')].map((p) => p.textContent?.trim());
+    expect(pills.slice(0, 2)).toEqual(['In the app', 'Live data']);
+  });
+
   it('edits a FAQ answer with expected_version and no re-read first (v1.1.5)', async () => {
     const { settle, text, click, type } = await open('sa', '/support/help-and-faq');
     await settle(() => text().includes('How do I verify my account?'));

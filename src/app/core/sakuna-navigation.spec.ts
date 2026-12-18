@@ -264,7 +264,7 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
       'Relief & logistics',
       'Damage & needs',
       'Reports',
-      'FAQ',
+      'Staff guide',
     ]);
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Incident reports');
     // FE-06: the Command queue is a board, so the group's tabs are its own chips under the banner and the shell's row is hidden.

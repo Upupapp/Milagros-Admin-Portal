@@ -816,7 +816,7 @@ export const GENERATED_PAGES: PageConfig[] = [
   {
     tab: 'support',
     sub: 'Help & FAQ',
-    desc: 'Answers shown under Help and Support.',
+    desc: 'Questions residents read in the app, under Help & Support.',
     stats: [
       ['Published answers', '6', 'help', 'blue'],
       ['Drafts', '1', 'doc', 'slate'],

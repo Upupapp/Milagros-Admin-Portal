@@ -325,7 +325,8 @@ export function sakunaEntries(p: Person, mode: Mode, subs: { label: string; slug
  * their Sakuna entries. It is display only: it adds no sub function, so nothing is granted for it (core/nav.ts is the
  * permission list and stays as it is).
  */
-export const SAKUNA_FAQ_ENTRY: SidebarEntry = { key: 'faq', label: 'FAQ', path: '/sakuna/faq' };
+// Owner (18 Dec 2026): the item reads "Staff guide", so the word FAQ belongs only to Support › Help & FAQ (what residents read).
+export const SAKUNA_FAQ_ENTRY: SidebarEntry = { key: 'faq', label: 'Staff guide', path: '/sakuna/faq' };
 export function canOpenSakunaFaq(p: Person, mode: Mode, subs: { label: string; slug: string }[]): boolean {
   return sakunaEntries(p, mode, subs).length > 0;
 }

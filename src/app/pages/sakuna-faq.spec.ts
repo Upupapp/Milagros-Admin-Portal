@@ -85,13 +85,14 @@ describe('the Sakuna FAQ page', () => {
     const { body, go, router } = await open('sa');
     await go('/sakuna/faq');
     expect(router.url).toBe('/sakuna/faq');
-    expect(body.querySelector('main h1')?.textContent?.trim()).toBe('Sakuna FAQ');
-    expect(sideLinks(body).at(-1)).toEqual(['FAQ', '/sakuna/faq']);
-    expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('FAQ');
+    expect(body.querySelector('main h1')?.textContent?.trim()).toBe('Sakuna staff guide');
+    expect(sideLinks(body).at(-1)).toEqual(['Staff guide', '/sakuna/faq']);
+    expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Staff guide');
     expect(openGroups(body)).toEqual(['faq-figures']);
     expect(body.querySelectorAll('main details.group').length).toBe(SAKUNA_FAQ.length);
     // Not the residents' Help & FAQ, and not passed off as data.
-    expect(body.querySelector('main .banner')?.textContent).toContain('For staff');
+    expect(body.querySelector('main .banner')?.textContent).toContain('Staff only');
+    expect(body.querySelector('main .banner')?.textContent).toContain('For staff only: residents never see this.');
   });
 
   it('opens the group and the answer a link names', async () => {
@@ -128,11 +129,11 @@ describe('the Sakuna FAQ page', () => {
     const t = await open('tawad1');
     await t.go('/sakuna/faq');
     expect(t.router.url).toBe('/sakuna/faq');
-    expect(sideLinks(t.body).map((l) => l[0])).toContain('FAQ');
+    expect(sideLinks(t.body).map((l) => l[0])).toContain('Staff guide');
     expect(
       TestBed.inject(SearchService)
         .search('reserved places')
-        .some((h) => h.title === 'Sakuna FAQ'),
+        .some((h) => h.title === 'Sakuna staff guide'),
     ).toBe(true);
     TestBed.resetTestingModule();
     const m = await open('mswdo2');
@@ -141,7 +142,7 @@ describe('the Sakuna FAQ page', () => {
     expect(
       TestBed.inject(SearchService)
         .search('reserved places')
-        .some((h) => h.title === 'Sakuna FAQ'),
+        .some((h) => h.title === 'Sakuna staff guide'),
     ).toBe(false);
   });
 });

@@ -64,8 +64,9 @@ export interface BannerFigure {
       </div>
       <div class="wrap" style="gap: var(--s-2); align-items: center">
         @if (chip()) { <span class="pill plain on-brand">{{ chip() }}</span> }
-        <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>
+        @if (!pillAfter()) { <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span> }
         <ng-container [ngTemplateOutlet]="inBannerSlot" />
+        @if (pillAfter()) { <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span> }
         @if (action()) {
           <button type="button" class="btn gold" (click)="act.emit()" [attr.aria-expanded]="actionExpanded()" [attr.aria-controls]="actionControls() || null">{{ action() }}</button>
         }
@@ -171,7 +172,7 @@ export class PageFrame implements OnInit, OnDestroy {
   readonly actionControls = input('');
   /** FE-01: the sub-tab board banner (figures inside, no sub-pill row: the boards use the side navigation). */
   readonly board = input(false);
-  /** Board banner: the Live/Sample pill after the page's own pills (the risk profile reads risk, validation, then data). */
+  /** The Live/Sample pill after the page's own pills: the risk profile (risk, validation, then data) and Help & FAQ (In the app, then data). */
   readonly pillAfter = input(false);
   /** Board banner figures: white cards, value over label. `tone` tints the card (danger, warning, info). */
   readonly figures = input<BannerFigure[]>([]);

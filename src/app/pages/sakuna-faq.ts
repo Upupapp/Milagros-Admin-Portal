@@ -14,16 +14,17 @@ import { PageFrame } from './page-frame';
   selector: 'app-sakuna-faq',
   imports: [PageFrame, RouterLink],
   template: `
-    <app-page-frame [tab]="tab" active="faq" title="Sakuna FAQ" pill="For staff"
-      desc="How to read Sakuna figures and records." />
+    <!-- Owner (18 Dec 2026): named "Sakuna staff guide" so it is never taken for the residents' Help & FAQ under Support. -->
+    <app-page-frame [tab]="tab" active="faq" title="Sakuna staff guide" pill="Staff only"
+      desc="How to read Sakuna figures and records. For staff only: residents never see this." />
 
     <section class="card stack find" aria-label="Find an answer">
       <label class="search">
-        <span class="sr-only">Search the Sakuna FAQ</span>
-        <input type="search" placeholder="Search the FAQ, e.g. reservation, unknown, delivered" autocomplete="off"
+        <span class="sr-only">Search the Sakuna staff guide</span>
+        <input type="search" placeholder="Search the staff guide, e.g. reservation, unknown, delivered" autocomplete="off"
           [value]="query()" (input)="query.set($any($event.target).value)" />
       </label>
-      <nav class="jump segbar" aria-label="FAQ topics">
+      <nav class="jump segbar" aria-label="Staff guide topics">
         @for (g of groups; track g.id) {
           <a routerLink="." [fragment]="g.id" [class.on]="!searching() && open() === g.id" (click)="show(g.id)">{{ g.title }} <span class="n">{{ g.items.length }}</span></a>
         }
