@@ -30,7 +30,7 @@ import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
-import { GrantEditor, accessLines } from './grant-editor';
+import { GrantEditor, accessLines, withoutRepeats } from './grant-editor';
 
 type Pending = { schema: 1; actor: string; target_id: string; person_id: string; body: SavePermissionGrants };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -235,7 +235,7 @@ export class LivePermissionsPage {
     this.draft.set({ scope: structuredClone(user.scope), tabs: structuredClone(user.person.tabs) });
     const c = this.catalog(),
       stale = c ? catalogueUnknowns(this.draft(), c) : [];
-    this.gone.set(stale.map((a) => this.unknownText(a)));
+    this.gone.set(withoutRepeats(stale.map((a) => this.unknownText(a))));
     if (c && stale.length) this.draft.set(withoutUnknowns(this.draft(), c));
     this.latest.set(null);
     this.conflict.set(false);

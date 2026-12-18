@@ -1175,7 +1175,9 @@ export class LiveCoordinationPage {
       if (g === this.generation && a.person_id === this.person().trim()) {
         this.assignment.set(saved);
         this.scope.set(structuredClone(saved.scope ?? emptyCoordinationScope()));
-        this.notice.set('Contacts area saved. What they can do with those contacts comes from their role and sections.');
+        this.notice.set(
+          'Contacts area saved. What they can do with those contacts comes from their role and What they can do on their page.',
+        );
         this.toasts.success('Contacts area saved.');
       }
     });

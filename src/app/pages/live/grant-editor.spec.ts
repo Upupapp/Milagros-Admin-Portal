@@ -1,5 +1,5 @@
 import type { PermissionCatalog } from '../../core/admin-permissions-api';
-import { accessLines } from './grant-editor';
+import { accessLines, withoutRepeats } from './grant-editor';
 
 const catalog = {
   tabs: [
@@ -50,5 +50,14 @@ describe('accessLines (the review before saving access)', () => {
     expect(accessLines(['sub:support:old-page'], catalog, (a) => !a.includes('old-page'))).toEqual([
       'Support › old-page (no longer in the portal)',
     ]);
+  });
+});
+
+describe('a removed page named twice', () => {
+  it('reads as one line, by its name', () => {
+    expect(
+      accessLines(['sub:support:old-bulletin', 'item:support:Old bulletin'], catalog, (a) => !a.toLowerCase().includes('bulletin')),
+    ).toEqual(['Support › Old bulletin (no longer in the portal)']);
+    expect(withoutRepeats(['Support › old-bulletin', 'Support › Old bulletin'])).toEqual(['Support › Old bulletin']);
   });
 });

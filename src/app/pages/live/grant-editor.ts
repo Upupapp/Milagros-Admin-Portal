@@ -191,9 +191,12 @@ export function accessLines(
   }
   const lines: string[] = [];
   const pages = new Map<string, { label: string; actions: string[]; mark: string }>();
+  // A removed page can come back twice, as its slug ("old-bulletin") and its name ("Old bulletin"): one line, by name.
   const page = (id: string, label: string, mark: string) => {
-    const p = pages.get(id) ?? { label, actions: [], mark };
-    pages.set(id, p);
+    const key = sameWords(id);
+    const p = pages.get(key) ?? { label, actions: [], mark };
+    if (p.label !== label && /[A-Z]/.test(label) && !/[A-Z]/.test(p.label.split(' › ').pop() ?? '')) p.label = label;
+    pages.set(key, p);
     return p;
   };
   for (const a of atoms) {
@@ -206,8 +209,9 @@ export function accessLines(
     const w = whole.get(key);
     if (kind === 'sub') {
       const label = pageLabel(key, rest.join(':'));
-      if (w) w.pages.push(label + gone(a));
-      else page(key + '\u0000' + label, tabLabel(key) + ' › ' + label, gone(a));
+      if (w) {
+        if (!w.pages.some((x) => sameWords(x) === sameWords(label + gone(a)))) w.pages.push(label + gone(a));
+      } else page(key + '\u0000' + label, tabLabel(key) + ' › ' + label, gone(a));
       continue;
     }
     if (w) continue; // a whole section's actions are in its one line
@@ -226,4 +230,20 @@ export function accessLines(
   const sections = [...whole].map(([k, w]) => tabLabel(k) + ' section' + w.mark + (w.pages.length ? ': ' + w.pages.join(', ') : ''));
   const rest = [...pages.values()].map((p) => p.label + p.mark + (p.actions.length && !p.mark ? ': ' + p.actions.join(', ') : ''));
   return [...sections, ...rest, ...lines];
+}
+
+/** Text compared without case or hyphens: "old-bulletin" and "Old bulletin" are the same page. */
+export function sameWords(t: string) {
+  return t.toLowerCase().replace(/[-_]+/g, ' ');
+}
+
+/** A list without repeats that differ only in case or hyphens, keeping the one written as a name. */
+export function withoutRepeats(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const l of lines) {
+    const i = out.findIndex((x) => sameWords(x) === sameWords(l));
+    if (i < 0) out.push(l);
+    else if (/[A-Z]/.test(l.split(' › ').pop() ?? '') && !/[A-Z]/.test(out[i].split(' › ').pop() ?? '')) out[i] = l;
+  }
+  return out;
 }

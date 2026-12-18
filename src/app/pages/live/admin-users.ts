@@ -218,7 +218,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
                   }
                 }</div>@if (mayChangeSections(u)) { <a class="btn small" routerLink="/access/permissions" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change what ' + u.name + ' can do'">Change</a> }</li>
             @if (mayOpenDirectoryAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Emergency contacts</span><b>{{ areaText(u) }}</b><span class="hint">{{ contactWords(u) }}</span>@if (mayLetThemSee(u)) { <button type="button" class="btn small seeview" [disabled]="busy()" (click)="letThemSee(u)" [attr.aria-label]="'Let ' + u.name + ' see contacts (view only)'" title="View only: they can see contacts, not change them"><app-icon name="eye" [size]="14" />Let them see contacts</button> }</div><a class="btn small" routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the emergency contacts of ' + u.name">Change</a></li>}
-            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Office assignments</span>@if (officeSum(u); as o) { @if (o.held.length) { <b>{{ o.held.length > 2 ? o.held[0] + ' and ' + (o.held.length - 1) + ' more offices' : o.held.join(' and ') }}</b><span class="hint">In {{ o.sections }} Sakuna {{ o.sections === 1 ? 'section' : 'sections' }}</span> } @else if (!o.empty.length) { <b>None needed</b><span class="hint">They don't work on a Sakuna queue.</span> } @if (o.empty.length) { <span class="hint warn">Needs an office for {{ o.empty.join(', ') }}: that queue is empty for them until then.</span> } } @else { <span class="hint">Which offices' records they work on in Sakuna.</span> }</div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the office assignments of ' + u.name">Change</a></li>}
+            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Office assignments</span>@if (officeSum(u); as o) { @if (o.held.length) { <b>{{ o.held.join('; ') }}</b><span class="hint">In {{ o.sections }} Sakuna {{ o.sections === 1 ? 'section' : 'sections' }}</span> } @else if (!o.empty.length) { <b>None needed</b><span class="hint">They don't work on a Sakuna queue.</span> } @if (o.empty.length) { <span class="hint warn">Needs an office for {{ o.empty.join(', ') }}: that queue is empty for them until then.</span> } } @else { <span class="hint">Which offices' records they work on in Sakuna.</span> }</div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the office assignments of ' + u.name">Change</a></li>}
             @if (mayManageIntakeAssignments()) {<li><div class="av2"><span class="lbl">Relief reviews</span><span class="hint">Which relief requests they review.</span></div><a class="btn small" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>}
           </ul>
           @if (maySeeAs(u)) { <button type="button" class="btn seeas" [disabled]="busy()" (click)="seeAs(u)"><app-icon name="eye" [size]="16" />See the portal as {{ u.name }}</button> }
@@ -245,7 +245,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
             <label class="field full">Role<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [value]="roleKey()" (change)="roleKey.set($any($event.target).value)"><option value="">Choose a role</option>@for (g of roleGroups(); track g.office) { <optgroup [label]="g.office">@for (r of g.roles; track r.key) { <option [value]="r.key" [selected]="r.key === roleKey()">{{ r.title }}</option> }</optgroup> }</select></label>
             @if (rolePreview(); as rp) {
               <dl class="preview" aria-label="What this role gives">
-                <div><dt>Sections they can open</dt><dd>{{ rp.sections }}</dd></div>
+                <div><dt>What they can do</dt><dd>{{ rp.sections }}</dd></div>
                 <div><dt>With emergency contacts</dt><dd>{{ rp.contacts }}</dd></div>
                 @if (rp.area) { <div><dt>Which contacts</dt><dd>Stays the same: {{ rp.area }}</dd></div> }
               </dl>
@@ -493,8 +493,14 @@ export class LiveAdminUsers {
       const byOffice = new Map<string, string[]>();
       const empty: string[] = [];
       const person = { superAdmin: false, tabs: u.person?.tabs ?? {} };
+      const every: string[] = [];
       for (const { d, holdings, offices } of lists) {
         const ids = holdings.get(u.person_id)?.office_ids ?? [];
+        // Every office in a section (the MDRRMO consolidates damage reports, owner 21 Nov 2026) reads as that, not as 24 names.
+        if (offices.length > 1 && offices.every((o) => ids.includes(o.id))) {
+          every.push(d.item);
+          continue;
+        }
         for (const id of ids) {
           const name = offices.find((o) => o.id === id)?.name ?? 'An office';
           byOffice.set(name, [...(byOffice.get(name) ?? []), d.item]);
@@ -502,8 +508,12 @@ export class LiveAdminUsers {
         if (!ids.length && hasFunction(person, d)) empty.push(d.item);
       }
       // Short on the panel (owner: "be very mindful of the ui"): the offices by name, how many sections; Change shows which.
-      const held = [...byOffice.keys()];
-      const sections = new Set([...byOffice.values()].flat()).size;
+      const names = [...byOffice.keys()];
+      const held = [
+        ...(names.length > 2 ? [names[0] + ' and ' + (names.length - 1) + ' more offices'] : names.length ? [names.join(' and ')] : []),
+        ...(every.length ? ['every office in ' + every.join(', ')] : []),
+      ];
+      const sections = new Set([...byOffice.values()].flat()).size + every.length;
       this.offSums.update((m) => new Map(m).set(u.person_id, { held, sections, empty }));
     } catch {
       this.officeLists = undefined;
