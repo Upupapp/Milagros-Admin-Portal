@@ -99,7 +99,7 @@ type Range = '7d' | 'today' | '30d' | 'all';
     .txt b{font-weight:500;font-size:var(--fs-sm)}
     .notice .btn{flex:none}
     .more{align-self:center}
-    .nil{display:flex;flex-direction:column;align-items:center;gap:6px;padding:var(--s-4) var(--s-3);text-align:center;border-radius:var(--r-md);background:var(--white);border:1px solid var(--line)}
+    .nil{display:flex;flex-direction:column;align-items:center;gap:var(--s-2);padding:var(--s-4) var(--s-3);text-align:center;border-radius:var(--r-md);background:var(--white);border:1px solid var(--line)}
     .nil .ic{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--slate-50);color:var(--brand-700)}
     .nil strong{font-size:var(--fs-sm);font-weight:600}
     .nil .hint{font-size:var(--fs-xs);color:var(--muted)}
