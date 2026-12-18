@@ -105,7 +105,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
   const todo: Record<RequestStep, string> = {
     request: 'Read what the family asked for, then start the review.',
     program: 'Choose the program, the item and how much to give.',
-    coverage: 'Did this family already get relief in this round?',
+    coverage: 'Did this family already get relief in this operation?',
     decision:
       stage === 'waiting'
         ? `On the waiting list until ${detail.intake.eligible_from ? fmtDate(detail.intake.eligible_from + 'T00:00:00+08:00') : 'its next pack date'}. It comes back to To review by itself.`

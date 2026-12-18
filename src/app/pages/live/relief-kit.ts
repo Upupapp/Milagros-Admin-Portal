@@ -80,7 +80,7 @@ const DESC: Record<ReliefTabKey, string> = {
   imports: [RouterLink, Icon, PageFrame],
   host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'open.set(false)' },
   template: `
-    <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" icon="box" [figures]="figures()" [desc]="bannerDesc()">
+    <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()" [desc]="bannerDesc()">
       <ng-container ngProjectAs="[inBanner]"><ng-content select="[inBanner]" /></ng-container>
     </app-page-frame>
     <div class="rtrow">

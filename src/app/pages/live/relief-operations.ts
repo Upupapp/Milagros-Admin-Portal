@@ -85,7 +85,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           } @else {
             <p class="rhint" role="status">Counting the requests it affects…</p>
           }
-          <label class="rfield">Why are you closing it?<span class="req" aria-hidden="true">*</span>
+          <label class="rfield"><span>Why are you closing it?<span class="req" aria-hidden="true">*</span></span>
             <textarea rows="2" maxlength="2000" aria-required="true" [ngModel]="reason()" (ngModelChange)="reason.set($event)" placeholder="For example: the flood response has ended"></textarea>
           </label>
           <div class="wrap">

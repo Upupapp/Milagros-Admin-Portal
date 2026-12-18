@@ -92,11 +92,11 @@ export class ReliefCoverageEditor {
   /** The note filled in for the chosen result. */
   readonly autoNote = computed(() =>
     this.result() === 'confirmed_no_records'
-      ? 'Checked the family and center relief lists in the portal: no relief recorded for this family in this round.'
+      ? 'Checked the family and center relief lists in the portal: no relief recorded for this family in this operation.'
       : this.result() === 'reconciled_records'
         ? this.cancelledOnly()
-          ? 'Checked the family and center relief lists in the portal: an earlier request for this family in this round was cancelled, so nothing was given.'
-          : 'Checked the family and center relief lists in the portal: the relief recorded for this family in this round is matched.'
+          ? 'Checked the family and center relief lists in the portal: an earlier request for this family in this operation was cancelled, so nothing was given.'
+          : 'Checked the family and center relief lists in the portal: the relief recorded for this family in this operation is matched.'
         : '',
   );
   private lastAutoNote = '';
@@ -426,33 +426,33 @@ export class ReliefCoverageEditor {
       },
     });
   }
-  /** Relief the portal holds for this family in this round that was cancelled: nothing was given (owner, 17 Dec 2026). */
+  /** Relief the portal holds for this family in this operation that was cancelled: nothing was given (owner, 17 Dec 2026). */
   private cancelledOnly = computed(
     () =>
       this.entries().every((e) => e.state !== 'current') &&
       this.portalRelief().length > 0 &&
       this.portalRelief().every((s) => /^cancelled · /.test(s.provenance_label ?? '')),
   );
-  /** The system's answer to "Has this family already received relief in this round?", in plain words. */
+  /** The system's answer to "Has this family already received relief in this operation?", in plain words. */
   readonly answer = computed<{ kind: 'none' | 'cancelled' | 'given'; title: string; sub: string }>(() => {
     if (!this.hasKnownRecords())
       return {
         kind: 'none',
-        title: 'No relief yet in this round',
-        sub: 'Nothing was found for this family in this round. Confirm to go on to the decision.',
+        title: 'No relief yet in this operation',
+        sub: 'Nothing was found for this family in this operation. Confirm to go on to the decision.',
       };
     if (this.cancelledOnly())
       return {
         kind: 'cancelled',
-        title: 'No relief yet in this round',
+        title: 'No relief yet in this operation',
         sub: 'An earlier request for this family was cancelled, so nothing was given. Confirm to go on to the decision.',
       };
     const first = this.portalRelief().find((s) => !/^cancelled · /.test(s.provenance_label ?? '')),
       line = first ? this.listName(first) + (this.portalAmount(first) ? ' · ' + this.portalAmount(first) : '') : 'A paper list record';
     return {
       kind: 'given',
-      title: 'Already received relief in this round',
-      sub: line + '. Confirm and continue: the next step says whether this family can still get relief in this round.',
+      title: 'Already received relief in this operation',
+      sub: line + '. Confirm and continue: the next step says whether this family can still get relief in this operation.',
     };
   });
   /** Everything that stops saving, except the tick: pressing Confirm is the person saying they checked. */

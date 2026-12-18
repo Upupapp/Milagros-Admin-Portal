@@ -56,7 +56,7 @@ const day = (d: Date) => manilaDay(d);
           [chart]="false" [link]="[base, 'needs']" linkWords="Go to Requests" [side]="!!waitingMix().length">
           <span kpiSide class="kb">@for (m of waitingMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <!-- Relief plan 5.2 (18 Dec 2026): the families approved and not yet collected, by program (the list has no barangay); opens Requests › Approved. -->
+        <!-- Relief plan 5.2 (18 Dec 2026): the families approved and not yet collected, approved or with stock reserved; opens Requests › Approved. -->
         <app-kpi-card class="rise d1" label="Ready to hand out" icon="tick" tone="tone-brand-soft" [value]="readyValue()" [note]="readyNote()"
           [chart]="false" [link]="ready()?.state === 'counted' ? [base, 'needs'] : null" [query]="{ stage: 'approved' }" linkWords="See the approved requests" [side]="!!readyMix().length">
           <span kpiSide class="kb">@for (m of readyMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
@@ -287,15 +287,15 @@ export class ReliefBoard {
   protected lowNote() {
     const s = this.stock();
     if (!s) return 'Not counted';
-    if (!s.low_stock_lots) return 'Every batch in all your warehouses is above its line';
-    return 'Below the low-stock line, in all your warehouses';
+    if (!s.low_stock_lots) return 'All warehouses are above their line';
+    return 'Below their line, all warehouses';
   }
   /** Stock on hand, the batches below their low-stock line first. */
   protected readonly lowFirst = computed(() =>
     [...this.lots()].sort((a, b) => Number(!!b.balance.low_stock) - Number(!!a.balance.low_stock)),
   );
   /** Reads the family-request queue, 20 at a time, up to 100. */
-  /** Relief plan 5.2: families approved and not collected yet (Requests › Approved), by program. */
+  /** Relief plan 5.2: families approved and not collected yet (Requests › Approved): approved, or stock reserved. */
   protected readonly ready = signal<
     { state: 'counted'; count: string; byBarangay: { label: string; n: number }[] } | { state: 'unknown' } | null
   >(null);
@@ -318,7 +318,7 @@ export class ReliefBoard {
     if (r?.state !== 'counted') return [];
     const top = r.byBarangay.slice(0, 3).map((b, i) => ({ label: b.label, n: b.n, tone: ['gr', 'b', 'p'][i]! }));
     const rest = r.byBarangay.slice(3).reduce((a, b) => a + b.n, 0);
-    return rest ? [...top, { label: 'Other programs', n: rest, tone: 's' }] : top;
+    return rest ? [...top, { label: 'Other', n: rest, tone: 's' }] : top;
   });
   private async countReady(epoch: number) {
     try {
@@ -330,7 +330,7 @@ export class ReliefBoard {
         if (epoch !== this.epoch) return;
         count += r.items.length;
         for (const i of r.items) {
-          const b = i.program?.label ?? 'No program yet';
+          const b = i.intake?.stage === 'reserved' ? 'Stock reserved' : 'Approved';
           by.set(b, (by.get(b) ?? 0) + 1);
         }
         cursor = r.next_cursor ?? undefined;

@@ -158,7 +158,7 @@ describe('New-user walk (16 Dec 2026): Save check result says what is missing', 
     page.action.subscribe((a) => sent.push(a));
     expect(page.result()).toBe('confirmed_no_records');
     expect(el.querySelector<HTMLInputElement>('input[value="confirmed_no_records"]')!.checked).toBe(true);
-    expect(page.reviewReference()).toContain('no relief recorded for this family in this round');
+    expect(page.reviewReference()).toContain('no relief recorded for this family in this operation');
     expect(el.textContent).not.toContain('Choose what you found.');
     expect(confirm().disabled).toBe(false);
     confirm().click();
@@ -220,7 +220,7 @@ describe('Flow 3 walk (17 Dec 2026): relief the portal already counts', () => {
     const matched = el.querySelector<HTMLInputElement>('input[value="reconciled_records"]')!;
     expect(matched.checked).toBe(true);
     // Owner (17 Dec 2026, "fill in what can be"): the note is written for the chosen result; only the tick is left.
-    expect(page.reviewReference()).toContain('the relief recorded for this family in this round is matched');
+    expect(page.reviewReference()).toContain('the relief recorded for this family in this operation is matched');
     expect(page.reviewBlocker()).toContain('Tick the box');
   });
 });
