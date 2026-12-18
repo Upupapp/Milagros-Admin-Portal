@@ -74,6 +74,7 @@
             @if(officeOptions().length){<label class="field"
               >Office in charge<span class="req-mark" aria-hidden="true">*</span
               ><select name="office_id" aria-required="true" [ngModel]="draft().office_id" (ngModelChange)="setField('office_id',$event)">
+                <button type="button" class="selbtn" tabindex="-1"><selectedcontent></selectedcontent></button>
                 @if(!draft().office_id){
                 <option value="">Choose an office</option>
                 }@for(o of officeOptions();track o.id){
@@ -116,7 +117,7 @@
           <div class="g2">
             <div class="field">
               <span class="flabel" id="cov-l">Covers</span>
-              <div class="seg" role="radiogroup" aria-labelledby="cov-l">
+              <div class="seg fill" role="radiogroup" aria-labelledby="cov-l">
                 <button type="button" role="radio" [class.on]="!someBarangays()" [attr.aria-checked]="!someBarangays()" (click)="setCovers(false)">
                   Whole municipality</button
                 ><button type="button" role="radio" [class.on]="someBarangays()" [attr.aria-checked]="someBarangays()" (click)="setCovers(true)">

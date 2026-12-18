@@ -86,6 +86,26 @@
 .rec select {
   padding-right: calc(var(--s-4) + var(--s-5));
   field-sizing: fixed;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  /* Kim, 18 Dec 2026: a long name stops before the chevron, which is drawn in the right padding. */
+  overflow: clip;
+  overflow-clip-margin: content-box;
+}
+/* Office in charge shows the chosen office through selectedcontent, so a long name ends in an ellipsis (Chrome and Edge). */
+.rec select > .selbtn {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.rec select > .selbtn selectedcontent {
+  display: block;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
