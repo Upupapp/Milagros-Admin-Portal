@@ -435,7 +435,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         id: 'no-office',
         q: 'Advisories & alerts says no advisory office is assigned to me. Is anything live?',
         a: [
-          'You may not be seeing it. The advisory list shows only the advisories of the offices assigned to you, so with none it lists nothing, even while advisories are reaching residents. An administrator assigns offices in Admin users › your name › Office assignments.',
+          'You may not be seeing it. The advisory list shows only the advisories of the offices assigned to you, so with none it lists nothing, even while advisories are reaching residents. An administrator assigns offices under Access control › Admin users › Office assignments.',
         ],
         where: 'Advisories & alerts, Sakuna overview',
       },

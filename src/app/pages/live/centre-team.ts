@@ -67,7 +67,7 @@ export function initialsOf(name: string): string {
             } @empty { <p class="fine">No one can do this yet. Give someone Approve on Center readiness in Access control.</p> }
           </div>
         </fieldset>
-        @if (someBlind()) { <p class="fine">Someone who can’t see the families inside can’t send or approve. Give them the office that registered the families: open them in <a routerLink="/access/admin-users">Admin users</a>, then Office assignments.</p> }
+        @if (someBlind()) { <p class="fine">Someone who can’t see the families inside can’t send or approve. Give them the office that registered the families in <a routerLink="/access/permissions/office-access">Office assignments</a>.</p> }
         <p class="fine">Saving also gives them what they need, if they don’t have it: the manager can view Center configuration, and the approver gets the notification bell (My work queue).</p>
         <p class="fine">Both get a notification. The approver gets another one when there is something to approve.</p>
         <div class="foot">

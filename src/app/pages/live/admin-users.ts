@@ -540,6 +540,7 @@ export class LiveAdminUsers {
       await this.load();
       const done = u.name + ' can now see emergency contacts (view only).';
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       this.problem.set("Couldn't let them see the contacts. " + describeError(e));
     } finally {
@@ -641,6 +642,7 @@ export class LiveAdminUsers {
       void this.readArea(this.picked());
       const done = u.name + ' has the role ' + un.fromTitle + ' again, with the same access as before.';
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       this.problem.set("Couldn't put the old role back. " + describeError(e));
       await this.load();
@@ -697,6 +699,7 @@ export class LiveAdminUsers {
       this.acting.set(null);
       await this.load();
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       this.acting.set(null);
       if (e instanceof ApiError && (e.code === 'VERSION_CONFLICT' || e.status === 404)) {

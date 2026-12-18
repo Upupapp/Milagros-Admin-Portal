@@ -96,14 +96,13 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
-      // One person page (owner, 18 Dec 2026): what each role can do with emergency contacts is shown on the role itself.
-      { path: 'access/roles/disaster', pathMatch: 'full', redirectTo: '/access/roles' },
       // Dashboard redesign DB-03: each section's Overview, before every `:tab/:sub` pattern (overview-routes.ts).
       ...OVERVIEW_ROUTES,
       ...[
         ['sakuna/hotlines/coordination', 'directory', 'sakuna', 'coordination-directory'],
         ['sakuna/coordination-directory', 'directory', 'sakuna', 'coordination-directory'],
         ['sakuna/hotlines/verify/:id', 'verify', 'sakuna', 'coordination-directory'],
+        ['access/roles/disaster', 'roles', 'access', 'roles'],
         ['access/permissions/operational', 'matrix', 'access', 'permissions'],
         ['access/audit-log/operational', 'audit', 'access', 'audit-log'],
       ].map(([path, view, tab, sub]): Routes[number] => ({
@@ -119,6 +118,7 @@ export const routes: Routes = [
       ...[
         ['sakuna/hotlines/coordination', 'directory', 'sakuna', 'hotlines'],
         ['sakuna/hotlines/verify/:id', 'verify', 'sakuna', 'hotlines'],
+        ['access/roles/disaster', 'roles', 'access', 'roles'],
         ['access/permissions/operational', 'matrix', 'access', 'permissions'],
         ['access/audit-log/operational', 'audit', 'access', 'audit-log'],
       ].map(([path, view, tab, sub]): Routes[number] => ({
@@ -1476,7 +1476,7 @@ export const routes: Routes = [
       },
       {
         path: 'access/permissions/office-access',
-        canActivate: [subGuard, personPageGuard],
+        canActivate: [subGuard],
         data: { tab: 'access', sub: 'permissions' },
         title: 'Office assignments · Milagros Admin',
         loadComponent: () => import('./pages/live/office-access').then((m) => m.OfficeAccessPage),

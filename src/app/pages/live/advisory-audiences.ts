@@ -544,6 +544,7 @@ export class AdvisoryAudiences {
       });
       if (epoch !== this.epoch) return;
       this.notice.set(done);
+      this.toasts.success(done);
       await Promise.all([this.load(), this.loadMembers(), this.candidates() ? this.search() : Promise.resolve()]);
     } catch (e) {
       if (epoch === this.epoch) this.fail(e);

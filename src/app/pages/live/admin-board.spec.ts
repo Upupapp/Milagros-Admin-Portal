@@ -268,8 +268,8 @@ describe('A5 roles (API mode)', () => {
     // The first role is open on the right, chosen in the list.
     expect(big().querySelector('h2')!.textContent!.trim()).toBe('MSWDO staff');
     expect(first.getAttribute('aria-pressed')).toBe('true');
-    // One person page (owner, 18 Dec 2026): Roles only defines roles, so no second tab; each role says what it allows with contacts.
-    expect(body.querySelector('app-access-tabs nav')).toBeNull();
+    // Flow 4 (17 Dec 2026): the Access control tab row, as on Permissions and the Audit log, and what the role allows with contacts.
+    expect(body.querySelector('app-access-tabs a[href="/access/roles/disaster"]')!.textContent!.trim()).toBe('Emergency contacts');
     expect(text()).toContain('With emergency contacts');
     // The level filter.
     click('Head', '.seg button');

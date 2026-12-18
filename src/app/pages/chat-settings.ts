@@ -314,6 +314,7 @@ export class ChatSettingsPage {
     try {
       await run();
       this.notice.set(done);
+      this.toasts.success(done);
       return true;
     } catch (e) {
       if (isVersionConflict(e)) {

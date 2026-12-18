@@ -21,7 +21,7 @@ import { SampleNotice } from './sample-notice';
         <span class="chip"><app-icon name="shield" [size]="24" /></span>
         <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
           <h1>{{ r.title }}</h1>
-          <p>{{ r.office }} · {{ r.basis }} · {{ r.scope === 'lgu' ? 'whole LGU' : 'own barangay only' }}</p>
+          <p>{{ r.office }} · {{ r.scope === 'lgu' ? 'whole LGU' : 'own barangay only' }}</p>
         </div>
         <span class="pill tone-blue">{{ r.level === 'Elected' ? 'Elected' : r.level === 'Head' ? 'Head of office' : 'Staff' }}</span>
         <a class="btn" routerLink="/access/roles">Back to roles</a>

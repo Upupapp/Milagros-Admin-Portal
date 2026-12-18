@@ -305,6 +305,8 @@ const PAGE = 50;
     .dact .btn { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl); }
     .boxes { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
     .boxes > div { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); min-width: 0; }
+    /* No dead space: a lone last box takes the whole row. */
+    .boxes > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .boxes dt { font-size: var(--fs-xs); color: var(--muted); }
     .boxes dd { margin: 0; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
     .boxes dd.unset { font-weight: 400; color: var(--slate); }
@@ -814,6 +816,7 @@ export class LiveContentBoard {
       if (!current()) return;
       this.picked.set(fresh);
       this.notice.set(a.done);
+      this.toasts.success(a.done);
     } catch (e) {
       if (!current()) return;
       this.acting.set(null);
@@ -855,6 +858,7 @@ export class LiveContentBoard {
       await this.load();
       this.picked.set(saved ? (this.items().find((x) => x.id === saved.id) ?? (saved.id ? saved : null)) : null);
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       this.acting.set(null);
       if (e instanceof StaleError || isConflict(e)) {

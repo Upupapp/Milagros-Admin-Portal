@@ -2,10 +2,22 @@
 
 Access control › Roles lists a ready-made role for each office and position of a Philippine municipality and its
 barangays. Giving a person a role sets their title, their tabs, sub functions, items and actions, and whether
-they see the whole LGU or one barangay. It can be adjusted afterwards under Permissions.
+they see the whole LGU or one barangay. It can be adjusted afterwards on the person's page in Admin users (Sections they can open).
 
 Code: `src/app/core/roles.ts` (the list), `pages/roles.ts` (the list page), `pages/role-page.ts` (one role and
 "Give this role"), `AccessService.applyRole`.
+
+## One page per person (owner, 18 Dec 2026)
+
+Everything about one staff member is changed from their page in Access control › Admin users: role, barangays,
+sections they can open, emergency contacts, office assignments and relief reviews, plus See the portal as and Put back.
+Roles only describes roles: the list, and Roles › Emergency contacts, a read-only table of what each role can do with
+contacts. For someone who can open Admin users, Permissions is not a menu item: Staff permissions and the contacts area
+open from a person, and Admin users › Office assignments is the one page about everyone at once (who holds which
+offices for each Sakuna section). Anyone who can open Permissions but not Admin users keeps the Permissions tabs.
+
+The law behind each position (below) is kept here and in the role's Legal basis field; it is not shown on the role
+(owner, 18 Dec 2026), because staff do not need it to work.
 
 ## What comes from a source
 
@@ -35,7 +47,7 @@ app. The mapping in `roles.ts` is a proposal for the LGU to confirm. The reasoni
   without Approve, Refund, Publish, Grant, Revoke, Suspend, Issue and Close, except where an owner ruling lets the
   staff keep one (`staffKeeps` in `roles.ts`; see "Owner rulings of 18 November 2026" below).
 - A barangay role sees only its own barangay. It keeps the barangays the person already had, and otherwise
-  starts with none, to be chosen under Permissions.
+  starts with none, to be chosen on the person's page in Admin users (Barangays).
 - The Municipal Administrator sees every tab and manages access. The Mayor sees every tab, view only.
 - Three roles are for positions the LGU does not list as offices: the Municipal Information Officer, the
   Tourism Officer and a Data Protection Officer (RA 10173). The page marks them as not on the LGU's list.
@@ -130,11 +142,11 @@ registered by the backend (`src/modules/access/section-permissions.ts` in Milagr
 `roles.ts` lists them in `SERVER_SAKUNA_SUBS` and `SERVER_ADVISORY_ACTIONS` so a role can name them.
 
 **Office assignments are separate.** The command queue, the advisory registry and the evacuee registry show only
-records of the offices assigned to the person (Access control › Permissions › Office assignments; the server's
+records of the offices assigned to the person (Access control › Admin users › Office assignments; the server's
 `command-office-access`, `alert-office-access` and `evacuation-office-access` rows). The backend gives the MDRRMO office
 with an MDRRMO role (BE-14 for advisories and Command & response, BE-22 for Evacuee monitoring); anywhere else an
 administrator assigns it there. That office is given automatically, not locked: a Super Admin can still remove it from a
-person under Access control › Permissions › Office assignments (owner, 19 Nov 2026), and the person then sees no records
+person under Access control › Admin users › Office assignments (owner, 19 Nov 2026), and the person then sees no records
 of that office there.
 
 In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 (the whole LGU) hold these two roles.
@@ -150,7 +162,7 @@ In the sample-data build the sample MDRRMO Head and MDRRMO Staff 1 (the whole LG
    (`damage-office-access`), and an assessment is filed under whichever office its author was assigned (the Super Admin
    picks any), so the backend gives holders of the head role every office there: the head consolidates the
    municipality's assessments. That is the one office assignment that is not the role's own office only; nobody else's
-   changes. A Super Admin can still narrow it under Access control › Permissions › Office assignments. Consolidate assessments also lets
+   changes. A Super Admin can still narrow it under Access control › Admin users › Office assignments. Consolidate assessments also lets
    the head see the named farmers and fisherfolk on a disaster's Affected people page, as every municipal holder of it does.
 2. **Every MDRRMO person can edit the hotlines.** "All of the mdrrmo should be able to edit the hotlines." The MDRRMO roles
    already held the Coordination directory actions (head and staff: Edit, Verify and Report contact availability; the
@@ -206,7 +218,7 @@ Which office gets what is for the owner and the LGU to decide (PENDING.md item 1
 - **The MDRRMO opens all of Sakuna (owner, 15 Dec 2026).** See the section above. The two sample tools (Sample arrival,
   Sample checkout) are left out on purpose.
 - **Command & response in API builds.** The backend's list decides there. Until it re-vendors `roles.ts` with the
-  proposal, only the Super Admin has Command & response, unless someone is given it under Access control › Permissions.
+  proposal, only the Super Admin has Command & response, unless someone is given it on their page in Access control › Admin users.
 - In the portal's `roles.ts` (the sample-data build and the role pages), the Mayor, the Municipal Administrator and
   the unlisted View-only auditor get View on every Sakuna sub function, Command & response included. No role gets
   an action there.

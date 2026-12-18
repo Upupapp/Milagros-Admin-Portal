@@ -31,13 +31,12 @@ import { Pager, pageOf } from './pager';
         @if (rows().length <= 8) { <span class="muted">{{ rows().length }} roles</span> }
         <app-pager [total]="rows().length" [size]="8" [(page)]="page" label="Pages of roles" /></div>
       <div class="scroll-x">
-        <table style="min-width: 760px"><caption class="sr-only">{{ query().trim() ? 'Matching roles' : group() }}</caption>
-          <thead><tr><th>Position</th><th>Where it comes from</th><th>Level of access</th><th>People</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <table style="min-width: 600px"><caption class="sr-only">{{ query().trim() ? 'Matching roles' : group() }}</caption>
+          <thead><tr><th>Position</th><th>Level of access</th><th>People</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
             @for (r of shown(); track r.key) {
               <tr>
                 <td><a class="name" [routerLink]="['/access/roles', r.key]">{{ r.title }}</a><br /><span class="muted">{{ r.where }}</span></td>
-                <td style="color: var(--slate)">{{ r.basis }}</td>
                 <td><span class="pill plain" [class]="'pill plain tone-' + (r.scope === 'lgu' ? 'gold' : 'blue')"><app-icon name="pin" [size]="12" />{{ r.scope === 'lgu' ? 'Whole LGU' : 'Own barangay' }}</span></td>
                 <td style="color: var(--slate)">{{ r.people }}</td>
                 <td style="text-align: right"><a class="btn small" [routerLink]="['/access/roles', r.key]">Open</a></td>

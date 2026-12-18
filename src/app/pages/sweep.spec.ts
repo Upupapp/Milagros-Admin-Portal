@@ -609,7 +609,8 @@ describe('roles by office and position (G34)', () => {
     t.type(t.q('input[type=search]')[0], 'punong');
     expect(t.q('tbody tr')).toHaveLength(1);
     await t.go('/access/roles/punong-barangay');
-    expect(text(t.q('.banner')[0])).toContain('RA 7160, Sec. 387');
+    // Owner, 18 Dec 2026: the law behind the position is kept in docs/ROLES.md, not shown on the role.
+    expect(text(t.q('.banner')[0])).not.toContain('RA 7160');
     const id = t.access.invite();
     t.harness.detectChanges();
     t.pick(t.q('[aria-labelledby="g-h"] select')[0], id);

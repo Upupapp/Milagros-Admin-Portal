@@ -394,11 +394,19 @@
         <app-icon name="rotate" [size]="16" />
       </button>
     </form>
-    @if(openAccess('roles')){<a class="lnk" routerLink="/access/roles"
+    @if(openAccess('roles')){<a class="lnk" routerLink="/access/roles/disaster"
       ><app-icon name="shield" [size]="16" />Who can change these</a
     >}
   </div>
 </div>
+} @case('roles'){
+<app-page-frame
+  [tab]="accessTab"
+  active="roles"
+  title="Emergency contacts: who can do what"
+  [live]="true"
+  desc="A person's role decides what they can do with emergency contacts. Their contacts area decides which contacts."
+/>
 } @case('matrix'){
 <app-page-frame
   [tab]="accessTab"
@@ -494,6 +502,59 @@
     >
       Load more contacts</button
     >}
+  </div>
+</section>
+} @if(view==='roles'){
+<section class="card stack">
+  <h2 class="sub">Roles that can open emergency contacts</h2>
+  @if(roleRows().length){
+  <div class="scroll-x">
+    <table class="who">
+      <caption class="sr-only">
+        What each role can do with emergency contacts
+      </caption>
+      <thead>
+        <tr>
+          <th>Role</th>
+          @for(a of contactActions;track a.action){
+          <th class="c" [title]="a.what">{{a.short}}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for(r of roleRows();track r.key){
+        <tr>
+          <td class="rname"><b>{{r.title}}</b><span class="muted">{{r.office}}</span></td>
+          @for(a of contactActions;track a.action){
+          <td class="c">
+            @if(r.actions.includes(a.action)){<span class="yes"><app-icon name="check" [size]="16" /><span class="sr-only">Yes</span></span>}@else{<span
+              class="no"
+              ><span aria-hidden="true">–</span><span class="sr-only">No</span></span
+            >}
+          </td>
+          }
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">The Super Admin can do everything. A role not listed here can’t open emergency contacts.</p>
+  }@else if(!busy()){
+  <p class="muted">No role can open emergency contacts yet.</p>
+  }
+  <details class="more">
+    <summary>What each one means</summary>
+    <dl class="acts">
+      @for(a of contactActions;track a.action){
+      <div>
+        <dt>{{a.title}}</dt>
+        <dd>{{a.what}}</dd>
+      </div>
+      }
+    </dl>
+  </details>
+  <div class="row wrap">
+    @if(openAccess('admin-users')){<a class="btn primary" routerLink="/access/admin-users">Give someone a role or a contacts area in Admin users</a>}
   </div>
 </section>
 } @if(view==='matrix'){

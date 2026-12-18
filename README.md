@@ -100,7 +100,7 @@ Node 24 (`.nvmrc`).
 
 **Try the access model:** sign in as any demo staff member (API mode) or sample account (local mode), or sign in as the Super Admin and use "View the portal as" in the top bar. The
 sidebar, its sub functions, the table rows and the buttons all change to what that person was given.
-Edit a person under Access control › Permissions and switch to them to see the result.
+Edit a person on their page in Access control › Admin users and use See the portal as to check the result.
 
 ## Deploying
 

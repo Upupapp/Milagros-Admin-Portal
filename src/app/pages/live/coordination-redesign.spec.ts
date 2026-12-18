@@ -187,7 +187,7 @@ describe('Board 28 A: the coordination directory as a table', () => {
     expect(one.el.textContent).not.toContain('Who can change these');
     one.current.set(SUPER);
     await one.settle(() => (one.el.textContent ?? '').includes('Who can change these'));
-    expect(one.el.querySelector('a[href="/access/roles"]')).not.toBeNull();
+    expect(one.el.querySelector('a[href="/access/roles/disaster"]')).not.toBeNull();
   });
 });
 
@@ -594,6 +594,19 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     y.page.openTyped();
     await y.settle(() => y.api.audit.mock.calls.length === 1);
     expect(y.api.audit.mock.calls[0][0]).toBe(id);
+  });
+
+  it('Who can do what: the directory actions the catalogue lists, in words, with one way to give them', async () => {
+    const x = await setup('roles', {
+      catalogue: { tabs: [{ key: 'sakuna', subs: [], actions: ['View', 'Edit coordination contacts'] }], bindings: [] },
+    });
+    await x.settle(() => x.text().includes('Add and change contacts'));
+    expect(x.text()).toContain('See contacts');
+    expect(x.text()).not.toContain('Verify');
+    expect(x.text()).not.toContain('Domain context');
+    // Read only (owner, 18 Dec 2026): no person is chosen or changed here; that happens on their page in Admin users.
+    expect(x.text()).not.toContain('Set someone’s contacts area');
+    expect(x.el.querySelector('select')).toBeNull();
   });
 
   it('One person page (owner, 18 Dec 2026): opened from a person in Admin users, no staff list and no repeats', async () => {

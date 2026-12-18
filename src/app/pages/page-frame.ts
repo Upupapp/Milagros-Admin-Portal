@@ -82,7 +82,7 @@ export interface BannerFigure {
          assignments, contacts area) opens from that person in Admin users and leads back to them, with no tabs. -->
     @if (backTo(); as b) {
       <div class="viewrow"><a class="pback" [routerLink]="b.link" [queryParams]="b.query ?? null"><app-icon name="back" [size]="16" />{{ b.label }}</a><ng-container [ngTemplateOutlet]="besideTabsSlot" /></div>
-    } @else if (tab().key === 'access' && ['roles', 'permissions', 'audit-log'].includes(active())) {
+    } @else if (tab().key === 'access' && ['roles', 'admin-users', 'permissions', 'audit-log'].includes(active())) {
       <div class="viewrow"><app-access-tabs [section]="active()" /><ng-container [ngTemplateOutlet]="besideTabsSlot" /></div>
     } @else if (groupRow(); as row) {
       <div class="viewrow">

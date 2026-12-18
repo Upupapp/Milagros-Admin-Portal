@@ -7,7 +7,7 @@ import { map } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { opensFromPerson } from '../../core/guards';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import {
@@ -57,7 +57,8 @@ import {
 } from '../../core/coordination-words';
 import { BackLink } from '../back-link';
 import { OfficeAccessApi } from '../../core/office-access-api';
-import { contactActionWords } from '../../core/contacts-access';
+import { CONTACT_ACTIONS, contactActionWords, contactActions } from '../../core/contacts-access';
+import type { TabGrant } from '../../core/access';
 import { PageFrame } from '../page-frame';
 import { BoardTabs } from '../board/board-kit';
 import { groupChips } from '../board/sakuna-chips';
@@ -156,7 +157,7 @@ export class LiveCoordinationPage {
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   private destroy = inject(DestroyRef);
-  readonly view = this.route.snapshot.data['view'] as 'directory' | 'verify' | 'matrix' | 'audit';
+  readonly view = this.route.snapshot.data['view'] as 'directory' | 'verify' | 'roles' | 'matrix' | 'audit';
   private routeId = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))), { initialValue: this.route.snapshot.paramMap.get('id') });
   get id() {
     return this.routeId();
@@ -210,6 +211,14 @@ export class LiveCoordinationPage {
   /** Barangay, office and event names by ID, for words, chips and the history timeline. */
   /** The barangay list was asked for (it may have failed: then the barangay boxes stay typed). */
   readonly namesTried = signal(false);
+  /** Who can do what: the directory's actions that the server's catalogue lists, in words. */
+  get contactActions() {
+    const c = this.catalogue(),
+      listed = new Set(c?.tabs.find((t) => t.key === 'sakuna')?.actions ?? []);
+    return CONTACT_ACTIONS.filter((a) => !c || listed.has(a.action));
+  }
+  /** Flow 4 (17 Dec 2026): Who can do what as a table: every role that can open emergency contacts, and what it allows. */
+  readonly roleRows = signal<{ key: string; title: string; office: string; actions: string[] }[]>([]);
   readonly sakunaTab = tabByKey('sakuna')!;
   readonly accessTab = tabByKey('access')!;
   readonly directoryDesc = 'Every emergency contact staff work with, including staff-only ones. Residents see only the published ones.';
@@ -315,6 +324,7 @@ export class LiveCoordinationPage {
     this.contact.set(null);
     this.latest.set(null);
     this.catalogue.set(null);
+    this.roleRows.set([]);
     this.assignment.set(null);
     this.latestAssignment.set(null);
     this.scope.set(emptyCoordinationScope());
@@ -381,6 +391,27 @@ export class LiveCoordinationPage {
   }
   private async initial() {
     await this.run(async (g) => {
+      if (this.view === 'roles') {
+        const [c, roles] = await Promise.all([
+          this.api.catalogue(this.controller?.signal).catch(() => null),
+          this.injector
+            .get(ApiClient)
+            .get<{ items: { key: string; title: string; office?: string; grant?: Record<string, TabGrant> }[] }>('/staff/roles', {
+              signal: this.controller?.signal,
+            })
+            // Without Roles the table is left out; the meanings below still show.
+            .catch(() => ({ items: [] })),
+        ]);
+        if (g !== this.generation) return;
+        this.catalogue.set(c);
+        this.roleRows.set(
+          roles.items
+            .map((r) => ({ key: r.key, title: r.title, office: r.office ?? '', actions: contactActions(r.grant) }))
+            .filter((r) => r.actions.includes('View'))
+            .sort((a, b) => b.actions.length - a.actions.length || a.title.localeCompare(b.title)),
+        );
+        return;
+      }
       if (this.view === 'matrix' || this.view === 'audit') return;
       const context = await this.api.context(this.controller?.signal);
       if (g !== this.generation) return;

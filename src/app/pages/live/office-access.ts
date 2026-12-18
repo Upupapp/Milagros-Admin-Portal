@@ -583,8 +583,8 @@ export class OfficeAccessPage {
     @if (text(); as t) {
       <aside class="assignment-hint" role="note">
         <b>Why is this queue empty?</b> {{ t }}
-        @if (mayOpen()) { <a routerLink="/access/admin-users">Open Admin users</a> }
-        @else { Ask an administrator to assign one: Admin users › your name › Office assignments. }
+        @if (mayOpen()) { <a [routerLink]="path" [queryParams]="{ domain: domain() }">Open office assignments</a> }
+        @else { Ask an administrator to assign one: Admin users › Office assignments. }
       </aside>
     }
   `,
@@ -599,6 +599,7 @@ export class OfficeAssignmentHint {
   readonly domain = input.required<string>();
   private readonly api = inject(OfficeAccessApi);
   private readonly access = inject(AccessService);
+  protected readonly path = OFFICE_ACCESS_PATH;
   protected readonly scope = signal<OwnScope | null>(null);
   protected readonly mayOpen = computed(() => officeAccessGate(this.access.current()) === 'ok');
   protected readonly text = computed(() => {

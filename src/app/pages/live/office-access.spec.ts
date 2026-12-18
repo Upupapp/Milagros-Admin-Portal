@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
@@ -326,6 +326,22 @@ describe('office assignments page (API mode)', () => {
     // Current rows come from the function's own read; the audit log is never read.
     expect(reads('/staff/command-office-access').length).toBeGreaterThan(0);
     expect(reads('/staff/audit-log')).toEqual([]);
+  });
+
+  it('opens the overview of everyone without a person, under Admin users (owner, 18 Dec 2026: nothing needed removed)', async () => {
+    const { settle, text, click } = await open('/access/permissions/office-access?domain=command');
+    await settle(() => text().includes('Queue empty: has Command & response but no office'));
+    // Not sent to Admin users: this is the one page that shows who holds which offices for every staff member.
+    expect(TestBed.inject(Router).url).toBe('/access/permissions/office-access?domain=command');
+    expect(text()).toContain('Why is a queue empty?');
+    expect(text()).toContain('Sees everything (Super Admin)');
+    // Its tabs are Admin users' (Permissions is not a menu item for someone who can open Admin users).
+    const tabs = [...document.querySelectorAll('app-access-tabs nav.segbar a')];
+    expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Admin users', 'Office assignments']);
+    expect(tabs.find((a) => a.getAttribute('aria-current') === 'page')!.textContent!.trim()).toBe('Office assignments');
+    // Choosing someone in the list opens them in the side panel, as before.
+    click('Synthetic MDRRMO Staff', 'td button');
+    await settle(() => text().includes('Has Command & response'));
   });
 
   it('keeps the changes on a version conflict and saves again with the server version', async () => {

@@ -842,6 +842,7 @@ export class BalitaCompose {
       this.ask.set(null);
       this.adopt(saved);
       this.notice.set(done);
+      this.toasts.success(done);
       if (leave) {
         this.allowLeave = true;
         void this.router.navigate(['/balita/balita-posts'], { replaceUrl: true, state: { notice: done } });

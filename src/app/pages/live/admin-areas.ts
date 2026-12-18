@@ -113,7 +113,8 @@ export const A5_AREAS: Record<string, Area> = {
       boxes: [
         { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
         { label: 'Group', keys: ['group'], value: (x) => orNot(x['group']) },
-        { label: 'Basis', keys: ['basis'], value: (x) => orNot(x['basis']) },
+        // Owner, 18 Dec 2026: the law behind a position is not shown on the role; it is kept in docs/ROLES.md and on
+        // the role's form (Legal basis), where a new role records where its title comes from.
         {
           label: 'Held by',
           keys: ['holders'],
@@ -130,7 +131,6 @@ export const A5_AREAS: Record<string, Area> = {
     facts: [
       { label: 'Office', keys: ['office'], value: (x) => orNot(x['office']) },
       { label: 'Group', keys: ['group'], value: (x) => orNot(x['group']) },
-      { label: 'Basis', keys: ['basis'], value: (x) => orNot(x['basis']) },
       { label: 'Access', keys: ['grant'], value: (x) => grantSummary(x['grant']) },
       {
         label: 'Held by',
@@ -157,7 +157,13 @@ export const A5_AREAS: Record<string, Area> = {
         options: ['lgu', 'barangay'],
         optionLabel: (v) => (v === 'barangay' ? 'Own barangays' : 'Whole LGU'),
       },
-      { key: 'basis', label: 'Legal basis', type: 'text', max: 240 },
+      {
+        key: 'basis',
+        label: 'Legal basis (optional)',
+        type: 'text',
+        max: 240,
+        hint: 'The law or ordinance that creates this position, so its title can be checked. Not shown on the role.',
+      },
       { key: 'note', label: 'Note', type: 'textarea', max: 500 },
     ],
     createNeed: 'Grant',

@@ -310,6 +310,7 @@ export class LiveServicePage {
       this.s.set(await write());
       after();
       this.notice.set(done);
+      this.toasts.success(done);
     } catch (e) {
       this.ask.set(null);
       if (isConflict(e)) {
