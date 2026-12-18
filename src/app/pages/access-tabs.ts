@@ -11,11 +11,6 @@ import { hiddenInNav } from '../core/guards';
  * had a lone "Emergency contacts: …" pill. Every one is now a tab in the shared segmented bar, the open page marked.
  */
 const SECTIONS: Record<string, { label: string; link: string; sub?: string }[]> = {
-  // Roles describes roles: the list, and what each role can do with emergency contacts side by side (read only).
-  roles: [
-    { label: 'Roles', link: '/access/roles' },
-    { label: 'Emergency contacts', link: '/access/roles/disaster' },
-  ],
   // One person page (owner, 18 Dec 2026): someone who can open Admin users changes a person's access from that
   // person's page, so for them these pages open from a person (a back link, no tabs) and Admin users carries the one
   // page that is about everyone at once: who holds which offices (below). Anyone else keeps the three tabs.
@@ -28,10 +23,8 @@ const SECTIONS: Record<string, { label: string; link: string; sub?: string }[]> 
     { label: 'Admin users', link: '/access/admin-users' },
     { label: 'Office assignments', link: '/access/permissions/office-access', sub: 'permissions' },
   ],
-  'audit-log': [
-    { label: 'Audit log', link: '/access/audit-log' },
-    { label: 'Emergency contacts', link: '/access/audit-log/operational' },
-  ],
+  // Owner, 18 Dec 2026: the Audit log is one page; its Record filter shows emergency contacts, and double-clicking a
+  // row opens that record's history (the old Emergency contacts tab).
 };
 
 @Component({

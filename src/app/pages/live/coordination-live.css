@@ -264,51 +264,6 @@
   align-items: baseline;
   gap: var(--s-2);
 }
-.switch {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--text);
-  cursor: pointer;
-}
-.switch input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-}
-.switch .track {
-  position: relative;
-  width: var(--s-7);
-  height: var(--s-4);
-  flex: none;
-  border-radius: var(--r-pill);
-  background: var(--brand-200);
-  transition: background 120ms ease-out;
-}
-.switch .track::after {
-  content: '';
-  position: absolute;
-  top: var(--s-0);
-  left: var(--s-0);
-  width: calc(var(--s-4) - var(--s-1));
-  height: calc(var(--s-4) - var(--s-1));
-  border-radius: var(--r-pill);
-  background: var(--white);
-  transition: transform 120ms ease-out;
-}
-.switch input:checked + .track {
-  background: var(--brand);
-}
-.switch input:checked + .track::after {
-  transform: translateX(calc(var(--s-7) - var(--s-4)));
-}
-.switch input:focus-visible + .track {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
 @media (prefers-reduced-motion: reduce) {
   .switch .track,
   .switch .track::after {
@@ -641,63 +596,4 @@
 .note.warn {
   background: var(--gold-50);
   color: var(--gold-800);
-}
-
-/* Who can do what: each action and what it lets staff do. */
-.acts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
-}
-.acts > div {
-  display: contents;
-}
-.acts dt,
-.acts dd {
-  margin: 0;
-  padding: var(--s-2) 0;
-  border-top: 1px solid var(--line);
-}
-.acts dt {
-  font-weight: 500;
-  color: var(--ink);
-}
-.acts dd {
-  color: var(--text);
-}
-/* Who can do what: one row per role, a tick per action. */
-table.who th.c,
-table.who td.c {
-  text-align: center;
-  white-space: nowrap;
-}
-table.who th.c {
-  font-size: var(--fs-xs);
-}
-table.who .rname {
-  display: grid;
-  gap: var(--s-0);
-}
-table.who .rname b {
-  font-weight: 500;
-  color: var(--ink);
-}
-table.who .rname .muted {
-  font-size: var(--fs-xs);
-}
-table.who .yes {
-  display: inline-flex;
-  color: var(--green);
-}
-table.who .no {
-  color: var(--muted);
-}
-details.more > summary {
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--brand-700);
-}
-details.more[open] > summary {
-  margin-bottom: var(--s-2);
 }

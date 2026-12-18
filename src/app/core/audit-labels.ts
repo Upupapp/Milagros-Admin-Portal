@@ -249,6 +249,17 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
       const id = str(a['person_id']);
       return `Set which emergency contacts ${(id && n?.people.get(id)) || 'a staff member'} can see`;
     }
+    // Roles carry access (owner, 18 Dec 2026), so a role's entry names it and says whether its access changed.
+    case 'role.create':
+      return `Added the role ${str(a['title']) || e.entity_id || ''}`.trim();
+    case 'role.delete':
+      return `Removed the role ${str(b['title']) || e.entity_id || ''}`.trim();
+    case 'role.update': {
+      const title = str(a['title']) || str(b['title']) || e.entity_id || 'a role';
+      return JSON.stringify(a['grant'] ?? null) !== JSON.stringify(b['grant'] ?? null)
+        ? `Changed what the role ${title} can do`
+        : `Changed the role ${title}`;
+    }
   }
   const base = actionLabel(e.action, e.entity);
   const contact = e.entity === 'coordination_contact' && e.entity_id ? n?.contacts.get(e.entity_id) : '';
@@ -273,6 +284,12 @@ export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link
       link: '/access/audit-log/operational',
       query: { contact: e.entity_id },
     };
+  if (e.entity === 'role' && e.entity_id) {
+    const title = str(obj(e.after)['title']) || str(obj(e.before)['title']);
+    return e.action === 'role.delete'
+      ? { text: title || recordLabel(e.entity), link: null, query: null }
+      : { text: title || recordLabel(e.entity), link: '/access/roles', query: { id: e.entity_id } };
+  }
   return { text: recordLabel(e.entity), link: null, query: null };
 }
 

@@ -1,4 +1,4 @@
-import { rowDoubleClickButton, rowDoubleClickTarget } from './row-open';
+import { rowClickButton, rowDoubleClickButton, rowDoubleClickTarget } from './row-open';
 
 describe('rowDoubleClickTarget: a double click on a table row opens what the row links to (owner, 16 Dec 2026)', () => {
   const table = (cells: string) => {
@@ -38,5 +38,25 @@ describe('rowDoubleClickTarget: a double click on a table row opens what the row
     // A link-styled button that is not the row's opener (not first, not chosen) is never pressed.
     const u = table('<td class="c">x</td><td><button class="link">Edit</button></td>');
     expect(rowDoubleClickButton(u.querySelector('td.c'))).toBeNull();
+  });
+});
+
+describe('rowClickButton: a click anywhere on a row opens it beside the list (owner, 18 Dec 2026)', () => {
+  const table = (cells: string, cls = '') => {
+    const t = document.createElement('table');
+    t.innerHTML = `<tbody><tr class="${cls}">${cells}</tr></tbody>`;
+    document.body.appendChild(t);
+    return t;
+  };
+  afterEach(() => (document.body.innerHTML = ''));
+  it('presses the name button of the row', () => {
+    const t = table('<td><button class="link" aria-pressed="false">Content Editor 1</button></td><td class="c">Content editor</td>');
+    expect(rowClickButton(t.querySelector('td.c'))?.textContent).toBe('Content Editor 1');
+  });
+  it('leaves controls, links and rows that open on their own click alone', () => {
+    const t = table('<td><button class="link" aria-pressed="false">A</button></td><td><a class="l" href="/x">Open</a></td>');
+    expect(rowClickButton(t.querySelector('a.l'))).toBeNull();
+    const u = table('<td><button class="link" aria-pressed="false">B</button></td><td class="c">x</td>', 'rowpick');
+    expect(rowClickButton(u.querySelector('td.c'))).toBeNull();
   });
 });

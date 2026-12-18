@@ -1,13 +1,146 @@
-<header class="banner"><h1>Create staff account</h1><p>A new staff account for the portal.</p></header>
-<nav class="wrap"><a class="btn" routerLink="/access/admin-users">Back to admin users</a></nav>
-@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}@if(busy()||writing()){<p role="status" aria-busy="true">{{writing()?'Submitting once and reading current account…':'Reading current server records…'}}</p>}
-@if(!canRead()||authorityLost()){<section class="card"><h2>Sign in with your own staff account</h2><p>Admin users View is required. Creation is disabled while viewing as another person.</p></section>}@else{
-@if(pending();as p){<section class="card stack"><h2>Your entries are kept</h2><p>{{p.body.name}} · {{p.body.email}}</p><p>Barangays requested: {{scopeText(p.body.scope)}}. You can’t create another account until this one finishes.</p>@if(!creationResponse()){<p>Current existence does not prove that an earlier uncertain request created an account. No automatic retry is performed.</p>}<button class="btn" [disabled]="busy()||writing()||authorityLost()" (click)="readCurrent()">Read current staff account</button></section>}
-@if(!pending()){
- @if(!canGrant()||authorityLost()){<section class="card"><h2>Creation permission unavailable</h2><p>Grant on Permissions is required in addition to Admin users View. A role label does not grant this action.</p></section>}
- @else if(!catalog()&&!busy()){<section class="card"><h2>The barangay list couldn’t be loaded</h2><button class="btn" (click)="loadCatalog()">Retry current catalog</button></section>}
- @else if(catalog();as c){@if(!c.capabilities.grant){<p class="note warn">The server currently does not permit Grant. No creation request will be sent.</p>}<form class="card stack" (ngSubmit)="prepareReview()"><h2>1. Staff details and barangays</h2><fieldset class="stack" [disabled]="busy()||writing()||storageError()"><label class="field">Staff display name<span class="req-mark" aria-hidden="true">*</span><input name="staff-name" aria-required="true" maxlength="120" required [ngModel]="form().name" (ngModelChange)="set('name',$event)" /></label><label class="field">Staff email<span class="req-mark" aria-hidden="true">*</span><input name="staff-email" aria-required="true" type="email" email maxlength="320" required [ngModel]="form().email" (ngModelChange)="set('email',$event)" /></label><label class="field">Descriptive role title (Optional)<input name="staff-role" maxlength="120" [ngModel]="form().role_title" (ngModelChange)="set('role_title',$event)" /></label><label class="field"><span class="named">Barangays they work in<span class="req-mark" aria-hidden="true">*</span><app-info about="Barangays they work in"><p>The account starts with no permissions; give it access in Permissions. Choosing barangays doesn’t give any page or action permissions.</p></app-info></span><select name="staff-scope" aria-required="true" required [ngModel]="scopeMode()" (ngModelChange)="setScope($event)"><option value="">Choose barangays</option><option value="none">No barangays assigned</option><option value="barangays">Selected barangays</option><option value="lgu">Whole LGU</option></select></label>@if(scopeMode()==='barangays'){<fieldset class="scope-list"><legend>Registered barangays</legend>@for(b of c.barangays;track b.id){<label class="check"><input type="checkbox" [name]="'scope-'+b.id" [ngModel]="selected().includes(b.id)" (ngModelChange)="toggle(b.id,$event)" />{{b.name}}</label>}</fieldset>}<button class="btn" [disabled]="!valid()">Review account details</button></fieldset></form>}
- @if(review()){<section class="card stack"><h2>2. Review before creating</h2><p>{{body().name}} · {{body().email}}</p><p>Descriptive title: {{body().role_title||'Custom'}} · barangays requested: {{scopeText(body().scope)}}</p><p>The new account starts without grants and is not a Super Admin. Submit once; a missing response requires current lookup rather than another POST.</p><button class="btn primary" [disabled]="!canSubmit()" (click)="submit()">Create account once</button></section>}
+<app-page-frame
+  [tab]="accessTab"
+  active="admin-users"
+  title="Create staff account"
+  [live]="true"
+  [backTo]="{ label: 'Admin users', link: '/access/admin-users' }"
+  desc="Name, email and role. The role gives what they can do; you can change anything on their page afterwards."
+/>
+@if(error()){
+<p class="note bad" role="alert">{{error()}}</p>
+}@if(notice()){
+<p [appDidNote]="notice()" role="status">{{notice()}}</p>
+}@if(busy()||writing()){
+<p role="status" aria-busy="true">{{writing()?'Creating the account…':'Reading the roles and barangays…'}}</p>
+} @if(!canRead()||authorityLost()){
+<section class="card">
+  <h2>Sign in with your own staff account</h2>
+  <p>Creating an account needs Admin users. It can't be done while you're seeing the portal as someone else.</p>
+</section>
+}@else{ @if(pending();as p){
+<section class="card stack">
+  <h2>Your entries are kept</h2>
+  <p>{{p.body.name}} · {{p.body.email}}</p>
+  <p>We couldn't tell whether the account was created, so it won't be sent again. Check whether it exists first.</p>
+  <button class="btn" [disabled]="busy()||writing()||authorityLost()" (click)="readCurrent()">Check whether it exists</button>
+</section>
+} @if(!pending()){ @if(!canGrant()||authorityLost()){
+<section class="card">
+  <h2>You can't create accounts</h2>
+  <p>Creating an account needs the Grant action on Permissions as well as Admin users.</p>
+</section>
+} @else if(!catalog()&&!busy()){
+<section class="card">
+  <h2>The barangay list couldn't be loaded</h2>
+  <button class="btn" (click)="loadCatalog()">Try again</button>
+</section>
+} @else if(catalog();as c){@if(!c.capabilities.grant){
+<p class="note warn">The server isn't allowing new access right now, so no account can be created.</p>
 }
-@if(account();as u){<section class="card stack"><h2>Current server account</h2><p>{{u.name}} · {{u.email}} · {{w(u.role)}}</p><p>{{u.super_admin?'Protected Super Admin':'Standard staff account'}} · covers {{scopeText(u.scope)}}</p><p>Current access groups: {{accessGroupCount(u)}}. Check their permissions separately: having an account doesn’t give access.</p>@if(canPermissions()){<a class="btn primary" routerLink="/access/admin-users" [queryParams]="{person:u.person_id}">Open {{u.name}} in Admin users</a><p>Their role, sections, office assignments and emergency contacts are all set there. Sakuna queues also need an office assignment; with a function but no office the queue stays empty.</p>}@if(pending()){<button class="btn" [disabled]="busy()||writing()" (click)="finish()">Use current account record and clear submitted status</button>}</section>}
-}
+<form class="card stack" (ngSubmit)="create()">
+  <fieldset class="stack" [disabled]="busy()||writing()||storageError()">
+    <div class="two">
+      <label class="field"
+        >Name<span class="req-mark" aria-hidden="true">*</span
+        ><input
+          name="staff-name"
+          aria-required="true"
+          maxlength="120"
+          required
+          autocomplete="off"
+          [ngModel]="form().name"
+          (ngModelChange)="set('name',$event)"
+      /></label>
+      <label class="field"
+        >Email<span class="req-mark" aria-hidden="true">*</span
+        ><input
+          name="staff-email"
+          aria-required="true"
+          type="email"
+          email
+          maxlength="320"
+          required
+          autocomplete="off"
+          [ngModel]="form().email"
+          (ngModelChange)="set('email',$event)"
+      /></label>
+    </div>
+    @if(roles().length){
+    <label class="field"
+      >Role<span class="req-mark" aria-hidden="true">*</span
+      ><select name="staff-role" aria-required="true" required [ngModel]="roleKey()" (ngModelChange)="chooseRole($event)">
+        <option value="">Choose a role</option>
+        @for(g of roleGroups();track g.office){
+        <optgroup [label]="g.office">
+          @for(r of g.roles;track r.key){
+          <option [value]="r.key">{{r.title}}</option>
+          }
+        </optgroup>
+        }
+      </select></label
+    >
+    @if(role();as r){
+    <dl class="preview" aria-label="What this role gives">
+      <div>
+        <dt>What they can do</dt>
+        <dd>{{sectionsOf(r)}}</dd>
+      </div>
+      @if(r.office){
+      <div>
+        <dt>Their office</dt>
+        <dd>{{r.office}}<small>Their Sakuna offices and emergency contacts start here.</small></dd>
+      </div>
+      }
+    </dl>
+    } } @else {
+    <p class="note warn">
+      The list of roles couldn't be read, so the account starts with no access. Give it a role on their page afterwards.
+    </p>
+    }
+    <label class="field"
+      ><span class="named"
+        >Barangays<span class="req-mark" aria-hidden="true">*</span
+        ><app-info about="Barangays"
+          ><p>
+            The residents and records they work with. A whole-LGU role starts with Whole LGU; a barangay role needs at least one barangay.
+          </p></app-info
+        ></span
+      ><select name="staff-scope" aria-required="true" required [ngModel]="scopeMode()" (ngModelChange)="setScope($event)">
+        <option value="">Choose barangays</option>
+        <option value="lgu">Whole LGU</option>
+        <option value="barangays">Only these barangays</option>
+        <option value="none">None yet</option>
+      </select></label
+    >
+    @if(scopeMode()==='barangays'){
+    <fieldset class="scope-list">
+      <legend>Barangays</legend>
+      @for(b of c.barangays;track b.id){<label class="check"
+        ><input
+          type="checkbox"
+          [name]="'scope-'+b.id"
+          [ngModel]="selected().includes(b.id)"
+          (ngModelChange)="toggle(b.id,$event)"
+        />{{b.name}}</label
+      >}
+    </fieldset>
+    }
+    <div class="wrap">
+      <button class="btn primary" [disabled]="!createReady()">Create account</button
+      ><a class="btn" routerLink="/access/admin-users">Cancel</a>
+    </div>
+    @if(!valid()&&touched()){
+    <p class="hint">{{missing()}}</p>
+    }
+  </fieldset>
+</form>
+} } @if(account();as u){
+<section class="card stack">
+  <h2>{{u.name}}'s account is ready</h2>
+  <p>{{u.email}} · {{w(u.role)}} · {{scopeText(u.scope)}}</p>
+  @if(roleProblem()){
+  <p class="note warn">{{roleProblem()}}</p>
+  }<a class="btn primary" routerLink="/access/admin-users" [queryParams]="{person:u.person_id}">Open {{u.name}} in Admin users</a
+  >@if(pending()){<button class="btn" [disabled]="busy()||writing()" (click)="finish()">Done</button>}
+</section>
+} }

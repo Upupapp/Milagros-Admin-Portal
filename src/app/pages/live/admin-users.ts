@@ -12,6 +12,8 @@ import { Icon } from '../../core/ui';
 import { CoordinationApi, scopeWords } from '../../core/coordination-api';
 import { contactActionWords, contactActions } from '../../core/contacts-access';
 import { load as loadSaved, save as saveSaved } from '../../core/persist';
+import { DOMAINS, DomainSpec, Holding, OfficeAccessApi, Ref, hasFunction } from '../../core/office-access-api';
+import { fillContactsFromRole, fillOfficesFromRole, fillWords } from '../../core/office-fill';
 
 /** A role change within this long of the one before it, back to what that one replaced, is a Put back of it. */
 const PUT_BACK_WINDOW_MS = 30 * 60 * 1000;
@@ -55,6 +57,31 @@ export function contactsFrom(have: readonly string[], role: readonly string[]): 
   if (same) return 'Their role lets them ' + lower + '.';
   return (role.includes('View') ? 'Changed here: they can ' : 'Given here: they can ') + lower + '.';
 }
+/**
+ * Owner, 18 Dec 2026 ("role first, then their own changes"): how a person's access differs from their role's, by
+ * section: sections they have beyond the role, sections of the role they lack, and sections both have but with
+ * different pages or actions inside.
+ */
+export interface RoleDiff {
+  extra: string[];
+  missing: string[];
+  inside: string[];
+}
+export function roleDifference(have: Grant | undefined, role: Grant | undefined, label: (tab: string) => string): RoleDiff {
+  const h = have ?? {},
+    r = role ?? {};
+  const out: RoleDiff = { extra: [], missing: [], inside: [] };
+  for (const t of Object.keys(h)) if (!r[t]) out.extra.push(label(t));
+  for (const t of Object.keys(r)) if (!h[t]) out.missing.push(label(t));
+  for (const t of Object.keys(h))
+    if (r[t]) {
+      const a = grantKeys({ [t]: h[t] }),
+        b = grantKeys({ [t]: r[t] });
+      if (a.size !== b.size || [...a].some((k) => !b.has(k))) out.inside.push(label(t));
+    }
+  return out;
+}
+export const sameAsRole = (d: RoleDiff) => !d.extra.length && !d.missing.length && !d.inside.length;
 export function sectionsFrom(have: Grant | undefined, role: Grant | undefined): string {
   if (!role) return 'Set by their role, and any changes made here.';
   const h = grantKeys(have),
@@ -104,7 +131,7 @@ interface RoleUndo {
 }
 const UNDO_KEY = 'role-undo';
 const PUT_BACKS_KEY = 'role-put-backs';
-type Act = { kind: 'role' } | { kind: 'scope' } | { kind: 'disable' } | { kind: 'enable' } | { kind: 'delete' };
+type Act = { kind: 'role' } | { kind: 'reset' } | { kind: 'scope' } | { kind: 'disable' } | { kind: 'enable' } | { kind: 'delete' };
 
 /** The same tree in one key order, so two reads of the same access compare equal. */
 function canon(v: unknown): unknown {
@@ -175,9 +202,23 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
               <div class="btns">@if (undoFor(u)) { <button type="button" class="btn small" [disabled]="busy()" [attr.aria-label]="'Put back the old role of ' + u.name" (click)="putBack(u)">Put back</button> }@if (!lockReason(u) && may('Grant')) { <button type="button" class="btn small" [attr.aria-label]="'Change the role of ' + u.name" (click)="start({ kind: 'role' })">Change</button> }</div></li>
             <li><div class="av2"><span class="lbl">Barangays</span><b>{{ scope(u.scope) }}</b>@if (upd(u, 'scope')) { <span class="pill tone-gold upd">Updated</span> }</div>@if (!lockReason(u) && may('Grant')) { <button type="button" class="btn small" [attr.aria-label]="'Change the barangays of ' + u.name" (click)="start({ kind: 'scope' })">Change</button> }</li>
             <!-- One person page (owner, 18 Dec 2026): everything about a person is changed from here; each Change opens their own page. -->
-            <li><div class="av2"><span class="lbl">Sections they can open</span><b>{{ access(u) }}</b>@if (upd(u, 'tab_count')) { <span class="pill tone-gold upd">Updated</span> }<span class="hint">{{ sectionsHint(u) }}</span></div>@if (mayChangeSections(u)) { <a class="btn small" routerLink="/access/permissions" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the sections ' + u.name + ' can open'">Change</a> }</li>
+            <li><div class="av2"><span class="lbl">What they can do</span><b>{{ access(u) }}</b>@if (upd(u, 'tab_count')) { <span class="pill tone-gold upd">Updated</span> }
+                @if (u.super_admin) { <span class="hint">The Super Admin opens everything.</span> }
+                @else if (diffFromRole(u); as d) {
+                  @if (!roleOf(u)) { <span class="hint">Set here; their role isn't in the list of roles.</span> }
+                  @else if (same(d)) { <span class="hint">Comes with the role.</span> }
+                  @else {
+                    <span class="hint">Different from the role:</span>
+                    <ul class="diff">
+                      @if (d.extra.length) { <li><span class="k">Added here</span> {{ d.extra.join(', ') }}</li> }
+                      @if (d.missing.length) { <li><span class="k">Taken away here</span> {{ d.missing.join(', ') }}</li> }
+                      @if (d.inside.length) { <li><span class="k">Other pages or actions</span> {{ d.inside.join(', ') }}</li> }
+                    </ul>
+                    @if (mayReset(u)) { <button type="button" class="btn small reset" [disabled]="busy()" (click)="start({ kind: 'reset' })" [attr.aria-label]="'Give ' + u.name + ' their role’s access again'">Back to the role's access</button> }
+                  }
+                }</div>@if (mayChangeSections(u)) { <a class="btn small" routerLink="/access/permissions" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change what ' + u.name + ' can do'">Change</a> }</li>
             @if (mayOpenDirectoryAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Emergency contacts</span><b>{{ areaText(u) }}</b><span class="hint">{{ contactWords(u) }}</span>@if (mayLetThemSee(u)) { <button type="button" class="btn small seeview" [disabled]="busy()" (click)="letThemSee(u)" [attr.aria-label]="'Let ' + u.name + ' see contacts (view only)'" title="View only: they can see contacts, not change them"><app-icon name="eye" [size]="14" />Let them see contacts</button> }</div><a class="btn small" routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the emergency contacts of ' + u.name">Change</a></li>}
-            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Office assignments</span><span class="hint">Which offices' records they work on, per section.</span></div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the office assignments of ' + u.name">Change</a></li>}
+            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Office assignments</span>@if (officeSum(u); as o) { @if (o.held.length) { <b>{{ o.held.length > 2 ? o.held[0] + ' and ' + (o.held.length - 1) + ' more offices' : o.held.join(' and ') }}</b><span class="hint">In {{ o.sections }} Sakuna {{ o.sections === 1 ? 'section' : 'sections' }}</span> } @else if (!o.empty.length) { <b>None needed</b><span class="hint">They don't work on a Sakuna queue.</span> } @if (o.empty.length) { <span class="hint warn">Needs an office for {{ o.empty.join(', ') }}: that queue is empty for them until then.</span> } } @else { <span class="hint">Which offices' records they work on in Sakuna.</span> }</div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the office assignments of ' + u.name">Change</a></li>}
             @if (mayManageIntakeAssignments()) {<li><div class="av2"><span class="lbl">Relief reviews</span><span class="hint">Which relief requests they review.</span></div><a class="btn small" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>}
           </ul>
           @if (maySeeAs(u)) { <button type="button" class="btn seeas" [disabled]="busy()" (click)="seeAs(u)"><app-icon name="eye" [size]="16" />See the portal as {{ u.name }}</button> }
@@ -210,6 +251,17 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
               </dl>
             }
           }
+          @case ('reset') {
+            @if (diffFromRole(picked()!); as d) {
+              <p>{{ picked()?.name }} gets exactly what the role {{ picked()?.role }} gives:</p>
+              <ul class="gone">
+                @if (d.extra.length) { <li>Loses {{ d.extra.join(', ') }}</li> }
+                @if (d.missing.length) { <li>Gets back {{ d.missing.join(', ') }}</li> }
+                @if (d.inside.length) { <li>{{ d.inside.join(', ') }}: pages and actions go back to the role's</li> }
+              </ul>
+            }
+            <p class="muted">Their barangays, emergency contacts and office assignments stay as they are.</p>
+          }
           @case ('scope') {
             <label class="opt"><input type="radio" name="sc" [checked]="lgu()" (change)="lgu.set(true)" /> Whole LGU</label>
             <label class="opt"><input type="radio" name="sc" [checked]="!lgu()" (change)="lgu.set(false)" /> Only these barangays</label>
@@ -237,13 +289,20 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     .who { display: flex; align-items: center; gap: var(--s-3); } .who h2 { margin: 0; font-size: var(--fs-lg); }
     .wn { flex: 1; min-width: 0; } .wn p { margin: 0; font-size: var(--fs-xs); color: var(--muted); } .who .pill { flex: none; }
     .acc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-md); }
-    .acc li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); }
-    .acc li + li { border-top: 1px solid var(--line); }
+    .acc > li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); }
+    .acc > li + li { border-top: 1px solid var(--line); }
     .av2 { flex: 1; min-width: 0; display: grid; gap: var(--s-0); }
     .av2 .lbl { font-size: var(--fs-xs); color: var(--muted); }
     .av2 b { font-weight: 500; color: var(--ink); font-size: var(--fs-sm); }
     .av2 .hint { font-size: var(--fs-xs); color: var(--muted); }
+    .av2 .hint.warn { color: var(--gold-800); }
     .av2 .seeview { align-self: flex-start; white-space: nowrap; margin-top: var(--s-1); display: inline-flex; align-items: center; gap: var(--s-1); }
+    .av2 .reset { align-self: flex-start; white-space: nowrap; margin-top: var(--s-1); }
+    ul.diff { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-sm); }
+    ul.diff li { display: block; padding: 0; border: 0; }
+    ul.diff .k { color: var(--muted); }
+    ul.diff .k::after { content: ':'; }
+    ul.gone { margin: 0; padding-left: var(--s-5); }
     .acc .btn.small { flex: none; }
     .acc .btns { display: flex; flex-direction: column; gap: var(--s-1); flex: none; }
     .preview { margin: 0; display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); border: 1px solid var(--line); font-size: var(--fs-sm); }
@@ -309,6 +368,7 @@ export class LiveAdminUsers {
   protected readonly chosen = signal<string[]>([]);
   private readonly me = computed(() => this.accessSvc.current());
   private readonly coord = inject(CoordinationApi);
+  private readonly offices = inject(OfficeAccessApi);
   /** Flow 4: each person's emergency contacts area in words, by person id (null when it could not be read). */
   protected readonly areas = signal<ReadonlyMap<string, string | null>>(new Map());
   private areaNames: Promise<{ barangays: Map<string, string>; offices: Map<string, string> }> | null = null;
@@ -412,6 +472,44 @@ export class LiveAdminUsers {
       offices: new Map((c?.choices?.offices ?? []).map((x) => [x.id, x.name] as const)),
     })));
   }
+  /** Each Sakuna section's office assignments, read once per visit (fresh after a change on this page). */
+  private officeLists?: Promise<{ d: DomainSpec; holdings: Map<string, Holding>; offices: Ref[] }[]>;
+  protected readonly offSums = signal<Map<string, { held: string[]; sections: number; empty: string[] } | null>>(new Map());
+  protected officeSum(u: AdminUser) {
+    return this.offSums().get(u.person_id) ?? null;
+  }
+  /** Reads which offices the person holds in each Sakuna section, for the panel's Office assignments row. */
+  private async readOffices(u: AdminUser | null, fresh = false) {
+    if (fresh) {
+      this.officeLists = undefined;
+      this.offSums.set(new Map());
+    }
+    if (!u || u.super_admin || !this.mayOpenOfficeAccess()) return;
+    const superAdmin = !!this.me()?.superAdmin;
+    try {
+      const lists = await (this.officeLists ??= Promise.all(
+        DOMAINS.filter((d) => !d.superAdminOnly || superAdmin).map(async (d) => ({ d, ...(await this.offices.holdings(d)) })),
+      ));
+      const byOffice = new Map<string, string[]>();
+      const empty: string[] = [];
+      const person = { superAdmin: false, tabs: u.person?.tabs ?? {} };
+      for (const { d, holdings, offices } of lists) {
+        const ids = holdings.get(u.person_id)?.office_ids ?? [];
+        for (const id of ids) {
+          const name = offices.find((o) => o.id === id)?.name ?? 'An office';
+          byOffice.set(name, [...(byOffice.get(name) ?? []), d.item]);
+        }
+        if (!ids.length && hasFunction(person, d)) empty.push(d.item);
+      }
+      // Short on the panel (owner: "be very mindful of the ui"): the offices by name, how many sections; Change shows which.
+      const held = [...byOffice.keys()];
+      const sections = new Set([...byOffice.values()].flat()).size;
+      this.offSums.update((m) => new Map(m).set(u.person_id, { held, sections, empty }));
+    } catch {
+      this.officeLists = undefined;
+      this.offSums.update((m) => new Map(m).set(u.person_id, null));
+    }
+  }
   /** Reads the person's contacts area for the panel's Emergency contacts row. */
   private async readArea(u: AdminUser | null) {
     if (!u || u.super_admin || !this.mayOpenDirectoryAccess()) return;
@@ -468,6 +566,7 @@ export class LiveAdminUsers {
       const wanted = this.route.snapshot.queryParamMap?.get('person');
       if (!p && wanted) this.picked.set(this.items().find((x) => x.person_id === wanted) ?? null);
       void this.readArea(this.picked());
+      void this.readOffices(this.picked(), true);
       void this.readLastChange(this.picked());
     } catch (e) {
       if (!cursor) this.items.set([]);
@@ -482,6 +581,18 @@ export class LiveAdminUsers {
     if (u.super_admin) return 'Everything (Super Admin)';
     const tabs = Object.keys(u.person?.tabs ?? {});
     return tabs.length ? tabs.map((t) => tabByKey(t)?.label ?? t).join(', ') : 'No access yet';
+  }
+  protected roleOf(u: AdminUser) {
+    return this.roles().find((r) => r.key === u.role_key) ?? null;
+  }
+  /** Their sections compared with their role's: empty when they match. */
+  protected diffFromRole(u: AdminUser) {
+    return roleDifference(u.person?.tabs, this.roleOf(u)?.grant, (t) => tabByKey(t)?.label ?? t);
+  }
+  /** "Back to the role's access": gives their role again, which needs Grant and Revoke on Admin users. */
+  protected readonly same = sameAsRole;
+  protected mayReset(u: AdminUser) {
+    return !u.super_admin && !!this.roleOf(u) && !this.lockReason(u) && this.may('Grant') && this.may('Revoke');
   }
   protected sectionsHint(u: AdminUser) {
     if (u.super_admin) return 'The Super Admin opens everything.';
@@ -584,6 +695,7 @@ export class LiveAdminUsers {
   protected pick(u: AdminUser) {
     this.picked.set(u);
     if (!this.areas().has(u.person_id)) void this.readArea(u);
+    if (!this.offSums().has(u.person_id)) void this.readOffices(u);
     void this.readLastChange(u);
     this.notice.set('');
     this.problem.set('');
@@ -610,6 +722,7 @@ export class LiveAdminUsers {
     const n = this.picked()?.name ?? '';
     return {
       role: 'Give a role to ' + n,
+      reset: 'Give ' + n + " their role's access again?",
       scope: 'Barangays for ' + n,
       disable: 'Turn off ' + n + "'s account?",
       enable: 'Turn on ' + n + "'s account?",
@@ -617,7 +730,14 @@ export class LiveAdminUsers {
     }[a.kind];
   }
   protected actLabel(a: Act) {
-    return { role: 'Give the role', scope: 'Save barangays', disable: 'Turn off', enable: 'Turn on', delete: 'Delete' }[a.kind];
+    return {
+      role: 'Give the role',
+      reset: "Back to the role's access",
+      scope: 'Save barangays',
+      disable: 'Turn off',
+      enable: 'Turn on',
+      delete: 'Delete',
+    }[a.kind];
   }
 
   /** Flow 4: gives back the role they had before it was changed here, and exactly the sections and barangays they had. */
@@ -651,6 +771,41 @@ export class LiveAdminUsers {
     }
   }
 
+  /**
+   * Owner, 18 Dec 2026: after a role is given, their Sakuna offices and their emergency contacts start as the role's
+   * office, only where they have none yet. A failure here never undoes the role; it says what to do instead.
+   */
+  private async fillOffices(u: AdminUser, roleKey: string): Promise<string> {
+    const role = this.roles().find((r) => r.key === roleKey);
+    if (!role?.office) return '';
+    try {
+      const fresh = await this.api.get<AdminUser>('/staff/users/' + encodeURIComponent(u.id));
+      const me = this.accessSvc.signedIn();
+      const r = await fillOfficesFromRole(
+        this.offices,
+        { personId: u.person_id, profileId: u.id, tabs: fresh.person?.tabs ?? {} },
+        role.office,
+        !!me?.superAdmin && !this.accessSvc.viewingAs(),
+      );
+      let words = fillWords(r, role.office);
+      try {
+        words = (
+          words +
+          ' ' +
+          (await fillContactsFromRole(
+            this.coord,
+            { personId: u.person_id, tabs: fresh.person?.tabs ?? {}, scope: fresh.scope },
+            role.office,
+          ))
+        ).trim();
+      } catch (e) {
+        words += " Their emergency contacts couldn't be set from the role (" + describeError(e) + '); choose them on their page.';
+      }
+      return words;
+    } catch (e) {
+      return "Their Sakuna offices couldn't be filled from the role (" + describeError(e) + '); set them in Office assignments.';
+    }
+  }
   protected async run(a: Act) {
     const u = this.picked()!;
     const base = '/staff/users/' + encodeURIComponent(u.id);
@@ -663,6 +818,7 @@ export class LiveAdminUsers {
         const to = this.roleKey();
         await this.api.post(base + '/apply-role', { role_key: to, expected_version: ev });
         done = u.name + ' now has the role ' + (this.roles().find((r) => r.key === to)?.title ?? to) + '.';
+        done = (done + ' ' + (await this.fillOffices(u, to))).trim();
         // Flow 4: what they had before, for "Put back" (kept from the first change, so a second change still goes back to the start).
         const had = this.undos()[u.person_id];
         if (u.role_key && u.role_key !== to)
@@ -681,6 +837,9 @@ export class LiveAdminUsers {
                 },
           );
         if (had && had.fromKey === to && same(had.tabs, u.person?.tabs ?? {})) this.setUndo(u.person_id, null);
+      } else if (a.kind === 'reset') {
+        await this.api.post(base + '/apply-role', { role_key: u.role_key, expected_version: ev });
+        done = (u.name + ' has the access of the role ' + u.role + ' again. ' + (await this.fillOffices(u, u.role_key ?? ''))).trim();
       } else if (a.kind === 'scope') {
         await this.api.put(base + '/grants', {
           scope: this.lgu() ? 'lgu' : this.chosen(),

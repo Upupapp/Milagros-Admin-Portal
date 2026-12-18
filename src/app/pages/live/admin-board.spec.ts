@@ -268,9 +268,10 @@ describe('A5 roles (API mode)', () => {
     // The first role is open on the right, chosen in the list.
     expect(big().querySelector('h2')!.textContent!.trim()).toBe('MSWDO staff');
     expect(first.getAttribute('aria-pressed')).toBe('true');
-    // Flow 4 (17 Dec 2026): the Access control tab row, as on Permissions and the Audit log, and what the role allows with contacts.
-    expect(body.querySelector('app-access-tabs a[href="/access/roles/disaster"]')!.textContent!.trim()).toBe('Emergency contacts');
+    // Owner, 18 Dec 2026: Roles is one page; what a role can do (with emergency contacts too) is on the role, with Change.
+    expect(body.querySelector('app-access-tabs nav')).toBeNull();
     expect(text()).toContain('With emergency contacts');
+    expect(text()).toContain('What this role can do');
     // The level filter.
     click('Head', '.seg button');
     expect(names()).toEqual(['Municipal Health Officer']);
@@ -312,7 +313,7 @@ describe('A5 roles (API mode)', () => {
       ]),
     );
     expect(boxes).toMatchObject({ Office: 'Not recorded', Group: 'Custom', 'Held by': 'Nobody yet', Note: 'Not recorded' });
-    expect(big().querySelector('.tags')!.textContent).toContain('No access yet');
+    expect(big().querySelector('.tags')!.textContent).toContain('Nothing yet. Press Change to choose what this role can do.');
     expect(Array.from(big().querySelectorAll('.dact button')).map((b) => b.textContent!.trim())).toEqual(['Edit', 'Delete']);
     // Flow 4: no technical foot line; the chips already say Built-in or Added here.
     expect(big().textContent).not.toContain('Delete shows only');

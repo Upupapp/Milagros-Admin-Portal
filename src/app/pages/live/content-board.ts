@@ -90,7 +90,7 @@ const PAGE = 50;
               @for (c of m.boxes; track c.label) { <div><dt>{{ c.label }}</dt><dd [class.unset]="['Not recorded', 'Nobody yet'].includes(show(c, x))">{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
             </dl>
             @if (m.tags; as t) {
-              <div class="tags"><h3>{{ t.label }}@if (isUpdated(x, t.keys)) { <span class="pill tone-gold upd">Updated</span> }</h3>
+              <div class="tags"><div class="thead"><h3>{{ t.label }}@if (isUpdated(x, t.keys)) { <span class="pill tone-gold upd">Updated</span> }</h3>@if (t.change && canEdit(x)) { <a class="btn small" [routerLink]="t.change(x).link" [queryParams]="t.change(x).query" [attr.aria-label]="t.change(x).label">Change</a> }</div>
                 <div class="chips">@for (g of t.of(x); track g) { <span class="pill plain tone-brand-soft tag">{{ g }}</span> } @empty { <span class="muted">{{ t.none }}</span> }</div>
               </div>
             }
@@ -312,6 +312,7 @@ const PAGE = 50;
     .boxes dd.unset { font-weight: 400; color: var(--slate); }
     .tags { display: flex; flex-direction: column; gap: var(--s-2); }
     .tags h3 { font-size: var(--fs-sm); font-weight: 500; color: var(--slate); }
+    .tags .thead { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
     .tag { font-size: var(--fs-sm); }
     .mfoot { margin-top: var(--s-2); font-size: var(--fs-xs); }
     @media (max-width: 960px) { .master { grid-template-columns: minmax(0, 1fr); } .dtop { flex-wrap: wrap; } }
@@ -325,7 +326,8 @@ export class LiveContentBoard {
   protected readonly area: Area = { ...AREAS, ...A5_AREAS }[this.snap.data['area'] as string];
   /** Balita (until B2): /balita/balita-posts/:id opens that post, /new opens a new one. */
   private deepLink: { id: string | null; create: boolean } | null = {
-    id: this.snap.paramMap.get('id'),
+    // Also ?id= (Roles › a role, from the role's own pages: "‹ Municipal Administrator").
+    id: this.snap.paramMap.get('id') ?? this.snap.queryParamMap?.get('id') ?? null,
     create: !!this.snap.data['create'],
   };
   protected readonly tab = tabByKey(this.area.tab)!;

@@ -102,7 +102,6 @@ export const routes: Routes = [
         ['sakuna/hotlines/coordination', 'directory', 'sakuna', 'coordination-directory'],
         ['sakuna/coordination-directory', 'directory', 'sakuna', 'coordination-directory'],
         ['sakuna/hotlines/verify/:id', 'verify', 'sakuna', 'coordination-directory'],
-        ['access/roles/disaster', 'roles', 'access', 'roles'],
         ['access/permissions/operational', 'matrix', 'access', 'permissions'],
         ['access/audit-log/operational', 'audit', 'access', 'audit-log'],
       ].map(([path, view, tab, sub]): Routes[number] => ({
@@ -118,7 +117,6 @@ export const routes: Routes = [
       ...[
         ['sakuna/hotlines/coordination', 'directory', 'sakuna', 'hotlines'],
         ['sakuna/hotlines/verify/:id', 'verify', 'sakuna', 'hotlines'],
-        ['access/roles/disaster', 'roles', 'access', 'roles'],
         ['access/permissions/operational', 'matrix', 'access', 'permissions'],
         ['access/audit-log/operational', 'audit', 'access', 'audit-log'],
       ].map(([path, view, tab, sub]): Routes[number] => ({
@@ -1345,6 +1343,18 @@ export const routes: Routes = [
         title: 'Branding · Milagros Admin',
         loadComponent: () => import('./pages/live/settings-live').then((m) => m.LiveBranding),
       },
+      // Owner, 18 Dec 2026: what each role can do with emergency contacts is part of the role's own access
+      // (Roles › a role › What this role can do), so the separate table is gone; its old address opens Roles.
+      { path: 'access/roles/disaster', pathMatch: 'full', redirectTo: '/access/roles' },
+      {
+        // Owner, 18 Dec 2026: what a role gives is set on the role, with the same editor as a person's.
+        path: 'access/roles/access',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'access', sub: 'roles' },
+        title: 'What this role can do · Milagros Admin',
+        loadComponent: () => import('./pages/live/role-access').then((m) => m.RoleAccessPage),
+      },
       {
         path: 'access/roles',
         canMatch: [apiMode],
@@ -1352,6 +1362,15 @@ export const routes: Routes = [
         data: { tab: 'access', sub: 'roles', area: 'roles' },
         title: 'Roles · Milagros Admin',
         loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+      },
+      {
+        // Owner, 18 Dec 2026: double-clicking an Audit log row opens that record's history.
+        path: 'access/audit-log/history',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'access', sub: 'audit-log' },
+        title: 'History · Milagros Admin',
+        loadComponent: () => import('./pages/live/record-history').then((m) => m.RecordHistoryPage),
       },
       {
         path: 'access/audit-log',

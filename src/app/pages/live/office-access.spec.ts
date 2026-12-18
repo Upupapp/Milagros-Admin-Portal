@@ -289,7 +289,7 @@ describe('office assignments page (API mode)', () => {
 
   it('shows the empty queue, assigns a command office and shows who holds it', async () => {
     const { settle, text, click, tick, button } = await open('/access/permissions/office-access?domain=command&person=mdr-synthetic');
-    await settle(() => text().includes('Queue empty: has Command & response but no office'));
+    await settle(() => text().includes('Needs an office: their incident queue is empty'));
     // One person page (owner, 18 Dec 2026): opened from the person in Admin users, only they show, with a way back to them
     // and no tab row or staff list.
     expect(document.querySelector('app-access-tabs nav.segbar')).toBeNull();
@@ -330,7 +330,7 @@ describe('office assignments page (API mode)', () => {
 
   it('opens the overview of everyone without a person, under Admin users (owner, 18 Dec 2026: nothing needed removed)', async () => {
     const { settle, text, click } = await open('/access/permissions/office-access?domain=command');
-    await settle(() => text().includes('Queue empty: has Command & response but no office'));
+    await settle(() => text().includes('Needs an office: their incident queue is empty'));
     // Not sent to Admin users: this is the one page that shows who holds which offices for every staff member.
     expect(TestBed.inject(Router).url).toBe('/access/permissions/office-access?domain=command');
     expect(text()).toContain('Why is a queue empty?');
@@ -399,7 +399,7 @@ describe('office assignments page (API mode)', () => {
     readDenied = true;
     const { settle, text, button } = await open('/access/permissions/office-access?domain=command&person=mdr-synthetic');
     await settle(() => text().includes('cannot read Command & response assignments'));
-    expect(text()).not.toContain('Queue empty');
+    expect(text()).not.toContain('Needs an office');
     expect(text()).toContain('Ask for View on Access control › Permissions');
     expect(() => button('Save assignment')).toThrow();
   });
@@ -531,6 +531,15 @@ describe('office assignments page (sample mode)', () => {
     await harness.navigateByUrl('/access/permissions/office-access');
     const body = harness.routeNativeElement!.ownerDocument.body;
     const text = () => body.textContent!.replace(/\s+/g, ' ');
+    // The list starts with the people this section concerns; MSWDO Staff 2 is under Everyone.
+    await until(
+      () => !!body.querySelector('select[aria-label=Show]'),
+      () => harness.detectChanges(),
+    );
+    const show = body.querySelector<HTMLSelectElement>('select[aria-label=Show]')!;
+    expect(show.selectedOptions[0].textContent).toContain('Can open it or has an office');
+    show.value = 'all';
+    show.dispatchEvent(new Event('change'));
     await until(
       () => text().includes('MSWDO Staff 2'),
       () => harness.detectChanges(),
@@ -554,7 +563,7 @@ describe('office assignments page (sample mode)', () => {
       .find((b) => b.textContent!.trim() === 'Save assignment')!
       .click();
     await until(
-      () => text().includes('Assigned, but cannot open Command & response yet'),
+      () => text().includes("Has an office, but can't open Command & response"),
       () => harness.detectChanges(),
     );
     expect(localStorage.length).toBeGreaterThan(0);

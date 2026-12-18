@@ -1,11 +1,16 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DidNote } from '../../core/did-note';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
-import { StaffCreateApi, CreateStaffBody } from '../../core/staff-create-api';
+import { StaffCreateApi, CreateStaffBody, StaffRoleOption } from '../../core/staff-create-api';
+import { tabByKey } from '../../core/nav';
+import { PageFrame } from '../page-frame';
+import { OfficeAccessApi } from '../../core/office-access-api';
+import { CoordinationApi } from '../../core/coordination-api';
+import { fillContactsFromRole, fillOfficesFromRole, fillWords } from '../../core/office-fill';
 import type { PermissionCatalog, PermissionUserDetail } from '../../core/admin-permissions-api';
 import { plainKey } from '../../core/plain-words';
 import { Toasts } from '../../core/toast';
@@ -35,16 +40,35 @@ export function validStaffCreatePending(value: unknown, actor: string): value is
 }
 @Component({
   selector: 'app-staff-create',
-  imports: [DidNote, FormsModule, RouterLink, InfoTip],
+  imports: [DidNote, FormsModule, RouterLink, InfoTip, PageFrame],
   templateUrl: './staff-create.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    ':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}input,select,textarea{max-width:100%;min-width:0}fieldset{min-width:0}p,dd,code{overflow-wrap:anywhere}.scope-list{max-height:18rem;overflow:auto}',
+    ':host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}input,select,textarea{max-width:100%;min-width:0}fieldset{min-width:0;border:0;padding:0;margin:0}p,dd,code{overflow-wrap:anywhere}.scope-list{max-height:18rem;overflow:auto}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s-3)}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}dl.preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--s-2);margin:0}dl.preview div{padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-wash)}dl.preview dt{font-size:var(--fs-sm);color:var(--muted)}dl.preview dd{margin:0;font-weight:500}dl.preview small{display:block;margin-top:var(--s-1);color:var(--muted);font-size:var(--fs-sm);font-weight:400}',
   ],
 })
 export class StaffCreatePage {
   readonly w = plainKey;
+  protected readonly accessTab = tabByKey('access')!;
   readonly api = inject(StaffCreateApi);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  /** Owner, 18 Dec 2026: a new account gets a role, and the role gives what it can do (common practice). */
+  readonly roles = signal<StaffRoleOption[]>([]);
+  readonly roleKey = signal('');
+  readonly role = computed(() => this.roles().find((r) => r.key === this.roleKey()) ?? null);
+  readonly roleProblem = signal('');
+  readonly touched = signal(false);
+  readonly roleGroups = computed(() => {
+    const by = new Map<string, StaffRoleOption[]>();
+    for (const r of this.roles()) {
+      const o = (r.office ?? '').trim() || 'Other roles';
+      by.set(o, [...(by.get(o) ?? []), r]);
+    }
+    return [...by]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([office, roles]) => ({ office, roles: roles.sort((a, b) => a.title.localeCompare(b.title)) }));
+  });
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
@@ -91,6 +115,7 @@ export class StaffCreatePage {
       b.role_title.length <= 120 &&
       ['none', 'lgu', 'barangays'].includes(this.scopeMode()) &&
       (this.scopeMode() !== 'barangays' || this.selected().length > 0) &&
+      (!this.roles().length || !!this.role()) &&
       this.selected().every((id) => this.catalog()?.barangays.some((b) => b.id === id))
     );
   });
@@ -106,6 +131,28 @@ export class StaffCreatePage {
       this.review() &&
       this.valid(),
   );
+  /** The form is complete and the account can be sent (Create account). */
+  readonly createReady = computed(
+    () =>
+      this.valid() &&
+      this.canGrant() &&
+      !!this.catalog()?.capabilities.grant &&
+      !this.authorityLost() &&
+      !this.busy() &&
+      !this.writing() &&
+      !this.pending() &&
+      !this.storageError(),
+  );
+  /** What is still missing, in words. */
+  readonly missing = computed(() => {
+    const b = this.body();
+    if (!b.name) return 'Type their name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)) return 'Type their email.';
+    if (this.roles().length && !this.role()) return 'Choose their role.';
+    if (!this.scopeMode()) return 'Choose their barangays.';
+    if (this.scopeMode() === 'barangays' && !this.selected().length) return 'Tick at least one barangay.';
+    return '';
+  });
   private epoch = 0;
   private controller: AbortController | null = null;
   constructor() {
@@ -167,8 +214,17 @@ export class StaffCreatePage {
     const epoch = this.epoch;
     this.busy.set(true);
     try {
-      const c = await this.api.catalog(this.controller?.signal);
-      if (epoch === this.epoch) this.catalog.set(c);
+      const [c, roles] = await Promise.all([
+        this.api.catalog(this.controller?.signal),
+        Promise.resolve()
+          .then(() => this.api.roles(this.controller?.signal))
+          .then((r) => r.items)
+          .catch(() => [] as StaffRoleOption[]),
+      ]);
+      if (epoch === this.epoch) {
+        this.catalog.set(c);
+        this.roles.set(roles);
+      }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
@@ -194,6 +250,30 @@ export class StaffCreatePage {
     this.form.update((f) => ({ ...f, [key]: value }));
     this.review.set(false);
     this.error.set('');
+  }
+  /** Choosing a role fills the title and the barangays it expects (whole LGU, or choose barangays). */
+  chooseRole(key: string) {
+    if (this.pending() || this.writing()) return;
+    this.roleKey.set(key);
+    const r = this.role();
+    this.form.update((f) => ({ ...f, role_title: r?.title ?? '' }));
+    if (r) {
+      this.scopeMode.set(r.scope === 'lgu' ? 'lgu' : 'barangays');
+      this.selected.set([]);
+    }
+    this.review.set(false);
+  }
+  /** The sections a role opens, by name. */
+  sectionsOf(r: StaffRoleOption) {
+    const tabs = Object.keys(r.grant ?? {});
+    return tabs.length ? tabs.map((t) => tabByKey(t)?.label ?? t).join(', ') : 'Nothing yet (set it in Roles)';
+  }
+  /** Create account: one press, no separate review step. */
+  async create() {
+    this.touched.set(true);
+    if (!this.createReady()) return;
+    this.review.set(true);
+    await this.submit();
   }
   setScope(value: string) {
     if (this.pending() || this.writing()) return;
@@ -287,14 +367,17 @@ export class StaffCreatePage {
         this.notice.set('The account was created, but this page could not note it. Do not create it again.');
         return;
       }
-      this.notice.set('The account was created without permissions. Loading its current record.');
-      this.toasts.success('Staff account created.');
+      this.notice.set(
+        this.role() ? 'Account created. Giving it its role…' : 'Account created. It has no access yet; give it a role on their page.',
+      );
+      if (!this.role()) this.toasts.success('Staff account created.');
       try {
         const current = await this.api.current(created.person_id, this.controller?.signal);
         if (epoch !== this.epoch) return;
         if (current.id !== created.id || current.person_id !== created.person_id)
           throw new ApiError(409, 'TARGET_MISMATCH', 'Current staff identity differs');
         this.account.set(current);
+        await this.giveRole(current, confirmed, epoch);
       } catch (e) {
         if (epoch === this.epoch) this.handle(e);
       }
@@ -312,6 +395,53 @@ export class StaffCreatePage {
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
+    }
+  }
+  /**
+   * The new account gets its role (replacing its empty access), then its Sakuna offices and emergency contacts start
+   * at the role's office. Then their page in Admin users opens, like other systems do after "Create user".
+   */
+  private async giveRole(created: PermissionUserDetail, p: Pending, epoch: number) {
+    const r = this.role();
+    if (!r) return;
+    try {
+      const withRole = await this.api.applyRole(created.id, r.key, created.version);
+      if (epoch !== this.epoch) return;
+      let words = '';
+      if (r.office) {
+        try {
+          const me = this.access.signedIn();
+          const tabs = withRole.person?.tabs ?? {};
+          const f = await fillOfficesFromRole(
+            this.injector.get(OfficeAccessApi),
+            { personId: created.person_id, profileId: created.id, tabs },
+            r.office,
+            !!me?.superAdmin && !this.access.viewingAs(),
+          );
+          words = fillWords(f, r.office);
+          words = (
+            words +
+            ' ' +
+            (await fillContactsFromRole(
+              this.injector.get(CoordinationApi),
+              { personId: created.person_id, tabs, scope: withRole.scope },
+              r.office,
+            ))
+          ).trim();
+        } catch {
+          words = "Their Sakuna offices and emergency contacts couldn't be set from the role; set them on their page.";
+        }
+      }
+      if (!this.clear(p)) return;
+      const done = `${created.name}'s account is ready with the role ${r.title}.`;
+      this.toasts.success(done);
+      await this.router.navigate(['/access/admin-users'], { queryParams: { person: created.person_id } });
+      if (words) this.toasts.success(words);
+    } catch (e) {
+      if (epoch === this.epoch)
+        this.roleProblem.set(
+          `The account was created, but the role ${r.title} couldn't be given (${describeError(e)}). Give it on their page.`,
+        );
     }
   }
   async readCurrent() {

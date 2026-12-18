@@ -226,6 +226,8 @@ export interface StaffRow {
   name: string;
   email: string | null;
   role: string;
+  /** The role last given (to fill their office from the role's office). */
+  role_key?: string | null;
   super_admin: boolean;
   disabled_at: string | null;
   person?: Pick<Person, 'superAdmin' | 'tabs'>;

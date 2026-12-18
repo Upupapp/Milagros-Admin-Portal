@@ -2,7 +2,7 @@ import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed,
 import { DidNote } from '../../core/did-note';
 import { displayLabel } from '../../core/display-text';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { opensFromPerson } from '../../core/guards';
@@ -30,6 +30,7 @@ import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
+import { GrantEditor, accessLines } from './grant-editor';
 
 type Pending = { schema: 1; actor: string; target_id: string; person_id: string; body: SavePermissionGrants };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -62,11 +63,11 @@ const empty = (): GrantDraft => ({ scope: [], tabs: {} });
 
 @Component({
   selector: 'app-live-permissions',
-  imports: [DidNote, FormsModule, RouterLink, PageFrame],
+  imports: [DidNote, FormsModule, RouterLink, PageFrame, GrantEditor],
   templateUrl: './permissions.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--s-2)}fieldset{min-width:0}input,select{max-width:100%;min-width:0}.scroll-x{overflow-x:auto}th,td{white-space:nowrap;vertical-align:top}table{min-width:720px;width:100%}.row-name{min-width:150px}.row-name,thead th:first-child{position:sticky;left:0;background:#fff;z-index:1}#permission-functions{scroll-margin-top:calc(var(--ctl-xl) + var(--s-8))}code,li{overflow-wrap:anywhere}small{display:block}.change-list{max-height:20rem;overflow:auto}.hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}.hint a{color:var(--brand-700);font-weight:500}.stale{border-left:3px solid var(--gold)}.stale h2{display:flex;align-items:center;gap:var(--s-2)}.stale ul{margin:0;padding-left:var(--s-5)}.stale li{color:var(--ink)}`,
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}.wrap{display:flex;flex-wrap:wrap;gap:var(--s-2)}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--s-2)}fieldset{min-width:0}input,select{max-width:100%;min-width:0}.scroll-x{overflow-x:auto}th,td{white-space:nowrap;vertical-align:top}table{min-width:720px;width:100%}.row-name{min-width:150px}.row-name,thead th:first-child{position:sticky;left:0;background:#fff;z-index:1}#permission-functions{scroll-margin-top:calc(var(--ctl-xl) + var(--s-8))}code,li{overflow-wrap:anywhere}small{display:block}.change-list{max-height:20rem;overflow:auto}.change-list h3{margin:var(--s-2) 0 var(--s-1);font-size:var(--fs-sm);font-weight:500;color:var(--muted)}.change-list ul{margin:0;padding-left:var(--s-5)}.hint{margin:0;font-size:var(--fs-sm);color:var(--muted)}.hint a{color:var(--brand-700);font-weight:500}`,
   ],
 })
 export class LivePermissionsPage {
@@ -90,6 +91,7 @@ export class LivePermissionsPage {
   /** One person page (owner, 18 Dec 2026): opened from a person in Admin users, that person is never chosen again here. */
   readonly fromPerson = opensFromPerson(this.access, this.route.snapshot.queryParamMap?.get('person'));
   /** The way back to the person in Admin users, above the page. */
+  private readonly router = inject(Router);
   readonly personBack = computed(() => {
     const t = this.target();
     return this.fromPerson && t ? { label: t.name, link: '/access/admin-users', query: { person: t.person_id } } : null;
@@ -122,11 +124,24 @@ export class LivePermissionsPage {
     return t ? permissionDiff({ scope: t.scope, tabs: t.person.tabs }, this.draft()) : { added: [], removed: [] };
   });
   readonly dirty = computed(() => !!(this.changes().added.length || this.changes().removed.length));
+  /** The review's lines in words, each once (a removed program's actions read as one line). */
+  readonly addedLines = computed(() => accessLines(this.changes().added, this.catalog(), (a) => this.knownAtom(a)));
+  readonly removedLines = computed(() => accessLines(this.changes().removed, this.catalog(), (a) => this.knownAtom(a)));
+  protected lines(atoms: readonly string[]) {
+    return accessLines(atoms, this.catalog(), (a) => this.knownAtom(a));
+  }
   readonly comparison = computed(() => {
     const current = this.latest();
     return current ? permissionDiff({ scope: current.scope, tabs: current.person.tabs }, this.draft()) : { added: [], removed: [] };
   });
   readonly unknowns = computed(() => (this.catalog() ? catalogueUnknowns(this.draft(), this.catalog()!) : []));
+  /**
+   * Owner, 18 Dec 2026: access to something the portal no longer lists (a program removed or renamed) is taken off by
+   * itself, not left for staff to decide; it is named once and listed under "to take away", and goes when they save.
+   */
+  readonly gone = signal<string[]>([]);
+  /** For the shared editor: whether a box may be ticked (false) or unticked (true) now. */
+  readonly toggleCheck = (on: boolean) => this.canToggle(on);
   readonly locked = computed(
     () => this.busy() || this.writing() || !!this.pending() || this.conflict() || this.requiresReadback() || this.access.viewingAs(),
   );
@@ -218,6 +233,10 @@ export class LivePermissionsPage {
       throw new ApiError(403, 'SELF_EDIT', 'Your own account and the Super Admin are protected');
     this.target.set(structuredClone(user));
     this.draft.set({ scope: structuredClone(user.scope), tabs: structuredClone(user.person.tabs) });
+    const c = this.catalog(),
+      stale = c ? catalogueUnknowns(this.draft(), c) : [];
+    this.gone.set(stale.map((a) => this.unknownText(a)));
+    if (c && stale.length) this.draft.set(withoutUnknowns(this.draft(), c));
     this.latest.set(null);
     this.conflict.set(false);
     this.requiresReadback.set(false);
@@ -379,6 +398,8 @@ export class LivePermissionsPage {
       });
   }
   describe(atom: string) {
+    const known = this.knownAtom(atom);
+    if (!known) return this.goneText(atom) + ' (no longer in the portal)';
     const parts = atom.split(':'),
       kind = parts.shift(),
       key = parts.shift() ?? '',
@@ -389,6 +410,25 @@ export class LivePermissionsPage {
     if (kind === 'sub') return tabLabel + ' · ' + displayLabel(tab?.subs.find((s) => s.slug === parts.join(':'))?.label ?? parts.join(':'));
     const action = parts.pop();
     return tabLabel + ' · ' + displayLabel(parts.join(':')) + ' · ' + displayLabel(action ?? '');
+  }
+  /** Whether an access line names a section, page and action the portal still lists. */
+  protected knownAtom(atom: string) {
+    const [kind, key = '', ...rest] = atom.split(':'),
+      tab = this.catalog()?.tabs.find((t) => t.key === key);
+    if (kind === 'scope') return true;
+    if (!tab) return false;
+    if (kind === 'tab') return true;
+    if (kind === 'sub') return tab.subs.some((s) => s.slug === rest.join(':'));
+    const items = tab.item_groups.length ? tab.item_groups.flatMap((g) => g.items) : tab.subs.map((s) => s.label);
+    rest.pop();
+    return items.includes(rest.join(':'));
+  }
+  private goneText(atom: string) {
+    const [kind, key = '', ...rest] = atom.split(':'),
+      tabLabel = displayLabel(this.catalog()?.tabs.find((t) => t.key === key)?.label ?? key);
+    if (kind === 'tab') return tabLabel;
+    if (kind === 'act') rest.pop();
+    return tabLabel + ' › ' + displayLabel(rest.join(':'));
   }
   /** Saved access the list no longer has, in words: "Tulong › SYNTHETIC Relief Rehearsal 20261103 R2", never its key. */
   unknownText(atom: string) {
@@ -475,7 +515,7 @@ export class LivePermissionsPage {
       this.savedVersion.set(saved.version);
       this.requiresReadback.set(true);
       this.notice.set('Saved. Checking their access…');
-      this.toasts.success('Access saved.');
+      if (!this.personBack()) this.toasts.success('Access saved.');
       try {
         const current = await this.api.user(t.id, this.controller?.signal);
         if (epoch !== this.epoch) return;
@@ -486,6 +526,13 @@ export class LivePermissionsPage {
           (saved.version === p.body.expected_version ? 'Nothing changed: they already had this access. ' : 'Access saved and checked. ') +
             'They see the change the next time their portal loads.',
         );
+        // Opened from their page in Admin users: back there, as an edit form does after Save (owner, 18 Dec 2026),
+        // where "Different from the role" shows what changed.
+        const back = this.personBack();
+        if (back && saved.version !== p.body.expected_version) {
+          this.toasts.success(`Saved. ${current.name} sees the change the next time their portal loads.`);
+          void this.router.navigate([back.link], { queryParams: back.query });
+        }
       } catch (e) {
         if (epoch === this.epoch) {
           this.error.set('Saved, but their access could not be read back. Choose them again before making another change.');

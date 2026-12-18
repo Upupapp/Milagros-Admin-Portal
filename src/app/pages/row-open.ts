@@ -64,3 +64,18 @@ export function rowDoubleClickButton(target: EventTarget | null): HTMLButtonElem
     null
   );
 }
+
+/**
+ * Owner, 18 Dec 2026: "when I click a row it should open, not only when I click the name". On a list whose row opens
+ * its record beside the list (the name is a button: Admin users, Office assignments, Advisory audiences), a click
+ * anywhere on the row presses that button. Not on a control, not while selecting text, and not on rows that already
+ * open on a click of their own (tr.rowpick).
+ */
+export function rowClickButton(target: EventTarget | null): HTMLButtonElement | null {
+  const el = target as HTMLElement | null;
+  if (!el?.closest || el.closest('a, button, input, select, textarea, label, summary, [contenteditable="true"]')) return null;
+  if ((window.getSelection?.()?.toString() ?? '').trim()) return null;
+  const row = el.closest('tbody tr');
+  if (!row || row.classList.contains('rowpick')) return null;
+  return row.querySelector<HTMLButtonElement>('button.link[aria-pressed]:not([disabled]), button.link[aria-current]:not([disabled])');
+}

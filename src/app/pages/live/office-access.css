@@ -207,3 +207,7 @@ legend {
   color: var(--rose);
   font-weight: 500;
 }
+
+.nowrap {
+  white-space: nowrap;
+}

@@ -14,6 +14,14 @@ export interface StaffLookup {
   pages: number;
   complete: boolean;
 }
+export interface StaffRoleOption {
+  key: string;
+  title: string;
+  office?: string;
+  level?: string;
+  scope: 'lgu' | 'barangay';
+  grant?: Record<string, { subs: string[]; items: Record<string, string[]> }>;
+}
 @Injectable({ providedIn: 'root' })
 export class StaffCreateApi {
   private readonly client = inject(ApiClient);
@@ -26,6 +34,17 @@ export class StaffCreateApi {
   }
   current(personId: string, signal?: AbortSignal) {
     return this.permissions.user(personId, signal);
+  }
+  /** The roles to choose from (owner, 18 Dec 2026: a new account gets a role, and the role gives what it can do). */
+  roles(signal?: AbortSignal) {
+    return this.client.get<{ items: StaffRoleOption[] }>('/staff/roles', { signal });
+  }
+  /** Gives the new account its role (replaces its empty access with the role's). */
+  applyRole(id: string, roleKey: string, version: number) {
+    return this.client.post<PermissionUserDetail>('/staff/users/' + encodeURIComponent(id) + '/apply-role', {
+      role_key: roleKey,
+      expected_version: version,
+    });
   }
   /** Current existence only. No command receipt, absence proof or automatic POST retry. */
   async lookup(body: CreateStaffBody, signal?: AbortSignal): Promise<StaffLookup> {

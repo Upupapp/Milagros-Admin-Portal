@@ -224,35 +224,36 @@ describe('normal persisted permissions editor', () => {
     reloaded.destroy();
   });
 
-  it('preserves unknown catalog extensions and blocks whole-tree saves rather than stripping them', async () => {
+  it('takes off a whole section the portal no longer lists by itself, names it, and saves only with Save (owner, 18 Dec 2026)', async () => {
     const { page, api } = await setup();
     const user = target();
     user.person.tabs['newer-tab'] = { subs: ['newer-sub'], items: { 'Newer item': ['Newer action'] } };
     api.user.mockResolvedValue(user);
     await page.select('target-user');
-    addOpening(page);
-    expect(page.unknowns()).toContain('tab:newer-tab');
-    expect(page.draft().tabs['newer-tab']).toEqual(user.person.tabs['newer-tab']);
-    await page.save();
+    expect(page.unknowns()).toEqual([]);
+    expect(page.draft().tabs['newer-tab']).toBeUndefined();
+    expect(page.gone()).toEqual(['newer-tab (a whole tab)']);
+    expect(page.removedLines().some((l) => l.endsWith('(no longer in the portal)'))).toBe(true);
     expect(api.save).not.toHaveBeenCalled();
   });
 
-  it('names saved access the list no longer has in words, and removes it only when staff choose to', async () => {
+  it('names saved access the list no longer has in words and takes it off by itself, once, until Save (owner, 18 Dec 2026)', async () => {
     const { page, api } = await setup();
     const user = target();
     const tab = page.catalog()!.tabs[0]!;
     user.person.tabs[tab.key] = { ...(user.person.tabs[tab.key] ?? { subs: [], items: {} }) };
-    user.person.tabs[tab.key].items = { ...user.person.tabs[tab.key].items, 'SYNTHETIC removed program': ['View'] };
+    user.person.tabs[tab.key].items = { ...user.person.tabs[tab.key].items, 'SYNTHETIC removed program': ['View', 'Process'] };
     api.user.mockResolvedValue(user);
     await page.select('target-user');
-    const unknown = page.unknowns().find((u) => u.includes('SYNTHETIC removed program'))!;
-    expect(page.unknownText(unknown)).toBe(page.label(tab.label) + ' › SYNTHETIC removed program');
-    expect(page.unknownText(unknown)).not.toContain('item:');
-    expect(page.saveAllowed()).toBe(false);
-    page.dropUnknowns();
+    expect(page.gone().some((g) => g === page.label(tab.label) + ' › SYNTHETIC removed program')).toBe(true);
+    expect(page.gone().join(' ')).not.toContain('item:');
     expect(page.unknowns()).toEqual([]);
     expect(page.draft().tabs[tab.key]?.items['SYNTHETIC removed program']).toBeUndefined();
-    expect(page.changes().removed.some((a) => a.includes('SYNTHETIC removed program'))).toBe(true);
+    // One line for the program, not one per action.
+    expect(page.removedLines().filter((l) => l.includes('SYNTHETIC removed program'))).toEqual([
+      page.label(tab.label) + ' › SYNTHETIC removed program (no longer in the portal)',
+    ]);
+    expect(page.saveAllowed()).toBe(true);
     expect(api.save).not.toHaveBeenCalled();
   });
 

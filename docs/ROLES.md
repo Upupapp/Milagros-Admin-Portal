@@ -10,11 +10,29 @@ Code: `src/app/core/roles.ts` (the list), `pages/roles.ts` (the list page), `pag
 ## One page per person (owner, 18 Dec 2026)
 
 Everything about one staff member is changed from their page in Access control › Admin users: role, barangays,
-sections they can open, emergency contacts, office assignments and relief reviews, plus See the portal as and Put back.
-Roles only describes roles: the list, and Roles › Emergency contacts, a read-only table of what each role can do with
-contacts. For someone who can open Admin users, Permissions is not a menu item: Staff permissions and the contacts area
-open from a person, and Admin users › Office assignments is the one page about everyone at once (who holds which
-offices for each Sakuna section). Anyone who can open Permissions but not Admin users keeps the Permissions tabs.
+what they can do, emergency contacts, office assignments and relief reviews, plus See the portal as and Put back.
+For someone who can open Admin users, Permissions is not a menu item: What they can do and the contacts area open from a
+person, and Admin users › Office assignments is the one page about everyone at once (who holds which offices for each
+Sakuna section). Anyone who can open Permissions but not Admin users keeps the Permissions tabs.
+
+## Roles carry the access (owner, 18 Dec 2026)
+
+- **A role says what it can do.** Roles › a role › What this role can do › Change opens the same editor as a person's
+  page (`pages/live/grant-editor.ts`, `pages/live/role-access.ts`). Saving changes the role for people given it from
+  then on; the people who already hold it keep their access ("only new people get it").
+- **Creating an account picks a role.** Create staff account asks for name, email, role and barangays; the account
+  starts with the role's access and lands on the person's page.
+- **A person can differ from their role.** Their page says "Comes with the role" or lists what was added or taken away
+  there, with **Back to the role's access** to undo the differences.
+- **The role's office fills the rest.** Giving a role (on creating, changing the role, or Back to the role's access)
+  fills the person's Sakuna office assignments and their emergency contacts area from the role's office and their
+  barangays, only where none is set (`core/office-fill.ts`). Office assignments has "Fill N from their roles" for
+  people given a role before this.
+- **What the contact actions mean** is inside the editor's Sakuna section (it was the Roles › Emergency contacts
+  table, removed because it repeated the editor).
+- **Access the portal no longer lists** is taken off by itself on the next save, and named in the review.
+- **History.** Access control › Audit log has no tabs: Who and Record filters, and a double-click on a row opens that
+  record's whole history (`/access/audit-log/history`; an emergency contact opens its own history page).
 
 The law behind each position (below) is kept here and in the role's Legal basis field; it is not shown on the role
 (owner, 18 Dec 2026), because staff do not need it to work.

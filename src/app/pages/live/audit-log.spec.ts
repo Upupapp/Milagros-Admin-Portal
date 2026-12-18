@@ -84,6 +84,22 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(auditRecord(edit, names).link).toBe('/access/audit-log/operational');
     expect(auditSentence(edit)).toBe('Edited an emergency contact');
   });
+  it('names the role and says when what it can do changed (roles carry access, 18 Dec 2026)', () => {
+    const g = { support: { subs: ['help-faq'], items: {} } };
+    const grant = entry('g', 'role.update', 'role', {
+      entity_id: 'information-staff',
+      before: { title: 'Content editor', grant: {} },
+      after: { title: 'Content editor', grant: g },
+    });
+    expect(auditSentence(grant)).toBe('Changed what the role Content editor can do');
+    expect(auditRecord(grant)).toEqual({ text: 'Content editor', link: '/access/roles', query: { id: 'information-staff' } });
+    const note = entry('n', 'role.update', 'role', {
+      entity_id: 'information-staff',
+      before: { title: 'Content editor', grant: g, note: 'a' },
+      after: { title: 'Content editor', grant: g, note: 'b' },
+    });
+    expect(auditSentence(note)).toBe('Changed the role Content editor');
+  });
   it('shows a repeat of the same entry once', () => {
     const a = entry('a', 'view_as.start', 'staff_user', { actor_user_id: 'u', entity_id: 'editor1', at: '2026-12-12T01:00:03Z' });
     const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z' };

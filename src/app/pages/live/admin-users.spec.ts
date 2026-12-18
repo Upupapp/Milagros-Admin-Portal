@@ -7,7 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
-import { contactsFrom, sectionsFrom, undidTheOneBefore } from './admin-users';
+import { contactsFrom, roleDifference, sectionsFrom, undidTheOneBefore } from './admin-users';
 
 describe('A5 admin users (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -146,6 +146,14 @@ describe('A5 admin users (API mode)', () => {
     expect(sectionsFrom(more, role)).toBe('Their role, plus extra access given here.');
     expect(sectionsFrom({}, role)).toBe('Their role, with some access taken away here.');
     expect(sectionsFrom(more, undefined)).toBe('Set by their role, and any changes made here.');
+  });
+
+  it('lists how a person differs from their role, by section (owner, 18 Dec 2026)', () => {
+    const role = { sakuna: { subs: ['hotlines'], items: { Hotlines: ['View'] } }, payments: { subs: ['p'], items: { P: ['View'] } } };
+    const label = (t: string) => ({ sakuna: 'Sakuna', payments: 'Payments', balita: 'Balita & Events' })[t] ?? t;
+    expect(roleDifference(structuredClone(role), role, label)).toEqual({ extra: [], missing: [], inside: [] });
+    const have = { sakuna: { subs: ['hotlines'], items: { Hotlines: ['View', 'Edit'] } }, balita: { subs: ['b'], items: { B: ['View'] } } };
+    expect(roleDifference(have, role, label)).toEqual({ extra: ['Balita & Events'], missing: ['Payments'], inside: ['Sakuna'] });
   });
 
   it('says whether emergency-contact access comes from the role or was given on their page', () => {

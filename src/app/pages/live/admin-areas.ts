@@ -96,7 +96,7 @@ export const A5_AREAS: Record<string, Area> = {
       { label: 'Role', keys: ['title'], value: (x) => s(x['title']) },
       { label: 'Office', keys: ['office'], value: (x) => s(x['office']) },
       { label: 'Level', keys: ['level'], value: (x) => s(x['level']), nowrap: true },
-      { label: 'Scope', keys: ['scope'], value: scopeText, nowrap: true },
+      { label: 'Barangays', keys: ['scope'], value: scopeText, nowrap: true },
       { label: 'Holders', keys: ['holders'], value: (x) => String(holdersOf(x).length), nowrap: true },
     ],
     // Owner's board 27 B (8 Dec 2026): a two-line list with a level filter; the chosen role large on the right.
@@ -123,7 +123,14 @@ export const A5_AREAS: Record<string, Area> = {
         { label: 'Note', keys: ['note'], value: (x) => orNot(x['note']) },
         { label: 'With emergency contacts', keys: ['grant'], value: contactsBox },
       ],
-      tags: { label: 'Sections it opens', keys: ['grant'], of: (x) => grantList(x['grant']), none: 'No access yet' },
+      // Owner, 18 Dec 2026: a role carries what it can do; it is set here, once, not on each person.
+      tags: {
+        label: 'What this role can do',
+        keys: ['grant'],
+        of: (x) => grantList(x['grant']),
+        none: 'Nothing yet. Press Change to choose what this role can do.',
+        change: (x) => ({ link: '/access/roles/access', query: { role: s(x['key']) }, label: 'Change what ' + s(x['title']) + ' can do' }),
+      },
       icon: 'shield',
       search: 'Search roles or offices',
       pageSize: 8,
@@ -152,10 +159,11 @@ export const A5_AREAS: Record<string, Area> = {
       { key: 'level', label: 'Level', type: 'select', options: ['Staff', 'Head', 'Elected'] },
       {
         key: 'scope',
-        label: 'Scope',
+        // Same word as a person's Barangays row in Admin users (owner, 18 Dec 2026: one vocabulary in Access control).
+        label: 'Barangays',
         type: 'select',
         options: ['lgu', 'barangay'],
-        optionLabel: (v) => (v === 'barangay' ? 'Own barangays' : 'Whole LGU'),
+        optionLabel: (v) => (v === 'barangay' ? "Only each person's own barangays" : 'Whole LGU'),
       },
       {
         key: 'basis',

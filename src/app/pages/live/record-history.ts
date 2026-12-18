@@ -1,0 +1,277 @@
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AccessService, canOpenSub } from '../../core/access';
+import { ApiClient, describeError } from '../../core/api-client';
+import { AuditEntry, AuditNames, actorLabel, auditRecord, auditSentence, isView, recordLabel } from '../../core/audit-labels';
+import { fmtDate, manilaDay, timeOfDay } from '../../core/dates';
+import { tabByKey } from '../../core/nav';
+import { plainKey } from '../../core/plain-words';
+import { Icon } from '../../core/ui';
+import { PageFrame } from '../page-frame';
+import { timeRange } from './contact-timeline';
+
+interface Change {
+  label: string;
+  /** Said instead of before → after when the two read the same. */
+  note?: string;
+  before: string;
+  after: string;
+}
+type Item = { kind: 'entry'; e: AuditEntry; changes: Change[] } | { kind: 'views'; key: string; entries: AuditEntry[] };
+interface Day {
+  day: string;
+  label: string;
+  items: Item[];
+}
+
+/** Bookkeeping fields that change on every save and say nothing to a reader. */
+const QUIET = new Set([
+  'customized_at',
+  'customizedAt',
+  'id',
+  'version',
+  'created_at',
+  'updated_at',
+  'revision',
+  'etag',
+  'person_id',
+  'profile_id',
+  'key',
+  'schema',
+  // Codes behind a name the entry already says in words ("Gave … the role MDRRMO staff").
+  'role_key',
+  'roleKey',
+  'actor_user_id',
+  'request_id',
+]);
+/** Field names as the portal says them elsewhere (Admin users, Roles). */
+const LABELS: Record<string, string> = {
+  tabs: 'What they can do',
+  grant: 'What this role can do',
+  scope: 'Barangays',
+  role: 'Role',
+  office_access: 'Office assignments',
+  officeAccess: 'Office assignments',
+  disabled_at: 'Turned off',
+  email: 'Email',
+  name: 'Name',
+};
+const obj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/** A saved value in words: lists joined, yes/no, dates as dates, a whole object as how many entries it has. */
+export function valueWords(key: string, v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (typeof v === 'number') return String(v);
+  if (key === 'scope' && v === 'lgu') return 'Whole LGU';
+  if (typeof v === 'string') return /^\d{4}-\d{2}-\d{2}T/.test(v) ? fmtDate(v) + ', ' + timeOfDay(v) : v;
+  if (Array.isArray(v)) {
+    if (!v.length) return '—';
+    if (key === 'office_access' || key === 'officeAccess')
+      return v.length === 1 ? 'Set in 1 Sakuna section' : `Set in ${v.length} Sakuna sections`;
+    if (v.some((x) => x && typeof x === 'object')) return v.length === 1 ? '1 item' : v.length + ' items';
+    return v.map(String).join(', ');
+  }
+  // Access trees (sections → pages) read as their section names.
+  if (key === 'tabs' || key === 'grant') {
+    const names = Object.keys(obj(v)).map((t) => tabByKey(t)?.label ?? t);
+    return names.length ? names.join(', ') : 'Nothing';
+  }
+  const n = Object.keys(obj(v)).length;
+  return n === 1 ? '1 detail' : n + ' details';
+}
+
+/** What a change did, field by field: the top-level fields whose value differs before and after. */
+export function changedFields(e: Pick<AuditEntry, 'before' | 'after'>): Change[] {
+  const b = obj(e.before),
+    a = obj(e.after);
+  if (!Object.keys(b).length || !Object.keys(a).length) return [];
+  const out: Change[] = [];
+  for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
+    if (QUIET.has(k) || JSON.stringify(b[k] ?? null) === JSON.stringify(a[k] ?? null)) continue;
+    const label = LABELS[k] ?? plainKey(k.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase());
+    const before = valueWords(k, b[k]),
+      after = valueWords(k, a[k]);
+    // The same sections before and after: say which sections had pages or actions changed, not the same list twice.
+    const note =
+      before === after && (k === 'tabs' || k === 'grant')
+        ? 'Pages or actions changed in ' +
+          Object.keys({ ...obj(b[k]), ...obj(a[k]) })
+            .filter((t) => JSON.stringify(obj(b[k])[t] ?? null) !== JSON.stringify(obj(a[k])[t] ?? null))
+            .map((t) => tabByKey(t)?.label ?? t)
+            .join(', ')
+        : undefined;
+    out.push({ label: label.charAt(0).toUpperCase() + label.slice(1), before, after, note });
+  }
+  return out;
+}
+
+/**
+ * Access control › Audit log › double-click a row (owner, 18 Dec 2026): the history of that one record, newest first,
+ * day by day, like an emergency contact's history: what happened, who did it, when, and each changed field old → new.
+ * Views fold into one line ("3 views hidden") that Show opens. Read only.
+ */
+@Component({
+  selector: 'app-record-history',
+  imports: [PageFrame, RouterLink, Icon],
+  template: `
+    <app-page-frame [tab]="tab" active="audit-log" title="History" [live]="true" [backTo]="{ label: 'Audit log', link: '/access/audit-log' }"
+      [desc]="name() + ': every change, who made it, when, and what changed.'" />
+    <section class="card stack" [attr.aria-busy]="loading()">
+      <div class="bhead">
+        <h2>{{ name() }}</h2>
+        <span class="sp"></span>
+        <label class="switch"><input type="checkbox" role="switch" [checked]="hideViews()" (change)="hideViews.set($any($event.target).checked)" /><span class="track" aria-hidden="true"></span>Hide views</label>
+        @if (open(); as o) { <a class="btn" [routerLink]="o.link" [queryParams]="o.query">{{ entity === 'staff_user' ? 'Open their page' : entity === 'role' ? 'Open the role' : 'Open the record' }}</a> }
+      </div>
+      @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
+      @if (!days().length) { <p class="muted">{{ loading() ? 'Reading the history…' : 'Nothing recorded yet.' }}</p> }
+      @for (d of days(); track d.day) {
+        <h3 class="day">{{ d.label }}</h3>
+        <ol class="tl">
+          @for (it of d.items; track it.kind === 'entry' ? it.e.id : it.key) {
+            @if (it.kind === 'views') {
+              <li class="ev fold">
+                <span class="dot" aria-hidden="true"><app-icon name="eye" [size]="14" /></span>
+                <div class="body row"><span class="muted">{{ foldText(it.entries) }}</span><button type="button" class="lnk" (click)="show(it.key)">Show</button></div>
+              </li>
+            } @else {
+              <li class="ev">
+                <span class="dot" [class.view]="view(it.e)" aria-hidden="true"><app-icon [name]="view(it.e) ? 'eye' : 'edit'" [size]="14" /></span>
+                <div class="body">
+                  <div class="row"><b>{{ sentence(it.e) }}</b><span class="muted when">{{ time(it.e.at) }}</span></div>
+                  <p class="muted by">by {{ who(it.e) }}</p>
+                  @if (it.changes.length) {
+                    <dl class="changes">@for (c of it.changes; track c.label) { <div><dt>{{ c.label }}</dt><dd>@if (c.note) { {{ c.note }} } @else { <s>{{ c.before }}</s> → {{ c.after }} }</dd></div> }</dl>
+                  }
+                </div>
+              </li>
+            }
+          }
+        </ol>
+      }
+      @if (next()) { <div class="wrap"><button type="button" class="btn" [disabled]="loading()" (click)="load(true)">{{ loading() ? 'Reading…' : 'Show older' }}</button></div> }
+    </section>
+  `,
+  styles: [
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}
+    .bhead{display:flex;align-items:center;gap:var(--s-3);flex-wrap:wrap}.bhead h2{margin:0}.sp{flex:1}
+    .day{margin:var(--s-2) 0 0;font-size:var(--fs-sm);font-weight:500;color:var(--muted)}
+    ol.tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s-2)}
+    .ev{display:flex;gap:var(--s-3);align-items:flex-start}
+    .dot{flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--brand-wash);color:var(--brand-700)}
+    .dot.view,.fold .dot{background:var(--slate-50);color:var(--muted)}
+    .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--s-1)}
+    .row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s-3)}
+    .by{margin:0;font-size:var(--fs-sm)}.when{white-space:nowrap;font-size:var(--fs-sm)}
+    dl.changes{margin:var(--s-1) 0 0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--slate-50);display:flex;flex-direction:column;gap:var(--s-1)}
+    dl.changes div{display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:var(--s-3)}
+    dl.changes dt{color:var(--muted)}dl.changes dd{margin:0;overflow-wrap:anywhere}dl.changes s{color:var(--muted)}
+    .lnk{border:0;background:none;padding:0;color:var(--brand-700);font-weight:500;cursor:pointer}
+    .wrap{display:flex;justify-content:center}`,
+  ],
+})
+export class RecordHistoryPage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly api = inject(ApiClient);
+  private readonly access = inject(AccessService);
+  readonly tab = tabByKey('access')!;
+  readonly entity = this.route.snapshot.queryParamMap.get('entity') ?? '';
+  readonly id = this.route.snapshot.queryParamMap.get('id') ?? '';
+  private readonly given = this.route.snapshot.queryParamMap.get('name') ?? '';
+  readonly entries = signal<AuditEntry[]>([]);
+  readonly next = signal<string | null>(null);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly hideViews = signal(true);
+  readonly shown = signal(new Set<string>());
+  private readonly names = signal<AuditNames>({ people: new Map(), contacts: new Map() });
+  private readonly abort = new AbortController();
+
+  readonly name = computed(() => {
+    const first = this.entries()[0];
+    return this.given || (first ? auditRecord(first, this.names()).text : recordLabel(this.entity));
+  });
+  /** The record itself, where this person can open it. */
+  readonly open = computed(() => {
+    const first = this.entries()[0];
+    const r = first ? auditRecord(first, this.names()) : null;
+    if (!r?.link) return null;
+    if (r.link.startsWith('/access/admin-users') && !canOpenSub(this.access.current(), 'access', 'admin-users')) return null;
+    return { link: r.link, query: r.query };
+  });
+  readonly days = computed<Day[]>(() => {
+    const out: Day[] = [];
+    let views: AuditEntry[] = [];
+    let day: Day | null = null;
+    const flush = () => {
+      if (!views.length || !day) return;
+      const key = views[0].id;
+      if (this.shown().has(key)) for (const e of views) day.items.push({ kind: 'entry', e, changes: [] });
+      else day.items.push({ kind: 'views', key, entries: views });
+      views = [];
+    };
+    for (const e of this.entries()) {
+      const d = manilaDay(e.at);
+      if (!day || day.day !== d) {
+        flush();
+        day = { day: d, label: fmtDate(e.at), items: [] };
+        out.push(day);
+      }
+      if (this.hideViews() && isView(e.action)) {
+        views.push(e);
+        continue;
+      }
+      flush();
+      day.items.push({ kind: 'entry', e, changes: changedFields(e) });
+    }
+    flush();
+    return out;
+  });
+  readonly view = (e: AuditEntry) => isView(e.action);
+  readonly who = actorLabel;
+  readonly time = (at: string) => timeOfDay(at);
+  readonly sentence = (e: AuditEntry) => auditSentence(e, this.names());
+  show(key: string) {
+    this.shown.update((s) => new Set([...s, key]));
+  }
+  foldText(entries: AuditEntry[]) {
+    const n = entries.length,
+      people = [...new Set(entries.map((e) => actorLabel(e)))].join(', ');
+    return `${n} ${n === 1 ? 'view' : 'views'} hidden · ${people} · ${timeRange(entries.at(-1)!.at, entries[0].at)}`;
+  }
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.abort.abort());
+    void this.readNames();
+    void this.load();
+  }
+  private async readNames() {
+    if (!canOpenSub(this.access.current(), 'access', 'admin-users')) return;
+    const people = await this.api
+      .get<{ items: { person_id: string; name: string }[] }>('/staff/users', { query: { limit: 50 }, signal: this.abort.signal })
+      .catch(() => null);
+    this.names.set({ people: new Map((people?.items ?? []).map((p) => [p.person_id, p.name] as const)), contacts: new Map() });
+  }
+  async load(more = false) {
+    if (!this.entity || !this.id) {
+      this.error.set('Open a record from the Audit log to see its history.');
+      return;
+    }
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      const r = await this.api.get<{ items: AuditEntry[]; next_cursor: string | null }>('/staff/audit-log', {
+        query: { entity: this.entity, entity_id: this.id, limit: 50, cursor: more ? (this.next() ?? undefined) : undefined },
+        signal: this.abort.signal,
+      });
+      this.entries.set(more ? [...this.entries(), ...r.items] : r.items);
+      this.next.set(r.next_cursor);
+    } catch (e) {
+      if (!this.abort.signal.aborted) this.error.set(describeError(e));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+}

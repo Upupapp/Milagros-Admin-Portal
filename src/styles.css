@@ -1892,3 +1892,62 @@ fieldset.member > legend {
 fieldset.member > legend + * {
   clear: both;
 }
+
+/* Owner, 18 Dec 2026: a row whose name opens its record beside the list opens on a click anywhere on it (app.ts). */
+tbody tr:has(button.link[aria-pressed]),
+tbody tr:has(button.link[aria-current]) {
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  tbody tr:has(button.link[aria-pressed]):hover td,
+  tbody tr:has(button.link[aria-current]):hover td {
+    background: var(--slate-50);
+  }
+}
+
+/* The on/off switch ("Hide views"), shared by the history pages (owner, 18 Dec 2026: one design). */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.switch .track {
+  position: relative;
+  width: var(--s-7);
+  height: var(--s-4);
+  flex: none;
+  border-radius: var(--r-pill);
+  background: var(--brand-200);
+  transition: background 120ms ease-out;
+}
+.switch .track::after {
+  content: '';
+  position: absolute;
+  top: var(--s-0);
+  left: var(--s-0);
+  width: calc(var(--s-4) - var(--s-1));
+  height: calc(var(--s-4) - var(--s-1));
+  border-radius: var(--r-pill);
+  background: var(--white);
+  transition: transform 120ms ease-out;
+}
+.switch input:checked + .track {
+  background: var(--brand);
+}
+.switch input:checked + .track::after {
+  transform: translateX(calc(var(--s-7) - var(--s-4)));
+}
+.switch input:focus-visible + .track {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}

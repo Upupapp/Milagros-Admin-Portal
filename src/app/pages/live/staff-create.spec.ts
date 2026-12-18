@@ -74,7 +74,7 @@ async function ready(s: ReturnType<typeof setup>) {
 describe('staff creation command and identity boundary', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => sessionStorage.clear());
-  it('keeps the banner to one short line and says in the barangays "i" that the account starts with no permissions', async () => {
+  it('says in one line that the role gives what they can do, and explains barangays in the "i"', async () => {
     const s = setup();
     s.fixture.detectChanges();
     await until(
@@ -83,9 +83,10 @@ describe('staff creation command and identity boundary', () => {
     );
     s.fixture.detectChanges();
     const el = s.fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.banner p')!.textContent!.trim()).toBe('A new staff account for the portal.');
+    // Owner, 18 Dec 2026: name, email and role; the role gives what they can do.
+    expect(el.textContent).toContain('Name, email and role. The role gives what they can do');
     const tip = el.querySelector('app-info .tip')!.textContent!;
-    expect(tip).toContain('The account starts with no permissions; give it access in Permissions.');
+    expect(tip).toContain('A whole-LGU role starts with Whole LGU');
   });
   it('sends only supported no-grant fields, then reads canonical returned person separately', async () => {
     const s = setup();

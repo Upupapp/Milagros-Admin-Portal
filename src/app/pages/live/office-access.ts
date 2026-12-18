@@ -3,7 +3,8 @@ import { DidNote } from '../../core/did-note';
 import { opensFromPerson } from '../../core/guards';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { officeFor } from '../../core/office-fill';
 import { tabByKey } from '../../core/nav';
 import {
   AssignmentDraft,
@@ -40,12 +41,15 @@ interface Row {
   holding: Holding;
   state: QueueState;
 }
-type Filter = 'all' | 'empty' | 'assigned' | 'waiting';
+type Filter = 'open' | 'all' | 'empty' | 'assigned' | 'waiting';
+// Owner, 18 Dec 2026: the list starts with the people this section concerns (they can open it, or hold an office in
+// it), not everyone on the staff; Everyone is one choice away.
 const FILTERS: [Filter, string][] = [
+  ['open', 'Can open it or has an office'],
   ['all', 'Everyone'],
-  ['empty', 'Queue empty'],
-  ['assigned', 'Assigned'],
-  ['waiting', 'Assigned, no function yet'],
+  ['empty', 'Needs an office'],
+  ['assigned', 'Has an office'],
+  ['waiting', "Office, but can't open it"],
 ];
 
 /** Sample mode (local build): synthetic references and staff assignments kept in this browser. */
@@ -95,7 +99,10 @@ export class OfficeAccessPage {
   protected readonly staff = signal<StaffRow[]>([]);
   protected readonly holdings = signal<Map<string, Holding> | null>(null);
   protected readonly refs = signal<OfficeRefs | null>(null);
-  protected readonly filter = signal<Filter>('all');
+  /** Roles and their offices, to fill a person's office from their role (owner, 18 Dec 2026). */
+  private readonly roleOffices = signal<Map<string, string>>(new Map());
+  private readonly client = inject(ApiClient);
+  protected readonly filter = signal<Filter>('open');
   protected readonly page = signal(0);
   protected readonly pickedId = signal<string | null>(null);
   /** One person page (owner, 18 Dec 2026): opened from a person in Admin users, only that person shows here. */
@@ -168,6 +175,7 @@ export class OfficeAccessPage {
   protected readonly counts = computed(() => {
     const r = this.rows();
     return {
+      open: r.filter((x) => x.state !== 'none').length,
       all: r.length,
       empty: r.filter((x) => x.state === 'empty').length,
       assigned: r.filter((x) => x.state === 'assigned').length,
@@ -176,7 +184,9 @@ export class OfficeAccessPage {
   });
   protected readonly shown = computed(() => {
     const f = this.filter();
-    return f === 'all' ? this.rows() : this.rows().filter((r) => r.state === f);
+    if (f === 'all') return this.rows();
+    if (f === 'open') return this.rows().filter((r) => r.state !== 'none');
+    return this.rows().filter((r) => r.state === f);
   });
   protected readonly visible = computed(() => pageOf(this.shown(), this.page()).rows);
   protected readonly picked = computed(() => this.rows().find((r) => r.staff.person_id === this.pickedId()) ?? null);
@@ -282,10 +292,15 @@ export class OfficeAccessPage {
       signal = this.controller.signal;
     this.loading.set(true);
     try {
-      const [staff, refs] = await Promise.all([this.api.staff(signal), this.api.references(signal)]);
+      const [staff, refs, roles] = await Promise.all([
+        this.api.staff(signal),
+        this.api.references(signal),
+        this.client.get<{ items: { key: string; office?: string }[] }>('/staff/roles', { signal }).catch(() => ({ items: [] })),
+      ]);
       if (epoch !== this.epoch) return;
       this.staff.set(staff);
       this.refs.set(refs);
+      this.roleOffices.set(new Map(roles.items.map((r) => [r.key, r.office ?? ''] as const)));
     } catch (e) {
       if (epoch === this.epoch) this.error.set(describeError(e));
     } finally {
@@ -487,14 +502,48 @@ export class OfficeAccessPage {
       case 'all':
         return 'Sees everything (Super Admin)';
       case 'empty':
-        return 'Queue empty: has ' + d.item + ' but no office';
+        return 'Needs an office: their ' + d.queue + ' is empty';
       case 'assigned':
         return 'Sees ' + r.holding.office_ids.length + (r.holding.office_ids.length === 1 ? ' office' : ' offices');
       case 'waiting':
-        return 'Assigned, but cannot open ' + d.item + ' yet';
+        return "Has an office, but can't open " + d.item;
       default:
-        return 'No ' + d.item + ' access';
+        return "Can't open " + d.item;
     }
+  }
+  /** People whose queue is empty and whose role's office is in the office list: one press fills them all. */
+  protected readonly fillable = computed(() => {
+    const offices = this.refs()?.offices ?? [];
+    return this.rows()
+      .filter((r) => r.state === 'empty' && !r.staff.super_admin)
+      .map((r) => ({ r, office: officeFor(this.roleOffices().get(r.staff.role_key ?? '') ?? '', offices) }))
+      .filter((x): x is { r: Row; office: { id: string; name: string } } => !!x.office);
+  });
+  protected readonly filling = signal(false);
+  /** Owner, 18 Dec 2026: fills everyone who needs an office in this section with their role's office, in one press. */
+  protected async fillFromRoles() {
+    const list = this.fillable(),
+      d = this.domain();
+    if (!list.length || !this.canEdit() || this.filling()) return;
+    this.filling.set(true);
+    this.clearMessages();
+    const done: string[] = [],
+      failed: string[] = [];
+    for (const { r, office } of list) {
+      try {
+        await this.api.save(d, r.staff.person_id, r.staff.id, r.holding.version, { office_ids: [office.id], extra: r.holding.extra });
+        done.push(r.staff.name);
+      } catch {
+        failed.push(r.staff.name);
+      }
+    }
+    await this.loadHoldings();
+    const msg =
+      (done.length ? `Filled ${d.item} from their roles' offices for ${done.join(', ')}.` : '') +
+      (failed.length ? ` Couldn't fill ${failed.join(', ')}; open them to set it.` : '');
+    this.notice.set(msg.trim());
+    if (done.length) this.toasts.success(`Filled ${done.length} from their roles.`);
+    this.filling.set(false);
   }
 
   protected review() {

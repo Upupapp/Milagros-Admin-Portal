@@ -124,7 +124,14 @@ export interface MasterLayout {
   /** The detail's facts as large boxes. */
   boxes: Column[];
   /** A fact shown as chips under the boxes ("Access"), with its keys for the Updated tag. */
-  tags?: { label: string; keys: string[]; of: (x: ContentItem) => string[]; none: string };
+  tags?: {
+    label: string;
+    keys: string[];
+    of: (x: ContentItem) => string[];
+    none: string;
+    /** A Change button beside the heading, for whoever may edit the record (Roles › What this role can do). */
+    change?: (x: ContentItem) => { link: string; query: Record<string, string>; label: string };
+  };
   /** The detail's icon. */
   icon: string;
   /** A link at the head's right ("Emergency contacts: who can do what"). */

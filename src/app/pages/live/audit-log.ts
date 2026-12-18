@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AccessService, canOpenSub } from '../../core/access';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { RowOpen } from '../row-open';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import {
   AUDIT_RECORDS,
@@ -31,15 +32,21 @@ const MAX_READS = 8;
  */
 @Component({
   selector: 'app-live-audit-log',
-  imports: [PageFrame, ListState, CursorPager, RouterLink],
+  imports: [PageFrame, ListState, CursorPager, RouterLink, RowOpen],
   template: `
     <app-page-frame [tab]="tab" active="audit-log" title="Audit log" [live]="true"
-      desc="Who did what in the portal and the app, newest first. Nothing here can be edited or deleted.">
+      desc="Who did what in the portal and the app, newest first. Double-click a row to see that record's whole history.">
       <div besideTabs class="vfields">
         <label class="vfield"><span>Show</span>
           <select aria-label="Show" (change)="views.set($any($event.target).value === 'all')">
             <option value="changes" [selected]="!views()">Changes</option>
             <option value="all" [selected]="views()">Changes and views</option>
+          </select>
+        </label>
+        <label class="vfield"><span>Who</span>
+          <select aria-label="Who" (change)="actor.set($any($event.target).value)">
+            <option value="">Everyone</option>
+            @for (p of people(); track p[0]) { <option [value]="p[0]" [selected]="p[0] === actor()">{{ p[1] }}</option> }
           </select>
         </label>
         <label class="vfield"><span>Record</span>
@@ -65,7 +72,7 @@ const MAX_READS = 8;
         <div class="scroll-x"><table class="audit"><caption class="sr-only">Audit log entries, newest first</caption>
           <thead><tr><th>When</th><th>Who</th><th>What happened</th><th>Record</th></tr></thead>
           <tbody>@for (x of rows(); track x.id) {
-            <tr [class.view]="viewOnly(x)">
+            <tr [class.view]="viewOnly(x)" [appRowOpen]="history(x)?.link ?? null" [appRowOpenQuery]="history(x)?.query ?? null">
               <td class="nowrap">{{ when(x.at) }}</td>
               <td>{{ who(x) }}</td>
               <td>{{ what(x) }}</td>
@@ -94,7 +101,18 @@ export class LiveAuditLog {
   readonly want = WANT;
   readonly records = Object.entries(AUDIT_RECORDS).sort((a, b) => a[1].localeCompare(b[1]));
   readonly views = signal(false);
-  readonly entity = signal('');
+  private readonly route = inject(ActivatedRoute);
+  /** ?record=coordination_contact opens the log already narrowed to that kind of record. */
+  readonly entity = signal(this.route.snapshot.queryParamMap?.get('record') ?? '');
+  /** Common practice: narrow the log to one person's actions. */
+  readonly actor = signal('');
+  readonly people = computed(() => [...this.names().people].sort((a, b) => a[1].localeCompare(b[1])));
+  /** Where a row's double-click goes: its record's history (an emergency contact's own history page keeps Put back). */
+  history(x: AuditEntry): { link: string[]; query: Record<string, string> } | null {
+    if (!x.entity_id) return null;
+    if (x.entity === 'coordination_contact') return { link: ['/access/audit-log/operational'], query: { contact: x.entity_id } };
+    return { link: ['/access/audit-log/history'], query: { entity: x.entity, id: x.entity_id, name: this.record(x).text } };
+  }
   readonly rows = signal<AuditEntry[]>([]);
   readonly next = signal<string | null>(null);
   readonly loading = signal(false);
@@ -146,6 +164,7 @@ export class LiveAuditLog {
       this.access.current();
       this.views();
       this.entity();
+      this.actor();
       untracked(() => {
         this.trail.set([]);
         this.cursor = null;
@@ -181,7 +200,8 @@ export class LiveAuditLog {
     const epoch = this.epoch,
       owner = this.access.current(),
       views = this.views(),
-      entity = this.entity();
+      entity = this.entity(),
+      actor = this.actor();
     const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && owner === this.access.current();
     this.loading.set(true);
@@ -193,7 +213,12 @@ export class LiveAuditLog {
         reads = 0;
       do {
         const r = await this.api.get<{ items: AuditEntry[]; next_cursor: string | null }>('/staff/audit-log', {
-          query: { limit: views ? WANT : BATCH, cursor: cursor ?? undefined, entity: entity || undefined },
+          query: {
+            limit: views ? WANT : BATCH,
+            cursor: cursor ?? undefined,
+            entity: entity || undefined,
+            actor_person_id: actor || undefined,
+          },
           signal: abort.signal,
         });
         if (!current()) return;
