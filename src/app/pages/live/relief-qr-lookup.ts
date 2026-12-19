@@ -27,14 +27,14 @@ const LIST_PAGES = 5;
       <app-relief-tabs active="handoff" sub="lookup" />
     }
     @if (!allowed() || !enabled) {
-      <p class="rnote" role="status">Sign in with your own relief staff account to look up QR codes.</p>
+      <p class="rnote" role="status">Sign in with your own relief staff account to look up relief QRs.</p>
     } @else {
       <div class="qrgrid">
         <app-relief-qr-capture [disabled]="model.busy() || noPrograms()" [ready]="model.programSet()" (decoded)="setReference($event)" />
         <form #lookupCard class="rcard" (ngSubmit)="lookup()" aria-labelledby="qr-check-title">
           <div class="rtitle">
             <app-icon name="search" [size]="18" class="ttl" />
-            <h2 id="qr-check-title">Look up a relief QR code</h2>
+            <h2 id="qr-check-title">Look up a relief QR</h2>
           </div>
           <!-- Relief plan 5.5 (19 Dec 2026): no operation is chosen before a scan. With one relief program it is chosen
                for staff; only with several do they pick the one they are handing out. -->
@@ -89,7 +89,7 @@ const LIST_PAGES = 5;
               required
               aria-describedby="reference-help"
           /></label>
-          <p id="reference-help" class="rhint">Use the QR on the family’s relief request, not their Resident ID.</p>
+          <p id="reference-help" class="rhint">Use the family’s relief QR, not their Resident ID. Type the code under it with or without spaces.</p>
           <div class="racts">
             <button class="btn primary" type="submit" [disabled]="model.busy() || !!model.result()">Look up</button>
             @if (!model.physicalOpen()) {

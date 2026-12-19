@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { blankRuleDraft, completeRuleMaterial, ruleDraftProblems } from '../core/relief-rule-editor';
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
 import { ruleDraftToForm, ruleFormToDraft } from '../core/relief-rule-form';
+import { unitFor } from '../core/relief-qty';
 export type RuleEditorIntent =
   | { kind: 'save'; draft: RuleEditorDraft; expected_version: number; expected_material_version: number }
   | { kind: 'publish'; expected_version: number; expected_material_version: number; reviewed_material_hash: string }
@@ -64,6 +65,11 @@ export class ReliefRuleEditor {
   readonly unitWord = computed(() => {
     const unit = this.context().items.find((item) => item.id === this.draft().item)?.unit.unit_code;
     return unit ? ` (${unit})` : '';
+  });
+  /** ", in packs" after "Extra for a large family", from the chosen item's unit (19 Dec 2026: no "(pack) (Optional)"). */
+  readonly inUnits = computed(() => {
+    const unit = this.context().items.find((item) => item.id === this.draft().item)?.unit.unit_code;
+    return unit ? ', in ' + unitFor(2, unit) : '';
   });
   readonly problems = computed(() => ruleDraftProblems(this.draft(), this.context()));
   readonly material = computed(() => completeRuleMaterial(this.draft(), this.context()));

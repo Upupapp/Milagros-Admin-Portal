@@ -65,7 +65,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         <div class="racts"><button class="btn small" type="button" (click)="current.load(true)">Try again</button></div>
       </div>
     } @else if (current.rows() !== null && !mayStart()) {
-      <p class="rnote" role="status">Starting a relief operation needs Manage relief catalogue and the right to publish the rule of every relief program. Ask the Super Admin if you need it.</p>
+      <p class="rnote" role="status">Starting a relief operation needs Manage relief catalogue and the right to publish the allowance of every relief program. Ask the Super Admin if you need it.</p>
     } @else if (done(); as d) {
       <app-saved-card
         [title]="'Operation started: ' + d.name"
@@ -547,15 +547,15 @@ export class ReliefNextRoundPage {
           form = c?.head?.draft?.form;
         if (!c?.head || !form)
           throw new Error(
-            p.program.label + ': its rule could not be read. Open it in Programs & allowances and move it to the new operation there.',
+            p.program.label + ': its allowance could not be read. Open it in Programs & allowances and move it to the new operation there.',
           );
         const saved = await model.save({ ...form, cycle_id: round.id }, c.head.version, c.head.draft?.version ?? 0);
         const after = model.context()?.head;
         if (!saved || !after?.draft?.preview.material_hash)
-          throw new Error(p.program.label + ': ' + (model.error() || 'the rule could not be saved with the new operation.'));
+          throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be saved with the new operation.'));
         const published = await model.publish(after.version, after.draft.version, after.draft.preview.material_hash);
         if (!published)
-          throw new Error(p.program.label + ': ' + (model.error() || 'the rule could not be published with the new operation.'));
+          throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be published with the new operation.'));
         model.destroy();
         tick(first + i + 1);
       }

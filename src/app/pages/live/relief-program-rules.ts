@@ -39,7 +39,7 @@ import { BackLink } from '../back-link';
       </header>
     }
     @if (!canView() || !enabled) {
-      <p class="rnote" role="status">Program rules need Relief &amp; logistics access. Ask the Super Admin for it.</p>
+      <p class="rnote" role="status">Programs &amp; allowances need Relief &amp; logistics access. Ask the Super Admin for it.</p>
     } @else {
       @if (model.busy() && !view()) {
         <p class="rhint" role="status">Reading the programs…</p>
@@ -65,7 +65,7 @@ import { BackLink } from '../back-link';
       }
       @if (!view() && model.pending() && !pendingElsewhere()) {
         <section class="rcard">
-          <h2>We could not confirm your last rule change</h2>
+          <h2>We could not confirm your last allowance change</h2>
           <p>Check whether it went through before changing anything else. Checking does not repeat it.</p>
           <details><summary>Reference for support</summary><code class="rmono">{{ model.pending()!.uuid }}</code></details>
           <div class="racts"><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></div>
@@ -104,7 +104,7 @@ import { BackLink } from '../back-link';
                             }
                             @default {
                               <span class="pill tone-gold">Not published</span>
-                              <span class="none">Families get nothing from it until its rule is published.</span>
+                              <span class="none">Families get nothing from it until its allowance is published.</span>
                             }
                           }
                           </div>
@@ -130,7 +130,7 @@ import { BackLink } from '../back-link';
               <app-icon name="info" [size]="18" />
               <div>
                 <h2>No relief program is open to you yet</h2>
-                <p class="rhint">A relief program shows here once it has a relief rule and you have access to it. Ask the Super Admin.</p>
+                <p class="rhint">A relief program shows here once it has an allowance and you have access to it. Ask the Super Admin.</p>
               </div>
               <span class="sp"></span>
               <button type="button" class="btn rbtn" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" />Refresh programs</button>
@@ -139,7 +139,7 @@ import { BackLink } from '../back-link';
           @if (givesReady() && otherRows().length) {
             <details class="rcard other">
               <summary>Give relief from another program</summary>
-              <p class="rhint">Relief requests use the programs above. Open another program only to give it a relief rule.</p>
+              <p class="rhint">Relief requests use the programs above. Open another program only to give it an allowance.</p>
               <ul>
                 @for (row of otherRows(); track row.program.key) {
                   <li><a [routerLink]="['/sakuna/relief-and-logistics/program-rules', row.program.key]">{{ row.program.label }}</a></li>
@@ -165,12 +165,12 @@ import { BackLink } from '../back-link';
       }
       @if (model.original(); as original) {
         <app-saved-card
-          [title]="original.kind === 'publish' ? 'Rule published' : original.kind === 'revoke' ? 'Rule stopped' : 'Changes saved'"
+          [title]="original.kind === 'publish' ? 'Allowance published' : original.kind === 'revoke' ? 'Allowance stopped' : 'Changes saved'"
           [sub]="
             original.kind === 'publish'
-              ? 'Requests reviewed from now on follow this rule.'
+              ? 'Requests reviewed from now on follow this allowance.'
               : original.kind === 'revoke'
-                ? 'Requests for this program can’t be approved until a new rule is published.'
+                ? 'Requests for this program can’t be approved until a new allowance is published.'
                 : 'Families aren’t affected until you publish.'
           "
           [facts]="[{ label: 'Saved', value: (original.recorded_at | manila) ?? '' }]"

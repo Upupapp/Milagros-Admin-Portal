@@ -1,6 +1,6 @@
 import { ApiError } from './api-client';
 import { ReliefQrModel } from './relief-qr-model';
-import { reliefReferenceValid } from './relief-qr';
+import { reliefReferenceFromTyped, reliefReferenceValid } from './relief-qr';
 import type { ReliefQrResolution } from './relief-qr';
 import { reliefQrReason } from './relief-qr-copy';
 const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -44,6 +44,37 @@ describe('QR-assisted authenticated request lookup', () => {
     model.open();
     expect(model.physicalOpen()).toBe(true);
     expect(model.binding()).toEqual({ reference: code, reference_version: 1 });
+  });
+  it('takes the code as the app writes it under the QR, in blocks of four, and sends its whole form (19 Dec 2026)', async () => {
+    const whole = 'MLG-RD1.0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    for (const typed of [
+      'MLG-RD1 0A1B 2C3D 4E5F 4A6B 8C7D 9E0F 1A2B 3C4D',
+      ' mlg-rd1 0a1b-2c3d-4e5f-4a6b-8c7d-9e0f-1a2b-3c4d ',
+      'MLGRD1 0A1B2C3D4E5F4A6B8C7D9E0F1A2B3C4D',
+      whole,
+    ]) {
+      expect(reliefReferenceFromTyped(typed)).toBe(whole);
+      const { api, model } = setup();
+      model.update('reference', typed);
+      expect(model.ready()).toBe(true);
+      await model.lookup();
+      expect(api.resolve.mock.calls[0][0].reference).toBe(whole);
+      model.open();
+      expect(model.binding()).toEqual({ reference: whole, reference_version: 1 });
+    }
+    // Too short, a wrong prefix or not a version 4 code: still refused before any lookup.
+    for (const typed of [
+      'MLG-RD1 0A1B 2C3D',
+      'MLG-RD2 0A1B 2C3D 4E5F 4A6B 8C7D 9E0F 1A2B 3C4D',
+      'MLG-RD1 0A1B 2C3D 4E5F 1A6B 8C7D 9E0F 1A2B 3C4D',
+    ]) {
+      const { api, model } = setup();
+      model.update('reference', typed);
+      expect(model.ready()).toBe(false);
+      await model.lookup();
+      expect(api.resolve).not.toHaveBeenCalled();
+    }
+    expect(reliefReferenceFromTyped('  Name: Synthetic citizen ')).toBe('Name: Synthetic citizen');
   });
   it('rejects demo ID payloads, URLs and malformed references before dispatch', async () => {
     for (const reference of [

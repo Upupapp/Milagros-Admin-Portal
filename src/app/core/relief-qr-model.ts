@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError } from './api-client';
-import { RELIEF_QR_CONTRACT, reliefReferenceValid } from './relief-qr';
+import { RELIEF_QR_CONTRACT, reliefReferenceFromTyped, reliefReferenceValid } from './relief-qr';
 import type { ReliefQrApi, ReliefQrResolution, ReliefQrLookup } from './relief-qr';
 const uuid = (v: unknown): v is string =>
   typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
@@ -70,12 +70,12 @@ function verifyQrResolution(r: ReliefQrResolution, b: ReliefQrLookup) {
     throw new Error('Contradictory lookup');
 }
 const errors: Record<string, string> = {
-  RELIEF_QR_NOT_AVAILABLE: 'This reference is unavailable or outside your access. Check the readable code with the resident.',
+  RELIEF_QR_NOT_AVAILABLE: 'This relief QR is unavailable or outside your access. Check the code under it with the family.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
     'This family’s request is for another program. Choose its program above, or open the request under Requests and hand out from its last step.',
-  RELIEF_QR_STALE: 'This QR code is out of date. Ask the family to open their request again and show the new QR code.',
-  RELIEF_QR_REVOKED: 'This reference has been replaced or revoked. Ask the resident for the current reference.',
-  RELIEF_QR_VERSION_CONFLICT: 'The reference changed. Check the current reference again.',
+  RELIEF_QR_STALE: 'This relief QR is out of date. Ask the family to open their request again and show the new relief QR.',
+  RELIEF_QR_REVOKED: 'This relief QR was replaced. Ask the family to show their latest relief QR.',
+  RELIEF_QR_VERSION_CONFLICT: 'This relief QR changed. Look it up again.',
   RELIEF_QR_SOURCE_UNAVAILABLE: 'Current source records could not be verified. Retry after the source issue is resolved.',
 };
 export class ReliefQrModel {
@@ -117,9 +117,9 @@ export class ReliefQrModel {
     const program = this.program().trim();
     return !!program && program.length <= 200;
   }
-  /** A complete relief code and a chosen program: enough to look the family up. */
+  /** A complete relief code (as scanned, or typed in the app's blocks of four) and a chosen program: enough to look the family up. */
   ready() {
-    return this.programSet() && reliefReferenceValid(this.reference().trim());
+    return this.programSet() && reliefReferenceValid(reliefReferenceFromTyped(this.reference()));
   }
   update(field: 'reference' | 'program', value: string) {
     this.invalidate();
@@ -128,7 +128,7 @@ export class ReliefQrModel {
   async lookup() {
     if (this.busy()) return;
     this.invalidate();
-    const reference = this.reference().trim(),
+    const reference = reliefReferenceFromTyped(this.reference()),
       program = this.program().trim();
     if (!reliefReferenceValid(reference) || !program || program.length > 200) {
       this.error.set('Enter the complete code from the family’s relief QR and choose the program. A Resident ID QR cannot be used here.');
@@ -157,7 +157,7 @@ export class ReliefQrModel {
                   ? 'Your current staff account is not authorized for this lookup.'
                   : error.status === 0
                     ? 'Could not connect. Check your internet connection and try the lookup again.'
-                    : 'The reference could not be checked. Review your access and current source records.'
+                    : 'The relief QR could not be checked. Review your access and current source records.'
             : 'The lookup response could not be verified. No physical action is available.',
         );
       }

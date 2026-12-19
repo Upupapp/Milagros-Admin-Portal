@@ -5,7 +5,7 @@ describe('relief reason text', () => {
     expect(reasonText('RULE_ACTION_REQUIRED')).toBe(
       'You need the relief Approve permission and a review assignment for this program. Ask the Super Admin.',
     );
-    expect(reasonText('RULE_PUBLISH_UNAVAILABLE')).toBe('Save the rule and check it before publishing.');
+    expect(reasonText('RULE_PUBLISH_UNAVAILABLE')).toBe('Save the allowance and check it before publishing.');
     expect(reasonText('COVERAGE_ALREADY_ALLOCATED')).toContain('already got what the program gives in this relief operation');
   });
 

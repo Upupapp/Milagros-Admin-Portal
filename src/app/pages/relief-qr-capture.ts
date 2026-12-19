@@ -7,13 +7,13 @@ import { Icon } from '../core/ui';
   imports: [Icon],
   template: `
     <section class="cap" aria-labelledby="qr-capture-title">
-      <div class="ttl"><app-icon name="qr" [size]="18" /><h2 id="qr-capture-title">Scan the request QR</h2></div>
+      <div class="ttl"><app-icon name="qr" [size]="18" /><h2 id="qr-capture-title">Scan the relief QR</h2></div>
       <div class="vf" [class.live]="active()">
         <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
         <video #preview muted playsinline [hidden]="!active()" aria-label="Relief QR camera preview"></video>
         @if (!active()) {
           <app-icon name="qr" [size]="40" class="big" />
-          <p>{{ working() ? 'Opening camera or reading image…' : 'Point the camera at the request QR' }}</p>
+          <p>{{ working() ? 'Opening camera or reading image…' : 'Point the camera at the relief QR' }}</p>
         }
       </div>
       @if (active()) {
@@ -110,7 +110,7 @@ export class ReliefQrCapture {
     const generation = this.generation;
     this.message.set('');
     if (!navigator.mediaDevices?.getUserMedia) {
-      this.message.set('Camera capture is unavailable. Read a QR image or enter the readable reference.');
+      this.message.set('Camera capture is unavailable. Read a QR image or type the code under the relief QR.');
       return;
     }
     this.working.set(true);
@@ -136,8 +136,8 @@ export class ReliefQrCapture {
         this.stop();
         this.message.set(
           error instanceof DOMException && error.name === 'NotAllowedError'
-            ? 'Camera permission was denied. Read a QR image or enter the readable reference.'
-            : 'Camera could not start. Read a QR image or enter the readable reference.',
+            ? 'Camera permission was denied. Read a QR image or type the code under the relief QR.'
+            : 'Camera could not start. Read a QR image or type the code under the relief QR.',
         );
       }
     } finally {
@@ -147,7 +147,7 @@ export class ReliefQrCapture {
   private accept(text: string, source: 'camera' | 'image') {
     this.stop();
     if (!text || text.length > 2048) {
-      this.message.set('This QR is not a supported relief reference. Enter the readable reference.');
+      this.message.set('This is not a relief QR. Type the code under the relief QR.');
       return;
     }
     this.lastSource.set(source);
@@ -162,7 +162,7 @@ export class ReliefQrCapture {
     input.value = '';
     if (!file || this.disabled() || this.working() || this.active()) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-      this.message.set('Choose a PNG, JPEG or WebP image up to 10 MB, or enter the readable reference.');
+      this.message.set('Choose a PNG, JPEG or WebP image up to 10 MB, or type the code under the relief QR.');
       return;
     }
     this.stop();
@@ -174,7 +174,7 @@ export class ReliefQrCapture {
       if (generation === this.generation && !this.disabled()) this.accept(text, 'image');
     } catch {
       if (generation === this.generation)
-        this.message.set('No readable QR was found. Try a clearer image or enter the readable reference.');
+        this.message.set('No readable QR was found. Try a clearer image or type the code under the relief QR.');
     } finally {
       if (generation === this.generation) this.working.set(false);
     }

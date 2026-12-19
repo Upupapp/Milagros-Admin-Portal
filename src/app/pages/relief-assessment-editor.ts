@@ -221,7 +221,7 @@ export class ReliefAssessmentEditor {
     return {
       eligible: 'Eligible',
       ineligible: 'Not eligible',
-      needs_configuration: 'Program rules not set up yet',
+      needs_configuration: 'Program allowance not set up yet',
       needs_verification: 'Needs checking first',
     }[status];
   }

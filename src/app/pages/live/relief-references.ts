@@ -286,7 +286,10 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     ul.records li{display:flex;gap:var(--s-2);justify-content:space-between;align-items:center;padding:var(--s-2) 0;border-bottom:1px solid var(--line)}
     ul.records li>span{display:flex;flex-direction:column;min-width:0}ul.records b{font-size:var(--fs-sm);font-weight:500;color:var(--ink)}ul.records small{font-size:var(--fs-xs);color:var(--muted)}
     ul.records .btn{display:inline-flex;align-items:center;gap:var(--s-1);flex:none}
-    .sub{display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line)}
+    .sub{display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line);container-type:inline-size}
+    /* 19 Dec 2026: beside the stock list the form is narrow, so each field takes the whole width there: the Office names and
+       the date-and-time fields ("am" included) are no longer cut or wrapped. A wide form keeps two fields a row. */
+    @container (max-width: 30rem){.sub .rgrid2{grid-template-columns:minmax(0,1fr)}}
     .wide{grid-column:1/-1}.grow{flex:1 1 10rem}
     .toggle{display:flex;align-items:center;gap:var(--s-2);align-self:end;min-height:var(--ctl);font-size:var(--fs-sm);font-weight:500;color:var(--text)}
     .toggle input{appearance:none;width:2.25rem;height:1.25rem;border-radius:var(--r-pill);background:var(--brand-200);position:relative;cursor:pointer;margin:0;border:0}

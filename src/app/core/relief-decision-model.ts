@@ -47,7 +47,7 @@ const BASIS: [string, (c: DecisionDetailR2) => unknown][] = [
   ['your decision assignment', (c) => [c.actor, c.applicable_assignment]],
   ['the recipient identity check', (c) => ({ ...c.identity, checked_at: null })],
   ['the shared coverage', (c) => c.coverage],
-  ['the assessment mapping or published rule', (c) => c.mapping],
+  ['the assessment mapping or published allowance', (c) => c.mapping],
   [
     'the eligibility result',
     (c) => c.evaluation && { ...c.evaluation, binding: !!c.evaluation.binding, evaluated_at: null, valid_until: null },

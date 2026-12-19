@@ -59,10 +59,18 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                 <tbody>
                   @for (c of shown(); track c.id) {
                     <tr [class.sel]="closing()?.id === c.id">
-                      <td><b>{{ c.name }}</b></td>
-                      <td>{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</td>
-                      <td>{{ dates(c) }}</td>
-                      <td>{{ programsOf(c.id) || 'None now' }}</td>
+                      <!-- 19 Dec 2026: names, kinds, dates and each program read on one line at desktop width; a long
+                           list of programs breaks only between programs. -->
+                      <td class="name"><b>{{ c.name }}</b></td>
+                      <td class="one">{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</td>
+                      <td class="one">{{ dates(c) }}</td>
+                      <td>
+                        @for (p of programList(c.id); track p; let last = $last) {
+                          <span class="one">{{ p }}{{ last ? '' : ',' }}</span>{{ last ? '' : ' ' }}
+                        } @empty {
+                          None now
+                        }
+                      </td>
                       <!-- Review run 3 (19 Dec 2026): a closed operation's reason sits, labelled, under its status, so it
                            no longer widens the actions column and squeezes the names. -->
                       <td>
@@ -125,7 +133,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
     .ops b{font-weight:500;color:var(--ink)}.ops tr.sel td{background:var(--brand-wash)}
     .ops td.act{text-align:right;white-space:nowrap}
-    .ops td:first-child{min-width:14rem}.ops .why{display:block;margin-top:var(--s-1);min-width:10rem;max-width:18rem;color:var(--muted);font-size:var(--fs-xs)}
+    .ops td.name{min-width:14rem}.ops .one{white-space:nowrap}.ops .why{display:block;margin-top:var(--s-1);min-width:8rem;max-width:14rem;color:var(--muted);font-size:var(--fs-xs)}
     .tag{display:inline-flex;align-items:center;padding:var(--s-0) var(--s-2);border-radius:var(--r-pill);background:var(--slate-50);color:var(--slate);font-size:var(--fs-xs)}
     .tag.on{background:var(--brand-50);color:var(--brand-700)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:600;color:var(--ink)}
@@ -164,11 +172,9 @@ export class ReliefOperationsPage {
   isOpen(c: ReliefCycle) {
     return c.active && !c.closed_at;
   }
-  programsOf(id: string) {
-    return (this.current.rows() ?? [])
-      .filter((r) => r.cycleId === id)
-      .map((r) => r.program.label)
-      .join(', ');
+  /** The programs giving relief in an operation now, each kept on one line in the table. */
+  programList(id: string) {
+    return (this.current.rows() ?? []).filter((r) => r.cycleId === id).map((r) => r.program.label);
   }
   carriesOn(n: ReliefCloseImpact) {
     return closeCarriesOn(n, this.current.rows());

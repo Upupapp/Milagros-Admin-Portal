@@ -42,18 +42,18 @@ const TEXT: Record<string, string> = {
   RELIEF_QR_SCOPE: `You need an assignment to this program. ${ASK_ADMIN}`,
   MISSING_ACTION: `You need a relief permission for this step. ${ASK_ADMIN}`,
 
-  // Program rules
-  RULE_PUBLISH_UNAVAILABLE: 'Save the rule and check it before publishing.',
-  RULE_DRAFT_REQUIRED: 'Save a complete draft of the rule before publishing.',
-  RULE_CONFIGURATION_INCOMPLETE: 'Some rule settings are missing. Fill in every setting, then save.',
-  RULE_CONFIGURATION_REQUIRED: 'A rule setting is missing or no longer valid. Fix it, then save.',
-  RULE_NOT_ACTIVE: 'This program has no published rule to withdraw.',
-  RULE_PUBLICATION_REQUIRED: "This program has no published rule yet. Ask the staff assigned to the program's rules.",
+  // Program rules (staff read them as the program's allowance, 19 Dec 2026)
+  RULE_PUBLISH_UNAVAILABLE: 'Save the allowance and check it before publishing.',
+  RULE_DRAFT_REQUIRED: 'Save a complete draft of the allowance before publishing.',
+  RULE_CONFIGURATION_INCOMPLETE: 'Some allowance settings are missing. Fill in every setting, then save.',
+  RULE_CONFIGURATION_REQUIRED: 'An allowance setting is missing or no longer valid. Fix it, then save.',
+  RULE_NOT_ACTIVE: 'This program has no published allowance to withdraw.',
+  RULE_PUBLICATION_REQUIRED: "This program has no published allowance yet. Ask the staff assigned to the program's allowance.",
   RULE_PROGRAM_UNAVAILABLE: 'This program is not published or is no longer active.',
   RULE_OFFICE_SOURCE_UNAVAILABLE: `This program's office is not in the office list. ${ASK_ADMIN}`,
   RULE_SOURCE_UNAVAILABLE: `The program's details cannot be read right now. Try again later, or ${SYSTEM.toLowerCase()}`,
-  RULE_HISTORY_INCOMPLETE: `The rule's history cannot be confirmed right now. ${SYSTEM}`,
-  RULE_VERSION_CONFLICT: `The rule changed since you opened it. ${RELOAD}`,
+  RULE_HISTORY_INCOMPLETE: `The allowance's history cannot be confirmed right now. ${SYSTEM}`,
+  RULE_VERSION_CONFLICT: `The allowance changed since you opened it. ${RELOAD}`,
   RULE_COMMAND_UNRESOLVED: UNCONFIRMED,
 
   // The request
@@ -79,7 +79,7 @@ const TEXT: Record<string, string> = {
   // Matching the request to a program
   ASSESSMENT_STAGE_REQUIRED: 'Start the review of this request first.',
   MAPPING_OR_PUBLICATION_CHANGED: 'Choose a published program, relief operation and item for this request first.',
-  MAPPING_QUANTITY_RULE: "The quantity does not follow this program's rule. Check the allowed amount.",
+  MAPPING_QUANTITY_RULE: "The quantity does not follow this program's allowance. Check the allowed amount.",
   MAPPING_REFERENCE_REQUIRED: "Choose the relief operation and item from this program's list.",
   MAPPING_HISTORY_INCONSISTENT: `This request's program history cannot be confirmed. ${SYSTEM}`,
   MAPPING_COMMAND_UNRESOLVED: UNCONFIRMED,
@@ -133,7 +133,7 @@ const TEXT: Record<string, string> = {
   MANUAL_DECISION_UNAVAILABLE:
     'You can approve once the checks above are done: a program chosen, past relief checked and the family eligible.',
   DECISION_STAGE_REQUIRED: 'A request gets one decision, while it is under review.',
-  DECISION_CONFIGURATION_CHANGED: 'The program or its rules changed. Choose a current program for this request first.',
+  DECISION_CONFIGURATION_CHANGED: 'The program or its allowance changed. Choose a current program for this request first.',
   DECISION_LINE_CHANGED: 'Approve exactly the item and quantity chosen for this request.',
   DECISION_BINDING_CHANGED: `The eligibility result changed. ${RELOAD}`,
   DECISION_CHANGED: `This request changed. ${RELOAD}`,
@@ -146,7 +146,7 @@ const TEXT: Record<string, string> = {
 
   // Stock and hand-out
   APPROVED_SOURCE_CHANGED:
-    "The program's rule was stopped, or its item or the family changed, after approval. The approval must be checked again.",
+    "The program's allowance was stopped, or its item or the family changed, after approval. The approval must be checked again.",
   PHYSICAL_RESERVE_UNAVAILABLE: 'Reserve stock only for a current approval, from a batch you choose.',
   PHYSICAL_CANCEL_UNAVAILABLE: 'Relief can be cancelled only before it is released.',
   PHYSICAL_EXPIRE_UNAVAILABLE: 'Only a reservation that has passed its end time can be returned to stock.',
@@ -184,11 +184,11 @@ const TEXT: Record<string, string> = {
     "This warehouse's record is out of date or closed. Ask whoever manages the relief catalogue to update it, then press Refresh stock.",
 
   // QR lookup
-  RELIEF_QR_INVALID: 'This is not a relief QR code. Scan or type the whole code.',
+  RELIEF_QR_INVALID: 'This is not a relief QR. Scan it, or type the whole code under it.',
   RELIEF_QR_NOT_AVAILABLE: 'No relief request was found for this code.',
-  RELIEF_QR_NOT_GENERATED: 'The resident has not opened a relief QR code yet.',
-  RELIEF_QR_REVOKED: 'This QR code was replaced. Ask the resident to open their latest code.',
-  RELIEF_QR_STALE: 'This QR code is out of date. Ask the resident to open their latest code.',
+  RELIEF_QR_NOT_GENERATED: 'The family has not made a relief QR yet.',
+  RELIEF_QR_REVOKED: 'This relief QR was replaced. Ask the family to open their latest relief QR.',
+  RELIEF_QR_STALE: 'This relief QR is out of date. Ask the family to open their latest relief QR.',
   RELIEF_QR_VERSION_CONFLICT: 'The request changed. Check the code again.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
     'This family’s request is for another program. Choose its program above, or open the request under Requests and hand out from its last step.',

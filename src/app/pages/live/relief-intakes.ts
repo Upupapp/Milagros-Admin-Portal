@@ -490,7 +490,7 @@ export class ReliefIntakesPage {
   dependencyText(status: StaffDetail['intake']['dependency']['status']) {
     return {
       available: '',
-      needs_configuration: "This program's rules are not set up yet.",
+      needs_configuration: "This program's allowance is not set up yet.",
       needs_verification: 'The hand-out records for this request are still being checked.',
     }[status];
   }

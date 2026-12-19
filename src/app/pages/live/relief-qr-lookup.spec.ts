@@ -97,7 +97,7 @@ describe('ReliefQrLookupPage', () => {
   it('prefills the program from the request link and asks for no relief operation', async () => {
     const x = await setup({ query: '?program=sample-program&cycle=' + cycle });
     expect(x.page.model.program()).toBe('sample-program');
-    expect(x.render()).toContain('Look up a relief QR code');
+    expect(x.render()).toContain('Look up a relief QR');
     await listed(x);
     const text = x.render();
     expect(x.el().querySelector('[name=cycle]')).toBeNull();
@@ -141,7 +141,7 @@ describe('ReliefQrLookupPage', () => {
   it('offers no lookup without relief View, while viewing as someone else, or without an API connection', async () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup({ ...opts, query: '?program=sample-program' });
-      expect(x.render()).toContain('Sign in with your own relief staff account to look up QR codes.');
+      expect(x.render()).toContain('Sign in with your own relief staff account to look up relief QRs.');
       expect(x.el().querySelector('form')).toBeNull();
       x.page.model.update('reference', 'MLG-RD1.' + cycle);
       x.page.lookup();

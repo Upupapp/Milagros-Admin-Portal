@@ -97,7 +97,7 @@ export class ReliefDecisionEditor {
       : status === 'ineligible'
         ? 'Not eligible'
         : status === 'needs_configuration'
-          ? 'Program rules not set up yet'
+          ? 'Program allowance not set up yet'
           : 'Needs checking first';
   }
   /** Why Approve is not open, plainly; left out when the waiting list beside it already says "Not yet". */

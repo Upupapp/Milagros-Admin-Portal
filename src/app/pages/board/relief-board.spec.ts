@@ -7,6 +7,7 @@ import { ReliefStockApi } from '../../core/relief-stock-api';
 import { Disaster, PinnedDisasters } from '../../core/disasters-api';
 import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
 import { until } from '../../../testing/until';
+import { manilaDay } from '../../core/dates';
 import { ReliefBoard } from './relief-board';
 
 /** Board 5 (owner, 30 Nov 2026): releases by barangay and by item on Relief & logistics. Synthetic figures only. */
@@ -183,12 +184,53 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     );
     expect(intake.queue).not.toHaveBeenCalled();
     expect(none.el.textContent).toContain('Ask the Super Admin.');
+    // 19 Dec 2026: no Waiting card for someone who can't see the requests list.
+    expect(none.el.querySelectorAll('app-kpi-card').length).toBe(4);
+    expect(none.el.querySelector('.kpis')!.classList).not.toContain('five');
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
       queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
     };
   });
 
+  it('19 Dec 2026: the Waiting card counts the waiting list, splits it by next pack date and opens Requests › Waiting', async () => {
+    const soon = manilaDay(new Date(Date.now() + 2 * 86400_000));
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn((q: { stage?: string }) =>
+        Promise.resolve({
+          items:
+            q.stage === 'waiting'
+              ? [
+                  { intake: { stage: 'waiting', eligible_from: soon } },
+                  { intake: { stage: 'waiting', eligible_from: '2099-01-01' } },
+                  { intake: { stage: 'waiting', eligible_from: '2099-02-01' } },
+                ]
+              : queueRows(),
+          next_cursor: null,
+        }),
+      ),
+    } as never;
+    const { f, el } = await render();
+    const waiting = () =>
+      [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('Asked before their next pack date'));
+    await until(
+      () => !!waiting(),
+      () => f.detectChanges(),
+    );
+    expect(waiting()!.textContent).toContain('Waiting3');
+    expect(waiting()!.textContent).toContain('Within 7 days1');
+    expect(waiting()!.textContent).toContain('Later2');
+    expect(waiting()!.querySelector('a')?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs?stage=waiting');
+    expect(intake.queue).toHaveBeenCalledWith(expect.objectContaining({ stage: 'waiting' }));
+    // Five figures in one row, each card the row's height.
+    expect(el.querySelectorAll('app-kpi-card').length).toBe(5);
+    expect(el.querySelector('.kpis')!.classList).toContain('five');
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
+    };
+  });
   it('an older server without these fields says so; the rest of the page keeps its figures', async () => {
     const { relief_by_barangay: _b, relief_by_item: _i, ...older } = SUMMARY.relief.data;
     const { card, el } = await render(() => ({ ...SUMMARY, relief: ok(older) }));

@@ -91,7 +91,7 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
     history: c.history.map((x) => ({
       id: x.id,
       actor_label: x.actor_label,
-      action: { save_draft: 'Rule draft saved', publish: 'Rule published', revoke: 'Publication revoked' }[x.action],
+      action: { save_draft: 'Allowance draft saved', publish: 'Allowance published', revoke: 'Allowance stopped' }[x.action],
       recorded_at: x.recorded_at,
       rule_version: x.record_version,
       outcome:
@@ -99,7 +99,7 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
           ? 'Publication revision ' + x.publication_revision
           : x.draft_version !== null
             ? 'Draft version ' + x.draft_version
-            : 'Recorded rule action',
+            : 'Recorded allowance change',
     })),
     server_time: c.server_time,
   };

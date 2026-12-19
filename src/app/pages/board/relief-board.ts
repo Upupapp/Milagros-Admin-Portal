@@ -52,11 +52,19 @@ const day = (d: Date) => manilaDay(d);
       <!-- Relief plan (18 Dec 2026): each figure card has a small breakdown beside it (no empty space), and opens only a
            page that lists what it counts. Released opens Requests › Collected, the requests whose relief was released
            or received (19 Dec 2026). -->
-      <div class="kpis">
+      <div class="kpis" [class.five]="showWaiting()">
         <app-kpi-card class="rise d1" label="To review" icon="mail" tone="tone-blue" [value]="waitingValue()" [note]="waitingNote()"
           [chart]="false" [link]="[base, 'needs']" linkWords="Open To review" [side]="!!waitingMix().length">
           <span kpiSide class="kb">@for (m of waitingMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
+        <!-- 19 Dec 2026: the families on the waiting list (they asked before their next pack date); opens Requests › Waiting.
+             Shown only to someone who can see the requests list (a review assignment), counted as To review is. -->
+        @if (showWaiting()) {
+          <app-kpi-card class="rise d1" label="Waiting" icon="clock" tone="tone-gold" [value]="waitValue()" [note]="waitNote()"
+            [chart]="false" [link]="waitList()?.state === 'counted' ? [base, 'needs'] : null" [query]="{ stage: 'waiting' }" linkWords="See the waiting requests" [side]="!!waitMix().length">
+            <span kpiSide class="kb">@for (m of waitMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
+          </app-kpi-card>
+        }
         <!-- Relief plan 5.2 (18 Dec 2026): the families approved and not yet collected, approved or with stock reserved; opens Requests › Approved. -->
         <app-kpi-card class="rise d1" label="Ready to hand out" icon="tick" tone="tone-brand-soft" [value]="readyValue()" [note]="readyNote()"
           [chart]="false" [link]="ready()?.state === 'counted' ? [base, 'needs'] : null" [query]="{ stage: 'approved' }" linkWords="See the approved requests" [side]="!!readyMix().length">
@@ -142,9 +150,11 @@ const day = (d: Date) => manilaDay(d);
   styles:
     BOARD_STYLES +
     `
-    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
-    @media (max-width: 1280px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 700px) { .kpis { grid-template-columns: minmax(0, 1fr); } }
+    .kpis { --kpi-h: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
+    /* 19 Dec 2026: with the Waiting card, five in a row; two by two below 1280px, the fifth across its row (no gap beside it). */
+    .kpis.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    @media (max-width: 1280px) { .kpis, .kpis.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpis.five > :last-child { grid-column: 1 / -1; } }
+    @media (max-width: 700px) { .kpis, .kpis.five { grid-template-columns: minmax(0, 1fr); } }
     .brow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }
     @media (max-width: 1100px) { .brow { grid-template-columns: minmax(0, 1fr); } }
     a.bcard.go { color: inherit; text-decoration: none; cursor: pointer; }
@@ -328,6 +338,57 @@ export class ReliefBoard {
     const rest = r.byBarangay.slice(3).reduce((a, b) => a + b.n, 0);
     return rest ? [...top, { label: 'Other', n: rest, tone: 's' }] : top;
   });
+  /**
+   * 19 Dec 2026: the requests on the waiting list (Requests › Waiting), read as Ready to hand out is: up to five pages of
+   * 20, "100+" past them. Beside the figure, those whose next pack date is within a week, and the rest.
+   */
+  protected readonly waitList = signal<{ state: 'counted'; count: string; soon: number; later: number } | { state: 'unknown' } | null>(
+    null,
+  );
+  /** Only for someone who can see the requests list: not while the person has no review assignment. */
+  protected readonly showWaiting = computed(() => this.canView() && this.family()?.state !== 'no_assignment');
+  protected waitValue() {
+    const w = this.waitList();
+    return w?.state === 'counted' ? w.count : w ? '–' : '…';
+  }
+  protected waitNote() {
+    const w = this.waitList();
+    return w?.state === 'counted'
+      ? w.count === '0'
+        ? 'No family is waiting'
+        : 'Asked before their next pack date'
+      : w
+        ? 'Could not be counted'
+        : '';
+  }
+  protected readonly waitMix = computed(() => {
+    const w = this.waitList();
+    return w?.state === 'counted' && w.count !== '0'
+      ? [
+          { label: 'Within 7 days', n: w.soon, tone: 'g' },
+          { label: 'Later', n: w.later, tone: 's' },
+        ]
+      : [];
+  });
+  private async countWaiting(epoch: number) {
+    try {
+      const week = day(new Date(Date.now() + 7 * 86400_000));
+      let count = 0,
+        soon = 0,
+        cursor: string | undefined;
+      for (let page = 0; page < 5; page++) {
+        const r = await this.intakeApi.queue({ contract: ASSESSMENT_CONTRACT, limit: 20, cursor, stage: 'waiting' });
+        if (epoch !== this.epoch) return;
+        count += r.items.length;
+        soon += r.items.filter((i) => !!i.intake?.eligible_from && i.intake.eligible_from <= week).length;
+        cursor = r.next_cursor ?? undefined;
+        if (!cursor) break;
+      }
+      this.waitList.set({ state: 'counted', count: count + (cursor ? '+' : ''), soon, later: count - soon });
+    } catch {
+      if (epoch === this.epoch) this.waitList.set({ state: 'unknown' });
+    }
+  }
   private async countReady(epoch: number) {
     try {
       const by = new Map<string, number>();
@@ -357,9 +418,11 @@ export class ReliefBoard {
       if (!ctx.capabilities.view_queue.allowed) {
         this.family.set({ state: 'no_assignment' });
         this.ready.set({ state: 'unknown' });
+        this.waitList.set({ state: 'unknown' });
         return;
       }
       void this.countReady(epoch);
+      void this.countWaiting(epoch);
       let count = 0,
         fresh = 0,
         cursor: string | undefined;
@@ -376,7 +439,10 @@ export class ReliefBoard {
       }
       this.family.set({ state: 'counted', count: count + '+', fresh, reviewing: count - fresh });
     } catch {
-      if (epoch === this.epoch) this.family.set({ state: 'unknown' });
+      if (epoch === this.epoch) {
+        this.family.set({ state: 'unknown' });
+        this.waitList.set({ state: 'unknown' });
+      }
     }
   }
 
@@ -393,6 +459,7 @@ export class ReliefBoard {
     this.summary.set(null);
     this.family.set(null);
     this.ready.set(null);
+    this.waitList.set(null);
     this.inv.set(null);
     this.lots.set([]);
     this.error.set('');

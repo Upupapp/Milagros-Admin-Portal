@@ -114,7 +114,7 @@ describe('ReliefProgramRulesPage', () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup(opts);
       expect(x.init).not.toHaveBeenCalled();
-      expect(x.render()).toContain('Program rules need Relief & logistics access.');
+      expect(x.render()).toContain('Programs & allowances need Relief & logistics access.');
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }

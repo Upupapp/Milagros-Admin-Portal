@@ -3,9 +3,9 @@
      (what families get, the resident app, hand-out, publish) instead of one long technical form. -->
 <header class="heading"><div><h2>{{c.program.label}}</h2></div><button class="btn" type="button" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Refresh</button></header>
 @if(error()){<p class="notice bad" role="alert">{{error()}}</p>}
-@if(busy()){<p role="status">Reading the rule…</p>}
+@if(busy()){<p role="status">Reading the allowance…</p>}
 @if(uncertain();as uuid){<section class="card stack"><h2>We could not confirm your last change</h2><p>Saving is paused until you check whether it went through. Checking does not repeat the change.</p><details><summary>Reference for support</summary><code>{{uuid}}</code></details><button type="button" class="btn" [disabled]="busy()" (click)="action.emit({kind:'recover'})">Check if it was saved</button></section>}
-@if(conflict()){<section class="card stack"><h2>Someone changed this rule</h2><p>Load the latest rule and check it before changing it.</p><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'compare'})">Load the latest rule</button></section>}
+@if(conflict()){<section class="card stack"><h2>Someone changed this allowance</h2><p>Load the latest allowance and check it before changing it.</p><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'compare'})">Load the latest allowance</button></section>}
 @if(changed()){<section class="card stack"><h2>A newer version was saved</h2><p>Your changes below are not saved. Loading the newer version replaces them.</p><button type="button" class="btn" [disabled]="busy()||!!uncertain()||conflict()" (click)="adopt()">Use the newer version</button></section>}
 <section class="card rulenow">
  <div class="rn">
@@ -15,23 +15,23 @@
    <p class="muted">Published {{active.published_at|manila}}. Changes below apply only after you publish them.</p>
    @if(active.cycle_open===false){<p class="notice warning">Its relief operation{{active.cycle_label?', '+active.cycle_label+',':''}} has ended, so new requests can't be given this program. Choose the operation now running below and publish.</p>}
   }@else{
-   <p class="big">No rule published yet</p>
-   <p class="muted">Requests for this program can't be approved until a rule is published.</p>
+   <p class="big">No allowance published yet</p>
+   <p class="muted">Requests for this program can't be approved until an allowance is published.</p>
   }
  </div>
  <span class="pill" [class]="c.record?.active?'tone-green':'tone-gold'">{{c.record?.active?'Published':c.record?.state==='revoked'?'Stopped':'Not published'}}</span>
  <details class="ref"><summary>Reference for support</summary><p>Record version {{c.record?.version??'none'}} · draft version {{c.record?.material_version??'none'}}@if(c.record?.active;as active){ · publication {{active.revision}}} · checked {{c.server_time|manila}}</p></details>
 </section>
-@if(!c.assignment){<p class="notice">You need a review assignment for this program to change its rule. Ask the Super Admin.</p>}
+@if(!c.assignment){<p class="notice">You need a review assignment for this program to change its allowance. Ask the Super Admin.</p>}
 @for(reason of c.capabilities.reasons;track $index){<p class="notice">{{reason}}</p>}
 <section class="card stack">
- <div class="parthead"><h2>Change the rule</h2>
-  <nav class="segbar" aria-label="Parts of the rule">
+ <div class="parthead"><h2>Change the allowance</h2>
+  <nav class="segbar" aria-label="Parts of the allowance">
    @for(p of parts;track p.key){<button type="button" [class.on]="part()===p.key" [attr.aria-pressed]="part()===p.key" (click)="part.set(p.key)">{{p.label}}</button>}
   </nav>
  </div>
  <fieldset class="stack" [disabled]="locked()||!c.capabilities.save">
-  <legend class="sr-only">The rule</legend>
+  <legend class="sr-only">The allowance</legend>
   <div class="stack" [hidden]="part()!=='get'">
    <label class="field">Program<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="draft().eligibility" (ngModelChange)="update('eligibility',$event)"><option value="">Choose the program</option>@for(source of c.eligibility;track source.key){<option [value]="source.key">{{source.label}}</option>}</select></label>
    <label class="field">Relief operation<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="draft().cycle" (ngModelChange)="update('cycle',$event)"><option value="">Choose the relief operation</option>@for(cycle of c.cycles;track cycle.id){<option [value]="cycle.id" [disabled]="cycle.active===false">{{cycle.label}}{{cycle.active===false?' · ended':''}}</option>}</select></label>
@@ -41,11 +41,11 @@
    <label class="field">Count it per<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="draft().coverage" (ngModelChange)="update('coverage',$event)"><option value="">Choose one</option><option value="canonical_family">Family</option><option value="canonical_person">Person</option></select></label>
    <!-- Relief plan 5.11 (owner's decisions D1–D5, 18 Dec 2026): the allowance in plain words, the same the app shows. -->
    <label class="field">How often a family can get it<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="draft().allowancePeriod" (ngModelChange)="setPeriod($event)"><option value="">Choose one</option><option value="rolling_days">Every few days (recommended)</option><option value="calendar_week">Once a week, Monday to Sunday</option><option value="calendar_month">Once a month</option><option value="once_per_operation">Once in this relief operation</option></select></label>
-   @if(!draft().allowancePeriod&&draft().repeat){<p class="notice">This rule still says {{draft().repeat==='once_per_cycle'?'once in this relief operation':'more than once, up to the maximum'}}. Choose how often above to give it an allowance.</p>}
+   @if(!draft().allowancePeriod&&draft().repeat){<p class="notice">This allowance still says {{draft().repeat==='once_per_cycle'?'once in this relief operation':'more than once, up to the maximum'}}. Choose above how often a family can get it.</p>}
    @if(draft().allowancePeriod==='rolling_days'){<div class="filters"><label class="field">Days between packs<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" type="text" inputmode="numeric" maxlength="3" [ngModel]="draft().allowanceDays" (ngModelChange)="update('allowanceDays',$event)"></label><label class="field">In an evacuation centre (Optional)<input type="text" inputmode="numeric" maxlength="3" placeholder="Same as above" [ngModel]="draft().allowanceEvacDays" (ngModelChange)="update('allowanceEvacDays',$event)"></label></div>}
    @if(draft().allowancePeriod){
     <label class="field">Count the days from<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="draft().allowanceCountFrom||'received'" (ngModelChange)="update('allowanceCountFrom',$event)"><option value="received">The day the family collected the pack (recommended)</option><option value="approved">The day the pack was approved</option></select></label>
-    <div class="filters">@if(draft().allowancePeriod!=='once_per_operation'){<label class="field">Most packs in one operation (Optional)<input type="text" inputmode="numeric" maxlength="3" placeholder="No limit" [ngModel]="draft().allowanceCap" (ngModelChange)="update('allowanceCap',$event)"></label>}<label class="field">Large families from (Optional)<input type="text" inputmode="numeric" maxlength="2" placeholder="For example 8" [ngModel]="draft().largeMin" (ngModelChange)="update('largeMin',$event)"></label><label class="field">Extra for a large family{{unitWord()}} (Optional)<input type="text" inputmode="decimal" maxlength="25" [ngModel]="draft().largeExtra" (ngModelChange)="update('largeExtra',$event)"></label></div>
+    <div class="filters">@if(draft().allowancePeriod!=='once_per_operation'){<label class="field">Most packs in one operation (Optional)<input type="text" inputmode="numeric" maxlength="3" placeholder="No limit" [ngModel]="draft().allowanceCap" (ngModelChange)="update('allowanceCap',$event)"></label>}<label class="field">Large families from (Optional)<input type="text" inputmode="numeric" maxlength="2" placeholder="For example 8" [ngModel]="draft().largeMin" (ngModelChange)="update('largeMin',$event)"></label><label class="field">Extra for a large family{{inUnits()}} (Optional)<input type="text" inputmode="decimal" maxlength="25" [ngModel]="draft().largeExtra" (ngModelChange)="update('largeExtra',$event)"></label></div>
     <p class="muted">A family that asks early goes on the waiting list until its next pack date. Relief already given from family and evacuation center lists counts too.</p>
    }
   </div>
@@ -72,9 +72,9 @@
   @if(dirty()){<p class="notice">Save your changes first, then publish.</p>}
   @else if(c.record?.state==='published'&&!problems().length&&!(c.record?.missing?.length)&&c.record?.active?.cycle_open!==false){<p class="notice">This version is already live. To change it, edit a part, save, then publish here.</p>}
   <label class="choice"><input type="checkbox" [checked]="reviewed()" (change)="reviewed.set(checked($event))" [disabled]="locked()"><span>I checked these settings. Requests reviewed after publishing follow them.</span></label>
-  <div class="actions"><button type="button" class="btn primary" [disabled]="!canPublish()" (click)="publish()">Publish rule</button>@if(!canPublish()&&!dirty()&&!problems().length&&c.record?.state!=='published'&&!reviewed()){<span class="muted">Tick the box first.</span>}</div>
+  <div class="actions"><button type="button" class="btn primary" [disabled]="!canPublish()" (click)="publish()">Publish allowance</button>@if(!canPublish()&&!dirty()&&!problems().length&&c.record?.state!=='published'&&!reviewed()){<span class="muted">Tick the box first.</span>}</div>
   @if(c.record?.state==='published'){<details class="stop" (toggle)="$any($event.target).open&&!impact()&&action.emit({kind:'impact'})"><summary>Stop giving relief now</summary>
-   @if(impact();as n){<p class="notice">Stopping it now affects <b>{{n.approved}}</b> approved {{n.approved===1?'family':'families'}} not yet handed out, <b>{{n.released}}</b> released and not yet recorded as collected, <b>{{n.under_review}}</b> under review and <b>{{n.waiting}}</b> waiting. Approved families can't be handed their pack after this.</p>}@else{<p class="muted">Counting the families this affects…</p>}<label class="field">Why are you stopping it?<span class="req-mark" aria-hidden="true">*</span><textarea aria-required="true" rows="3" maxlength="2000" [ngModel]="revokeReason()" (ngModelChange)="revokeReason.set($event);reviewed.set(false)" [disabled]="locked()||!c.capabilities.revoke"></textarea></label><button type="button" class="btn danger" [disabled]="locked()||!c.capabilities.revoke||!reviewed()||!revokeReason().trim()" (click)="revoke()">Stop giving relief now</button><p class="muted">Tick the box above first. Requests can't be approved for this program until a new rule is published.</p></details>}
+   @if(impact();as n){<p class="notice">Stopping it now affects <b>{{n.approved}}</b> approved {{n.approved===1?'family':'families'}} not yet handed out, <b>{{n.released}}</b> released and not yet recorded as collected, <b>{{n.under_review}}</b> under review and <b>{{n.waiting}}</b> waiting. Approved families can't be handed their pack after this.</p>}@else{<p class="muted">Counting the families this affects…</p>}<label class="field">Why are you stopping it?<span class="req-mark" aria-hidden="true">*</span><textarea aria-required="true" rows="3" maxlength="2000" [ngModel]="revokeReason()" (ngModelChange)="revokeReason.set($event);reviewed.set(false)" [disabled]="locked()||!c.capabilities.revoke"></textarea></label><button type="button" class="btn danger" [disabled]="locked()||!c.capabilities.revoke||!reviewed()||!revokeReason().trim()" (click)="revoke()">Stop giving relief now</button><p class="muted">Tick the box above first. Requests can't be approved for this program until a new allowance is published.</p></details>}
  </div>
  <div class="actions foot">
   @if(part()!=='publish'){<button type="button" class="btn" [disabled]="locked()||!c.capabilities.save||!dirty()" (click)="save()">Save changes</button>}
@@ -83,4 +83,4 @@
  </div>
  <p class="muted">Saving doesn't change anything for families until you publish.</p>
 </section>
-<details class="card history"><summary>Rule history ({{c.history.length}})</summary>@for(event of c.history;track event.id){<article class="entry"><h3>{{event.action}}</h3><p>{{event.actor_label}} · {{event.recorded_at|manila:'exact'}} · rule version {{event.rule_version}}</p><p>{{event.outcome}}</p></article>}@empty{<p>No changes yet.</p>}</details>
+<details class="card history"><summary>Allowance history ({{c.history.length}})</summary>@for(event of c.history;track event.id){<article class="entry"><h3>{{event.action}}</h3><p>{{event.actor_label}} · {{event.recorded_at|manila:'exact'}} · version {{event.rule_version}}</p><p>{{event.outcome}}</p></article>}@empty{<p>No changes yet.</p>}</details>
