@@ -146,12 +146,19 @@ export function isStaleWrite(err: unknown): boolean {
  */
 export type FieldLabels = Readonly<Record<string, string>>;
 
-/** The visible label for a problem's path, or `null` when the form has none for it. Accepts `a.b` paths too. */
+/** A path or a label key as its segments: `/a/b`, `a/b` and `a.b` are the same field. */
+const segments = (p: string) => (p.startsWith('/') ? p : '/' + p.replace(/\./g, '/')).split('/').slice(1);
+
+/**
+ * The visible label for a problem's path, or `null` when the form has none for it. Accepts `a.b` paths too, and label
+ * keys written with or without the leading `/` (`{ scope: 'Barangays' }` and `{ '/scope': 'Barangays' }` alike; a key
+ * without it never matched before 20 Dec 2026, so those forms showed the server's words without the field's name).
+ */
 export function fieldLabel(path: string, labels: FieldLabels): string | null {
-  const segs = (path.startsWith('/') ? path : '/' + path.replace(/\./g, '/')).split('/').slice(1);
+  const segs = segments(path);
   if (!segs.length || !segs[0]) return null;
   for (const [pattern, label] of Object.entries(labels)) {
-    const want = pattern.split('/').slice(1);
+    const want = segments(pattern);
     if (want.length !== segs.length) continue;
     let index: number | null = null;
     if (want.every((w, i) => w === segs[i] || (w === '*' && /^\d+$/.test(segs[i]) && ((index ??= Number(segs[i])), true)))) {

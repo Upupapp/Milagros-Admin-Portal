@@ -249,6 +249,16 @@ describe('the API client', () => {
     expect(fieldLabel('', labels)).toBeNull();
   });
 
+  it('matches a label key written without the leading slash (20 Dec 2026: these forms never named the field)', () => {
+    const labels = { scope: 'Barangays', role_key: 'Role', 'content.title': 'Title' };
+    expect(fieldLabel('/scope', labels)).toBe('Barangays');
+    expect(fieldLabel('role_key', labels)).toBe('Role');
+    expect(fieldLabel('/content/title', labels)).toBe('Title');
+    expect(fieldLabel('/scope/0', labels)).toBeNull();
+    const refused = new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [{ path: '/scope', message: 'Unknown barangay: Nowhere' }]);
+    expect(describeError(refused, labels)).toContain('Barangays');
+  });
+
   it('names the missing triage items of TRIAGE_EVIDENCE_REQUIRED and DUPLICATE_REVIEW_REQUIRED when labels are given', () => {
     const labels = {
       '/triage/location_reviewed': 'Reviewed location_reviewed',
