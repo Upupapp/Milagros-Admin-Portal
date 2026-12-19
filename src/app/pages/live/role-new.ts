@@ -2,7 +2,7 @@ import { ViewChild, Component, DestroyRef, computed, inject, signal } from '@ang
 import { Router, RouterLink } from '@angular/router';
 import { AccessService, can } from '../../core/access';
 import { AdminPermissionsApi, type PermissionCatalog } from '../../core/admin-permissions-api';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
 import { CoordinationApi } from '../../core/coordination-api';
 import { roleContactsText } from './role-gives';
 import { displayLabel } from '../../core/display-text';
@@ -29,7 +29,7 @@ import { OfficeAccessApi } from '../../core/office-access-api';
     <app-page-frame [tab]="accessTab" active="roles" title="New role" [live]="true" [backTo]="{ label: 'Roles', link: '/access/roles' }"
       desc="Name it, choose what it can do, whose records and which emergency contacts its people see, then create it." />
     @if (!mayGive() || viewingAs()) {
-      <section class="card"><h2>You can't make roles</h2><p>Making a role needs the Grant action on Roles, from your own account.</p></section>
+      <section class="card"><h2>You can't make roles</h2><p>Making a role needs the Grant action on Permissions, from your own account.</p></section>
     } @else {
       @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
       <app-page-parts label="New role steps" [wide]="true" [leave]="leave">
@@ -49,7 +49,8 @@ import { OfficeAccessApi } from '../../core/office-access-api';
           }
           @if (catalog(); as c) {
             <app-grant-editor [catalog]="c" [(draft)]="draft" subject="this role" [(selected)]="open" [locked]="saving()" />
-          } @else { <p class="muted">Reading the list of sections…</p> }
+          } @else if (catalogProblem()) { <p class="muted">{{ catalogProblem() }} <button type="button" class="btn small" (click)="loadCatalog()">Try again</button></p> }
+          @else { <p class="muted" role="status">Reading the list of sections…</p> }
         </section>
         <section class="card stack">
           <h2>Offices</h2>
@@ -133,7 +134,10 @@ export class RoleNew {
   private abort = new AbortController();
 
   readonly viewingAs = computed(() => !!this.access.viewingAs());
-  readonly mayGive = computed(() => can(this.access.current(), 'access', 'Roles', 'Grant'));
+  /** The server makes a role only for Grant on Permissions (Milagros-Backend access/admin.ts `createRole`). */
+  readonly mayGive = computed(() => can(this.access.current(), 'access', 'Permissions', 'Grant'));
+  /** Why the list of sections is missing, in words ('' while it is read or once it is there). */
+  readonly catalogProblem = signal('');
   /** Office suggestions in Details: the office list first, then any other office a role already names. */
   readonly officeNames = computed(() =>
     [
@@ -207,14 +211,24 @@ export class RoleNew {
       .then((list) => this.officeList.set([...list].sort((a, b) => a.name.localeCompare(b.name))))
       .catch(() => undefined);
   }
-  private async load() {
+  /** The list of sections (GET /staff/access/catalog); a failure is said, with Try again, instead of reading forever. */
+  async loadCatalog() {
+    this.catalogProblem.set('');
     try {
-      const [list, catalog] = await Promise.all([
-        this.rolesApi.list(this.abort.signal),
-        this.perms.catalog(this.abort.signal).catch(() => null),
-      ]);
+      this.catalog.set(await this.perms.catalog(this.abort.signal));
+    } catch (e) {
+      this.catalogProblem.set(
+        e instanceof ApiError && e.status === 403
+          ? 'The list of sections needs View on Permissions.'
+          : "The list of sections couldn't be read. " + describeError(e),
+      );
+    }
+  }
+  private async load() {
+    void this.loadCatalog();
+    try {
+      const list = await this.rolesApi.list(this.abort.signal);
       this.roles.set([...list.items].sort((a, b) => a.title.localeCompare(b.title)));
-      this.catalog.set(catalog);
     } catch (e) {
       this.error.set(describeError(e));
     }

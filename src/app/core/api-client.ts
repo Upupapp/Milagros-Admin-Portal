@@ -69,6 +69,7 @@ const COPY: Record<string, string> = {
   PAYMENT_NOT_PENDING: 'This payment is no longer waiting to be paid.',
   ALREADY_PAID: 'This request is already paid.',
   VIEW_AS_FORBIDDEN: 'Only the Super Admin can view the portal as someone else.',
+  SUPER_ADMIN_ONLY: 'Only the Super Admin, signed in as themselves, can do this.',
   VERSION_CONFLICT: 'Someone else changed this record. Reload it and try again.',
   ROLE_BUILT_IN: 'This role cannot be deleted on this server yet. Change it instead.',
   ROLE_IN_USE: 'People still hold this role. Give them another role first, then delete it.',

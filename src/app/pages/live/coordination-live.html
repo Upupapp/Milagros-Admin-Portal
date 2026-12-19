@@ -728,7 +728,13 @@
   <p class="now">
     <app-icon name="pin" [size]="16" /><span><b>Now:</b> {{savedAreaText(a)}}</span>
   </p>
+  } @if(!mayAssign()){ @if(fromPerson&&chosenStaff()){
+  <p class="now">
+    <app-icon name="pin" [size]="16" /><span><b>Which contacts they see:</b> {{savedAreaText(a)}}</span>
+  </p>
   }
+  <p class="phint">Only the Super Admin, signed in as themselves, can change which contacts someone sees.</p>
+  } @else{
   <h2 class="sub">Which contacts can they see?</h2>
   <div class="mode" role="radiogroup" aria-label="Which contacts">
     <label class="opt"
@@ -831,7 +837,7 @@
     >@if(latestAssignment();as latest){<span class="muted">Latest saved: {{scopeText(latest.scope)}}</span
     ><button class="btn" (click)="adoptAssignment()">Discard my changes and use the latest</button>}}
   </div>
-  } @else if(person()&&busy()){
+  } } @else if(person()&&busy()){
   <p role="status" class="muted">Reading their access…</p>
   }
 </section>
@@ -847,7 +853,7 @@
         aria-hidden="true"
       ></span
       >Hide views</label
-    ><a class="btn" [routerLink]="['/sakuna/hotlines/verify',ac.id]">Open the contact</a>
+    >@if(canOpenContact()){<a class="btn" [routerLink]="['/sakuna/hotlines/verify',ac.id]">Open the contact</a>}
   </div>
   <app-contact-timeline
     [entries]="audit()"

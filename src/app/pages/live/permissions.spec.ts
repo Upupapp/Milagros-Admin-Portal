@@ -403,6 +403,22 @@ describe('normal persisted permissions editor', () => {
     expect(api.save).toHaveBeenCalledTimes(1);
   });
 
+  it('a save that went through but cannot be read back says it was saved, never that nothing was saved', async () => {
+    const { page, api } = await setup();
+    addOpening(page);
+    api.save.mockImplementation(async (_id: string, body: SavePermissionGrants) => saved(body));
+    api.user.mockRejectedValue(new ApiError(0, 'NETWORK', 'Unavailable'));
+    await page.save();
+    expect(api.save).toHaveBeenCalledTimes(1);
+    // The panel shows its "saved, but couldn't be read back" text: a read-back problem, not a conflict.
+    expect(page.requiresReadback()).toBe(true);
+    expect(page.conflict()).toBe(false);
+    expect(page.writing()).toBe(false);
+    expect(page.savedVersion()).toBe(5);
+    expect(page.error()).toContain('Saved, but their access could not be read back');
+    expect(page.error()).not.toContain('nothing was saved');
+  });
+
   it('does not offer a wrong-target nonpending comparison for adoption', async () => {
     const { page, api } = await setup();
     addOpening(page);

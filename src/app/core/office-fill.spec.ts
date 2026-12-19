@@ -104,4 +104,15 @@ describe('Contacts from the role (owner, 19 Dec 2026)', () => {
     expect(await fillContactsFromRole(c.api, { personId: 'p1', tabs, scope: 'lgu' }, 'MDRRMO', role, false)).toBe('');
     expect(c.assigned).toEqual([]);
   });
+  it('sends nothing for someone other than the Super Admin, and says only the Super Admin sets contacts (403 SUPER_ADMIN_ONLY)', async () => {
+    const c = coord(null);
+    const words = await fillContactsFromRole(c.api, { personId: 'p1', tabs, scope: 'lgu' }, 'MDRRMO', role, true, false);
+    expect(c.assigned).toEqual([]);
+    expect(words).toBe('Only the Super Admin can choose which emergency contacts they see.');
+    // Their area cannot be read (that needs View on Permissions): the same words, no error.
+    const denied = { ...c.api, assignment: async () => Promise.reject(new Error('403')) } as unknown as CoordinationApi;
+    expect(await fillContactsFromRole(denied, { personId: 'p1', tabs, scope: 'lgu' }, 'MDRRMO', role, true, false)).toBe(
+      'Only the Super Admin can choose which emergency contacts they see.',
+    );
+  });
 });

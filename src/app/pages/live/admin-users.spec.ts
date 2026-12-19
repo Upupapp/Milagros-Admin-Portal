@@ -2,12 +2,23 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
-import { AccessService } from '../../core/access';
+import { AccessService, scopeAfterRole, scopeChange } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { fakeBackend } from '../../../testing/fake-api';
+import { envelope, fakeBackend } from '../../../testing/fake-api';
+import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
 import { contactsFrom, roleDifference, sectionsFrom, undidTheOneBefore } from './admin-users';
+
+/** A staff member (signed in as editor1) holding only these Access control subs and items. */
+function adminMe(subs: string[], items: Record<string, string[]>) {
+  const entry = STAFF_ME.sa.sidebar.find((t) => t.key === 'access')!;
+  return {
+    ...STAFF_ME.editor1,
+    person: { ...STAFF_ME.editor1.person, name: 'Synthetic Administrator', superAdmin: false, tabs: { access: { subs, items } } },
+    sidebar: [{ ...entry, subs: entry.subs.filter((x) => subs.includes(x.slug)) }],
+  };
+}
 
 describe('A5 admin users (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -22,13 +33,14 @@ describe('A5 admin users (API mode)', () => {
     TestBed.inject(AccessService).signOut();
     api.restore();
   });
-  async function open() {
+  async function open(url = '/access/admin-users', me?: ReturnType<typeof adminMe>) {
+    if (me) api.on((c) => (c.method === 'GET' && c.path === '/staff/me' ? { status: 200, body: me } : undefined), true);
     TestBed.configureTestingModule({
       providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
     });
-    await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
+    await TestBed.inject(AccessService).signInWithPassword((me ? 'editor1' : 'sa') + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/access/admin-users');
+    await harness.navigateByUrl(url);
     const body = harness.routeNativeElement!.ownerDocument.body;
     const settle = async (ready: () => boolean) => until(ready, () => harness.detectChanges());
     const text = () => body.textContent!.replace(/\s+/g, ' ');
@@ -98,10 +110,14 @@ describe('A5 admin users (API mode)', () => {
     confirm();
     await settle(() => text().includes('now has the role Desk clerk.'));
     await settle(() => !!body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]'));
-    expect(text()).toContain('Was MSWDO staff before you changed it.');
+    expect(text()).toContain('Was MSWDO staff before the last change.');
     body.querySelector<HTMLButtonElement>('button[aria-label="Put back the old role of MSWDO Staff 2"]')!.click();
     harness.detectChanges();
-    await settle(() => text().includes('MSWDO Staff 2 has the role MSWDO staff again, with the same access as before.'));
+    await settle(() =>
+      text().includes(
+        'MSWDO Staff 2 has the role MSWDO staff again, with the pages and barangays they had. Their offices and emergency contacts stay as they are now.',
+      ),
+    );
     expect(calls('/staff/users/u-m2/apply-role', 'POST').at(-1)!.body).toEqual({ role_key: 'mswdo-staff', expected_version: 2 });
     expect(body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]')).toBeNull();
   });
@@ -124,6 +140,85 @@ describe('A5 admin users (API mode)', () => {
     confirm();
     await settle(() => text().includes('turned off and signed out'));
     expect(calls('/staff/users/u-m2', 'PATCH').at(-1)!.body).toEqual({ disabled: true, expected_version: 5 });
+  });
+
+  it('shows no change buttons to someone with Admin users but no Grant or Revoke on Permissions (the server checks Permissions)', async () => {
+    const me = adminMe(['admin-users', 'roles'], { 'Admin users': ['View', 'Grant', 'Revoke'], Roles: ['View', 'Grant', 'Revoke'] });
+    const { body, settle, text, click } = await open('/access/admin-users', me);
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('MSWDO Staff 2', 'td button');
+    expect(text()).toContain('Changing people needs the Grant or Revoke action on Permissions.');
+    expect(body.querySelector('button[aria-label="Change the role of MSWDO Staff 2"]')).toBeNull();
+    expect(body.querySelector('button[aria-label="Change the barangays of MSWDO Staff 2"]')).toBeNull();
+    expect(body.querySelector('[role=group][aria-label=Account]')).toBeNull();
+  });
+
+  it('changing a role needs Roles as well (apply-role is a Roles route); barangays need only Permissions', async () => {
+    const me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
+    const { body, settle, text, click } = await open('/access/admin-users', me);
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('MSWDO Staff 2', 'td button');
+    expect(body.querySelector('button[aria-label="Change the barangays of MSWDO Staff 2"]')).not.toBeNull();
+    expect(body.querySelector('button[aria-label="Change the role of MSWDO Staff 2"]')).toBeNull();
+    // Without the list of roles, no "comes with the role" claim is made.
+    expect(text()).not.toContain('Comes with the role.');
+    expect(text()).toContain('Turn the account off');
+  });
+
+  it('says a role that was deleted meanwhile no longer exists, instead of "someone else changed"', async () => {
+    api.on((c) => (c.method === 'POST' && c.path === '/staff/users/u-m2/apply-role' ? envelope(404, 'NOT_FOUND') : undefined), true);
+    const { harness, body, settle, text, click, confirm } = await open();
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('MSWDO Staff 2', 'td button');
+    click('Change', 'button[aria-label="Change the role of MSWDO Staff 2"]');
+    await settle(() => body.querySelectorAll('[role=alertdialog] option').length > 1);
+    const sel = body.querySelector<HTMLSelectElement>('[role=alertdialog] select')!;
+    sel.value = 'desk-clerk';
+    sel.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    confirm();
+    await settle(() => text().includes('That role no longer exists. Choose another role.'));
+    expect(text()).not.toContain('Someone else changed MSWDO Staff 2');
+  });
+
+  it('opens a person past the first page of the list by reading them on their own', async () => {
+    const extra = {
+      ...structuredClone(fa.users[1]),
+      id: 'u-m9',
+      person_id: 'mswdo9',
+      name: 'MSWDO Staff 9',
+      email: 'mswdo9@milagros-admin.test',
+    };
+    api.on((c) => (c.method === 'GET' && c.path === '/staff/users/mswdo9' ? { status: 200, body: extra } : undefined), true);
+    const { settle, text } = await open('/access/admin-users?person=mswdo9');
+    await settle(() => text().includes('mswdo9@milagros-admin.test'));
+    expect(calls('/staff/users/mswdo9', 'GET').length).toBe(1);
+  });
+
+  it('lets the Super Admin set their own relief reviews (the server allows it), and no one else theirs', async () => {
+    const sa = await open();
+    await sa.settle(() => sa.text().includes('MSWDO Staff 2'));
+    sa.click('Super Admin', 'td button');
+    expect(sa.body.querySelector('a[aria-label="Change the relief reviews of Super Admin"]')).not.toBeNull();
+    TestBed.inject(AccessService).signOut();
+    TestBed.resetTestingModule();
+    const me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
+    const other = await open('/access/admin-users', me);
+    await other.settle(() => other.text().includes('MSWDO Staff 2'));
+    other.click('Super Admin', 'td button');
+    expect(other.body.querySelector('a[aria-label="Change the relief reviews of Super Admin"]')).toBeNull();
+    other.click('MSWDO Staff 2', 'td button');
+    expect(other.body.querySelector('a[aria-label="Change the relief reviews of MSWDO Staff 2"]')).not.toBeNull();
+  });
+
+  it('knows what a role does to barangays and which changes add or take away (Milagros-Backend grants.ts)', () => {
+    expect(scopeAfterRole(['Tawad'], 'lgu')).toBe('lgu');
+    expect(scopeAfterRole(['Tawad'], 'barangay')).toEqual(['Tawad']);
+    expect(scopeAfterRole('lgu', 'barangay')).toEqual([]);
+    expect(scopeChange('lgu', ['Tawad'])).toEqual({ adds: false, removes: true });
+    expect(scopeChange(['Tawad'], 'lgu')).toEqual({ adds: true, removes: false });
+    expect(scopeChange(['Tawad'], ['Tawad', 'Bacolod'])).toEqual({ adds: true, removes: false });
+    expect(scopeChange(['Tawad', 'Bacolod'], ['Bacolod'])).toEqual({ adds: false, removes: true });
   });
 
   it('counts a role change as a Put back only when it undoes the change just before it', () => {

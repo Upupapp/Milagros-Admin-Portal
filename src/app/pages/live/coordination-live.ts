@@ -439,6 +439,13 @@ export class LiveCoordinationPage {
   readonly chosenStaff = computed(() => this.staffList()?.find((p) => p.id === this.person()) ?? null);
   /** One person page (owner, 18 Dec 2026): opened from a person in Admin users, that person is never chosen again here. */
   readonly fromPerson = opensFromPerson(this.access, this.route.snapshot.queryParamMap?.get('person'));
+  /**
+   * Who sets a contacts area: the server takes it only from the Super Admin signed in as themselves (PUT
+   * /staff/coordination-access, 403 SUPER_ADMIN_ONLY). Anyone else with View on Permissions sees the area, read only.
+   */
+  readonly mayAssign = computed(() => !!this.access.signedIn()?.superAdmin && !this.access.viewingAs());
+  /** The contact's own page, where this person can open it (Sakuna › Coordination directory). */
+  readonly canOpenContact = computed(() => canOpenSub(this.access.current(), 'sakuna', 'coordination-directory'));
   /** The way back to the person in Admin users, above the page. */
   readonly personBack = computed(() => {
     const p = this.chosenStaff();

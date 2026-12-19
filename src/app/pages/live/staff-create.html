@@ -14,17 +14,28 @@
 <p role="status" aria-busy="true">{{writing()?'Creating the account…':'Reading the roles and barangays…'}}</p>
 } @if(!canRead()||authorityLost()){
 <section class="card">
+  @if(access.viewingAs()){
   <h2>Sign in with your own staff account</h2>
-  <p>Creating an account needs Admin users. It can't be done while you're seeing the portal as someone else.</p>
+  <p>Creating an account can't be done while you're seeing the portal as someone else.</p>
+  } @else{
+  <h2>You can't create accounts</h2>
+  <p>Creating an account needs Admin users and the Grant action on Permissions.</p>
+  }
 </section>
-}@else{ @if(pending();as p){
+}@else{ @if(!writing()&&!account()){ @if(pending();as p){
+<!-- Only once a send is over and its outcome is unknown, or after a reload: never while creating, never beside the made account. -->
 <section class="card stack">
   <h2>Your entries are kept</h2>
   <p>{{p.body.name}} · {{p.body.email}}</p>
+  @if(p.person_id){
+  <p>The account was created. Check it before you make another.</p>
+  <button class="btn" [disabled]="busy()||writing()||authorityLost()" (click)="readCurrent()">Check the account</button>
+  } @else{
   <p>We couldn't tell whether the account was created, so it won't be sent again. Check whether it exists first.</p>
   <button class="btn" [disabled]="busy()||writing()||authorityLost()" (click)="readCurrent()">Check whether it exists</button>
+  }
 </section>
-} @if(!pending()){ @if(!canGrant()||authorityLost()){
+} } @if(!pending()){ @if(!canGrant()||authorityLost()){
 <section class="card">
   <h2>You can't create accounts</h2>
   <p>Creating an account needs the Grant action on Permissions as well as Admin users.</p>
@@ -81,7 +92,9 @@
     >
     @if(role();as r){
     <app-role-gives [role]="r" [names]="places()" />
-    } } @else {
+    } } @else if(!mayApplyRole()){
+    <p class="note warn">You can't give roles, so the account starts with no access. Someone who can give roles sets it up on their page.</p>
+    } @else {
     <p class="note warn">
       The list of roles couldn't be read, so the account starts with no access. Give it a role on their page afterwards.
     </p>

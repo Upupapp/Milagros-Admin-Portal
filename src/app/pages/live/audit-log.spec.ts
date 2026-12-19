@@ -5,7 +5,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError } from '../../core/api-client';
-import { AuditEntry, actionLabel, actorLabel, auditRecord, auditSentence, isView, withoutRepeats } from '../../core/audit-labels';
+import {
+  AUDIT_RECORDS,
+  AuditEntry,
+  actionLabel,
+  actorLabel,
+  auditLinkOpens,
+  auditRecord,
+  auditSentence,
+  isView,
+  withoutRepeats,
+} from '../../core/audit-labels';
 import { until } from '../../../testing/until';
 import { LiveAuditLog } from './audit-log';
 
@@ -33,13 +43,13 @@ const entry = (id: string, action: string, entity: string, extra: Partial<AuditE
   ...extra,
 });
 
-function setup(get: ReturnType<typeof vi.fn>) {
+function setup(get: ReturnType<typeof vi.fn>, person: Person = me) {
   TestBed.configureTestingModule({
     imports: [LiveAuditLog],
     providers: [
       provideRouter([]),
       { provide: ApiClient, useValue: { get } },
-      { provide: AccessService, useValue: { current: signal(me), signedIn: signal(me), scopeFilter: signal('ALL') } },
+      { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.synthetic/api/v1' } },
     ],
   });
@@ -134,6 +144,45 @@ describe('Audit log sentences (Flow 4)', () => {
     const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z', after: { disabled_at: '2026-12-12T01:00:00Z' } };
     expect(withoutRepeats([a, b]).map((x) => x.id)).toEqual(['a', 'b']);
   });
+  it('names the account made or deleted, the sample reset and whose relief reviews changed (access audit parity)', () => {
+    const made = entry('m', 'staff_user.create', 'staff_user', { entity_id: 'editor1', before: null, after: { name: 'Content Editor 1' } });
+    expect(auditSentence(made, names)).toBe('Made a portal account for Content Editor 1');
+    expect(auditRecord(made, names).link).toBe('/access/admin-users');
+    // A deleted account has no page: no link, the name it had stays.
+    const gone = entry('x', 'staff_user.remove', 'staff_user', { entity_id: 'gone1', before: { name: 'MSWDO Staff 9' }, after: null });
+    expect(auditSentence(gone, names)).toBe("Deleted MSWDO Staff 9's portal account");
+    expect(auditRecord(gone, names)).toEqual({ text: 'MSWDO Staff 9', link: null, query: null });
+    const reset = entry('z', 'access.reset', 'staff_user', { entity_id: null, after: { reset: ['editor1'] } });
+    expect(auditSentence(reset, names)).toBe('Put the sample staff back to their starting access');
+    expect(auditRecord(reset, names).link).toBeNull();
+    const give = entry('i', 'relief_intake.assign', 'relief_intake_assignment', { after: { kind: 'assign', target_person_id: 'editor1' } });
+    expect(auditSentence(give, names)).toBe('Let Content Editor 1 review relief requests');
+    expect(auditRecord(give, names)).toEqual({ text: 'Content Editor 1', link: '/access/admin-users', query: { person: 'editor1' } });
+    const take = entry('t', 'relief_intake.revoke', 'relief_intake_assignment', { after: { kind: 'revoke', target_person_id: 'editor1' } });
+    expect(auditSentence(take, names)).toBe('Stopped Content Editor 1 reviewing relief requests');
+    expect(auditSentence(take)).toBe('Took back a relief review assignment');
+    // Roles are a record type of their own in the Record filter.
+    expect(AUDIT_RECORDS['role']).toBe('Role');
+  });
+  it("links to a staff member's page only while they still have an account, once every account is known", () => {
+    const old = entry('o', 'staff_user.update', 'staff_user', {
+      entity_id: 'gone1',
+      before: { name: 'MSWDO Staff 9' },
+      after: { name: 'MSWDO Staff 9' },
+    });
+    expect(auditRecord(old, names).link).toBe('/access/admin-users');
+    expect(auditRecord(old, { ...names, staffComplete: true })).toEqual({ text: 'MSWDO Staff 9', link: null, query: null });
+    const here = entry('h', 'staff_user.update', 'staff_user', { entity_id: 'editor1' });
+    expect(auditRecord(here, { ...names, staffComplete: true }).link).toBe('/access/admin-users');
+  });
+  it('a link is offered only to someone who can open that page', () => {
+    expect(auditLinkOpens(me, '/access/roles')).toBe(false);
+    expect(auditLinkOpens(me, '/access/admin-users')).toBe(false);
+    expect(auditLinkOpens(me, '/access/audit-log/operational')).toBe(true);
+    const admin: Person = { ...me, tabs: { access: { subs: ['audit-log', 'roles', 'admin-users'], items: {} } } };
+    expect(auditLinkOpens(admin, '/access/roles')).toBe(true);
+    expect(auditLinkOpens(admin, '/access/admin-users')).toBe(true);
+  });
   it('shows a repeat of the same entry once', () => {
     const a = entry('a', 'view_as.start', 'staff_user', { actor_user_id: 'u', entity_id: 'editor1', at: '2026-12-12T01:00:03Z' });
     const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z' };
@@ -172,6 +221,38 @@ describe('Audit log page', () => {
     select.value = 'staff_user';
     select.dispatchEvent(new Event('change'));
     await s.settle(() => get.mock.calls.at(-1)![1].query.entity === 'staff_user');
+  });
+
+  it("shows a role's name without a link to someone who cannot open Roles", async () => {
+    const role = entry('r', 'role.update', 'role', {
+      entity_id: 'tourism',
+      before: { title: 'Tourism Officer' },
+      after: { title: 'Tourism Officer' },
+    });
+    const get = vi.fn().mockResolvedValue({ items: [role], next_cursor: null });
+    const s = setup(get);
+    await s.settle(() => s.rows().length === 1);
+    expect(s.rows()[0]).toContain('Tourism Officer');
+    expect(s.el.querySelector('tbody a')).toBeNull();
+    TestBed.resetTestingModule();
+    const t = setup(get, { ...me, tabs: { access: { subs: ['audit-log', 'roles'], items: { 'Audit log': ['View'], Roles: ['View'] } } } });
+    await t.settle(() => !!t.el.querySelector('tbody a'));
+    expect(t.el.querySelector('tbody a')!.getAttribute('href')).toBe('/access/roles?id=tourism');
+  });
+
+  it('lists every staff member in Who, reading all pages of the staff list', async () => {
+    const get = vi.fn().mockImplementation(async (path: string, o: { query: Record<string, unknown> }) => {
+      if (path !== '/staff/users') return { items: [], next_cursor: null };
+      return o.query['cursor'] === 'p2'
+        ? { items: [{ person_id: 'p-two', name: 'MSWDO Staff 2' }], next_cursor: null }
+        : { items: [{ person_id: 'p-one', name: 'MDRRMO Staff 1' }], next_cursor: 'p2' };
+    });
+    const s = setup(get, { ...me, tabs: { access: { subs: ['audit-log', 'admin-users'], items: { 'Audit log': ['View'] } } } });
+    const who = () => Array.from(s.el.querySelectorAll('select[aria-label="Who"] option')).map((o) => o.textContent!.trim());
+    await s.settle(() => who().length === 3);
+    expect(who()).toEqual(['Everyone', 'MDRRMO Staff 1', 'MSWDO Staff 2']);
+    const reads = get.mock.calls.filter((c) => c[0] === '/staff/users');
+    expect(reads.map((c) => c[1].query.limit)).toEqual([500, 500]);
   });
 
   it('says plainly when the person lacks the Audit log', async () => {

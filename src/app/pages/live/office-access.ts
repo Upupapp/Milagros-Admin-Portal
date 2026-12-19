@@ -244,7 +244,7 @@ export class OfficeAccessPage {
         if (changed) {
           this.domain.set(d);
           this.page.set(0);
-          this.filter.set('all');
+          // The chosen Show filter is kept: each section has the same filters.
           this.clearMessages();
         }
         if (person && person !== this.pickedId()) this.pick(person);

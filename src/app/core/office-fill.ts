@@ -112,10 +112,21 @@ export async function fillContactsFromRole(
   roleContacts: RoleContacts | null = null,
   /** Owner, 19 Dec 2026: a role that sets its contacts gives them, like its offices, replacing the person's area. */
   replace = false,
+  /**
+   * The server lets only the Super Admin, signed in as themselves, set a contacts area (PUT /staff/coordination-access,
+   * 403 SUPER_ADMIN_ONLY). Anyone else is told so, and nothing is sent.
+   */
+  actorIsSuperAdmin = true,
 ): Promise<string> {
   if (!contactActions(who.tabs).includes('View') || (!roleOffice.trim() && !roleContacts)) return '';
-  const a = await coord.assignment(who.personId);
+  const onlySuperAdmin = 'Only the Super Admin can choose which emergency contacts they see.';
+  const a = await coord.assignment(who.personId).catch((e: unknown) => {
+    if (actorIsSuperAdmin) throw e;
+    return null;
+  });
+  if (!a) return onlySuperAdmin;
   if (a.scope && !(replace && roleContacts)) return '';
+  if (!actorIsSuperAdmin) return onlySuperAdmin;
   const [ctx, brgys] = await Promise.all([coord.context(), coord.barangays()]);
   // The role sets which contacts (owner, 18 Dec 2026): copy it. A barangay role with no barangays of its own keeps the
   // person's barangays.
@@ -184,7 +195,11 @@ export async function setUpFromRole(
     words = "Their Sakuna offices couldn't be set from the role (" + describeError(e) + '); set them under Offices on their page.';
   }
   try {
-    words = (words + ' ' + (await fillContactsFromRole(apis.coord, who, role.office ?? '', role.contacts ?? null, replace))).trim();
+    words = (
+      words +
+      ' ' +
+      (await fillContactsFromRole(apis.coord, who, role.office ?? '', role.contacts ?? null, replace, actorIsSuperAdmin))
+    ).trim();
   } catch (e) {
     words += " Their emergency contacts couldn't be set from the role (" + describeError(e) + '); choose them on their page.';
   }

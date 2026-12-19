@@ -62,6 +62,24 @@ export function can(p: Person, tabKey: string, item: string, action: string): bo
 }
 
 /**
+ * A person's barangays after a role is given (the server's `applyRoleTo`, Milagros-Backend access/grants.ts): a whole-LGU
+ * role gives the whole LGU; a barangay role keeps the barangays they have, and a whole-LGU person starts with none.
+ */
+export function scopeAfterRole(scope: Scope, roleScope: 'lgu' | 'barangay' | undefined): Scope {
+  if (roleScope !== 'barangay') return 'lgu';
+  return scope === 'lgu' ? [] : [...scope];
+}
+/**
+ * What a change of barangays adds and takes away, as the server counts it (access/grants.ts `accessDiff`): adding needs
+ * Grant, taking away needs Revoke, on Permissions. Going to the whole LGU only adds; leaving it only takes it away.
+ */
+export function scopeChange(before: Scope, after: Scope): { adds: boolean; removes: boolean } {
+  if (before === 'lgu') return { adds: false, removes: after !== 'lgu' };
+  if (after === 'lgu') return { adds: true, removes: false };
+  return { adds: after.some((x) => !before.includes(x)), removes: before.some((x) => !after.includes(x)) };
+}
+
+/**
  * Request chat (FE-12; the server's rule is BE-10's `request-chat/offices.ts`). A request's chat belongs to the request,
  * so no new grantable action is added: whoever can open the request (its queue, View on its item, its barangay) reads
  * the chat, and whoever works the item (one of its working actions) answers it. View alone reads without replying, as

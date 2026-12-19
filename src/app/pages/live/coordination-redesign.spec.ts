@@ -125,7 +125,8 @@ async function setup(
           snapshot: { data: { view }, paramMap: new Map([['id', 'contact']]), queryParamMap: new Map(Object.entries(opts.query ?? {})) },
         },
       },
-      { provide: AccessService, useValue: { current, signedIn: signal({ id: 'actor' }), viewingAs: signal(false), mode: opts.mode } },
+      // Signed in as the person whose access applies (nobody is viewing as someone else here).
+      { provide: AccessService, useValue: { current, signedIn: current, viewingAs: signal(false), mode: opts.mode } },
       { provide: CoordinationApi, useValue: api },
       ...(opts.officeAccess ? [{ provide: OfficeAccessApi, useValue: opts.officeAccess }] : []),
     ],
@@ -828,6 +829,55 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     expect(x.text()).not.toContain('See the directory as');
     expect(x.text()).not.toContain('Let them see contacts');
     expect(x.button('Save contacts area')).toBeTruthy();
+  });
+
+  it('only the Super Admin changes a contacts area: anyone else reads it, with no ticks and no Save (server: SUPER_ADMIN_ONLY)', async () => {
+    const admin = {
+      id: 'adm',
+      name: 'Synthetic administrator',
+      role: 'Administrator',
+      superAdmin: false,
+      scope: { kind: 'lgu' },
+      tabs: { access: { subs: ['admin-users', 'permissions'], items: { Permissions: ['View', 'Grant', 'Revoke'] } } },
+    };
+    const officeAccess = {
+      staff: vi
+        .fn()
+        .mockResolvedValue([{ person_id: 'ed', name: 'Content Editor 1', role: 'Content editor', super_admin: false, disabled_at: null }]),
+      references: vi.fn().mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] }),
+    };
+    const x = await setup('matrix', {
+      mode: 'api',
+      person: admin,
+      query: { person: 'ed' },
+      officeAccess,
+      assignment: {
+        person_id: 'ed',
+        version: 1,
+        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
+      },
+    });
+    await x.settle(() => x.text().includes('Which contacts they see:'));
+    expect(x.text()).toContain('Only the Super Admin, signed in as themselves, can change which contacts someone sees.');
+    expect(x.button('Save contacts area')).toBeFalsy();
+    expect(x.el.querySelector('input[name=mode]')).toBeNull();
+    expect(x.api.assign).not.toHaveBeenCalled();
+  });
+
+  it('Contact history: Open the contact only for someone who can open the Coordination directory', async () => {
+    const auditor = {
+      id: 'aud',
+      name: 'Synthetic auditor',
+      role: 'Auditor',
+      superAdmin: false,
+      scope: { kind: 'lgu' },
+      tabs: { access: { subs: ['audit-log'], items: { 'Audit log': ['View'] } } },
+    };
+    const x = await setup('audit', { person: auditor, list: () => Promise.resolve({ items: [contact('c1')], next_cursor: null }) });
+    await x.settle(() => !!x.button('Show history'));
+    x.button('Show history')!.click();
+    await x.settle(() => x.text().includes('Sample Rescue Desk') && x.text().includes('Hide views'));
+    expect(x.button('Open the contact')).toBeFalsy();
   });
 });
 

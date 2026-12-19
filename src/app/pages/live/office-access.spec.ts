@@ -343,6 +343,19 @@ describe('office assignments page (API mode)', () => {
     await settle(() => text().includes('Can open Incident reports'));
   });
 
+  it('keeps the chosen Show filter when another section is chosen', async () => {
+    const { harness, body, settle, text } = await open('/access/permissions/office-access?domain=command');
+    await settle(() => text().includes('Needs an office: their incident queue is empty'));
+    const show = () => body.querySelector<HTMLSelectElement>('select[aria-label=Show]')!;
+    show().value = 'empty';
+    show().dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    expect(show().value).toBe('empty');
+    await harness.navigateByUrl('/access/permissions/office-access?domain=alert');
+    await settle(() => TestBed.inject(Router).url.endsWith('domain=alert') && !!show());
+    expect(show().value).toBe('empty');
+  });
+
   it('keeps the changes on a version conflict and saves again with the server version', async () => {
     const { settle, text, click, tick } = await open('/access/permissions/office-access?domain=command&person=mdr-synthetic');
     await settle(() => text().includes('Can open Incident reports'));

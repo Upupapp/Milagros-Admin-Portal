@@ -2,13 +2,23 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, describeError } from '../../core/api-client';
-import { AuditEntry, AuditNames, actorLabel, auditRecord, auditSentence, isView, recordLabel } from '../../core/audit-labels';
+import {
+  AuditEntry,
+  AuditNames,
+  actorLabel,
+  auditLinkOpens,
+  auditRecord,
+  auditSentence,
+  isView,
+  recordLabel,
+} from '../../core/audit-labels';
 import { fmtDate, manilaDay, timeOfDay } from '../../core/dates';
 import { TABS, tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { timeRange } from './contact-timeline';
+import { readStaffNames } from './live-bits';
 
 interface Change {
   label: string;
@@ -217,7 +227,7 @@ export class RecordHistoryPage {
     const first = this.entries()[0];
     const r = first ? auditRecord(first, this.names()) : null;
     if (!r?.link) return null;
-    if (r.link.startsWith('/access/admin-users') && !canOpenSub(this.access.current(), 'access', 'admin-users')) return null;
+    if (!auditLinkOpens(this.access.current(), r.link)) return null;
     return { link: r.link, query: r.query };
   });
   readonly days = computed<Day[]>(() => {
@@ -268,10 +278,8 @@ export class RecordHistoryPage {
   }
   private async readNames() {
     if (!canOpenSub(this.access.current(), 'access', 'admin-users')) return;
-    const people = await this.api
-      .get<{ items: { person_id: string; name: string }[] }>('/staff/users', { query: { limit: 50 }, signal: this.abort.signal })
-      .catch(() => null);
-    this.names.set({ people: new Map((people?.items ?? []).map((p) => [p.person_id, p.name] as const)), contacts: new Map() });
+    const people = await readStaffNames(this.api, this.abort.signal);
+    this.names.set({ people: people?.people ?? new Map(), staffComplete: people?.complete ?? false, contacts: new Map() });
   }
   async load(more = false) {
     if (!this.entity || !this.id) {

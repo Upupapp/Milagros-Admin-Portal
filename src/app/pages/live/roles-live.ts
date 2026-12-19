@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AccessService, can } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { AdminPermissionsApi, type PermissionCatalog } from '../../core/admin-permissions-api';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { contactActions } from '../../core/contacts-access';
@@ -123,7 +123,10 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
                     </label>
                   }
                   <app-grant-editor [catalog]="c" [(draft)]="draft" subject="this role" [(selected)]="open" [canToggle]="toggleCheck" [locked]="!editable() || saving()" />
-                } @else { <p class="muted">The list of sections couldn't be read. <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+                } @else if (catalogProblem() === 'denied') {
+                  <p class="muted">{{ sectionsText() }}. Seeing each page and action needs View on Permissions.</p>
+                } @else if (catalogProblem() === 'failed') { <p class="muted">The list of sections couldn't be read. <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+                @else { <p class="muted" role="status">Reading the list of sections…</p> }
               }
               @case ('offices') {
                 <app-role-offices [(value)]="roleOffices" [tabs]="draft().tabs" [roleOffice]="details().office" [offices]="officeList()" [locked]="!mayGive() || viewingAs() || saving()" [accessLink]="true" (toAccess)="setTab('access')" />
@@ -132,10 +135,10 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
                 <app-role-contacts [(draft)]="draft" [(area)]="area" [barangayRole]="details().scope === 'barangay'" [canToggle]="toggleCheck" [locked]="!mayGive() || viewingAs() || saving()" />
               }
               @case ('people') {
-                @if (!r.holders.length) { <p class="muted">Nobody holds this role yet. Give it in Admin users, or when creating an account.</p> }
+                @if (!r.holders.length) { <p class="muted">Nobody holds this role yet.@if (mayOpenPeople()) { Give it in Admin users, or when creating an account.}</p> }
                 @else {
                   <ul class="people">
-                    @for (h of r.holders; track $index) { <li><a [routerLink]="['/access/admin-users']" [queryParams]="{ person: holderId(h) }">{{ holderName(h) }}</a></li> }
+                    @for (h of r.holders; track $index) { <li>@if (mayOpenPeople()) { <a [routerLink]="['/access/admin-users']" [queryParams]="{ person: holderId(h) }">{{ holderName(h) }}</a> } @else { {{ holderName(h) }} }</li> }
                   </ul>
                 }
                 <p class="hint">A change to this role reaches people given it from then on. To give someone who holds it the role's current access, open them and press Back to the role's access.</p>
@@ -278,8 +281,16 @@ export class RolesLive {
   private abort = new AbortController();
 
   readonly viewingAs = computed(() => !!this.access.viewingAs());
-  readonly mayGive = computed(() => can(this.access.current(), 'access', 'Roles', 'Grant'));
-  readonly mayTake = computed(() => can(this.access.current(), 'access', 'Roles', 'Revoke'));
+  /**
+   * The server checks Grant and Revoke on Permissions for every change to a role (Milagros-Backend access/admin.ts
+   * `needGrant`/`needRevoke` in createRole, updateRole, deleteRole and restoreRole), not on Roles.
+   */
+  readonly mayGive = computed(() => can(this.access.current(), 'access', 'Permissions', 'Grant'));
+  readonly mayTake = computed(() => can(this.access.current(), 'access', 'Permissions', 'Revoke'));
+  /** A role's People open in Admin users only for someone who can open it. */
+  readonly mayOpenPeople = computed(() => canOpenSub(this.access.current(), 'access', 'admin-users'));
+  /** Why "What it can do" is not shown: the list of sections needs View on Permissions (403), or it couldn't be read. */
+  readonly catalogProblem = signal<'denied' | 'failed' | ''>('');
   readonly editable = computed(() => !this.viewingAs() && (this.mayGive() || this.mayTake()));
   readonly toggleCheck = (on: boolean) => !this.viewingAs() && (on ? this.mayTake() : this.mayGive());
 
@@ -331,7 +342,9 @@ export class RolesLive {
   readonly sectionsText = computed(() => {
     const c = this.catalog(),
       t = this.draft().tabs;
-    const parts = (c?.tabs ?? [])
+    // Without the list of sections (no View on Permissions), the sections are named as the sidebar names them.
+    const tabs: { key: string; label: string }[] = c?.tabs ?? Object.keys(t).map((key) => ({ key, label: tabByKey(key)?.label ?? key }));
+    const parts = tabs
       .filter((x) => t[x.key])
       .map((x) => `${displayLabel(x.label)} (${t[x.key].subs.length} ${t[x.key].subs.length === 1 ? 'page' : 'pages'})`);
     return parts.length ? parts.join(', ') : 'Nothing yet';
@@ -385,10 +398,10 @@ export class RolesLive {
     if (!roleOfficesReady(this.roleOffices())) return 'Choose at least one office under Offices.';
     if (!roleOfficesReady(this.roleOffices(), d.office) && this.officesChanged())
       return 'Give the role an office in Details, or choose another option than "Its own office" under Offices.';
-    if (this.grantDiff().added.length && !this.mayGive()) return 'Giving access needs the Grant action on Roles.';
-    if (this.grantDiff().removed.length && !this.mayTake()) return 'Taking access away needs the Revoke action on Roles.';
+    if (this.grantDiff().added.length && !this.mayGive()) return 'Giving access needs the Grant action on Permissions.';
+    if (this.grantDiff().removed.length && !this.mayTake()) return 'Taking access away needs the Revoke action on Permissions.';
     if ((this.detailsChanged() || this.areaChanged() || this.officesChanged()) && !this.mayGive())
-      return 'Changing a role needs the Grant action on Roles.';
+      return 'Changing a role needs the Grant action on Permissions.';
     return '';
   });
   readonly canSave = computed(() => this.dirty() && !this.saving() && !this.viewingAs() && !this.blockReason());
@@ -406,10 +419,15 @@ export class RolesLive {
   async load() {
     this.loading.set(true);
     this.error.set('');
+    this.catalogProblem.set('');
     try {
       const [list, catalog] = await Promise.all([
         this.rolesApi.list(this.abort.signal),
-        this.perms.catalog(this.abort.signal).catch(() => null),
+        // The list of sections needs View on Permissions (GET /staff/access/catalog): a 403 is said once, not retried.
+        this.perms.catalog(this.abort.signal).catch((e: unknown) => {
+          this.catalogProblem.set(e instanceof ApiError && e.status === 403 ? 'denied' : 'failed');
+          return null;
+        }),
       ]);
       this.catalog.set(catalog);
       this.roles.set([...list.items].sort((a, b) => a.title.localeCompare(b.title)));
@@ -429,6 +447,7 @@ export class RolesLive {
     }
   }
   private async readNames() {
+    if (!this.mayOpenPeople()) return;
     try {
       const r = await this.api.get<{ items: { person_id: string; name: string }[] }>('/staff/users', {
         query: { limit: 500 },
@@ -496,9 +515,12 @@ export class RolesLive {
     this.tab.set(t);
     void this.router.navigate([], { queryParams: { id: this.pickedKey(), tab: t }, replaceUrl: true });
   }
-  /** Owner, 19 Dec 2026: any role, built-in too; its people move to another role first (that needs Grant as well). */
+  /**
+   * Owner, 19 Dec 2026: any role, built-in too; its people move to another role first. Moving them reads each person
+   * (Admin users) and gives them the role (apply-role: Grant and Revoke), so that needs Admin users and Grant as well.
+   */
   protected mayDelete(r: RoleRecord) {
-    return this.mayTake() && !this.viewingAs() && (!r.holders.length || this.mayGive());
+    return this.mayTake() && !this.viewingAs() && (!r.holders.length || (this.mayGive() && this.mayOpenPeople()));
   }
   protected readonly moveTo = signal('');
   protected readonly otherRoles = computed(() => this.roles().filter((x) => x.key !== this.picked()?.key));

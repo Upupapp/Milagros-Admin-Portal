@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
@@ -37,14 +37,16 @@ const detail = () => ({
   version: 1,
   person: { ...person, id: 'p1', name: 'Synthetic new staff', role: 'Descriptive manager', scope: [], tabs: {} },
 });
-function setup() {
-  const actor = signal(structuredClone(person)),
+type Extra = Partial<Record<'roles' | 'applyRole' | 'setScope', ReturnType<typeof vi.fn>>>;
+function setup(over: { person?: Person; api?: Extra } = {}) {
+  const actor = signal(structuredClone(over.person ?? person)),
     viewAs = signal(false);
   const api = {
     catalog: vi.fn(async () => catalog),
     create: vi.fn(async (_body?: unknown) => detail()),
     current: vi.fn(async (_id?: string, _signal?: AbortSignal) => detail()),
     lookup: vi.fn(async (_body?: unknown, _signal?: AbortSignal) => ({ account: detail(), pages: 1, complete: true })),
+    ...over.api,
   };
   TestBed.configureTestingModule({
     imports: [StaffCreatePage],
@@ -192,8 +194,86 @@ describe('staff creation command and identity boundary', () => {
     await s.page.submit();
     expect(s.page.account()).toBeNull();
     expect(s.page.creationResponse()).toBe(false);
-    expect(s.page.error()).toContain('does not support');
-    expect(s.page.error()).toContain('not sent an email');
+    expect(s.page.error()).toBe("This server can't make sign-in accounts, so no account was created and no email was sent.");
+  });
+  it('never says "couldn\'t tell whether it was created" while sending, nor beside the account it made', async () => {
+    const s = setup();
+    await ready(s);
+    let resolve!: (v: ReturnType<typeof detail>) => void;
+    s.api.create.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const task = s.page.submit();
+    s.fixture.detectChanges();
+    const text = () => (s.fixture.nativeElement as HTMLElement).textContent!;
+    expect(s.page.pending()).not.toBeNull();
+    expect(text()).not.toContain('Your entries are kept');
+    resolve(detail());
+    await task;
+    await until(
+      () => !!s.page.account(),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.page.pending()?.person_id).toBe('p1');
+    expect(text()).not.toContain('Your entries are kept');
+    expect(text()).toContain("Synthetic new staff's account is ready");
+  });
+  it('says why there is no role to choose: giving a role needs Roles, and Grant and Revoke on Permissions', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.catalog() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.page.mayApplyRole()).toBe(false);
+    expect((s.fixture.nativeElement as HTMLElement).textContent).toContain("You can't give roles, so the account starts with no access.");
+  });
+  it('a missing permission reads as such, not as "sign in with your own account"', async () => {
+    const s = setup();
+    await ready(s);
+    s.api.create.mockRejectedValue(new ApiError(403, 'MISSING_ACTION', 'no'));
+    await s.page.submit();
+    s.fixture.detectChanges();
+    const text = (s.fixture.nativeElement as HTMLElement).textContent!;
+    expect(text).toContain("You can't create accounts");
+    expect(text).not.toContain('Sign in with your own staff account');
+    expect(s.page.error()).toBe('Your access does not include this action.');
+  });
+  it('keeps the barangays chosen on the form when the role gives others (apply-role sets them)', async () => {
+    const giver: Person = {
+      ...person,
+      tabs: {
+        access: {
+          subs: ['admin-users', 'permissions', 'roles'],
+          items: { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'], Roles: ['View'] },
+        },
+      },
+    };
+    const role = { key: 'synthetic-lgu-role', title: 'Synthetic whole-LGU role', scope: 'lgu', office: '', grant: {} };
+    const s = setup({
+      person: giver,
+      api: {
+        roles: vi.fn(async () => ({ items: [role] })),
+        applyRole: vi.fn(async () => ({ ...detail(), role_key: role.key, role: role.title, scope: 'lgu', version: 2 })),
+        setScope: vi.fn(async () => ({ ...detail(), role_key: role.key, scope: ['Synthetic barangay'], version: 3 })),
+      },
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.catalog() && !s.page.busy() && s.page.roles().length === 1,
+      () => s.fixture.detectChanges(),
+    );
+    s.page.set('name', 'Synthetic new staff');
+    s.page.set('email', 'new@example.test');
+    s.page.chooseRole(role.key);
+    s.page.setScope('barangays');
+    s.page.toggle('b1', true);
+    await s.page.create();
+    await until(
+      () => s.api.setScope!.mock.calls.length === 1,
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.api.create.mock.calls[0][0]).toMatchObject({ scope: ['b1'] });
+    expect(s.api.setScope).toHaveBeenCalledWith('u1', ['Synthetic barangay'], {}, 2);
   });
   it('rejects malformed retained payloads and cross-actor markers', () => {
     const p = { schema: 1, actor: 'a', person_id: null, body: { name: 'Synthetic', email: 'x@example.test', role_title: '', scope: [] } };

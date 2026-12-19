@@ -2,7 +2,7 @@ import { Component, DestroyRef, Injector, computed, effect, inject, signal, untr
 import { DidNote } from '../../core/did-note';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AccessService, can, canOpenSub } from '../../core/access';
+import { AccessService, can, canOpenSub, scopeChange } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { StaffCreateApi, CreateStaffBody, StaffRoleOption } from '../../core/staff-create-api';
@@ -96,6 +96,16 @@ export class StaffCreatePage {
       can(this.access.current(), 'access', 'Admin users', 'View'),
   );
   readonly canGrant = computed(() => this.canRead() && can(this.access.current(), 'access', 'Permissions', 'Grant'));
+  /**
+   * Giving the new account its role (`POST /staff/users/:id/apply-role`) needs the Roles page and both Grant and Revoke on
+   * Permissions (Milagros-Backend access/admin-routes.ts, access/admin.ts `applyRole`); without them it starts with no access.
+   */
+  readonly mayApplyRole = computed(
+    () =>
+      this.canGrant() &&
+      canOpenSub(this.access.current(), 'access', 'roles') &&
+      can(this.access.current(), 'access', 'Permissions', 'Revoke'),
+  );
   readonly canPermissions = computed(
     () => canOpenSub(this.access.current(), 'access', 'permissions') && can(this.access.current(), 'access', 'Permissions', 'View'),
   );
@@ -236,10 +246,12 @@ export class StaffCreatePage {
     try {
       const [c, roles] = await Promise.all([
         this.api.catalog(this.controller?.signal),
-        Promise.resolve()
-          .then(() => this.api.roles(this.controller?.signal))
-          .then((r) => r.items)
-          .catch(() => [] as StaffRoleOption[]),
+        this.mayApplyRole()
+          ? Promise.resolve()
+              .then(() => this.api.roles(this.controller?.signal))
+              .then((r) => r.items)
+              .catch(() => [] as StaffRoleOption[])
+          : ([] as StaffRoleOption[]),
       ]);
       if (epoch === this.epoch) {
         this.catalog.set(c);
@@ -254,8 +266,8 @@ export class StaffCreatePage {
   private handle(e: unknown) {
     this.error.set(
       e instanceof ApiError && e.status === 501
-        ? 'The configured sign-in provider does not support staff-account creation. This screen has not sent an email invitation.'
-        : describeError(e),
+        ? "This server can't make sign-in accounts, so no account was created and no email was sent."
+        : describeError(e, { name: 'Name', email: 'Email', scope: 'Barangays', role_title: 'Role' }),
     );
     if (e instanceof ApiError && [401, 403].includes(e.status)) {
       this.authorityLost.set(true);
@@ -422,8 +434,15 @@ export class StaffCreatePage {
     const r = this.role();
     if (!r) return;
     try {
-      const withRole = await this.api.applyRole(created.id, r.key, created.version);
+      let withRole = await this.api.applyRole(created.id, r.key, created.version);
       if (epoch !== this.epoch) return;
+      // The role sets their barangays (the whole LGU for a whole-LGU role, none for a barangay role given to a whole-LGU
+      // account), so the barangays chosen here are put back when they differ, where the server allows it.
+      const scopeWords = await this.keepChosenScope(withRole, p.body.scope).catch(
+        (e: unknown) => `Their barangays couldn't be set as chosen (${describeError(e)}); set them on their page.`,
+      );
+      if (epoch !== this.epoch) return;
+      if (typeof scopeWords !== 'string') withRole = scopeWords;
       const me = this.access.signedIn();
       const words = await setUpFromRole(
         { offices: this.injector.get(OfficeAccessApi), coord: this.injector.get(CoordinationApi) },
@@ -431,6 +450,7 @@ export class StaffCreatePage {
         r,
         !!me?.superAdmin && !this.access.viewingAs(),
       );
+      if (typeof scopeWords === 'string' && scopeWords) this.toasts.info(scopeWords);
       if (!this.clear(p)) return;
       const done = `${created.name}'s account is ready with the role ${r.title}.`;
       this.toasts.success(done);
@@ -442,6 +462,27 @@ export class StaffCreatePage {
           `The account was created, but the role ${r.title} couldn't be given (${describeError(e)}). Give it on their page.`,
         );
     }
+  }
+  /**
+   * After the role: the barangays chosen on the form, when the role set others (`PUT /staff/users/:id/grants`). The server
+   * takes that only with Permissions, and Grant to add or Revoke to take away (access/admin.ts `setGrants`). Returns the
+   * account as saved, or what to tell the person when nothing was sent ('' when the barangays already match).
+   */
+  private async keepChosenScope(withRole: PermissionUserDetail, chosen: CreateStaffBody['scope']): Promise<PermissionUserDetail | string> {
+    const names = (ids: string[]) => ids.map((id) => this.catalog()?.barangays.find((b) => b.id === id)?.name ?? id);
+    const want = chosen === 'lgu' ? 'lgu' : names(chosen);
+    const have = withRole.scope;
+    const sameScope = want === 'lgu' || have === 'lgu' ? want === have : want.length === have.length && want.every((x) => have.includes(x));
+    if (sameScope) return '';
+    const me = this.access.current();
+    const change = scopeChange(have, want);
+    const allowed =
+      canOpenSub(me, 'access', 'permissions') &&
+      (!change.adds || can(me, 'access', 'Permissions', 'Grant')) &&
+      (!change.removes || can(me, 'access', 'Permissions', 'Revoke'));
+    if (!allowed)
+      return `The role set their barangays to ${have === 'lgu' ? 'the whole LGU' : have.length ? have.join(', ') : 'none'}, not the ones you chose.`;
+    return this.api.setScope(withRole.id, want, withRole.person?.tabs ?? {}, withRole.version);
   }
   async readCurrent() {
     const p = this.pending();

@@ -51,6 +51,10 @@ export class StaffCreateApi {
       expected_version: version,
     });
   }
+  /** Sets the barangays chosen on the form after the role (which sets its own) is given: `PUT /staff/users/:id/grants`. */
+  setScope(id: string, scope: PermissionUserDetail['scope'], tabs: PermissionUserDetail['person']['tabs'], version: number) {
+    return this.permissions.save(id, { scope, tabs, expected_version: version });
+  }
   /** Current existence only. No command receipt, absence proof or automatic POST retry. */
   async lookup(body: CreateStaffBody, signal?: AbortSignal): Promise<StaffLookup> {
     let cursor: string | undefined;

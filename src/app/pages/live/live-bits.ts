@@ -1,6 +1,7 @@
 import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '@angular/core';
 import { Icon } from '../../core/ui';
 import { barangayName } from '../../core/barangays';
+import type { ApiClient } from '../../core/api-client';
 
 /** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
 export const LIST_STYLES = `
@@ -85,18 +86,20 @@ export class CursorPager {
 
 /**
  * A modal confirmation: a dimmed page, a titled box (role="alertdialog"), the first button focused, Escape cancels.
- * The content between the tags explains what will happen; the parent runs the change on `confirm`.
+ * The content between the tags explains what will happen; the parent runs the change on `confirm`. While `busy` (the
+ * change is being sent) it stays open: Escape, the dimmed page and Cancel do nothing, so it never closes on a request
+ * that is still running.
  */
 @Component({
   selector: 'app-confirm-dialog',
-  host: { '(document:keydown.escape)': 'cancel.emit()' },
+  host: { '(document:keydown.escape)': 'close()' },
   template: `
-    <div class="scrim" (click)="cancel.emit()"></div>
-    <div class="box" role="alertdialog" aria-modal="true" [attr.aria-labelledby]="id + '-t'" [attr.aria-describedby]="id + '-d'">
+    <div class="scrim" (click)="close()"></div>
+    <div class="box" role="alertdialog" aria-modal="true" [attr.aria-labelledby]="id + '-t'" [attr.aria-describedby]="id + '-d'" [attr.aria-busy]="busy()">
       <h2 [id]="id + '-t'">{{ title() }}</h2>
       <div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div>
       <div class="wrap" style="gap: var(--s-2); justify-content: flex-end">
-        <button type="button" class="btn" (click)="cancel.emit()" #cancelBtn>{{ cancelLabel() }}</button>
+        <button type="button" class="btn" [disabled]="busy()" (click)="close()" #cancelBtn>{{ cancelLabel() }}</button>
         <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button>
       </div>
     </div>
@@ -122,6 +125,10 @@ export class ConfirmDialog implements AfterViewInit {
   readonly confirm = output<void>();
   readonly cancel = output<void>();
   private readonly cancelBtn = viewChild<ElementRef<HTMLButtonElement>>('cancelBtn');
+  /** Cancel, Escape or the dimmed page: closes, unless the change is being sent. */
+  protected close() {
+    if (!this.busy()) this.cancel.emit();
+  }
   ngAfterViewInit() {
     // Focus starts on Cancel, so Enter does not confirm by accident.
     this.cancelBtn()?.nativeElement.focus();
@@ -132,6 +139,31 @@ export class ConfirmDialog implements AfterViewInit {
  * What a list says when the server answers 403 OUT_OF_SCOPE for the top bar's barangay (payments; pickup from
  * v1.1.4): a plain no-access line instead of an error with "Try again".
  */
+type StaffPage = { items: { person_id: string; name: string }[]; next_cursor?: string | null };
+/**
+ * Every staff member's name by person id, for the audit log's names and Who filter. Reads `GET /staff/users` in its
+ * largest pages (500, Milagros-Backend access/admin-routes.ts UsersQuery) and follows the cursor, a few pages at most.
+ * `complete` is true only when the whole list was read. Null when it cannot be read.
+ */
+export async function readStaffNames(
+  api: ApiClient,
+  signal?: AbortSignal,
+): Promise<{ people: Map<string, string>; complete: boolean } | null> {
+  const people = new Map<string, string>();
+  let cursor: string | null = null;
+  try {
+    for (let i = 0; i < 5; i++) {
+      const r: StaffPage = await api.get<StaffPage>('/staff/users', { query: { limit: 500, cursor: cursor ?? undefined }, signal });
+      for (const p of r.items) people.set(p.person_id, p.name);
+      cursor = r.next_cursor ?? null;
+      if (!cursor) return { people, complete: true };
+    }
+    return { people, complete: false };
+  } catch {
+    return people.size ? { people, complete: false } : null;
+  }
+}
+
 export function noAccessText(barangay: string, what: string): string {
   return `You don't have access to ${barangay ? barangayName(barangay) : 'that barangay'}, so there are no ${what} to show. Choose one of your barangays in the top bar.`;
 }

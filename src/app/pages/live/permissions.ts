@@ -522,15 +522,17 @@ export class LivePermissionsPage {
         if (current.id !== t.id || current.person_id !== t.person_id)
           throw new ApiError(409, 'TARGET_MISMATCH', 'Current access belongs to another account');
         this.apply(current);
+        // The portal reads a person's access again every 5 minutes and when its tab comes back into view (ACCESS_MODEL A2).
         this.notice.set(
-          (saved.version === p.body.expected_version ? 'Nothing changed: they already had this access. ' : 'Access saved and checked. ') +
-            'They see the change the next time their portal loads.',
+          saved.version === p.body.expected_version
+            ? 'Nothing changed: they already had this access.'
+            : 'Access saved and checked. They see the change within 5 minutes.',
         );
         // Opened from their page in Admin users: back there, as an edit form does after Save (owner, 18 Dec 2026),
         // where "Different from the role" shows what changed.
         const back = this.personBack();
         if (back && saved.version !== p.body.expected_version) {
-          this.toasts.success(`Saved. ${current.name} sees the change the next time their portal loads.`);
+          this.toasts.success(`Saved. ${current.name} sees the change within 5 minutes.`);
           void this.router.navigate([back.link], { queryParams: back.query });
         }
       } catch (e) {

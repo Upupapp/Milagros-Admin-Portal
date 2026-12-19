@@ -8,6 +8,7 @@ import {
   AuditEntry,
   AuditNames,
   actorLabel,
+  auditLinkOpens,
   auditRecord,
   auditSentence,
   isView,
@@ -16,7 +17,7 @@ import {
 import { dateTime } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
-import { CursorPager, LIST_STYLES, ListState } from './live-bits';
+import { CursorPager, LIST_STYLES, ListState, readStaffNames } from './live-bits';
 
 /** Server rows read per request while looking for changes (the log is mostly page views). */
 const BATCH = 100;
@@ -133,19 +134,15 @@ export class LiveAuditLog {
   readonly record = (x: AuditEntry) => auditRecord(x, this.names());
   /** A record links only where this person can open it. */
   canOpen(link: string) {
-    const me = this.access.current();
-    if (link.startsWith('/access/admin-users')) return canOpenSub(me, 'access', 'admin-users');
-    if (link.startsWith('/access/audit-log/operational')) return canOpenSub(me, 'access', 'audit-log');
-    return true;
+    return auditLinkOpens(this.access.current(), link);
   }
   private async readNames() {
     if (this.namesRead) return;
     this.namesRead = true;
     const me = this.access.current();
     const [people, contacts] = await Promise.all([
-      canOpenSub(me, 'access', 'admin-users')
-        ? this.api.get<{ items: { person_id: string; name: string }[] }>('/staff/users', { query: { limit: 50 } }).catch(() => null)
-        : null,
+      // Every staff member, not just the first page, so the Who filter lists them all.
+      canOpenSub(me, 'access', 'admin-users') ? readStaffNames(this.api) : null,
       canOpenSub(me, 'sakuna', 'coordination-directory')
         ? this.api
             .get<{ items: { id: string; state: { data: { name: string } } }[] }>('/staff/coordination-contacts', { query: { limit: 50 } })
@@ -153,7 +150,8 @@ export class LiveAuditLog {
         : null,
     ]);
     this.names.set({
-      people: new Map((people?.items ?? []).map((p) => [p.person_id, p.name] as const)),
+      people: people?.people ?? new Map(),
+      staffComplete: people?.complete ?? false,
       contacts: new Map((contacts?.items ?? []).map((c) => [c.id, c.state.data.name] as const)),
     });
   }

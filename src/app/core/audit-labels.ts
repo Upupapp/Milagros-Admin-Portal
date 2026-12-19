@@ -1,3 +1,4 @@
+import { canOpenSub, type Person } from './access';
 import { DOMAINS } from './office-access-api';
 import { fmtDate } from './dates';
 /**
@@ -77,6 +78,7 @@ export const AUDIT_RECORDS: Readonly<Record<string, string>> = {
   request_chat: 'Request chat',
   resident: 'Resident',
   resident_id: 'Resident ID',
+  role: 'Role',
   signature: 'Signature',
   staff_profile: 'Staff profile',
   staff_user: 'Staff account',
@@ -143,6 +145,7 @@ const EXACT: Readonly<Record<string, string>> = {
   'file.url_issue': 'Opened a file',
   'alert.notices_retired': 'Retired old alert notices',
   'access.retired_subs.normalise': 'Tidied old permission entries',
+  'access.reset': 'Put the sample staff back to their starting access',
 };
 
 /** Last part of the action key → past-tense verb. */
@@ -216,6 +219,8 @@ export function actorLabel(e: AuditEntry): string {
 export interface AuditNames {
   people: ReadonlyMap<string, string>;
   contacts: ReadonlyMap<string, string>;
+  /** True when `people` holds every staff account, so a person missing from it no longer has one (their page would be empty). */
+  staffComplete?: boolean;
 }
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -248,6 +253,19 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
       return sameTabs && JSON.stringify(a['scope'] ?? null) !== JSON.stringify(b['scope'] ?? null)
         ? `Changed which barangays ${who} works in`
         : `Changed what ${who} can open and do`;
+    }
+    // Milagros-Backend access/admin.ts createStaffUser / removeStaffUser.
+    case 'staff_user.create':
+      return `Made a portal account for ${subjectName(e, n) || 'a staff member'}`;
+    case 'staff_user.remove':
+      return `Deleted ${subjectName(e, n) || 'a staff member'}'s portal account`;
+    // relief-intake/service.ts: who reviews relief requests, naming the staff member it is about.
+    case 'relief_intake.assign':
+    case 'relief_intake.revoke': {
+      const id = str(a['target_person_id']),
+        who = (id && n?.people.get(id)) || '';
+      if (!who) return actionLabel(e.action, e.entity);
+      return e.action === 'relief_intake.assign' ? `Let ${who} review relief requests` : `Stopped ${who} reviewing relief requests`;
     }
     case 'view_as.start':
       return `Looked at the portal as ${e.viewing_as_name || subjectName(e, n) || 'another staff member'}`;
@@ -312,25 +330,32 @@ function sortDeep(x: unknown): unknown {
   );
 }
 
+/** A staff member's page in Admin users, unless their account is known to be gone (deleted accounts have no page). */
+function staffLink(id: string, n?: AuditNames) {
+  return id && !(n?.staffComplete && !n.people.has(id))
+    ? { link: '/access/admin-users', query: { person: id } }
+    : { link: null, query: null };
+}
+
 /** The record an entry is about, by name where known, and where to open it (Admin users, or the contact's history). */
 export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link: string | null; query: Record<string, string> | null } {
   if (e.entity === 'staff_user' && e.entity_id)
-    return { text: subjectName(e, n) || recordLabel(e.entity), link: '/access/admin-users', query: { person: e.entity_id } };
+    // A deleted account has no page to open.
+    return {
+      text: subjectName(e, n) || recordLabel(e.entity),
+      ...(e.action === 'staff_user.remove' ? { link: null, query: null } : staffLink(e.entity_id, n)),
+    };
   if (e.entity === 'coordination_access') {
     const id = str(obj(e.after)['person_id']);
-    return {
-      text: (id && n?.people.get(id)) || recordLabel(e.entity),
-      link: id ? '/access/admin-users' : null,
-      query: id ? { person: id } : null,
-    };
+    return { text: (id && n?.people.get(id)) || recordLabel(e.entity), ...staffLink(id, n) };
   }
   if (OFFICE_ENTITIES.has(e.entity)) {
     const id = str(obj(e.after)['person_id']) || str(obj(e.before)['person_id']);
-    return {
-      text: (id && n?.people.get(id)) || recordLabel(e.entity),
-      link: id ? '/access/admin-users' : null,
-      query: id ? { person: id } : null,
-    };
+    return { text: (id && n?.people.get(id)) || recordLabel(e.entity), ...staffLink(id, n) };
+  }
+  if (e.entity === 'relief_intake_assignment') {
+    const id = str(obj(e.after)['target_person_id']);
+    return { text: (id && n?.people.get(id)) || recordLabel(e.entity), ...staffLink(id, n) };
   }
   if (e.entity === 'coordination_contact' && e.entity_id)
     return {
@@ -345,6 +370,14 @@ export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link
       : { text: title || recordLabel(e.entity), link: '/access/roles', query: { id: e.entity_id } };
   }
   return { text: recordLabel(e.entity), link: null, query: null };
+}
+
+/** True when this person can open a link {@link auditRecord} gives: the page's own sub function in Access control. */
+export function auditLinkOpens(p: Person, link: string): boolean {
+  if (link.startsWith('/access/admin-users')) return canOpenSub(p, 'access', 'admin-users');
+  if (link.startsWith('/access/roles')) return canOpenSub(p, 'access', 'roles');
+  if (link.startsWith('/access/audit-log')) return canOpenSub(p, 'access', 'audit-log');
+  return false;
 }
 
 /** Repeats of one entry (the same person doing the same thing to the same record within two minutes, as a reload does) shown once. */
