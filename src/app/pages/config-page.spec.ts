@@ -38,19 +38,20 @@ async function open(url: string, as = 'sa') {
 }
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
+// One test per tab: each gets its own time limit, so a busy machine can't push the whole walk past it.
 describe('every sub function page', () => {
-  it('opens for the Super Admin with a heading and content', async () => {
-    const { body, go } = await open('/');
-    const router = TestBed.inject(Router);
-    for (const tab of TABS) {
+  for (const tab of TABS) {
+    it(`opens for the Super Admin with a heading and content: ${tab.label}`, async () => {
+      const { body, go } = await open('/');
+      const router = TestBed.inject(Router);
       for (const sub of tab.subs) {
         await go('/' + tab.key + '/' + sub.slug);
         expect(router.url, sub.label).toBe('/' + tab.key + '/' + sub.slug);
         expect(body.querySelector('main h1'), sub.label).not.toBeNull();
         expect(body.querySelectorAll('main section, main article').length, sub.label).toBeGreaterThan(1);
       }
-    }
-  });
+    });
+  }
 });
 
 describe('a table page', () => {

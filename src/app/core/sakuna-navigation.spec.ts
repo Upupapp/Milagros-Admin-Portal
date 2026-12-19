@@ -209,43 +209,47 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     return { harness, router, body };
   }
 
-  it('every old Sakuna address still opens its own page (no not-found, no no-access) for the Super Admin', async () => {
-    const { harness, router } = await start('sa');
-    const old: [string, string?][] = [
-      ['/sakuna/incident-reports'],
-      ['/sakuna/hotlines'],
-      ['/sakuna/evacuation-centres'],
-      ['/sakuna/advisories-and-alerts'],
-      // Owner (13 Dec 2026): one list of barangays; the old Registry and Planning addresses lead there.
-      ['/sakuna/barangay-preparedness', '/sakuna/barangay-preparedness/risk'],
-      ['/sakuna/barangay-preparedness/registry', '/sakuna/barangay-preparedness/risk'],
-      ['/sakuna/barangay-preparedness/planning', '/sakuna/barangay-preparedness/risk'],
-      ['/sakuna/command-and-response'],
-      ['/sakuna/command-and-response/queue'],
-      ['/sakuna/command-and-response/intake'],
-      ['/sakuna/command-and-response/resources'],
-      ['/sakuna/evacuee-monitoring'],
-      ['/sakuna/relief-and-logistics'],
-      ['/sakuna/damage-and-needs'],
-      ['/sakuna/reports-and-executive'],
-      ['/sakuna/centre-readiness'],
-      ['/sakuna/synthetic-checkout', '/sakuna/synthetic-checkout/checkout'],
-      ['/sakuna/synthetic-arrival', '/sakuna/synthetic-arrival/arrival'],
-      ['/sakuna/evacuation-planning', '/sakuna/evacuation-planning/access'],
-      ['/sakuna/centre-administrative-review', '/sakuna/centre-administrative-review/overview'],
-      ['/sakuna/centre-configuration', '/sakuna/centre-configuration/overview'],
-      ['/sakuna/centre-profiles'],
-      ['/sakuna/coordination-directory'],
-      ['/sakuna/hotlines/coordination'],
-      ['/sakuna/evacuation-centres/map'],
-      ['/sakuna/evacuee-monitoring/receiving'],
-      ['/sakuna/evacuation-centres/family-profiling'],
-    ];
-    for (const [url, to] of old) {
-      await harness.navigateByUrl(url);
-      expect(router.url, url).toBe(to ?? url);
-    }
-  });
+  const old: [string, string?][] = [
+    ['/sakuna/incident-reports'],
+    ['/sakuna/hotlines'],
+    ['/sakuna/evacuation-centres'],
+    ['/sakuna/advisories-and-alerts'],
+    // Owner (13 Dec 2026): one list of barangays; the old Registry and Planning addresses lead there.
+    ['/sakuna/barangay-preparedness', '/sakuna/barangay-preparedness/risk'],
+    ['/sakuna/barangay-preparedness/registry', '/sakuna/barangay-preparedness/risk'],
+    ['/sakuna/barangay-preparedness/planning', '/sakuna/barangay-preparedness/risk'],
+    ['/sakuna/command-and-response'],
+    ['/sakuna/command-and-response/queue'],
+    ['/sakuna/command-and-response/intake'],
+    ['/sakuna/command-and-response/resources'],
+    ['/sakuna/evacuee-monitoring'],
+    ['/sakuna/relief-and-logistics'],
+    ['/sakuna/damage-and-needs'],
+    ['/sakuna/reports-and-executive'],
+    ['/sakuna/centre-readiness'],
+    ['/sakuna/synthetic-checkout', '/sakuna/synthetic-checkout/checkout'],
+    ['/sakuna/synthetic-arrival', '/sakuna/synthetic-arrival/arrival'],
+    ['/sakuna/evacuation-planning', '/sakuna/evacuation-planning/access'],
+    ['/sakuna/centre-administrative-review', '/sakuna/centre-administrative-review/overview'],
+    ['/sakuna/centre-configuration', '/sakuna/centre-configuration/overview'],
+    ['/sakuna/centre-profiles'],
+    ['/sakuna/coordination-directory'],
+    ['/sakuna/hotlines/coordination'],
+    ['/sakuna/evacuation-centres/map'],
+    ['/sakuna/evacuee-monitoring/receiving'],
+    ['/sakuna/evacuation-centres/family-profiling'],
+  ];
+  // Seven addresses per test: each gets its own time limit, so a busy machine can't push the whole walk past it.
+  for (let i = 0; i < old.length; i += 7) {
+    const part = old.slice(i, i + 7);
+    it(`every old Sakuna address still opens its own page (no not-found, no no-access) for the Super Admin: ${part[0][0]} and the next ${part.length - 1}`, async () => {
+      const { harness, router } = await start('sa');
+      for (const [url, to] of part) {
+        await harness.navigateByUrl(url);
+        expect(router.url, url).toBe(to ?? url);
+      }
+    });
+  }
 
   it('highlights the group in the sidebar and shows one row of its tabs, and no practice tools line', async () => {
     const { harness, body } = await start('sa');
