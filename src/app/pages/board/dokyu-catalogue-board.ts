@@ -312,7 +312,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
     .reqs .t { flex: 1 1 auto; min-width: 0; color: var(--ink); font-size: var(--fs-sm); }
     .ic { flex: none; width: var(--s-7); height: var(--s-7); border-radius: var(--r-sm); display: grid; place-items: center; background: var(--brand-50); color: var(--brand-700); }
     .warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-xs); }
-    .seen { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: flex-start; }
+    .seen { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-4); align-items: flex-start; }
     .pview { flex: 0 1 var(--phone-w); min-width: 0; border-radius: var(--r-phone); }
     .about { flex: 1 1 160px; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); }
     .pcard { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); }
