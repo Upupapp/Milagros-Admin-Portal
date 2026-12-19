@@ -169,7 +169,7 @@ export class StockCorrectionPage {
       !this.locked() &&
       !this.storageError(),
   );
-  readonly time = reliefLocalTime;
+  readonly time = (iso: string) => reliefLocalTime(iso).slice(0, 16); // whole minutes, as on New operation
   private epoch = 0;
   private controller: AbortController | null = null;
   constructor() {

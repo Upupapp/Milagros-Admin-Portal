@@ -59,7 +59,12 @@
     <p>Your current access does not include the stock inventory.</p>
   </section>
   } @else {
-  <section class="rcard tcard" [hidden]="(view === 'stock-ledger' && !!selected()) || noWarehouseYet()">
+  <!-- .rcard sets display: flex, which beats [hidden]; the inline display makes the hide stick. -->
+  <section
+    class="rcard tcard"
+    [hidden]="(view === 'stock-ledger' && !!selected()) || noWarehouseYet()"
+    [style.display]="(view === 'stock-ledger' && !!selected()) || noWarehouseYet() ? 'none' : null"
+  >
     <h2 class="sr-only">Choose warehouse and item</h2>
     <div class="filters">
       <label class="rfield wh"
@@ -311,7 +316,7 @@
         >{{ mode() === 'opening' ? 'When it was counted' : 'When it arrived' }} *<input
           name="occurred"
           type="datetime-local"
-          step="1"
+          step="60"
           [ngModel]="localTime(input().occurred_at)"
           (ngModelChange)="time($event)"
           required

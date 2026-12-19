@@ -203,7 +203,7 @@ export class ReliefStockPage {
   private readonly injector = inject(Injector);
   /** After a refused save the person is correcting what they confirmed, so the confirmation stays (Final-QA L-3). */
   private keepConfirmed = false;
-  readonly localTime = reliefLocalTime;
+  readonly localTime = (iso: string) => reliefLocalTime(iso).slice(0, 16); // whole minutes, as on New operation
   readonly plain = plainKey;
   readonly when = dateTime;
   constructor() {

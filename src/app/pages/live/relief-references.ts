@@ -308,7 +308,7 @@ export class ReliefReferencesPanel {
   /** Relief plan 5.10 (19 Dec 2026): relief operations are opened and closed on the Operations page, not here. */
   readonly kinds: ReliefReferenceKind[] = ['warehouse', 'item'];
   readonly precisions = ['0', '1', '2', '3', '4', '5', '6'];
-  readonly localTime = reliefLocalTime;
+  readonly localTime = (iso: string) => reliefLocalTime(iso).slice(0, 16); // whole minutes, as on New operation
   readonly shownTime = dateTime;
   readonly fieldName = (f: DraftField) => referenceFieldLabel[f];
   readonly kind = signal<ReliefReferenceKind>('warehouse');

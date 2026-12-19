@@ -208,7 +208,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                 } @else if (waitingPacks()! < 0) {
                   The families still to collect could not be counted.
                 } @else if (waitingPacks() === 0) {
-                  No family approved in {{ programs()[0].label }} is waiting to collect.
+                  No approved pack in {{ programs()[0].label }} is left to collect.
                 } @else {
                   <b>{{ waitingPacks() }}{{ waitingMore() ? '+' : '' }} {{ waitingPacks() === 1 ? 'family is' : 'families are' }}</b> approved in {{ programs()[0].label }} and
                   {{ waitingPacks() === 1 ? 'has' : 'have' }} not collected.
