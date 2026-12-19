@@ -8,7 +8,7 @@ import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { until } from '../../../testing/until';
-import { contactsFrom, roleDifference, sectionsFrom, undidTheOneBefore } from './admin-users';
+import { changedRole, contactsFrom, roleDifference, sectionsFrom, undidTheOneBefore } from './admin-users';
 
 /** A staff member (signed in as editor1) holding only these Access control subs and items. */
 function adminMe(subs: string[], items: Record<string, string[]>) {
@@ -120,6 +120,78 @@ describe('A5 admin users (API mode)', () => {
     );
     expect(calls('/staff/users/u-m2/apply-role', 'POST').at(-1)!.body).toEqual({ role_key: 'mswdo-staff', expected_version: 2 });
     expect(body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]')).toBeNull();
+  });
+
+  it("keeps Put back after Back to the role's access, which gives the same role again (live test, 19 Dec 2026)", async () => {
+    Object.assign(fa.users[1], { role_key: 'desk-clerk', role: 'Desk clerk' });
+    const was = { roleKey: 'mswdo-staff', role: 'MSWDO staff', scope: ['Tawad', 'Bacolod'], tabs: fa.users[1].person.tabs };
+    const now = { roleKey: 'desk-clerk', role: 'Desk clerk', scope: ['Tawad', 'Bacolod'], tabs: {} };
+    const log = [
+      // Newest first: "Back to the role's access" (Desk clerk → Desk clerk), then the role change it followed.
+      { at: '2026-12-19T08:05:00Z', before: now, after: now },
+      { at: '2026-12-19T08:00:00Z', before: was, after: now },
+    ];
+    api.on(
+      (c) => (c.method === 'GET' && c.path === '/staff/audit-log' ? { status: 200, body: { items: log, next_cursor: null } } : undefined),
+      true,
+    );
+    const { body, settle, text, click } = await open();
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('MSWDO Staff 2', 'td button');
+    await settle(() => !!body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]'));
+    expect(text()).toContain('Was MSWDO staff before the last change.');
+    expect(changedRole(log[0])).toBe(false);
+    expect(changedRole(log[1])).toBe(true);
+  });
+
+  it('names the offices in the Emergency contacts row without the Coordination directory (live test, 19 Dec 2026)', async () => {
+    const me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
+    const office = { id: 'o-mswdo', name: 'Municipal Social Welfare and Development Office' };
+    api.on((c) => {
+      if (c.method !== 'GET') return undefined;
+      if (c.path === '/staff/coordination-access/mswdo2')
+        return {
+          status: 200,
+          body: {
+            person_id: 'mswdo2',
+            version: 1,
+            scope: { lgu: false, office_ids: [office.id], barangay_ids: [], event_ids: [], centre_ids: [] },
+          },
+        };
+      if (/^\/staff\/(command|alert|damage|report)-office-access$/.test(c.path))
+        return { status: 200, body: { items: [], offices: [office], next_cursor: null } };
+      return undefined;
+    }, true);
+    const { body, settle, text, click } = await open('/access/admin-users', me);
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('MSWDO Staff 2', 'td button');
+    const area = () =>
+      Array.from(body.querySelectorAll('ul.acc > li'))
+        .find((li) => li.querySelector('.lbl')?.textContent === 'Emergency contacts')
+        ?.querySelector('b')?.textContent;
+    await settle(() => area() === office.name);
+    // The directory's context is not asked: it is refused to anyone who can't open the Coordination directory.
+    expect(calls('/staff/coordination-context', 'GET').length).toBe(0);
+  });
+
+  it('offers See, not Change, for offices the Offices page would not let them change (live test, 19 Dec 2026)', async () => {
+    const me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
+    fa.users.push({
+      ...structuredClone(fa.users[1]),
+      id: 'u-e1',
+      person_id: 'editor1',
+      name: 'Synthetic Administrator',
+      email: 'e1@milagros-admin.test',
+    });
+    const { body, settle, text, click } = await open('/access/admin-users', me);
+    await settle(() => text().includes('e1@milagros-admin.test'));
+    click('Synthetic Administrator', 'td button');
+    expect(text()).toContain('You cannot change your own access.');
+    const own = body.querySelector('a[href="/access/permissions/office-access?person=editor1"]')!;
+    expect(own.textContent!.trim()).toBe('See');
+    expect(own.getAttribute('aria-label')).toBe('See the offices of Synthetic Administrator');
+    click('MSWDO Staff 2', 'td button');
+    expect(body.querySelector('a[href="/access/permissions/office-access?person=mswdo2"]')!.textContent!.trim()).toBe('Change');
   });
 
   it('turns an account off only after the red confirm; a conflict shows the yellow warning with Updated', async () => {

@@ -2,6 +2,7 @@ import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '
 import { Icon } from '../../core/ui';
 import { barangayName } from '../../core/barangays';
 import type { ApiClient } from '../../core/api-client';
+import { canOpenSub, type Person } from '../../core/access';
 
 /** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
 export const LIST_STYLES = `
@@ -161,6 +162,21 @@ export async function readStaffNames(
     return { people, complete: false };
   } catch {
     return people.size ? { people, complete: false } : null;
+  }
+}
+
+/**
+ * The key of every role there is now (`GET /staff/roles`, all of them in one read, deleted ones left out), so the audit
+ * log links only roles that still have a page. Read only by someone who may open Roles (the server's guard); undefined
+ * otherwise or when it cannot be read, and then nothing is assumed deleted.
+ */
+export async function readRoleKeys(api: ApiClient, me: Person, signal?: AbortSignal): Promise<ReadonlySet<string> | undefined> {
+  if (!canOpenSub(me, 'access', 'roles')) return undefined;
+  try {
+    const r = await api.get<{ items: { key: string }[] }>('/staff/roles', { signal });
+    return new Set(r.items.map((x) => x.key));
+  } catch {
+    return undefined;
   }
 }
 

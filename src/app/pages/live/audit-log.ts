@@ -17,7 +17,7 @@ import {
 import { dateTime } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
-import { CursorPager, LIST_STYLES, ListState, readStaffNames } from './live-bits';
+import { CursorPager, LIST_STYLES, ListState, readRoleKeys, readStaffNames } from './live-bits';
 
 /** Server rows read per request while looking for changes (the log is mostly page views). */
 const BATCH = 100;
@@ -111,7 +111,9 @@ export class LiveAuditLog {
   /** Where a row's double-click goes: its record's history (an emergency contact's own history page keeps Put back). */
   history(x: AuditEntry): { link: string[]; query: Record<string, string> } | null {
     if (!x.entity_id) return null;
-    if (x.entity === 'coordination_contact') return { link: ['/access/audit-log/operational'], query: { contact: x.entity_id } };
+    // Only someone who may read the contact's own audit gets its page; anyone else gets this log's history of it.
+    if (x.entity === 'coordination_contact' && this.canOpen('/access/audit-log/operational'))
+      return { link: ['/access/audit-log/operational'], query: { contact: x.entity_id } };
     return { link: ['/access/audit-log/history'], query: { entity: x.entity, id: x.entity_id, name: this.record(x).text } };
   }
   readonly rows = signal<AuditEntry[]>([]);
@@ -140,7 +142,7 @@ export class LiveAuditLog {
     if (this.namesRead) return;
     this.namesRead = true;
     const me = this.access.current();
-    const [people, contacts] = await Promise.all([
+    const [people, contacts, roles] = await Promise.all([
       // Every staff member, not just the first page, so the Who filter lists them all.
       canOpenSub(me, 'access', 'admin-users') ? readStaffNames(this.api) : null,
       canOpenSub(me, 'sakuna', 'coordination-directory')
@@ -148,11 +150,13 @@ export class LiveAuditLog {
             .get<{ items: { id: string; state: { data: { name: string } } }[] }>('/staff/coordination-contacts', { query: { limit: 50 } })
             .catch(() => null)
         : null,
+      readRoleKeys(this.api, me),
     ]);
     this.names.set({
       people: people?.people ?? new Map(),
       staffComplete: people?.complete ?? false,
       contacts: new Map((contacts?.items ?? []).map((c) => [c.id, c.state.data.name] as const)),
+      roles,
     });
   }
   readonly viewOnly = (x: AuditEntry) => isView(x.action);

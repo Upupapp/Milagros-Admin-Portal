@@ -13,6 +13,7 @@ import {
   auditLinkOpens,
   auditRecord,
   auditSentence,
+  canReadContactHistory,
   isView,
   withoutRepeats,
 } from '../../core/audit-labels';
@@ -178,10 +179,38 @@ describe('Audit log sentences (Flow 4)', () => {
   it('a link is offered only to someone who can open that page', () => {
     expect(auditLinkOpens(me, '/access/roles')).toBe(false);
     expect(auditLinkOpens(me, '/access/admin-users')).toBe(false);
-    expect(auditLinkOpens(me, '/access/audit-log/operational')).toBe(true);
+    expect(auditLinkOpens(me, '/access/audit-log/history')).toBe(true);
     const admin: Person = { ...me, tabs: { access: { subs: ['audit-log', 'roles', 'admin-users'], items: {} } } };
     expect(auditLinkOpens(admin, '/access/roles')).toBe(true);
     expect(auditLinkOpens(admin, '/access/admin-users')).toBe(true);
+  });
+  it("links an emergency contact's own history only for someone who may read its audit (live test, 19 Dec 2026)", () => {
+    // The Audit log alone: the contact's history page would be refused (GET /staff/coordination-contacts/:id/audit).
+    expect(canReadContactHistory(me)).toBe(false);
+    expect(auditLinkOpens(me, '/access/audit-log/operational')).toBe(false);
+    const viewer: Person = {
+      ...me,
+      tabs: { ...me.tabs, sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } },
+    };
+    expect(auditLinkOpens(viewer, '/access/audit-log/operational')).toBe(false);
+    const auditor: Person = {
+      ...me,
+      tabs: {
+        ...me.tabs,
+        sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View', 'View coordination audit'] } },
+      },
+    };
+    expect(auditLinkOpens(auditor, '/access/audit-log/operational')).toBe(true);
+    expect(auditLinkOpens({ ...me, superAdmin: true, tabs: {} }, '/access/audit-log/operational')).toBe(true);
+  });
+  it('links a role only while it is still there (live test, 19 Dec 2026)', () => {
+    const edit = (id: string) =>
+      entry('g' + id, 'role.update', 'role', { entity_id: id, before: { title: 'QA Test Role' }, after: { title: 'QA Test Role' } });
+    const roles = new Set(['tourism']);
+    expect(auditRecord(edit('qa-test-role'), { ...names, roles })).toEqual({ text: 'QA Test Role', link: null, query: null });
+    expect(auditRecord(edit('tourism'), { ...names, roles }).link).toBe('/access/roles');
+    // Roles not read (no Roles page, or the read failed): nothing is taken as deleted.
+    expect(auditRecord(edit('qa-test-role'), names).link).toBe('/access/roles');
   });
   it('shows a repeat of the same entry once', () => {
     const a = entry('a', 'view_as.start', 'staff_user', { actor_user_id: 'u', entity_id: 'editor1', at: '2026-12-12T01:00:03Z' });
@@ -229,15 +258,46 @@ describe('Audit log page', () => {
       before: { title: 'Tourism Officer' },
       after: { title: 'Tourism Officer' },
     });
-    const get = vi.fn().mockResolvedValue({ items: [role], next_cursor: null });
+    const get = vi
+      .fn()
+      .mockImplementation(async (path: string) =>
+        path === '/staff/roles' ? { items: [{ key: 'tourism' }] } : { items: [role], next_cursor: null },
+      );
     const s = setup(get);
     await s.settle(() => s.rows().length === 1);
     expect(s.rows()[0]).toContain('Tourism Officer');
     expect(s.el.querySelector('tbody a')).toBeNull();
+    // Without Roles, the list of roles is not asked for (the server would refuse it).
+    expect(get.mock.calls.some((c) => c[0] === '/staff/roles')).toBe(false);
     TestBed.resetTestingModule();
     const t = setup(get, { ...me, tabs: { access: { subs: ['audit-log', 'roles'], items: { 'Audit log': ['View'], Roles: ['View'] } } } });
     await t.settle(() => !!t.el.querySelector('tbody a'));
     expect(t.el.querySelector('tbody a')!.getAttribute('href')).toBe('/access/roles?id=tourism');
+  });
+
+  it('shows a role deleted since without a link, and sends a contact row without its audit to this log (live test, 19 Dec 2026)', async () => {
+    const gone = entry('q', 'role.update', 'role', {
+      entity_id: 'qa-test-role-1604',
+      before: { title: 'QA Test Role 1604', grant: {} },
+      after: { title: 'QA Test Role 1604', grant: { balita: {} } },
+    });
+    const edit = entry('e', 'coordination.edit', 'coordination_contact', { entity_id: 'c-1' });
+    const get = vi
+      .fn()
+      .mockImplementation(async (path: string) =>
+        path === '/staff/roles' ? { items: [{ key: 'tourism' }] } : { items: [gone, edit], next_cursor: null },
+      );
+    const s = setup(get, { ...me, tabs: { access: { subs: ['audit-log', 'roles'], items: { 'Audit log': ['View'], Roles: ['View'] } } } });
+    await s.settle(() => s.rows().length === 2 && get.mock.calls.some((c) => c[0] === '/staff/roles'));
+    await s.settle(() => !s.el.querySelector('tbody a'));
+    expect(s.rows()[0]).toContain('Changed what the role QA Test Role 1604 can do');
+    // Neither row links: the role is gone, and the contact's own history needs the directory's audit.
+    expect(s.el.querySelectorAll('tbody a').length).toBe(0);
+    const page = s.fixture.componentInstance;
+    expect(page.history(edit)).toEqual({
+      link: ['/access/audit-log/history'],
+      query: { entity: 'coordination_contact', id: 'c-1', name: 'Emergency contact' },
+    });
   });
 
   it('lists every staff member in Who, reading all pages of the staff list', async () => {

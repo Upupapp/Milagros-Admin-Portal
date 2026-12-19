@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
 import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-api';
 import { ReliefIntakeAssignmentModel } from '../../core/relief-intake-assignment-model';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
@@ -18,6 +19,19 @@ const admin = (permissions = ['Grant', 'Revoke'], adminUsers = ['View']): Person
   scope: 'lgu',
   tabs: { access: { subs: ['admin-users'], items: { 'Admin users': adminUsers, Permissions: permissions } } },
 });
+/** An administrator who can also open Relief & logistics, so the relief rules can be read (relief-rules/service.ts `staff`). */
+const reliefAdmin = (): Person => ({
+  ...admin(),
+  tabs: { ...admin().tabs, sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View'] } } },
+});
+const control = (keys: string[]) =>
+  ({
+    programs: keys.map((key) => ({ key, label: key, label_source: 'current_lookup' })),
+    assignments: [],
+    target: { label: 'Synthetic staff', active: true },
+    capabilities: { grant: { allowed: true, reasons: [] }, revoke: { allowed: true, reasons: [] } },
+    server_time: '2026-12-19T00:00:00Z',
+  }) as never;
 async function setup(
   opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; target?: string; operations?: unknown } = {},
 ) {
@@ -126,7 +140,7 @@ describe('ReliefIntakeAssignmentsPage', () => {
           : { head: null, options: {} };
       },
     };
-    const x = await setup({ operations });
+    const x = await setup({ operations, who: reliefAdmin() });
     x.page.model.control.set({
       programs: ['tulong_food', 'tulong_pension', 'tulong_burial', 'tulong_medical'].map((key) => ({
         key,
@@ -147,5 +161,36 @@ describe('ReliefIntakeAssignmentsPage', () => {
       'Every relief request, new ones included',
       'Only tulong_food',
     ]);
+    expect(x.page.programsWhy()).toBe('');
+  });
+
+  it("says why only every relief request is offered to someone who can't open Relief & logistics (live test, 19 Dec 2026)", async () => {
+    const programs = vi.fn();
+    const x = await setup({ operations: { programs, rules: vi.fn() } });
+    x.page.model.control.set(control(['tulong_food', 'tulong_pension']));
+    await until(
+      () => !!x.page.programsWhy(),
+      () => x.render(),
+    );
+    // The relief rules are not asked for: the server refuses them without Relief & logistics.
+    expect(programs).not.toHaveBeenCalled();
+    const text = x.render();
+    expect(text).toContain("Your account can't open Relief & logistics, so it can't see which programs give relief.");
+    expect([...(x.harness.routeNativeElement as HTMLElement).querySelectorAll('option')].map((o) => o.textContent!.trim())).toEqual([
+      'Choose what they review',
+      'Every relief request, new ones included',
+    ]);
+  });
+
+  it('says so too when the relief rules are refused', async () => {
+    const operations = { programs: vi.fn().mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'denied')), rules: vi.fn() };
+    const x = await setup({ operations, who: reliefAdmin() });
+    x.page.model.control.set(control(['tulong_food']));
+    await until(
+      () => !!x.page.programsWhy(),
+      () => x.render(),
+    );
+    expect(x.render()).toContain("Your account can't open Relief & logistics");
+    expect(operations.rules).not.toHaveBeenCalled();
   });
 });

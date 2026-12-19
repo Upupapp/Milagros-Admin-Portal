@@ -1,4 +1,12 @@
-import { changedFields, valueWords } from './record-history';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiClient } from '../../core/api-client';
+import { until } from '../../../testing/until';
+import { RecordHistoryPage, changedFields, valueWords } from './record-history';
 
 describe('Record history: what a change did, field by field (owner, 18 Dec 2026)', () => {
   it('shows only the fields whose value changed, in words, without bookkeeping fields', () => {
@@ -28,5 +36,63 @@ describe('Record history: what a change did, field by field (owner, 18 Dec 2026)
   });
   it('has nothing to show when the entry kept no before or after', () => {
     expect(changedFields({ before: undefined, after: { name: 'x' } })).toEqual([]);
+  });
+});
+
+describe('Record history page', () => {
+  const admin: Person = {
+    id: 'synthetic-admin',
+    name: 'Synthetic administrator',
+    role: 'Descriptive title',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: { access: { subs: ['audit-log', 'roles'], items: { 'Audit log': ['View'], Roles: ['View'] } } },
+  };
+  async function open(roles: string[]) {
+    const edit = {
+      id: 'e1',
+      at: '2026-12-19T08:05:00Z',
+      actor_user_id: 'u-sa',
+      actor_person_id: 'sa',
+      actor_name: 'Super Admin',
+      viewing_as_person_id: null,
+      viewing_as_name: null,
+      actor_label: null,
+      action: 'role.update',
+      entity: 'role',
+      entity_id: 'qa-test-role-1604',
+      request_id: null,
+      before: { title: 'QA Test Role 1604', note: 'a' },
+      after: { title: 'QA Test Role 1604', note: 'b' },
+    };
+    const get = vi
+      .fn()
+      .mockImplementation(async (path: string) =>
+        path === '/staff/roles' ? { items: roles.map((key) => ({ key })) } : { items: [edit], next_cursor: null },
+      );
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'access/audit-log/history', component: RecordHistoryPage }]),
+        { provide: ApiClient, useValue: { get } },
+        { provide: AccessService, useValue: { current: signal(admin), signedIn: signal(admin), scopeFilter: signal('ALL') } },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.synthetic/api/v1' } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/access/audit-log/history?entity=role&id=qa-test-role-1604&name=QA%20Test%20Role%201604');
+    const el = harness.routeNativeElement as HTMLElement;
+    const text = () => (el.textContent ?? '').replace(/\s+/g, ' ');
+    const settle = (ready: () => boolean) => until(ready, () => harness.detectChanges());
+    await settle(() => text().includes('Changed the role QA Test Role 1604') && get.mock.calls.some((c) => c[0] === '/staff/roles'));
+    return { el, text, settle };
+  }
+  it('offers Open the role only while the role is still there (live test, 19 Dec 2026)', async () => {
+    const gone = await open(['tourism']);
+    await gone.settle(() => !gone.text().includes('Open the role'));
+    expect(gone.el.querySelector('a[href^="/access/roles"]')).toBeNull();
+    TestBed.resetTestingModule();
+    const here = await open(['tourism', 'qa-test-role-1604']);
+    await here.settle(() => !!here.el.querySelector('a[href="/access/roles?id=qa-test-role-1604"]'));
+    expect(here.text()).toContain('Open the role');
   });
 });

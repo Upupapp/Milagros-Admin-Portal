@@ -12,6 +12,11 @@ import { reasonText } from '../../core/relief-reason-text';
 import { PageFrame } from '../page-frame';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { readProgramRules } from '../../core/relief-program-summary';
+import { ApiError, describeError } from '../../core/api-client';
+
+/** Said when the person can't read relief rules, so no single program can be offered. */
+const NO_RULES =
+  "Your account can't open Relief & logistics, so it can't see which programs give relief. Only every relief request can be chosen here.";
 
 @Component({
   selector: 'app-relief-intake-assignments',
@@ -58,6 +63,19 @@ export class ReliefIntakeAssignmentsPage {
       held = new Set((this.model.control()?.assignments ?? []).flatMap((a) => (a.scope.kind === 'program' ? [a.scope.program.key] : [])));
     return keys ? this.model.programs().filter((p) => keys.has(p.key) || held.has(p.key)) : [];
   });
+  /**
+   * Why no single program is offered, in one plain line (live test, 19 Dec 2026). Which programs give relief is read from
+   * their relief rules (`GET /staff/relief-program-rule-context`), which need Relief & logistics (Milagros-Backend
+   * relief-rules/service.ts `staff`); the assignment read (`GET /staff/relief-intake-assignments/:person_id`) lists every
+   * Tulong program without saying which give relief, so without Relief & logistics only every relief request is offered.
+   */
+  readonly programsWhy = signal('');
+  /** Reading the relief rules needs Sakuna › Relief & logistics with View, as the server checks. */
+  private readonly readsRules = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
+      can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
+  );
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.target_person_id !== this.target());
   constructor() {
     effect(() => {
@@ -86,10 +104,17 @@ export class ReliefIntakeAssignmentsPage {
     });
     let read: AbortController | null = null;
     effect(() => {
-      const programs = (this.model.control()?.programs ?? []).map((p) => ({ key: p.key, label: p.label }));
+      const programs = (this.model.control()?.programs ?? []).map((p) => ({ key: p.key, label: p.label })),
+        readsRules = this.readsRules();
       untracked(() => {
         read?.abort();
+        this.programsWhy.set('');
         if (!programs.length) return;
+        if (!readsRules) {
+          this.reliefKeys.set(new Set());
+          this.programsWhy.set(NO_RULES);
+          return;
+        }
         const controller = (read = new AbortController());
         void this.openable(controller.signal)
           .then((keys) =>
@@ -100,11 +125,23 @@ export class ReliefIntakeAssignmentsPage {
             ),
           )
           .then((list) => {
-            if (!controller.signal.aborted)
-              this.reliefKeys.set(new Set(list.filter((p) => p.hasRule || p.state === 'published').map((p) => p.key)));
+            if (controller.signal.aborted) return;
+            const keys = new Set(list.filter((p) => p.hasRule || p.state === 'published').map((p) => p.key));
+            this.reliefKeys.set(keys);
+            if (!keys.size)
+              this.programsWhy.set(
+                'None of the relief programs open to your account gives relief yet, so only every relief request can be chosen.',
+              );
           })
-          .catch(() => {
-            if (!controller.signal.aborted) this.reliefKeys.set(new Set());
+          .catch((e: unknown) => {
+            if (controller.signal.aborted) return;
+            this.reliefKeys.set(new Set());
+            // Refused for want of Relief & logistics (by its code) is the rule above; anything else says what went wrong.
+            this.programsWhy.set(
+              e instanceof ApiError && (e.code === 'NO_ACCESS' || e.code === 'MISSING_ACTION')
+                ? NO_RULES
+                : "The relief programs couldn't be read, so only every relief request can be chosen. " + describeError(e),
+            );
           });
       });
     });

@@ -552,6 +552,12 @@ export class LiveCoordinationPage {
     } catch (e) {
       if (g !== this.generation) return;
       if (e instanceof ApiError && e.status === 401) this.error.set(describeError(e));
+      // A link from the Audit log names the contact already: its history is shown without the list (live test, 19 Dec
+      // 2026). Pasting a link or ID is only for someone who came here without one.
+      else if (first) {
+        this.openAudit({ id: first, state: { data: { name: 'This contact' } } });
+        return;
+      }
       this.typedAudit.set(true);
     } finally {
       if (g === this.generation) this.auditListed.set(true);

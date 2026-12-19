@@ -35,6 +35,15 @@ export function undidTheOneBefore(
   return prev.before?.roleKey === last.after?.roleKey && prev.after?.roleKey === last.before?.roleKey;
 }
 
+/**
+ * Whether a role entry changed their role. "Back to the role's access" gives the role they already hold again, so its
+ * entry reads X → X: it is not a change Put back can undo, and it must not hide the change before it (live test, 19 Dec
+ * 2026). This browser's own list never records one either (`run`, 'reset').
+ */
+export function changedRole(x: { before?: { roleKey?: string } | null; after?: { roleKey?: string } | null }): boolean {
+  return (x.before?.roleKey ?? '') !== (x.after?.roleKey ?? '');
+}
+
 type Grant = Record<string, { subs: string[]; items: Record<string, string[]> }>;
 /** Every "tab › sub" and "tab › item › action" a grant holds, so two grants can be compared. */
 function grantKeys(g: Grant | undefined): Set<string> {
@@ -228,7 +237,10 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
               <!-- Only the Super Admin, signed in as themselves, sets which contacts (server: SUPER_ADMIN_ONLY); anyone else opens it to read. -->
               @if (mayAssignContacts()) { <a class="btn small" routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the emergency contacts of ' + u.name">Change</a> }
               @else { <a class="btn small" routerLink="/access/permissions/operational" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'See the emergency contacts of ' + u.name">See</a> }</li>}
-            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Offices</span>@if (officeSum(u); as o) { @if (o.held.length) { <b>{{ o.held.join('; ') }}</b><span class="hint">{{ o.asRole ? 'Comes with the role, in' : o.asRole === false ? 'Different from the role, in' : 'In' }} {{ o.sections }} Sakuna {{ o.sections === 1 ? 'section' : 'sections' }}</span> } @else if (!o.empty.length) { <b>None needed</b><span class="hint">They don't work on a Sakuna queue.</span> } @if (o.empty.length) { <span class="hint warn">Needs an office for {{ o.empty.join(', ') }}: that queue is empty for them until then.</span> } } @else { <span class="hint">Which offices' records they work on in Sakuna.</span> }</div><a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the offices of ' + u.name + ' for this person only'">Change</a></li>}
+            @if (mayOpenOfficeAccess() && !u.super_admin) {<li><div class="av2"><span class="lbl">Offices</span>@if (officeSum(u); as o) { @if (o.held.length) { <b>{{ o.held.join('; ') }}</b><span class="hint">{{ o.asRole ? 'Comes with the role, in' : o.asRole === false ? 'Different from the role, in' : 'In' }} {{ o.sections }} Sakuna {{ o.sections === 1 ? 'section' : 'sections' }}</span> } @else if (!o.empty.length) { <b>None needed</b><span class="hint">They don't work on a Sakuna queue.</span> } @if (o.empty.length) { <span class="hint warn">Needs an office for {{ o.empty.join(', ') }}: that queue is empty for them until then.</span> } } @else { <span class="hint">Which offices' records they work on in Sakuna.</span> }</div>
+              <!-- Their own offices, or while viewing as someone, the Offices page only shows them (live test, 19 Dec 2026). -->
+              @if (mayChangeOffices(u)) { <a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'Change the offices of ' + u.name + ' for this person only'">Change</a> }
+              @else { <a class="btn small" routerLink="/access/permissions/office-access" [queryParams]="{ person: u.person_id }" [attr.aria-label]="'See the offices of ' + u.name">See</a> }</li>}
             @if (mayManageIntakeAssignments(u)) {<li><div class="av2"><span class="lbl">Relief reviews</span><span class="hint">Which relief requests they review.</span></div><a class="btn small" [routerLink]="['/access/admin-users', u.person_id, 'relief-intake-assignments']" [attr.aria-label]="'Change the relief reviews of ' + u.name">Change</a></li>}
           </ul>
           @if (maySeeAs(u)) { <button type="button" class="btn seeas" [disabled]="busy()" (click)="seeAs(u)"><app-icon name="eye" [size]="16" />See the portal as {{ u.name }}</button> }
@@ -425,10 +437,11 @@ export class LiveAdminUsers {
     if (!u || u.super_admin || !canOpenSub(this.me(), 'access', 'audit-log')) return;
     type Snap = { name?: string; role?: string; roleKey?: string; scope?: Scope; tabs?: RoleUndo['tabs'] };
     try {
+      // More than the few changes looked at, since "Back to the role's access" entries (no change of role) are left out.
       const r = await this.api.get<{ items: { at?: string; before?: Snap | null; after?: Snap | null }[] }>('/staff/audit-log', {
-        query: { action: 'staff_user.role.apply', entity_id: u.person_id, limit: 6 },
+        query: { action: 'staff_user.role.apply', entity_id: u.person_id, limit: 20 },
       });
-      const items = r.items;
+      const items = r.items.filter(changedRole);
       // Put back pressed in this browser is known for sure; from another browser, a change that reversed the one just
       // before it (within half an hour) counts as one. A role given back hours later is a new change (live run, 18 Dec).
       const mark = this.putBacks()[u.person_id];
@@ -498,14 +511,32 @@ export class LiveAdminUsers {
   private names() {
     return (this.areaNames ??= Promise.all([
       this.coord.barangays().catch(() => ({ items: [] as { id: string; name: string }[] })),
-      this.coord.context().catch(() => null),
-    ]).then(([b, c]) => ({
-      barangays: new Map(b.items.map((x) => [x.id, x.name] as const)),
-      offices: new Map((c?.choices?.offices ?? []).map((x) => [x.id, x.name] as const)),
-    })));
+      this.officeNames(),
+    ]).then(([b, offices]) => ({ barangays: new Map(b.items.map((x) => [x.id, x.name] as const)), offices })));
+  }
+  /**
+   * Office names, from the office lists the Offices row reads already (every office, to anyone with View on
+   * Permissions). The Coordination directory's context is asked only by someone who may open the directory: anyone else
+   * gets a 403 there, and the row said "1 office" instead of its name (live test, 19 Dec 2026).
+   */
+  private async officeNames(): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    if (this.mayOpenOfficeAccess())
+      for (const { offices } of await this.readOfficeLists().catch(() => [])) for (const o of offices) out.set(o.id, o.name);
+    if (!out.size && canOpenSub(this.me(), 'sakuna', 'coordination-directory')) {
+      const c = await this.coord.context().catch(() => null);
+      for (const o of c?.choices?.offices ?? []) out.set(o.id, o.name);
+    }
+    return out;
   }
   /** Each Sakuna section's office assignments, read once per visit (fresh after a change on this page). */
   private officeLists?: Promise<{ d: DomainSpec; holdings: Map<string, Holding>; offices: Ref[] }[]>;
+  private readOfficeLists() {
+    const superAdmin = !!this.me()?.superAdmin;
+    return (this.officeLists ??= Promise.all(
+      DOMAINS.filter((d) => !d.superAdminOnly || superAdmin).map(async (d) => ({ d, ...(await this.offices.holdings(d)) })),
+    ));
+  }
   protected readonly offSums = signal<Map<string, { held: string[]; sections: number; empty: string[]; asRole: boolean | null } | null>>(
     new Map(),
   );
@@ -519,11 +550,8 @@ export class LiveAdminUsers {
       this.offSums.set(new Map());
     }
     if (!u || u.super_admin || !this.mayOpenOfficeAccess()) return;
-    const superAdmin = !!this.me()?.superAdmin;
     try {
-      const lists = await (this.officeLists ??= Promise.all(
-        DOMAINS.filter((d) => !d.superAdminOnly || superAdmin).map(async (d) => ({ d, ...(await this.offices.holdings(d)) })),
-      ));
+      const lists = await this.readOfficeLists();
       const byOffice = new Map<string, string[]>();
       const empty: string[] = [];
       const person = { superAdmin: false, tabs: u.person?.tabs ?? {} };
@@ -637,8 +665,9 @@ export class LiveAdminUsers {
       // Past the first 50 people (the list reads 50 at a time), the person open here is read on their own.
       const id = p?.id ?? wanted;
       this.picked.set(found ?? (id ? await this.readOne(id) : null));
-      void this.readArea(this.picked());
+      // Offices first: the contacts area names its offices from the same lists, so they are read once.
       void this.readOffices(this.picked(), true);
+      void this.readArea(this.picked());
       void this.readLastChange(this.picked());
     } catch (e) {
       if (!cursor) this.items.set([]);
@@ -792,6 +821,14 @@ export class LiveAdminUsers {
   /** Office assignments open from this page, for the person picked here. */
   protected mayOpenOfficeAccess() {
     return canOpenSub(this.me(), 'access', 'permissions') && can(this.me(), 'access', 'Permissions', 'View');
+  }
+  /**
+   * Whether the Offices page lets you change this person's offices (office-access.ts `canEdit` and `lockReason`): not your
+   * own, never while viewing as someone, and Grant and Revoke on Permissions (the Super Admin has them). Otherwise the row
+   * offers See, as the Emergency contacts row does.
+   */
+  protected mayChangeOffices(u: AdminUser) {
+    return !this.lockReason(u) && this.may('Grant') && this.may('Revoke');
   }
   /** The Super Admin, in their own view, can look at the portal as this person to check what they see. */
   protected maySeeAs(u: AdminUser) {
@@ -952,7 +989,8 @@ export class LiveAdminUsers {
         // one at a time, as the Audit log's role changes are undone; a change straight back to the role the last change
         // replaced cancels that change out (owner, 19 Dec 2026).
         const last = this.undos()[u.person_id]?.at(-1);
-        if (u.role_key !== to) {
+        // The same rule as the Audit log's entries ({@link changedRole}): giving the role they hold is not a change.
+        if (changedRole({ before: { roleKey: u.role_key ?? undefined }, after: { roleKey: to } })) {
           if (last && last.toKey === u.role_key && last.fromKey === to) this.setUndo(u.person_id, null);
           else
             this.setUndo(u.person_id, {

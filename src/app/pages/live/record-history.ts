@@ -18,7 +18,7 @@ import { plainKey } from '../../core/plain-words';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { timeRange } from './contact-timeline';
-import { readStaffNames } from './live-bits';
+import { readRoleKeys, readStaffNames } from './live-bits';
 
 interface Change {
   label: string;
@@ -277,9 +277,14 @@ export class RecordHistoryPage {
     void this.load();
   }
   private async readNames() {
-    if (!canOpenSub(this.access.current(), 'access', 'admin-users')) return;
-    const people = await readStaffNames(this.api, this.abort.signal);
-    this.names.set({ people: people?.people ?? new Map(), staffComplete: people?.complete ?? false, contacts: new Map() });
+    const me = this.access.current();
+    // A role's history offers "Open the role" only while the role is still there (live test, 19 Dec 2026).
+    const [people, roles] = await Promise.all([
+      canOpenSub(me, 'access', 'admin-users') ? readStaffNames(this.api, this.abort.signal) : null,
+      this.entity === 'role' ? readRoleKeys(this.api, me, this.abort.signal) : undefined,
+    ]);
+    if (!people && !roles) return;
+    this.names.set({ people: people?.people ?? new Map(), staffComplete: people?.complete ?? false, contacts: new Map(), roles });
   }
   async load(more = false) {
     if (!this.entity || !this.id) {

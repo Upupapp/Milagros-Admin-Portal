@@ -13,7 +13,8 @@ const contact = (version = 1) => ({
   verification_current: false,
   publication_current: false,
 });
-async function setup(view = 'verify') {
+type Fn = ReturnType<typeof vi.fn>;
+async function setup(view = 'verify', opts: { query?: Record<string, string>; api?: { list?: Fn; audit?: Fn; history?: Fn } } = {}) {
   const params = new BehaviorSubject(new Map([['id', 'contact']]));
   const signedIn = signal({ id: 'actor', superAdmin: true });
   const viewingAs = signal(false);
@@ -36,12 +37,14 @@ async function setup(view = 'verify') {
     assignment: vi.fn(),
     assign: vi.fn(),
     audit: vi.fn(),
+    ...opts.api,
   };
+  const snapshot = { data: { view }, paramMap: new Map([['id', 'contact']]), queryParamMap: new Map(Object.entries(opts.query ?? {})) };
   TestBed.configureTestingModule({
     imports: [LiveCoordinationPage],
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { data: { view }, paramMap: new Map([['id', 'contact']]) } } },
+      { provide: ActivatedRoute, useValue: { paramMap: params, snapshot } },
       { provide: AccessService, useValue: { current, signedIn, viewingAs } },
       { provide: CoordinationApi, useValue: api },
     ],
@@ -274,4 +277,31 @@ it('FE-40: directory actions without a directory scope say why the list is empty
   expect(page.noScope()).toBe(false);
   expect((fixture.nativeElement as HTMLElement).textContent).toContain('Add contact');
   void api;
+});
+
+describe('Contact history (Access control › Audit log)', () => {
+  const page0 = () => vi.fn().mockResolvedValue({ items: [], next_cursor: null });
+  it("opens the contact named in the Audit log's link even when the contact list is refused (live test, 19 Dec 2026)", async () => {
+    const audit = page0();
+    const { page, fixture } = await setup('audit', {
+      query: { contact: 'c-1' },
+      api: { list: vi.fn().mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'denied')), audit, history: page0() },
+    });
+    await vi.waitFor(() => expect(audit).toHaveBeenCalled());
+    expect(audit.mock.calls[0][0]).toBe('c-1');
+    expect(page.auditContact()?.id).toBe('c-1');
+    expect(page.typedAudit()).toBe(false);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('paste the contact');
+  });
+  it('asks for the link or ID only when none was given and the list is refused', async () => {
+    const audit = page0();
+    const { page, fixture } = await setup('audit', {
+      api: { list: vi.fn().mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'denied')), audit, history: page0() },
+    });
+    await vi.waitFor(() => expect(page.typedAudit()).toBe(true));
+    expect(audit).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('paste the contact');
+  });
 });

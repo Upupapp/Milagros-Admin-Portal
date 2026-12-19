@@ -23,6 +23,7 @@
    <h3>Recorded assignments</h3>
    @for (record of control.assignments;track record.id) {<article class="entry"><h3>{{scopeLabel(record.scope)}}</h3><p>{{record.active?'Active':'Revoked'}}</p><p class="muted">Recorded {{record.recorded_at | manila:'exact'}}</p></article>} @empty {<p>No relief review assignments recorded.</p>}
    <label class="field">What they review<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="model.selected()" (ngModelChange)="model.select($event)" [disabled]="model.locked()"><option value="">Choose what they review</option><option value="overall">Every relief request, new ones included</option>@for (program of reliefPrograms();track program.key) {<option [value]="'program:'+program.key">Only {{program.label}}</option>}</select></label>
+   @if (programsWhy() && !reliefPrograms().length) {<p class="muted" role="status">{{programsWhy()}}</p>}
    @if (model.record(); as record) {<p>Selected assignment is {{record.active?'active':'revoked'}}.</p>}
    @if (!control.target.active) {<p class="notice warning">This account is turned off. An existing assignment can be revoked; activation is unavailable.</p>}
    @for(r of control.capabilities.grant.reasons;track $index){<p class="muted">Activation: {{reason(r.code)}}</p>}

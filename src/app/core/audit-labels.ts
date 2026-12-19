@@ -1,4 +1,4 @@
-import { canOpenSub, type Person } from './access';
+import { can, canOpenSub, type Person } from './access';
 import { DOMAINS } from './office-access-api';
 import { fmtDate } from './dates';
 /**
@@ -221,6 +221,8 @@ export interface AuditNames {
   contacts: ReadonlyMap<string, string>;
   /** True when `people` holds every staff account, so a person missing from it no longer has one (their page would be empty). */
   staffComplete?: boolean;
+  /** The keys of every role there is now, once read (`GET /staff/roles`): a role missing from it was deleted and has no page. */
+  roles?: ReadonlySet<string>;
 }
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -365,17 +367,34 @@ export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link
     };
   if (e.entity === 'role' && e.entity_id) {
     const title = str(obj(e.after)['title']) || str(obj(e.before)['title']);
-    return e.action === 'role.delete'
+    // A deleted role has no page (live test, 19 Dec 2026): not on its "Deleted the role" entry, nor on any entry before it.
+    const gone = e.action === 'role.delete' || (!!n?.roles && !n.roles.has(e.entity_id));
+    return gone
       ? { text: title || recordLabel(e.entity), link: null, query: null }
       : { text: title || recordLabel(e.entity), link: '/access/roles', query: { id: e.entity_id } };
   }
   return { text: recordLabel(e.entity), link: null, query: null };
 }
 
+/**
+ * An emergency contact's history (`GET /staff/coordination-contacts/:id/audit` and `/history`) needs the Coordination
+ * directory with View coordination audit there (Milagros-Backend coordination/routes.ts, `scoped(…, 'View coordination
+ * audit')`); the Super Admin has it.
+ */
+export function canReadContactHistory(p: Person): boolean {
+  return (
+    canOpenSub(p, 'sakuna', 'coordination-directory') &&
+    can(p, 'sakuna', 'Coordination directory', 'View') &&
+    can(p, 'sakuna', 'Coordination directory', 'View coordination audit')
+  );
+}
+
 /** True when this person can open a link {@link auditRecord} gives: the page's own sub function in Access control. */
 export function auditLinkOpens(p: Person, link: string): boolean {
   if (link.startsWith('/access/admin-users')) return canOpenSub(p, 'access', 'admin-users');
   if (link.startsWith('/access/roles')) return canOpenSub(p, 'access', 'roles');
+  // A contact's own history reads the contact's audit, which the Audit log alone does not open (live test, 19 Dec 2026).
+  if (link.startsWith('/access/audit-log/operational')) return canOpenSub(p, 'access', 'audit-log') && canReadContactHistory(p);
   if (link.startsWith('/access/audit-log')) return canOpenSub(p, 'access', 'audit-log');
   return false;
 }
