@@ -95,9 +95,8 @@ import { Toasts } from '../core/toast';
               </ul>
             }
           </form>
-          @if (canSeeQueue()) {
-            <app-notification-bell />
-          }
+          <!-- Live test (19 Dec 2026): every staff member has the bell for their own notices; work-queue rows only with My work queue. -->
+          <app-notification-bell />
           @if (canSeeChats()) {
             <!-- FE-12: request chats, beside the work queue bell as in the app; the count is unread resident messages. -->
             <a class="bell" routerLink="/chats" [attr.aria-label]="chatUnread() ? chatUnread() + ' unread messages in request chats' : 'Request chats'" [title]="chatUnread() ? chatUnread() + ' unread in request chats' : 'Request chats'">
@@ -377,8 +376,6 @@ export class Shell {
   protected toggle(label: string) {
     this.shut.update((s) => ({ ...s, [label]: !s[label] }));
   }
-
-  protected readonly canSeeQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
 
   /** FE-12: the chat inbox is for people who can open a request queue, and in API builds those who read Command & response (incident report chats). */
   protected readonly canSeeChats = computed(() => canOpenChats(this.access.current(), this.access.mode === 'api'));

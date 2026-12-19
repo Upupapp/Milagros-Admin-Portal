@@ -3,7 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
-import { AccessService } from '../core/access';
+import { AccessService, canOpenSub } from '../core/access';
 import { ApiClient } from '../core/api-client';
 import { PageData } from '../core/page-data';
 import {
@@ -121,10 +121,13 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
           <h2>Notifications</h2>@if (count()) { <span class="muted">{{ count() }} new</span> <button type="button" class="linkish" (click)="markAll()">Mark all as read</button> }
         </header>
         <div class="filters" role="group" aria-label="Filter notifications">
-          <div class="seg" role="group" aria-label="Show">
-            @for (v of views; track v.key) { <button type="button" [class.on]="view() === v.key" [attr.aria-pressed]="view() === v.key" (click)="view.set(v.key)">{{ v.label }}</button> }
-          </div>
-          @if (view() === 'system') {
+          <!-- Without My work queue the bell holds only system notices, so there is no view to choose. -->
+          @if (canQueue()) {
+            <div class="seg" role="group" aria-label="Show">
+              @for (v of views; track v.key) { <button type="button" [class.on]="view() === v.key" [attr.aria-pressed]="view() === v.key" (click)="view.set(v.key)">{{ v.label }}</button> }
+            </div>
+          }
+          @if (shownView() === 'system') {
             <label class="fl"><span class="sr-only">Category</span>
               <select (change)="group.set($any($event.target).value)" [disabled]="notices.missing()">
                 <option value="" [selected]="!group()">All</option>
@@ -143,7 +146,7 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
           <label class="chk"><input type="checkbox" [checked]="unreadOnly()" (change)="unreadOnly.set($any($event.target).checked)" />Unread</label>
         </div>
         @if (error()) { <p class="note err" role="alert">{{ error() }}</p> }
-        @if (view() === 'system' && notices.missing()) { <p class="note muted" role="status">{{ missing }}</p> }
+        @if (shownView() === 'system' && notices.missing()) { <p class="note muted" role="status">{{ missing }}</p> }
         @if (sections().length) {
           <div class="list">
             @for (g of sections(); track g.label) {
@@ -171,18 +174,21 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
               </ul>
             }
           </div>
-        } @else if (!error() && !(view() === 'system' && notices.missing())) {
+        } @else if (!error() && !(shownView() === 'system' && notices.missing())) {
           <p class="note muted">{{ loaded() ? emptyText() : 'Loading…' }}</p>
         }
-        <footer>
-          <a class="btn small" routerLink="/dashboard/my-work-queue" [queryParams]="{ tab: 'system' }" (click)="close()">See all notifications</a>
-          <a class="btn small primary" routerLink="/dashboard/my-work-queue" (click)="close()">Open my work queue</a>
-        </footer>
+        <!-- Both lead to My work queue (its System tab lists every notice): only for people who can open it. -->
+        @if (canQueue()) {
+          <footer>
+            <a class="btn small" routerLink="/dashboard/my-work-queue" [queryParams]="{ tab: 'system' }" (click)="close()">See all notifications</a>
+            <a class="btn small primary" routerLink="/dashboard/my-work-queue" (click)="close()">Open my work queue</a>
+          </footer>
+        }
       </section>
     }
     <ng-template #noticeBody let-n>
       <span class="ic sys"><app-icon [name]="iconOf(n)" [size]="16" /></span>
-      <span class="txt"><small>{{ view() === 'system' ? labelOf(n) : 'System · ' + labelOf(n) }} · {{ ago(n.created_at) }}</small><b>{{ n.title }}</b>@if (n.detail || target(n)) { <small>{{ n.detail }}@if (n.detail && target(n)) { · }@if (target(n)) { <span class="go">{{ n.link_label || 'Open' }}</span> }</small> }</span>
+      <span class="txt"><small>{{ shownView() === 'system' ? labelOf(n) : 'System · ' + labelOf(n) }} · {{ ago(n.created_at) }}</small><b>{{ n.title }}</b>@if (n.detail || target(n)) { <small>{{ n.detail }}@if (n.detail && target(n)) { · }@if (target(n)) { <span class="go">{{ n.link_label || 'Open' }}</span> }</small> }</span>
       @if (!n.read_at) { <i class="dot" aria-label="New"></i> }
     </ng-template>
   `,
@@ -275,7 +281,17 @@ export class NotificationBell {
   protected readonly kindOf = kindOf;
   protected readonly ago = ago;
 
+  /**
+   * Live test (19 Dec 2026): every signed-in staff member has the bell, for their own system notices ("Your access
+   * changed", announcements). The records waiting for them, and the way to My work queue, are only for people who can
+   * open My work queue: the server refuses its list to anyone else, so it is not asked for.
+   */
+  protected readonly canQueue = computed(() => canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
+  /** The view the panel shows: the one chosen, or System for someone without My work queue. */
+  protected readonly shownView = computed<BellView>(() => (this.canQueue() ? this.view() : 'system'));
+
   protected readonly items = computed<BellItem[]>(() => {
+    if (!this.canQueue()) return [];
     if (this.access.mode === 'api') return this.serverItems();
     const now = Date.now();
     return this.data
@@ -304,7 +320,7 @@ export class NotificationBell {
   /** Changes only when the notices asked for change (All and Needs action ask for the same). */
   private readonly noticeFilter = computed(
     () => ({
-      cats: this.view() === 'system' ? (NOTICE_GROUPS.find((g) => g.key === this.group())?.cats ?? null) : null,
+      cats: this.shownView() === 'system' ? (NOTICE_GROUPS.find((g) => g.key === this.group())?.cats ?? null) : null,
       unread: this.unreadOnly(),
       q: '',
       since: null,
@@ -314,7 +330,7 @@ export class NotificationBell {
 
   /** What the panel lists for the chosen view and filters, newest first, as Today and Earlier. */
   protected readonly rows = computed<Row[]>(() => {
-    const view = this.view(),
+    const view = this.shownView(),
       kind = this.kind(),
       unread = this.unreadOnly();
     const work: Row[] =
@@ -347,14 +363,14 @@ export class NotificationBell {
     return out;
   });
   protected readonly error = computed(() => {
-    const view = this.view();
+    const view = this.shownView();
     const work = view === 'system' ? '' : this.workError();
     const sys = view === 'action' ? '' : this.feed.error();
     return work || sys;
   });
   protected readonly emptyText = computed(() => {
     if (this.unreadOnly() || this.kind() || this.group()) return 'Nothing matches these filters.';
-    if (this.view() === 'system') return 'No system notices.';
+    if (this.shownView() === 'system') return 'No system notices.';
     return 'Nothing is waiting for you.';
   });
 
@@ -388,7 +404,15 @@ export class NotificationBell {
     if (this.access.mode !== 'api' || !this.access.signedIn()) return;
     if (!force && Date.now() - this.asked < 15_000) return;
     this.asked = Date.now();
-    if (!this.notices.missing()) void this.feed.reset(this.noticeFilter(), true);
+    const notices = this.notices.missing() ? Promise.resolve() : this.feed.reset(this.noticeFilter(), true);
+    if (!this.canQueue()) {
+      // Only their notices: My work queue's list is not asked for (the server would refuse it).
+      this.serverItems.set([]);
+      this.workError.set('');
+      await notices;
+      if (!this.gone) this.loaded.set(true);
+      return;
+    }
     try {
       const q = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: 50 } });
       if (this.gone) return;

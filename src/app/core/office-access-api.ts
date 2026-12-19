@@ -182,6 +182,15 @@ export function officeAccessGate(p: Person): 'ok' | 'permissions' | 'admin-users
   return 'ok';
 }
 
+/**
+ * Whether the server lets this person read one Sakuna section's lists: its sub function and View on its item, as the
+ * section's routes check (`/staff/command-events`, `/staff/centre-profiles`, `/staff/relief-context`,
+ * `/staff/coordination-context`). A list they can't read is not asked for (live test, 19 Dec 2026).
+ */
+export function readsSakuna(p: Person, item: string, slug: string): boolean {
+  return canOpenSub(p, 'sakuna', slug) && can(p, 'sakuna', item, 'View');
+}
+
 /** Whether the person can open the function's queue at all (sub function plus View). */
 export function hasFunction(p: Pick<Person, 'superAdmin' | 'tabs'>, domain: DomainSpec): boolean {
   if (p.superAdmin) return true;
@@ -388,11 +397,17 @@ export class OfficeAccessApi {
   /**
    * The offices, events, receiving centres and warehouses to choose from. Each list is read from a route that gives
    * the Super Admin everything; a list the account cannot read is named in `missing`, never filled with samples.
+   * Given the person, a list the server would refuse them is named in `missing` without asking for it.
    */
-  async references(signal?: AbortSignal): Promise<OfficeRefs> {
+  async references(signal?: AbortSignal, me?: Person): Promise<OfficeRefs> {
     const missing: string[] = [],
       partial: string[] = [];
-    const attempt = async <T>(what: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+    const reads = (item: string, slug: string) => !me || readsSakuna(me, item, slug);
+    const attempt = async <T>(what: string, run: () => Promise<T>, fallback: T, readable = true): Promise<T> => {
+      if (!readable) {
+        missing.push(what);
+        return fallback;
+      }
       try {
         return await run();
       } catch (e) {
@@ -407,7 +422,12 @@ export class OfficeAccessApi {
       return r.items;
     };
     const offices = await attempt('offices', () => this.offices(signal), [] as Ref[]);
-    const events = await attempt('events', () => listed<{ id: string; name: string }>('events', '/staff/command-events'), [] as Ref[]);
+    const events = await attempt(
+      'events',
+      () => listed<{ id: string; name: string }>('events', '/staff/command-events'),
+      [] as Ref[],
+      reads('Command & response', 'command-and-response'),
+    );
     const centres = await attempt(
       'receiving centers',
       async () =>
@@ -416,6 +436,7 @@ export class OfficeAccessApi {
           name: c.state?.profile?.name ?? c.id,
         })),
       [] as Ref[],
+      reads('Centre profiles', 'centre-profiles'),
     );
     const warehouses = await attempt(
       'warehouses',
@@ -426,6 +447,7 @@ export class OfficeAccessApi {
           })
         ).inventory.warehouses.map((w) => ({ id: w.id, name: w.name, office_id: w.office_id })),
       [] as Ref[],
+      reads('Relief & logistics', 'relief-and-logistics'),
     );
     return {
       offices: sortRefs(offices),

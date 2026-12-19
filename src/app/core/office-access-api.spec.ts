@@ -1,6 +1,63 @@
 import { TestBed } from '@angular/core/testing';
+import type { Person } from './access';
 import { ApiClient } from './api-client';
 import { DOMAINS, OfficeAccessApi } from './office-access-api';
+
+describe('OfficeAccessApi.references: only the lists the server lets the person read (live test, 19 Dec 2026)', () => {
+  const calls: string[] = [];
+  beforeEach(() => {
+    calls.length = 0;
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ApiClient,
+          useValue: {
+            get: async (path: string) => {
+              calls.push(path);
+              if (path === '/staff/relief-context')
+                return { inventory: { warehouses: [{ id: 'w1', name: 'Warehouse 1', office_id: 'o1' }] } };
+              return { items: [], offices: [{ id: 'o1', name: 'Office 1' }], next_cursor: null };
+            },
+          },
+        },
+      ],
+    });
+  });
+  const clerk: Person = {
+    id: 'clerk',
+    name: 'Permissions clerk',
+    role: 'Sample',
+    superAdmin: false,
+    scope: 'lgu',
+    tabs: { access: { subs: ['permissions'], items: { Permissions: ['View'] } } },
+  };
+
+  it('names a Sakuna list as missing without asking for it when the person cannot read it', async () => {
+    const refs = await TestBed.inject(OfficeAccessApi).references(undefined, clerk);
+    expect(calls).toEqual(['/staff/command-office-access']);
+    expect(refs.offices).toEqual([{ id: 'o1', name: 'Office 1' }]);
+    expect(refs.missing).toEqual(['events', 'receiving centers', 'warehouses']);
+  });
+
+  it('asks for every list for a person who can read them, and without a person, as before', async () => {
+    const reader: Person = {
+      ...clerk,
+      tabs: {
+        ...clerk.tabs,
+        sakuna: {
+          subs: ['command-and-response', 'centre-profiles', 'relief-and-logistics'],
+          items: { 'Command & response': ['View'], 'Centre profiles': ['View'], 'Relief & logistics': ['View'] },
+        },
+      },
+    };
+    const lists = ['/staff/command-office-access', '/staff/command-events', '/staff/centre-profiles', '/staff/relief-context'];
+    expect((await TestBed.inject(OfficeAccessApi).references(undefined, reader)).missing).toEqual([]);
+    expect(calls).toEqual(lists);
+    calls.length = 0;
+    expect((await TestBed.inject(OfficeAccessApi).references()).missing).toEqual([]);
+    expect(calls).toEqual(lists);
+  });
+});
 
 describe('OfficeAccessApi.save: the staff profile id (live test, 19 Dec 2026)', () => {
   const calls: string[] = [];

@@ -3,6 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
 import { AccessService } from '../core/access';
+import { until } from '../../testing/until';
 
 async function open(url: string, keepStorage = false) {
   // These cases assert built-in sample grants, not another suite's saved role edits.
@@ -122,6 +123,41 @@ describe('the portal shell', () => {
     const steps = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="n-h"] button.btn'));
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.every((b) => b.disabled)).toBe(true);
+  });
+
+  it('gives every staff member the bell, and the work queue in it only to those who can open My work queue (live test, 19 Dec 2026)', async () => {
+    const { harness, access, go } = await open('/');
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const openBell = async () => {
+      body.querySelector<HTMLButtonElement>('header.top button.bell')!.click();
+      harness.detectChanges();
+      await until(
+        () => !!body.querySelector('#bell-panel li'),
+        () => harness.detectChanges(),
+      );
+      return body.querySelector<HTMLElement>('#bell-panel')!;
+    };
+    // Content Editor 1 has no Dashboard: their own notices, and nothing that leads to My work queue.
+    access.signIn('editor1');
+    await go('/');
+    harness.detectChanges();
+    let panel = await openBell();
+    expect(panel.textContent).toContain('Your access changed (sample)');
+    expect(panel.querySelector('.seg')).toBeNull();
+    expect(panel.querySelector('footer')).toBeNull();
+    expect(panel.querySelectorAll('a')).toHaveLength(0);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    harness.detectChanges();
+    // MSWDO Staff 2 has My work queue: the three views and both ways to it, as before.
+    access.signIn('mswdo2');
+    await go('/');
+    harness.detectChanges();
+    panel = await openBell();
+    expect(Array.from(panel.querySelectorAll('.seg button')).map((b) => b.textContent!.trim())).toEqual(['All', 'Needs action', 'System']);
+    expect(Array.from(panel.querySelectorAll('footer a')).map((a) => a.getAttribute('href'))).toEqual([
+      '/dashboard/my-work-queue?tab=system',
+      '/dashboard/my-work-queue',
+    ]);
   });
 
   it('shows the person in view on the account pill, with no "view as" dropdown (owner, 17 Dec 2026)', async () => {

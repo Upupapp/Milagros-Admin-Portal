@@ -54,7 +54,7 @@ import {
   sourcePick,
 } from '../../core/coordination-words';
 import { BackLink } from '../back-link';
-import { OfficeAccessApi } from '../../core/office-access-api';
+import { OfficeAccessApi, readsSakuna } from '../../core/office-access-api';
 import { contactActionWords } from '../../core/contacts-access';
 import { PageFrame } from '../page-frame';
 import { BoardTabs } from '../board/board-kit';
@@ -390,9 +390,14 @@ export class LiveCoordinationPage {
    */
   private async readChoices() {
     const g = this.generation;
-    const context = await Promise.resolve()
-      .then(() => this.api.context(this.controller?.signal))
-      .catch(() => null);
+    const me = this.access.current();
+    // Live test (19 Dec 2026): a read the server would refuse this person is not sent. The context needs Sakuna ›
+    // Coordination directory with View; without it the names come from the office-access lists, as on a refusal.
+    const context = readsSakuna(me, 'Coordination directory', 'coordination-directory')
+      ? await Promise.resolve()
+          .then(() => this.api.context(this.controller?.signal))
+          .catch(() => null)
+      : null;
     if (g !== this.generation) return;
     if (context?.choices) {
       this.offices.set(context.choices.offices);
@@ -400,7 +405,7 @@ export class LiveCoordinationPage {
       return;
     }
     const refs = await Promise.resolve()
-      .then(() => this.injector.get(OfficeAccessApi).references(this.controller?.signal))
+      .then(() => this.injector.get(OfficeAccessApi).references(this.controller?.signal, me))
       .catch(() => null);
     if (g !== this.generation || !refs) return;
     this.offices.set(refs.offices.map((o) => ({ id: o.id, name: o.name })));
@@ -409,9 +414,13 @@ export class LiveCoordinationPage {
   /** Directory access: the staff to choose from. A Super Admin's own access is not set here, so they are left out. */
   private async readStaff() {
     const g = this.generation;
-    const rows = await Promise.resolve()
-      .then(() => this.injector.get(OfficeAccessApi).staff(this.controller?.signal))
-      .catch(() => null);
+    // The staff list is Access control › Admin users (the server checks that sub function): without it, the person's ID
+    // is typed, as when the list is refused, and the list is not asked for (live test, 19 Dec 2026).
+    const rows = canOpenSub(this.access.current(), 'access', 'admin-users')
+      ? await Promise.resolve()
+          .then(() => this.injector.get(OfficeAccessApi).staff(this.controller?.signal))
+          .catch(() => null)
+      : null;
     if (g !== this.generation) return;
     this.staffList.set(
       rows

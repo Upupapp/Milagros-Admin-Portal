@@ -295,7 +295,8 @@ export class OfficeAccessPage {
     try {
       const [staff, refs, roles] = await Promise.all([
         this.api.staff(signal),
-        this.api.references(signal),
+        // A Sakuna list this person can't read is named as missing, not asked for and refused (live test, 19 Dec 2026).
+        this.api.references(signal, this.me()),
         this.client
           .get<{ items: { key: string; office?: string; offices?: RoleOffices | null }[] }>('/staff/roles', { signal })
           .catch(() => ({ items: [] })),

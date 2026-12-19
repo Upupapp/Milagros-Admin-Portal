@@ -104,20 +104,22 @@ function server(items: StaffWorkItem[], notices: StaffNotice[] | 'missing' = [])
   return { get, post };
 }
 
-async function render(api: { get: ReturnType<typeof vi.fn>; post?: ReturnType<typeof vi.fn> }) {
+async function render(api: { get: ReturnType<typeof vi.fn>; post?: ReturnType<typeof vi.fn> }, who: Person = person) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { mode: 'api', current: signal(person), signedIn: signal(person) } },
+      { provide: AccessService, useValue: { mode: 'api', current: signal(who), signedIn: signal(who) } },
       { provide: ApiClient, useValue: { post: vi.fn(), ...api } },
       { provide: PageData, useValue: { workQueue: () => [] } },
     ],
   });
   const f = TestBed.createComponent(NotificationBell);
   const el = f.nativeElement as HTMLElement;
+  // Without My work queue, its list is never asked for: the bell is ready once the notices are read.
+  const asked = (path: string) => api.get.mock.calls.some((c) => c[0] === path);
   await until(
     () =>
-      api.get.mock.calls.some((c) => c[0] === '/staff/work-queue') &&
+      (who.tabs['dashboard']?.subs.includes('my-work-queue') ? asked('/staff/work-queue') : asked('/staff/notices')) &&
       !!(f.componentInstance as unknown as { loaded: () => boolean }).loaded(),
     () => f.detectChanges(),
   );
@@ -199,6 +201,8 @@ describe('the notification bell', () => {
     expect(text(el.querySelector('#bell-panel header'))).toContain('3 new');
     expect(text(el.querySelector('.count'))).toBe('3');
     expect(el.querySelector('#bell-panel .seg button.on')!.textContent!.trim()).toBe('Needs action');
+    // With My work queue: the three views, as before the bell was given to every staff member (19 Dec 2026).
+    expect(Array.from(el.querySelectorAll('#bell-panel .seg button')).map(text)).toEqual(['All', 'Needs action', 'System']);
     pickView(f, el, 'All');
     expect(Array.from(el.querySelectorAll('#bell-panel h3')).map(text)).toEqual(['Today', 'Earlier']);
     const all = rows(el);
@@ -336,6 +340,35 @@ describe('the notification bell', () => {
     expect(api.post).toHaveBeenCalledWith('/staff/notices/read-all', {});
     expect(el.querySelector('.count')).toBeNull();
     expect(text(el.querySelector('#bell-panel header'))).not.toContain('new');
+  });
+
+  it('gives staff without My work queue their own notices, with no work-queue rows or links (live test, 19 Dec 2026)', async () => {
+    // Resident registry and no Dashboard: the import's link opens for them, the access notice's does not.
+    const noQueue: Person = { ...person, id: 'staff-no-queue', tabs: { residents: { subs: ['resident-registry'], items: {} } } };
+    const api = server([work({})], NOTICES);
+    const { f, el } = await render(api, noQueue);
+    const askedQueue = () => api.get.mock.calls.some((c) => c[0] === '/staff/work-queue');
+    expect(askedQueue()).toBe(false);
+    // The two unread notices; the waiting record is not theirs to see here.
+    expect(text(el.querySelector('.count'))).toBe('2');
+    openPanel(f, el);
+    await until(
+      () => rows(el).length === 3,
+      () => f.detectChanges(),
+    );
+    // System is the only view: no view buttons, the category filter, and no "System ·" before each category.
+    expect(el.querySelector('#bell-panel .seg')).toBeNull();
+    expect(Array.from(el.querySelectorAll('#bell-panel .filters option')).map(text)).toContain('Imports and exports (1)');
+    expect(rows(el).every((r) => !r.startsWith('System ·'))).toBe(true);
+    expect(rows(el).some((r) => r.includes('Verify a resident'))).toBe(false);
+    // No way to My work queue, which they can't open.
+    expect(el.querySelector('#bell-panel footer')).toBeNull();
+    expect(el.querySelectorAll('#bell-panel a')).toHaveLength(0);
+    const row = (title: string) => rows(el).find((r) => r.includes(title))!;
+    expect(row('Synthetic import finished')).toContain('Open the registry');
+    expect(row('Your access changed')).not.toContain('See the permissions');
+    expect(text(el.querySelector('#bell-panel'))).not.toContain('Nothing is waiting for you');
+    expect(askedQueue()).toBe(false);
   });
 
   it('keeps working on an older server with no notices feed', async () => {
