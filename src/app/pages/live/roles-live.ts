@@ -458,13 +458,19 @@ export class RolesLive {
       /* Without Admin users the People tab shows ids. */
     }
   }
+  /**
+   * Office names from a list this person can read (no refused Coordination directory read in the background, live test
+   * 19 Dec 2026) and barangay names; a list that can't be read leaves only its own places unnamed.
+   */
   private async readPlaces() {
-    try {
-      const [ctx, b] = await Promise.all([this.coord.context(this.abort.signal), this.coord.barangays(this.abort.signal)]);
-      this.placeNames.set(new Map([...(ctx.choices?.offices ?? []), ...b.items].map((x) => [x.id, x.name] as const)));
-    } catch {
-      /* Without the lists the summary names no places. */
-    }
+    const [offices, barangays] = await Promise.all([
+      this.officeApi.officeChoices(this.access.current(), this.abort.signal).catch(() => []),
+      this.coord
+        .barangays(this.abort.signal)
+        .then((b) => b.items)
+        .catch(() => []),
+    ]);
+    this.placeNames.set(new Map([...offices, ...barangays].map((x) => [x.id, x.name] as const)));
   }
   private pageTo(key: string) {
     const i = this.filtered().findIndex((r) => r.key === key);

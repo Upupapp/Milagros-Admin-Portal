@@ -54,7 +54,7 @@ import {
   sourcePick,
 } from '../../core/coordination-words';
 import { BackLink } from '../back-link';
-import { OfficeAccessApi, readsSakuna } from '../../core/office-access-api';
+import { OfficeAccessApi, readsDirectory, readsSakuna } from '../../core/office-access-api';
 import { contactActionWords } from '../../core/contacts-access';
 import { PageFrame } from '../page-frame';
 import { BoardTabs } from '../board/board-kit';
@@ -347,18 +347,29 @@ export class LiveCoordinationPage {
     if (this.view === 'audit') {
       void this.readNames();
       void this.listForAudit();
-      // Put back needs to know what this person may change; a refusal only hides the button.
+      // Put back needs to know what this person may change; a refusal only hides the button. Only someone who may open
+      // the Coordination directory is asked (the server refuses anyone else, live test 19 Dec 2026), and can't put back
+      // without it; anyone else gets the office names from a list they can read.
       const g = this.generation;
-      void this.api
-        .context(this.controller?.signal)
-        .then((c) => {
-          if (g === this.generation) {
-            this.context.set(c);
-            this.offices.set(c.choices?.offices ?? []);
-            this.events.set(c.choices?.events ?? []);
-          }
-        })
-        .catch(() => {});
+      const me = this.access.current();
+      if (readsDirectory(me))
+        void this.api
+          .context(this.controller?.signal)
+          .then((c) => {
+            if (g === this.generation) {
+              this.context.set(c);
+              this.offices.set(c.choices?.offices ?? []);
+              this.events.set(c.choices?.events ?? []);
+            }
+          })
+          .catch(() => {});
+      else
+        void Promise.resolve()
+          .then(() => this.injector.get(OfficeAccessApi).officeChoices(me, this.controller?.signal))
+          .then((list) => {
+            if (g === this.generation) this.offices.set(list);
+          })
+          .catch(() => {});
     }
   }
   /**

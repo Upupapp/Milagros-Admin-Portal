@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { Person } from './access';
 import { ApiClient } from './api-client';
-import { DOMAINS, OfficeAccessApi } from './office-access-api';
+import { DOMAINS, OfficeAccessApi, readsDirectory, readsOfficeLists } from './office-access-api';
 
 describe('OfficeAccessApi.references: only the lists the server lets the person read (live test, 19 Dec 2026)', () => {
   const calls: string[] = [];
@@ -100,5 +100,63 @@ describe('OfficeAccessApi.save: the staff profile id (live test, 19 Dec 2026)', 
     await api.save(domain('evacuation'), 'p1', 'profile-9', 1, { office_ids: ['o1'], extra: [] });
     await api.save(domain('damage'), 'p1', null, 1, { office_ids: ['o1'], extra: null });
     expect(calls).toEqual(['PUT /staff/evacuation-office-access/profile-9', 'PUT /staff/damage-office-access/p1']);
+  });
+});
+
+describe('OfficeAccessApi.officeChoices: office names from a list the person can read (live test, 19 Dec 2026)', () => {
+  const calls: string[] = [];
+  beforeEach(() => {
+    calls.length = 0;
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ApiClient,
+          useValue: {
+            get: async (path: string) => {
+              calls.push(path);
+              if (path === '/staff/coordination-context') return { choices: { offices: [{ id: 'o2', name: 'Office 2' }], events: [] } };
+              return { items: [], offices: [{ id: 'o1', name: 'Office 1' }], next_cursor: null };
+            },
+          },
+        },
+      ],
+    });
+  });
+  const person = (tabs: Person['tabs'], superAdmin = false): Person => ({
+    id: 'p',
+    name: 'Sample person',
+    role: 'Sample',
+    superAdmin,
+    scope: 'lgu',
+    tabs,
+  });
+  /** The Municipal Administrator: every Access control page with full rights, no Sakuna › Coordination directory. */
+  const administrator = person({
+    access: {
+      subs: ['admin-users', 'permissions', 'roles', 'audit-log'],
+      items: { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'], Roles: ['View'], 'Audit log': ['View'] },
+    },
+  });
+  const directory = person({ sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } });
+
+  it('takes the office lists for someone without the Coordination directory, and never asks the directory', async () => {
+    expect(readsDirectory(administrator)).toBe(false);
+    expect(readsOfficeLists(administrator)).toBe(true);
+    expect(await TestBed.inject(OfficeAccessApi).officeChoices(administrator)).toEqual([{ id: 'o1', name: 'Office 1' }]);
+    expect(calls).toEqual(['/staff/command-office-access']);
+  });
+
+  it("takes the directory's choices for the Super Admin and anyone who may open the directory, as before", async () => {
+    const api = TestBed.inject(OfficeAccessApi);
+    expect(await api.officeChoices(person({}, true))).toEqual([{ id: 'o2', name: 'Office 2' }]);
+    expect(await api.officeChoices(directory)).toEqual([{ id: 'o2', name: 'Office 2' }]);
+    expect(calls).toEqual(['/staff/coordination-context', '/staff/coordination-context']);
+  });
+
+  it('asks nothing when the server would refuse every list (the directory needs its page and View)', async () => {
+    const noView = person({ sakuna: { subs: ['coordination-directory'], items: {} } });
+    expect(readsDirectory(noView)).toBe(false);
+    expect(await TestBed.inject(OfficeAccessApi).officeChoices(noView)).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });

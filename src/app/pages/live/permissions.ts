@@ -3,7 +3,7 @@ import { DidNote } from '../../core/did-note';
 import { displayLabel } from '../../core/display-text';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AccessService, can, canOpenSub } from '../../core/access';
+import { ACCESS_CHANGE_SHOWS, AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { opensFromPerson } from '../../core/guards';
 import { ApiError, describeError } from '../../core/api-client';
@@ -77,6 +77,8 @@ export class LivePermissionsPage {
   /** A tab, sub function, item or action as shown; grants keep the catalog's key. */
   readonly label = displayLabel;
   readonly when = dateTime;
+  /** When the person sees a saved change (B26). */
+  protected readonly changeShows = ACCESS_CHANGE_SHOWS;
   readonly api = inject(AdminPermissionsApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
@@ -526,13 +528,13 @@ export class LivePermissionsPage {
         this.notice.set(
           saved.version === p.body.expected_version
             ? 'Nothing changed: they already had this access.'
-            : 'Access saved and checked. They see the change within 5 minutes.',
+            : `Access saved and checked. They see the change ${ACCESS_CHANGE_SHOWS}.`,
         );
         // Opened from their page in Admin users: back there, as an edit form does after Save (owner, 18 Dec 2026),
         // where "Different from the role" shows what changed.
         const back = this.personBack();
         if (back && saved.version !== p.body.expected_version) {
-          this.toasts.success(`Saved. ${current.name} sees the change within 5 minutes.`);
+          this.toasts.success(`Saved. ${current.name} sees the change ${ACCESS_CHANGE_SHOWS}.`);
           void this.router.navigate([back.link], { queryParams: back.query });
         }
       } catch (e) {

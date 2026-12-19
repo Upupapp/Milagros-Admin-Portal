@@ -705,6 +705,13 @@ interface StaffUserRow {
 }
 
 /**
+ * B26: when someone sees a change made to their access. The portal reads their access again every 5 minutes
+ * ({@link AccessService.REFRESH_MS}) and when they come back to its browser tab (ACCESS_MODEL A2); local mode applies a
+ * change at once, which is sooner still. "They see the change " + this.
+ */
+export const ACCESS_CHANGE_SHOWS = 'within 5 minutes, or as soon as they come back to the portal';
+
+/**
  * Who is signed in and what they may see.
  *
  * - **API mode** (a backend is configured): sign-in is `POST /auth/sign-in`, sign-out `POST /auth/sign-out`, the person and

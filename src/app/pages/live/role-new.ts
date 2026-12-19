@@ -232,12 +232,16 @@ export class RoleNew {
     } catch (e) {
       this.error.set(describeError(e));
     }
-    try {
-      const [ctx, b] = await Promise.all([this.coord.context(this.abort.signal), this.coord.barangays(this.abort.signal)]);
-      this.names.set(new Map([...(ctx.choices?.offices ?? []), ...b.items].map((x) => [x.id, x.name] as const)));
-    } catch {
-      /* The review then names offices by id. */
-    }
+    // Office names from a list this person can read (no refused Coordination directory read, live test 19 Dec 2026);
+    // a list that can't be read leaves only its own places unnamed in the review.
+    const [offices, barangays] = await Promise.all([
+      this.officeApi.officeChoices(this.access.current(), this.abort.signal).catch(() => []),
+      this.coord
+        .barangays(this.abort.signal)
+        .then((b) => b.items)
+        .catch(() => []),
+    ]);
+    this.names.set(new Map([...offices, ...barangays].map((x) => [x.id, x.name] as const)));
   }
   protected copyFrom(key: string) {
     const from = this.roles().find((r) => r.key === key);

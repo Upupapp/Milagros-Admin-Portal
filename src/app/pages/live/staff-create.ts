@@ -188,14 +188,21 @@ export class StaffCreatePage {
     });
     void this.readPlaces();
   }
+  /**
+   * Office names from a list this person can read (no refused Coordination directory read in the background, live test
+   * 19 Dec 2026) and barangay names; a list that can't be read leaves only its own places unnamed in the preview.
+   */
   private async readPlaces() {
-    try {
-      const coord = this.injector.get(CoordinationApi);
-      const [ctx, b] = await Promise.all([coord.context(), coord.barangays()]);
-      this.places.set(new Map([...(ctx.choices?.offices ?? []), ...b.items].map((x) => [x.id, x.name] as const)));
-    } catch {
-      /* The preview then names no places. */
-    }
+    const [offices, barangays] = await Promise.all([
+      Promise.resolve()
+        .then(() => this.injector.get(OfficeAccessApi).officeChoices(this.access.current()))
+        .catch(() => []),
+      Promise.resolve()
+        .then(() => this.injector.get(CoordinationApi).barangays())
+        .then((b) => b.items)
+        .catch(() => []),
+    ]);
+    this.places.set(new Map([...offices, ...barangays].map((x) => [x.id, x.name] as const)));
   }
   private key() {
     return (

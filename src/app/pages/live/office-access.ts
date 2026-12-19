@@ -70,6 +70,15 @@ const SAMPLE_KEY = 'office-access-sample';
 type SampleStore = Record<string, Holding>;
 
 /**
+ * B26: when a saved office assignment shows for them. A section's list is read from the server, which applies the
+ * assignment, each time they open it (Incident reports also reads itself again while open, which is sooner still). In
+ * local mode no section reads the sample assignments, so nothing is promised there.
+ */
+export function officeChangeShows(d: Pick<DomainSpec, 'label'>, live: boolean): string {
+  return live ? ' They see the change the next time they open ' + d.label + '.' : '';
+}
+
+/**
  * Access control › Permissions › Office assignments (P1-PRE-01, IG-09).
  *
  * Lists who holds which offices, warehouses, receiving centres and events in each Sakuna function, flags staff whose
@@ -153,26 +162,27 @@ export class OfficeAccessPage {
       (can(this.me(), 'access', 'Permissions', 'Grant') || can(this.me(), 'access', 'Permissions', 'Revoke')),
   );
 
-  protected readonly rows = computed<Row[]>(() => {
-    const d = this.domain(),
-      held = this.holdings();
-    return this.staff()
-      .map((s) => {
-        const holding = held?.get(s.person_id) ?? noHolding(s.person_id, d);
-        const fn = !!s.person && hasFunction(s.person, d);
-        const state: QueueState = s.super_admin
-          ? 'all'
-          : fn
-            ? holding.office_ids.length
-              ? 'assigned'
-              : 'empty'
-            : holding.office_ids.length
-              ? 'waiting'
-              : 'none';
-        return { staff: s, fn, holding, state };
-      })
-      .sort((a, b) => Number(b.state === 'empty') - Number(a.state === 'empty') || a.staff.name.localeCompare(b.staff.name));
-  });
+  /** One staff member's row in the chosen section: what they hold there and what their queue shows. */
+  private row(s: StaffRow): Row {
+    const d = this.domain();
+    const holding = this.holdings()?.get(s.person_id) ?? noHolding(s.person_id, d);
+    const fn = !!s.person && hasFunction(s.person, d);
+    const state: QueueState = s.super_admin
+      ? 'all'
+      : fn
+        ? holding.office_ids.length
+          ? 'assigned'
+          : 'empty'
+        : holding.office_ids.length
+          ? 'waiting'
+          : 'none';
+    return { staff: s, fn, holding, state };
+  }
+  protected readonly rows = computed<Row[]>(() =>
+    this.staff()
+      .map((s) => this.row(s))
+      .sort((a, b) => Number(b.state === 'empty') - Number(a.state === 'empty') || a.staff.name.localeCompare(b.staff.name)),
+  );
   protected readonly counts = computed(() => {
     const r = this.rows();
     return {
@@ -190,7 +200,39 @@ export class OfficeAccessPage {
     return this.rows().filter((r) => r.state === f);
   });
   protected readonly visible = computed(() => pageOf(this.shown(), this.page()).rows);
-  protected readonly picked = computed(() => this.rows().find((r) => r.staff.person_id === this.pickedId()) ?? null);
+  protected readonly picked = computed(() => this.rows().find((r) => r.staff.person_id === this.pickedId()) ?? this.selfRow());
+  /**
+   * Their own page (Admin users' Offices row says See for it) when the staff list doesn't have them: their row is made
+   * from their own access, so their offices still show, read-only, rather than "Choose a staff member" with no list to
+   * choose from (live test, 19 Dec 2026). The same while the Super Admin views the portal as someone.
+   */
+  private readonly selfRow = computed<Row | null>(() => {
+    const me = this.me();
+    if (!this.holdings() || this.pickedId() !== me.id) return null;
+    return this.row({
+      id: me.id,
+      person_id: me.id,
+      name: me.name,
+      email: null,
+      role: me.role,
+      super_admin: me.superAdmin,
+      disabled_at: null,
+      person: me,
+    });
+  });
+  /** Their own account, or while viewing as someone, that person's: shown, never changed here (the server refuses it). */
+  private isSelf(personId: string) {
+    return personId === this.access.signedIn()?.id || personId === this.me().id;
+  }
+  /**
+   * What they hold in this section, on their own page (or that of the person viewed as): the offices and the section's
+   * events, centers or warehouses, read-only beside "You cannot change your own assignments". Not when the section's
+   * list couldn't be read (it would read as none).
+   */
+  protected readonly ownHolding = computed(() => {
+    const p = this.picked();
+    return p && !p.staff.super_admin && this.isSelf(p.staff.person_id) && this.holdings() && !this.holdingsError() ? p.holding : null;
+  });
   /** The way back to the person in Admin users, above the page. */
   protected readonly personBack = computed(() => {
     const p = this.picked();
@@ -205,8 +247,7 @@ export class OfficeAccessPage {
     const p = this.picked()?.staff;
     if (!p) return '';
     if (p.super_admin) return 'The Super Admin sees every office and event. No assignment is needed.';
-    if (p.person_id === this.access.signedIn()?.id || p.person_id === this.me().id)
-      return 'You cannot change your own assignments. Ask another administrator.';
+    if (this.isSelf(p.person_id)) return 'You cannot change your own assignments. Ask another administrator.';
     if (this.holdingsError())
       return this.holdingsDenied() ? this.editReason() : 'Current assignments could not be read, so changes are off until they load.';
     return '';
@@ -611,7 +652,8 @@ export class OfficeAccessPage {
           (n ? ' now works in ' + n + (n === 1 ? ' office' : ' offices') : ' now has no office') +
           ' for ' +
           d.label +
-          '. They see the change the next time their queue loads.',
+          '.' +
+          (saved === version ? '' : officeChangeShows(d, this.live)),
       );
       if (this.live) await this.loadHoldings();
       else {

@@ -168,6 +168,10 @@ describe('normal persisted permissions editor', () => {
     expect(page.savedVersion()).toBe(5);
     expect(page.requiresReadback()).toBe(false);
     expect(page.notice()).toContain('Access saved and checked');
+    // B26: access is read again every 5 minutes and when they come back to the portal's tab (AccessService.refresh).
+    expect(page.notice()).toBe(
+      'Access saved and checked. They see the change within 5 minutes, or as soon as they come back to the portal.',
+    );
     expect(update).not.toHaveBeenCalled();
     expect(page.pending()).toBeNull();
   });

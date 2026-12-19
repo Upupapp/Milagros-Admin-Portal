@@ -255,11 +255,12 @@ describe('office assignments page (API mode)', () => {
     api.restore();
   });
 
-  async function open(url: string, as = 'sa') {
+  async function open(url: string, as = 'sa', viewAs?: string) {
     TestBed.configureTestingModule({
       providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
     });
     await TestBed.inject(AccessService).signInWithPassword(as + '@milagros-admin.test', 'demo');
+    if (viewAs) await TestBed.inject(AccessService).viewAs(viewAs);
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     const body = harness.routeNativeElement!.ownerDocument.body;
@@ -305,6 +306,9 @@ describe('office assignments page (API mode)', () => {
     await settle(() => text().includes("Save Synthetic MDRRMO Staff's Incident reports assignment?"));
     click('Save assignment', '[role=alertdialog] button');
     await settle(() => text().includes('now works in 1 office for Incident reports'));
+    // B26: the section's list is read from the server each time they open it.
+    expect(text()).toContain('now works in 1 office for Incident reports. They see the change the next time they open Incident reports.');
+    expect(text()).not.toContain('their queue loads');
     expect(puts('/staff/command-office-access/' + MDR.person_id)[0].body).toEqual({
       expected_version: 0,
       office_ids: [OFFICE.id],
@@ -446,6 +450,73 @@ describe('office assignments page (API mode)', () => {
     await settle(() => text().includes('There are more than 1,000 events'));
     expect(reads('/staff/command-events').length).toBe(20);
   });
+
+  /** The synthetic administrator's own row in the staff list, as the server lists every staff member. */
+  const ME_ROW = {
+    id: 'u-editor1',
+    person_id: 'editor1',
+    name: 'Synthetic Administrator',
+    email: 'editor1@milagros-admin.test',
+    role: 'Content editor',
+    super_admin: false,
+    disabled_at: null,
+    person: ADMIN_ME.person,
+  };
+  const ownOffice = () => {
+    rows['command'] = {
+      person_id: 'editor1',
+      office_ids: [OFFICE.id],
+      event_ids: null,
+      version: 1,
+      updated_at: '2026-11-09T02:00:00.000Z',
+    };
+  };
+  /** Their own page shows what they hold, read-only, with no tick box or Save (the server refuses SELF_EDIT). */
+  async function expectOwnOffices(o: Awaited<ReturnType<typeof open>>) {
+    await o.settle(() => o.text().includes('You cannot change your own assignments. Ask another administrator.'));
+    const kv = o.body.querySelector('aside dl.kv')!;
+    expect(Array.from(kv.querySelectorAll('dt')).map((x) => x.textContent!.trim())).toEqual(['Offices', 'Events']);
+    expect(Array.from(kv.querySelectorAll('dd')).map((x) => x.textContent!.trim())).toEqual(['Sample office A', 'Every event']);
+    expect(o.body.querySelectorAll('aside input').length).toBe(0);
+    expect(() => o.button('Save assignment')).toThrow();
+    expect(o.text()).not.toContain('Choose a staff member');
+    // They can't open Incident reports themselves: said, with no "Change … sections" link to a page that won't let them.
+    expect(o.text()).toContain("They can't open Incident reports yet. Their offices below count once they can.");
+    expect(o.body.querySelector('aside a[href^="/access/permissions?"]')).toBeNull();
+    expect(puts('/staff/command-office-access/editor1')).toEqual([]);
+  }
+
+  it("shows the administrator's own offices, read-only, from Admin users' See (live test, 19 Dec 2026)", async () => {
+    ownOffice();
+    api.on(
+      (c) =>
+        c.method === 'GET' && c.path === '/staff/users'
+          ? { status: 200, body: { items: [SA_ROW, MDR, ME_ROW], next_cursor: null } }
+          : undefined,
+      true,
+    );
+    const o = await open('/access/permissions/office-access?domain=command&person=editor1', 'editor1');
+    await expectOwnOffices(o);
+    expect(document.querySelector('a.pback')!.getAttribute('href')).toBe('/access/admin-users?person=editor1');
+  });
+
+  it('shows them from their own access when the staff list does not have them, and the same while the Super Admin views as them', async () => {
+    ownOffice();
+    // While viewing as someone, the server answers as that person (here the synthetic administrator).
+    const viewed = {
+      ...ADMIN_ME,
+      viewing_as: { person_id: 'editor1', name: ADMIN_ME.person.name },
+      actor: { person_id: 'sa', name: 'Super Admin' },
+    };
+    api.on((c) => {
+      if (c.method === 'POST' && c.path === '/staff/view-as/editor1') return { status: 200, body: viewed };
+      if (c.method === 'GET' && c.path === '/staff/me' && c.headers['x-view-as'] === 'editor1') return { status: 200, body: viewed };
+      return undefined;
+    }, true);
+    const o = await open('/access/permissions/office-access?domain=command&person=editor1', 'sa', 'editor1');
+    expect(TestBed.inject(AccessService).viewingAs()).toBe(true);
+    await expectOwnOffices(o);
+  });
 });
 
 describe('office assignments page: who may open it', () => {
@@ -577,5 +648,8 @@ describe('office assignments page (sample mode)', () => {
       () => harness.detectChanges(),
     );
     expect(localStorage.length).toBeGreaterThan(0);
+    // B26: no Sakuna section reads the sample assignments, so the sample promises no change for them.
+    expect(text()).toContain('MSWDO Staff 2 now works in 1 office for Incident reports.');
+    expect(text()).not.toContain('They see the change');
   });
 });

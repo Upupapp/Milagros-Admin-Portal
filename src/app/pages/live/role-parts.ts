@@ -3,8 +3,8 @@ import { CoordinationApi, type CoordinationChoice } from '../../core/coordinatio
 import { CONTACT_ACTIONS, contactActions, withContactAction } from '../../core/contacts-access';
 import type { GrantDraft } from '../../core/permission-draft';
 import type { RoleContacts, RoleDetailsValue, RoleOfficeKey, RoleOfficeMode, RoleOffices } from '../../core/roles-api';
-import type { TabGrant } from '../../core/access';
-import { DOMAINS } from '../../core/office-access-api';
+import { AccessService, type TabGrant } from '../../core/access';
+import { DOMAINS, OfficeAccessApi, readsDirectory, readsOfficeLists } from '../../core/office-access-api';
 import { FIELD_STYLES } from './live-bits';
 
 /**
@@ -102,7 +102,7 @@ export class RoleDetails {
         </div>
         @if (!area()) { <p class="muted">Not set yet. Until it is, people given this role see the contacts of the role's office.</p> }
         @if (area()?.lgu === false) {
-          @if (loadError()) { <p class="note bad" role="alert">{{ loadError() }}</p> }
+          @if (loadError()) { <p class="note bad" role="alert">{{ loadError() }}</p> } @else if (officesNote()) { <p class="note warn">{{ officesNote() }}</p> }
           <div class="pick">
             <fieldset [disabled]="locked()">
               <legend>Offices</legend>
@@ -153,6 +153,8 @@ export class RoleDetails {
 })
 export class RoleContactsEditor {
   private readonly coord = inject(CoordinationApi);
+  private readonly officeApi = inject(OfficeAccessApi);
+  private readonly access = inject(AccessService);
   readonly draft = model.required<GrantDraft>();
   readonly area = model<RoleContacts | null>(null);
   readonly locked = input(false);
@@ -169,15 +171,33 @@ export class RoleContactsEditor {
     inject(DestroyRef).onDestroy(() => this.abort.abort());
     void this.load();
   }
+  /**
+   * The offices from a list this person can read (live test, 19 Dec 2026: the Coordination directory's list is asked only
+   * by someone who may open the directory, so nobody else gets a refused read), and the barangays.
+   */
   private async load() {
-    try {
-      const [ctx, b] = await Promise.all([this.coord.context(this.abort.signal), this.coord.barangays(this.abort.signal)]);
-      this.offices.set([...(ctx.choices?.offices ?? [])].sort((x, y) => x.name.localeCompare(y.name)));
-      this.barangays.set([...b.items].sort((x, y) => x.name.localeCompare(y.name)));
-    } catch {
-      this.loadError.set("The office and barangay lists couldn't be read. Try again in a moment.");
-    }
+    const me = this.access.current();
+    const byName = (x: CoordinationChoice, y: CoordinationChoice) => x.name.localeCompare(y.name);
+    const [offices, b] = await Promise.all([
+      this.officeApi.officeChoices(me, this.abort.signal).catch(() => null),
+      this.coord.barangays(this.abort.signal).catch(() => null),
+    ]);
+    if (offices) this.offices.set([...offices].sort(byName));
+    if (b) this.barangays.set([...b.items].sort(byName));
+    if (!offices || !b)
+      this.loadError.set(
+        !offices && !b
+          ? "The office and barangay lists couldn't be read. Try again in a moment."
+          : !offices
+            ? "The office list couldn't be read. Try again in a moment."
+            : "The barangay list couldn't be read. Try again in a moment.",
+      );
   }
+  /** No office list this person can read: said once, instead of an empty list with no reason. */
+  protected readonly officesNote = computed(() => {
+    const me = this.access.current();
+    return readsDirectory(me) || readsOfficeLists(me) ? '' : 'Ticking offices needs View on Access control › Permissions.';
+  });
   protected has(action: string) {
     return this.given().includes(action);
   }

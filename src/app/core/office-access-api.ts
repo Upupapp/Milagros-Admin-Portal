@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError } from './api-client';
 import { can, canOpenSub, type Person } from './access';
+import { CoordinationApi } from './coordination-api';
 
 /**
  * Office, warehouse, receiving-centre and event assignments (IG-09, P1-PRE-01).
@@ -191,6 +192,18 @@ export function readsSakuna(p: Person, item: string, slug: string): boolean {
   return canOpenSub(p, 'sakuna', slug) && can(p, 'sakuna', item, 'View');
 }
 
+/**
+ * Whether the server lets this person read the Coordination directory's context (`GET /staff/coordination-context`:
+ * Sakuna › Coordination directory and View on it, Milagros-Backend coordination/service.ts `access`). Anyone else gets
+ * a 403 there, so it is not asked (live test, 19 Dec 2026).
+ */
+export const readsDirectory = (p: Person) => readsSakuna(p, 'Coordination directory', 'coordination-directory');
+
+/** Whether the server lets this person read the Office assignments lists, each with every office (View on Permissions). */
+export function readsOfficeLists(p: Person): boolean {
+  return canOpenSub(p, 'access', 'permissions') && can(p, 'access', 'Permissions', 'View');
+}
+
 /** Whether the person can open the function's queue at all (sub function plus View). */
 export function hasFunction(p: Pick<Person, 'superAdmin' | 'tabs'>, domain: DomainSpec): boolean {
   if (p.superAdmin) return true;
@@ -272,6 +285,7 @@ export const REF_LIMIT = MAX_PAGES * 50;
 @Injectable({ providedIn: 'root' })
 export class OfficeAccessApi {
   private readonly client = inject(ApiClient);
+  private readonly coord = inject(CoordinationApi);
 
   /** Every staff member, with their access tree (to tell who has the function). */
   async staff(signal?: AbortSignal): Promise<StaffRow[]> {
@@ -519,6 +533,18 @@ export class OfficeAccessApi {
       }
     }
     throw last;
+  }
+
+  /**
+   * Every office by name, for the Access control pages' pickers and summaries (Roles, New role, Create staff account),
+   * from a list this person can read (live test, 19 Dec 2026): the Coordination directory's choices for someone who may
+   * open the directory, as before (so the Super Admin sees the same list), else the Office assignments lists (View on
+   * Permissions). Anyone else gets no list, and no read the server would refuse.
+   */
+  async officeChoices(me: Person, signal?: AbortSignal): Promise<Ref[]> {
+    if (readsDirectory(me)) return ((await this.coord.context(signal)).choices?.offices ?? []).map((o) => ({ id: o.id, name: o.name }));
+    if (readsOfficeLists(me)) return this.offices(signal);
+    return [];
   }
 
   /** Up to REF_LIMIT items; `more` says the list goes on, so the screen says so instead of stopping silently. */

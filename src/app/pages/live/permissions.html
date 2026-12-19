@@ -140,7 +140,7 @@
     <button class="btn primary" [disabled]="!saveAllowed()" (click)="save()">Save</button
     ><button class="btn" [disabled]="!dirty()||locked()" (click)="discard()">Discard changes</button>
   </div>
-  <p class="hint">They see the change within 5 minutes.</p>
+  <p class="hint">They see the change {{ changeShows }}.</p>
 </section>
 } @if(conflict()||(requiresReadback()&&!writing())){
 <section class="note warn">

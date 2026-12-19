@@ -11,7 +11,7 @@ describe('did-note: a check only when something was done', () => {
     'Approved. You can publish it now.',
     'Done: 200 saved.',
     'Item saved as version 3.',
-    'Access saved and checked. They see the change the next time their portal loads.',
+    'Access saved and checked. They see the change within 5 minutes, or as soon as they come back to the portal.',
     'Downloaded "Dokyu requests": 8 rows, limited to what you can open.',
     'Submitted to the MDRRMO for review.',
     'Alternate number is “0900 000 0000” again.',

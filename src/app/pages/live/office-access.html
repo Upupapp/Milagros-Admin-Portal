@@ -147,12 +147,24 @@
     <p>Can open {{ domain().label }}, so the {{ domain().queue }} shows records from the offices below.</p>
     } @else {
     <p class="msg warn">
-      They can't open {{ domain().label }} yet. Offices ticked here count once they can. @if (mayOpenPermissions()) {
+      They can't open {{ domain().label }} yet. {{ ownHolding() ? 'Their offices below count once they can.' : 'Offices ticked here count once they can.' }}
+      @if (mayOpenPermissions() && !ownHolding()) {
       <a [routerLink]="['/access/permissions']" [queryParams]="{ person: p.staff.person_id }">Change {{ p.staff.name }}'s sections</a> }
     </p>
     } @if (p.holding.at) {
     <p class="muted small">Last changed {{ exactDateTime(p.holding.at) }}.</p>
-    } } @if (lockReason(); as why) {
+    } }
+    <!-- Their own offices, or those of the person viewed as: shown, not changed (live test, 19 Dec 2026). -->
+    @if (ownHolding(); as h) {
+    <dl class="kv" aria-label="Their assignment">
+      <dt>Offices</dt>
+      <dd>@if (h.office_ids.length) { {{ officeNames(h).join(', ') }} } @else { None }</dd>
+      @if (domain().extra) {
+      <dt>{{ extraHeading() }}</dt>
+      <dd>{{ extraText(h) }}</dd>
+      }
+    </dl>
+    } @if (lockReason(); as why) {
     <p class="muted">{{ why }}</p>
     } @else { @if (!canEdit()) {
     <p class="msg warn">{{ editReason() }}</p>
@@ -240,7 +252,10 @@
         Take away every office
       </button>
     </div>
-    } } @else {
+    } } @else if (fromPerson && (loading() || !holdings()) && !error() && !holdingsError()) {
+    <!-- A person's page has no list to choose from: while it reads, it says so (live test, 19 Dec 2026). -->
+    <p class="muted" role="status">Loading…</p>
+    } @else {
     <!-- Owner (17 Dec 2026, "tidy up this ui"): the queue note moved here from its own card above the bar. -->
     <p class="muted">Choose a staff member to see and change their {{ domain().label }} assignment.</p>
     <div class="why">

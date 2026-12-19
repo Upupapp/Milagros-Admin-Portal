@@ -1,7 +1,7 @@
 import type { RoleOfficeKey, RoleOffices } from '../../core/roles-api';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AccessService, can, canOpenSub, scopeAfterRole, scopeChange } from '../../core/access';
+import { ACCESS_CHANGE_SHOWS, AccessService, can, canOpenSub, scopeAfterRole, scopeChange } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
@@ -13,7 +13,7 @@ import { Icon } from '../../core/ui';
 import { CoordinationApi, scopeWords } from '../../core/coordination-api';
 import { contactActionWords, contactActions } from '../../core/contacts-access';
 import { load as loadSaved, save as saveSaved } from '../../core/persist';
-import { DOMAINS, DomainSpec, Holding, OfficeAccessApi, Ref, hasFunction } from '../../core/office-access-api';
+import { DOMAINS, DomainSpec, Holding, OfficeAccessApi, Ref, hasFunction, readsDirectory } from '../../core/office-access-api';
 import { officeFor, officeIdsFor, setUpFromRole } from '../../core/office-fill';
 import { RoleGives } from './role-gives';
 
@@ -523,7 +523,7 @@ export class LiveAdminUsers {
     const out = new Map<string, string>();
     if (this.mayOpenOfficeAccess())
       for (const { offices } of await this.readOfficeLists().catch(() => [])) for (const o of offices) out.set(o.id, o.name);
-    if (!out.size && canOpenSub(this.me(), 'sakuna', 'coordination-directory')) {
+    if (!out.size && readsDirectory(this.me())) {
       const c = await this.coord.context().catch(() => null);
       for (const o of c?.choices?.offices ?? []) out.set(o.id, o.name);
     }
@@ -1020,7 +1020,7 @@ export class LiveAdminUsers {
           expected_version: ev,
         });
         // The portal reads a person's access again every 5 minutes and when its tab comes back into view (ACCESS_MODEL A2).
-        done = 'Barangays saved. ' + u.name + ' sees the change within 5 minutes.';
+        done = 'Barangays saved. ' + u.name + ' sees the change ' + ACCESS_CHANGE_SHOWS + '.';
       } else if (a.kind === 'disable' || a.kind === 'enable') {
         await this.api.patch(base, { disabled: a.kind === 'disable', expected_version: ev });
         done = a.kind === 'disable' ? u.name + "'s account is turned off and signed out." : u.name + "'s account is turned on.";

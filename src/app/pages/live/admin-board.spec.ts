@@ -5,8 +5,9 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { fakeBackend } from '../../../testing/fake-api';
+import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
+import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
 import { holderWords, setRoleHolderNames } from './admin-areas';
 
@@ -231,11 +232,11 @@ describe('A5 roles (API mode)', () => {
     TestBed.inject(AccessService).signOut();
     api.restore();
   });
-  async function open(url: string) {
+  async function open(url: string, as = 'sa') {
     TestBed.configureTestingModule({
       providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
     });
-    await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
+    await TestBed.inject(AccessService).signInWithPassword(as + '@milagros-admin.test', 'demo');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     const body = harness.routeNativeElement!.ownerDocument.body;
@@ -492,6 +493,93 @@ describe('A5 roles (API mode)', () => {
       expected_version: 1,
     });
     await settle(() => !body.querySelector('.bar'));
+  });
+
+  /** An office only the Office assignments lists name (the Coordination directory is not readable here). */
+  const OFFICE = { id: 'o-mswdo', name: 'Municipal Social Welfare and Development Office' };
+  /**
+   * The Municipal Administrator of the live test (19 Dec 2026), signed in as editor1: every Access control page with full
+   * rights, and no Sakuna › Coordination directory, so `GET /staff/coordination-context` would be refused.
+   */
+  function asAdministrator() {
+    const entry = STAFF_ME.sa.sidebar.find((t) => t.key === 'access')!;
+    const subs = ['admin-users', 'roles', 'permissions', 'audit-log'];
+    const items = { 'Admin users': ['View'], Roles: ['View'], Permissions: ['View', 'Grant', 'Revoke'], 'Audit log': ['View'] };
+    const me = {
+      ...STAFF_ME.editor1,
+      person: { ...STAFF_ME.editor1.person, name: 'Synthetic Administrator', superAdmin: false, tabs: { access: { subs, items } } },
+      sidebar: [{ ...entry, subs: entry.subs.filter((x) => subs.includes(x.slug)) }],
+    };
+    api.on((c) => {
+      if (c.path === '/staff/coordination-context') return envelope(403, 'NO_ACCESS');
+      if (c.method !== 'GET') return undefined;
+      if (c.path === '/staff/me') return { status: 200, body: me };
+      // The fake guards its lists by editor1's own sample access; this administrator may read Roles.
+      if (c.path === '/staff/roles') return { status: 200, body: { items: fa.db['roles'], next_cursor: null } };
+      if (/^\/staff\/(command|alert|damage|report)-office-access$/.test(c.path))
+        return { status: 200, body: { items: [], offices: [OFFICE], next_cursor: null } };
+      if (c.path === '/barangays') return { status: 200, body: { items: [{ id: 'b-tawad', name: 'Tawad' }] } };
+      return undefined;
+    }, true);
+  }
+  const chip = (body: HTMLElement, name: string) =>
+    Array.from(body.querySelectorAll<HTMLLabelElement>('app-role-contacts .chips label')).find((l) => l.textContent!.trim() === name);
+
+  it("Roles as the Municipal Administrator: a role's contact offices are named without the Coordination directory (live test, 19 Dec 2026)", async () => {
+    fa.db['roles'].push({
+      key: 'welfare-desk',
+      title: 'Welfare desk',
+      office: OFFICE.name,
+      group: 'Welfare',
+      level: 'Staff',
+      basis: 'Sample basis',
+      listed: true,
+      scope: 'lgu',
+      note: null,
+      grant: { sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } },
+      contacts: { lgu: false, office_ids: [OFFICE.id], barangay_ids: [] },
+      holders: [],
+      version: 1,
+      built_in: false,
+      customized_at: null,
+    } as unknown as ContentItem);
+    asAdministrator();
+    const { body, settle, text } = await open('/access/roles?id=welfare-desk', 'editor1');
+    await settle(() => text().includes(OFFICE.name + ', every barangay.'));
+    Array.from(body.querySelectorAll<HTMLButtonElement>('[role=tab]'))
+      .find((t) => t.textContent!.trim().startsWith('Emergency contacts'))!
+      .click();
+    await settle(() => !!chip(body, OFFICE.name) && !!chip(body, 'Tawad'));
+    expect(chip(body, OFFICE.name)!.querySelector('input')!.checked).toBe(true);
+    expect(text()).not.toContain("couldn't be read");
+    expect(calls('/staff/coordination-context').length).toBe(0);
+  });
+
+  it('New role as the Municipal Administrator: the contacts step and the review name offices without the Coordination directory', async () => {
+    asAdministrator();
+    const { body, settle, text } = await open('/access/roles/new', 'editor1');
+    await settle(() => !!body.querySelector('input[name=role-title]'));
+    const next = () => Array.from(body.querySelectorAll<HTMLAnchorElement>('.pager a')).find((a) => a.textContent!.startsWith('Next'))!;
+    const step = () => body.querySelector('.steps [aria-current=step]')!.textContent!;
+    const title = body.querySelector<HTMLInputElement>('input[name=role-title]')!;
+    title.value = 'Welfare clerk';
+    title.dispatchEvent(new Event('input'));
+    await settle(() => !text().includes('Still needed'));
+    next().click();
+    await settle(() => step().includes('What it can do'));
+    next().click();
+    await settle(() => step().includes('Offices'));
+    next().click();
+    await settle(() => step().includes('Emergency contacts') && !!body.querySelector('app-role-contacts .acts input'));
+    body.querySelector<HTMLInputElement>('app-role-contacts .acts input')!.click();
+    await settle(() => body.querySelectorAll('app-role-contacts input[name=rc-all]').length === 2);
+    body.querySelectorAll<HTMLInputElement>('app-role-contacts input[name=rc-all]')[1].click();
+    await settle(() => !!chip(body, OFFICE.name));
+    chip(body, OFFICE.name)!.querySelector('input')!.click();
+    await settle(() => !text().includes('Tick at least one office.'));
+    next().click();
+    await settle(() => step().includes('Review') && text().includes(OFFICE.name + ', every barangay.'));
+    expect(calls('/staff/coordination-context').length).toBe(0);
   });
 
   it('deletes a role added here after the red confirm, and a conflict says so and reads theirs on Discard', async () => {

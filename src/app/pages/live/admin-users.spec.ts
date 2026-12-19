@@ -86,6 +86,10 @@ describe('A5 admin users (API mode)', () => {
     harness.detectChanges();
     confirm();
     await settle(() => text().includes('Barangays saved.'));
+    // B26: when they see it, as the portal really re-reads access (every 5 minutes, and on coming back to the tab).
+    expect(text()).toContain(
+      'Barangays saved. MSWDO Staff 2 sees the change within 5 minutes, or as soon as they come back to the portal.',
+    );
     expect(calls('/staff/users/u-m2/grants', 'PUT')[0].body).toEqual({
       scope: 'lgu',
       tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } },

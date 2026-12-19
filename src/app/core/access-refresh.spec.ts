@@ -6,7 +6,7 @@ import { routes } from '../app.routes';
 import { envelope, fakeBackend } from '../../testing/fake-api';
 import { STAFF_ME } from '../../testing/staff-me.fixtures';
 import { until } from '../../testing/until';
-import { AccessService, StaffMe } from './access';
+import { ACCESS_CHANGE_SHOWS, AccessService, StaffMe } from './access';
 import { API_CONFIG } from './api-config';
 
 /** mswdo2 after the Super Admin took Tulong away. */
@@ -146,5 +146,11 @@ describe('access refresh while signed in (API mode)', () => {
     await access.refresh();
     expect(access.signedIn()?.id).toBe('mswdo2');
     expect(access.tabs().map((t) => t.key)).toContain('tulong');
+  });
+});
+
+describe("B26: what staff are told about when a change to someone's access shows", () => {
+  it('names the same wait as the re-read, and coming back to the portal (focus)', () => {
+    expect(ACCESS_CHANGE_SHOWS).toBe(`within ${AccessService.REFRESH_MS / 60_000} minutes, or as soon as they come back to the portal`);
   });
 });

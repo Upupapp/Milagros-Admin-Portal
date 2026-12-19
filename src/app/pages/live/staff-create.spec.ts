@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { ApiError } from '../../core/api-client';
+import { ApiClient, ApiError } from '../../core/api-client';
 import { StaffCreateApi } from '../../core/staff-create-api';
 import { StaffCreatePage, validStaffCreatePending } from './staff-create';
 import { until } from '../../../testing/until';
@@ -280,5 +280,56 @@ describe('staff creation command and identity boundary', () => {
     expect(validStaffCreatePending(p, 'a')).toBe(true);
     expect(validStaffCreatePending(p, 'b')).toBe(false);
     expect(validStaffCreatePending({ ...p, body: { ...p.body, password: 'not-allowed' } }, 'a')).toBe(false);
+  });
+});
+
+describe('Create staff account: place names for the role preview (live test, 19 Dec 2026)', () => {
+  const paths: string[] = [];
+  beforeEach(() => {
+    paths.length = 0;
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ApiClient,
+          useValue: {
+            get: vi.fn(async (path: string) => {
+              paths.push(path);
+              if (path === '/barangays') return { items: [{ id: 'b1', name: 'Synthetic barangay' }] };
+              if (path === '/staff/coordination-context')
+                return { choices: { offices: [{ id: 'o2', name: 'Directory office' }], events: [] } };
+              return { items: [], offices: [{ id: 'o1', name: 'Synthetic office' }], next_cursor: null };
+            }),
+          },
+        },
+      ],
+    });
+  });
+  const places = (s: ReturnType<typeof setup>) => (s.page as unknown as { places: () => Map<string, string> }).places();
+
+  it('names offices from the office lists for someone without the Coordination directory, and never asks it', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => places(s).size === 2,
+      () => s.fixture.detectChanges(),
+    );
+    expect(places(s).get('o1')).toBe('Synthetic office');
+    expect(places(s).get('b1')).toBe('Synthetic barangay');
+    expect(paths).not.toContain('/staff/coordination-context');
+  });
+
+  it("names them from the Coordination directory's choices, as before, for someone who may open it", async () => {
+    const reader: Person = {
+      ...person,
+      tabs: { ...person.tabs, sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } },
+    };
+    const s = setup({ person: reader });
+    s.fixture.detectChanges();
+    await until(
+      () => places(s).size === 2,
+      () => s.fixture.detectChanges(),
+    );
+    expect(places(s).get('o2')).toBe('Directory office');
+    expect(paths).toContain('/staff/coordination-context');
   });
 });

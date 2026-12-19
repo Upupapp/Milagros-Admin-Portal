@@ -330,6 +330,32 @@ describe('Contact history (Access control › Audit log)', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('paste the contact');
   });
+  it('asks the Coordination directory what may be put back only of someone who may open it (live test, 19 Dec 2026)', async () => {
+    const officeApi = { officeChoices: vi.fn().mockResolvedValue([{ id: 'o1', name: 'Office 1' }]) };
+    TestBed.configureTestingModule({ providers: [{ provide: OfficeAccessApi, useValue: officeApi }] });
+    const audit = page0();
+    const { page, api, current, fixture } = await setup('audit', { query: { contact: 'c-1' }, api: { audit, history: page0() } });
+    // The Super Admin: the context is read, as before, and Put back is offered.
+    await vi.waitFor(() => expect(page.canPutBack()).toBe(true));
+    expect(api.context).toHaveBeenCalled();
+    expect(officeApi.officeChoices).not.toHaveBeenCalled();
+    api.context.mockClear();
+    // The Municipal Administrator: Access control, no Sakuna › Coordination directory. The server would refuse the
+    // context, so it is not asked; Put back is not offered (they could not save it), and office names still come.
+    const administrator = {
+      id: 'administrator',
+      superAdmin: false,
+      tabs: { access: { subs: ['audit-log', 'permissions'], items: { 'Audit log': ['View'], Permissions: ['View'] } } },
+    };
+    current.set(administrator);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(officeApi.officeChoices).toHaveBeenCalledTimes(1));
+    expect(officeApi.officeChoices.mock.calls[0][0]).toBe(administrator);
+    await vi.waitFor(() => expect(page.offices()).toEqual([{ id: 'o1', name: 'Office 1' }]));
+    expect(api.context).not.toHaveBeenCalled();
+    expect(page.canPutBack()).toBe(false);
+  });
   it('asks for the link or ID only when none was given and the list is refused', async () => {
     const audit = page0();
     const { page, fixture } = await setup('audit', {
