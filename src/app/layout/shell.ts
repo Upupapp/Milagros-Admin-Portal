@@ -453,7 +453,7 @@ export class Shell {
     const { SuperAdminRelief } = await import('../core/super-admin-relief');
     if (this.gone) return;
     if (!(await this.injector.get(SuperAdminRelief).ensure()) || this.gone) return;
-    this.toasts.success('You now hold every relief office, warehouse and program, as Super Admin.');
+    this.toasts.success('As Super Admin you can work in every relief office, warehouse and program.');
     if (this.router.url !== url) return;
     await this.router.navigateByUrl('/', { skipLocationChange: true });
     await this.router.navigateByUrl(url);

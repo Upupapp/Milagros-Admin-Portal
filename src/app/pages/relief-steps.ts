@@ -9,7 +9,7 @@ const STEPS: readonly { key: ReliefStep; label: string; path: string | null }[] 
   { key: 'program', label: 'What to give', path: 'assessment' },
   { key: 'coverage', label: 'Past relief', path: 'coverage' },
   { key: 'decision', label: 'Decision', path: 'decision' },
-  { key: 'handout', label: 'Hand-out', path: 'physical' },
+  { key: 'handout', label: 'Hand out', path: 'physical' },
 ];
 /** Requests that have a saved decision: every step before the hand-out is done. */
 const DECIDED = ['approved', 'reserved', 'released', 'delivery_recorded', 'in_transit', 'received', 'distributed', 'cancelled'];
@@ -105,9 +105,9 @@ export function reliefGuide(current: ReliefStep, stage: string | null | undefine
         return mapped
           ? 'The review has started and what to give is chosen. Next: step 3, Past relief.'
           : 'The review has started. The app shows Under review. Next: step 2, choose what to give.';
-      return 'This request is past the review. Next: step 5, Hand-out.';
+      return 'This request is past the review. Next: step 5, Hand out.';
     case 'program':
-      if (decided) return 'What to give was chosen and the request is decided. Next: step 5, Hand-out.';
+      if (decided) return 'What to give was chosen and the request is decided. Next: step 5, Hand out.';
       return mapped
         ? 'What to give is chosen. Next: step 3, check past relief.'
         : 'Choose the item and how many for what the family wrote, then save. The app still shows Under review.';
@@ -116,7 +116,7 @@ export function reliefGuide(current: ReliefStep, stage: string | null | undefine
       if (mapped === false) return 'This step opens once what to give is chosen. Go to step 2, What to give.';
       return 'Check what the family already got in this relief operation, so no family gets more than its share. Then go to step 4, Decision.';
     case 'decision':
-      if (decided) return "Decided. The resident's app shows Approved. Next: step 5, Hand-out.";
+      if (decided) return "Decided. The resident's app shows Approved. Next: step 5, Hand out.";
       if (mapped === false) return 'This step opens once what to give is chosen. Go to step 2, What to give.';
       return "Approve or decline the request. Approving makes the resident's app show Approved.";
     case 'handout':
@@ -152,7 +152,7 @@ export function reliefStageTone(stage: string | null | undefined): string {
 
 /**
  * Flow 3 (14 Dec 2026): one stepper across the pages of a relief request (Request, Program, Past relief, Decision,
- * Hand-out) in place of the row of links above the page title. The page's own buttons (Reload, and on the hand-out the
+ * Hand out) in place of the row of links above the page title. The page's own buttons (Reload, and on the hand-out the
  * QR lookup and Stock records) sit at the right of the same row; the page's title follows, with no line under it
  * (owner, 14–15 Dec 2026). A step that is done shows a tick; a step the request
  * has not reached is plain text, so it never leads to a page that cannot be used yet.

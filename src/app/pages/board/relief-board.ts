@@ -6,7 +6,7 @@ import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { ReliefStockApi, InventoryContext, StockLot } from '../../core/relief-stock-api';
 import { ReliefIntakeApi, ASSESSMENT_CONTRACT } from '../../core/relief-intake-api';
-import { plainQty } from '../../core/relief-qty';
+import { plainQty, unitFor } from '../../core/relief-qty';
 import { ReliefByBarangay, ReliefByItem, SakunaOverviewApi, SakunaSummary, newField, usable } from '../../core/sakuna-analytics-api';
 import { BARANGAYS } from '../../core/barangays';
 import { PinnedDisasters } from '../../core/disasters-api';
@@ -97,12 +97,19 @@ const day = (d: Date) => manilaDay(d);
           @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive">See every release in Reports</a> }
           @else { <p class="bfoot">Every release is listed in Reports &amp; executive.</p> }
         </section>
+        <!-- Review run 3 (19 Dec 2026): laid out as the barangay card beside it (a note, a header, a share bar per item), so
+             the card fills its height and width instead of leaving a blank band under one row. -->
         <section class="bcard rise d2" aria-labelledby="ri-h">
-          <h2 id="ri-h">By item</h2>
+          <div class="bhead"><h2 id="ri-h">By item</h2>@if (itemRows().length) { <span class="bnote">{{ itemLine() }}</span> }</div>
           @if (byItemSrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <app-list-state empty="Releases by item can’t be shown yet." icon="list" /> }
           @else if (byItem(); as items) {
             @if (items.length) {
-              <ul class="items">@for (i of items.slice(0, 5); track i.item + i.unit) { <li><span>{{ i.item }}</span><b>{{ qty(i.quantity) }} <small>{{ i.unit }}</small></b></li> }</ul>
+              <table class="blist ri"><caption class="sr-only">Released by item, {{ periodWords() }}</caption>
+                <thead><tr><th scope="col">Item</th><th scope="col"><span class="sr-only">Share</span></th><th scope="col" class="r">Released</th></tr></thead>
+                <tbody>@for (i of itemRows().slice(0, 5); track i.item + i.unit) {
+                  <tr><td>{{ i.item }}</td><td class="w"><span class="bar"><span [style.width.%]="i.pct"></span></span></td><td class="r"><b>{{ qty(i.quantity) }} <small>{{ unitFor(i.quantity, i.unit) }}</small></b></td></tr>
+                }</tbody>
+              </table>
               @if (items.length > 5) { <p class="bnote">{{ items.length - 5 }} more items.</p> }
             } @else { <app-list-state [empty]="'Nothing was released ' + periodWords() + '.'" icon="box" /> }
           } @else if (pBusy() || busy()) { <p class="loadline" role="status">Loading…</p> }
@@ -116,9 +123,9 @@ const day = (d: Date) => manilaDay(d);
         <div class="bhead"><div class="named"><h2 id="rs-h">Stock on hand</h2></div>@if (lots().length) { <span class="bnote">{{ stockLine() }}</span> }</div>
         @if (lots().length) {
           <ul class="bars">@for (l of lowFirst().slice(0, 5); track l.lot_id) {
-            <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · {{ batchName(l.lot_code) }}</span></span>
+            <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · <span class="code">{{ batchName(l.lot_code) }}</span></span></span>
               <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
-              <span class="bv">{{ l.balance.available === null ? 'Not recorded' : q(l.balance.available) }} <small>available of {{ l.balance.on_hand === null ? 'Not recorded' : q(l.balance.on_hand) }} {{ l.unit.unit_code }}</small></span>
+              <span class="bv">{{ l.balance.available === null ? 'Not recorded' : q(l.balance.available) }} <small>available of {{ l.balance.on_hand === null ? 'Not recorded' : q(l.balance.on_hand) }} {{ unitFor(l.balance.on_hand, l.unit.unit_code) }}</small></span>
               <span [class]="'tag ' + (l.balance.low_stock ? 'tone-gold' : l.balance.low_stock === false ? 'tone-green' : 'tone-slate')">{{ l.balance.low_stock ? 'Low' : l.balance.low_stock === false ? 'OK' : 'Unknown' }}</span></li>
           }</ul>
           <a class="bfoot link" [routerLink]="[base, 'inventory']">See all stock ({{ inv()!.warehouses.length }} {{ inv()!.warehouses.length === 1 ? 'warehouse' : 'warehouses' }})</a>
@@ -146,14 +153,12 @@ const day = (d: Date) => manilaDay(d);
     .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); max-width: 100%; min-width: 0; }
     /* the period list never runs past a phone screen (designer, 9 Dec 2026) */
     .filters .vfield { max-width: 100%; min-width: 0; } .filters .vfield select { flex: 1 1 auto; min-width: 0; text-overflow: ellipsis; }
-    .rb td.w { width: 45%; } .rb .r { font-variant-numeric: tabular-nums; } .rb tbody tr { cursor: default; } .rb b { font-weight: 500; color: var(--ink); }
-    .rb .bar { display: block; height: 10px; }
-    .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .items li { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--text); } .items li:first-child { border-top: 0; }
-    .items b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; } .items small { color: var(--muted); font-weight: 400; }
+    .rb td.w, .ri td.w { width: 45%; } .rb .r, .ri .r { font-variant-numeric: tabular-nums; } .rb tbody tr, .ri tbody tr { cursor: default; } .rb b, .ri b { font-weight: 500; color: var(--ink); }
+    .rb .bar, .ri .bar { display: block; height: 10px; }
+    .ri td.w { width: 35%; } .ri td.r { white-space: nowrap; } .ri small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
     .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
     .bars li { display: grid; grid-template-columns: minmax(0, 11rem) minmax(80px, 1fr) auto auto; align-items: center; gap: var(--s-3); }
-    .bn .t { display: block; color: var(--ink); font-size: var(--fs-sm); } .bn .s { display: block; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+    .bn .t { display: block; color: var(--ink); font-size: var(--fs-sm); } .bn .s { display: block; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; } .bn .code { white-space: nowrap; }
     .bar { height: 14px; border-radius: var(--r-sm); background: var(--slate-50); overflow: hidden; }
     .bar > span { display: block; height: 100%; background: var(--brand); } .bar > span.low { background: var(--gold); }
     .bv { font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; } .bv small { color: var(--muted); font-size: var(--fs-xs); }
@@ -454,6 +459,19 @@ export class ReliefBoard {
     return rows.map((r) => ({ ...r, pct: Math.max(3, (r.releases / max) * 100) }));
   });
   protected readonly byItem = computed(() => usable(this.byItemSrc()));
+  /** Each item's share bar, against the largest amount in the same unit (packs are not compared with litres). */
+  protected readonly itemRows = computed(() => {
+    const rows = this.byItem() ?? [],
+      max = new Map<string, number>();
+    for (const r of rows) max.set(r.unit, Math.max(max.get(r.unit) ?? 0, Number(r.quantity) || 0));
+    return rows.map((r) => ({ ...r, pct: Math.max(3, ((Number(r.quantity) || 0) / (max.get(r.unit) || 1)) * 100) }));
+  });
+  protected readonly itemLine = computed(() => {
+    const n = this.itemRows().length;
+    return n + (n === 1 ? ' item ' : ' items ') + this.periodWords();
+  });
+  /** Review run 3 (19 Dec 2026): "1,200 packs", "1 pack"; measures stay as they are. */
+  protected readonly unitFor = unitFor;
   protected readonly brgyLine = computed(() => {
     const rows = this.byBrgy() ?? [];
     const n = rows.reduce((a, r) => a + r.releases, 0),

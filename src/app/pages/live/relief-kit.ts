@@ -27,8 +27,11 @@ export function officeShortName(name: string) {
 }
 
 export type ReliefTabKey = 'overview' | 'requests' | 'stock' | 'handoff';
-/** Older tab names some pages still pass: Inventory and Ledger are both the Stock tab now (owner's pick A, 17 Dec 2026). */
-export type ReliefTabInput = ReliefTabKey | 'inventory' | 'ledger';
+/**
+ * Older tab names some pages still pass: Inventory and Ledger are both the Stock tab now (owner's pick A, 17 Dec 2026).
+ * `none` is a page from the More menu (Programs & allowances, Operations): no tab is marked.
+ */
+export type ReliefTabInput = ReliefTabKey | 'inventory' | 'ledger' | 'none';
 /** One page of the relief section: its words, its route under the section, and an optional fragment or query. */
 export interface ReliefPageLink {
   key: string;
@@ -171,12 +174,15 @@ export class ReliefTabs {
   protected readonly sakuna = tabByKey('sakuna')!;
   protected readonly open = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  /** The tab to mark: Inventory and Ledger pages are the Stock tab. */
-  readonly tab = computed<ReliefTabKey>(() => {
+  /** The tab to mark: Inventory and Ledger pages are the Stock tab; a More menu page marks none. */
+  readonly tab = computed<ReliefTabKey | null>(() => {
     const a = this.active();
-    return a === 'inventory' || a === 'ledger' ? 'stock' : a;
+    return a === 'none' ? null : a === 'inventory' || a === 'ledger' ? 'stock' : a;
   });
-  protected readonly bannerDesc = computed(() => this.desc() || DESC[this.tab()]);
+  protected readonly bannerDesc = computed(() => {
+    const t = this.tab();
+    return this.desc() || (t ? DESC[t] : DESC.overview);
+  });
   protected readonly tabs = computed(() => {
     const stock = this.stock() !== false,
       n = this.counts();

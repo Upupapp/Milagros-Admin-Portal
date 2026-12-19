@@ -13,7 +13,7 @@ export type RuleEditorIntent =
 const RULE_PARTS = [
   { key: 'get', label: 'What families get' },
   { key: 'app', label: 'Resident app' },
-  { key: 'handout', label: 'Hand-out' },
+  { key: 'handout', label: 'Hand out' },
   { key: 'publish', label: 'Publish' },
 ] as const;
 type RulePart = (typeof RULE_PARTS)[number]['key'];

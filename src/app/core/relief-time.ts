@@ -11,3 +11,10 @@ export function reliefTimeFromPHT(value: string): string {
   const iso = new Date(parsed).toISOString();
   return reliefLocalTime(iso) === normalized ? iso : '';
 }
+/**
+ * Review run 3 (19 Dec 2026): a form's default time is now, to the minute (never later than now, so it is never "in
+ * the future"); `days` moves it forward, for a "check again by" default.
+ */
+export function reliefNowToMinute(days = 0, now = Date.now()): string {
+  return new Date(Math.floor(now / 60_000) * 60_000 + days * 86_400_000).toISOString();
+}

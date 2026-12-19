@@ -696,7 +696,10 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
     ]);
     expect(el.querySelector('app-relief-tabs .rsub')).toBeNull();
     expect(text()).not.toContain('Stock recording');
-    expect(text()).toContain('Double-click a batch to see its history.');
+    // Review run 3 (19 Dec 2026): no hidden double-click; the chosen batch shows a Stock history link.
+    expect(text()).toContain('Choose a batch to see what it holds and open its stock history.');
+    expect(text()).not.toContain('Double-click');
+    expect(el.querySelector('tr.lot')!.getAttribute('title')).toBeNull();
     expect(el.querySelector('tr.exp')).toBeNull();
     (el.querySelector('.rowbtn') as HTMLButtonElement).click();
     await until(
@@ -708,6 +711,10 @@ describe('board 33 B: stock actions in the header and a batch row that opens in 
     expect(exp.textContent).toContain('On hand');
     expect(exp.textContent).toContain('No starting count yet');
     expect(exp.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?lot=lot');
+    expect([...exp.querySelectorAll('a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
+      ['Receive', '/sakuna/relief-and-logistics/stock-receive?lot=lot'],
+      ['Stock history', '/sakuna/relief-and-logistics/stock-ledger?lot=lot'],
+    ]);
     expect(el.querySelector('app-page-frame a.btn.ghost')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-adjust?lot=lot');
     expect(el.querySelector('.rowbtn')!.getAttribute('aria-expanded')).toBe('true');
     page.pick('lot');

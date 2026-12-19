@@ -1,6 +1,6 @@
 import type { ReliefOperationsApi } from './relief-operations-api';
 import type { RuleContext } from './relief-operations-types';
-import { plainQty } from './relief-qty';
+import { qtyUnit } from './relief-qty';
 
 /**
  * Owner (17 Dec 2026, "why is other tulong programs like aics are here if this is in relief?"; again 19 Dec 2026, "tulong
@@ -36,7 +36,7 @@ export function ruleSummary(context: RuleContext): string {
     item = active?.material.items[0];
   if (!active || !item) return '';
   const label = context.options.items.find((i) => i.id === item.item_id)?.label ?? 'the item',
-    amount = plainQty(item.quantity_rule.amount) + ' ' + item.unit.unit_code,
+    amount = qtyUnit(item.quantity_rule.amount, item.unit.unit_code),
     who = active.material.coverage.unit === 'canonical_person' ? 'person' : 'family',
     allowance = active.material.coverage.allowance,
     // Relief plan 4.3: the allowance in the words the app shows; older rules keep their repeat rule.

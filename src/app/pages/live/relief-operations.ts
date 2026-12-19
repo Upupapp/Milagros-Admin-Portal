@@ -38,7 +38,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
   selector: 'app-relief-operations',
   imports: [FormsModule, RouterLink, ReliefTabs, Pager],
   template: `
-    <app-relief-tabs active="requests" sub="operations" desc="Relief operations: when relief is given, and which programs give it.">
+    <app-relief-tabs active="none" sub="operations" desc="Relief operations: when relief is given, and which programs give it.">
       @if (mayStart()) {
         <a inBanner class="btn primary" routerLink="/sakuna/relief-and-logistics/next-round">New operation</a>
       }
@@ -63,12 +63,17 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                       <td>{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</td>
                       <td>{{ dates(c) }}</td>
                       <td>{{ programsOf(c.id) || 'None now' }}</td>
-                      <td><span class="tag" [class.on]="isOpen(c)">{{ isOpen(c) ? 'Open' : 'Closed' }}</span></td>
+                      <!-- Review run 3 (19 Dec 2026): a closed operation's reason sits, labelled, under its status, so it
+                           no longer widens the actions column and squeezes the names. -->
+                      <td>
+                        <span class="tag" [class.on]="isOpen(c)">{{ isOpen(c) ? 'Open' : 'Closed' }}</span>
+                        @if (!isOpen(c) && c.close_reason) {
+                          <small class="why">Reason: {{ c.close_reason }}</small>
+                        }
+                      </td>
                       <td class="act">
                         @if (isOpen(c) && catalogue()) {
                           <button type="button" class="btn small" [disabled]="busy()" (click)="startClose(c)">Close operation</button>
-                        } @else if (c.close_reason) {
-                          <span class="rhint">{{ c.close_reason }}</span>
                         }
                       </td>
                     </tr>
@@ -106,7 +111,8 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             <textarea rows="2" maxlength="2000" aria-required="true" [ngModel]="reason()" (ngModelChange)="reason.set($event)" placeholder="For example: the flood response has ended"></textarea>
           </label>
           <div class="wrap">
-            <button type="button" class="btn primary" [disabled]="busy() || !reason().trim() || !impact()" (click)="close()">Close operation</button>
+            <!-- Review run 3 (19 Dec 2026): closing can't be undone, so it is the danger button, not the green one. -->
+            <button type="button" class="btn danger solid" [disabled]="busy() || !reason().trim() || !impact()" (click)="close()">Close operation</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="cancel()">Keep it open</button>
           </div>
         </section>
@@ -119,6 +125,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
     .ops b{font-weight:500;color:var(--ink)}.ops tr.sel td{background:var(--brand-wash)}
     .ops td.act{text-align:right;white-space:nowrap}
+    .ops td:first-child{min-width:14rem}.ops .why{display:block;margin-top:var(--s-1);min-width:10rem;max-width:18rem;color:var(--muted);font-size:var(--fs-xs)}
     .tag{display:inline-flex;align-items:center;padding:var(--s-0) var(--s-2);border-radius:var(--r-pill);background:var(--slate-50);color:var(--slate);font-size:var(--fs-xs)}
     .tag.on{background:var(--brand-50);color:var(--brand-700)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:600;color:var(--ink)}

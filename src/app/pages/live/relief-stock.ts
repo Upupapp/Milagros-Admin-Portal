@@ -1,6 +1,6 @@
 import { SavedCard } from '../saved-card';
 import { DidNote } from '../../core/did-note';
-import { plainQty } from '../../core/relief-qty';
+import { plainQty, unitFor } from '../../core/relief-qty';
 import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -10,7 +10,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { ApiError, describeError } from '../../core/api-client';
 import type { FieldLabels } from '../../core/api-client';
-import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
+import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
 import { ReliefReferencesPanel } from './relief-references';
 import {
   ReliefStockApi,
@@ -29,7 +29,6 @@ import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
-import { RowOpen } from '../row-open';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
 import { Pager, pageOf } from '../pager';
@@ -105,7 +104,6 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
     Icon,
     ReliefTabs,
     StockHistory,
-    RowOpen,
     SavedCard,
     Pager,
   ],
@@ -131,6 +129,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
     tr.exp{border-top:0;background:var(--brand-50)}tr.exp td{padding-top:0}
     .expin{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-5);padding-left:var(--s-1)}.expkv{display:flex;gap:var(--s-5);margin:0}.expkv dt{font-size:var(--fs-xs);color:var(--muted)}.expkv dd{margin:0;white-space:nowrap;font-size:var(--fs-md);font-weight:500;color:var(--ink)}.expkv small{font-size:var(--fs-xs);font-weight:400;color:var(--muted)}
     .expnote{flex:1 1 12rem;display:flex;flex-direction:column;gap:var(--s-0);min-width:0}.expnote p{margin:0}
+    .expacts{display:flex;flex-wrap:wrap;gap:var(--s-2)}
     .goldtx{color:var(--gold-800);font-size:var(--fs-sm)}
     .empty{color:var(--muted)}
     .rkv.four{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:640px){.rkv.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -187,6 +186,10 @@ export class ReliefStockPage {
   readonly actor = computed(() => JSON.stringify([this.access.signedIn()?.id, this.access.current().id, this.access.viewingAs()]));
   /** The warehouses, items & cycles card shows only to someone who can edit them: `core/relief-catalogue-access.ts`. */
   readonly catalogueShown = computed(() => reliefCatalogueShown(this.access, this.config));
+  /** A new system: no warehouse yet, and this person can add one (in Warehouses & items, which then fills the page). */
+  readonly noWarehouseYet = computed(
+    () => this.view === 'inventory' && this.catalogueShown() && !!this.context() && !this.context()!.warehouses.length,
+  );
   readonly canWrite = computed(
     () =>
       !this.access.viewingAs() &&
@@ -231,6 +234,8 @@ export class ReliefStockPage {
   }
   /** A batch's code as staff say it: `core/relief-batch-name.ts`. */
   readonly batchName = batchName;
+  /** Review run 3 (19 Dec 2026): "100 packs", "1 pack"; measures stay as they are. */
+  readonly unitFor = unitFor;
   quantity(value: string | null) {
     return value === null ? 'Not counted' : plainQty(value);
   }
@@ -421,7 +426,7 @@ export class ReliefStockPage {
     this.entries.set([]);
     this.outcome.set(null);
     // Owner (17 Dec 2026): the time it arrived starts at now; staff change it only for an earlier delivery.
-    this.input.set({ ...blank(), occurred_at: new Date(Math.floor(Date.now() / 1000) * 1000).toISOString() });
+    this.input.set({ ...blank(), occurred_at: reliefNowToMinute() });
     this.error.set('');
     const epoch = this.epoch;
     this.busy.set(true);

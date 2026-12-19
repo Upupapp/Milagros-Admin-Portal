@@ -33,7 +33,7 @@ describe('Flow 3: the relief request stepper', () => {
       '/sakuna/relief-and-logistics/needs/intake-1/decision',
     ]);
     expect(el.querySelector('[aria-current="step"]')?.textContent).toContain('Past relief');
-    expect(el.querySelector('.later')?.textContent).toContain('Hand-out');
+    expect(el.querySelector('.later')?.textContent).toContain('Hand out');
   });
 
   it('opens the hand-out once the request is approved', async () => {
@@ -107,7 +107,7 @@ describe('Flow 3 (16 Dec 2026): the steps bar says what to do and what the app s
     const el = await render('decision', 'approved', true);
     const apps = Array.from(el.querySelectorAll('.app')).map((a) => a.textContent?.trim());
     expect(apps).toEqual(['app: Under review', 'app: Under review', 'app: Under review', 'app: Approved', 'app: Collected']);
-    expect(el.querySelector('.guide')?.textContent).toContain('Next: step 5, Hand-out');
+    expect(el.querySelector('.guide')?.textContent).toContain('Next: step 5, Hand out');
     expect(el.querySelector('.appnow')?.textContent).toContain('Approved');
     expect(reliefGuide('handout', 'received')).toContain('Collected');
   });

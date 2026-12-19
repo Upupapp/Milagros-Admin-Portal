@@ -303,6 +303,16 @@ describe('ReliefReferencesPanel', () => {
     expect(x.el().querySelector('input[name=ref-name]')).toBeNull();
   });
 
+  it('on a new system says "No warehouse yet." and where to add one; "assigned" only to staff with a warehouse list (review run 3)', async () => {
+    const all = await setup({ ctx: context({ warehouse_ids: null, office_ids: null }) });
+    expect(all.render()).toContain('No warehouse yet. Add one with New warehouse.');
+    expect(all.text()).not.toContain('assigned to you');
+    expect([...all.el().querySelectorAll('button')].some((b) => b.textContent!.includes('New warehouse'))).toBe(true);
+    TestBed.resetTestingModule();
+    const listed = await setup();
+    expect(listed.render()).toContain('No warehouse is assigned to you yet.');
+  });
+
   it('names offices from the relief context, without the fallback office list', async () => {
     const staff = await setup();
     expect(staff.panel.offices()).toEqual([{ id: office, name: 'Sample office' }]);

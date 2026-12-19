@@ -1,5 +1,5 @@
 import { batchName } from '../core/relief-batch-name';
-import { plainQty } from '../core/relief-qty';
+import { plainQty, qtyUnit, unitFor } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -348,8 +348,16 @@ export class ReliefPhysicalEditor {
   }
   /** Flow 3 (16 Dec 2026): amounts as plain numbers, the app's word for the stage, and the one step that is next. */
   protected readonly q = plainQty;
+  /** Review run 3 (19 Dec 2026): "100 packs", "1 pack". */
+  protected readonly qu = qtyUnit;
+  protected readonly unitFor = unitFor;
   /** Set once the person chose Reserve stock: the page then shows only the step-by-step forms, not the all-at-once card. */
   readonly stepwise = signal(false);
+  /**
+   * Review run 3 (19 Dec 2026): while "Do all three steps at once" is offered, it holds the one green button; the
+   * step-by-step buttons are plain, so the one-confirmation path is the obvious one.
+   */
+  protected readonly oneGo = computed(() => !this.handBlockers().length && !this.stepwise());
   protected readonly appWord = reliefAppWord;
   readonly nextKind = computed<T.B2Kind | null>(() => {
     const c = this.context();

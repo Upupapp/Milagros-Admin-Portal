@@ -16,7 +16,7 @@ import {
   exactDecimalValid,
 } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount } from '../../core/stock-correction-api';
-import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
+import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
@@ -337,7 +337,7 @@ export class StockCorrectionPage {
         if (l.lot_id !== id) throw new ApiError(409, 'TARGET_MISMATCH', 'Returned batch differs');
         this.selected.set(l);
         // As on Receive stock: the count time starts at now, and can be changed.
-        if (!this.input().occurred) this.input.update((d) => ({ ...d, occurred: new Date(Date.now() - 1000).toISOString() }));
+        if (!this.input().occurred) this.input.update((d) => ({ ...d, occurred: reliefNowToMinute() }));
         // Who counted starts as this person; they add how, or change it.
         if (!this.input().source)
           this.input.update((d) => ({ ...d, source: 'Counted by ' + (this.access.signedIn()?.name || this.access.current().name) }));

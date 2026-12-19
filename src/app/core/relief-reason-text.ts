@@ -131,7 +131,7 @@ const TEXT: Record<string, string> = {
 
   // Decision
   MANUAL_DECISION_UNAVAILABLE:
-    'Approve opens once the checks above are done: a program chosen, past relief checked and the family eligible.',
+    'You can approve once the checks above are done: a program chosen, past relief checked and the family eligible.',
   DECISION_STAGE_REQUIRED: 'A request gets one decision, while it is under review.',
   DECISION_CONFIGURATION_CHANGED: 'The program or its rules changed. Choose a current program for this request first.',
   DECISION_LINE_CHANGED: 'Approve exactly the item and quantity chosen for this request.',

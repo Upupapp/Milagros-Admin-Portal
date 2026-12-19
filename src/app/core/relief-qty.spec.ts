@@ -1,4 +1,4 @@
-import { plainQty } from './relief-qty';
+import { plainQty, qtyUnit, unitFor } from './relief-qty';
 
 describe('Flow 3 (16 Dec 2026): amounts read as plain numbers', () => {
   it('drops only the trailing zeros after the point', () => {
@@ -7,5 +7,28 @@ describe('Flow 3 (16 Dec 2026): amounts read as plain numbers', () => {
     expect(plainQty('100')).toBe('100');
     expect(plainQty('10.05')).toBe('10.05');
     expect(plainQty(null)).toBe('');
+  });
+});
+
+describe('review run 3 (19 Dec 2026): a count noun takes its plural', () => {
+  it('pluralises common count nouns when the amount is not 1', () => {
+    expect(qtyUnit('100.000', 'pack')).toBe('100 packs');
+    expect(qtyUnit('0', 'pack')).toBe('0 packs');
+    expect(qtyUnit('1.000', 'pack')).toBe('1 pack');
+    expect(qtyUnit(1, 'sack')).toBe('1 sack');
+    expect(qtyUnit('2', 'box')).toBe('2 boxes');
+    expect(qtyUnit('3', 'pouch')).toBe('3 pouches');
+    expect(qtyUnit('12', 'piece')).toBe('12 pieces');
+    expect(qtyUnit('5', 'food pack')).toBe('5 food packs');
+    expect(qtyUnit('5', 'PACK')).toBe('5 PACKS');
+    expect(qtyUnit('1.5', 'bottle')).toBe('1.5 bottles');
+  });
+  it('leaves measures, unknown units and unknown amounts as they are', () => {
+    for (const unit of ['kg', 'g', 'L', 'ml', 'litre', 'gallon', 'packs', 'pc']) expect(qtyUnit('25', unit)).toBe('25 ' + unit);
+    expect(unitFor(null, 'pack')).toBe('pack');
+    expect(unitFor('', 'pack')).toBe('pack');
+    expect(unitFor('not a number', 'pack')).toBe('pack');
+    expect(qtyUnit(null, 'pack')).toBe('pack');
+    expect(unitFor('3', '')).toBe('');
   });
 });

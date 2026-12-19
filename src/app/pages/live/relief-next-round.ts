@@ -51,7 +51,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
   imports: [FormsModule, RouterLink, Icon, SavedCard, ReliefTabs],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="requests" sub="operations" desc="Start a new relief operation, after a disaster or when regular relief ends." />
+      <app-relief-tabs active="none" sub="operations" desc="Start a new relief operation, after a disaster or when regular relief ends." />
     }
     <header class="rhead">
       <h2>New relief operation</h2>
@@ -213,7 +213,10 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                   <b>{{ waitingPacks() }}{{ waitingMore() ? '+' : '' }} {{ waitingPacks() === 1 ? 'family is' : 'families are' }}</b> approved in {{ programs()[0].label }} and
                   {{ waitingPacks() === 1 ? 'has' : 'have' }} not collected.
                 }
-                Their packs stay valid after the new operation starts: hand them out as usual.
+                <!-- Review run 3 (19 Dec 2026): said only when a family may still be waiting to collect. -->
+                @if (waitingPacks() !== 0) {
+                  Their packs stay valid after the new operation starts: hand them out as usual.
+                }
               </p>
             }
             @if (problem()) {
@@ -273,7 +276,8 @@ export class ReliefNextRoundPage {
   protected openEnded(r: { opens_at: string; closes_at: string }) {
     return Date.parse(r.closes_at) - Date.parse(r.opens_at) > 200 * 86400_000;
   }
-  protected readonly local = (v: string) => (v ? reliefLocalTime(v) : '');
+  /** Review run 3 (19 Dec 2026): to the minute, as the field steps; never seconds. */
+  protected readonly local = (v: string) => (v ? reliefLocalTime(v).slice(0, 16) : '');
   readonly kind = signal<Kind | ''>('');
   readonly event = signal('');
   readonly name = signal('');
@@ -388,7 +392,7 @@ export class ReliefNextRoundPage {
   choose(kind: Kind) {
     if (this.busy()) return;
     this.kind.set(kind);
-    const now = Date.now() - 60_000,
+    const now = Math.floor((Date.now() - 60_000) / 60_000) * 60_000,
       closes = kind === 'regular' ? addMonths(now, 3) : now + 365 * 86400_000;
     this.opens.set(new Date(now).toISOString());
     this.closes.set(new Date(closes).toISOString());

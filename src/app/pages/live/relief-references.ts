@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
-import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
+import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
 import { exactDecimalValid } from '../../core/relief-stock-api';
 import { ReliefApi, reliefOfficeChoices } from '../../core/relief-api';
 import type {
@@ -515,16 +515,15 @@ export class ReliefReferencesPanel {
    * in the portal), checked now, and check again in a year. All stay editable.
    */
   private fillCommon() {
-    const now = Date.now(),
-      offices = this.offices(),
+    const offices = this.offices(),
       office = offices.length === 1 ? offices[0]!.id : '',
       name = this.access.signedIn()?.name || this.access.current().name;
     this.draft.update((d) => ({
       ...d,
       office_id: d.office_id || office,
       source: d.source || 'Entered in the admin portal by ' + name,
-      checked_at: d.checked_at || new Date(now - 60_000).toISOString(),
-      expires_at: d.expires_at || new Date(now + 365 * 86400_000).toISOString(),
+      checked_at: d.checked_at || reliefNowToMinute(),
+      expires_at: d.expires_at || reliefNowToMinute(365),
     }));
   }
   set<K extends DraftField>(key: K, value: ReferenceDraft[K]) {

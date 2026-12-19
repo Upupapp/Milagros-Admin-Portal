@@ -284,7 +284,7 @@ describe('New-user walk (16 Dec 2026): a grey Save says what is missing', () => 
     page.reviewed.set(true);
     expect(page.decideBlocker()).toBe('');
     page.update('decision', 'approve');
-    expect(page.decideBlocker()).toBe('Approve opens once the checks above are done.');
+    expect(page.decideBlocker()).toBe('You can approve once the checks above are done.');
   });
 });
 
@@ -294,6 +294,29 @@ describe('relief plan 4.3 and 4.5: the allowance and the waiting list', () => {
     const c = context();
     fixture.componentRef.setInput('context', {
       ...c,
+      coverage: { ...c.coverage, status: 'current' },
+      evaluation: {
+        status: 'ineligible',
+        intake_id: id(2),
+        intake_version: 3,
+        operation_version: 2,
+        mapping_version: 1,
+        publication_id: id(11),
+        publication_revision: 1,
+        material_hash: 'a'.repeat(64),
+        identity_fingerprint: 'SYNTHETIC fingerprint',
+        coverage_generation: 'SYNTHETIC generation',
+        binding: null,
+        reasons: [{ code: 'RELIEF_NOT_YET_ELIGIBLE', detail: 'SYNTHETIC' }],
+        evaluated_at: time,
+        valid_until: null,
+        manual_approval_recorded: false,
+        stock_effect: 'none',
+      },
+      capabilities: {
+        approve: { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'SYNTHETIC' }] },
+        decline: { allowed: true, reasons: [] },
+      },
       allowance: {
         can_get_now: false,
         next_pack_date: '2026-12-17',
@@ -318,7 +341,18 @@ describe('relief plan 4.3 and 4.5: the allowance and the waiting list', () => {
     expect(box.textContent).toContain('Each family gets 1 pack of Sample family food pack every 7 days.');
     expect(box.textContent).toContain('10 Dec 2026 · 1 pack');
     expect(box.textContent).toContain('17 Dec 2026');
-    const wait = [...box.querySelectorAll('button')].find((b) => b.textContent!.includes('Put on the waiting list'))!;
+    // Review run 3 (19 Dec 2026): Eligibility says "Not yet" with the date and a clock, never a bare number.
+    const eligibility = [...el.querySelectorAll('.checklist li')].find((li) => li.textContent!.includes('Eligibility'))!;
+    expect(eligibility.textContent).toContain('Not yet · next pack 17 Dec 2026');
+    expect(eligibility.textContent).not.toContain('Not eligible');
+    expect(eligibility.querySelector('.mark app-icon')).toBeTruthy();
+    expect(eligibility.querySelector('.ckn')).toBeNull();
+    expect(el.textContent).not.toContain('Approve opens');
+    expect(el.textContent).not.toContain('You can approve once');
+    // The waiting list sits with the decision choices, not in the allowance box.
+    expect([...box.querySelectorAll('button')].some((b) => b.textContent!.includes('Put on the waiting list'))).toBe(false);
+    const decision = [...el.querySelectorAll('section')].find((s) => s.querySelector('input[name=decision]'))!;
+    const wait = [...decision.querySelectorAll('button')].find((b) => b.textContent!.includes('Put on the waiting list'))!;
     wait.click();
     expect(intents).toEqual([{ kind: 'waiting' }]);
   });

@@ -50,14 +50,16 @@
   <div class="racts"><button class="btn" (click)="load()">Retry stock access</button></div>
 </section>
 }
-<div class="rsplit stockgrid" [class.solo]="view !== 'inventory' || !context() || !catalogueShown()">
+<!-- Review run 3 (19 Dec 2026): with no warehouse yet, someone who can add one sees Warehouses & items across the page,
+     not an empty filter card beside it. -->
+<div class="rsplit stockgrid" [class.solo]="view !== 'inventory' || !context() || !catalogueShown() || noWarehouseYet()">
   @if (context(); as c) { @if (!c.capabilities.view_inventory) {
   <section class="rcard">
     <h2>Inventory permission required</h2>
     <p>Your current access does not include the stock inventory.</p>
   </section>
   } @else {
-  <section class="rcard tcard" [hidden]="view === 'stock-ledger' && !!selected()">
+  <section class="rcard tcard" [hidden]="(view === 'stock-ledger' && !!selected()) || noWarehouseYet()">
     <h2 class="sr-only">Choose warehouse and item</h2>
     <div class="filters">
       <label class="rfield wh"
@@ -108,7 +110,7 @@
         </thead>
         <tbody>
           @for (l of pageLots(); track l.lot_id) {
-          <tr class="lot" [class.on]="selected()?.lot_id === l.lot_id" (click)="pick(l.lot_id)" [appRowOpen]="view === 'inventory' ? link('stock-ledger') : null" [appRowOpenQuery]="{ lot: l.lot_id }">
+          <tr class="lot" [class.on]="selected()?.lot_id === l.lot_id" (click)="pick(l.lot_id)">
             <th scope="row">
               <button
                 type="button"
@@ -147,11 +149,11 @@
                 <dl class="expkv">
                   <div>
                     <dt>On hand</dt>
-                    <dd>{{ quantity(s.balance.on_hand) }} <small>{{ s.unit.unit_code }}</small></dd>
+                    <dd>{{ quantity(s.balance.on_hand) }} <small>{{ unitFor(s.balance.on_hand, s.unit.unit_code) }}</small></dd>
                   </div>
                   <div>
                     <dt>Available</dt>
-                    <dd>{{ quantity(s.balance.available) }} <small>{{ s.unit.unit_code }}</small></dd>
+                    <dd>{{ quantity(s.balance.available) }} <small>{{ unitFor(s.balance.available, s.unit.unit_code) }}</small></dd>
                   </div>
                 </dl>
                 <div class="expnote">
@@ -164,16 +166,22 @@
                   </p>
                   } @else {
                   <p>
-                    Starting count {{ quantity(s.opening.declaration.quantity) }} {{ s.opening.declaration.unit.unit_code }} · {{
+                    Starting count {{ quantity(s.opening.declaration.quantity) }} {{ unitFor(s.opening.declaration.quantity, s.opening.declaration.unit.unit_code) }} · {{
                     when(s.opening.declaration.occurred_at) }}
                   </p>
                   } @for (r of s.receive.reasons; track r) { @if (r !== 'OPENING_UNKNOWN') {
                   <p class="rhint">{{ reason(r) }}</p>
                   } }
                 </div>
-                @if (context()?.capabilities?.receive_stock) {
-                <a class="btn primary" [routerLink]="link('stock-receive')" [queryParams]="{ lot: s.lot_id }">Receive</a>
-                }
+                <div class="expacts">
+                  @if (context()?.capabilities?.receive_stock) {
+                  <a class="btn primary" [routerLink]="link('stock-receive')" [queryParams]="{ lot: s.lot_id }">Receive</a>
+                  }
+                  <!-- Review run 3 (19 Dec 2026): a visible way to a batch's history, not a double-click. -->
+                  @if (context()?.capabilities?.view_ledger) {
+                  <a class="btn" [routerLink]="link('stock-ledger')" [queryParams]="{ lot: s.lot_id }"><app-icon name="list" [size]="16" />Stock history</a>
+                  }
+                </div>
               </div>
             </td>
           </tr>
@@ -188,8 +196,8 @@
     <div class="racts"><app-pager [total]="shownLots().length" [(page)]="lotPage" label="Pages of batches" /></div>
     } @if (view === 'stock-ledger' && lots().length > 1 && !selected()) {
     <p class="rhint">Choose a batch to see its history: received, held for a family and handed out.</p>
-    } @else if (view === 'inventory' && lots().length) {
-    <p class="rhint">Double-click a batch to see its history.</p>
+    } @else if (view === 'inventory' && lots().length && !selected()) {
+    <p class="rhint">Choose a batch to see what it holds@if (context()?.capabilities?.view_ledger) { and open its stock history}.</p>
     } @else if (view === 'stock-receive' && lots().length && !selected()) {
     <p class="rnote">
       Click the batch the stock goes into.@if (catalogueShown()) { No batch for it yet?
@@ -211,19 +219,19 @@
   <dl class="rkv four">
     <div>
       <dt>On hand</dt>
-      <dd>{{ quantity(l.balance.on_hand) }} <small>{{ l.unit.unit_code }}</small></dd>
+      <dd>{{ quantity(l.balance.on_hand) }} <small>{{ unitFor(l.balance.on_hand, l.unit.unit_code) }}</small></dd>
     </div>
     <div>
       <dt>Reserved</dt>
-      <dd>{{ quantity(l.balance.reserved) }} <small>{{ l.unit.unit_code }}</small></dd>
+      <dd>{{ quantity(l.balance.reserved) }} <small>{{ unitFor(l.balance.reserved, l.unit.unit_code) }}</small></dd>
     </div>
     <div>
       <dt>Quarantined</dt>
-      <dd>{{ quantity(l.balance.quarantined) }} <small>{{ l.unit.unit_code }}</small></dd>
+      <dd>{{ quantity(l.balance.quarantined) }} <small>{{ unitFor(l.balance.quarantined, l.unit.unit_code) }}</small></dd>
     </div>
     <div>
       <dt>Available</dt>
-      <dd>{{ quantity(l.balance.available) }} <small>{{ l.unit.unit_code }}</small></dd>
+      <dd>{{ quantity(l.balance.available) }} <small>{{ unitFor(l.balance.available, l.unit.unit_code) }}</small></dd>
     </div>
   </dl>
   @if (l.opening.state === 'unknown') {
@@ -240,7 +248,7 @@
   </aside>
   } @else {
   <aside class="rnote">
-    <h3>Starting count: {{ quantity(l.opening.declaration.quantity) }} {{ l.opening.declaration.unit.unit_code }}</h3>
+    <h3>Starting count: {{ quantity(l.opening.declaration.quantity) }} {{ unitFor(l.opening.declaration.quantity, l.opening.declaration.unit.unit_code) }}</h3>
     <p>
       Counted {{ when(l.opening.declaration.occurred_at) }} · saved {{ when(l.opening.declaration.recorded_at) }} · proof: {{
       l.opening.declaration.source }}
@@ -261,8 +269,8 @@
   <p>Your entries are kept. Refresh the batch to see the new numbers, then check your entry again.</p>
   <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="compare()">Refresh the batch</button></div>
   @if (latest(); as n) {
-  <p>When you started · {{ quantity(l.balance.on_hand) }} {{ l.unit.unit_code }} on hand</p>
-  <p>Now · {{ quantity(n.balance.on_hand) }} {{ n.unit.unit_code }} on hand</p>
+  <p>When you started · {{ quantity(l.balance.on_hand) }} {{ unitFor(l.balance.on_hand, l.unit.unit_code) }} on hand</p>
+  <p>Now · {{ quantity(n.balance.on_hand) }} {{ unitFor(n.balance.on_hand, n.unit.unit_code) }} on hand</p>
   <p>Your quantity: {{ input().quantity }} · source {{ input().source }}</p>
   <div class="racts">
     <button class="btn" [disabled]="!!pending()" (click)="adopt()">Use these numbers and check my entry</button>
@@ -272,7 +280,7 @@
 } @if (view === 'stock-receive' && !outcome()) {
 <form class="rcard" (ngSubmit)="submit()">
   <h2>{{ mode() === 'opening' ? 'Enter the starting count' : 'Stock received' }}</h2>
-  <p class="intobatch">Into <b>{{ l.item.name }} · {{ batchName(l.lot_code) }}</b> at {{ l.warehouse.name }} · {{ l.balance.on_hand === null ? 'no starting count yet' : 'now ' + quantity(l.balance.on_hand) + ' ' + l.unit.unit_code + ' on hand' }}</p>
+  <p class="intobatch">Into <b>{{ l.item.name }} · {{ batchName(l.lot_code) }}</b> at {{ l.warehouse.name }} · {{ l.balance.on_hand === null ? 'no starting count yet' : 'now ' + quantity(l.balance.on_hand) + ' ' + unitFor(l.balance.on_hand, l.unit.unit_code) + ' on hand' }}</p>
   @if (mode() === 'opening') {
   <p>This sets the starting count, once. Enter zero only after counting an empty batch. Corrections are made separately.</p>
   <div class="racts">
@@ -362,11 +370,11 @@
 } @if (outcome(); as o) {
 <!-- Owner (17 Dec 2026, "fix this ui"): what a receipt leaves on the page is the shared saved card. -->
 <app-saved-card
-  [title]="(o.original.kind === 'stock_opening' ? 'Starting count saved: ' : '') + quantity(o.original.quantity) + ' ' + o.original.unit.unit_code + (o.original.kind === 'stock_opening' ? '' : ' received')"
+  [title]="(o.original.kind === 'stock_opening' ? 'Starting count saved: ' : '') + quantity(o.original.quantity) + ' ' + unitFor(o.original.quantity, o.original.unit.unit_code) + (o.original.kind === 'stock_opening' ? '' : ' received')"
   [sub]="l.item.name + ' · ' + batchName(l.lot_code) + ' · ' + l.warehouse.name"
   [facts]="[
-    { label: 'On hand', value: was(o.original.before.on_hand) + ' → ' + quantity(o.original.after.on_hand) + ' ' + o.original.unit.unit_code, highlight: true },
-    { label: 'Available now', value: quantity(o.current.balance.available) + ' ' + o.current.unit.unit_code },
+    { label: 'On hand', value: was(o.original.before.on_hand) + ' → ' + quantity(o.original.after.on_hand) + ' ' + unitFor(o.original.after.on_hand, o.original.unit.unit_code), highlight: true },
+    { label: 'Available now', value: quantity(o.current.balance.available) + ' ' + unitFor(o.current.balance.available, o.current.unit.unit_code) },
     { label: o.original.kind === 'stock_opening' ? 'Counted' : 'Arrived', value: when(o.original.occurred_at) },
     { label: 'Saved', value: when(o.original.recorded_at) }
   ]"

@@ -21,7 +21,7 @@ import { BackLink } from '../back-link';
   imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs, RowOpen, SavedCard],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="requests" sub="rules" desc="What each relief program gives a family, and how often." />
+      <app-relief-tabs active="none" sub="rules" desc="What each relief program gives a family, and how often." />
     }
 
     @if (!key()) {

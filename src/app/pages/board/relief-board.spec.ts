@@ -92,7 +92,10 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     );
     expect(rows).toEqual(['Tawad 3 5', 'Bacolod 1 2']);
     expect(card('rb-h').textContent).toContain('25 barangays: no releases this week');
-    expect(words(card('ri-h'))).toEqual(['Sample food pack', '1,200 pack', 'Sample drinking water', '480.5 litre']);
+    // Review run 3 (19 Dec 2026): a count noun in its plural, a measure as it is; a share bar fills each row.
+    expect(words(card('ri-h')).filter(Boolean)).toEqual(['Sample food pack', '1,200 packs', 'Sample drinking water', '480.5 litre']);
+    expect(card('ri-h').textContent).toContain('2 items this week');
+    expect(card('ri-h').querySelectorAll('tbody .bar').length).toBe(2);
   });
 
   it('the Period reads the summary for its own dates; the week is the page’s own read', async () => {

@@ -59,8 +59,12 @@ describe('StockHistory', () => {
     ]);
     const [first, second] = [...el.querySelectorAll('tbody tr')].map((tr) => tr.textContent!.replace(/\s+/g, ' '));
     expect(first).toContain('Starting count');
-    expect(first).toContain('was not counted yet');
     expect(first).not.toContain('Unknown');
+    // Review run 3 (19 Dec 2026): said once, with the row's "What happened", never under each count.
+    const row = el.querySelectorAll('tbody tr')[0]!,
+      cells = [...row.querySelectorAll('td')].map((td) => td.textContent!.replace(/\s+/g, ' ').trim());
+    expect(row.querySelector('th')!.textContent!.replace(/\s+/g, ' ')).toContain('Before this: not counted yet');
+    expect(cells.slice(1, 4)).toEqual(['5', '0', '0']);
     expect(second).toContain('Reserved for a request');
     expect(second).toContain('2 kg');
     expect(second).toContain('was 0');
@@ -93,5 +97,14 @@ describe('StockHistory', () => {
       'Family moved away',
       'Delivery receipt DR-1 Second truck',
     ]);
+  });
+
+  it('writes a count noun in its plural: "100 packs", "1 pack" (review run 3, 19 Dec 2026)', () => {
+    const pack = { unit_code: 'pack', precision: 0, item_version: 1 };
+    const el = render([
+      entry({ kind: 'stock_receive', movement_id: 'receive', quantity: '100.000', unit: pack }),
+      entry({ kind: 'stock_release', movement_id: 'release', quantity: '1.000', unit: pack }),
+    ]);
+    expect([...el.querySelectorAll('tbody th small:first-of-type')].map((s) => s.textContent!.trim())).toEqual(['100 packs', '1 pack']);
   });
 });

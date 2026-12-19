@@ -45,6 +45,13 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(h.el.textContent).toContain('Scan a family’s relief QR to hand out what was approved.');
   });
 
+  it('marks no tab on a More menu page such as Operations (review run 3, 19 Dec 2026)', () => {
+    const x = render({ active: 'none', sub: 'operations', desc: 'Relief operations.' });
+    expect(x.links('.rtabs a[aria-current="page"]')).toEqual([]);
+    expect(x.links('.rtabs a.on')).toEqual([]);
+    expect(x.el.textContent).toContain('Relief operations.');
+  });
+
   it('puts the page’s buttons in the banner and its aside at the right of the tabs', () => {
     TestBed.configureTestingModule({ imports: [WithActions], providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(WithActions);

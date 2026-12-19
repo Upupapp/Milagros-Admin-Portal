@@ -1,5 +1,5 @@
 import { batchName } from '../core/relief-batch-name';
-import { plainQty } from '../core/relief-qty';
+import { plainQty, qtyUnit, unitFor } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -135,6 +135,9 @@ export class ReliefStockSelector {
     this.previousSelection.set('');
   }
   protected readonly q = plainQty;
+  /** Review run 3 (19 Dec 2026): "100 packs", "1 pack". */
+  protected readonly qu = qtyUnit;
+  protected readonly unitFor = unitFor;
   chooseWarehouse(value: string) {
     if (this.locked()) return;
     this.warehouse.set(value);

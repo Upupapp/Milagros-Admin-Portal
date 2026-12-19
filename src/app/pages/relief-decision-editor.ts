@@ -1,4 +1,4 @@
-import { plainQty } from '../core/relief-qty';
+import { plainQty, qtyUnit } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -43,6 +43,8 @@ export class ReliefDecisionEditor {
   /** Redesign A (16 Dec 2026): inside the request page's step card, which already shows the program and past relief. */
   readonly embedded = input(false);
   protected readonly plainQty = plainQty;
+  /** Review run 3 (19 Dec 2026): "100 packs", "1 pack". */
+  protected readonly qu = qtyUnit;
   readonly noteAllowed = input(false);
   readonly busy = input(false);
   readonly blocked = input(false);
@@ -74,6 +76,36 @@ export class ReliefDecisionEditor {
       !decisionOpen(this.context()),
   );
   protected readonly isOpen = computed(() => decisionOpen(this.context()));
+  /** Review run 3 (19 Dec 2026): the next pack date alone stops the pack, so Eligibility says "Not yet" as the allowance does. */
+  protected readonly notYet = computed(() => {
+    const c = this.context();
+    return c.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE' && c.evaluation?.status !== 'eligible';
+  });
+  /** Relief plan 4.5: the waiting list is offered beside the decision while the request is under review. */
+  protected readonly waitingOffered = computed(() => {
+    const c = this.context();
+    return c.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE' && c.intake.stage === 'under_review' && !c.manual_decision;
+  });
+  /** The Eligibility row's word: "Not yet" with the next pack date when only the allowance stops the pack. */
+  protected eligibilityWord(status: string) {
+    if (this.notYet()) {
+      const next = this.day(this.context().allowance?.next_pack_date);
+      return next ? `Not yet · next pack ${next}` : 'Not yet';
+    }
+    return status === 'eligible'
+      ? 'Eligible'
+      : status === 'ineligible'
+        ? 'Not eligible'
+        : status === 'needs_configuration'
+          ? 'Program rules not set up yet'
+          : 'Needs checking first';
+  }
+  /** Why Approve is not open, plainly; left out when the waiting list beside it already says "Not yet". */
+  protected approveNotes() {
+    return this.context()
+      .capabilities.approve.reasons.filter((r) => !(this.notYet() && r.code === 'MANUAL_DECISION_UNAVAILABLE'))
+      .map((r) => (r.code === 'MANUAL_DECISION_UNAVAILABLE' ? this.text(r.code) : `To approve: ${this.text(r.code)}`));
+  }
   protected readonly appealing = computed(() => this.context().intake.stage === 'appeal_under_review');
   protected readonly makeUpReasons = MAKE_UP_REASONS;
   /** Relief plan 4.6: the reason's words for a saved make-up pack. */
@@ -143,7 +175,7 @@ export class ReliefDecisionEditor {
     const f = this.form();
     if (this.locked()) return '';
     if (!f.decision) return 'Choose Approve or Decline.';
-    if (f.decision === 'approve' && !this.mayApprove()) return 'Approve opens once the checks above are done.';
+    if (f.decision === 'approve' && !this.mayApprove()) return 'You can approve once the checks above are done.';
     if (f.decision === 'approve' && !this.quantityValid()) {
       const m = this.context().mapping;
       return m
