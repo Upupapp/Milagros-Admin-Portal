@@ -273,6 +273,8 @@ describe('staff creation command and identity boundary', () => {
       () => s.fixture.detectChanges(),
     );
     expect(s.api.create.mock.calls[0][0]).toMatchObject({ scope: ['b1'] });
+    // A whole-LGU role never takes barangays with it (the server would refuse them on the barangays field).
+    expect(s.api.applyRole).toHaveBeenCalledExactlyOnceWith('u1', role.key, 1, undefined);
     expect(s.api.setScope).toHaveBeenCalledWith('u1', ['Synthetic barangay'], {}, 2);
   });
   it('rejects malformed retained payloads and cross-actor markers', () => {
@@ -280,6 +282,81 @@ describe('staff creation command and identity boundary', () => {
     expect(validStaffCreatePending(p, 'a')).toBe(true);
     expect(validStaffCreatePending(p, 'b')).toBe(false);
     expect(validStaffCreatePending({ ...p, body: { ...p.body, password: 'not-allowed' } }, 'a')).toBe(false);
+  });
+});
+
+describe('Create staff account: a barangay role gets its barangays in the same write (backend 1f26626, 19 Dec 2026)', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
+  const items = { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'], Roles: ['View'] };
+  const giver: Person = { ...person, tabs: { access: { subs: ['admin-users', 'permissions', 'roles'], items } } };
+  const role = { key: 'synthetic-brgy-role', title: 'Synthetic barangay role', scope: 'barangay', office: '', grant: {} };
+  const given = (scope: string[]) => ({ ...detail(), role_key: role.key, role: role.title, scope, version: 2 });
+  async function createWith(applyRole: ReturnType<typeof vi.fn>, actor: Person = giver) {
+    const setScope = vi.fn(async () => ({ ...given(['Synthetic barangay']), version: 3 }));
+    const s = setup({ person: actor, api: { roles: vi.fn(async () => ({ items: [role] })), applyRole, setScope } });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.catalog() && !s.page.busy() && s.page.roles().length === 1,
+      () => s.fixture.detectChanges(),
+    );
+    s.page.set('name', 'Synthetic new staff');
+    s.page.set('email', 'new@example.test');
+    s.page.chooseRole(role.key);
+    s.page.toggle('b1', true);
+    void s.page.create();
+    return { ...s, setScope, navigate };
+  }
+
+  it('sends the chosen barangays with the role and nothing else when this server saves them', async () => {
+    const s = await createWith(vi.fn(async () => given(['Synthetic barangay'])));
+    await until(
+      () => s.navigate.mock.calls.length === 1,
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.api.applyRole).toHaveBeenCalledExactlyOnceWith('u1', role.key, 1, ['b1']);
+    expect(s.setScope).not.toHaveBeenCalled();
+  });
+
+  it('saves them on their own afterwards, as before, when an older server leaves them out', async () => {
+    const s = await createWith(vi.fn(async () => given([])));
+    await until(
+      () => s.setScope.mock.calls.length === 1,
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.api.applyRole).toHaveBeenCalledExactlyOnceWith('u1', role.key, 1, ['b1']);
+    expect(s.setScope).toHaveBeenCalledWith('u1', ['Synthetic barangay'], {}, 2);
+  });
+
+  it('without Permissions, gives the role alone, as before, and says the barangays were not set', async () => {
+    const noPermissions: Person = { ...person, tabs: { access: { subs: ['admin-users', 'roles'], items } } };
+    const s = await createWith(
+      vi.fn(async () => given([])),
+      noPermissions,
+    );
+    await until(
+      () => s.navigate.mock.calls.length === 1,
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.api.applyRole).toHaveBeenCalledExactlyOnceWith('u1', role.key, 1, undefined);
+    expect(s.setScope).not.toHaveBeenCalled();
+  });
+
+  it('names the Barangays field when the server refuses the barangays, and sends nothing more', async () => {
+    const refused = new ApiError(400, 'VALIDATION_FAILED', 'x', [
+      { path: '/barangays', message: 'Unknown barangay: Synthetic place.', field: 'barangays' },
+    ]);
+    const s = await createWith(vi.fn().mockRejectedValue(refused));
+    await until(
+      () => !!s.page.roleProblem(),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.page.roleProblem()).toBe(
+      "The account was created, but the role Synthetic barangay role couldn't be given (Some details need fixing. Barangays: unknown barangay: Synthetic place.). Give it on their page.",
+    );
+    expect(s.setScope).not.toHaveBeenCalled();
+    expect(s.navigate).not.toHaveBeenCalled();
   });
 });
 

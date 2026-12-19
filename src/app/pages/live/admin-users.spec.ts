@@ -148,6 +148,81 @@ describe('A5 admin users (API mode)', () => {
     expect(changedRole(log[1])).toBe(true);
   });
 
+  /**
+   * Put back of a barangay role after a whole-LGU one, against this server (backend 1f26626: the barangays go with the
+   * role), an older one that drops them, and one that refuses them as an unknown field. Returns what was sent.
+   */
+  async function putBackAgainst(server: 'new' | 'older' | 'strict') {
+    const catalog = {
+      schema_version: 1,
+      server_time: '2026-12-19T00:00:00Z',
+      capabilities: { grant: true, revoke: true },
+      tabs: [],
+      barangays: [
+        { id: 'bg1', name: 'Tawad' },
+        { id: 'bg2', name: 'Bacolod' },
+      ],
+    };
+    const tabs = fa.users[1].person.tabs;
+    Object.assign(fa.users[1], { role_key: 'desk-clerk', role: 'Desk clerk', scope: 'lgu' });
+    const was = { roleKey: 'mswdo-staff', role: 'MSWDO staff', scope: ['Tawad', 'Bacolod'], tabs };
+    const now = { roleKey: 'desk-clerk', role: 'Desk clerk', scope: 'lgu', tabs };
+    api.on((c) => {
+      if (c.method === 'GET' && c.path === '/staff/audit-log')
+        return { status: 200, body: { items: [{ at: '2026-12-19T08:00:00Z', before: was, after: now }], next_cursor: null } };
+      if (c.method === 'GET' && c.path === '/staff/access/catalog') return { status: 200, body: catalog };
+      if (c.method !== 'POST' || c.path !== '/staff/users/u-m2/apply-role') return undefined;
+      const b = c.body as { role_key: string; barangays?: string[]; expected_version: number };
+      if (server === 'strict' && b.barangays)
+        return envelope(400, 'VALIDATION_FAILED', 'Remove the unknown field "barangays"', {
+          details: [{ path: '', message: 'Unrecognized key: "barangays"', params: { keys: ['barangays'] } }],
+        });
+      const u = fa.users[1];
+      if (b.expected_version !== u.version) return envelope(409, 'VERSION_CONFLICT');
+      const names = new Map(catalog.barangays.map((x) => [x.id, x.name] as const));
+      // A barangay role keeps the barangays they had (none after the whole LGU); this server takes the ones sent instead.
+      const scope = server === 'new' && b.barangays ? b.barangays.map((id) => names.get(id)!) : u.scope === 'lgu' ? [] : u.scope;
+      Object.assign(u, { role_key: b.role_key, role: 'MSWDO staff', scope, version: u.version + 1 });
+      return { status: 200, body: structuredClone(u) };
+    }, true);
+    const { body, settle, text, click } = await open();
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('MSWDO Staff 2', 'td button');
+    // The roles are read (Back to the role's access needs the role), so Put back knows MSWDO staff is a barangay role.
+    await settle(
+      () => !!body.querySelector('button[aria-label="Put back the old role of MSWDO Staff 2"]') && !!body.querySelector('button.reset'),
+    );
+    body.querySelector<HTMLButtonElement>('button[aria-label="Put back the old role of MSWDO Staff 2"]')!.click();
+    await settle(() => text().includes('MSWDO Staff 2 has the role MSWDO staff again, with the pages and barangays they had.'));
+    return {
+      applied: calls('/staff/users/u-m2/apply-role', 'POST').map((c) => c.body),
+      saved: calls('/staff/users/u-m2/grants', 'PUT').map((c) => c.body as { scope: unknown }),
+      tabs,
+    };
+  }
+
+  it('Put back gives a barangay role its barangays with the role, in one write, on this server (backend 1f26626)', async () => {
+    const r = await putBackAgainst('new');
+    expect(r.applied).toEqual([{ role_key: 'mswdo-staff', barangays: ['bg1', 'bg2'], expected_version: 1 }]);
+    expect(r.saved).toEqual([]);
+    expect(fa.users[1].scope).toEqual(['Tawad', 'Bacolod']);
+  });
+
+  it('Put back saves the barangays on their own, as before, when an older server drops them', async () => {
+    const r = await putBackAgainst('older');
+    expect(r.applied).toEqual([{ role_key: 'mswdo-staff', barangays: ['bg1', 'bg2'], expected_version: 1 }]);
+    expect(r.saved).toEqual([{ scope: ['Tawad', 'Bacolod'], tabs: r.tabs, expected_version: 2 }]);
+  });
+
+  it('Put back asks again without the barangays when a server refuses them as unknown, then saves them on their own', async () => {
+    const r = await putBackAgainst('strict');
+    expect(r.applied).toEqual([
+      { role_key: 'mswdo-staff', barangays: ['bg1', 'bg2'], expected_version: 1 },
+      { role_key: 'mswdo-staff', expected_version: 1 },
+    ]);
+    expect(r.saved).toEqual([{ scope: ['Tawad', 'Bacolod'], tabs: r.tabs, expected_version: 2 }]);
+  });
+
   it('names the offices in the Emergency contacts row without the Coordination directory (live test, 19 Dec 2026)', async () => {
     const me = adminMe(['admin-users', 'permissions'], { 'Admin users': ['View'], Permissions: ['View', 'Grant', 'Revoke'] });
     const office = { id: 'o-mswdo', name: 'Municipal Social Welfare and Development Office' };

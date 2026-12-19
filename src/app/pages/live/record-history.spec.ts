@@ -48,7 +48,7 @@ describe('Record history page', () => {
     scope: 'lgu',
     tabs: { access: { subs: ['audit-log', 'roles'], items: { 'Audit log': ['View'], Roles: ['View'] } } },
   };
-  async function open(roles: string[]) {
+  async function open(roles: string[], deleted?: boolean) {
     const edit = {
       id: 'e1',
       at: '2026-12-19T08:05:00Z',
@@ -64,6 +64,8 @@ describe('Record history page', () => {
       request_id: null,
       before: { title: 'QA Test Role 1604', note: 'a' },
       after: { title: 'QA Test Role 1604', note: 'b' },
+      // Backend 1f26626 says whether the role is gone; an older one leaves it out.
+      ...(deleted === undefined ? {} : { entity_deleted: deleted }),
     };
     const get = vi
       .fn()
@@ -94,5 +96,14 @@ describe('Record history page', () => {
     const here = await open(['tourism', 'qa-test-role-1604']);
     await here.settle(() => !!here.el.querySelector('a[href="/access/roles?id=qa-test-role-1604"]'));
     expect(here.text()).toContain('Open the role');
+  });
+  it("follows the server's word on whether the role is gone over the roles list (backend 1f26626, 19 Dec 2026)", async () => {
+    const back = await open(['tourism'], false);
+    await back.settle(() => !!back.el.querySelector('a[href="/access/roles?id=qa-test-role-1604"]'));
+    expect(back.text()).toContain('Open the role');
+    TestBed.resetTestingModule();
+    const gone = await open(['tourism', 'qa-test-role-1604'], true);
+    await gone.settle(() => !gone.text().includes('Open the role'));
+    expect(gone.el.querySelector('a[href^="/access/roles"]')).toBeNull();
   });
 });

@@ -1,8 +1,55 @@
 import { Injectable, inject } from '@angular/core';
 import type { RoleOffices } from './roles-api';
-import { ApiClient, ApiError } from './api-client';
+import { ApiClient, ApiError, type FieldLabels } from './api-client';
 import { AdminPermissionsApi, PermissionUserDetail } from './admin-permissions-api';
-import type { Scope } from './access';
+import { canOpenSub, type Person, type Scope } from './access';
+
+/** apply-role's barangays by their visible name, so a 400 VALIDATION_FAILED on `/barangays` names the Barangays field. */
+export const APPLY_ROLE_LABELS: FieldLabels = { '/barangays': 'Barangays' };
+
+/**
+ * True when the server refused a body key it does not know (a strict schema: zod `unrecognized_keys`, or ajv
+ * `additionalProperties`). Read from `details[].params`, never from the message.
+ */
+export function refusedUnknownKey(e: unknown, key: string): boolean {
+  if (!(e instanceof ApiError) || e.status !== 400 || e.code !== 'VALIDATION_FAILED' || !Array.isArray(e.details)) return false;
+  return e.details.some((d) => {
+    const p = (d as { params?: { keys?: unknown; additionalProperty?: unknown } } | null)?.params;
+    return (Array.isArray(p?.keys) && p.keys.includes(key)) || p?.additionalProperty === key;
+  });
+}
+
+/**
+ * The barangays (catalog ids) to send with a role: only for a barangay role, only when some were chosen, and only for
+ * someone who may open Permissions, which the server asks for when they are sent (as it does for PUT grants).
+ */
+export function barangaysWithRole(me: Person, roleScope: 'lgu' | 'barangay' | undefined, ids: Scope): string[] | undefined {
+  return roleScope === 'barangay' && Array.isArray(ids) && ids.length && canOpenSub(me, 'access', 'permissions') ? [...ids] : undefined;
+}
+
+/**
+ * `POST /staff/users/:id/apply-role`. With `barangays` (catalog ids; Milagros-Backend 1f26626, 19 Dec 2026) a barangay
+ * role gets them in the same write. A server from before drops the key, so the caller compares the scope it answers
+ * (barangay names) and sends the barangays on their own as before; a server that refuses the key is asked again
+ * without it. Never pass barangays for a whole-LGU role: that is 400 VALIDATION_FAILED on `/barangays`.
+ */
+export async function postApplyRole(
+  client: ApiClient,
+  id: string,
+  roleKey: string,
+  version: number,
+  barangays?: readonly string[],
+): Promise<PermissionUserDetail> {
+  const path = '/staff/users/' + encodeURIComponent(id) + '/apply-role';
+  const body = { role_key: roleKey, expected_version: version };
+  if (!barangays?.length) return client.post<PermissionUserDetail>(path, body);
+  try {
+    return await client.post<PermissionUserDetail>(path, { ...body, barangays: [...barangays] });
+  } catch (e) {
+    if (!refusedUnknownKey(e, 'barangays')) throw e;
+    return client.post<PermissionUserDetail>(path, body);
+  }
+}
 
 export interface CreateStaffBody {
   name: string;
@@ -44,12 +91,9 @@ export class StaffCreateApi {
   roles(signal?: AbortSignal) {
     return this.client.get<{ items: StaffRoleOption[] }>('/staff/roles', { signal });
   }
-  /** Gives the new account its role (replaces its empty access with the role's). */
-  applyRole(id: string, roleKey: string, version: number) {
-    return this.client.post<PermissionUserDetail>('/staff/users/' + encodeURIComponent(id) + '/apply-role', {
-      role_key: roleKey,
-      expected_version: version,
-    });
+  /** Gives the account its role (replaces its access with the role's), and a barangay role its barangays when given. */
+  applyRole(id: string, roleKey: string, version: number, barangays?: readonly string[]) {
+    return postApplyRole(this.client, id, roleKey, version, barangays);
   }
   /** Sets the barangays chosen on the form after the role (which sets its own) is given: `PUT /staff/users/:id/grants`. */
   setScope(id: string, scope: PermissionUserDetail['scope'], tabs: PermissionUserDetail['person']['tabs'], version: number) {

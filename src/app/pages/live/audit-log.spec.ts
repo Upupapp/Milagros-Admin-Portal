@@ -212,6 +212,40 @@ describe('Audit log sentences (Flow 4)', () => {
     // Roles not read (no Roles page, or the read failed): nothing is taken as deleted.
     expect(auditRecord(edit('qa-test-role'), names).link).toBe('/access/roles');
   });
+  it('follows the server on whether a role or a staff account is gone, where it says (backend 1f26626, 19 Dec 2026)', () => {
+    const flag = (deleted?: boolean) => (deleted === undefined ? {} : { entity_deleted: deleted });
+    const role = (deleted?: boolean, action = 'role.update') =>
+      entry('r', action, 'role', { entity_id: 'qa-test-role', after: { title: 'QA Test Role' }, ...flag(deleted) });
+    const roles = new Set(['tourism']);
+    // Gone per the server: no link, even where the roles list read has it or none was read.
+    expect(auditRecord(role(true), { ...names, roles: new Set(['qa-test-role']) })).toEqual({
+      text: 'QA Test Role',
+      link: null,
+      query: null,
+    });
+    expect(auditRecord(role(true), names).link).toBeNull();
+    // There per the server: a link, even when the roles list misses it, and on the "Deleted" entry of a role put back since.
+    expect(auditRecord(role(false), { ...names, roles })).toEqual({
+      text: 'QA Test Role',
+      link: '/access/roles',
+      query: { id: 'qa-test-role' },
+    });
+    expect(auditRecord(role(false, 'role.delete'), { ...names, roles }).link).toBe('/access/roles');
+    // An older server says nothing: the roles list and the "Deleted" entry decide, as before.
+    expect(auditRecord(role(), { ...names, roles }).link).toBeNull();
+    expect(auditRecord(role(), names).link).toBe('/access/roles');
+    expect(auditRecord(role(undefined, 'role.delete'), names).link).toBeNull();
+
+    const account = (deleted?: boolean, action = 'staff_user.update') =>
+      entry('s', action, 'staff_user', { entity_id: 'gone1', after: { name: 'MSWDO Staff 9' }, ...flag(deleted) });
+    const all = { ...names, staffComplete: true };
+    expect(auditRecord(account(true), names)).toEqual({ text: 'MSWDO Staff 9', link: null, query: null });
+    expect(auditRecord(account(false), all)).toEqual({ text: 'MSWDO Staff 9', link: '/access/admin-users', query: { person: 'gone1' } });
+    // An older server: a "Deleted" entry, or an account missing from the whole staff list, has no page.
+    expect(auditRecord(account(), all).link).toBeNull();
+    expect(auditRecord(account(), names).link).toBe('/access/admin-users');
+    expect(auditRecord(account(undefined, 'staff_user.remove'), names).link).toBeNull();
+  });
   it('shows a repeat of the same entry once', () => {
     const a = entry('a', 'view_as.start', 'staff_user', { actor_user_id: 'u', entity_id: 'editor1', at: '2026-12-12T01:00:03Z' });
     const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z' };
@@ -298,6 +332,25 @@ describe('Audit log page', () => {
       link: ['/access/audit-log/history'],
       query: { entity: 'coordination_contact', id: 'c-1', name: 'Emergency contact' },
     });
+  });
+
+  it("links a role the server says is there though the roles list can't be read, and never one it says is gone", async () => {
+    const here = entry('h', 'role.update', 'role', { entity_id: 'tourism', after: { title: 'Tourism Officer' }, entity_deleted: false });
+    const gone = entry('g', 'role.update', 'role', { entity_id: 'qa-test-role', after: { title: 'QA Test Role' }, entity_deleted: true });
+    const get = vi.fn().mockImplementation(async (path: string) => {
+      if (path === '/staff/roles') throw new ApiError(403, 'MISSING_ACTION', 'no');
+      return { items: [here, gone], next_cursor: null };
+    });
+    const roles: Person = { ...me, tabs: { access: { subs: ['audit-log', 'roles'], items: { 'Audit log': ['View'] } } } };
+    const s = setup(get, roles);
+    await s.settle(() => s.rows().length === 2 && !!s.el.querySelector('tbody a'));
+    expect(Array.from(s.el.querySelectorAll('tbody a')).map((a) => a.getAttribute('href'))).toEqual(['/access/roles?id=tourism']);
+    expect(s.rows()[1]).toContain('QA Test Role');
+    // Still only for someone who can open Roles.
+    TestBed.resetTestingModule();
+    const t = setup(get);
+    await t.settle(() => t.rows().length === 2);
+    expect(t.el.querySelector('tbody a')).toBeNull();
   });
 
   it('lists every staff member in Who, reading all pages of the staff list', async () => {

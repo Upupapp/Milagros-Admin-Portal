@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, scopeChange } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
-import { StaffCreateApi, CreateStaffBody, StaffRoleOption } from '../../core/staff-create-api';
+import { APPLY_ROLE_LABELS, StaffCreateApi, CreateStaffBody, StaffRoleOption, barangaysWithRole } from '../../core/staff-create-api';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
 import { OfficeAccessApi } from '../../core/office-access-api';
@@ -441,10 +441,12 @@ export class StaffCreatePage {
     const r = this.role();
     if (!r) return;
     try {
-      let withRole = await this.api.applyRole(created.id, r.key, created.version);
+      // A barangay role takes the barangays chosen here in the same write (backend 1f26626, 19 Dec 2026).
+      const ids = barangaysWithRole(this.access.current(), r.scope, p.body.scope);
+      let withRole = await this.api.applyRole(created.id, r.key, created.version, ids);
       if (epoch !== this.epoch) return;
-      // The role sets their barangays (the whole LGU for a whole-LGU role, none for a barangay role given to a whole-LGU
-      // account), so the barangays chosen here are put back when they differ, where the server allows it.
+      // Otherwise the role sets their barangays (the whole LGU for a whole-LGU role, those they had or none for a barangay
+      // role; an older server drops the barangays sent), so the ones chosen here are sent on their own when they differ.
       const scopeWords = await this.keepChosenScope(withRole, p.body.scope).catch(
         (e: unknown) => `Their barangays couldn't be set as chosen (${describeError(e)}); set them on their page.`,
       );
@@ -466,7 +468,7 @@ export class StaffCreatePage {
     } catch (e) {
       if (epoch === this.epoch)
         this.roleProblem.set(
-          `The account was created, but the role ${r.title} couldn't be given (${describeError(e)}). Give it on their page.`,
+          `The account was created, but the role ${r.title} couldn't be given (${describeError(e, APPLY_ROLE_LABELS)}). Give it on their page.`,
         );
     }
   }

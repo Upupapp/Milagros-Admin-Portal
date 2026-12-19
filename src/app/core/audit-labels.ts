@@ -24,6 +24,11 @@ export interface AuditEntry {
   /** What the record was before and after the change (staff accounts carry the person's name and role). */
   before?: unknown;
   after?: unknown;
+  /**
+   * Backend 1f26626 (19 Dec 2026), on a role or staff account entry only: true when that role or account no longer
+   * exists, false while it does. Absent from an older server, and then the portal works it out as before.
+   */
+  entity_deleted?: boolean;
 }
 
 /** Record types, as staff call them. */
@@ -339,14 +344,25 @@ function staffLink(id: string, n?: AuditNames) {
     : { link: null, query: null };
 }
 
+/** The server's word on whether the entry's role or staff account is gone (`entity_deleted`), or null when it gave none. */
+function deletedPerServer(e: AuditEntry): boolean | null {
+  return typeof e.entity_deleted === 'boolean' ? e.entity_deleted : null;
+}
+
 /** The record an entry is about, by name where known, and where to open it (Admin users, or the contact's history). */
 export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link: string | null; query: Record<string, string> | null } {
-  if (e.entity === 'staff_user' && e.entity_id)
-    // A deleted account has no page to open.
-    return {
-      text: subjectName(e, n) || recordLabel(e.entity),
-      ...(e.action === 'staff_user.remove' ? { link: null, query: null } : staffLink(e.entity_id, n)),
-    };
+  if (e.entity === 'staff_user' && e.entity_id) {
+    // A deleted account has no page to open. The server says so where it can; else its "Deleted" entry, or (once every
+    // account is known) an account missing from the list, is taken as gone.
+    const deleted = deletedPerServer(e);
+    const link =
+      deleted === false
+        ? { link: '/access/admin-users', query: { person: e.entity_id } }
+        : deleted || e.action === 'staff_user.remove'
+          ? { link: null, query: null }
+          : staffLink(e.entity_id, n);
+    return { text: subjectName(e, n) || recordLabel(e.entity), ...link };
+  }
   if (e.entity === 'coordination_access') {
     const id = str(obj(e.after)['person_id']);
     return { text: (id && n?.people.get(id)) || recordLabel(e.entity), ...staffLink(id, n) };
@@ -368,7 +384,8 @@ export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link
   if (e.entity === 'role' && e.entity_id) {
     const title = str(obj(e.after)['title']) || str(obj(e.before)['title']);
     // A deleted role has no page (live test, 19 Dec 2026): not on its "Deleted the role" entry, nor on any entry before it.
-    const gone = e.action === 'role.delete' || (!!n?.roles && !n.roles.has(e.entity_id));
+    // The server says so where it can (and a role put back since is there again); else the roles list read decides.
+    const gone = deletedPerServer(e) ?? (e.action === 'role.delete' || (!!n?.roles && !n.roles.has(e.entity_id)));
     return gone
       ? { text: title || recordLabel(e.entity), link: null, query: null }
       : { text: title || recordLabel(e.entity), link: '/access/roles', query: { id: e.entity_id } };

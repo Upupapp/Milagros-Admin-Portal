@@ -16,6 +16,8 @@ import { load as loadSaved, save as saveSaved } from '../../core/persist';
 import { DOMAINS, DomainSpec, Holding, OfficeAccessApi, Ref, hasFunction, readsDirectory } from '../../core/office-access-api';
 import { officeFor, officeIdsFor, setUpFromRole } from '../../core/office-fill';
 import { RoleGives } from './role-gives';
+import { AdminPermissionsApi } from '../../core/admin-permissions-api';
+import { APPLY_ROLE_LABELS, barangaysWithRole, postApplyRole } from '../../core/staff-create-api';
 
 /** A role change within this long of the one before it, back to what that one replaced, is a Put back of it. */
 const PUT_BACK_WINDOW_MS = 30 * 60 * 1000;
@@ -392,6 +394,7 @@ export class LiveAdminUsers {
   private readonly me = computed(() => this.accessSvc.current());
   private readonly coord = inject(CoordinationApi);
   private readonly offices = inject(OfficeAccessApi);
+  private readonly permissions = inject(AdminPermissionsApi);
   /** Flow 4: each person's emergency contacts area in words, by person id (null when it could not be read). */
   protected readonly areas = signal<ReadonlyMap<string, string | null>>(new Map());
   private areaNames: Promise<{ barangays: Map<string, string>; offices: Map<string, string> }> | null = null;
@@ -916,13 +919,14 @@ export class LiveAdminUsers {
       let byTitle = !un.fromKey;
       if (un.fromKey)
         try {
-          await this.api.post(base + '/apply-role', { role_key: un.fromKey, expected_version: u.version });
+          await postApplyRole(this.api, u.id, un.fromKey, u.version, await this.putBackIds(un));
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 404 && e.code === 'NOT_FOUND')) throw e;
           byTitle = true;
         }
       const fresh = await this.api.get<AdminUser>(base);
       let version = fresh.version;
+      // Barangays given with the role are names here already; an older server drops them, and then they are saved here.
       if (!same(fresh.person?.tabs ?? {}, un.tabs) || !same(fresh.scope, un.scope))
         version = (await this.api.put<AdminUser>(base + '/grants', { scope: un.scope, tabs: un.tabs, expected_version: version })).version;
       // A role that isn't one of the roles: its title back, which also ends holding the role given here (server, 19 Dec).
@@ -942,10 +946,27 @@ export class LiveAdminUsers {
       this.notice.set(done);
       this.toasts.success(done);
     } catch (e) {
-      this.problem.set("Couldn't put the old role back. " + describeError(e));
+      this.problem.set("Couldn't put the old role back. " + describeError(e, APPLY_ROLE_LABELS));
       await this.load();
     } finally {
       this.busy.set(false);
+    }
+  }
+  /**
+   * The barangays Put back gives with a barangay role, as catalog ids, so role and barangays are one write (backend
+   * 1f26626). Only for someone who may read the catalog (Permissions, View); undefined when a name isn't in it or it
+   * can't be read: then the barangays are saved on their own afterwards, as before.
+   */
+  private async putBackIds(un: RoleUndo): Promise<string[] | undefined> {
+    const me = this.me();
+    const names = barangaysWithRole(me, this.roles().find((r) => r.key === un.fromKey)?.scope, un.scope);
+    if (!names || !this.may('View')) return undefined;
+    try {
+      const byName = new Map((await this.permissions.catalog()).barangays.map((b) => [b.name, b.id] as const));
+      const ids = names.map((n) => byName.get(n) ?? '');
+      return ids.every(Boolean) ? ids : undefined;
+    } catch {
+      return undefined;
     }
   }
 
