@@ -239,15 +239,13 @@ describe('Sakuna v2 §1: old routes and the shell (API mode)', () => {
     ['/sakuna/evacuee-monitoring/receiving'],
     ['/sakuna/evacuation-centres/family-profiling'],
   ];
-  // Seven addresses per test: each gets its own time limit, so a busy machine can't push the whole walk past it.
-  for (let i = 0; i < old.length; i += 7) {
-    const part = old.slice(i, i + 7);
-    it(`every old Sakuna address still opens its own page (no not-found, no no-access) for the Super Admin: ${part[0][0]} and the next ${part.length - 1}`, async () => {
+  // One address per test (19 Dec 2026): each page gets its own time limit, so a busy pre-push run can't push a
+  // group of heavy pages past it.
+  for (const [url, to] of old) {
+    it(`every old Sakuna address still opens its own page (no not-found, no no-access) for the Super Admin: ${url}`, async () => {
       const { harness, router } = await start('sa');
-      for (const [url, to] of part) {
-        await harness.navigateByUrl(url);
-        expect(router.url, url).toBe(to ?? url);
-      }
+      await harness.navigateByUrl(url);
+      expect(router.url, url).toBe(to ?? url);
     });
   }
 
