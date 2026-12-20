@@ -3,6 +3,7 @@ import type { RuleEditorContext } from './relief-rule-editor';
 import type { ReliefAssessmentContext } from '../pages/relief-assessment-editor';
 import { ruleFormToDraft } from './relief-rule-form';
 import { reasonTexts } from './relief-reason-text';
+import { operationChoices } from './relief-operation-choice';
 type Reasons = { reasons: readonly { code: string }[] };
 /**
  * Why mapping or the eligibility check is unavailable, in plain words. Before a program is saved the server marks the
@@ -104,6 +105,18 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
     server_time: c.server_time,
   };
 }
+/** The items a rule gives, with the amount it sets for each, to fill in the quantity. */
+function itemsOf(publication: T.PublishedRule, items: T.ItemOption[]) {
+  return items.map((i) => ({
+    id: i.id,
+    label: i.label,
+    unit: i.unit,
+    rule: publication.material.items.find((x) => x.item_id === i.id)?.quantity_rule ?? null,
+  }));
+}
+function packOf(p: T.FamilyPack | null | undefined) {
+  return p ? { date: p.date, quantity: p.quantity, unit_code: p.unit_code, received: p.stage === 'received' } : null;
+}
 export function projectAssessment(c: T.OperationContext, actorLabel: string): ReliefAssessmentContext {
   const m = c.mapping,
     e = c.evaluation;
@@ -125,12 +138,18 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
       rule_id: p.publication.id,
       rule_version: p.publication.revision,
       cycle: { id: p.cycle.id, label: p.cycle.label },
-      items: p.items.map((i) => ({
-        id: i.id,
-        label: i.label,
-        unit: i.unit,
-        rule: p.publication.material.items.find((x) => x.item_id === i.id)?.quantity_rule ?? null,
+      items: itemsOf(p.publication, p.items),
+      // Ella (20 Dec 2026): staff choose the relief operation, the newest picked; each says the family's last pack.
+      operations: operationChoices(p).map((o) => ({
+        id: o.cycle.id,
+        label: o.cycle.label,
+        latest: o.latest,
+        rule_id: o.publication.id,
+        rule_version: o.publication.revision,
+        items: itemsOf(o.publication, o.items),
+        last_pack: packOf(o.family_last_pack),
       })),
+      last_pack: p.family_last_pack ? { ...packOf(p.family_last_pack)!, operation: p.family_last_pack.operation_label } : null,
     })),
     mapped: m
       ? {

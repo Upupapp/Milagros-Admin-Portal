@@ -2,13 +2,53 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { RouterLink } from '@angular/router';
 import { AccessService } from '../core/access';
 import { Icon } from '../core/ui';
-import { ManilaPipe } from '../core/dates';
+import { ManilaPipe, daysAgo, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import type { Unit } from '../core/relief-stock-api';
 import type { EligibilityResult, MapIntakeForAssessment } from '../core/relief-program-proposal';
 import { reasonText } from '../core/relief-reason-text';
+import { qtyUnit } from '../core/relief-qty';
 
+/** A program's relief operations; without a list from the server, its own cycle and rule are the one choice. */
+function operationsOf(p: ReliefAssessmentContext['programs'][number]): AssessmentOperation[] {
+  return p.operations?.length
+    ? p.operations
+    : [
+        {
+          id: p.cycle.id,
+          label: p.cycle.label,
+          latest: true,
+          rule_id: p.rule_id,
+          rule_version: p.rule_version,
+          items: p.items,
+          last_pack: null,
+        },
+      ];
+}
+
+export interface AssessmentItem {
+  id: string;
+  label: string;
+  unit: Unit;
+  rule?: { kind: 'exact' | 'maximum'; amount: string } | null;
+}
+/** A pack the family got (received) or was approved for, on a Manila day. */
+export interface AssessmentPack {
+  date: string;
+  quantity: string;
+  unit_code: string;
+  received: boolean;
+}
+export interface AssessmentOperation {
+  id: string;
+  label: string;
+  latest: boolean;
+  rule_id: string;
+  rule_version: number;
+  items: AssessmentItem[];
+  last_pack: AssessmentPack | null;
+}
 /** UI-owned labelled options. Exact normal transport is coordinated separately with backend. */
 export interface ReliefAssessmentContext {
   request: { id: string; version: number; family_label: string; need: string; stage: 'requested' | 'under_review' };
@@ -22,7 +62,14 @@ export interface ReliefAssessmentContext {
     rule_version: number;
     cycle: { id: string; label: string };
     /** rule: the published amount for this item, used to fill in the quantity (owner, 17 Dec 2026: fill in what can be). */
-    items: { id: string; label: string; unit: Unit; rule?: { kind: 'exact' | 'maximum'; amount: string } | null }[];
+    items: AssessmentItem[];
+    /**
+     * Ella (20 Dec 2026): the relief operations still open that the request can go into, the newest first, each with
+     * the family's last pack in it. Without them, the program's own cycle, rule and items are the one choice.
+     */
+    operations?: AssessmentOperation[];
+    /** The family's last pack from any relief operation of the program, and that operation's name. */
+    last_pack?: (AssessmentPack & { operation: string | null }) | null;
   }[];
   mapped: { program_key: string; rule_version: number; cycle_id: string; item_id: string; unit: Unit; quantity: string } | null;
   identity: { status: 'current' | 'needs_verification'; source_label: string | null; checked_at: string | null; reasons: string[] };
@@ -79,9 +126,38 @@ export class ReliefAssessmentEditor {
   readonly changed = signal(false);
   private baseline = '';
   readonly program = computed(() => this.context().programs.find((program) => program.key === this.programKey()) ?? null);
-  readonly item = computed(() => this.program()?.items.find((item) => item.id === this.itemId()) ?? null);
+  /** Ella (20 Dec 2026): the relief operation the request goes into; the newest is picked for staff. */
+  readonly cycleId = signal('');
+  readonly operations = computed(() => {
+    const p = this.program();
+    return p ? operationsOf(p) : [];
+  });
+  readonly operation = computed(() => this.operations().find((o) => o.id === this.cycleId()) ?? null);
+  readonly item = computed(() => this.operation()?.items.find((item) => item.id === this.itemId()) ?? null);
+  /** What the family already got, shown under the operation so staff see it before they choose (Ella, 20 Dec 2026). */
+  readonly pastNotice = computed(() => {
+    const op = this.operation(),
+      p = this.program();
+    if (!op || !p) return null;
+    const when = (d: string) => `${daysAgo(d, this.context().server_time) || 'on'} (${fmtDate(d)})`;
+    if (op.last_pack)
+      return {
+        here: true,
+        text: op.last_pack.received
+          ? `This family already got relief in this relief operation: ${qtyUnit(op.last_pack.quantity, op.last_pack.unit_code)}, ${when(op.last_pack.date)}.`
+          : `This family was already approved for relief in this relief operation: ${qtyUnit(op.last_pack.quantity, op.last_pack.unit_code)}, ${when(op.last_pack.date)}. It is not collected yet.`,
+      };
+    const last = p.last_pack;
+    if (!last) return null;
+    return {
+      here: false,
+      text: `Their last relief from ${p.label}: ${qtyUnit(last.quantity, last.unit_code)}, ${when(last.date)}${last.operation ? ', in ' + last.operation : ''}${last.received ? '' : ', approved and not collected yet'}.`,
+    };
+  });
   readonly locked = computed(() => this.busy() || !!this.uncertain() || this.conflict() || this.changed() || !this.context().assignment);
-  readonly valid = computed(() => !!this.program() && !!this.item() && exactDecimalValid(this.quantity(), this.item()!.unit.precision));
+  readonly valid = computed(
+    () => !!this.program() && !!this.operation() && !!this.item() && exactDecimalValid(this.quantity(), this.item()!.unit.precision),
+  );
   /**
    * The saved program choice in words (designer, 15 Dec 2026): once saved, the step shows it, not an empty
    * form, and the form opens only to change it. Version numbers stay in Reference for support.
@@ -90,11 +166,12 @@ export class ReliefAssessmentEditor {
     const c = this.context(),
       m = c.mapped;
     if (!m) return null;
-    const program = c.programs.find((p) => p.key === m.program_key);
-    const item = program?.items.find((i) => i.id === m.item_id);
+    const program = c.programs.find((p) => p.key === m.program_key),
+      operation = program ? operationsOf(program).find((o) => o.id === m.cycle_id) : undefined;
+    const item = (operation?.items ?? program?.items)?.find((i) => i.id === m.item_id);
     return {
       program: program?.label ?? m.program_key,
-      cycle: program && program.cycle.id === m.cycle_id ? program.cycle.label : null,
+      cycle: operation?.label ?? null,
       item: item ? `${item.label} (${item.unit.unit_code})` : null,
       quantity: `${m.quantity} ${m.unit.unit_code}`,
       ruleVersion: m.rule_version,
@@ -125,6 +202,7 @@ export class ReliefAssessmentEditor {
   private clearDraft() {
     this.editing.set(false);
     this.programKey.set('');
+    this.cycleId.set('');
     this.itemId.set('');
     this.quantity.set('');
     this.reviewed.set(false);
@@ -134,13 +212,20 @@ export class ReliefAssessmentEditor {
     const programs = this.context().programs;
     if (programs.length === 1) {
       this.programKey.set(programs[0].key);
-      if (programs[0].items.length === 1) this.itemId.set(programs[0].items[0].id);
+      this.pickNewest();
     }
     this.quantity.set(this.ruleQuantity());
   }
-  /** The amount the program rule gives for the chosen item: a fixed amount, or the most it allows. */
+  /** The newest relief operation is picked, and its item when it has one (Ella, 20 Dec 2026). */
+  private pickNewest() {
+    const ops = this.operations();
+    this.cycleId.set((ops.find((o) => o.latest) ?? ops[0])?.id ?? '');
+    const items = this.operation()?.items ?? [];
+    this.itemId.set(items.length === 1 ? items[0].id : '');
+  }
+  /** The amount the operation's rule gives for the chosen item: a fixed amount, or the most it allows. */
   private ruleQuantity() {
-    return this.program()?.items.find((i) => i.id === this.itemId())?.rule?.amount ?? '';
+    return this.operation()?.items.find((i) => i.id === this.itemId())?.rule?.amount ?? '';
   }
   adopt() {
     if (this.busy() || this.uncertain() || this.conflict()) return;
@@ -153,6 +238,7 @@ export class ReliefAssessmentEditor {
       context.request.id !== this.context().request.id ||
       !m ||
       m.program_key !== this.programKey() ||
+      m.cycle_id !== this.cycleId() ||
       m.item_id !== this.itemId() ||
       m.quantity !== this.quantity()
     )
@@ -168,9 +254,17 @@ export class ReliefAssessmentEditor {
   chooseProgram(value: string) {
     if (this.locked()) return;
     this.programKey.set(value);
-    // A program with one item has it chosen at once (Flow 3 walk, 17 Dec 2026).
-    const items = this.program()?.items ?? [];
-    this.itemId.set(items.length === 1 ? items[0].id : '');
+    // Its newest operation, and an item when there is one (Flow 3 walk, 17 Dec 2026; Ella, 20 Dec 2026).
+    this.pickNewest();
+    this.quantity.set(this.ruleQuantity());
+    this.dirty.set(true);
+    this.reviewed.set(false);
+  }
+  chooseOperation(value: string) {
+    if (this.locked()) return;
+    this.cycleId.set(value);
+    const items = this.operation()?.items ?? [];
+    this.itemId.set(items.length === 1 ? items[0].id : items.some((i) => i.id === this.itemId()) ? this.itemId() : '');
     this.quantity.set(this.ruleQuantity());
     this.dirty.set(true);
     this.reviewed.set(false);
@@ -191,16 +285,17 @@ export class ReliefAssessmentEditor {
   map() {
     const c = this.context(),
       program = this.program(),
+      operation = this.operation(),
       item = this.item();
-    if (this.locked() || !c.capabilities.map || !this.valid() || !this.reviewed() || !program || !item) return;
+    if (this.locked() || !c.capabilities.map || !this.valid() || !this.reviewed() || !program || !operation || !item) return;
     this.action.emit({
       kind: 'map',
       fields: {
         intake_id: c.request.id,
         expected_intake_version: c.request.version,
         program_key: program.key,
-        expected_rule_version: program.rule_version,
-        cycle_id: program.cycle.id,
+        expected_rule_version: operation.rule_version,
+        cycle_id: operation.id,
         lines: [{ item_id: item.id, unit: structuredClone(item.unit), quantity: this.quantity() }],
       },
     });

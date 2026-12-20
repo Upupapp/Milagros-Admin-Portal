@@ -208,3 +208,99 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
     expect(page.itemId()).toBe('');
   });
 });
+describe('Ella (20 Dec 2026): staff choose the relief operation, the newest picked, and see what the family already got', () => {
+  const pack = { unit_code: 'pack', precision: 0, item_version: 1 };
+  function twoOperations(received = true): ReliefAssessmentContext {
+    const c = context();
+    c.server_time = '2026-12-20T03:00:00.000Z';
+    c.programs[0] = {
+      ...c.programs[0],
+      operations: [
+        {
+          id: 'op-new',
+          label: 'SYNTHETIC flood relief',
+          latest: true,
+          rule_id: 'rule-new',
+          rule_version: 5,
+          items: [{ id: 'item-pack', label: 'SYNTHETIC food pack', unit: pack, rule: { kind: 'exact', amount: '1' } }],
+          last_pack: null,
+        },
+        {
+          id: 'op-old',
+          label: 'SYNTHETIC regular relief',
+          latest: false,
+          rule_id: 'rule-old',
+          rule_version: 3,
+          items: [{ id: 'item-pack', label: 'SYNTHETIC food pack', unit: pack, rule: { kind: 'exact', amount: '2' } }],
+          last_pack: { date: '2026-12-13', quantity: '1', unit_code: 'pack', received },
+        },
+      ],
+      last_pack: { date: '2026-12-13', quantity: '1', unit_code: 'pack', received, operation: 'SYNTHETIC regular relief' },
+    };
+    return c;
+  }
+  async function setup(c: ReliefAssessmentContext) {
+    TestBed.configureTestingModule({ imports: [ReliefAssessmentEditor] });
+    const fixture = TestBed.createComponent(ReliefAssessmentEditor);
+    fixture.componentRef.setInput('context', c);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    return { fixture, page: fixture.componentInstance, el };
+  }
+  it('picks the newest operation with its item and amount, and says when and where the family last got relief', async () => {
+    const { page, el } = await setup(twoOperations());
+    expect(page.cycleId()).toBe('op-new');
+    expect(page.itemId()).toBe('item-pack');
+    expect(page.quantity()).toBe('1');
+    const select = [...el.querySelectorAll('label.field')].find((l) => l.textContent?.startsWith('Relief operation'))!;
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'SYNTHETIC flood relief (newest)',
+      'SYNTHETIC regular relief',
+    ]);
+    const notice = el.querySelector('p.notice[role="status"]')!;
+    expect(notice.textContent).toBe(
+      'Their last relief from SYNTHETIC program: 1 pack, 7 days ago (13 Dec 2026), in SYNTHETIC regular relief.',
+    );
+    expect(notice.classList).not.toContain('warning');
+  });
+  it('choosing an earlier operation uses its own rule, warns that the family already got relief there, and saves it', async () => {
+    const { fixture, page, el } = await setup(twoOperations());
+    const emit = vi.spyOn(page.action, 'emit');
+    page.chooseOperation('op-old');
+    fixture.detectChanges();
+    expect(page.quantity()).toBe('2');
+    const notice = el.querySelector('p.notice[role="status"]')!;
+    expect(notice.textContent).toBe(
+      'This family already got relief in this relief operation: 1 pack, 7 days ago (13 Dec 2026). Step 4 checks their allowance before anything is given.',
+    );
+    expect(notice.classList).toContain('warning');
+    page.reviewed.set(true);
+    page.map();
+    expect(emit).toHaveBeenCalledExactlyOnceWith({
+      kind: 'map',
+      fields: {
+        intake_id: 'generated-request',
+        expected_intake_version: 3,
+        program_key: 'generated-program',
+        expected_rule_version: 3,
+        cycle_id: 'op-old',
+        lines: [{ item_id: 'item-pack', unit: pack, quantity: '2' }],
+      },
+    });
+  });
+  it('says a pack approved and not collected yet plainly', async () => {
+    const { fixture, page, el } = await setup(twoOperations(false));
+    page.chooseOperation('op-old');
+    fixture.detectChanges();
+    expect(el.querySelector('p.notice[role="status"]')!.textContent).toBe(
+      'This family was already approved for relief in this relief operation: 1 pack, 7 days ago (13 Dec 2026). It is not collected yet. Step 4 checks their allowance before anything is given.',
+    );
+  });
+  it('with one open operation it is named, not a list, and nothing is said when the family got nothing yet', async () => {
+    const { el } = await setup(context());
+    expect([...el.querySelectorAll('label.field')].some((l) => l.textContent?.startsWith('Relief operation'))).toBe(false);
+    expect(el.querySelector('.cyclefrom')!.textContent).toContain('Relief operation: SYNTHETIC cycle');
+    expect(el.querySelector('p.notice[role="status"]')).toBeNull();
+  });
+});

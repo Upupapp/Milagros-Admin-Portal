@@ -188,13 +188,41 @@ export type Evaluation = {
   manual_approval_recorded: false;
   stock_effect: 'none';
 };
+/** A pack the family got (received) or was approved for, on a Manila day (YYYY-MM-DD). */
+export type FamilyPack = {
+  cycle_id: UUID;
+  date: string;
+  quantity: string;
+  unit_code: string;
+  stage: 'approved' | 'received';
+  make_up: boolean;
+};
+export type OperationChoice = {
+  publication: PublishedRule;
+  cycle: CycleOption;
+  items: ItemOption[];
+  latest: boolean;
+  family_last_pack: FamilyPack | null;
+};
 export type OperationContext = {
   contract: 'S07-RELIEF-ASSESSMENT-2';
   actor: Actor;
   intake: { id: UUID; version: number; stage: 'under_review'; need: string; original_program: ProgramLabel | null; family_label: string };
   operation: { id: UUID | null; version: number };
   applicable_assignment: Assignment | null;
-  programs: { program: ProgramLabel; publication: PublishedRule; cycle: CycleOption; items: ItemOption[] }[];
+  /**
+   * publication, cycle and items are the program's newest relief operation. operations (Ella, 20 Dec 2026): every
+   * relief operation still open that the request can go into, the newest first, each with the family's last pack in
+   * it; family_last_pack is the last from any operation of the program. A server from before 20 Dec sends neither.
+   */
+  programs: {
+    program: ProgramLabel;
+    publication: PublishedRule;
+    cycle: CycleOption;
+    items: ItemOption[];
+    operations?: OperationChoice[];
+    family_last_pack?: (FamilyPack & { operation_label: string | null }) | null;
+  }[];
   identity: {
     status: 'current' | 'needs_verification';
     source_label: string | null;

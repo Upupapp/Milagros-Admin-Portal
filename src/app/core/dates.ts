@@ -223,6 +223,18 @@ export function dayLabel(v: When, now: When = Date.now()): string {
   return weekday(t) + ' ' + dateShort(t, n);
 }
 
+/**
+ * "today", "yesterday", "7 days ago" for a Manila day (Ella, 20 Dec 2026: "claimed 7 days ago"), counted in whole
+ * Manila days; "" when it is not a date or is still to come. Shown with the date beside it.
+ */
+export function daysAgo(v: When, now: When = Date.now()): string {
+  const t = instant(v);
+  if (t === null) return '';
+  const days = Math.round(((instant(manilaDay(now)) ?? 0) - (instant(manilaDay(t)) ?? 0)) / DAY);
+  if (days < 0) return '';
+  return days === 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
+}
+
 /** Today as "3 Oct 2026" (Manila). */
 export function today(d: When = Date.now()): string {
   return fmtDate(instant(d) ?? Date.now());

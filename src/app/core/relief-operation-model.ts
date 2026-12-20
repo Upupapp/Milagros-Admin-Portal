@@ -16,6 +16,7 @@ import {
   verifyOperationContext,
 } from './relief-operation-checks';
 import type * as T from './relief-operations-types';
+import { operationChoices } from './relief-operation-choice';
 type Actor = T.OperationContext['actor'];
 type Transport = Pick<ReliefOperationsApi, 'operation' | 'map' | 'evaluate' | 'mappingOriginal'>;
 export interface OperationPending {
@@ -163,13 +164,15 @@ export class ReliefOperationModel {
   async map(selection: MappingSelection, intakeVersion: number) {
     const c = this.context();
     if (this.locked() || !c?.applicable_assignment || !c.capabilities.map.allowed || !this.actor) return false;
+    // The relief operation chosen in step 2: the newest, or an earlier one still open (Ella, 20 Dec 2026).
     const program = c.programs.find((x) => x.program.key === selection.program_key),
-      item = program?.items.find((x) => x.id === selection.item_id);
+      chosen = program ? operationChoices(program).find((o) => o.cycle.id === selection.cycle_id) : undefined,
+      item = chosen?.items.find((x) => x.id === selection.item_id);
     if (
       !program ||
+      !chosen ||
       !item ||
-      program.publication.revision !== selection.rule_revision ||
-      program.cycle.id !== selection.cycle_id ||
+      chosen.publication.revision !== selection.rule_revision ||
       c.intake.version !== intakeVersion ||
       !sameOperationValue(item.unit, selection.unit) ||
       !exactDecimalValid(selection.quantity, item.unit.precision)
@@ -196,11 +199,11 @@ export class ReliefOperationModel {
         expected_identity_fingerprint: c.identity.fingerprint,
         expected_coverage_generation: c.coverage.generation,
         program_key: program.program.key,
-        expected_publication_id: program.publication.id,
-        expected_rule_revision: program.publication.revision,
-        expected_material_hash: program.publication.material_hash,
-        cycle_id: program.cycle.id,
-        expected_cycle_version: program.cycle.version,
+        expected_publication_id: chosen.publication.id,
+        expected_rule_revision: chosen.publication.revision,
+        expected_material_hash: chosen.publication.material_hash,
+        cycle_id: chosen.cycle.id,
+        expected_cycle_version: chosen.cycle.version,
         line: { item_id: item.id, unit: structuredClone(item.unit), quantity: selection.quantity },
       };
     const epoch = this.epoch;

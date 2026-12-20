@@ -6,6 +6,7 @@ import {
   dateTime,
   dayLabel,
   dayTime,
+  daysAgo,
   exactDateTime,
   fileDateTime,
   fmtDate,
@@ -133,5 +134,15 @@ describe('dates: the one date helper', () => {
     expect(timeLeft(at, t)).toBe('');
     expect(timeLeft(at, t + 5000)).toBe('');
     expect(timeLeft(null, t)).toBe('');
+  });
+  it('says how many Manila days ago a day was: today, yesterday, 7 days ago (Ella, 20 Dec 2026)', () => {
+    const now = '2026-12-20T03:00:00.000Z';
+    expect(daysAgo('2026-12-20', now)).toBe('today');
+    expect(daysAgo('2026-12-19', now)).toBe('yesterday');
+    expect(daysAgo('2026-12-13', now)).toBe('7 days ago');
+    // 11:30 PM on 19 Dec in Manila is yesterday there, though it is the same UTC day as 20 Dec 3 AM Manila.
+    expect(daysAgo('2026-12-19T15:30:00.000Z', '2026-12-19T19:00:00.000Z')).toBe('yesterday');
+    expect(daysAgo('2026-12-21', now)).toBe('');
+    expect(daysAgo('not a date', now)).toBe('');
   });
 });

@@ -478,6 +478,42 @@ describe('normal relief rule and mapping command boundaries', () => {
       line: { quantity: '1.000' },
     });
   });
+  it("maps to an earlier relief operation still open, with that operation's own rule (Ella, 20 Dec 2026)", async () => {
+    const c = operation(),
+      p = c.programs[0],
+      earlierCycle = { ...p.cycle, id: id(30), label: 'SYNTHETIC earlier operation' },
+      earlierRule = { ...p.publication, id: id(70), revision: 9, material_hash: 'b'.repeat(64) };
+    p.operations = [
+      { publication: p.publication, cycle: p.cycle, items: p.items, latest: true, family_last_pack: null },
+      { publication: earlierRule, cycle: earlierCycle, items: p.items, latest: false, family_last_pack: null },
+    ];
+    const api = operationApi(c),
+      m = new ReliefOperationModel(api, storage(), 'synthetic-api');
+    api.map.mockImplementation(async (_, b) => {
+      const out = mapped(c, b);
+      out.current.mapping = {
+        ...out.current.mapping!,
+        cycle: earlierCycle,
+        publication: { id: earlierRule.id, revision: 9, material_hash: earlierRule.material_hash },
+      };
+      out.original = { ...out.original, publication_id: earlierRule.id, publication_revision: 9 };
+      return out;
+    });
+    await m.initialize('sa', c.intake.id);
+    // The newest rule's revision with the earlier operation is a mismatch: nothing is sent.
+    expect(await m.map({ ...selection, cycle_id: id(30) }, 4)).toBe(false);
+    expect(api.map).not.toHaveBeenCalled();
+    m.conflict.set(false);
+    m.error.set('');
+    expect(await m.map({ ...selection, cycle_id: id(30), rule_revision: 9 }, 4)).toBe(true);
+    expect(api.map.mock.calls[0][1]).toMatchObject({
+      expected_publication_id: id(70),
+      expected_rule_revision: 9,
+      expected_material_hash: 'b'.repeat(64),
+      cycle_id: id(30),
+    });
+    expect(m.context()!.mapping!.cycle.id).toBe(id(30));
+  });
   it('keeps a mapping pending after unresolved original404 and clears private context on recovery denial', async () => {
     const c = operation(),
       api = operationApi(c),

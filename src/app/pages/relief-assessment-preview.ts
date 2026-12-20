@@ -42,6 +42,28 @@ function fixture(scenario: Scenario): ReliefAssessmentContext {
         rule_version: 2,
         cycle: { id: 'SYNTHETIC-cycle', label: 'Sample relief operation' },
         items: [{ id: 'SYNTHETIC-item', label: 'Sample rice', unit: { unit_code: 'kg', precision: 3, item_version: 1 } }],
+        // Ella (20 Dec 2026): two open operations, the newest picked; the family got relief in the earlier one.
+        operations: [
+          {
+            id: 'SYNTHETIC-cycle',
+            label: 'Sample relief operation',
+            latest: true,
+            rule_id: 'SYNTHETIC-rule',
+            rule_version: 2,
+            items: [{ id: 'SYNTHETIC-item', label: 'Sample rice', unit: { unit_code: 'kg', precision: 3, item_version: 1 } }],
+            last_pack: null,
+          },
+          {
+            id: 'SYNTHETIC-earlier-cycle',
+            label: 'Sample earlier relief operation',
+            latest: false,
+            rule_id: 'SYNTHETIC-earlier-rule',
+            rule_version: 1,
+            items: [{ id: 'SYNTHETIC-item', label: 'Sample rice', unit: { unit_code: 'kg', precision: 3, item_version: 1 } }],
+            last_pack: { date: '2026-10-11', quantity: '1.000', unit_code: 'kg', received: true },
+          },
+        ],
+        last_pack: { date: '2026-10-11', quantity: '1.000', unit_code: 'kg', received: true, operation: 'Sample earlier relief operation' },
       },
     ];
   if (['mapped', 'overlap', 'evaluated'].includes(scenario))
