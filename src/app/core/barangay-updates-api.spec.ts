@@ -86,6 +86,6 @@ describe('barangay updates client (Sakuna step 7)', () => {
         new ApiError(400, 'VALIDATION_FAILED', 'bad', [{ path: '/moved_to', message: 'Say where the person moved to.' }]),
         SUBMIT_LABELS,
       ),
-    ).toContain('Moved to: say where the person moved to.');
+    ).toContain('Moved to: Say where the person moved to.');
   });
 });
