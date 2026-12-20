@@ -8,6 +8,7 @@ import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
 import { HouseholdRow, ResidentsApi } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
+import { BarangayPick } from '../barangay-pick';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { RegistryApi, canExportHouseholds } from '../../core/registry-api';
@@ -27,7 +28,7 @@ const LIMIT = 20;
  */
 @Component({
   selector: 'app-live-households',
-  imports: [PageFrame, Icon, ListState, CursorPager, LiveHouseholdPage, SectorClear],
+  imports: [PageFrame, Icon, ListState, CursorPager, LiveHouseholdPage, SectorClear, BarangayPick],
   template: `
     <app-page-frame [tab]="tab" active="households" title="Households" [desc]="desc" [live]="true">
       @if (canExport()) {
@@ -47,6 +48,7 @@ const LIMIT = 20;
             <app-icon name="search" [size]="14" />
             <input type="search" [value]="typed()" (input)="type($any($event.target).value)" placeholder="Family, head or resident no." />
           </label>
+          <app-barangay-pick />
           @if (sector()) { <app-sector-clear [sector]="sector()" (cleared)="clearSector()" /> }
           @if (shown() && !list.hasNext() && list.pageNo() === 0) { <span class="count">{{ shown() }}</span> }
           <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of households" (prev)="list.prev()" (next)="list.next()" />

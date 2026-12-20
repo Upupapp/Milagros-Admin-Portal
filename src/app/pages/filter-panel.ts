@@ -16,12 +16,12 @@ let next = 0;
   imports: [Icon],
   host: { class: 'fpanel', '(document:click)': 'outside($event)', '(document:keydown.escape)': 'close(true)' },
   template: `
-    <button type="button" class="fbtn" [class.on]="active() > 0" [attr.aria-expanded]="open()" [attr.aria-controls]="id" (click)="open.set(!open())">
+    <button type="button" class="fbtn" [class.on]="active() > 0" [attr.aria-expanded]="open()" [attr.aria-controls]="id" (click)="toggle()">
       <app-icon name="sliders" [size]="16" /><span>{{ label() }}</span>@if (active() > 0) {
         <b class="fcount" [attr.aria-label]="active() + ' on'">{{ active() }}</b>
       }
     </button>
-    <div class="fpop" [id]="id" role="group" [attr.aria-label]="label()" [hidden]="!open()" [class.right]="align() === 'right'">
+    <div class="fpop" [id]="id" role="group" [attr.aria-label]="label()" [hidden]="!open()" [class.right]="align() === 'right' || flip()">
       <div class="fbody"><ng-content /></div>
       <div class="ffoot">
         <button type="button" class="fclear" [disabled]="active() === 0" (click)="clear.emit()">Clear all</button>
@@ -76,6 +76,24 @@ export class FilterPanel {
     if (n === null) return 'Done';
     return `Show ${n} ${n === 1 ? this.noun()[0] : this.noun()[1]}`;
   });
+
+  /** The panel opens toward the left when it would run past the window's right edge (Kim, 20 Dec 2026). */
+  protected readonly flip = signal(false);
+
+  protected toggle() {
+    if (this.open()) {
+      this.open.set(false);
+      return;
+    }
+    const pop = this.host.querySelector<HTMLElement>('.fpop');
+    const left = this.host.getBoundingClientRect().left;
+    this.flip.set(false);
+    this.open.set(true);
+    if (!pop || typeof window === 'undefined') return;
+    requestAnimationFrame(() => {
+      if (this.open() && left + pop.offsetWidth > window.innerWidth - 16) this.flip.set(true);
+    });
+  }
 
   protected outside(e: Event) {
     if (this.open() && e.target instanceof Node && !this.host.contains(e.target)) this.open.set(false);

@@ -428,6 +428,12 @@ label.field > .req-mark {
 .rise {
   animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
+/* The finished rise keeps its own layer, so a card further down the page (a sticky record panel) painted over an open
+   Filters panel (Kim, 20 Dec 2026). The row holding an open panel comes forward. */
+.rise:has(.fpop:not([hidden])) {
+  position: relative;
+  z-index: 30;
+}
 .d1 {
   animation-delay: 0.06s;
 }

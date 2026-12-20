@@ -7,6 +7,7 @@ import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
 import { QueueRow, ResidentsApi, verificationLabel } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
+import { BarangayPick } from '../barangay-pick';
 import { PageFrame } from '../page-frame';
 import { CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { fmtDate } from '../../core/dates';
@@ -32,7 +33,7 @@ const BANDS = [
  */
 @Component({
   selector: 'app-live-verification-queue',
-  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager, SectorClear],
+  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager, SectorClear, BarangayPick],
   template: `
     <app-page-frame [tab]="tab" active="verification-queue" title="Verification queue" [desc]="desc" [live]="true" />
     <div class="bar rise">
@@ -46,6 +47,7 @@ const BANDS = [
           <button type="button" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ s }}</button>
         }
       </div>
+      <app-barangay-pick />
       @if (sector()) {
         <!-- Sectors filter (owner, 7 Dec 2026): from the Residents overview; the chip clears it. -->
         <app-sector-clear [sector]="sector()" (cleared)="clearSector()" />

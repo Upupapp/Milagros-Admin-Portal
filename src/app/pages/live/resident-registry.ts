@@ -18,6 +18,7 @@ import {
   type ResidentRequests,
 } from '../../core/registry-api';
 import { Icon, initials } from '../../core/ui';
+import { BarangayPick } from '../barangay-pick';
 import { PageFrame } from '../page-frame';
 import { FilterPanel } from '../filter-panel';
 import { exportError, fileNameOf, saveBlob } from './export-buttons';
@@ -48,7 +49,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
  */
 @Component({
   selector: 'app-live-resident-registry',
-  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager, FilterPanel],
+  imports: [PageFrame, RouterLink, Icon, ListState, CursorPager, FilterPanel, BarangayPick],
   template: `
     <app-page-frame [tab]="tab" active="resident-registry" title="Resident registry" [desc]="desc" [live]="true">
       @if (canAdd()) { <a inBanner class="btn light" routerLink="/residents/resident-registry/new">Add resident</a> }
@@ -71,6 +72,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
         <select [value]="status()" (change)="status.set($any($event.target).value)">
           <option value="">Any status</option>@for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
         </select><app-icon class="chev" name="down" [size]="12" /></label>
+      <app-barangay-pick />
       <app-filter-panel [active]="extrasOn()" [results]="list.total()" [noun]="['person', 'people']" (clear)="clearExtras()">
         <label class="fl"><span>Sector</span>
           <select [value]="sector()" (change)="sector.set($any($event.target).value)">
