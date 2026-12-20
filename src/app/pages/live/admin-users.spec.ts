@@ -98,6 +98,32 @@ describe('A5 admin users (API mode)', () => {
     expect(text()).toContain('Whole LGU');
   });
 
+  it('says plainly which leftover in their access stops a save, and how to take it off (live, 20 Dec 2026)', async () => {
+    api.on(
+      (c) =>
+        c.method === 'PUT' && c.path === '/staff/users/u-m2/grants'
+          ? envelope(400, 'INVALID_GRANT', 'Unknown item "SYNTHETIC Relief Rehearsal R2" on Tulong', {
+              details: { tab: 'tulong', item: 'SYNTHETIC Relief Rehearsal R2' },
+            })
+          : undefined,
+      true,
+    );
+    const { body, settle, text, click, confirm } = await open();
+    await settle(() => text().includes('MSWDO Staff 2'));
+    click('MSWDO Staff 2', 'td button');
+    click('Change', 'button[aria-label="Change the barangays of MSWDO Staff 2"]');
+    const lgu = Array.from(body.querySelectorAll<HTMLInputElement>('[role=alertdialog] input[type=radio]'))[0];
+    lgu.checked = true;
+    lgu.dispatchEvent(new Event('change'));
+    confirm();
+    await settle(() => text().includes('no longer in the portal'));
+    expect(text()).toContain(
+      'MSWDO Staff 2\'s access still includes "SYNTHETIC Relief Rehearsal R2" on Tulong, which is no longer in the portal. ' +
+        'Under What they can do, press Change, then Save: that takes it off. Then try again.',
+    );
+    expect(text()).not.toContain('Unknown item');
+  });
+
   it('Flow 4: after giving a role, Put back gives back the old role with exactly the access they had', async () => {
     const { body, harness, settle, text, click, confirm } = await open();
     await settle(() => text().includes('MSWDO Staff 2'));

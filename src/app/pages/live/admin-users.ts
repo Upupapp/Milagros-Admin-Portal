@@ -3,6 +3,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ACCESS_CHANGE_SHOWS, AccessService, can, canOpenSub, scopeAfterRole, scopeChange } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { grantLeftover } from '../../core/error-copy';
 import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
@@ -792,7 +793,7 @@ export class LiveAdminUsers {
       this.notice.set(done);
       this.toasts.success(done);
     } catch (e) {
-      this.problem.set("Couldn't let them see the contacts. " + describeError(e));
+      this.problem.set(this.leftoverProblem(u, e) ?? "Couldn't let them see the contacts. " + describeError(e));
     } finally {
       this.busy.set(false);
     }
@@ -904,6 +905,20 @@ export class LiveAdminUsers {
     }[a.kind];
   }
 
+  /**
+   * A save the server refused because their access still names something the portal no longer has (INVALID_GRANT; seen
+   * live 20 Dec 2026: a removed Tulong program). The access editor takes such leftovers off when it saves, so say so.
+   */
+  private leftoverProblem(u: AdminUser, e: unknown): string | null {
+    const what = e instanceof ApiError ? grantLeftover(e.code, e.details) : null;
+    return what
+      ? u.name +
+          "'s access still includes " +
+          what +
+          ', which is no longer in the portal. Under What they can do, press Change, then Save: that takes it off. Then try again.'
+      : null;
+  }
+
   /** Flow 4: gives back the role they had before it was changed here, and exactly the sections and barangays they had. */
   protected async putBack(u: AdminUser) {
     const un = this.undoFor(u);
@@ -946,7 +961,7 @@ export class LiveAdminUsers {
       this.notice.set(done);
       this.toasts.success(done);
     } catch (e) {
-      this.problem.set("Couldn't put the old role back. " + describeError(e, APPLY_ROLE_LABELS));
+      this.problem.set(this.leftoverProblem(u, e) ?? "Couldn't put the old role back. " + describeError(e, APPLY_ROLE_LABELS));
       await this.load();
     } finally {
       this.busy.set(false);
@@ -1077,7 +1092,7 @@ export class LiveAdminUsers {
           await this.load();
           this.conflict.set(u.name + ' was removed by someone else.');
         }
-      } else this.problem.set(describeError(e, { scope: 'Barangays', role_key: 'Role' }));
+      } else this.problem.set(this.leftoverProblem(u, e) ?? describeError(e, { scope: 'Barangays', role_key: 'Role' }));
     } finally {
       this.busy.set(false);
     }

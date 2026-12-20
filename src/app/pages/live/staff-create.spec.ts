@@ -353,7 +353,7 @@ describe('Create staff account: a barangay role gets its barangays in the same w
       () => s.fixture.detectChanges(),
     );
     expect(s.page.roleProblem()).toBe(
-      "The account was created, but the role Synthetic barangay role couldn't be given (Some details need fixing. Barangays: unknown barangay: Synthetic place.). Give it on their page.",
+      "The account was created, but the role Synthetic barangay role couldn't be given (Some details need fixing. Barangays: Unknown barangay: Synthetic place.). Give it on their page.",
     );
     expect(s.setScope).not.toHaveBeenCalled();
     expect(s.navigate).not.toHaveBeenCalled();

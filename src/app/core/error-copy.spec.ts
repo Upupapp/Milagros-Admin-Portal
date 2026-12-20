@@ -1,0 +1,77 @@
+import { ApiError, describeError } from './api-client';
+import { SERVER_COPY, grantLeftover, serverCopy } from './error-copy';
+
+describe('plain wording for server errors (owner, 20 Dec 2026)', () => {
+  const refused = (code: string, message: string, details?: unknown) => describeError(new ApiError(400, code, message, details));
+
+  it('says which leftover in an access stops a save, by the tab name staff know (live: a removed Tulong program)', () => {
+    expect(
+      refused('INVALID_GRANT', 'Unknown item "SYNTHETIC Relief Rehearsal R2" on Tulong', {
+        tab: 'tulong',
+        item: 'SYNTHETIC Relief Rehearsal R2',
+      }),
+    ).toBe(
+      'This access still includes "SYNTHETIC Relief Rehearsal R2" on Tulong, which is no longer in the portal, so it can\'t be saved. Take it off, then try again.',
+    );
+    expect(grantLeftover('INVALID_GRANT', { tab: 'sakuna', sub: 'old-page' })).toBe('the page "old page" on Sakuna');
+    expect(grantLeftover('INVALID_GRANT', { tab: 'tulong', item: 'Food AICS', action: 'Approve' })).toBe(
+      'the "Approve" action on "Food AICS" in Tulong',
+    );
+    expect(grantLeftover('INVALID_GRANT', { tab: 'old_tab' })).toBe('a tab called "old tab"');
+    expect(refused('INVALID_GRANT', 'Unknown tab "x"')).toBe(
+      "This access includes something that is no longer in the portal, so it can't be saved. Take it off, then try again.",
+    );
+    expect(grantLeftover('VALIDATION_FAILED', { tab: 'tulong', item: 'x' })).toBeNull();
+  });
+
+  it('words a refused field plainly: no API address, and a sentence that starts with a name keeps its capital (live, 20 Dec 2026)', () => {
+    const field = (message: string) => [{ path: '/barangays', message }];
+    const unknown = field('Unknown barangay "Nowhere-QA"; use one of the 27 (GET /api/v1/barangays)');
+    expect(describeError(new ApiError(400, 'VALIDATION_FAILED', 'x', unknown), { '/barangays': 'Barangays' })).toBe(
+      'Some details need fixing. Barangays: there is no barangay called "Nowhere-QA".',
+    );
+    expect(refused('VALIDATION_FAILED', 'x', unknown)).toBe(
+      'Some details need fixing. Barangays: there is no barangay called "Nowhere-QA".',
+    );
+    const lgu = field('Municipal Mayor covers the whole LGU, so it takes no barangays.');
+    expect(describeError(new ApiError(400, 'VALIDATION_FAILED', 'x', lgu), { '/barangays': 'Barangays' })).toBe(
+      'Some details need fixing. Barangays: Municipal Mayor covers the whole LGU, so it takes no barangays.',
+    );
+    expect(refused('VALIDATION_FAILED', 'x', field('Look it up (GET /api/v1/x) first.'))).toBe(
+      'Some details need fixing. Look it up first.',
+    );
+  });
+
+  it("keeps the server's message when the portal has no wording of its own for the code", () => {
+    expect(serverCopy('SOMETHING_NEW', {})).toBeNull();
+    expect(refused('SOMETHING_NEW', 'Server words')).toBe('Server words');
+  });
+
+  it('fills a wording from the error details, and falls back when a detail is missing', () => {
+    const templated = Object.entries(SERVER_COPY).filter(
+      (e): e is [string, { template: string; else: string }] => typeof e[1] !== 'string',
+    );
+    for (const [code, copy] of templated) {
+      const fields = [...copy.template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+      expect(fields.length, code).toBeGreaterThan(0);
+      const details = Object.fromEntries(fields.map((f) => [f, 'Bacolod']));
+      expect(serverCopy(code, details), code).not.toMatch(/[{}]/);
+      expect(serverCopy(code, {}), code).toBe(copy.else);
+      expect(serverCopy(code, [{ path: '/x' }]), code).toBe(copy.else);
+    }
+  });
+
+  it('reads as plain sentences: no codes, keys, paths or developer words', () => {
+    const texts = Object.entries(SERVER_COPY).flatMap(([code, c]) =>
+      typeof c === 'string' ? [[code, c] as const] : [[code, c.template] as const, [code, c.else] as const],
+    );
+    for (const [code, raw] of texts) {
+      // A detail filled in ({withheld_families}) is a number or a name when shown.
+      const t = raw.replace(/\{\w+\}/g, '12');
+      expect(t, code).toMatch(/^["'A-Z0-9]/);
+      expect(t, code).toMatch(/[.?]$/);
+      expect(t, code).not.toMatch(/\/api\/|\b[a-z]+_[a-z_]+\b|\b[A-Z]{2,}_[A-Z_]+\b|\b(payload|uuid|slug|enum|null|idempotency|schema)\b/i);
+      expect(t.length, code).toBeLessThanOrEqual(220);
+    }
+  });
+});

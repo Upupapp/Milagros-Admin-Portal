@@ -87,7 +87,7 @@ describe('apply-role with the barangays in the same write (backend 1f26626, 19 D
     expect(client.post).toHaveBeenCalledTimes(1);
     expect(refusedUnknownKey(e, 'barangays')).toBe(false);
     expect(describeError(e, APPLY_ROLE_LABELS)).toBe(
-      'Some details need fixing. Barangays: synthetic role covers the whole LGU, so it takes no barangays.',
+      'Some details need fixing. Barangays: Synthetic role covers the whole LGU, so it takes no barangays.',
     );
     // Any other refusal is passed on as it is.
     const other = { post: vi.fn().mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'No access to Permissions')) };

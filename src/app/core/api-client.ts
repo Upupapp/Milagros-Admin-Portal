@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { API_CONFIG } from './api-config';
+import { serverCopy } from './error-copy';
 
 /**
  * The backend's one error shape, `{error: {code, message, details}}`, as a thrown value.
@@ -187,10 +188,16 @@ const PLAIN: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Invalid input: expected \w+, received \w+$/i, () => 'check this value'],
   // Final run (11 Dec 2026): "Give the due date (due_on) as YYYY-MM-DD", for a date field left empty.
   [/^Give the .+ as YYYY-MM-DD$/i, () => 'choose a date'],
+  // Live (20 Dec 2026): 'Unknown barangay "X"; use one of the 27 (GET /api/v1/barangays)'.
+  [/^Unknown barangay "(.+)"(?:; use one of the \d+)?$/i, (m) => `there is no barangay called "${m[1]}"`],
 ];
 
-/** A field's key the server names in brackets ("the due date (due_on)") is never shown (final run, 11 Dec 2026). */
-const withoutKeys = (message: string) => message.replace(/\s*\([a-z][a-z0-9]*(?:_[a-z0-9]+)+\)/g, '');
+/**
+ * A field's key the server names in brackets ("the due date (due_on)") is never shown (final run, 11 Dec 2026), nor an
+ * address of the API ("(GET /api/v1/barangays)", live 20 Dec 2026).
+ */
+const withoutKeys = (message: string) =>
+  message.replace(/\s*\([a-z][a-z0-9]*(?:_[a-z0-9]+)+\)/g, '').replace(/\s*\((?:GET|POST|PUT|PATCH|DELETE)\s+\/[^)]*\)/g, '');
 
 /** One field's problem as a short clause: zod's defaults reworded; a server's own (friendlier) sentence kept. */
 export function plainProblem(message: string): string {
@@ -199,6 +206,8 @@ export function plainProblem(message: string): string {
     const hit = m.match(re);
     if (hit) return say(hit);
   }
+  // A full sentence (it ends with a full stop) keeps its capital: it may start with a name ("Municipal Mayor covers …").
+  if (/\.\s*$/.test(message)) return m;
   return /^[A-Z][a-z]/.test(m) ? m.charAt(0).toLowerCase() + m.slice(1) : m;
 }
 
@@ -225,8 +234,8 @@ const GENERIC_ERROR = 'Something went wrong. Please try again, or contact the sy
 const FIELD_DETAIL_CODES = ['VALIDATION_FAILED', 'TRIAGE_EVIDENCE_REQUIRED', 'DUPLICATE_REVIEW_REQUIRED'];
 
 /**
- * A clean sentence for any error the portal shows: known codes get the portal's copy, the rest show the server's own
- * message (it is written for staff). No code is ever shown.
+ * A clean sentence for any error the portal shows: known codes get the portal's copy or its plain wording of the server's
+ * message (error-copy.ts); the rest show the server's own message, already plain. No code is ever shown.
  * Pass the form's {@link FieldLabels} to have a `VALIDATION_FAILED`, or a triage check that lists its missing items,
  * name each field by its visible label ("Some details need fixing. Private triage notes: fill this in."). Without
  * labels, or when no path has one, the message is the same as before.
@@ -253,9 +262,10 @@ export function describeError(err: unknown, labels?: FieldLabels): string {
     const all = fieldProblems(err).map(unlabeledProblem);
     if (all.length) return [COPY['VALIDATION_FAILED'], ...new Set(all)].slice(0, 9).join(' ');
   }
-  // QA9-01: never show a code. The portal's own copy, else the server's message as it is, else one plain sentence.
+  // QA9-01: never show a code. The portal's own copy, else its plain wording of the server's (error-copy.ts, owner 20 Dec
+  // 2026), else the server's message as it is, else one plain sentence.
   const said = err.code.startsWith('HTTP_') ? '' : (err.serverMessage ?? '').trim();
-  return COPY[err.code] ?? (said || GENERIC_ERROR);
+  return COPY[err.code] ?? serverCopy(err.code, err.details) ?? (said || GENERIC_ERROR);
 }
 
 export interface RequestOptions {
