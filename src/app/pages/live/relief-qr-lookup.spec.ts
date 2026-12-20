@@ -243,6 +243,23 @@ describe('ReliefQrLookupPage', () => {
     expect(x.page.model.program()).toBe('tulong_food');
   });
 
+  it('never asks for the rules of a program the server lists but will not open (its office is not in the office directory)', async () => {
+    const rules = vi.fn(async (key: string) => ({ head: { active: null }, options: { items: [] }, program: { key } }));
+    const x = await setup({
+      page: {
+        ...programPage,
+        items: [
+          row('tulong_food', 'Food / Relief Assistance'),
+          { ...row('tulong_pension', 'Social Pension'), can_open: { allowed: false, reasons: [] } },
+        ],
+      },
+      rules,
+    });
+    await listed(x);
+    expect(new Set(rules.mock.calls.map(([key]) => key))).toEqual(new Set(['tulong_food']));
+    expect(x.page.programs()?.map((p) => p.label)).not.toContain('Social Pension');
+  });
+
   it('looks a scanned family up at once, and waits for the program when there are several', async () => {
     const x = await setup({ page: twoPrograms });
     await listed(x);

@@ -88,6 +88,22 @@ export async function readProgramRules(
 }
 
 /**
+ * The keys of the programs the server lets this person open. A program whose office is not in the office directory is
+ * listed but can't be opened, and asking for its rules only gets a refusal, so callers read rules for these keys only.
+ */
+export async function openablePrograms(api: Pick<ReliefOperationsApi, 'programs'>, signal?: AbortSignal, pages = 5): Promise<Set<string>> {
+  const keys = new Set<string>();
+  let cursor: string | undefined;
+  for (let i = 0; i < pages; i++) {
+    const page = await api.programs(cursor, signal);
+    for (const row of page.items) if (row.can_open.allowed) keys.add(row.program.key);
+    if (!page.next_cursor) break;
+    cursor = page.next_cursor;
+  }
+  return keys;
+}
+
+/**
  * The programs Hand out offers: those that give relief. If none could be confirmed, the ones whose rule couldn't be read;
  * a program known to have no relief rule is never offered (19 Dec 2026).
  */

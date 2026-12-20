@@ -20,6 +20,7 @@ import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../cor
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
+import { qtyUnit } from '../../core/relief-qty';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
 
@@ -185,6 +186,10 @@ export class StockCorrectionPage {
   }
   quantity(v: string | null) {
     return v === null ? 'Unknown' : v;
+  }
+  /** An amount with its unit as people say it: "56 packs", "1 pack"; one not counted reads Unknown. */
+  amount(v: string | null, unit: string) {
+    return v === null ? 'Unknown' : qtyUnit(v, unit);
   }
   reason(code: string) {
     return (

@@ -153,6 +153,8 @@ const day = (d: Date) => manilaDay(d);
     .kpis { --kpi-h: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
     /* 19 Dec 2026: with the Waiting card, five in a row; two by two below 1280px, the fifth across its row (no gap beside it). */
     .kpis.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    /* Each card is a "kpi" container: five in a row on a laptop leaves too little room beside the figure, so the card puts its breakdown under it. */
+    .kpis > app-kpi-card { container: kpi / inline-size; }
     @media (max-width: 1280px) { .kpis, .kpis.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpis.five > :last-child { grid-column: 1 / -1; } }
     @media (max-width: 700px) { .kpis, .kpis.five { grid-template-columns: minmax(0, 1fr); } }
     .brow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }

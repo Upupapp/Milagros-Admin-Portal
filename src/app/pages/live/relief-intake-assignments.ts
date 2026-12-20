@@ -11,7 +11,7 @@ import { tabByKey } from '../../core/nav';
 import { reasonText } from '../../core/relief-reason-text';
 import { PageFrame } from '../page-frame';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
-import { readProgramRules } from '../../core/relief-program-summary';
+import { openablePrograms, readProgramRules } from '../../core/relief-program-summary';
 import { ApiError, describeError } from '../../core/api-client';
 
 /** Said when the person can't read relief rules, so no single program can be offered. */
@@ -116,7 +116,7 @@ export class ReliefIntakeAssignmentsPage {
           return;
         }
         const controller = (read = new AbortController());
-        void this.openable(controller.signal)
+        void openablePrograms(this.operations, controller.signal)
           .then((keys) =>
             readProgramRules(
               this.operations,
@@ -154,17 +154,6 @@ export class ReliefIntakeAssignmentsPage {
    * The programs whose rules this person may open (live test, 19 Dec 2026): reading the rules of any other program is
    * refused, so only these are asked whether they give relief.
    */
-  private async openable(signal: AbortSignal) {
-    const keys = new Set<string>();
-    let cursor: string | undefined;
-    for (let i = 0; i < 5; i++) {
-      const page = await this.operations.programs(cursor, signal);
-      for (const row of page.items) if (row.can_open.allowed) keys.add(row.program.key);
-      if (!page.next_cursor) break;
-      cursor = page.next_cursor;
-    }
-    return keys;
-  }
   may(action: 'Grant' | 'Revoke') {
     return this.actual() && can(this.access.current(), 'access', 'Permissions', action);
   }

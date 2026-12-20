@@ -10,6 +10,7 @@ import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { Pager, pageOf } from '../pager';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { Icon } from '../../core/ui';
 
 /** An operation made to stay open (a disaster's, or one with no end set) shows "until closed", not its far-off end. */
 /**
@@ -36,11 +37,11 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
  */
 @Component({
   selector: 'app-relief-operations',
-  imports: [FormsModule, RouterLink, ReliefTabs, Pager],
+  imports: [FormsModule, RouterLink, ReliefTabs, Pager, Icon],
   template: `
     <app-relief-tabs active="none" sub="operations" desc="Relief operations: when relief is given, and which programs give it.">
       @if (mayStart()) {
-        <a inBanner class="btn primary" routerLink="/sakuna/relief-and-logistics/next-round">New operation</a>
+        <a inBanner class="btn light" routerLink="/sakuna/relief-and-logistics/next-round"><app-icon name="plus" [size]="16" />New operation</a>
       }
     </app-relief-tabs>
     @if (!allowed()) {
@@ -129,7 +130,9 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
   `,
   styles: [
     RELIEF_STYLES,
-    `.ops th,.ops td{text-align:left;padding:var(--s-2) var(--s-3);border-top:1px solid var(--line);font-size:var(--fs-sm);vertical-align:middle}
+    // The table scrolls inside its box: its hidden "Actions" header is placed from the box, not the page, so the page never scrolls sideways.
+    `.scroll-x{position:relative}
+    .ops th,.ops td{text-align:left;padding:var(--s-2) var(--s-3);border-top:1px solid var(--line);font-size:var(--fs-sm);vertical-align:middle}
     .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
     .ops b{font-weight:500;color:var(--ink)}.ops tr.sel td{background:var(--brand-wash)}
     .ops td.act{text-align:right;white-space:nowrap}

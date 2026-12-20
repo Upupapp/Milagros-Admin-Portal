@@ -230,6 +230,13 @@ export class KpiChart {
     .kbody.split { flex-direction: row; flex: 1 1 auto; }
     .split .kt { flex: 1 1 52%; }
     .kside { flex: 0 1 48%; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: var(--s-3) var(--s-3) var(--s-3) 0; }
+    /* A board that makes its cards a "kpi" container (the relief Overview): a card too narrow for the breakdown beside its
+       figure puts it under the figure, so no label is cut off. */
+    @container kpi (max-width: 16rem) {
+      .kbody.split { flex-direction: column; }
+      .split .kt { flex: none; padding-bottom: 0; }
+      .kside { flex: 1 1 auto; justify-content: flex-end; padding: var(--s-2) calc(var(--s-3) + var(--s-0)) var(--s-3); }
+    }
     /* UI review FE-09 (3 Dec 2026): room for two lines of the label on every card, so the figures in a row share one line even when one label wraps. */
     .lab { display: flex; align-items: center; gap: calc(var(--s-1) + var(--s-0)); min-width: 0; min-height: calc(2 * 1.3 * var(--fs-xs)); font-size: var(--fs-xs); font-weight: 500; color: var(--muted); line-height: 1.3; }
     .lab .name { flex: 1 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }

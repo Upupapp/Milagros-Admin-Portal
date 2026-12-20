@@ -277,3 +277,15 @@ details.checked > summary h2 {
 .makeup p {
   margin: 0;
 }
+/* Step 2 inside the request page's step card reads as one form, as steps 3 to 5 do: its parts are not boxed a second time. */
+:host(.embedded) .card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+:host(.embedded) .card + .card {
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}

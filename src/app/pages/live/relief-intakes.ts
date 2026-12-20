@@ -12,7 +12,7 @@ import type { DecisionDetailR2 } from '../../core/relief-coverage-extension';
 import { ReliefIntakeAssessmentModel } from '../../core/relief-intake-assessment';
 import type { AssessmentFilter } from '../../core/relief-intake-assessment';
 import { distributionPhaseLabel } from '../../core/relief-distribution-view';
-import { handOutPrograms, readProgramRules } from '../../core/relief-program-summary';
+import { handOutPrograms, openablePrograms, readProgramRules } from '../../core/relief-program-summary';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
 import { plainQty } from '../../core/relief-qty';
@@ -349,9 +349,14 @@ export class ReliefIntakesPage {
         this.reliefRead?.abort();
         if (!programs.length || !this.enabled) return;
         const controller = (this.reliefRead = new AbortController());
-        void readProgramRules(this.operations, programs, controller.signal).then((list) => {
-          if (!controller.signal.aborted) this.reliefKeys.set(new Set(handOutPrograms(list).map((p) => p.key)));
-        });
+        // Only programs the server lets this person open: asking for another's rules is refused. If that list can't be
+        // read, every assigned program is tried, as before.
+        void openablePrograms(this.operations, controller.signal)
+          .catch(() => null)
+          .then((keys) => readProgramRules(this.operations, keys ? programs.filter((p) => keys.has(p.key)) : programs, controller.signal))
+          .then((list) => {
+            if (!controller.signal.aborted) this.reliefKeys.set(new Set(handOutPrograms(list).map((p) => p.key)));
+          });
       });
     });
     inject(DestroyRef).onDestroy(() => {

@@ -228,7 +228,8 @@ export class ReliefQrLookupPage {
       let cursor: string | undefined;
       for (let i = 0; i < LIST_PAGES; i++) {
         const page = await this.operations.programs(cursor, signal);
-        for (const row of page.items) out.push({ key: row.program.key, label: row.program.label });
+        // A program the server lists but won't open (its office is not in the office directory) can't hand anything out.
+        for (const row of page.items) if (row.can_open.allowed) out.push({ key: row.program.key, label: row.program.label });
         if (!page.next_cursor) break;
         cursor = page.next_cursor;
       }

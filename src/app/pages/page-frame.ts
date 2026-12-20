@@ -28,7 +28,7 @@ export interface BannerFigure {
       <div class="plainhead"><h1>{{ title() }}</h1><span class="pill plain tone-brand-soft">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>@if (desc()) { <p class="muted">{{ desc() }}</p> }</div>
     } @else if (board()) {
     <!-- FE-01, the sub-tab boards: text, then chips and actions under it; the key figures are white cards in the banner. -->
-    <section class="banner board rise">
+    <section class="banner board rise" [class.steady]="steady()">
       <svg class="rings" viewBox="0 0 600 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
         <circle class="halo" cx="560" cy="10" r="190" />
         <circle class="halo" cx="560" cy="10" r="120" />
@@ -120,6 +120,8 @@ export interface BannerFigure {
     .board .btext { flex: 1 1 var(--btext, 360px); min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
     .board .btext p { max-width: 46rem; }
     .board .bact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
+    /* Pages that share one banner (the relief tabs) keep its height whether or not the page puts a button in it, so the tabs under it never move. */
+    .board.steady .bact { min-height: var(--ctl); }
     .board .pill.alert { background: var(--gold); color: var(--ink); font-weight: 500; }
     .bfigs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
     .bfig { min-width: 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: var(--shadow-card-on-brand); display: flex; flex-direction: column-reverse; }
@@ -189,4 +191,6 @@ export class PageFrame implements OnInit, OnDestroy {
   readonly figures = input<BannerFigure[]>([]);
   /** Board banner icon, when it is not the tab's. */
   readonly icon = input('');
+  /** A board shared by several pages: the button row keeps one height with or without buttons, so what is under it never moves. */
+  readonly steady = input(false);
 }

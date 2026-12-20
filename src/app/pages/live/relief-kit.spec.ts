@@ -21,6 +21,7 @@ class WithActions {}
 describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', () => {
   it('opens every relief page under one banner, with four tabs and the open one marked', () => {
     const x = render({ active: 'stock' });
+    expect(x.el.querySelector('.rmenu button')?.classList.contains('here') ?? false).toBe(false);
     expect(x.el.querySelector('app-page-frame h1')!.textContent).toContain('Relief & logistics');
     const tabs = x.links('.rtabs a');
     expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Stock', 'Hand out']);
@@ -50,6 +51,11 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(x.links('.rtabs a[aria-current="page"]')).toEqual([]);
     expect(x.links('.rtabs a.on')).toEqual([]);
     expect(x.el.textContent).toContain('Relief operations.');
+    // 21 Dec 2026: the More button is marked instead, so one control always shows where the page is.
+    const more = x.el.querySelector<HTMLButtonElement>('.rmenu button')!;
+    expect(more.classList).toContain('here');
+    expect(more.textContent).toContain('(this page is in it)');
+    expect(x.el.querySelector('app-page-frame section.banner')!.classList).toContain('steady');
   });
 
   it('puts the page’s buttons in the banner and its aside at the right of the tabs', () => {

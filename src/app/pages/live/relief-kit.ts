@@ -29,7 +29,7 @@ export function officeShortName(name: string) {
 export type ReliefTabKey = 'overview' | 'requests' | 'stock' | 'handoff';
 /**
  * Older tab names some pages still pass: Inventory and Ledger are both the Stock tab now (owner's pick A, 17 Dec 2026).
- * `none` is a page from the More menu (Programs & allowances, Operations): no tab is marked.
+ * `none` is a page from the More menu (Programs & allowances, Operations): no tab is marked; the More button is.
  */
 export type ReliefTabInput = ReliefTabKey | 'inventory' | 'ledger' | 'none';
 /** One page of the relief section: its words, its route under the section, and an optional fragment or query. */
@@ -83,7 +83,7 @@ const DESC: Record<ReliefTabKey, string> = {
   imports: [RouterLink, Icon, PageFrame],
   host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'open.set(false)' },
   template: `
-    <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()" [desc]="bannerDesc()">
+    <app-page-frame [tab]="sakuna" active="relief-and-logistics" title="Relief & logistics" [board]="true" [live]="true" icon="box" [figures]="figures()" [desc]="bannerDesc()" [steady]="true">
       <ng-container ngProjectAs="[inBanner]"><ng-content select="[inBanner]" /></ng-container>
     </app-page-frame>
     <div class="rtrow">
@@ -96,8 +96,8 @@ const DESC: Record<ReliefTabKey, string> = {
       <ng-content select="[reliefAside]" />
       @if (groups().length) {
         <div class="rmenu">
-          <button type="button" class="btn small" [class.open]="open()" [attr.aria-expanded]="open()" aria-controls="relief-pages" (click)="open.set(!open())">
-            <app-icon name="list" [size]="16" />More
+          <button type="button" class="btn small" [class.open]="open()" [class.here]="tab() === null" [attr.aria-expanded]="open()" aria-controls="relief-pages" (click)="open.set(!open())">
+            <app-icon name="list" [size]="16" />More@if (tab() === null) {<span class="sr-only"> (this page is in it)</span>}
           </button>
           @if (open()) {
             <div class="rpop" id="relief-pages" role="group" aria-label="More relief pages">
@@ -142,7 +142,8 @@ const DESC: Record<ReliefTabKey, string> = {
     .sp { flex: 1 1 auto; }
     .rmenu { position: relative; }
     .rmenu .btn { display: inline-flex; align-items: center; gap: var(--s-2); }
-    .rmenu .btn.open { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
+    /* Open, or one of its pages is the page shown: marked like the tab of the page shown. */
+    .rmenu .btn.open, .rmenu .btn.here { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
     .rpop { position: absolute; right: 0; top: calc(100% + var(--s-1)); z-index: 20; width: 16rem; padding: var(--s-2); background: var(--white); border: 1px solid var(--line);
       border-radius: var(--r-lg); box-shadow: var(--shadow-lift); display: flex; flex-direction: column; }
     .rgh { margin: 0; padding: var(--s-2) var(--s-3) var(--s-0); font-size: var(--fs-xs); font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -174,7 +175,7 @@ export class ReliefTabs {
   protected readonly sakuna = tabByKey('sakuna')!;
   protected readonly open = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  /** The tab to mark: Inventory and Ledger pages are the Stock tab; a More menu page marks none. */
+  /** The tab to mark: Inventory and Ledger pages are the Stock tab; a More menu page marks none, and the More button instead. */
   readonly tab = computed<ReliefTabKey | null>(() => {
     const a = this.active();
     return a === 'none' ? null : a === 'inventory' || a === 'ledger' ? 'stock' : a;

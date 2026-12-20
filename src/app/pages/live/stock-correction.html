@@ -168,7 +168,7 @@
                         (click)="pickBatch(l.lot_id)"
                       >
                         <span class="lt"><b>{{ l.item.name }}</b><span class="rhint">{{ batchName(l.lot_code) }}</span></span>
-                        <span class="lq">{{ quantity(l.balance.on_hand) }} {{ l.unit.unit_code }} on hand</span>
+                        <span class="lq">{{ amount(l.balance.on_hand, l.unit.unit_code) }} on hand</span>
                         <app-icon name="chevron" [size]="16" />
                       </button>
                     }
@@ -322,7 +322,7 @@
       @if (outcome(); as o) {
         <!-- Owner (17 Dec 2026, "fix this ui"): a saved count is the shared saved card, as on Receive stock. -->
         <app-saved-card
-          [title]="o.original.changed ? 'Count corrected: ' + quantity(o.original.after.on_hand) + ' ' + o.original.unit.unit_code + ' on hand' : 'Count saved: no change'"
+          [title]="o.original.changed ? 'Count corrected: ' + amount(o.original.after.on_hand, o.original.unit.unit_code) + ' on hand' : 'Count saved: no change'"
           [sub]="selected() ? selected()!.item.name + ' · ' + batchName(selected()!.lot_code) + ' · ' + selected()!.warehouse.name : ''"
           [facts]="[
             { label: 'On hand', value: o.original.before.on_hand + ' → ' + o.original.after.on_hand + ' ' + o.original.unit.unit_code, highlight: o.original.changed },

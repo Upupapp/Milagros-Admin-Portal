@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { handOutPrograms, readProgramRules, ruleSummary } from './relief-program-summary';
+import { handOutPrograms, openablePrograms, readProgramRules, ruleSummary } from './relief-program-summary';
 import type { RuleContext } from './relief-operations-types';
 
 const context = (active: boolean, kind: 'exact' | 'maximum' = 'exact', repeat = 'once_per_cycle') =>
@@ -52,5 +52,19 @@ describe('relief program summary', () => {
     // A program known to have no relief rule is never offered, even when another program's rule could not be read.
     const mixed = [...unknown, { ...unknown[0]!, key: 'b', label: 'B', state: 'none' as const }];
     expect(handOutPrograms(mixed).map((p) => p.key)).toEqual(['a']);
+  });
+
+  it('keeps only the programs the server lets the person open, across pages', async () => {
+    const row = (key: string, allowed: boolean) => ({
+      program: { key, label: key },
+      applicable_assignment: null,
+      can_open: { allowed, reasons: [] },
+    });
+    const programs = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [row('a', true), row('pension', false)], next_cursor: 'c1' })
+      .mockResolvedValueOnce({ items: [row('b', true)], next_cursor: null });
+    expect([...(await openablePrograms({ programs } as never))]).toEqual(['a', 'b']);
+    expect(programs.mock.calls[1]![0]).toBe('c1');
   });
 });
