@@ -9,7 +9,6 @@ import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { isConflict } from '../../core/services-api';
 import { Icon } from '../../core/ui';
-import { AnnounceNotice } from '../announce-notice';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { A5_AREAS, setRoleHolderNames } from './admin-areas';
@@ -34,7 +33,7 @@ const PAGE = 50;
 
 @Component({
   selector: 'app-live-content-board',
-  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments, AnnounceNotice, NgTemplateOutlet, RouterLink, Pager],
+  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments, NgTemplateOutlet, RouterLink, Pager],
   template: `
     @if (area.master; as m) {
     <!-- Owner (17 Dec 2026, "tidy up this UI"): Roles has the same green banner as every other page, its New role
@@ -110,7 +109,6 @@ const PAGE = 50;
       <!-- Owner (11 Dec 2026): with no tabs or search, the count goes in the banner instead of a row of its own. -->
       @if (!area.statuses && !area.search) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
     </app-page-frame>
-    @if (tab.key === 'settings' && area.sub === 'barangays') { <app-announce-notice /> }
     @if (notice()) { <div class="did-note" [class.info]="notice().startsWith('Current report read')" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }

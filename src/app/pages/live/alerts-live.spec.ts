@@ -438,10 +438,18 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
       'Issued by',
       'Audience',
       'Issue and expiry',
-      'Push text',
-      'SMS text',
     ])
       expect(fields).toContain(f);
+    // UI audit (Kim, 21 Dec 2026): the push and SMS text fold into one line until Edit push and SMS opens them.
+    expect(fields).not.toContain('Push text');
+    expect(el.querySelector('.cform .cpush')!.textContent).toContain('filled in from the title and message');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.cform .cpush button'))
+      .find((b) => b.textContent!.includes('Edit push and SMS'))!
+      .click();
+    fixture.detectChanges();
+    const opened = Array.from(el.querySelectorAll('.cform label.field')).map(fieldName);
+    expect(opened).toContain('Push text');
+    expect(opened).toContain('SMS text');
     for (const gone of ['Optional HTTPS source reference', 'How you confirmed who issued it', 'Assistance verification source'])
       expect(fields).not.toContain(gone);
     expect(page.draft()).not.toHaveProperty('authority_source');

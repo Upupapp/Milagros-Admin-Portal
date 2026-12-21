@@ -199,6 +199,7 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     fakeClock();
     const { body, settle, poll, text, click, type } = await open('/notifications/broadcasts');
     await settle(() => text().includes('No broadcasts yet.'));
+    click('+ New broadcast');
     type('Title', 'Water interruption');
     type('Message', 'No water in Tawad from 1 to 5 PM.');
     click('Send broadcast');
@@ -255,6 +256,7 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
 
   it('confirms a Balita broadcast with the opt-in wording and an advisory with the inbox wording', async () => {
     const { body, text, click, type } = await open('/notifications/broadcasts');
+    click('+ New broadcast');
     type('Title', 'Sample fiesta notice');
     type('Message', 'Synthetic message for a test.');
     expect(text()).toContain('Every resident with an app account gets this in their app inbox.');

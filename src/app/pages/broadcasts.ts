@@ -7,11 +7,12 @@ import { toneOf } from '../core/status';
 import { PageStore } from '../core/page-store';
 import { WorkflowStore } from '../core/workflow';
 import { PageFrame } from './page-frame';
+import { AnnounceNotice } from './announce-notice';
 
 /** Write a message, choose who gets it, and see it as the app shows it. */
 @Component({
   selector: 'app-broadcasts',
-  imports: [PageFrame],
+  imports: [PageFrame, AnnounceNotice],
   template: `
     <app-page-frame [tab]="tab" active="broadcasts" title="Broadcasts" [desc]="config.desc" [stats]="config.stats" />
     <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
@@ -72,6 +73,8 @@ import { PageFrame } from './page-frame';
       </div>
       <p class="muted">Nothing is really sent from this sample.</p>
     </section>
+    <!-- UI audit (Kim, 21 Dec 2026): the Super Admin's notice to all staff moved here from System settings › Barangays. -->
+    <app-announce-notice />
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }

@@ -28,7 +28,6 @@ import { PageFrame } from './page-frame';
 import { Pager, pageOf } from './pager';
 import { QueuePanel } from './queue-panel';
 import { SampleNotice } from './sample-notice';
-import { AnnounceNotice } from './announce-notice';
 import { Toasts } from '../core/toast';
 import { exportFileName, oneBarangay } from '../core/file-names';
 
@@ -60,13 +59,12 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
 /** Renders any sub function from its content: search, filter, add, edit, export, and the queue detail. */
 @Component({
   selector: 'app-config-page',
-  imports: [DidNote, PageFrame, Icon, RouterLink, Pager, QueuePanel, ListEditor, CardGrid, SampleNotice, AnnounceNotice],
+  imports: [DidNote, PageFrame, Icon, RouterLink, Pager, QueuePanel, ListEditor, CardGrid, SampleNotice],
   template: `
     @if (tab(); as t) {
       @if (page(); as p) {
         <app-page-frame [tab]="t" [active]="slug()" [title]="label(p.sub)" [desc]="p.desc" [stats]="p.stats" />
         <app-sample-notice [detail]="sampleDetail()" />
-        @if (t.key === 'settings' && slug() === 'barangays') { <app-announce-notice /> }
 
         <div class="toolbar rise">
           @if(t.key==='sakuna'&&slug()==='advisories-and-alerts'){<a class="btn" routerLink="/sakuna/advisories-and-alerts/operations">Targeted advisories</a>}

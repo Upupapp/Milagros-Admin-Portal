@@ -482,6 +482,13 @@ export class LiveAlertsPage {
    * communities), and the issue and expiry times are one field that opens a card to pick the range.
    */
   readonly audOpen = signal(false);
+  /** UI audit (Kim, 21 Dec 2026): staff opened the push and SMS text with Edit push and SMS. */
+  readonly pushOpen = signal(false);
+  /** The push or SMS text no longer follows the title and message (typed by staff, or saved that way). */
+  pushEdited(d: Pick<AlertContent, 'title' | 'body' | 'push_text' | 'sms_text'>) {
+    const auto = autoChannelText(d);
+    return d.push_text !== auto.push_text || d.sms_text !== auto.sms_text;
+  }
   readonly whenOpen = signal(false);
   /** The month the range card shows ("YYYY-MM", Manila time) and whether the next day picked is the expiry day. */
   readonly calMonth = signal('');

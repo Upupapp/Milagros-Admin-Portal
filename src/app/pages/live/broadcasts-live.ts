@@ -10,6 +10,7 @@ import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { DELIVERY_LABELS, toneOf } from '../../core/status';
+import { AnnounceNotice } from '../announce-notice';
 
 export type Delivery = Partial<Record<'sent' | 'failed' | 'no_device' | 'muted' | 'paused', number>>;
 export interface Broadcast {
@@ -145,14 +146,45 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
  */
 @Component({
   selector: 'app-live-broadcasts',
-  imports: [PageFrame, ListState, ConfirmDialog, RouterLink],
+  imports: [PageFrame, ListState, ConfirmDialog, RouterLink, AnnounceNotice],
   template: `
     <app-page-frame [tab]="tab" active="broadcasts" title="Broadcasts" desc="Notices sent to residents' phones and app inbox." [live]="true" />
     @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
-    <div class="split">
+    <!-- UI audit (Kim, 21 Dec 2026): the list takes the full width; "New broadcast" opens the form above it. -->
+    @if (composing() && canSend()) {
+      <section class="card compose" aria-labelledby="new-h">
+        <div class="head"><h2 id="new-h">New broadcast</h2><button type="button" class="btn small" (click)="composing.set(false)">Close</button></div>
+        <div class="cgrid">
+          <div class="side stack">
+            <label class="field">Title<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="120" [value]="title()" (input)="title.set($any($event.target).value)" /></label>
+            <label class="field">Message<span class="req-mark" aria-hidden="true">*</span><textarea rows="4" aria-required="true" maxlength="1000" [value]="body()" (input)="body.set($any($event.target).value)"></textarea></label>
+            <label class="field">Shown under<select [value]="cat()" (change)="cat.set($any($event.target).value)">@for (c of cats; track c[0]) { <option [value]="c[0]" [selected]="c[0] === cat()">{{ c[1] }}</option> }</select></label>
+            <p class="muted" role="note">{{ optIn() ? 'Only residents who turned on ' + setting() + ' notices in the app get this. Everyone else is skipped.' : 'Every resident with an app account gets this in their app inbox.' }}</p>
+            <label class="field">Kind<select [value]="level()" (change)="level.set($any($event.target).value)"><option value="info" [selected]="level() === 'info'">Information</option><option value="warning" [selected]="level() === 'warning'">Warning</option></select></label>
+          </div>
+          <div class="side stack">
+            <fieldset class="edit"><legend>Who gets it</legend>
+              <label class="opt"><input type="radio" name="aud" [checked]="whole()" (change)="whole.set(true)" /> The whole LGU</label>
+              <label class="opt"><input type="radio" name="aud" [checked]="!whole()" (change)="whole.set(false)" /> Only these barangays</label>
+              @if (!whole()) { <div class="brgys">@for (b of barangays; track b) { <label class="opt"><input type="checkbox" [checked]="chosen().includes(b)" (change)="flip(b)" /> {{ b }}</label> }</div> }
+            </fieldset>
+            <fieldset class="edit"><legend>When</legend>
+              <label class="opt"><input type="radio" name="when" [checked]="now()" (change)="now.set(true)" /> Send now</label>
+              <label class="opt"><input type="radio" name="when" [checked]="!now()" (change)="now.set(false)" /> At a set time (Manila)</label>
+              @if (!now()) { <label class="field">Date and time<span class="req-mark" aria-hidden="true">*</span><input type="datetime-local" aria-required="true" [value]="at()" (input)="at.set($any($event.target).value)" /></label> }
+            </fieldset>
+          </div>
+        </div>
+        <div class="send">
+          @if (formProblem()) { <p class="muted" role="status">{{ formProblem() }}</p> }
+          <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="confirming.set(true)">{{ now() ? 'Send broadcast' : 'Schedule broadcast' }}</button>
+        </div>
+      </section>
+    }
+    <div>
       <section class="card" aria-labelledby="bc-h">
-        <div class="head"><h2 id="bc-h">Broadcasts</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }</div>
+        <div class="head"><h2 id="bc-h">Broadcasts</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }@if (canSend() && !composing()) { <button type="button" class="btn primary small new" (click)="composing.set(true)">+ New broadcast</button> }</div>
         <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="broadcasts" empty="No broadcasts yet." (retry)="load()" />
         @if (items().length) {
           <div class="tablewrap"><table><caption class="sr-only">Broadcasts</caption>
@@ -176,30 +208,9 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
           <p class="muted small">"Reached" counts residents whose app inbox got the notice. "Skipped" counts residents who have not turned on Balita or Events notices: those broadcasts do not reach them at all. "Phones" says what happened on residents' phones. While a broadcast is sending, it shows how far it has got.</p>
         }
       </section>
-      <aside class="card side stack" aria-labelledby="new-h">
-        <h2 id="new-h">New broadcast</h2>
-        @if (!canSend()) { <p class="muted">Sending needs the Send action on Broadcasts.</p> }
-        @else {
-          <label class="field">Title<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="120" [value]="title()" (input)="title.set($any($event.target).value)" /></label>
-          <label class="field">Message<span class="req-mark" aria-hidden="true">*</span><textarea rows="4" aria-required="true" maxlength="1000" [value]="body()" (input)="body.set($any($event.target).value)"></textarea></label>
-          <label class="field">Shown under<select [value]="cat()" (change)="cat.set($any($event.target).value)">@for (c of cats; track c[0]) { <option [value]="c[0]" [selected]="c[0] === cat()">{{ c[1] }}</option> }</select></label>
-          <p class="muted" role="note">{{ optIn() ? 'Only residents who turned on ' + setting() + ' notices in the app get this. Everyone else is skipped.' : 'Every resident with an app account gets this in their app inbox.' }}</p>
-          <label class="field">Kind<select [value]="level()" (change)="level.set($any($event.target).value)"><option value="info" [selected]="level() === 'info'">Information</option><option value="warning" [selected]="level() === 'warning'">Warning</option></select></label>
-          <fieldset class="edit"><legend>Who gets it</legend>
-            <label class="opt"><input type="radio" name="aud" [checked]="whole()" (change)="whole.set(true)" /> The whole LGU</label>
-            <label class="opt"><input type="radio" name="aud" [checked]="!whole()" (change)="whole.set(false)" /> Only these barangays</label>
-            @if (!whole()) { <div class="brgys">@for (b of barangays; track b) { <label class="opt"><input type="checkbox" [checked]="chosen().includes(b)" (change)="flip(b)" /> {{ b }}</label> }</div> }
-          </fieldset>
-          <fieldset class="edit"><legend>When</legend>
-            <label class="opt"><input type="radio" name="when" [checked]="now()" (change)="now.set(true)" /> Send now</label>
-            <label class="opt"><input type="radio" name="when" [checked]="!now()" (change)="now.set(false)" /> At a set time (Manila)</label>
-            @if (!now()) { <label class="field">Date and time<span class="req-mark" aria-hidden="true">*</span><input type="datetime-local" aria-required="true" [value]="at()" (input)="at.set($any($event.target).value)" /></label> }
-          </fieldset>
-          @if (formProblem()) { <p class="muted" role="status">{{ formProblem() }}</p> }
-          <button type="button" class="btn primary" [disabled]="busy() || !!formProblem()" (click)="confirming.set(true)">{{ now() ? 'Send broadcast' : 'Schedule broadcast' }}</button>
-        }
-      </aside>
     </div>
+    <!-- UI audit (Kim, 21 Dec 2026): the Super Admin's notice to all staff moved here from System settings › Barangays. -->
+    <app-announce-notice class="staff" />
     @if (confirming()) {
       <app-confirm-dialog [title]="now() ? 'Send this broadcast now?' : 'Schedule this broadcast?'" [confirmLabel]="now() ? 'Send now' : 'Schedule'" [busy]="busy()" (confirm)="send()" (cancel)="confirming.set(false)">
         <p>{{ confirmSentence() }}</p>
@@ -216,8 +227,11 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     FIELD_STYLES +
     `
     .side { gap: var(--s-2); } .side .field, .side .edit { width: 100%; }
-    .split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } }
-    .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
+    .compose { margin-bottom: var(--s-3); } .cgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: start; } @media (max-width: 900px) { .cgrid { grid-template-columns: 1fr; } }
+    .send { display: flex; justify-content: flex-end; align-items: center; gap: var(--s-2); margin-top: var(--s-3); } .send p { margin: 0; }
+    .head .new { margin-left: auto; }
+    .staff { display: block; margin-top: var(--s-3); }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
     .t { font-weight: 500; } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .edit { display: flex; flex-direction: column; gap: var(--s-1); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }
@@ -240,6 +254,8 @@ export class LiveBroadcasts {
   protected readonly busy = signal(false);
   protected readonly polling = signal(false);
   protected readonly confirming = signal(false);
+  /** The New broadcast form is open (UI audit, 21 Dec 2026: it opens from a button, not beside the list). */
+  protected readonly composing = signal(false);
   protected readonly cancelling = signal<Broadcast | null>(null);
   protected readonly title = signal('');
   protected readonly body = signal('');
@@ -385,6 +401,7 @@ export class LiveBroadcasts {
       this.toasts.success(this.now() ? 'Sending the broadcast "' + made.title + '".' : 'Broadcast scheduled for ' + this.atText() + '.');
       this.title.set('');
       this.body.set('');
+      this.composing.set(false);
       this.delay = POLL_MIN;
       // The create reply carries progress: show it and start polling from it, without reading the whole list again.
       this.items.update((all) => [made, ...all.filter((x) => x.id !== made.id)]);

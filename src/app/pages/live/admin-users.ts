@@ -210,7 +210,11 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
       </section>
       <!-- Redesign A (owner's pick, 16 Dec 2026): one page per staff member. Everything they can do is listed in one place,
            each with what they have now and one Change button; the account actions (turn off, delete) are set apart at the foot. -->
-      <aside class="card side" aria-label="Selected person">
+      <!-- UI audit (Kim, 21 Dec 2026): the table takes the full width; a person's access opens in a drawer from the right. -->
+      @if (picked()) {
+      <div class="scrim" (click)="closePerson()" aria-hidden="true"></div>
+      <aside class="card side drawer" role="dialog" aria-label="Selected person" (keydown.escape)="closePerson()">
+        <button type="button" class="btn small shut" (click)="closePerson()">Close</button>
         @if (picked(); as u) {
           <div class="who"><span class="av" aria-hidden="true">{{ initials(u.name) }}</span><div class="wn"><h2>{{ u.name }}</h2><p>{{ u.email }}</p></div><span [class]="'pill tone-' + tone(u.disabled_at ? 'Turned off' : 'Active')">{{ u.disabled_at ? 'Turned off' : 'Active' }}</span></div>
           @if (lockReason(u); as why) { <p class="muted">{{ why }}</p> }
@@ -258,8 +262,9 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
               <div class="grp end" role="group" aria-label="Account"><button type="button" class="btn danger" (click)="start({ kind: 'delete' })">Delete</button></div>
             }
           }
-        } @else { <p class="muted">Choose a person to see their access.</p> }
+        }
       </aside>
+      }
     </div>
 
     @if (acting(); as a) {
@@ -305,7 +310,10 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     LIST_STYLES +
     FIELD_STYLES +
     `
-    .split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s-3); align-items: start; }
+    .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); align-items: start; }
+    .scrim { position: fixed; inset: 0; z-index: 39; background: rgba(15, 23, 42, 0.28); }
+    .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: min(440px, 100vw); overflow-y: auto; border-radius: 0; box-shadow: var(--shadow-lift); }
+    .drawer .shut { align-self: flex-end; margin-bottom: calc(-1 * var(--s-3)); }
     .split > * { min-width: 0; overflow-wrap: anywhere; }
     .side .btn { white-space: normal; max-width: 100%; }
     /* Designer (9 Dec 2026): room between the panel's parts, and nothing shrinks into its neighbour on a touch screen. */
@@ -854,6 +862,10 @@ export class LiveAdminUsers {
     // As on Roles, Permissions and Offices: changes to people are made from your own account, never while viewing as someone.
     if (this.accessSvc.viewingAs()) return 'You are seeing the portal as someone else. Go back to your own view to change people.';
     return '';
+  }
+  /** Closes the person drawer (UI audit, 21 Dec 2026). */
+  protected closePerson() {
+    this.picked.set(null);
   }
   protected pick(u: AdminUser) {
     this.picked.set(u);

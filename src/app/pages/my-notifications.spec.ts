@@ -247,9 +247,10 @@ describe('My notifications › System notices', () => {
   });
 });
 
-describe('Post a notice to all staff (System settings)', () => {
-  it('is on System settings for the Super Admin only, and the notice reaches the System notices', async () => {
-    const t = await open('/settings/barangays');
+describe('Post a notice to all staff (Notifications › Broadcasts)', () => {
+  it('is on Broadcasts for the Super Admin only, not on System settings, and the notice reaches the System notices', async () => {
+    expect((await open('/settings/barangays')).q('.announce')).toHaveLength(0);
+    const t = await open('/notifications/broadcasts');
     expect(text(t.q('.announce h2')[0])).toBe('Post a notice to all staff');
     const title = t.q<HTMLInputElement>('.announce input[name=title]')[0];
     const submit = t.q<HTMLButtonElement>('.announce button[type=submit]')[0];
@@ -279,7 +280,7 @@ describe('Post a notice to all staff (System settings)', () => {
     m.choose('Category', 'system');
     expect(m.q('li.notice').map(text)[0]).toContain('Sample planned maintenance on Sunday');
     // Nobody else has the form, not even on the same page.
-    const viewer = await open('/settings/barangays', 'viewer');
+    const viewer = await open('/notifications/broadcasts', 'viewer');
     expect(viewer.q('h1').length).toBe(1);
     expect(viewer.q('.announce')).toHaveLength(0);
   });
