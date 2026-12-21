@@ -97,9 +97,9 @@ describe('Households as a split page', () => {
     // Member dots: the head's initials first, one dot per other member; the rows have no validation field to tag.
     expect(Array.from(s.cards()[0].querySelectorAll('.dot')).map((d) => d.textContent!.trim())).toEqual(['SV', '']);
     expect(s.el.textContent).not.toContain('Needs validation');
-    // Owner (11 Dec 2026): no heading row; the count sits on the list's own top row while there is one page, and Export is in the banner.
+    // Owner (11 Dec 2026): no heading row, and Export is in the banner. Owner (21 Dec 2026): no household count beside the filters.
     expect(s.el.querySelector('.slim')).toBeNull();
-    expect(s.el.querySelector('.lhead .count')!.textContent).toContain('2 households');
+    expect(s.el.querySelector('.lhead .count')).toBeNull();
     expect(Array.from(s.el.querySelectorAll('.banner button')).map((b) => b.textContent!.trim())).toEqual(['Export CSV', 'Export PDF']);
     s.cards()[1].click();
     await s.settle(() => s.panelText().includes('Manalo household'));

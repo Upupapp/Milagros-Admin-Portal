@@ -50,7 +50,6 @@ const LIMIT = 20;
           </label>
           <app-barangay-pick />
           @if (sector()) { <app-sector-clear [sector]="sector()" (cleared)="clearSector()" /> }
-          @if (shown() && !list.hasNext() && list.pageNo() === 0) { <span class="count">{{ shown() }}</span> }
           <app-cursor-pager [page]="list.pageNo()" [hasNext]="list.hasNext()" [total]="list.total()" [size]="list.size" [busy]="list.loading()" label="Pages of households" (prev)="list.prev()" (next)="list.next()" />
         </div>
         <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="households" [empty]="emptyText()" (retry)="list.retry()" />
@@ -190,10 +189,6 @@ export class LiveHouseholds {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
   }
-  protected readonly shown = computed(() => {
-    const t = this.list.total();
-    return t === null ? '' : t + (t === 1 ? ' household' : ' households');
-  });
   protected readonly emptyText = computed(() =>
     this.query() || this.sector() || this.access.scopeFilter() !== 'ALL'
       ? 'No household matches these filters.'
