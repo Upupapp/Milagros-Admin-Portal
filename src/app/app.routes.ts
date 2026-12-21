@@ -318,7 +318,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Programs & allowances · Milagros Admin',
+        title: 'Relief programs · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-program-rules').then((m) => m.ReliefProgramRulesPage),
       })),
       {

@@ -31,7 +31,7 @@ import { BackLink } from '../back-link';
 
     @if (!key()) {
       <header class="rhead">
-        <h2>Programs &amp; allowances</h2>
+        <h2>Programs</h2>
         <span class="lead">How much each family gets, and how often (the allowance). Open a program to change it.</span>
         <span class="sp"></span>
         @if (canView() && enabled && reliefRows().length) {
@@ -44,7 +44,7 @@ import { BackLink } from '../back-link';
       </header>
     }
     @if (!canView() || !enabled) {
-      <p class="rnote" role="status">Programs &amp; allowances need Relief &amp; logistics access. Ask the Super Admin for it.</p>
+      <p class="rnote" role="status">This page needs Relief &amp; logistics access. Ask the Super Admin for it.</p>
     } @else {
       @if (model.busy() && !view()) {
         <p class="rhint" role="status">Reading the programs…</p>

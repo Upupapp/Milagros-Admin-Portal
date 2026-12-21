@@ -1,7 +1,9 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { AccessService } from '../../core/access';
+import { AccessService, canOpenSub } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { CurrentRound } from '../../core/relief-current-round';
 import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
@@ -9,7 +11,7 @@ import { ServiceRow, ServicesApi } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
-import { LIST_STYLES, ListState } from './live-bits';
+import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { serviceStatus } from '../../core/status';
 
 /** Dokyu › Services catalogue and Tulong › Programs from the server (API mode). */
@@ -27,22 +29,23 @@ import { serviceStatus } from '../../core/status';
     @if (adding()) {
       <form class="card stack rise addp" (ngSubmit)="add()" aria-labelledby="addp-h">
         <h2 id="addp-h">Add a program</h2>
-        <p class="muted">It is saved as a draft that only staff see. Finish it on its own page, then publish it.</p>
+        <p class="muted">It is saved as a draft that only staff see. Finish it on its own page, then publish it. A program that gives relief goods then gets its allowance in Relief &amp; logistics › Programs.</p>
+        <!-- Ella (22 Dec 2026, "fix this ui"): the shared field look, each red mark beside its label, every box one height. -->
         <div class="addgrid">
-          <label>Program name<span class="req" aria-hidden="true">*</span>
-            <input name="pname" required minlength="3" maxlength="120" [(ngModel)]="draft.name" placeholder="For example: Typhoon relief packs" />
+          <label class="field">Program name<span class="req-mark" aria-hidden="true">*</span>
+            <input name="pname" required minlength="3" maxlength="120" [(ngModel)]="draft.name" placeholder="For example: Medicine for senior citizens" />
           </label>
-          <label>Group<span class="req" aria-hidden="true">*</span>
+          <label class="field">Group<span class="req-mark" aria-hidden="true">*</span>
             <input name="pgroup" required maxlength="80" list="addp-groups" [(ngModel)]="draft.group" placeholder="Choose or type a group" />
             <datalist id="addp-groups">@for (g of groups(); track g) { <option [value]="g"></option> }</datalist>
           </label>
-          <label>Office<span class="req" aria-hidden="true">*</span>
+          <label class="field">Office<span class="req-mark" aria-hidden="true">*</span>
             <select name="poffice" required [(ngModel)]="draft.office">
               <option value="">Choose the office</option>
               @for (o of offices(); track o) { <option [value]="o">{{ o }}</option> }
             </select>
           </label>
-          <label class="wide">What it gives · optional
+          <label class="field wide">What it gives · optional
             <textarea name="pdesc" rows="2" maxlength="1000" [(ngModel)]="draft.description"></textarea>
           </label>
         </div>
@@ -68,10 +71,11 @@ import { serviceStatus } from '../../core/status';
         <h2 id="sc-h">{{ title() }}</h2>
         <span class="muted">{{ inApp().length }} of {{ inAppTotal() }}</span>
       </div>
-      <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" [what]="title().toLowerCase()" [empty]="items().length ? 'Nothing matches these filters.' : 'Nothing in the catalog yet.'" (retry)="load()" />
-      @if (rows().length) {
+      <app-list-state [loading]="loading()" [error]="error()" [count]="listed().length" [what]="title().toLowerCase()" [empty]="items().length ? 'Nothing matches these filters.' : 'Nothing in the catalog yet.'" (retry)="load()" />
+      @if (listed().length) {
         <div class="scroll-x" tabindex="0" role="region" [attr.aria-label]="title() + ' table; scroll sideways for every column'">
-          <table style="min-width: 720px"><caption class="sr-only">{{ title() }}</caption>
+          <!-- Ella (22 Dec 2026): 720px was wider than the card on her screen and cut off Manage. -->
+          <table style="min-width: 560px"><caption class="sr-only">{{ title() }}</caption>
             <thead><tr><th>Name</th><th>Group</th><th>Office</th><th>Fee</th><th>Processing</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (s of inApp(); track s.key) {
@@ -92,6 +96,34 @@ import { serviceStatus } from '../../core/status';
       @if (kind() === 'dokyu') {
       } @else if (!canAdd() && items().length) { <p class="muted">Adding a {{ kind() === 'tulong' ? 'program' : 'service' }} needs the Approve action on something in {{ tab().label }}.</p> }
     </section>
+    <!-- Ella (22 Dec 2026): relief goods are run in Relief & logistics, not Tulong, and families ask for them through
+         Family relief in the app. They are listed apart here, with the way to their relief page and their program page. -->
+    @if (kind() === 'tulong' && relief().length) {
+      <section class="card stack rise d3" style="gap: var(--s-2)" aria-labelledby="sc-relief-h">
+        <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
+          <h2 id="sc-relief-h">Relief goods</h2>
+          @if (canOpenRelief()) {
+            <a class="btn small" routerLink="/sakuna/relief-and-logistics/program-rules">Open Relief &amp; logistics › Programs</a>
+          }
+        </div>
+        <p class="muted">Families ask for these through Family relief in the app. Their requests, stock and hand-out are in Relief &amp; logistics.</p>
+        <div class="scroll-x" tabindex="0" role="region" aria-label="Relief goods table; scroll sideways for every column">
+          <table style="min-width: 480px"><caption class="sr-only">Relief goods</caption>
+            <thead><tr><th>Name</th><th>Office</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              @for (s of relief(); track s.key) {
+                <tr>
+                  <td><a class="link" [routerLink]="['/services', s.key]">{{ s.name }}</a></td>
+                  <td>{{ s.office }}</td>
+                  <td><span [class]="'pill tone-' + label(s)[1]">{{ label(s)[0] }}</span></td>
+                  <td style="text-align: right"><a class="btn small" [routerLink]="['/services', s.key]">{{ s.can_manage ? 'Program page' : 'View' }}</a></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
     @if (kind() === 'dokyu' && off().length) {
       <section class="card stack rise d3" style="gap: var(--s-2)" aria-labelledby="sc-off-h">
         <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
@@ -120,11 +152,13 @@ import { serviceStatus } from '../../core/status';
   `,
   styles: [
     LIST_STYLES,
-    `.addgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
-    .addgrid label { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--text); }
+    FIELD_STYLES,
+    `.addgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: start; }
+    .addgrid .field { row-gap: var(--s-1); color: var(--text); }
+    .addgrid .field select { width: 100%; min-height: var(--ctl); font-size: inherit; }
+    .addgrid textarea { min-height: 4.5rem; padding: var(--s-2); }
     .addgrid .wide { grid-column: 1 / -1; }
     @media (max-width: 900px) { .addgrid { grid-template-columns: minmax(0, 1fr); } }
-    .req { color: var(--rose); margin-left: var(--s-0); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }`,
   ],
 })
@@ -145,6 +179,28 @@ export class LiveServicesCatalogue {
   protected readonly q = signal('');
   protected readonly items = signal<ServiceRow[]>([]);
   protected readonly canAdd = signal(false);
+  private readonly config = inject(API_CONFIG);
+  private readonly current = inject(CurrentRound);
+  /** Who can open Relief & logistics, where relief goods are run. */
+  protected readonly canOpenRelief = computed(() => canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics'));
+  /**
+   * Relief goods programs (Ella, 22 Dec 2026): Food / Relief Assistance (tulong_food, the app's relief goods program) and
+   * any program with a relief allowance, as Relief & logistics › Programs lists them. They are listed apart on Tulong.
+   */
+  protected readonly reliefKeys = computed(
+    () =>
+      new Set(
+        this.kind() === 'tulong'
+          ? [
+              'tulong_food',
+              ...this.current
+                .summaries()
+                .filter((r) => r.hasRule)
+                .map((r) => r.key),
+            ]
+          : [],
+      ),
+  );
   protected readonly loading = signal(false);
   protected readonly error = signal('');
 
@@ -152,6 +208,10 @@ export class LiveServicesCatalogue {
     effect(() => {
       this.access.current();
       untracked(() => void this.load());
+    });
+    // The relief allowances are read once a session (shared with Relief & logistics), only by someone who can open it.
+    effect(() => {
+      if (this.kind() === 'tulong' && this.config.mode === 'api' && this.canOpenRelief()) untracked(() => void this.current.load());
     });
   }
 
@@ -233,10 +293,18 @@ export class LiveServicesCatalogue {
     );
   });
   /** DOKYU-TWO-SERVICES: Dokyu lists the services in the app first and the switched-off ones in their own group. */
-  protected readonly inApp = computed(() => (this.kind() === 'dokyu' ? this.rows().filter((s) => !switchedOff(s)) : this.rows()));
-  protected readonly inAppTotal = computed(() =>
-    this.kind() === 'dokyu' ? this.items().filter((s) => !switchedOff(s)).length : this.items().length,
+  protected readonly inApp = computed(() =>
+    this.kind() === 'dokyu' ? this.rows().filter((s) => !switchedOff(s)) : this.rows().filter((s) => !this.reliefKeys().has(s.key)),
   );
+  protected readonly inAppTotal = computed(() =>
+    this.kind() === 'dokyu'
+      ? this.items().filter((s) => !switchedOff(s)).length
+      : this.items().filter((s) => !this.reliefKeys().has(s.key)).length,
+  );
+  /** What the main table and its count go by: on Tulong, the programs that are not relief goods. */
+  protected readonly listed = computed(() => (this.kind() === 'tulong' ? this.inApp() : this.rows()));
+  /** Tulong: the relief goods programs, listed apart (see reliefKeys). */
+  protected readonly relief = computed(() => (this.kind() === 'tulong' ? this.rows().filter((s) => this.reliefKeys().has(s.key)) : []));
   protected readonly off = computed(() => (this.kind() === 'dokyu' ? this.rows().filter((s) => switchedOff(s)) : []));
   protected label(s: ServiceRow): [string, string] {
     return serviceStatus(s.status, this.kind() === 'dokyu' && switchedOff(s));

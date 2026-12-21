@@ -109,7 +109,7 @@ import { barangaysText } from '../../core/barangays';
               <p class="rhint" role="status">Reading the programs…</p>
             }
             <div class="racts rfoot">
-              <a class="btn small" routerLink="/sakuna/relief-and-logistics/program-rules">Programs &amp; allowances</a>
+              <a class="btn small" routerLink="/sakuna/relief-and-logistics/program-rules">Open Programs</a>
             </div>
           </section>
           <section class="rcard" aria-labelledby="op-requests">

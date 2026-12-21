@@ -276,9 +276,9 @@ export const SAKUNA_FAQ: FaqGroup[] = [
         q: 'How often can a family get relief?',
         a: [
           'Each program\'s allowance says it, in the same words the app shows the family, for example "1 family food pack every 7 days". The period counts from the day the family received its last pack. Families in an evacuation centre can have a shorter period.',
-          'The allowance follows the family across relief operations, so starting a new operation does not reset it. Set it in Relief & logistics › More › Programs & allowances.',
+          'The allowance follows the family across relief operations, so starting a new operation does not reset it. Set it in Relief & logistics › Programs.',
         ],
-        where: 'Programs & allowances, Requests, a request’s Approve or decline step',
+        where: 'Relief & logistics › Programs, Requests, a request’s Approve or decline step',
       },
       {
         id: 'eligibility',
@@ -287,7 +287,7 @@ export const SAKUNA_FAQ: FaqGroup[] = [
           "The program's published allowance and rules, checked by the system, and then a person's decision. A request, the family's identity, the stock on hand or a saved draft does not make a family eligible.",
           'A relief QR only finds the request. It does not approve relief or record a hand-out by itself.',
         ],
-        where: 'Requests, Hand out, Programs & allowances',
+        where: 'Requests, Hand out, Relief & logistics › Programs',
       },
       {
         id: 'waiting',

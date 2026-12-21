@@ -43,7 +43,7 @@ const DESC: Record<ReliefTabKey, string> = {
 /**
  * Owner's pick A (17 Dec 2026, "standardize/centralize the ui"): every relief page opens under the same green banner and
  * one row of tabs. Ella (21 Dec 2026): no More menu; every relief page is a tab, daily work first (Overview, Requests,
- * Hand out, Stock), setup last (Operations, Programs & allowances). Warehouses & items is the bottom of Stock and New
+ * Hand out, Stock), setup last (Operations, Programs; Ella, 22 Dec 2026: renamed from Programs & allowances). Warehouses & items is the bottom of Stock and New
  * empty batch is offered on Receive stock, so neither has a tab of its own. A page puts its buttons in the banner
  * (`inBanner`) and anything that belongs at the right of the tabs (the Overview's period) in `reliefAside`. `stock`
  * false (no stock recording on this server) leaves out the Stock tab.
@@ -137,7 +137,7 @@ export class ReliefTabs {
       tab('handoff', 'Hand out', '/distribution-lookup'),
       ...(stock ? [tab('stock', 'Inventory', '/inventory')] : []),
       tab('operations', 'Operations', '/operations'),
-      tab('rules', 'Programs & allowances', '/program-rules'),
+      tab('rules', 'Programs', '/program-rules'),
     ];
   });
   private readonly config = inject(API_CONFIG);
@@ -167,7 +167,7 @@ export class ReliefTabs {
       key: r.program.key,
       program: r.program.label,
       operation: r.label,
-      summary: summaries.get(r.program.key) || 'its allowance is under Programs & allowances',
+      summary: summaries.get(r.program.key) || 'its allowance is under Programs',
     }));
   });
 }

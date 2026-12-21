@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { ServicesApi } from '../../core/services-api';
+import { CurrentRound } from '../../core/relief-current-round';
 import { until } from '../../../testing/until';
 import { PageFrame } from '../page-frame';
 import { LiveServicesCatalogue } from './services-catalogue';
@@ -23,7 +24,9 @@ class ServicePageStub {}
 const row = (key: string, name: string, group: string, office: string) =>
   ({ key, name, group, office, status: 'Published', fee: 'Free', days: '1 day', can_manage: true, has_draft: false }) as never;
 
-async function setup(opts: { canAdd?: boolean; create?: () => Promise<unknown> } = {}) {
+async function setup(
+  opts: { canAdd?: boolean; create?: () => Promise<unknown>; reliefRules?: string[]; who?: Record<string, unknown> } = {},
+) {
   const api = {
     services: vi.fn().mockResolvedValue({
       items: [
@@ -41,7 +44,18 @@ async function setup(opts: { canAdd?: boolean; create?: () => Promise<unknown> }
         { path: 'services/:key', component: ServicePageStub },
       ]),
       { provide: ServicesApi, useValue: api },
-      { provide: AccessService, useValue: { current: signal({ id: 'p', tabs: {} }) } },
+      { provide: AccessService, useValue: { current: signal(opts.who ?? { id: 'p', tabs: {} }) } },
+      {
+        provide: CurrentRound,
+        useValue: {
+          rows: signal([]),
+          summaries: signal(
+            (opts.reliefRules ?? []).map((key) => ({ key, label: key, state: 'published', summary: '', cycleId: null, hasRule: true })),
+          ),
+          complete: signal(true),
+          load: vi.fn().mockResolvedValue(undefined),
+        },
+      },
     ],
   });
   TestBed.overrideComponent(LiveServicesCatalogue, { remove: { imports: [PageFrame] }, add: { imports: [FrameStub] } });
@@ -121,5 +135,63 @@ describe('Tulong › Programs: Add a program (Ella’s relief redesign, 21 Dec 2
   it('offers no Add a program without the right to add', async () => {
     const x = await setup({ canAdd: false });
     expect([...x.el().querySelectorAll('button')].some((b) => b.textContent!.includes('Add a program'))).toBe(false);
+  });
+});
+
+describe('Tulong › Programs: relief goods listed apart (Ella, 22 Dec 2026)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+  const tables = (el: HTMLElement) => [...el.querySelectorAll('table')].map((t) => t.textContent ?? '');
+
+  it('lists Food / Relief Assistance under Relief goods, not with the Tulong programs, with its program page', async () => {
+    const x = await setup();
+    const [main, relief] = tables(x.el());
+    expect(main).toContain('Sample relief drill');
+    expect(main).not.toContain('Sample food relief');
+    expect(relief).toContain('Sample food relief');
+    expect(x.render()).toContain('Families ask for these through Family relief in the app.');
+    expect(x.render()).toContain('1 of 1');
+    const page = [...x.el().querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent?.trim() === 'Program page');
+    expect(page?.getAttribute('href')).toBe('/services/tulong_food');
+  });
+
+  it('moves a program with a relief allowance there too', async () => {
+    const x = await setup({ reliefRules: ['tulong_drill'] });
+    // Every sample program gives relief goods now, so the Tulong table is not drawn; Relief goods is the only table.
+    const all = tables(x.el());
+    expect(all.length).toBe(1);
+    const relief = all[0];
+    expect(relief).toContain('Sample relief drill');
+    expect(relief).toContain('Sample food relief');
+    expect(x.render()).toContain('0 of 0');
+  });
+
+  it('links to Relief & logistics › Programs only for someone who can open it', async () => {
+    const link = (el: HTMLElement) =>
+      [...el.querySelectorAll('a')].some((a) => a.textContent?.includes('Open Relief & logistics › Programs'));
+    let x = await setup();
+    expect(link(x.el())).toBe(false);
+    TestBed.resetTestingModule();
+    x = await setup({
+      who: {
+        id: 'p',
+        superAdmin: false,
+        scope: 'lgu',
+        tabs: {
+          sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View'] } },
+          tulong: { subs: ['programs'], items: {} },
+        },
+      },
+    });
+    expect(link(x.el())).toBe(true);
+  });
+
+  it('puts each red mark beside its label in Add a program', async () => {
+    const x = await setup();
+    const add = [...x.el().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Add a program'))!;
+    add.click();
+    x.render();
+    const labels = [...x.el().querySelectorAll('.addgrid label.field')];
+    expect(labels.length).toBe(4);
+    expect(labels.filter((l) => l.querySelector(':scope > .req-mark')).length).toBe(3);
   });
 });

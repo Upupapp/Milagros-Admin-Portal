@@ -103,7 +103,7 @@ describe('ReliefProgramRulesPage', () => {
   it('loads the program list, or one routed program, for the actual staff member', async () => {
     const list = await setup();
     expect(list.init).toHaveBeenCalledWith('staff-person', undefined);
-    expect(list.render()).toContain('Programs & allowances');
+    expect(list.render()).toContain('Programs');
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const one = await setup({ url: '/sakuna/relief-and-logistics/program-rules/sample-program' });
@@ -114,7 +114,7 @@ describe('ReliefProgramRulesPage', () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup(opts);
       expect(x.init).not.toHaveBeenCalled();
-      expect(x.render()).toContain('Programs & allowances need Relief & logistics access.');
+      expect(x.render()).toContain('This page needs Relief & logistics access.');
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }

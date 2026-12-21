@@ -126,7 +126,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             </p>
           } @else {
             <!-- 19 Dec 2026: no relief program yet (a new system). The first operation is made here, then a program gets its
-                 allowance in Programs & allowances. -->
+                 allowance in Programs. -->
             <p class="now">No relief program gives relief yet. Start the first operation here; then give a program its allowance.</p>
             @if (offices(); as list) {
               <label class="rfield"
@@ -777,7 +777,7 @@ export class ReliefNextRoundPage {
           form = c?.head?.draft?.form;
         if (!c?.head || !form)
           throw new Error(
-            p.program.label + ': its allowance could not be read. Open it in Programs & allowances and move it to the new operation there.',
+            p.program.label + ': its allowance could not be read. Open it under Programs and move it to the new operation there.',
           );
         const saved = await model.save({ ...form, cycle_id: round.id }, c.head.version, c.head.draft?.version ?? 0);
         const after = model.context()?.head;

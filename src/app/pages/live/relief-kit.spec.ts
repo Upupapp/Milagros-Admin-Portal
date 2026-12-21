@@ -24,14 +24,7 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(x.el.querySelector('.rmenu, .rpop')).toBeNull();
     expect(x.el.querySelector('app-page-frame h1')!.textContent).toContain('Relief & logistics');
     const tabs = x.links('.rtabs a');
-    expect(tabs.map((a) => a.textContent!.trim())).toEqual([
-      'Overview',
-      'Requests',
-      'Hand out',
-      'Inventory',
-      'Operations',
-      'Programs & allowances',
-    ]);
+    expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out', 'Inventory', 'Operations', 'Programs']);
     expect(tabs.map((a) => a.getAttribute('href'))).toEqual([
       '/sakuna/relief-and-logistics',
       '/sakuna/relief-and-logistics/needs',
@@ -58,10 +51,10 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(h.el.textContent).toContain('Scan a family’s relief QR to hand out what was approved.');
   });
 
-  it('marks Operations and Programs & allowances as tabs of their own', () => {
+  it('marks Operations and Programs as tabs of their own', () => {
     for (const [active, label] of [
       ['operations', 'Operations'],
-      ['rules', 'Programs & allowances'],
+      ['rules', 'Programs'],
     ]) {
       const x = render({ active, desc: 'Own line.' });
       expect(x.links('.rtabs a[aria-current="page"]').map((a) => a.textContent!.trim())).toEqual([label]);
@@ -88,19 +81,13 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
       ['Hand out', ''],
       ['Inventory', '1 low'],
       ['Operations', ''],
-      ['Programs & allowances', ''],
+      ['Programs', ''],
     ]);
   });
 
   it('leaves out Stock when the server has no stock recording', () => {
     const x = render({ active: 'requests', stock: false });
-    expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual([
-      'Overview',
-      'Requests',
-      'Hand out',
-      'Operations',
-      'Programs & allowances',
-    ]);
+    expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out', 'Operations', 'Programs']);
   });
 
   it('shows Inventory’s own views only on an Inventory page that names one (Ella’s redesign, 21 Dec 2026)', () => {

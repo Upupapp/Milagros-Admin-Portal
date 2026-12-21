@@ -4,7 +4,7 @@ import { qtyUnit } from './relief-qty';
 
 /**
  * Owner (17 Dec 2026, "why is other tulong programs like aics are here if this is in relief?"; again 19 Dec 2026, "tulong
- * is in a separate tab, this relief and logistics is only for relief requests"): Programs & allowances lists only the
+ * is in a separate tab, this relief and logistics is only for relief requests"): Relief & logistics › Programs lists only the
  * programs that give relief (a relief rule, published or not). Hand out offers only those with a published rule.
  */
 export interface ProgramRuleSummary {
