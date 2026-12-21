@@ -79,7 +79,8 @@ const AVAILABLE: Record<string, Move[]> = {
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
       @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
 
-      <div class="wrap" style="gap: var(--s-3); align-items: flex-start">
+      <!-- The cards share the row's height, so Actions ends where What residents see ends. -->
+      <div class="wrap" style="gap: var(--s-3); align-items: stretch">
         @if (editing()) {
           <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)" aria-labelledby="ed-h">
             <h2 id="ed-h">Edit the draft</h2>
