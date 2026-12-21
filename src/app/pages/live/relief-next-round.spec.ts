@@ -283,7 +283,7 @@ describe('New relief operation: families still to collect (19 Dec 2026)', () => 
     const { page, intakes, render } = await setup({ rows: [row] });
     await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
     expect(intakes.queue).toHaveBeenCalled();
-    expect(intakes.queue.mock.calls.every(([q]) => q.stage === 'approved' && q.limit <= 20)).toBe(true);
+    expect(intakes.queue.mock.calls.every(([q]) => q.stage === 'approved' && q.limit <= 20 && q.program_key === 'tulong_food')).toBe(true);
     page.choose('regular');
     expect(render()).not.toContain('could not be counted');
   });

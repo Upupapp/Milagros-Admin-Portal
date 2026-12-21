@@ -206,7 +206,7 @@ export class StockCorrectionPage {
           REFERENCE_INACTIVE: 'This item or warehouse is no longer in use.',
           UNIT_CHANGED: 'The item’s unit changed. Refresh the batch.',
         } as Record<string, string>
-      )[code] ?? code
+      )[code] ?? 'Not available for this batch right now. Refresh and try again.'
     );
   }
   private key() {

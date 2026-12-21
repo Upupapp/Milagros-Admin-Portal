@@ -510,7 +510,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     "This stock can't be received. Check that the item and warehouse are active, the date isn't in the future, and the stock is usable and not expired.",
   RELIEF_STOCK_UNIT_CHANGED: "The item's unit or stock lot changed. Reload the page and try again.",
   RELIEF_THRESHOLD_UNAVAILABLE:
-    "The low-stock line set for this relief item doesn't fit its unit. Fix the item's low-stock line in Relief & logistics.",
+    "The low-stock level set for this relief item doesn't fit its unit. Fix the item's low-stock level in Relief & logistics.",
   RELIEF_UNIT_PRECISION: "This item's unit doesn't allow that many decimal places. Round the quantity and enter it again.",
   RELIEF_WAREHOUSE_OUT_OF_SCOPE: 'You are not assigned to this warehouse. Ask the Super Admin to assign you to its office and warehouse.',
   REPORTED_RELATION_SOURCE:

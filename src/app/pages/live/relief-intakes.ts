@@ -16,6 +16,7 @@ import { handOutPrograms, openablePrograms, readProgramRules } from '../../core/
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
 import { qtyUnit } from '../../core/relief-qty';
+import { familyTitle } from '../../core/relief-family';
 import { reasonText } from '../../core/relief-reason-text';
 import { needsProgram } from '../../core/relief-needs-program';
 import { Icon } from '../../core/ui';
@@ -174,6 +175,7 @@ export class ReliefIntakesPage {
   private readonly operations = inject(ReliefOperationsApi);
   /** "1 pack", "2 packs" (core/relief-qty). */
   protected readonly qtyUnit = qtyUnit;
+  protected readonly familyTitle = familyTitle;
   private reliefRead: AbortController | null = null;
   private readonly params = toSignal(this.route.paramMap);
   private readonly storage = {

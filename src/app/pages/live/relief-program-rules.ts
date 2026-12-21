@@ -47,7 +47,7 @@ import { BackLink } from '../back-link';
       @if (model.error() && !view()) {
         <div class="rnote bad racts" role="alert">
           <span>{{ model.error() }}</span><span class="sp"></span
-          ><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Refresh current access</button>
+          ><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>
         </div>
       }
       @if (model.storageError()) {

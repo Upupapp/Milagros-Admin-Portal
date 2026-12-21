@@ -1,5 +1,6 @@
 import { batchName } from '../core/relief-batch-name';
 import { plainQty, qtyUnit, unitFor } from '../core/relief-qty';
+import { familyTitle } from '../core/relief-family';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -351,6 +352,7 @@ export class ReliefPhysicalEditor {
   protected readonly q = plainQty;
   /** Review run 3 (19 Dec 2026): "100 packs", "1 pack". */
   protected readonly qu = qtyUnit;
+  protected readonly familyTitle = familyTitle;
   protected readonly unitFor = unitFor;
   /** Set once the person chose Reserve stock: the page then shows only the step-by-step forms, not the all-at-once card. */
   readonly stepwise = signal(false);

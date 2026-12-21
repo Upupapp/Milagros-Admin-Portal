@@ -810,7 +810,7 @@ describe('DB-13 Sakuna overview', () => {
       'evacuation',
     ));
     expect(none.block('Relief and stock')).toContain(
-      'No relief requests are waiting for review, no releases in this range and no stock below its low-stock line.',
+      'No relief requests are waiting for review, no releases in this range and no stock below its low-stock level.',
     );
   });
 

@@ -6,15 +6,15 @@ const reasons: Record<string, string> = {
   RELIEF_QR_RECIPIENT_UNRESOLVED: "We could not match the account owner to an approved family member. Check the resident's record.",
   RELIEF_QR_STALE: 'This code is out of date. Ask the resident to open the request again for a new code.',
   RELIEF_QR_REVOKED: 'This code was replaced. Ask the resident for the new code.',
-  RELIEF_QR_SOURCE_UNAVAILABLE: 'Some records could not be checked right now. Try again in a moment.',
+  RELIEF_QR_SOURCE_UNAVAILABLE: 'The family’s records couldn’t be checked just now. Try the lookup again in a moment.',
   RELIEF_QR_ALREADY_RELEASED: 'The relief already left the warehouse. Check if the family received it before you go on.',
-  RELIEF_QR_ALREADY_RECEIVED: 'The family already received this relief. Do not issue it again.',
+  RELIEF_QR_ALREADY_RECEIVED: 'The family already received this relief. Do not hand it out again.',
   RELIEF_QR_REQUEST_CANCELLED: 'This relief was cancelled. The code cannot open it again.',
   RELIEF_QR_STAFF_VERIFICATION_REQUIRED: 'Check the ID of the person collecting before you hand anything over.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
     'This family’s request is for another program. Open the request under Requests and hand out from its last step.',
   RELIEF_QR_VERSION_CONFLICT: 'This code just changed. Look it up again.',
-  RELIEF_QR_NOT_AVAILABLE: 'We could not find this code, or you cannot open it. Check the code with the resident.',
+  RELIEF_QR_NOT_AVAILABLE: 'This code was not found, or it is outside your access. Check the code under the QR with the family.',
 };
 export const reliefQrReason = (code: string) =>
   Object.hasOwn(reasons, code)

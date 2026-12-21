@@ -206,13 +206,13 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               <p class="rhint">Programs that move to it: <b>{{ programNames() }}</b>.</p>
               <p class="rnote info" role="note">
                 @if (waitingPacks() === null) {
-                  Counting the families approved in {{ programs()[0].label }} who have not collected…
+                  Counting the families approved in {{ programNames() }} who have not collected…
                 } @else if (waitingPacks()! < 0) {
                   The families still to collect could not be counted.
                 } @else if (waitingPacks() === 0) {
-                  No approved pack in {{ programs()[0].label }} is left to collect.
+                  No approved pack in {{ programNames() }} is left to collect.
                 } @else {
-                  <b>{{ waitingPacks() }}{{ waitingMore() ? '+' : '' }} {{ waitingPacks() === 1 ? 'family is' : 'families are' }}</b> approved in {{ programs()[0].label }} and
+                  <b>{{ waitingPacks() }}{{ waitingMore() ? '+' : '' }} {{ waitingPacks() === 1 ? 'family is' : 'families are' }}</b> approved in {{ programNames() }} and
                   {{ waitingPacks() === 1 ? 'has' : 'have' }} not collected.
                 }
                 <!-- Review run 3 (19 Dec 2026): said only when a family may still be waiting to collect. -->
@@ -368,24 +368,29 @@ export class ReliefNextRoundPage {
     }
   }
   /**
-   * Counts the approved requests not yet collected, up to ten pages of 20 ("200+" past that). The server lists at most
-   * 20 a page and refuses a larger limit (19 Dec 2026: the page asked for 50 and always said it could not count).
+   * Counts the approved requests not yet collected in the programs that move, up to ten pages of 20 in all ("200+"
+   * past that). The server lists at most 20 a page and refuses a larger limit (19 Dec 2026: the page asked for 50 and
+   * always said it could not count). The list has no operation filter, so the note names the programs (audit, 21 Dec
+   * 2026: it named the operation but counted every program's requests).
    */
   private async countWaiting() {
     let n = 0,
-      cursor: string | undefined;
+      pages = 0;
     try {
-      for (let i = 0; i < 10; i++) {
-        const page = await this.intakes.queue({ contract: 'S07-ASSESSMENT-1', stage: 'approved', limit: 20, cursor });
-        n += page.items.length;
-        if (!page.next_cursor) {
-          this.waitingMore.set(false);
-          this.waitingPacks.set(n);
-          return;
-        }
-        cursor = page.next_cursor;
+      for (const key of [...new Set(this.programs().map((p) => p.program.key))]) {
+        let cursor: string | undefined;
+        do {
+          if (pages++ === 10) {
+            this.waitingMore.set(true);
+            this.waitingPacks.set(n);
+            return;
+          }
+          const page = await this.intakes.queue({ contract: 'S07-ASSESSMENT-1', stage: 'approved', program_key: key, limit: 20, cursor });
+          n += page.items.length;
+          cursor = page.next_cursor ?? undefined;
+        } while (cursor);
       }
-      this.waitingMore.set(true);
+      this.waitingMore.set(false);
       this.waitingPacks.set(n);
     } catch {
       this.waitingPacks.set(-1);

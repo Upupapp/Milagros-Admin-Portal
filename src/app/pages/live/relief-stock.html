@@ -47,7 +47,7 @@
 <section class="rcard">
   <h2>Stock service unavailable</h2>
   <p>Try again in a moment.</p>
-  <div class="racts"><button class="btn" (click)="load()">Retry stock access</button></div>
+  <div class="racts"><button class="btn" (click)="load()">Try again</button></div>
 </section>
 }
 <!-- Review run 3 (19 Dec 2026): with no warehouse yet, someone who can add one sees Warehouses & items across the page,
@@ -141,7 +141,7 @@
                 [class.tone-green]="l.balance.low_stock === false"
                 [class.tone-slate]="l.balance.low_stock === null"
                 [attr.title]="
-                          l.balance.low_stock === null ? 'Low-stock level unknown' : l.balance.low_stock ? 'Low stock' : 'Above recorded buffer'
+                          l.balance.low_stock === null ? 'Low-stock level unknown' : l.balance.low_stock ? 'Low stock' : 'Above its low-stock level'
                         "
                 >{{ l.balance.low_stock === null ? 'Unknown' : l.balance.low_stock ? 'Low' : 'OK' }}</span
               >
@@ -192,7 +192,7 @@
           </tr>
           } } @empty {
           <tr>
-            <td colspan="7" class="empty">{{ busy() ? 'Loading batches…' : level() === 'low' && lots().length ? 'No batch here is below its low-stock line.' : 'No batches in this warehouse for this item yet.' }}</td>
+            <td colspan="7" class="empty">{{ busy() ? 'Loading batches…' : level() === 'low' && lots().length ? 'No batch here is below its low-stock level.' : 'No batches in this warehouse for this item yet.' }}</td>
           </tr>
           }
         </tbody>
@@ -405,7 +405,7 @@
   <p class="rnote bad" role="alert">{{ ledgerError() }}</p>
   } @if (entries().length) {
   <app-stock-history [entries]="entries()" />
-  <p class="rhint">All amounts are in {{ l.unit.unit_code }}. Quarantined: damaged or held back for checking, not usable.</p>
+  <p class="rhint">All amounts are in {{ unitFor(2, l.unit.unit_code) }}. Quarantined: damaged or held back for checking, not usable.</p>
   } @else {
   <p>No movements for this batch yet.</p>
   } @if (ledgerCursor()) {

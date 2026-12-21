@@ -1,4 +1,5 @@
 import { plainQty, qtyUnit } from '../core/relief-qty';
+import { familyTitle } from '../core/relief-family';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
@@ -45,6 +46,7 @@ export class ReliefDecisionEditor {
   protected readonly plainQty = plainQty;
   /** Review run 3 (19 Dec 2026): "100 packs", "1 pack". */
   protected readonly qu = qtyUnit;
+  protected readonly familyTitle = familyTitle;
   readonly noteAllowed = input(false);
   readonly busy = input(false);
   readonly blocked = input(false);

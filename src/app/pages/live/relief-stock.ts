@@ -255,14 +255,14 @@ export class ReliefStockPage {
       (
         {
           OPENING_UNKNOWN: 'No starting count yet',
-          ACTION_REQUIRED: 'Stock action permission required',
+          ACTION_REQUIRED: 'You need the stock permission for this. Ask the Super Admin.',
           REFERENCE_INACTIVE: 'Item or warehouse is inactive',
           UNIT_CHANGED: 'The item changed. Refresh and check it.',
           EXPIRY_UNKNOWN: 'Expiry needs clarification',
           EXPIRED: 'Batch has expired',
           RECORDING_UNAVAILABLE: 'Stock recording service is unavailable',
         } as Record<string, string>
-      )[code] ?? code
+      )[code] ?? 'Not available for this batch right now. Refresh and try again.'
     );
   }
   private storageKey() {

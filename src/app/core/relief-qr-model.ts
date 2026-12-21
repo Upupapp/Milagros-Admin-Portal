@@ -70,7 +70,7 @@ function verifyQrResolution(r: ReliefQrResolution, b: ReliefQrLookup) {
     throw new Error('Contradictory lookup');
 }
 const errors: Record<string, string> = {
-  RELIEF_QR_NOT_AVAILABLE: 'This relief QR is unavailable or outside your access. Check the code under it with the family.',
+  RELIEF_QR_NOT_AVAILABLE: 'This code was not found, or it is outside your access. Check the code under the QR with the family.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
     'This family’s request is for another program. Open the request under Requests and hand out from its last step.',
   RELIEF_QR_STALE: 'This relief QR is out of date. Ask the family to open their request again and show the new relief QR.',

@@ -46,7 +46,7 @@
    @if(!detail()&&model.busy()){<p class="muted" role="status">Loading the request…</p>}
    @if(detail();as detail){
     <section class="card fam">
-     <div class="famtop"><h2>{{detail.family.family_name}}</h2><span class="pill" [class]="tone(detail.intake.stage)">The resident sees: {{appWord(detail.intake.stage)||stageLabel(detail.intake.stage)}}</span><button type="button" class="btn small end" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16"/>Reload</button></div>
+     <div class="famtop"><h2>{{familyTitle(detail.family.family_name)}}</h2><span class="pill" [class]="tone(detail.intake.stage)">The resident sees: {{appWord(detail.intake.stage)||stageLabel(detail.intake.stage)}}</span><button type="button" class="btn small end" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16"/>Reload</button></div>
      <p class="who">{{members(detail)}}</p>
      <div class="asked"><span class="lbl">What the family asked for · sent {{sentAt(detail.intake)}}</span><p class="need">{{detail.intake.need}}</p>@if(detail.intake.item){<p class="muted">{{detail.intake.item.label}}@if(detail.intake.requested_quantity){ · {{qtyUnit(detail.intake.requested_quantity, detail.intake.item.unit_code)}}}</p>}</div>
      @if(detail.intake.dependency.reasons.length&&dependencyText(detail.intake.dependency.status)){<p class="muted">{{dependencyText(detail.intake.dependency.status)}}</p>}

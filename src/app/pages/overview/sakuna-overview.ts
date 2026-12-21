@@ -269,15 +269,15 @@ const SECTION_ICON: Record<string, string> = {
 
       <app-overview-block heading="Relief and stock" span="one" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
         caption="Releases, low stock and relief requests waiting for review"
-        emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock line." [chips]="stockChips()" [link]="reliefLink()">
+        emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock level." [chips]="stockChips()" [link]="reliefLink()">
         <dl class="kv stats">
           @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div> }
-          @if (stk(); as s) { <div><dt>Lots below the low-stock line</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
+          @if (stk(); as s) { <div><dt>Batches below the low-stock level</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
           @if (rel(); as r) { <div><dt>Releases in range</dt><dd>{{ r.releases_in_range }}</dd></div> }
         </dl>
         @if (stk(); as s) {
           @if (s.items_low.length) {
-            <p class="cap">Below the low-stock line</p>
+            <p class="cap">Below the low-stock level</p>
             <ul class="low">@for (i of s.items_low.slice(0, listMax()); track i.lot_id) { <li><span>{{ i.item }} <span class="muted">· {{ i.warehouse }}</span></span><span class="oh"><b>{{ i.available ?? 'Not recorded' }}</b> on hand · line {{ i.line }} {{ i.unit_code }}</span></li> }</ul>
             @if (s.items_low.length > listMax()) { <p class="muted">{{ s.items_low.length - listMax() }} more on the stock page.</p> }
           }

@@ -177,7 +177,7 @@ describe('QR-assisted authenticated request lookup', () => {
     }
   });
   it('uses actionable whitelisted reasons and safe fallback for unknown/prototype names', () => {
-    expect(reliefQrReason('RELIEF_QR_ALREADY_RECEIVED')).toContain('Do not issue');
+    expect(reliefQrReason('RELIEF_QR_ALREADY_RECEIVED')).toContain('Do not hand it out again');
     for (const reason of ['constructor', '__proto__', 'FUTURE_CODE']) expect(reliefQrReason(reason)).toBe(reliefQrReason('unknown'));
   });
 });
