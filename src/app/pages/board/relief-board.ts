@@ -307,8 +307,8 @@ export class ReliefBoard {
     if (!s) return 'Not counted';
     // 19 Dec 2026: with no batch at all, nothing is above its line yet.
     if (!s.lots) return 'No stock recorded yet';
-    if (!s.low_stock_lots) return 'All warehouses are above their line';
-    return 'Below their line, all warehouses';
+    if (!s.low_stock_lots) return 'Every batch is above its low-stock level';
+    return 'Batches below their low-stock level, all warehouses';
   }
   /** Stock on hand, the batches below their low-stock line first. */
   protected readonly lowFirst = computed(() =>

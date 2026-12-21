@@ -2,7 +2,7 @@
      the description and a back link to their page, not a banner button. -->
 <app-page-frame [tab]="tab" active="admin-users" title="Relief reviews" [desc]="'Which relief requests ' + (model.control()?.target?.label ?? 'this staff member') + ' reviews.'" [live]="true" [backTo]="{ label: model.control()?.target?.label ?? 'Back to their page', link: '/access/admin-users', query: { person: target() } }" />
 @if (!canView()) {
- <section class="card"><h2>Assignment controls unavailable</h2><p>Use your actual account with Admin users visibility and Permissions Grant or Revoke access.</p></section>
+ <section class="card"><h2>Assignment controls unavailable</h2><p>Sign in with your own staff account. Giving review assignments needs access to Admin users and to Permissions (Grant or Revoke); ask the Super Admin.</p></section>
 } @else {
  @if (model.error()) {<p class="notice bad" role="alert">{{model.error()}}</p>}
  @if (model.storageError()) {<p class="notice bad">This browser could not read or save the backup of your unfinished work, so changes are paused. Make sure this browser allows site storage. If this message stays, keep this tab open and contact support.</p>}

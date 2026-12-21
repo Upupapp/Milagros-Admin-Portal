@@ -29,7 +29,7 @@ import { BackLink } from '../back-link';
         <h2>Programs &amp; allowances</h2>
         <span class="lead">How much each family gets, and how often (the allowance). Open a program to change it.</span>
         <span class="sp"></span>
-        @if (canView() && enabled && model.programs()?.items?.length !== 0) {
+        @if (canView() && enabled && reliefRows().length) {
           <button type="button" class="btn rbtn" [disabled]="model.busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" />Refresh programs</button>
         }
       </header>

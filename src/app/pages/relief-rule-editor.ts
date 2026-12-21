@@ -1,4 +1,7 @@
-import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { AccessService } from '../core/access';
+import { API_CONFIG } from '../core/api-config';
+import { reliefCatalogueShown } from '../core/relief-catalogue-access';
 import { ManilaPipe } from '../core/dates';
 import { Icon } from '../core/ui';
 import { FormsModule } from '@angular/forms';
@@ -29,6 +32,10 @@ type RulePart = (typeof RULE_PARTS)[number]['key'];
 export class ReliefRuleEditor {
   /** "1 pack", "2 packs" (core/relief-qty). */
   protected readonly qtyUnit = qtyUnit;
+  /** Can open More › Operations and Warehouses & items (the More menu's own check): a hint names them only then. */
+  protected readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
+  private readonly access = inject(AccessService);
+  private readonly config = inject(API_CONFIG);
   readonly context = input.required<RuleEditorContext>();
   readonly busy = input(false);
   readonly error = input('');

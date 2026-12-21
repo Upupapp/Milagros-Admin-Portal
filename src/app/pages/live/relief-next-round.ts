@@ -110,7 +110,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                 >Office<span class="req-mark" aria-hidden="true">*</span><select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event)" [disabled]="busy()">
                   <option value="">Choose the office</option>
                   @for (o of list; track o.id) {
-                    <option [value]="o.id">{{ o.name ?? 'Office ' + o.id.slice(0, 8) }}</option>
+                    <option [value]="o.id">{{ o.name ?? 'An office with no name recorded' }}</option>
                   }
                 </select></label
               >

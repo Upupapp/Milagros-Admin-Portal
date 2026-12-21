@@ -23,7 +23,7 @@
 } @if (!canView()) {
 <section class="rcard">
   <h2>Stock access unavailable</h2>
-  <p>You need the Relief View permission and access to this warehouse.</p>
+  <p>You need Relief &amp; logistics access (View) and this warehouse’s barangay. Ask the Super Admin.</p>
 </section>
 } @if (!writing() && pending(); as p) {
 <section class="rcard" aria-labelledby="pending-heading">
@@ -258,7 +258,7 @@
       Counted {{ when(l.opening.declaration.occurred_at) }} · saved {{ when(l.opening.declaration.recorded_at) }} · proof: {{
       l.opening.declaration.source }}
     </p>
-    <p class="rhint">Entered once, by staff. Later changes are corrections, listed in the stock history below.</p>
+    <p class="rhint">Entered once, by staff. Later changes are corrections, listed in its stock history.</p>
   </aside>
   } @if (view === 'stock-receive' && l.receive.reasons.length) {
   <ul>
@@ -271,7 +271,7 @@
 } @if (conflict()) {
 <section class="rcard">
   <h2>Someone changed this stock · your entries are kept</h2>
-  <p>Your entries are kept. Refresh the batch to see the new numbers, then check your entry again.</p>
+  <p>Refresh the batch to see the new numbers, then check your entry again.</p>
   <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="compare()">Refresh the batch</button></div>
   @if (latest(); as n) {
   <p>When you started · {{ quantity(l.balance.on_hand) }} {{ unitFor(l.balance.on_hand, l.unit.unit_code) }} on hand</p>
@@ -388,7 +388,9 @@
   @if (view === 'stock-receive') {
   <button class="btn primary" [disabled]="busy() || writing() || !!pending()" (click)="choose(l.lot_id)">Receive more</button>
   }
+  @if (context()?.capabilities?.view_ledger) {
   <a class="btn" [routerLink]="link('stock-ledger')" [queryParams]="{ lot: l.lot_id }">See its history</a>
+  }
   <a class="btn" [routerLink]="link('inventory')">Back to Stock</a>
 </app-saved-card>
 } @if (view === 'stock-ledger') {

@@ -97,9 +97,9 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
       rule_version: x.record_version,
       outcome:
         x.publication_revision !== null
-          ? 'Publication revision ' + x.publication_revision
+          ? 'Published, version ' + x.publication_revision
           : x.draft_version !== null
-            ? 'Draft version ' + x.draft_version
+            ? 'Draft saved, version ' + x.draft_version
             : 'Recorded allowance change',
     })),
     server_time: c.server_time,

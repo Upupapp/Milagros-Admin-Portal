@@ -51,7 +51,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
         <p class="rnote bad" role="alert">{{ error() }}</p>
       }
       <section class="rcard">
-        <div class="rtitle"><h2>Operations</h2><span class="sp"></span><span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + ' in your relief offices' }}</span></div>
+        <div class="rtitle"><h2>Operations</h2><span class="sp"></span><span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + (rows()!.length === 1 && !more() ? ' operation' : ' operations') + ' in your relief offices' }}</span></div>
         @if (rows(); as list) {
           @if (list.length) {
             <div class="scroll-x">
@@ -142,7 +142,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     .ops td.name{min-width:14rem}.ops .one{white-space:nowrap}.ops .why{display:block;margin-top:var(--s-1);min-width:8rem;max-width:14rem;color:var(--muted);font-size:var(--fs-xs)}
     .tag{display:inline-flex;align-items:center;padding:var(--s-0) var(--s-2);border-radius:var(--r-pill);background:var(--slate-50);color:var(--slate);font-size:var(--fs-xs)}
     .tag.on{background:var(--brand-50);color:var(--brand-700)}
-    .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:600;color:var(--ink)}
+    .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
     .req{color:var(--rose);margin-left:var(--s-0)}`,
   ],
 })

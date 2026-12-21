@@ -72,11 +72,11 @@ function verifyQrResolution(r: ReliefQrResolution, b: ReliefQrLookup) {
 const errors: Record<string, string> = {
   RELIEF_QR_NOT_AVAILABLE: 'This relief QR is unavailable or outside your access. Check the code under it with the family.',
   RELIEF_QR_PROGRAM_CYCLE_MISMATCH:
-    'This family’s request is for another program. Choose its program above, or open the request under Requests and hand out from its last step.',
+    'This family’s request is for another program. Open the request under Requests and hand out from its last step.',
   RELIEF_QR_STALE: 'This relief QR is out of date. Ask the family to open their request again and show the new relief QR.',
   RELIEF_QR_REVOKED: 'This relief QR was replaced. Ask the family to show their latest relief QR.',
   RELIEF_QR_VERSION_CONFLICT: 'This relief QR changed. Look it up again.',
-  RELIEF_QR_SOURCE_UNAVAILABLE: 'Current source records could not be verified. Retry after the source issue is resolved.',
+  RELIEF_QR_SOURCE_UNAVAILABLE: 'The family’s records couldn’t be checked just now. Try the lookup again in a moment.',
 };
 export class ReliefQrModel {
   readonly reference = signal('');
@@ -157,8 +157,8 @@ export class ReliefQrModel {
                   ? 'Your current staff account is not authorized for this lookup.'
                   : error.status === 0
                     ? 'Could not connect. Check your internet connection and try the lookup again.'
-                    : 'The relief QR could not be checked. Review your access and current source records.'
-            : 'The lookup response could not be verified. No physical action is available.',
+                    : 'The relief QR could not be checked. Try again; if it keeps failing, ask the Super Admin to check your access.'
+            : 'The lookup answer could not be checked, so nothing can be handed out from it. Look it up again.',
         );
       }
     } finally {

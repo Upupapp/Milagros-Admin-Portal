@@ -409,7 +409,7 @@ export class ReliefReferencesPanel {
     });
   }
   officeName(o: ReliefOfficeOption) {
-    return o.name ?? 'Office ' + o.id.slice(0, 8);
+    return o.name ?? 'An office with no name recorded';
   }
   /** `aria-invalid` and `aria-describedby` for one field: the error, or the in-use note for a fixed field. */
   bad(f: DraftField) {
@@ -871,13 +871,13 @@ export class ReliefReferencesPanel {
     return r as ReliefItem;
   }
   barangayName(id: string) {
-    return this.barangayList().find((b) => b.id === id)?.name ?? id;
+    return this.barangayList().find((b) => b.id === id)?.name ?? 'A barangay not in the list';
   }
   officeLabel(id: string) {
     const o =
       this.offices().find((o) => o.id === id) ??
       this.context()?.offices?.find((o) => o.id === id) ??
       this.directory()?.find((o) => o.id === id);
-    return o ? this.officeName(o) : 'Office ' + id.slice(0, 8);
+    return o ? this.officeName(o) : 'An office not in the office list';
   }
 }

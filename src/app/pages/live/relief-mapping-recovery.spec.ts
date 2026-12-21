@@ -69,7 +69,7 @@ describe('ReliefMappingRecoveryPage', () => {
   it('checks for an unconfirmed mapping of the actual staff member and says when there is none', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person');
-    expect(x.render()).toContain('Every program choice you made was saved.');
+    expect(x.render()).toContain('No program choice is waiting to be checked in this browser.');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {

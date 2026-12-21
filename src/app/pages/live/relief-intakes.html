@@ -36,7 +36,7 @@
     <span class="rmeta">@if(row.program){ {{row.program.label}} · }sent {{sentAt(row.intake)}}</span>
    </a></li>}@empty{@if(!list.busy()){<li class="none">{{list.applied().stage||list.applied().program||list.applied().query?'No requests match.':'No requests are waiting.'}}</li>}}</ul>}
    @if(nextCursor()||pageNo()){<app-cursor-pager [page]="pageNo()" [hasNext]="!!nextCursor()" [size]="20" [busy]="list.busy()" label="Pages of requests" (prev)="prevPage()" (next)="nextPage()"/>}
-   <div class="handoff"><p>{{list.historyUnavailable()?'Approved, collected and declined requests will show under their tabs once the server update is in. On hand-out day, scan the family\'s QR code.':'Approved, collected and declined requests are under their tabs. On hand-out day, scan the family\'s QR code.'}}</p><a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Scan a QR code</a></div>
+   <div class="handoff"><p>{{list.historyUnavailable()?'Approved, collected and declined requests can’t be listed right now. On hand-out day, scan the family\'s QR code.':'Approved, collected and declined requests are under their tabs. On hand-out day, scan the family\'s QR code.'}}</p><a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Scan a QR code</a></div>
   </aside>
   @if(id()){<div class="main">
    @if(model.error()&&!detail()){<p class="notice bad" role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}

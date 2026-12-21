@@ -155,7 +155,7 @@ const DESC: Record<ReliefTabKey, string> = {
       border-radius: var(--r-md); background: var(--white); color: var(--text); font-size: var(--fs-sm); }
     .roundstrip app-icon { color: var(--brand); }
     .roundstrip .rt { display: grid; gap: var(--s-0); min-width: 0; }
-    .roundstrip b { color: var(--ink); font-weight: 600; }
+    .roundstrip b { color: var(--ink); font-weight: 500; }
     .roundstrip small { color: var(--muted); font-size: var(--fs-xs); }
   `,
 })
@@ -208,7 +208,7 @@ export class ReliefTabs {
       key: r.program.key,
       program: r.program.label,
       operation: r.label,
-      summary: summaries.get(r.program.key) || 'see its allowance',
+      summary: summaries.get(r.program.key) || 'its allowance is under Programs & allowances',
     }));
   });
   /**

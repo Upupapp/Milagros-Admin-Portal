@@ -1,5 +1,5 @@
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="correction" desc="Record a physical count that differs from the system." />
+  <app-relief-tabs active="inventory" sub="correction" desc="Record a count of what is really on the shelf when it differs from the stock shown here." />
 }
 <header class="rhead">
   <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Stock') }}</a>
@@ -335,7 +335,7 @@
           note="A saved count can’t be edited. To change it again, count again and save a new correction."
         >
           <a class="btn primary" routerLink="/sakuna/relief-and-logistics/inventory">Back to Stock</a>
-          @if (selected()) { <a class="btn" routerLink="/sakuna/relief-and-logistics/stock-ledger" [queryParams]="{ lot: selected()!.lot_id }">See its history</a> }
+          @if (selected() && context()?.capabilities?.view_ledger) { <a class="btn" routerLink="/sakuna/relief-and-logistics/stock-ledger" [queryParams]="{ lot: selected()!.lot_id }">See its history</a> }
         </app-saved-card>
       }
     </div>

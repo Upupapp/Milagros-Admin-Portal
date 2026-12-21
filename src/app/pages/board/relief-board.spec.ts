@@ -246,6 +246,6 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     const { el } = await render(() => empty);
     const low = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('No stock recorded yet'));
     expect(low).toBeTruthy();
-    expect(el.textContent).not.toContain('All warehouses are above their line');
+    expect(el.textContent).not.toContain('Every batch is above its low-stock level');
   });
 });

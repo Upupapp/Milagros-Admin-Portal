@@ -146,7 +146,7 @@ describe('QR-assisted authenticated request lookup', () => {
       model.open();
       expect(model.result()).toBeNull();
       expect(model.physicalOpen()).toBe(false);
-      expect(model.error()).toContain('could not be verified');
+      expect(model.error()).toContain('could not be checked, so nothing can be handed out');
     }
   });
   it('shows duplicate receipt truthfully without enabling physical workflow when server denies it', async () => {
