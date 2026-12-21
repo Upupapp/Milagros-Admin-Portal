@@ -1,3 +1,4 @@
+import { stepLatest } from './relief-step-time';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import { assessmentBodyHash, canonicalAssessmentJSON } from './relief-intake-assessment';
@@ -365,7 +366,7 @@ export class ReliefPhysicalModel {
       requireOperation(
         body['physical_confirmed'] === true &&
           operationDate(body['occurred_at']) &&
-          Date.parse(body['occurred_at'] as string) <= Date.now() &&
+          Date.parse(body['occurred_at'] as string) <= stepLatest(c) &&
           text(body['source']),
       );
     if (['cancel', 'expire', 'release'].includes(kind))

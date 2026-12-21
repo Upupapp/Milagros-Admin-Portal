@@ -102,7 +102,7 @@
             </div>
           </dl>
           <p class="rhint">
-            Expiry: {{ l.expiry_kind === 'known' ? l.expires_on : l.expiry_kind === 'not_applicable' ? 'none' : 'not known' }}{{ l.item.active ? '' : ' · item not in use' }}
+            Expiry: {{ l.expiry_kind === 'known' ? expiryDate(l.expires_on) : l.expiry_kind === 'not_applicable' ? 'none' : 'not known' }}{{ l.item.active ? '' : ' · item not in use' }}
           </p>
           @if (l.opening.state === 'unknown') {
             <p class="rnote warn">This batch has no starting count yet. Enter its starting count on Receive stock first.</p>

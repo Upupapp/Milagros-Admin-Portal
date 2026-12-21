@@ -15,7 +15,7 @@ import { distributionPhaseLabel } from '../../core/relief-distribution-view';
 import { handOutPrograms, openablePrograms, readProgramRules } from '../../core/relief-program-summary';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
-import { plainQty } from '../../core/relief-qty';
+import { qtyUnit } from '../../core/relief-qty';
 import { reasonText } from '../../core/relief-reason-text';
 import { needsProgram } from '../../core/relief-needs-program';
 import { Icon } from '../../core/ui';
@@ -91,14 +91,14 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
   const done: Record<RequestStep, string> = {
     request: started ? 'Review started ' + dateTime(started.recorded_at) : 'Review started',
     program: mapping
-      ? `${mapping.program.label} · ${mapping.line.item.label}: ${plainQty(mapping.line.quantity)} ${mapping.line.item.unit.unit_code}`
+      ? `${mapping.program.label} · ${mapping.line.item.label}: ${qtyUnit(mapping.line.quantity, mapping.line.item.unit.unit_code)}`
       : 'Program chosen',
     coverage: stage === 'under_review' ? 'Checked. No family gets more than its share.' : 'Checked before the decision.',
     decision:
       stage === 'declined' || made?.kind === 'decline'
         ? 'Declined' + (made?.citizen_reason ? ': ' + made.citizen_reason : '')
         : made?.line
-          ? `Approved · ${plainQty(made.line.quantity)} ${made.line.unit.unit_code}`
+          ? `Approved · ${qtyUnit(made.line.quantity, made.line.unit.unit_code)}`
           : 'Approved',
     handout: stage === 'cancelled' ? 'Cancelled: the approved relief was not handed out.' : 'The family received the relief.',
   };
@@ -109,7 +109,9 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     decision:
       stage === 'waiting'
         ? `On the waiting list until ${detail.intake.eligible_from ? fmtDate(detail.intake.eligible_from + 'T00:00:00+08:00') : 'its next pack date'}. It comes back to To review by itself.`
-        : 'Everything is checked. Approve or decline the request.',
+        : decision?.evaluation?.status === 'ineligible'
+          ? 'Not eligible under this relief operation. Decline it, or choose another open operation in step 2.'
+          : 'Everything is checked. Approve or decline the request.',
     handout:
       stage === 'reserved'
         ? 'The stock is reserved. Next: release it from the warehouse.'
@@ -170,6 +172,8 @@ export class ReliefIntakesPage {
   private readonly router = inject(Router);
   private readonly coverageApi = inject(ReliefCoverageApi);
   private readonly operations = inject(ReliefOperationsApi);
+  /** "1 pack", "2 packs" (core/relief-qty). */
+  protected readonly qtyUnit = qtyUnit;
   private reliefRead: AbortController | null = null;
   private readonly params = toSignal(this.route.paramMap);
   private readonly storage = {

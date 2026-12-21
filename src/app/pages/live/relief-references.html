@@ -10,7 +10,7 @@
    <div class="seg segbar fill" role="group" aria-label="Record lists">@for(k of kinds;track k){<button type="button" [attr.aria-pressed]="list()===k" (click)="list.set(k)">{{listLabel[k]}} · {{count(k)}}</button>}</div>
    @switch(list()){
     @case('warehouse'){<ul class="records" aria-label="Warehouses you can use for stock">@for(w of warehouses();track w.id){<li><span><b>{{w.name}}</b><small>{{officeShort(w.office_id)}} · {{barangayName(w.barangay_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('warehouse',w.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">@if(needsAssignment()){No warehouse is assigned to you yet.}@else{No warehouse yet.@if(!formShown()){ Add one with New warehouse.}}</li>}</ul>}
-    @case('item'){<ul class="records" aria-label="Items">@for(i of items();track i.id){<li><span><b>{{i.name}}</b><small>{{i.unit_code}} · {{i.precision ? i.precision + ' decimal places' : 'whole numbers'}} · {{officeShort(i.office_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">@if(needsAssignment()){No items in the offices of your warehouses yet.}@else{No item yet.@if(!formShown()){ Add one with New item.}}</li>}</ul>}
+    @case('item'){<ul class="records" aria-label="Items">@for(i of items();track i.id){<li><span><b>{{i.name}}</b><small>{{i.unit_code}} · {{i.precision ? i.precision + (i.precision === 1 ? ' decimal place' : ' decimal places') : 'whole numbers'}} · {{officeShort(i.office_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">@if(needsAssignment()){No items in the offices of your warehouses yet.}@else{No item yet.@if(!formShown()){ Add one with New item.}}</li>}</ul>}
    }
    <!-- Relief plan 5.10 (19 Dec 2026): relief operations are opened and closed on the Operations page only. -->
    <div class="racts"><a class="rlink" routerLink="/sakuna/relief-and-logistics/operations">See relief operations</a><span class="sp"></span>@if(!formShown()){<button type="button" class="btn small" [disabled]="formLocked()" (click)="startNew()"><app-icon name="plus" [size]="14" />New {{kindLabel[list()].toLowerCase()}}</button>}</div>
@@ -65,7 +65,7 @@
  <p><b>{{r.record.name}}</b> · {{r.record.active?'Active':'Inactive'}} · {{officeLabel(r.record.office_id)}}</p>
  @switch(r.kind){
   @case('warehouse'){<p>Barangay {{barangayName(asWarehouse(r.record).barangay_id)}}</p>}
-  @case('item'){<p>Unit {{asItem(r.record).unit_code}} · {{asItem(r.record).precision ? asItem(r.record).precision + ' decimal places' : 'whole numbers'}} · low-stock level {{asItem(r.record).low_buffer}}</p>}
+  @case('item'){<p>Unit {{asItem(r.record).unit_code}} · {{asItem(r.record).precision ? asItem(r.record).precision + (asItem(r.record).precision === 1 ? ' decimal place' : ' decimal places') : 'whole numbers'}} · low-stock level {{asItem(r.record).low_buffer}}</p>}
  }
  <p>Source: {{r.record.provenance.source}} · checked {{shownTime(r.record.provenance.checked_at)}} · check again by {{shownTime(r.record.provenance.expires_at)}}</p>
 </ng-template>

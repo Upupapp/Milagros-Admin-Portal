@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { blankRuleDraft, completeRuleMaterial, ruleDraftProblems } from '../core/relief-rule-editor';
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
 import { ruleDraftToForm, ruleFormToDraft } from '../core/relief-rule-form';
-import { unitFor } from '../core/relief-qty';
+import { qtyUnit, unitFor } from '../core/relief-qty';
 import { RELIEF_STEPS } from './live/relief-kit';
 export type RuleEditorIntent =
   | { kind: 'save'; draft: RuleEditorDraft; expected_version: number; expected_material_version: number }
@@ -27,6 +27,8 @@ type RulePart = (typeof RULE_PARTS)[number]['key'];
   styles: [RELIEF_STEPS],
 })
 export class ReliefRuleEditor {
+  /** "1 pack", "2 packs" (core/relief-qty). */
+  protected readonly qtyUnit = qtyUnit;
   readonly context = input.required<RuleEditorContext>();
   readonly busy = input(false);
   readonly error = input('');
@@ -34,6 +36,8 @@ export class ReliefRuleEditor {
   readonly conflict = input(false);
   /** Relief plan 4.2: the requests "Stop giving relief now" would affect, read when staff open it. */
   readonly impact = input<{ approved: number; released: number; under_review: number; waiting: number } | null>(null);
+  /** The count of families a stop affects couldn't be read: say so, with Try again, instead of "Counting…" for good. */
+  readonly impactFailed = input(false);
   /** Reservation hold in hours, as staff say it (the form keeps seconds). */
   protected hours() {
     const s = Number(this.draft().seconds);

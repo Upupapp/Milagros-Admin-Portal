@@ -56,14 +56,22 @@ export class ReliefQrResult {
   /** The server allows the hand-out steps for this person: they show below the card. */
   readonly handOut = computed(() => this.result().capabilities.open_physical && !!this.result().recipient);
   readonly title = computed(() =>
-    this.handedStage()
+    // Live test, 21 Dec 2026: "Handed over" only once the receipt is recorded; released, it still waits for the receipt.
+    this.handedStage() === 'received'
       ? 'Handed over'
-      : this.result().result === 'matched' && this.handOut()
-        ? 'Ready to hand over'
-        : qrResultLabels[this.result().result],
+      : this.handedStage()
+        ? 'Released: record the receipt'
+        : this.result().result === 'matched' && this.handOut()
+          ? 'Ready to hand over'
+          : qrResultLabels[this.result().result],
   );
   /** Flow 3 walk (17 Dec 2026): the ID check is said once, above, so its server reason is not repeated. */
-  readonly shownReasons = computed(() => this.result().reasons.filter((r) => r !== 'RELIEF_QR_STAFF_VERIFICATION_REQUIRED'));
+  // Once the receipt is saved, "Check if the family received it" is answered, so that reason is not shown again.
+  readonly shownReasons = computed(() =>
+    this.result().reasons.filter(
+      (r) => r !== 'RELIEF_QR_STAFF_VERIFICATION_REQUIRED' && !(r === 'RELIEF_QR_ALREADY_RELEASED' && this.handedStage() === 'received'),
+    ),
+  );
   readonly reasonText = reliefQrReason;
   stage(code: string) {
     return stageText[code] ?? code.replace(/_/g, ' ');

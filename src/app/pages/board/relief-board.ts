@@ -444,6 +444,8 @@ export class ReliefBoard {
       if (epoch === this.epoch) {
         this.family.set({ state: 'unknown' });
         this.waitList.set({ state: 'unknown' });
+        // Audit 21 Dec 2026: Ready to hand out is read with them, so it says it couldn't be counted rather than "…".
+        this.ready.set({ state: 'unknown' });
       }
     }
   }
@@ -569,6 +571,8 @@ export class ReliefBoard {
     const epoch = ++this.pEpoch;
     this.pError.set('');
     this.other.set(null);
+    // Back to This week (the page's own read) while another period was still reading: that read no longer counts.
+    this.pBusy.set(false);
     const e = this.eventOf(),
       p = this.periods.find((x) => x.key === this.period());
     if ((!e && (!p || p.key === 'week')) || !this.canView()) return;

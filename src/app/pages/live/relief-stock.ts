@@ -26,7 +26,7 @@ import {
 import { OfficeAssignmentHint } from './office-access';
 import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
-import { dateTime } from '../../core/dates';
+import { dateTime, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
@@ -223,7 +223,12 @@ export class ReliefStockPage {
     return ['/sakuna/relief-and-logistics', view];
   }
   expiry(l: StockLot) {
-    return l.expiry_kind === 'known' ? l.expires_on : l.expiry_kind === 'not_applicable' ? 'Not applicable' : 'Unknown';
+    // A date as the portal writes dates (Manila), not the server's 2027-03-31.
+    return l.expiry_kind === 'known' && l.expires_on
+      ? fmtDate(l.expires_on + 'T00:00:00+08:00')
+      : l.expiry_kind === 'not_applicable'
+        ? 'Not applicable'
+        : 'Unknown';
   }
   /** A row of the table: on the inventory view it opens in place (a second press closes it); elsewhere it selects the batch. */
   pick(id: string) {
@@ -655,7 +660,8 @@ export class ReliefStockPage {
       await this.readInventory(false);
       await this.readLedger(false);
     } catch {
-      this.ledgerError.set('Saved, but the stock couldn’t refresh. Press Refresh; don’t enter it again.');
+      // Shown on every view (Receive stock too), not only on Stock history's own line.
+      this.error.set('Saved, but the stock couldn’t refresh. Press Refresh; don’t enter it again.');
     }
   }
   async sendOriginal() {
@@ -700,7 +706,12 @@ export class ReliefStockPage {
           this.refuse(describeError(e, STOCK_LABELS) + ' Your entries are kept.');
         } else {
           this.handle(e);
-          this.notice.set('The server did not reply. Press “Check if it was saved” before you enter anything else.');
+          // "Did not reply" only when it didn't; a refusal it did send is named above (describeError), and either way the
+          // entry may be saved, so the check comes first.
+          this.notice.set(
+            (e instanceof ApiError && e.status > 0 ? 'The save was not confirmed.' : 'The server did not reply.') +
+              ' Press “Check if it was saved” before you enter anything else.',
+          );
           revealAlert(this.host, this.injector);
         }
       }

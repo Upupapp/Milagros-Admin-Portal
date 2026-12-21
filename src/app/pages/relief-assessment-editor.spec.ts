@@ -168,7 +168,7 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     expect(summary.textContent).toContain('SYNTHETIC program');
     expect(summary.textContent).toContain('SYNTHETIC cycle');
     expect(summary.textContent).toContain('SYNTHETIC item (kg)');
-    expect(summary.textContent).toContain('1.000 kg');
+    expect(summary.textContent).toContain('Quantity1 kg');
     expect(el.querySelector('select')).toBeNull();
     expect(el.textContent).not.toContain('allowance version 2 ·');
     page.editing.set(true);

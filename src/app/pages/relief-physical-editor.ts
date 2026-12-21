@@ -9,6 +9,7 @@ import { firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-se
 import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../core/relief-time';
+import { stepLatest, stepStart } from '../core/relief-step-time';
 import { sameOperationValue } from '../core/relief-operation-checks';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { PhysicalFields } from '../core/relief-physical-api';
@@ -120,9 +121,9 @@ export class ReliefPhysicalEditor {
   readonly closedKinds = computed(() => this.formKinds.filter((k) => !this.context().capabilities[k].allowed));
   /** Inside the request page the next step has its own button in the progress list, so only the others are listed here. */
   readonly otherKinds = computed(() => this.openKinds().filter((k) => !this.embedded() || k !== this.nextKind()));
-  /** Fills "When it happened" with the time now, in Philippine time, to the second. */
+  /** Fills "When it happened" with the time now, in Philippine time, to the second (never before the step it follows). */
   useNow() {
-    this.update('occurredAt', reliefLocalTime(new Date().toISOString()));
+    this.update('occurredAt', reliefLocalTime(new Date(stepLatest(this.context())).toISOString()));
   }
   /** A server reason in plain words, chosen by its code. */
   readonly text = reasonText;
@@ -181,7 +182,7 @@ export class ReliefPhysicalEditor {
       return !c.release && !!c.reservation && c.reservation.state === 'active' && c.reservation.due && textValid(this.source());
     if (k === 'resolve_variance') return !!c.receipt && c.variance?.state === 'follow_up_pending' && textValid(this.source());
     const at = reliefTimeFromPHT(this.occurredAt());
-    if (!this.physical() || !textValid(this.source()) || !at || Date.parse(at) > Date.now()) return false;
+    if (!this.physical() || !textValid(this.source()) || !at || Date.parse(at) > stepLatest(c)) return false;
     if (k === 'release') return !!c.reservation && c.reservation.state === 'active' && !c.reservation.due;
     if (k === 'deliver') return !!c.release;
     return (
@@ -388,7 +389,8 @@ export class ReliefPhysicalEditor {
     this.kind.set(kind);
     // Owner (17 Dec 2026, "fill in what can be"): the time starts at now, the only family member is chosen, and a
     // receipt starts as everything released, usable. Staff change only what differs, then tick the checks.
-    if (['release', 'deliver', 'receive'].includes(kind)) this.occurredAt.set(reliefLocalTime(new Date(Date.now() - 1000).toISOString()));
+    if (['release', 'deliver', 'receive'].includes(kind))
+      this.occurredAt.set(reliefLocalTime(new Date(stepStart(this.context())).toISOString()));
     const people = this.context().recipients;
     if (people.length === 1) this.recipient.set(people[0]!.member_id);
     const issued = this.context().release?.quantity;

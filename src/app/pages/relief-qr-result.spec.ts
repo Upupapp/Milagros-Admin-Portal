@@ -29,6 +29,10 @@ describe('ReliefQrResult', () => {
     expect(el.querySelector('h2')?.textContent).toBe('Ready to hand over');
     expect(el.textContent).toContain('Approved');
     expect(el.textContent).toContain('then hand over below');
+    // Live test, 21 Dec 2026: released is not yet handed over; it waits for the receipt.
+    fixture.componentRef.setInput('handedStage', 'released');
+    fixture.detectChanges();
+    expect(el.querySelector('h2')?.textContent).toBe('Released: record the receipt');
     fixture.componentRef.setInput('handedStage', 'received');
     fixture.detectChanges();
     expect(el.querySelector('h2')?.textContent).toBe('Handed over');

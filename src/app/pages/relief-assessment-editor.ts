@@ -173,7 +173,7 @@ export class ReliefAssessmentEditor {
       program: program?.label ?? m.program_key,
       cycle: operation?.label ?? null,
       item: item ? `${item.label} (${item.unit.unit_code})` : null,
-      quantity: `${m.quantity} ${m.unit.unit_code}`,
+      quantity: qtyUnit(m.quantity, m.unit.unit_code),
       ruleVersion: m.rule_version,
       itemVersion: m.unit.item_version,
     };

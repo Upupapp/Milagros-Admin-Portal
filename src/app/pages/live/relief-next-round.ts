@@ -6,7 +6,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
 import { fmtDate, manilaDay } from '../../core/dates';
-import { ReliefApi, type ReliefOfficeOption } from '../../core/relief-api';
+import { ReliefApi, type ReliefCycle, type ReliefOfficeOption } from '../../core/relief-api';
 import { CurrentRound, canStartRound } from '../../core/relief-current-round';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
@@ -484,6 +484,11 @@ export class ReliefNextRoundPage {
     }
   }
   /** Makes the round, then moves each relief program's rule to it: save the rule with the new round, then publish it. */
+  /**
+   * What a start that stopped part way already made (the disaster record, the operation), kept for the same form, so
+   * pressing Start again carries on instead of making a second one (audit 21 Dec 2026).
+   */
+  private started: { form: string; eventId: string | null; round: ReliefCycle | null } | null = null;
   async start() {
     const kind = this.kind();
     if (!kind || this.problem() || this.busy() || !this.mayStart()) return;
@@ -502,9 +507,12 @@ export class ReliefNextRoundPage {
     ]);
     const tick = (i: number) => this.progress.update((list) => list.map((s, j) => (j === i ? { ...s, done: true } : s)));
     try {
+      const form = JSON.stringify([kind, office, this.name().trim(), this.opens(), this.closes(), recordNew || this.disaster()]);
+      if (this.started?.form !== form) this.started = { form, eventId: null, round: null };
+      const started = this.started;
       let eventId: string | null = null;
       if (kind === 'disaster') {
-        eventId = recordNew ? await this.recordDisaster(me) : this.disaster();
+        eventId = recordNew ? (started.eventId ??= await this.recordDisaster(me)) : this.disaster();
         if (recordNew) tick(0);
       }
       const existing: { code: string; name: string; opens_at: string }[] = [];
@@ -514,7 +522,7 @@ export class ReliefNextRoundPage {
         if (!page.next_cursor) break;
         cursor = page.next_cursor;
       }
-      const round = await this.relief.createCycle({
+      const round = (started.round ??= await this.relief.createCycle({
         client_uuid: crypto.randomUUID(),
         data: {
           office_id: office,
@@ -532,7 +540,7 @@ export class ReliefNextRoundPage {
             expires_at: this.closes(),
           },
         },
-      });
+      }));
       tick(first);
       for (const [i, p] of programs.entries()) {
         const model = new ReliefRuleModel(
@@ -562,6 +570,7 @@ export class ReliefNextRoundPage {
         tick(first + i + 1);
       }
       await this.current.load(true);
+      this.started = null;
       this.done.set({
         name: round.name,
         kind,

@@ -17,7 +17,7 @@ import {
 } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount } from '../../core/stock-correction-api';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
-import { dateTime } from '../../core/dates';
+import { dateTime, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { qtyUnit } from '../../core/relief-qty';
@@ -187,6 +187,10 @@ export class StockCorrectionPage {
   }
   quantity(v: string | null) {
     return v === null ? 'Unknown' : v;
+  }
+  /** An expiry date as the portal writes dates (Manila). */
+  expiryDate(v: string | null | undefined) {
+    return v ? fmtDate(v + 'T00:00:00+08:00') : 'not known';
   }
   /** An amount with its unit as people say it: "56 packs", "1 pack"; one not counted reads Unknown. */
   amount(v: string | null, unit: string) {

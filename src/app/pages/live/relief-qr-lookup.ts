@@ -11,7 +11,7 @@ import { ReliefQrCapture } from '../relief-qr-capture';
 import { ReliefQrResult } from '../relief-qr-result';
 import { ReliefPhysicalPage } from './relief-physical';
 import { handOutPrograms, readProgramRules } from '../../core/relief-program-summary';
-import { plainQty } from '../../core/relief-qty';
+import { qtyUnit } from '../../core/relief-qty';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
@@ -177,7 +177,7 @@ export class ReliefQrLookupPage {
     return c && c.intake.id === this.model.result()?.intake.id
       ? {
           family: c.intake.family_label,
-          give: c.approved.item_label + ': ' + plainQty(c.approved.quantity) + ' ' + c.approved.unit.unit_code,
+          give: c.approved.item_label + ': ' + qtyUnit(c.approved.quantity, c.approved.unit.unit_code),
           // Once Hand over now is recorded, the card above follows these records (19 Dec 2026).
           handed: c.receipt ? 'received' : c.delivery ? 'delivery_recorded' : c.release ? 'released' : '',
         }

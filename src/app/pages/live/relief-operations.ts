@@ -91,7 +91,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
               </table>
             </div>
             <app-pager [total]="list.length" [(page)]="page" />
-          } @else {
+          } @else if (!error()) {
             <p class="rhint">No relief operation yet. {{ mayStart() ? 'Start one with New operation.' : 'Ask the Super Admin to start one.' }}</p>
           }
         }
@@ -113,6 +113,9 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                 <li>No program gives relief in it now.</li>
               }
             </ul>
+          } @else if (impactFailed()) {
+            <p class="rhint" role="status">The requests it affects couldn’t be counted, so it can’t be closed yet.
+              <button type="button" class="rlink" (click)="startClose(c)">Try again</button></p>
           } @else {
             <p class="rhint" role="status">Counting the requests it affects…</p>
           }
@@ -212,13 +215,20 @@ export class ReliefOperationsPage {
     this.closing.set(c);
     this.reason.set('');
     this.impact.set(null);
+    this.impactFailed.set(false);
     this.error.set('');
     try {
-      this.impact.set(await this.api.closeImpact(c.id));
+      const n = await this.api.closeImpact(c.id);
+      // An older read for another operation never fills this one's counts (audit 21 Dec 2026).
+      if (this.closing()?.id === c.id) this.impact.set(n);
     } catch (e) {
+      if (this.closing()?.id !== c.id) return;
+      this.impactFailed.set(true);
       this.error.set(describeError(e));
     }
   }
+  /** The count of requests a close affects couldn't be read: Close waits, and Try again reads it again. */
+  protected readonly impactFailed = signal(false);
   cancel() {
     this.closing.set(null);
     this.impact.set(null);
