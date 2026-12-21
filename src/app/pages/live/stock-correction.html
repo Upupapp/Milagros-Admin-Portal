@@ -1,5 +1,5 @@
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="correction" part="levels" desc="Record a count of what is really on the shelf when it differs from the stock shown here." />
+  <app-relief-tabs active="inventory" sub="correction" desc="Record a count of what is really on the shelf when it differs from the stock shown here." />
 }
 <header class="rhead">
   <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
@@ -137,10 +137,10 @@
           @switch (step()) {
             @case (1) {
               @if (c.capabilities.view_inventory) {
-                <p class="rhint">Pick the batch you counted.</p>
+                <!-- Master table (Ella, 22 Dec 2026): a Warehouse box and a Batch box, chosen already when opened from a row. -->
                 <div class="rgrid2">
                   <label class="rfield"
-                    >Warehouse<select [ngModel]="warehouse()" (ngModelChange)="filters($event, item())" [disabled]="locked()">
+                    >Warehouse<select name="warehouse" [ngModel]="warehouse()" (ngModelChange)="filters($event, '')" [disabled]="locked()">
                       <option value="">Choose a warehouse</option>
                       @for (w of c.warehouses; track w.id) {
                         <option [value]="w.id">{{ w.name }}</option>
@@ -148,37 +148,14 @@
                     </select></label
                   >
                   <label class="rfield"
-                    >Item<select [ngModel]="item()" (ngModelChange)="filters(warehouse(), $event)" [disabled]="locked()">
-                      <option value="">All items</option>
-                      @for (i of c.items; track i.id) {
-                        <option [value]="i.id">{{ i.name }} · {{ i.unit_code }}</option>
+                    >Batch<select name="lot" [ngModel]="selected()?.lot_id ?? ''" (ngModelChange)="selectBatch($event)" [disabled]="locked() || !warehouse()">
+                      <option value="">{{ busy() ? 'Reading batches…' : !warehouse() ? 'Choose a warehouse first' : lots().length ? 'Choose the batch you counted' : 'No batches in this warehouse yet' }}</option>
+                      @for (l of lots(); track l.lot_id) {
+                        <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ amount(l.balance.on_hand, l.unit.unit_code) }} on hand</option>
                       }
                     </select></label
                   >
                 </div>
-                @if (lots().length) {
-                  <div class="lotpick" role="radiogroup" aria-label="Batches">
-                    @for (l of lots(); track l.lot_id) {
-                      <button
-                        type="button"
-                        role="radio"
-                        class="lotrow"
-                        [class.on]="selected()?.lot_id === l.lot_id"
-                        [attr.aria-checked]="selected()?.lot_id === l.lot_id"
-                        [disabled]="locked()"
-                        (click)="pickBatch(l.lot_id)"
-                      >
-                        <span class="lt"><b>{{ l.item.name }}</b><span class="rhint">{{ batchName(l.lot_code) }}</span></span>
-                        <span class="lq">{{ amount(l.balance.on_hand, l.unit.unit_code) }} on hand</span>
-                        <app-icon name="chevron" [size]="16" />
-                      </button>
-                    }
-                  </div>
-                } @else if (!busy() && warehouse()) {
-                  <p class="rhint">No batches in this warehouse yet.</p>
-                } @else if (!warehouse()) {
-                  <p class="rhint">Choose a warehouse to see its batches.</p>
-                }
                 @if (cursor()) {
                   <div class="racts"><button class="btn" [disabled]="locked()" (click)="inventory(true)">Show more batches</button></div>
                 }
@@ -335,7 +312,7 @@
           note="A saved count can’t be edited. To change it again, count again and save a new correction."
         >
           <a class="btn primary" routerLink="/sakuna/relief-and-logistics/inventory">Back to Inventory</a>
-          @if (selected() && context()?.capabilities?.view_ledger) { <a class="btn" routerLink="/sakuna/relief-and-logistics/stock-ledger" [queryParams]="{ lot: selected()!.lot_id }">See its history</a> }
+          @if (selected() && context()?.capabilities?.view_ledger) { <a class="btn" [routerLink]="['/sakuna/relief-and-logistics/inventory', selected()!.lot_id]">See its history</a> }
         </app-saved-card>
       }
     </div>

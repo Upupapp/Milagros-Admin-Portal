@@ -363,7 +363,10 @@ describe('board 35 A: the correction stepper', () => {
       () => s.fixture.detectChanges(),
     );
     expect(s.page.step()).toBe(1);
-    expect(text(s)).toContain('Pick the batch you counted.');
+    // Master table (22 Dec 2026): a Warehouse box, then a Batch box.
+    expect(text(s)).toContain('Choose the batch you counted');
+    const el = s.fixture.nativeElement as HTMLElement;
+    expect([...el.querySelectorAll('select')].map((x) => x.getAttribute('name'))).toEqual(['warehouse', 'lot']);
     await s.page.filters('warehouse', '');
     await s.page.pickBatch('lot');
     expect(s.page.step()).toBe(2);

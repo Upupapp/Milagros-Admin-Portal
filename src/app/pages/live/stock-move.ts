@@ -52,7 +52,7 @@ export function moveProblem(action: MoveAction, lot: StockLot | null, d: Draft):
   selector: 'app-stock-move',
   imports: [FormsModule, RouterLink, ReliefTabs, Icon, BackLink],
   template: `
-    <app-relief-tabs active="inventory" part="levels" desc="Move stock to another warehouse, or set it aside so it is not given out." />
+    <app-relief-tabs active="inventory" desc="Move stock to another warehouse, or set it aside so it is not given out." />
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"
         ><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a

@@ -45,7 +45,8 @@ describe('one word for a batch’s stock (redesign brief, 21 Dec 2026)', () => {
 
   it('has a label, a tone and a plain sentence for every word', () => {
     for (const s of Object.values(STOCK_STATUS)) {
-      expect(s.label).toMatch(/^[A-Z][a-z]+$/);
+      // One or two plain words (Not counted, Set aside: the Status filter's names, 22 Dec 2026).
+      expect(s.label).toMatch(/^[A-Z][a-z]+( [a-z]+)?$/);
       expect(s.tone).toMatch(/^tone-/);
       expect(s.title).toMatch(/\.$/);
     }

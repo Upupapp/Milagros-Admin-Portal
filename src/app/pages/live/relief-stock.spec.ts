@@ -535,7 +535,10 @@ describe('AC 1.3 office assignment hint on stock work', () => {
     const fixture = TestBed.createComponent(ReliefStockPage);
     const text = () => (fixture.nativeElement as HTMLElement).textContent!;
     await until(
-      () => api.context.mock.calls.length > 0 && !fixture.componentInstance.busy() && text().includes('Choose warehouse and item'),
+      () =>
+        api.context.mock.calls.length > 0 &&
+        !fixture.componentInstance.busy() &&
+        (text().includes('No warehouses yet') || text().includes('Where the stock goes')),
       () => fixture.detectChanges(),
     );
     if (!warehouses) await settleHint(fixture, hint.asked);
@@ -615,103 +618,6 @@ describe('Final-QA L-1 and L-3: a refused opening count', () => {
   });
 });
 
-describe('board 33 B: stock actions in the header and a batch row that opens in place', () => {
-  afterEach(() => {
-    sessionStorage.clear();
-    vi.restoreAllMocks();
-  });
-  it('opens the chosen row in place with its balance and Receive, and a second press closes it', async () => {
-    const current = signal(person(['View', 'Adjust stock'])),
-      signedIn = signal({ id: 'staff-person' }),
-      viewingAs = signal<string | null>(null);
-    const context: InventoryContext = {
-      contract: 'S07-STOCK-1',
-      capabilities: {
-        view_inventory: true,
-        receive_stock: true,
-        adjust_stock: true,
-        declare_opening: false,
-        view_ledger: true,
-        recover_own_commands: true,
-      } as InventoryContext['capabilities'],
-      dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
-      warehouses: [lot().warehouse],
-      items: [lot().item],
-    };
-    const unknown = lot(1, false);
-    const api = {
-      context: vi.fn().mockResolvedValue(context),
-      inventory: vi.fn().mockResolvedValue({ items: [unknown], next_cursor: null, server_time: serverTime }),
-      ledger: vi.fn(),
-      balance: vi.fn().mockResolvedValue(unknown),
-      opening: vi.fn(),
-      receive: vi.fn(),
-      recover: vi.fn(),
-    };
-    TestBed.configureTestingModule({
-      imports: [ReliefStockPage],
-      providers: [
-        provideRouter([]),
-        { provide: AccessService, useValue: { current, signedIn, viewingAs, mode: 'api' } },
-        { provide: ReliefStockApi, useValue: api },
-        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
-        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'inventory' }, queryParamMap: { get: () => null } } } },
-      ],
-    });
-    const fixture = TestBed.createComponent(ReliefStockPage),
-      el = fixture.nativeElement as HTMLElement,
-      page = fixture.componentInstance;
-    const text = () => {
-      fixture.detectChanges();
-      return el.textContent!;
-    };
-    await until(
-      () => !page.busy() && page.lots().length === 1,
-      () => fixture.detectChanges(),
-    );
-    // Owner's pick A (17 Dec 2026): Receive stock and Correct a count are the banner's buttons; no row of pages under
-    // the tabs, and no "Stock recording" pill.
-    expect([...el.querySelectorAll('app-page-frame a.btn')].map((a) => a.textContent!.trim())).toEqual([
-      'Receive stock',
-      'Correct a count',
-    ]);
-    expect(el.querySelector('app-relief-tabs .rsub')).toBeNull();
-    expect(text()).not.toContain('Stock recording');
-    // Review run 3 (19 Dec 2026): no hidden double-click; the chosen batch shows a Stock history link.
-    expect(text()).toContain('Choose a batch to see what it holds and open its stock history.');
-    expect(text()).not.toContain('Double-click');
-    expect(el.querySelector('tr.lot')!.getAttribute('title')).toBeNull();
-    expect(el.querySelector('tr.exp')).toBeNull();
-    (el.querySelector('.rowbtn') as HTMLButtonElement).click();
-    await until(
-      () => !page.busy() && !!page.selected(),
-      () => fixture.detectChanges(),
-    );
-    text();
-    const exp = el.querySelector('tr.exp')!;
-    expect(exp.textContent).toContain('On hand');
-    expect(exp.textContent).toContain('No starting count yet');
-    expect(exp.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-receive?lot=lot');
-    expect([...exp.querySelectorAll('a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
-      ['Receive', '/sakuna/relief-and-logistics/stock-receive?lot=lot'],
-      ['Stock history', '/sakuna/relief-and-logistics/stock-ledger?lot=lot'],
-    ]);
-    expect(el.querySelector('app-page-frame a.btn.ghost')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-adjust?lot=lot');
-    expect(el.querySelector('.rowbtn')!.getAttribute('aria-expanded')).toBe('true');
-    page.pick('lot');
-    text();
-    expect(el.querySelector('tr.exp')).toBeNull();
-    // Relief plan B6 (18 Dec 2026): Correct a count needs Adjust stock, and Receive needs Receive stock (no button that
-    // leads nowhere).
-    current.set(person(['View']));
-    page.context.set({ ...context, capabilities: { ...context.capabilities, receive_stock: false, adjust_stock: false } });
-    page.pick('lot');
-    text();
-    expect([...el.querySelectorAll('app-page-frame a.btn')].map((a) => a.textContent!.trim())).toEqual([]);
-    expect(el.querySelector('tr.exp a')).toBeNull();
-  });
-});
-
 describe('relief plan (19 Dec 2026): Receive stock names only what the person can use', () => {
   afterEach(() => {
     sessionStorage.clear();
@@ -755,19 +661,30 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
       () => fixture.detectChanges(),
     );
     fixture.detectChanges();
-    return fixture.nativeElement as HTMLElement;
+    return { el: fixture.nativeElement as HTMLElement, page, fixture };
   }
-  const batchLink = 'a[href="/sakuna/relief-and-logistics/batch-create"]';
+  const options = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLOptionElement>('select[name="batch"] option')].map((o) => o.textContent!.trim());
 
-  it('links New empty batch directly, and only for someone who can make one', async () => {
-    const plain = await receive(['View', 'Receive stock']);
-    expect(plain.textContent).toContain('Click the batch the stock goes into.');
+  it('asks Warehouse, Item, then Batch, and offers A new batch only to someone who can make one (master table, 22 Dec 2026)', async () => {
+    const { el: plain } = await receive(['View', 'Receive stock']);
+    expect([...plain.querySelectorAll('form select')].map((x) => x.getAttribute('name'))).toEqual(['warehouse', 'item', 'batch']);
+    expect(options(plain)).toEqual(['Choose the batch', 'Batch · 0 kg on hand · no expiry', 'Batch · 0 kg on hand · no expiry']);
+    expect(plain.querySelector('a[href^="/sakuna/relief-and-logistics/batch-create"]')).toBeNull();
     expect(plain.textContent).not.toContain('More ›');
-    expect(plain.querySelector(batchLink)).toBeNull();
     TestBed.resetTestingModule();
-    const catalogue = await receive(['View', 'Receive stock', 'Manage relief catalogue']);
-    expect(catalogue.querySelector(batchLink)?.textContent).toBe('Make a new empty batch');
-    expect(catalogue.textContent).not.toContain('More ›');
+    const { el: catalogue } = await receive(['View', 'Receive stock', 'Manage relief catalogue']);
+    expect(options(catalogue).at(-1)).toBe('A new batch');
+  });
+
+  it('sends A new batch to New empty batch with the warehouse and item chosen', async () => {
+    const { el, page, fixture } = await receive(['View', 'Receive stock', 'Manage relief catalogue']);
+    await page.pickBatch('new');
+    fixture.detectChanges();
+    const link = el.querySelector('a[href^="/sakuna/relief-and-logistics/batch-create"]')!;
+    expect(link.textContent).toBe('Make the new batch');
+    expect(link.getAttribute('href')).toBe('/sakuna/relief-and-logistics/batch-create?warehouse=warehouse&item=item');
+    expect(page.selected()).toBeNull();
   });
 
   it('names the tick box by its label on the form when it is not ticked', async () => {

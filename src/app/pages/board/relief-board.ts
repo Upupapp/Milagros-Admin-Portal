@@ -298,12 +298,8 @@ export class ReliefBoard {
       { label: 'OK', n: Math.max(0, s.lots - s.low_stock_lots - s.unknown_lots), tone: 'gr' },
     ];
   });
-  /** Plan B5: Low stock opens Stock at the first warehouse with a low batch, showing only the low batches. */
-  protected readonly lowQuery = computed(() => {
-    const s = this.stock(),
-      first = s?.items_low[0];
-    return s?.low_stock_lots ? { level: 'low', ...(first?.warehouse_id ? { warehouse: first.warehouse_id } : {}) } : null;
-  });
+  /** Plan B5: Low stock opens Inventory's table with its Low filter on, across every warehouse (master table, 22 Dec 2026). */
+  protected readonly lowQuery = computed(() => (this.stock()?.low_stock_lots ? { status: 'low' } : null));
   /** What the stock list covers: "5 of 12 batches in 3 warehouses, low first". */
   protected readonly stockLine = computed(() => {
     const n = this.lots().length,
@@ -353,8 +349,8 @@ export class ReliefBoard {
   protected readonly status = (l: StockLot) => STOCK_STATUS[stockStatus(l)];
   private readonly round = inject(CurrentRound);
   /**
-   * Needs attention (redesign brief, 21 Dec 2026): the stock problems by kind, each opening Inventory on the first
-   * warehouse that has one with that filter, then the operations that end within a week.
+   * Needs attention (redesign brief, 21 Dec 2026): the stock problems by kind, each opening Inventory's table with that
+   * Status filter on, across every warehouse (master table, 22 Dec 2026), then the operations that end within a week.
    */
   protected readonly alerts = computed(() => {
     const out: { key: string; n: string; text: string; tone: string; link: string[]; query: Record<string, string> | null }[] = [];
@@ -367,7 +363,7 @@ export class ReliefBoard {
           text: hit.length === 1 ? k.one : k.many,
           tone: STOCK_STATUS[k.status].tone,
           link: [this.base, 'inventory'],
-          query: { level: k.status, warehouse: hit[0]!.warehouse.id },
+          query: { status: k.status },
         });
     }
     const now = Date.now(),

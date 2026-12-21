@@ -84,18 +84,10 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out', 'Operations']);
   });
 
-  it('shows Inventory’s own views only on an Inventory page that names one (Ella’s redesign, 21 Dec 2026)', () => {
-    const x = render({ active: 'stock', part: 'movements' });
-    const parts = x.links('.rparts a');
-    expect(parts.map((a) => a.textContent!.trim())).toEqual(['Stock levels', 'Stock movements']);
-    expect(parts.map((a) => a.getAttribute('href'))).toEqual([
-      '/sakuna/relief-and-logistics/inventory',
-      '/sakuna/relief-and-logistics/stock-ledger',
-    ]);
-    expect(x.links('.rparts a[aria-current="page"]').map((a) => a.textContent!.trim())).toEqual(['Stock movements']);
-    TestBed.resetTestingModule();
-    expect(render({ active: 'requests', part: 'levels' }).el.querySelector('.rparts')).toBeNull();
-    TestBed.resetTestingModule();
-    expect(render({ active: 'stock' }).el.querySelector('.rparts')).toBeNull();
+  it('has no second row of Inventory views and no Now giving strip on Inventory (master table, Ella, 22 Dec 2026)', () => {
+    const x = render({ active: 'stock' });
+    expect(x.el.querySelector('.rparts')).toBeNull();
+    expect(x.links('a').some((a) => /Stock levels|Stock movements/.test(a.textContent!))).toBe(false);
+    expect(x.el.querySelector('.roundstrip')).toBeNull();
   });
 });

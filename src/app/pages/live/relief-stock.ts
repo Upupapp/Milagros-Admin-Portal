@@ -9,7 +9,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { reliefStageB } from '../../core/relief-api';
-import { STOCK_STATUS, StockStatus, stockStatus } from '../../core/relief-stock-status';
+import { expiryText } from '../../core/relief-stock-table';
 import { ApiError, describeError } from '../../core/api-client';
 import type { FieldLabels } from '../../core/api-client';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
@@ -17,8 +17,8 @@ import {
   ReliefStockApi,
   InventoryContext,
   StockLot,
-  LedgerEntry,
   StockOutcome,
+  readAllLots,
   DeclareOpening,
   ReceiveStock,
   exactDecimalValid,
@@ -27,12 +27,11 @@ import {
 import { OfficeAssignmentHint } from './office-access';
 import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
-import { dateTime, fmtDate } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
-import { StockHistory } from './stock-history';
-import { Pager, pageOf } from '../pager';
+import { BackLink } from '../back-link';
 
 type Input = {
   quantity: string;
@@ -109,7 +108,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reference:
 
 @Component({
   selector: 'app-relief-stock',
-  imports: [DidNote, FormsModule, RouterLink, OfficeAssignmentHint, Icon, ReliefTabs, StockHistory, SavedCard, Pager],
+  imports: [DidNote, FormsModule, RouterLink, OfficeAssignmentHint, Icon, ReliefTabs, SavedCard, BackLink],
   templateUrl: './relief-stock.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
@@ -117,29 +116,12 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reference:
     // Buttons and fields are the size of every relief page's (36 px), not vulnerability.css's taller ones.
     `:host .btn{min-height:var(--ctl)}
     code{overflow-wrap:anywhere}
-    .stockgrid{grid-template-columns:minmax(0,1fr) minmax(20rem,24rem);align-items:stretch}.tcard td.num,.tcard td.nw{white-space:nowrap}.stockgrid.solo{grid-template-columns:minmax(0,1fr)}
-    @media (max-width:1100px){.stockgrid{grid-template-columns:minmax(0,1fr)}}
-    .tcard{padding:var(--s-4) var(--s-4) var(--s-3);gap:var(--s-2)}.tcard>.scroll-x{margin:0 calc(-1 * var(--s-4))}
+    .rgrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-3)}
+    @media (max-width:900px){.rgrid3{grid-template-columns:minmax(0,1fr)}}
+    .rfield select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .intobatch{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-50);font-size:var(--fs-sm);color:var(--text)}.intobatch b{font-weight:500;color:var(--ink)}
-    .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-2)}.filters .wh{flex:1 1 14rem;max-width:20rem}.filters .it{flex:1 1 10rem;max-width:13rem}.filters .lv{flex:0 1 10rem}
-    .filters .rfield select{min-height:var(--ctl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.filters .btn{min-height:var(--ctl)}
-    table{min-width:34rem}th,td{padding:var(--s-2) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
-    th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
-    thead th{font-size:var(--fs-xs);font-weight:500;color:var(--muted);padding-top:var(--s-1)}
-    tbody tr{border-top:1px solid var(--line)}.num{font-variant-numeric:tabular-nums;color:var(--ink)}
-    tr.lot{cursor:pointer}tr.lot:hover{background:var(--paper)}tr.lot.on{background:var(--brand-50);box-shadow:inset 3px 0 0 var(--brand)}
-    tbody th{display:table-cell;width:32%}.rowbtn{white-space:nowrap}tbody th .rmono{display:block;color:var(--muted)}
-    .rowbtn{padding:0;border:0;background:none;font:inherit;font-size:var(--fs-sm);font-weight:500;color:var(--ink);text-align:left;cursor:pointer}
-    tr.lot.on .rowbtn{color:var(--brand-700)}.rowbtn:disabled{cursor:not-allowed}
-    tr.exp{border-top:0;background:var(--brand-50)}tr.exp td{padding-top:0}
-    .expin{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-5);padding-left:var(--s-1)}.expkv{display:flex;gap:var(--s-5);margin:0}.expkv dt{font-size:var(--fs-xs);color:var(--muted)}.expkv dd{margin:0;white-space:nowrap;font-size:var(--fs-md);font-weight:500;color:var(--ink)}.expkv small{font-size:var(--fs-xs);font-weight:400;color:var(--muted)}
-    .expnote{flex:1 1 12rem;display:flex;flex-direction:column;gap:var(--s-0);min-width:0}.expnote p{margin:0}
-    .expacts{display:flex;flex-wrap:wrap;gap:var(--s-2)}
-    .goldtx{color:var(--gold-800);font-size:var(--fs-sm)}
-    .empty{color:var(--muted)}
-    .rkv.four{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:640px){.rkv.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
     .rnote h3{margin:0 0 var(--s-1);font-size:var(--fs-sm);font-weight:600;color:inherit}.rnote p{margin:0}.rnote{display:flex;flex-direction:column;gap:var(--s-1)}
-    .move{padding:var(--s-3) 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:var(--s-1)}.move p{margin:0}
+    .rnote ul{margin:0;padding-left:var(--s-5)}
     .check{display:flex;gap:var(--s-2);align-items:flex-start;font-size:var(--fs-sm)}`,
   ],
 })
@@ -149,35 +131,22 @@ export class ReliefStockPage {
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
-  readonly view = this.route.snapshot.data['view'] as string;
-  /** 15 Dec 2026: each page's title is its tab's or row's name, so the Ledger tab opens "Ledger", not "Item movement ledger". */
-  readonly title = this.view === 'inventory' ? 'Stock inventory' : this.view === 'stock-ledger' ? 'Ledger' : 'Receive stock';
   readonly context = signal<InventoryContext | null>(null);
   readonly warehouse = signal('');
   readonly item = signal('');
+  /** The chosen warehouse's batches of the chosen item: the Batch box's choices. */
   readonly lots = signal<StockLot[]>([]);
-  readonly cursor = signal<string | null>(null);
-  /** Relief plan B5 (18 Dec 2026): "Low" shows only the batches below their low-stock line (the Overview's Low stock opens it). */
-  readonly level = signal<'all' | 'low' | Exclude<StockStatus, 'available' | 'low'>>('all');
-  /** The batches the Level filter keeps, ten to a page (plan 8.4: `app-pager`, not "Load more batches"). */
-  readonly shownLots = computed(() => {
-    const level = this.level();
-    // Low keeps every batch below its line (an empty one too), as the Overview's Low stock counts them.
-    if (level === 'low') return this.lots().filter((l) => l.balance.low_stock === true);
-    return level === 'all' ? this.lots() : this.lots().filter((l) => stockStatus(l) === level);
+  /** Master table (Ella, 22 Dec 2026): the Batch box holds a batch, or 'new' for "A new batch" (made on New empty batch). */
+  readonly batchChoice = signal('');
+  /** The Item box: the warehouse office's items in use, and the chosen batch's item even when it is no longer in use. */
+  readonly items = computed(() => {
+    const c = this.context(),
+      w = c?.warehouses.find((x) => x.id === this.warehouse());
+    if (!c || !w) return [];
+    return c.items.filter((i) => i.office_id === w.office_id && (i.active || i.id === this.item()));
   });
-  /** One word per batch (redesign brief, 21 Dec 2026): Available, Low, Out, Uncounted, Quarantined, Expired. */
-  readonly status = (l: StockLot) => STOCK_STATUS[stockStatus(l)];
-  readonly lotPage = signal(0);
-  readonly pageLots = computed(() => pageOf(this.shownLots(), this.lotPage()).rows);
-  /** Plan B6: Correct a count only for someone with Adjust stock on a warehouse they are assigned to. */
-  readonly canCorrect = computed(
-    () => !!this.context()?.capabilities.adjust_stock && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Adjust stock'),
-  );
   readonly selected = signal<StockLot | null>(null);
   readonly latest = signal<StockLot | null>(null);
-  readonly entries = signal<LedgerEntry[]>([]);
-  readonly ledgerCursor = signal<string | null>(null);
   readonly input = signal<Input>(blank());
   readonly mode = signal<'receive' | 'opening'>('receive');
   readonly outcome = signal<StockOutcome | null>(null);
@@ -186,29 +155,18 @@ export class ReliefStockPage {
   readonly writing = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  readonly ledgerError = signal('');
   readonly conflict = signal(false);
   readonly storageError = signal(false);
-  readonly checked = signal('');
   readonly canView = computed(
     () =>
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
   );
   readonly actor = computed(() => JSON.stringify([this.access.signedIn()?.id, this.access.current().id, this.access.viewingAs()]));
-  /** The warehouses, items & cycles card shows only to someone who can edit them: `core/relief-catalogue-access.ts`. */
+  /** "A new batch" is offered to someone who can make one (Manage relief catalogue): `core/relief-catalogue-access.ts`. */
   readonly catalogueShown = computed(() => reliefCatalogueShown(this.access, this.config));
   /** Relief stage B: the receipt number shows only once the server takes it. */
   readonly stageB = computed(() => reliefStageB(this.context()?.capabilities as Partial<Record<string, boolean>> | undefined));
-  /** Relief stage B: Move or set aside shows when the server offers either to this account (an older server offers neither). */
-  readonly canMove = computed(() => {
-    const c = this.context()?.capabilities;
-    return !this.access.viewingAs() && !!(c?.transfer_stock || c?.quarantine_stock);
-  });
-  /** A new system: no warehouse yet, and this person can add one (in Warehouses & items, which then fills the page). */
-  readonly noWarehouseYet = computed(
-    () => this.view === 'inventory' && this.catalogueShown() && !!this.context() && !this.context()!.warehouses.length,
-  );
   readonly canWrite = computed(
     () =>
       !this.access.viewingAs() &&
@@ -239,22 +197,18 @@ export class ReliefStockPage {
   link(view: string) {
     return ['/sakuna/relief-and-logistics', view];
   }
-  expiry(l: StockLot) {
-    // A date as the portal writes dates (Manila), not the server's 2027-03-31.
-    return l.expiry_kind === 'known' && l.expires_on
-      ? fmtDate(l.expires_on + 'T00:00:00+08:00')
-      : l.expiry_kind === 'not_applicable'
-        ? 'Not applicable'
-        : 'Unknown';
-  }
-  /** A row of the table: on the inventory view it opens in place (a second press closes it); elsewhere it selects the batch. */
-  pick(id: string) {
-    if (this.locked() || this.busy()) return;
-    if (this.view === 'inventory' && this.selected()?.lot_id === id) {
-      this.selected.set(null);
-      return;
-    }
-    void this.choose(id);
+  /** A batch's expiry as Inventory writes it. */
+  readonly expiry = expiryText;
+  /** A choice in the Batch box: "FFP-001 · 20 packs on hand · expires 31 Mar 2027". */
+  batchOption(l: StockLot) {
+    const e = expiryText(l);
+    return [
+      batchName(l.lot_code),
+      l.balance.on_hand === null
+        ? 'not counted yet'
+        : plainQty(l.balance.on_hand) + ' ' + unitFor(l.balance.on_hand, l.unit.unit_code) + ' on hand',
+      e === 'No expiry' ? 'no expiry' : e === 'Not known' ? 'expiry not known' : 'expires ' + e,
+    ].join(' · ');
   }
   /** A batch's code as staff say it: `core/relief-batch-name.ts`. */
   readonly batchName = batchName;
@@ -296,18 +250,14 @@ export class ReliefStockPage {
     this.lots.set([]);
     this.selected.set(null);
     this.latest.set(null);
-    this.entries.set([]);
     this.warehouse.set('');
     this.item.set('');
+    this.batchChoice.set('');
     this.input.set(blank());
     this.outcome.set(null);
     this.pending.set(null);
     this.error.set('');
     this.notice.set('');
-    this.ledgerError.set('');
-    this.cursor.set(null);
-    this.ledgerCursor.set(null);
-    this.checked.set('');
     this.conflict.set(false);
     this.busy.set(false);
     this.writing.set(false);
@@ -337,7 +287,6 @@ export class ReliefStockPage {
       this.lots.set([]);
       this.selected.set(null);
       this.latest.set(null);
-      this.entries.set([]);
       this.outcome.set(null);
       this.input.set(blank());
     }
@@ -354,28 +303,31 @@ export class ReliefStockPage {
         this.notice.set('Stock recording is not available yet. No balances or receipts are shown.');
         return;
       }
-      // Owner (17 Dec 2026): Stock and Receive stock never open empty; the first warehouse is chosen already. A link may
-      // name the warehouse and the level (the Overview's Low stock: `?warehouse=…&level=low`).
+      // Owner (17 Dec 2026): Receive stock never opens empty: the first warehouse is chosen already. Master table (Ella,
+      // 22 Dec 2026): opened from a row or a batch (`?lot=…`) the warehouse, item and batch are chosen; from a
+      // warehouse's or an item's page (`?warehouse=…`, `?item=…`) that one is.
       const q = this.route.snapshot.queryParamMap,
-        wantWarehouse = q?.get('warehouse');
-      // The Overview's Needs attention lines open the same way, each with its status (21 Dec 2026).
-      const level = q?.get('level');
-      if (level === 'low' || level === 'out' || level === 'uncounted' || level === 'quarantined' || level === 'expired')
-        this.level.set(level);
-      if (!this.warehouse() && wantWarehouse && c.warehouses.some((w) => w.id === wantWarehouse)) this.warehouse.set(wantWarehouse);
-      if (!this.warehouse() && c.warehouses.length) this.warehouse.set(c.warehouses[0]!.id);
-      const requested = this.route.snapshot.queryParamMap?.get('lot');
+        wantWarehouse = q?.get('warehouse'),
+        wantItem = q?.get('item'),
+        requested = q?.get('lot');
       if (requested && !this.pending() && c.capabilities.view_inventory) {
         const selected = await this.api.balance(requested, this.controller?.signal);
         if (epoch !== this.epoch) return;
         if (selected.lot_id !== requested)
           throw new ApiError(409, 'TARGET_MISMATCH', 'The requested batch does not match the saved record');
         this.selected.set(selected);
+        this.batchChoice.set(selected.lot_id);
         this.warehouse.set(selected.warehouse.id);
         this.item.set(selected.item.id);
       }
-      if (this.warehouse() && c.capabilities.view_inventory) await this.readInventory(false);
-      if (this.view === 'stock-ledger' && this.selected()) await this.readLedger(false);
+      if (!this.warehouse() && wantWarehouse && c.warehouses.some((w) => w.id === wantWarehouse)) this.warehouse.set(wantWarehouse);
+      const wantOffice = c.items.find((i) => i.id === wantItem)?.office_id;
+      // An item's page names the item: its first warehouse of the same office is chosen with it.
+      if (!this.warehouse() && wantOffice) this.warehouse.set(c.warehouses.find((w) => w.office_id === wantOffice)?.id ?? '');
+      if (!this.warehouse() && c.warehouses.length) this.warehouse.set(c.warehouses[0]!.id);
+      if (!this.item() && wantItem && this.items().some((i) => i.id === wantItem)) this.item.set(wantItem);
+      if (!this.item() && this.items().length === 1) this.item.set(this.items()[0]!.id);
+      if (this.warehouse() && this.item() && c.capabilities.view_inventory) await this.readLots();
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
@@ -383,63 +335,64 @@ export class ReliefStockPage {
     }
     this.openSingle(epoch);
   }
-  /** A new warehouse or item changes the choices: read the context again, keeping the current selection. */
-  async filters(warehouse: string, item: string) {
+  /** The Warehouse box: the item stays when the new warehouse's office has it; the batch is chosen again. */
+  async pickWarehouse(warehouse: string) {
     if (this.locked()) return;
-    this.notice.set('');
     this.warehouse.set(warehouse);
+    if (!this.items().some((i) => i.id === this.item())) this.item.set(this.items().length === 1 ? this.items()[0]!.id : '');
+    await this.reread();
+  }
+  /** The Item box. */
+  async pickItem(item: string) {
+    if (this.locked()) return;
     this.item.set(item);
+    await this.reread();
+  }
+  /** The Batch box: a batch is read afresh (its current counts) before anything is entered; "A new batch" opens none. */
+  async pickBatch(choice: string) {
+    if (this.locked() || this.busy()) return;
+    this.batchChoice.set(choice);
+    if (choice && choice !== 'new') await this.choose(choice);
+    else {
+      this.selected.set(null);
+      this.outcome.set(null);
+      this.error.set('');
+    }
+  }
+  private async reread() {
+    this.notice.set('');
+    this.batchChoice.set('');
     this.selected.set(null);
     this.latest.set(null);
-    this.entries.set([]);
     this.lots.set([]);
-    this.cursor.set(null);
     this.outcome.set(null);
     this.conflict.set(false);
     this.error.set('');
-    if (warehouse) await this.inventory();
-  }
-  private async readInventory(more: boolean) {
-    const epoch = this.epoch,
-      w = this.warehouse(),
-      i = this.item();
-    // Every batch of the warehouse is read (up to ten server pages), then shown ten to a page.
-    let r = await this.api.inventory(w, i || undefined, more ? (this.cursor() ?? undefined) : undefined, this.controller?.signal);
-    const all = more ? [...this.lots(), ...r.items] : [...r.items];
-    for (let n = 0; n < 9 && r.next_cursor; n++) {
-      r = await this.api.inventory(w, i || undefined, r.next_cursor, this.controller?.signal);
-      if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
-      all.push(...r.items);
-    }
-    if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
-    this.lots.set(all);
-    if (!more) this.lotPage.set(0);
-    this.cursor.set(r.next_cursor);
-    this.checked.set(r.server_time);
-  }
-  async inventory(more = false) {
-    if (this.busy() || this.writing() || !this.warehouse()) return;
-    this.busy.set(true);
+    if (!this.warehouse() || !this.item() || this.busy()) return;
     const epoch = this.epoch;
+    this.busy.set(true);
     try {
-      await this.readInventory(more);
-      this.error.set('');
+      await this.readLots();
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
-    if (!more) this.openSingle(epoch);
+    this.openSingle(epoch);
   }
-  /** Flow 3 (16 Dec 2026): the Ledger is about movements, so with a single batch its movements open straight away. */
+  /** Every batch of the item in the warehouse (`readAllLots`). */
+  private async readLots() {
+    const epoch = this.epoch,
+      w = this.warehouse(),
+      i = this.item();
+    const all = await readAllLots(this.api, w, i, this.controller?.signal);
+    if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
+    this.lots.set(all);
+  }
+  /** With one batch of the item there, it is chosen for you. */
   private openSingle(epoch: number) {
-    if (
-      epoch === this.epoch &&
-      (this.view === 'stock-ledger' || this.view === 'stock-receive') &&
-      this.lots().length === 1 &&
-      !this.selected()
-    )
-      void this.choose(this.lots()[0]!.lot_id);
+    if (epoch === this.epoch && this.lots().length === 1 && !this.selected() && !this.batchChoice())
+      void this.pickBatch(this.lots()[0]!.lot_id);
   }
   async choose(id: string) {
     if (this.locked() || this.busy()) return;
@@ -447,8 +400,8 @@ export class ReliefStockPage {
     this.notice.set('');
     this.selected.set(null);
     this.latest.set(null);
-    this.entries.set([]);
     this.outcome.set(null);
+    this.batchChoice.set(id);
     // Owner (17 Dec 2026): the time it arrived starts at now; staff change it only for an earlier delivery.
     this.input.set({ ...blank(), occurred_at: reliefNowToMinute() });
     this.error.set('');
@@ -459,7 +412,6 @@ export class ReliefStockPage {
       if (epoch !== this.epoch) return;
       this.selected.set(lot);
       this.mode.set('receive');
-      if (this.view === 'stock-ledger') await this.readLedger(false);
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
@@ -501,38 +453,6 @@ export class ReliefStockPage {
     this.mode.set(mode);
     this.input.set(blank());
     this.error.set('');
-  }
-  private async readLedger(more: boolean) {
-    const lot = this.selected();
-    if (!lot) return;
-    if (!this.context()?.capabilities.view_ledger) {
-      this.ledgerError.set('You don’t have access to the stock record.');
-      return;
-    }
-    const epoch = this.epoch;
-    const r = await this.api.ledger(
-      lot.item.id,
-      lot.warehouse.id,
-      lot.lot_id,
-      more ? (this.ledgerCursor() ?? undefined) : undefined,
-      this.controller?.signal,
-    );
-    if (epoch !== this.epoch || this.selected()?.lot_id !== lot.lot_id) return;
-    this.entries.set(more ? [...this.entries(), ...r.items] : r.items);
-    this.ledgerCursor.set(r.next_cursor);
-    this.ledgerError.set('');
-  }
-  async ledger(more = false) {
-    if (this.busy() || this.writing()) return;
-    const epoch = this.epoch;
-    this.busy.set(true);
-    try {
-      await this.readLedger(more);
-    } catch (e) {
-      if (epoch === this.epoch) this.ledgerError.set(describeError(e));
-    } finally {
-      if (epoch === this.epoch) this.busy.set(false);
-    }
   }
   async compare() {
     const lot = this.selected();
@@ -676,8 +596,7 @@ export class ReliefStockPage {
     // Owner (17 Dec 2026): the saved card says it; the line above the page only repeated the toast.
     this.toasts.success('Stock entry recorded.');
     try {
-      await this.readInventory(false);
-      await this.readLedger(false);
+      await this.readLots();
     } catch {
       // Shown on every view (Receive stock too), not only on Stock history's own line.
       this.error.set('Saved, but the stock couldn’t refresh. Press Refresh; don’t enter it again.');

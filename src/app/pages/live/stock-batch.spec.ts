@@ -1,0 +1,222 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
+import { ReliefApi } from '../../core/relief-api';
+import { CurrentRound } from '../../core/relief-current-round';
+import { InventoryContext, LedgerEntry, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
+import { until } from '../../../testing/until';
+import { StockBatchPage } from './stock-batch';
+
+const person = (actions: string[]): Person => ({
+  id: 'staff-person',
+  name: 'Synthetic staff',
+  role: 'Test',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } },
+});
+const lot: StockLot = {
+  lot_id: 'lot-1',
+  lot_version: 3,
+  warehouse: { id: 'w1', version: 1, office_id: 'o', name: 'North warehouse', barangay_id: 'b1' },
+  item: { id: 'i1', version: 1, office_id: 'o', name: 'Family food pack', unit_code: 'pack', precision: 0, active: true },
+  lot_code: 'FFP-001',
+  unit: { unit_code: 'pack', precision: 0, item_version: 1 },
+  expiry_kind: 'known',
+  expires_on: '2027-03-31',
+  opening: {
+    state: 'declared',
+    declaration: {
+      command_uuid: 'c',
+      movement_id: 'm0',
+      quantity: '100',
+      unit: { unit_code: 'pack', precision: 0, item_version: 1 },
+      source: 'Count',
+      occurred_at: '2026-12-01T02:00:00Z',
+      recorded_at: '2026-12-01T02:00:00Z',
+      actor_user_id: 'u',
+      acting_person_id: 'p',
+    },
+  },
+  balance: { on_hand: '120', reserved: '15', quarantined: '5', available: '100', low_stock: false },
+  receive: { allowed: true, reasons: [] },
+  server_time: '2026-12-22T00:00:00Z',
+};
+const entry = (n: number, kind: LedgerEntry['kind'] = 'stock_receive'): LedgerEntry =>
+  ({
+    command_uuid: 'c' + n,
+    kind,
+    movement_id: 'm' + n,
+    lot_id: 'lot-1',
+    warehouse_id: 'w1',
+    item_id: 'i1',
+    actor_user_id: 'u',
+    acting_person_id: 'p',
+    quantity: String(n),
+    unit: { unit_code: 'pack', precision: 0, item_version: 1 },
+    lot_before_version: n,
+    lot_after_version: n + 1,
+    before: { on_hand: '0', reserved: '0', quarantined: '0' },
+    after: { on_hand: String(n), reserved: '0', quarantined: '0' },
+    occurred_at: '2026-12-10T02:00:00Z',
+    recorded_at: '2026-12-10T02:00:00Z',
+    source: 'Delivery receipt',
+    reason: '',
+    provider: 'Sample donor ' + n,
+    reference: 'DR-2026-' + String(n).padStart(4, '0'),
+  }) as LedgerEntry;
+
+async function render(actions: string[], caps: Partial<InventoryContext['capabilities']> = {}, balance?: () => Promise<StockLot>) {
+  const context = {
+    contract: 'S07-STOCK-1',
+    capabilities: {
+      view_inventory: true,
+      receive_stock: false,
+      declare_opening: false,
+      view_ledger: true,
+      recover_own_commands: true,
+      ...caps,
+    },
+    dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
+    warehouses: [lot.warehouse],
+    items: [lot.item],
+  } as InventoryContext;
+  // Twelve movements over two server pages: four deliveries, then other movements.
+  const all = [entry(1), entry(2), entry(3), entry(4), ...Array.from({ length: 8 }, (_, i) => entry(10 + i, 'stock_reserve'))];
+  const stock = {
+    context: vi.fn().mockResolvedValue(context),
+    balance: vi.fn(balance ?? (async () => structuredClone(lot))),
+    ledger: vi.fn(async (_i: string, _w: string, _l?: string, cursor?: string) =>
+      cursor ? { items: all.slice(6), next_cursor: null, server_time: '' } : { items: all.slice(0, 6), next_cursor: 'p2', server_time: '' },
+    ),
+  };
+  const relief = {
+    warehouse: vi.fn().mockResolvedValue({ id: 'w1', address: 'Purok 2, beside the barangay hall', active: true }),
+    item: vi.fn().mockResolvedValue({ id: 'i1', category: 'food', low_buffer: '20' }),
+    barangays: vi.fn().mockResolvedValue([{ id: 'b1', name: 'Tawad' }]),
+  };
+  TestBed.configureTestingModule({
+    imports: [StockBatchPage],
+    providers: [
+      provideRouter([]),
+      {
+        provide: AccessService,
+        useValue: { current: signal(person(actions)), signedIn: signal({ id: 'staff-person' }), viewingAs: signal(null) },
+      },
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
+      { provide: ReliefStockApi, useValue: stock },
+      { provide: ReliefApi, useValue: relief },
+      { provide: CurrentRound, useValue: { load: vi.fn(), rows: signal(null), summaries: signal([]) } },
+      {
+        provide: ActivatedRoute,
+        useValue: { snapshot: { paramMap: convertToParamMap({ lot: 'lot-1' }), queryParamMap: convertToParamMap({}), data: {} } },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(StockBatchPage),
+    page = fixture.componentInstance,
+    el = fixture.nativeElement as HTMLElement;
+  await until(
+    () => !page.busy() && !page.readingLedger() && (!!page.lot() || page.notHere() || !!page.error()),
+    () => fixture.detectChanges(),
+  );
+  fixture.detectChanges();
+  const text = () => {
+    fixture.detectChanges();
+    return el.textContent!.replace(/\s+/g, ' ');
+  };
+  return { fixture, page, el, text, stock };
+}
+
+describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows what it holds, its item and warehouse, expiry and deliveries in two cards', async () => {
+    const x = await render(['View']);
+    const t = x.text();
+    expect(x.el.querySelector('.rhead h2')!.textContent).toBe('Family food pack · FFP-001');
+    expect(t).toContain('North warehouse · Brgy. Tawad');
+    expect([...x.el.querySelectorAll('.bgrid > .rcard')]).toHaveLength(2);
+    expect([...x.el.querySelectorAll('.rkv dt')].map((d) => d.textContent!.trim())).toEqual([
+      'On hand',
+      'Held for families',
+      'Set aside',
+      'Free to give',
+    ]);
+    expect([...x.el.querySelectorAll('.rkv dd')].map((d) => d.textContent!.trim())).toEqual([
+      '120 packs',
+      '15 packs',
+      '5 packs',
+      '100 packs',
+    ]);
+    const facts = [...x.el.querySelectorAll('.rrows > div')].map(
+      (d) => d.querySelector('dt')!.textContent!.trim() + ': ' + d.querySelector('dd')!.textContent!.trim(),
+    );
+    expect(facts).toEqual([
+      'Expires: 31 Mar 2027',
+      'Starting count: 100 packs · counted 1 Dec 2026',
+      'Low-stock level: 20 packs',
+      'Item: Family food pack · Food',
+      'Counted in: pack, whole numbers',
+      'Warehouse: North warehouse',
+      'Barangay: Barangay Tawad',
+      'Address: Purok 2, beside the barangay hall',
+    ]);
+    // Three deliveries, newest first as the history lists them, and how many more.
+    expect(
+      [...x.el.querySelectorAll('.rcpts li')].map((li) => [
+        li.querySelector('span')!.textContent!.trim(),
+        li.querySelector('small')!.textContent,
+      ]),
+    ).toEqual([
+      ['1 pack from Sample donor 1 · Ref. DR-2026-0001', '10 Dec 2026'],
+      ['2 packs from Sample donor 2 · Ref. DR-2026-0002', '10 Dec 2026'],
+      ['3 packs from Sample donor 3 · Ref. DR-2026-0003', '10 Dec 2026'],
+    ]);
+    expect(t).toContain('1 more in the history below.');
+  });
+
+  it('shows the whole history, read page by page from the server, ten entries a page', async () => {
+    const x = await render(['View']);
+    expect(x.stock.ledger).toHaveBeenCalledTimes(2);
+    expect(x.page.entries()).toHaveLength(12);
+    expect(x.el.querySelectorAll('app-stock-history tbody tr')).toHaveLength(10);
+    x.page.histPage.set(1);
+    x.fixture.detectChanges();
+    expect(x.el.querySelectorAll('app-stock-history tbody tr')).toHaveLength(2);
+    expect(x.text()).not.toContain('Show older changes');
+  });
+
+  it('offers each task only to someone who can do it, and always the way to its item and warehouse', async () => {
+    const view = await render(['View']);
+    const acts = (el: HTMLElement) => [...el.querySelectorAll('.bgrid a.btn')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(acts(view.el)).toEqual([
+      ['Open item', '/sakuna/relief-and-logistics/items/i1'],
+      ['Open warehouse', '/sakuna/relief-and-logistics/warehouses/w1'],
+    ]);
+    TestBed.resetTestingModule();
+    const all = await render(['View', 'Receive stock', 'Adjust stock'], {
+      receive_stock: true,
+      adjust_stock: true,
+      quarantine_stock: true,
+    });
+    expect(acts(all.el).slice(0, 3)).toEqual([
+      ['Receive into this batch', '/sakuna/relief-and-logistics/stock-receive?lot=lot-1'],
+      ['Correct this count', '/sakuna/relief-and-logistics/stock-adjust?warehouse=w1&lot=lot-1'],
+      ['Move or set aside', '/sakuna/relief-and-logistics/stock-move?warehouse=w1&lot=lot-1'],
+    ]);
+  });
+
+  it('says a batch outside the person’s warehouses is not here, and returns to Inventory', async () => {
+    const x = await render(['View'], {}, async () => {
+      throw new ApiError(404, 'NOT_FOUND', 'Missing');
+    });
+    expect(x.page.notHere()).toBe(true);
+    expect(x.el.querySelector('app-not-here')).not.toBeNull();
+    expect(x.el.querySelector('.bgrid')).toBeNull();
+  });
+});

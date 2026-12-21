@@ -47,6 +47,8 @@ export interface ReferenceDraft {
   category: string;
 }
 export type DraftField = keyof ReferenceDraft;
+/** A list page opened as New warehouse or New item, or to edit one record (master table, 22 Dec 2026). */
+export type ReferenceOpen = { op: 'new' } | { op: 'edit'; id: string };
 export type ReferenceData = ReliefWarehouseData | ReliefItemData | ReliefCycleData;
 export type ReferenceRecord = ReliefWarehouse | ReliefItem | ReliefCycle;
 /**
@@ -352,9 +354,12 @@ export class ReliefReferencesPanel {
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   /** Fires after a record is saved, so the host page can read its lists again. */
-  readonly changed = output<{ kind: ReliefReferenceKind; id: string }>();
+  readonly changed = output<{ kind: ReliefReferenceKind; id: string; needsAssignment: boolean }>();
   /** Ella (21 Dec 2026): the Warehouses and Items pages each show one list, with no switch between them. */
   readonly only = input<'warehouse' | 'item' | null>(null);
+  /** The form to open once the lists are read: a new record of the list's kind, or one record to edit. Opened once. */
+  readonly open = input<ReferenceOpen | null>(null);
+  private openedOnce = false;
   private readonly onlyList = effect(() => {
     const only = this.only();
     if (only)
@@ -545,6 +550,12 @@ export class ReliefReferencesPanel {
       if (epoch === this.epoch) this.fail(describeError(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
+    }
+    const o = this.open();
+    if (o && !this.openedOnce && epoch === this.epoch && this.context()) {
+      this.openedOnce = true;
+      if (o.op === 'new') this.choose(this.only() ?? 'warehouse');
+      else await this.edit(this.only() ?? 'warehouse', o.id);
     }
   }
   private async readContext() {
@@ -794,7 +805,11 @@ export class ReliefReferencesPanel {
           : '',
       ),
     );
-    this.changed.emit({ kind, id: record.id });
+    this.changed.emit({
+      kind,
+      id: record.id,
+      needsAssignment: kind === 'warehouse' && p.op === 'create' && this.needsAssignment(),
+    });
     void this.readContext();
   }
   /**

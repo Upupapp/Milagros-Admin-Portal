@@ -4,7 +4,7 @@ import { nextBatchCode } from '../../core/relief-cycle-code';
 import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
@@ -82,6 +82,7 @@ export class StockBatchCreatePage {
   readonly refs = inject(ReliefApi);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
+  private route = inject(ActivatedRoute, { optional: true });
   readonly context = signal<InventoryContext | null>(null);
   readonly form = signal(blank());
   readonly warehouse = signal<ReliefWarehouse | null>(null);
@@ -250,9 +251,13 @@ export class StockBatchCreatePage {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
-    // As on Receive stock: the first warehouse is chosen for you.
-    const first = this.context()?.warehouses[0];
-    if (epoch === this.epoch && first && !this.form().warehouse && !this.pending() && !this.current()) await this.select(first.id, '');
+    // As on Receive stock: the first warehouse is chosen for you. Opened from Receive stock's "A new batch"
+    // (`?warehouse=…&item=…`, master table, 22 Dec 2026), that warehouse and item are chosen already.
+    const c = this.context(),
+      q = this.route?.snapshot.queryParamMap,
+      w = c?.warehouses.find((x) => x.id === q?.get('warehouse')) ?? c?.warehouses[0],
+      i = c?.items.find((x) => x.id === q?.get('item') && x.office_id === w?.office_id && x.active);
+    if (epoch === this.epoch && w && !this.form().warehouse && !this.pending() && !this.current()) await this.select(w.id, i?.id ?? '');
   }
   set(key: 'code' | 'expiry' | 'date', value: string) {
     if (this.pending() || this.writing()) return;

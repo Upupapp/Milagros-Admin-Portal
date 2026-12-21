@@ -508,7 +508,8 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     review!.click();
     await vi.waitFor(() => expect(render()).toContain('Save as a draft'));
     expect(el.querySelector('app-page-parts .pager')?.textContent).toContain('Start the operation');
-    expect(stock.inventory).toHaveBeenCalledWith(W_A, undefined, undefined);
+    // Every page of the warehouse's batches is read (readAllLots: warehouse, item, cursor, signal).
+    expect(stock.inventory).toHaveBeenCalledWith(W_A, undefined, undefined, undefined);
     expect(page.planProblem()).toBe('');
     expect(page.planLines()).toEqual(['Tawad: 150 pack of Family food pack from Sample warehouse A, 22 Dec 2026']);
   });

@@ -429,25 +429,55 @@ export const routes: Routes = [
         title: 'Physical stock correction · Milagros Admin',
         loadComponent: () => import('./pages/live/stock-correction').then((m) => m.StockCorrectionPage),
       },
-      ...['inventory', 'stock-receive', 'stock-ledger'].map((view): Routes[number] => ({
-        path: 'sakuna/relief-and-logistics/' + view,
+      // Inventory as one master table (Ella, 22 Dec 2026): every batch in every warehouse, each row opening the batch's
+      // own page (its history: the old Stock movements). Receive stock stays a page of its own.
+      {
+        path: 'sakuna/relief-and-logistics/inventory',
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'relief-and-logistics', view },
-        title: 'Relief stock · Milagros Admin',
+        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
+        title: 'Inventory · Milagros Admin',
+        loadComponent: () => import('./pages/live/stock-inventory').then((m) => m.ReliefInventoryPage),
+      },
+      {
+        path: 'sakuna/relief-and-logistics/inventory/:lot',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
+        title: 'Stock batch · Milagros Admin',
+        loadComponent: () => import('./pages/live/stock-batch').then((m) => m.StockBatchPage),
+      },
+      {
+        path: 'sakuna/relief-and-logistics/stock-receive',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'relief-and-logistics', view: 'stock-receive' },
+        title: 'Receive stock · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-stock').then((m) => m.ReliefStockPage),
-      })),
-      // Ella's redesign (21 Dec 2026): Inventory › Warehouses and Inventory › Items, each a page of its own.
-      ...(['warehouse', 'item'] as const).map((kind): Routes[number] => ({
-        path: 'sakuna/relief-and-logistics/' + kind + 's',
-        pathMatch: 'full',
-        canMatch: [apiMode],
-        canActivate: [subGuard],
-        data: { tab: 'sakuna', sub: 'relief-and-logistics', kind },
-        title: (kind === 'warehouse' ? 'Warehouses' : 'Items') + ' · Milagros Admin',
-        loadComponent: () => import('./pages/live/relief-catalogue-page').then((m) => m.ReliefCataloguePage),
-      })),
+      },
+      // All warehouses and All items (Ella's redesign, 21 Dec 2026), reached from the head of Inventory's table; and one
+      // warehouse's or item's own page with its stock (master table, 22 Dec 2026).
+      ...(['warehouse', 'item'] as const).flatMap((kind): Routes => [
+        {
+          path: 'sakuna/relief-and-logistics/' + kind + 's',
+          pathMatch: 'full',
+          canMatch: [apiMode],
+          canActivate: [subGuard],
+          data: { tab: 'sakuna', sub: 'relief-and-logistics', kind },
+          title: (kind === 'warehouse' ? 'Warehouses' : 'Items') + ' · Milagros Admin',
+          loadComponent: () => import('./pages/live/relief-catalogue-page').then((m) => m.ReliefCataloguePage),
+        },
+        {
+          path: 'sakuna/relief-and-logistics/' + kind + 's/:id',
+          canMatch: [apiMode],
+          canActivate: [subGuard],
+          data: { tab: 'sakuna', sub: 'relief-and-logistics', kind },
+          title: (kind === 'warehouse' ? 'Warehouse' : 'Item') + ' · Milagros Admin',
+          loadComponent: () => import('./pages/live/stock-place').then((m) => m.StockPlacePage),
+        },
+      ]),
       {
         path: 'sakuna/relief-and-logistics',
         pathMatch: 'full',
@@ -498,6 +528,16 @@ export const routes: Routes = [
         pathMatch: 'full',
         redirectTo: 'sakuna/relief-and-logistics' + to,
       })),
+      // Stock movements is a batch's own page now (master table, 22 Dec 2026): `stock-ledger?lot=…` opens that batch,
+      // `stock-ledger` alone the table. After the sample build's own route for this address, as the redirects above.
+      {
+        path: 'sakuna/relief-and-logistics/stock-ledger',
+        pathMatch: 'full',
+        redirectTo: ({ queryParams }) => {
+          const lot = typeof queryParams['lot'] === 'string' ? queryParams['lot'] : '';
+          return inject(Router).createUrlTree(['/sakuna/relief-and-logistics/inventory', ...(lot ? [lot] : [])]);
+        },
+      },
       {
         path: 'sakuna/evacuee-monitoring/transfer/:id',
         canMatch: [apiMode],

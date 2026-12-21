@@ -2,7 +2,14 @@ import { signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import { manilaDay } from './dates';
 import type { ReliefApi, ReliefBarangayOption, ReliefSite } from './relief-api';
-import { exactDecimalValid, type ItemSummary, type ReliefStockApi, type StockLot, type WarehouseSummary } from './relief-stock-api';
+import {
+  exactDecimalValid,
+  readAllLots,
+  type ItemSummary,
+  type ReliefStockApi,
+  type StockLot,
+  type WarehouseSummary,
+} from './relief-stock-api';
 
 /**
  * Relief stage C (owner's decisions, 21 Dec 2026): an operation's distribution plan, one row per barangay and item:
@@ -192,22 +199,16 @@ export class PlanStock {
       this.items.set(items);
       const free = new Map<string, bigint>();
       for (const w of warehouses) {
-        let cursor: string | undefined;
-        for (let page = 0; page < 10; page++) {
-          const r = await this.stock.inventory(w.id, undefined, cursor);
-          for (const l of r.items) {
-            const k = planKey(w.id, l.item.id);
-            free.set(
-              k,
-              (free.get(k) ?? 0n) +
-                batchGiveable(
-                  l,
-                  items.find((i) => i.id === l.item.id),
-                ),
-            );
-          }
-          if (!r.next_cursor) break;
-          cursor = r.next_cursor;
+        for (const l of await readAllLots(this.stock, w.id)) {
+          const k = planKey(w.id, l.item.id);
+          free.set(
+            k,
+            (free.get(k) ?? 0n) +
+              batchGiveable(
+                l,
+                items.find((i) => i.id === l.item.id),
+              ),
+          );
         }
       }
       if (office === this.office) this.giveable.set(free);

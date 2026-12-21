@@ -206,6 +206,27 @@ export function exactDecimalEquivalent(left: unknown, right: unknown, precision:
 
 const STOCK_PAGE_LIMIT = 50;
 
+/**
+ * Every batch of one warehouse (only one item's, when given): each server page in turn, ten at most (500 batches).
+ * Inventory's table, a warehouse's and an item's page and an operation's plan all read stock this way.
+ */
+export async function readAllLots(
+  api: Pick<ReliefStockApi, 'inventory'>,
+  warehouse: string,
+  item?: string,
+  signal?: AbortSignal,
+): Promise<StockLot[]> {
+  const out: StockLot[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 10; page++) {
+    const r = await api.inventory(warehouse, item, cursor, signal);
+    out.push(...r.items);
+    if (!r.next_cursor) break;
+    cursor = r.next_cursor;
+  }
+  return out;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ReliefStockApi {
   private readonly client = inject(ApiClient);

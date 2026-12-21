@@ -75,11 +75,6 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
     .cogrid{display:grid;grid-template-columns:minmax(16rem,19rem) minmax(0,1fr);gap:var(--s-3);align-items:stretch}
     @media (max-width:1000px){.cogrid{grid-template-columns:minmax(0,1fr)}}
     .cogrid.solo{grid-template-columns:minmax(0,1fr)}
-    .lotpick{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
-    .lotrow{display:flex;align-items:center;gap:var(--s-3);min-height:var(--ctl-lg);padding:var(--s-2) var(--s-3);border:0;border-top:1px solid var(--line);background:var(--white);font:inherit;text-align:left;cursor:pointer;color:var(--text)}
-    .lotrow:first-child{border-top:0}.lotrow:hover{background:var(--paper)}.lotrow.on{background:var(--brand-50);box-shadow:inset 3px 0 0 var(--brand)}
-    .lotrow .lt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}.lotrow .lt b{font-weight:500;color:var(--ink)}
-    .lotrow .lq{font-size:var(--fs-sm);color:var(--slate);white-space:nowrap}.lotrow app-icon{color:var(--muted)}
     .cogrid>.rcard:nth-child(n+3){grid-column:2}@media (max-width:1000px){.cogrid>.rcard:nth-child(n+3){grid-column:auto}}
     .who{display:flex;flex-direction:column;gap:var(--s-0)}.who b{font-size:var(--fs-md);font-weight:500;color:var(--ink)}
     .lockline{align-items:center}.lockline app-icon{margin-top:0}
@@ -279,7 +274,10 @@ export class StockCorrectionPage {
       const c = await this.stock.context(this.controller?.signal);
       if (epoch !== this.epoch) return;
       this.context.set(c);
-      if (c?.warehouses.length && !this.warehouse()) this.warehouse.set(c.warehouses[0]!.id);
+      // Opened from Inventory's table, the warehouse it was filtered to is chosen; else the first one.
+      const want = this.route?.snapshot.queryParamMap.get('warehouse');
+      if (c?.warehouses.length && !this.warehouse())
+        this.warehouse.set(want && c.warehouses.some((w) => w.id === want) ? want : c.warehouses[0]!.id);
       if (this.warehouse() && c?.capabilities.view_inventory) await this.readLots(false);
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
@@ -291,6 +289,12 @@ export class StockCorrectionPage {
     if (lot && epoch === this.epoch && !this.selected() && this.context()) {
       const known = this.lots().find((l) => l.lot_id === lot);
       if (known || /^[0-9a-f-]{36}$/i.test(lot)) await this.pickBatch(lot);
+      // The Warehouse and Batch boxes show the batch's own warehouse and its batches.
+      const at = this.selected()?.warehouse.id;
+      if (at && at !== this.warehouse() && epoch === this.epoch && this.context()?.warehouses.some((w) => w.id === at)) {
+        this.warehouse.set(at);
+        await this.inventory();
+      }
     }
   }
   private async readLots(more: boolean) {
@@ -362,6 +366,12 @@ export class StockCorrectionPage {
   async pickBatch(id: string) {
     await this.choose(id);
     if (this.selected()) this.choosing.set(false);
+  }
+  /** The Batch box: the batch is read and shown beside the steps; Next: Count moves on, so a slip of the arrow keys doesn't. */
+  async selectBatch(id: string) {
+    if (this.locked()) return;
+    this.choosing.set(true);
+    await this.choose(id);
   }
   set(key: keyof Input, value: string) {
     if (this.locked()) return;
@@ -631,7 +641,7 @@ export class StockCorrectionPage {
       const r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal);
       if (epoch === this.epoch) {
         this.entries.set(r.items);
-        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; older ones are under Inventory › Stock movements.' : '');
+        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; the batch’s own page in Inventory has them all.' : '');
       }
     } catch (e) {
       if (epoch === this.epoch) {

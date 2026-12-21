@@ -293,9 +293,9 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       '1 batch is not counted yet',
       '1 batch is low on stock',
     ]);
-    expect(el.querySelector('.alerts a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory?level=expired&warehouse=w1');
+    expect(el.querySelector('.alerts a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory?status=expired');
     // Stock on hand: the same words as Inventory, most urgent first.
     const tags = [...el.querySelectorAll('[aria-labelledby="rs-h"] .bars .tag')].map((t) => t.textContent!.trim());
-    expect(tags).toEqual(['Expired', 'Out', 'Uncounted', 'Low', 'Available']);
+    expect(tags).toEqual(['Expired', 'Out', 'Not counted', 'Low', 'Available']);
   });
 });
