@@ -119,7 +119,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
     .tcard{padding:var(--s-4) var(--s-4) var(--s-3);gap:var(--s-2)}.tcard>.scroll-x{margin:0 calc(-1 * var(--s-4))}
     .intobatch{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-50);font-size:var(--fs-sm);color:var(--text)}.intobatch b{font-weight:500;color:var(--ink)}
     .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-2)}.filters .wh{flex:1 1 14rem;max-width:20rem}.filters .it{flex:1 1 10rem;max-width:13rem}.filters .lv{flex:0 1 10rem}
-    .filters .rfield select{min-height:var(--ctl)}.filters .btn{min-height:var(--ctl)}
+    .filters .rfield select{min-height:var(--ctl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.filters .btn{min-height:var(--ctl)}
     table{min-width:34rem}th,td{padding:var(--s-2) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
     th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
     thead th{font-size:var(--fs-xs);font-weight:500;color:var(--muted);padding-top:var(--s-1)}
