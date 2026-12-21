@@ -15,11 +15,23 @@ import { BOARD_STYLES } from './board-kit';
 import { KpiCard } from '../kpi-card';
 import { ReliefTabs } from '../live/relief-kit';
 import { ListState } from '../live/live-bits';
-import { manilaDay } from '../../core/dates';
+import { dateShort, manilaDay } from '../../core/dates';
+import { STOCK_STATUS, StockStatus, stockStatus } from '../../core/relief-stock-status';
+import { CurrentRound } from '../../core/relief-current-round';
 
 const BASE = '/sakuna/relief-and-logistics';
 /** Warehouses read for the stock block (each is one inventory read). */
 const MAX_WAREHOUSES = 3;
+/** Stock on hand lists the batches most in need first (21 Dec 2026). */
+const URGENCY: StockStatus[] = ['expired', 'out', 'uncounted', 'quarantined', 'low', 'available'];
+/** Needs attention: one line per kind of stock problem, in this order. */
+const ALERTS: { status: StockStatus; one: string; many: string }[] = [
+  { status: 'expired', one: 'batch is past its expiry date', many: 'batches are past their expiry date' },
+  { status: 'out', one: 'batch has nothing left to give', many: 'batches have nothing left to give' },
+  { status: 'uncounted', one: 'batch is not counted yet', many: 'batches are not counted yet' },
+  { status: 'quarantined', one: 'batch is set aside (quarantined)', many: 'batches are set aside (quarantined)' },
+  { status: 'low', one: 'batch is low on stock', many: 'batches are low on stock' },
+];
 const day = (d: Date) => manilaDay(d);
 
 /**
@@ -79,7 +91,7 @@ const day = (d: Date) => manilaDay(d);
         </app-kpi-card>
         <app-kpi-card class="rise d1" label="Low stock" icon="alert" [tone]="stock() && stock()!.low_stock_lots ? 'tone-gold' : 'tone-brand-soft'"
           [value]="num(stock()?.low_stock_lots)" [unit]="stock() ? 'of ' + stock()!.lots + (stock()!.lots === 1 ? ' batch' : ' batches') : ''"
-          [note]="lowNote()" [chart]="false" [link]="stock() ? [base, 'inventory'] : null" [query]="lowQuery()" linkWords="See the low batches in Stock"
+          [note]="lowNote()" [chart]="false" [link]="stock() ? [base, 'inventory'] : null" [query]="lowQuery()" linkWords="See the low batches in Inventory"
           [side]="!!stock()">
           <span kpiSide class="kb">@for (m of stockMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
@@ -127,6 +139,8 @@ const day = (d: Date) => manilaDay(d);
           @else { <p class="bfoot">Every release is listed in Reports &amp; executive.</p> }
         </section>
       </div>
+      <!-- Redesign brief (21 Dec 2026): what needs attention sits beside the stock, each line opening where it is fixed. -->
+      <div class="brow">
       <section class="bcard rise d3" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
         <div class="bhead"><div class="named"><h2 id="rs-h">Stock on hand</h2></div>@if (lots().length) { <span class="bnote">{{ stockLine() }}</span> }</div>
         @if (lots().length) {
@@ -134,7 +148,8 @@ const day = (d: Date) => manilaDay(d);
             <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · <span class="code">{{ batchName(l.lot_code) }}</span></span></span>
               <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
               <span class="bv">{{ l.balance.available === null ? 'Not recorded' : q(l.balance.available) }} <small>available of {{ l.balance.on_hand === null ? 'Not recorded' : q(l.balance.on_hand) }} {{ unitFor(l.balance.on_hand, l.unit.unit_code) }}</small></span>
-              <span [class]="'tag ' + (l.balance.low_stock ? 'tone-gold' : l.balance.low_stock === false ? 'tone-green' : 'tone-slate')">{{ l.balance.low_stock ? 'Low' : l.balance.low_stock === false ? 'OK' : 'Unknown' }}</span></li>
+              @let st = status(l);
+              <span [class]="'tag ' + st.tone" [attr.title]="st.title">{{ st.label }}</span></li>
           }</ul>
           <a class="bfoot link" [routerLink]="[base, 'inventory']">See all stock ({{ inv()!.warehouses.length }} {{ inv()!.warehouses.length === 1 ? 'warehouse' : 'warehouses' }})</a>
         } @else if (busy()) {
@@ -143,6 +158,19 @@ const day = (d: Date) => manilaDay(d);
           <app-list-state [empty]="!inv() ? 'Stock recording is not available yet.' : 'No stock batches are recorded yet.'" icon="box" />
         }
       </section>
+      <section class="bcard rise d3" aria-labelledby="ra-h">
+        <div class="bhead"><h2 id="ra-h">Needs attention</h2></div>
+        @if (alerts().length) {
+          <ul class="alerts">@for (a of alerts(); track a.key) {
+            <li><a [routerLink]="a.link" [queryParams]="a.query"><span [class]="'tag ' + a.tone">{{ a.n }}</span><span class="at"> {{ a.text }}</span><app-icon name="arrow" [size]="14" /></a></li>
+          }</ul>
+        } @else if (busy()) {
+          <p class="loadline" role="status">Checking stock and operations…</p>
+        } @else {
+          <app-list-state empty="Nothing needs attention now." hint="Low, empty, uncounted or expired stock and operations ending this week show here." icon="tick" />
+        }
+      </section>
+      </div>
     } @else {
       <app-list-state empty="This page needs Relief &amp; logistics access." hint="Ask an administrator for it." icon="lock" />
     }
@@ -184,6 +212,13 @@ const day = (d: Date) => manilaDay(d);
     .kr i.d { width: 6px; height: 6px; border-radius: 50%; }
     .kb .g { background: var(--gold); } .kb .gr { background: var(--green); } .kb .s { background: var(--muted); } .kb .b { background: var(--brand); } .kb .p { background: var(--processing); }
     .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+    .alerts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .alerts li + li { border-top: 1px solid var(--line); }
+    .alerts a { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; color: var(--text); font-size: var(--fs-sm); text-decoration: none; }
+    .alerts a:hover .at { color: var(--brand-700); text-decoration: underline; }
+    .alerts .tag { min-width: var(--ctl-sm); justify-content: center; font-variant-numeric: tabular-nums; }
+    .alerts .at { flex: 1 1 auto; min-width: 0; }
+    .alerts app-icon { flex: none; color: var(--muted); }
   `,
 })
 export class ReliefBoard {
@@ -275,7 +310,7 @@ export class ReliefBoard {
       w = Math.min(MAX_WAREHOUSES, this.inv()?.warehouses.length ?? 0),
       all = this.inv()?.warehouses.length ?? 0;
     const where = all > w ? `the first ${w} of ${all} warehouses` : w === 1 ? '1 warehouse' : w + ' warehouses';
-    return `${Math.min(5, n)} of ${n} ${n === 1 ? 'batch' : 'batches'} in ${where}, low first`;
+    return `${Math.min(5, n)} of ${n} ${n === 1 ? 'batch' : 'batches'} in ${where}, most urgent first`;
   });
   /** A count for a card, or a dash when it is not known. */
   protected num(v: number | null | undefined) {
@@ -311,9 +346,49 @@ export class ReliefBoard {
     return 'Batches below their low-stock level, all warehouses';
   }
   /** Stock on hand, the batches below their low-stock line first. */
+  /** The batches most in need first: expired, out, uncounted, quarantined, low, then the rest (21 Dec 2026). */
   protected readonly lowFirst = computed(() =>
-    [...this.lots()].sort((a, b) => Number(!!b.balance.low_stock) - Number(!!a.balance.low_stock)),
+    [...this.lots()].sort((a, b) => URGENCY.indexOf(stockStatus(a)) - URGENCY.indexOf(stockStatus(b))),
   );
+  protected readonly status = (l: StockLot) => STOCK_STATUS[stockStatus(l)];
+  private readonly round = inject(CurrentRound);
+  /**
+   * Needs attention (redesign brief, 21 Dec 2026): the stock problems by kind, each opening Inventory on the first
+   * warehouse that has one with that filter, then the operations that end within a week.
+   */
+  protected readonly alerts = computed(() => {
+    const out: { key: string; n: string; text: string; tone: string; link: string[]; query: Record<string, string> | null }[] = [];
+    for (const k of ALERTS) {
+      const hit = this.lots().filter((l) => stockStatus(l) === k.status);
+      if (hit.length)
+        out.push({
+          key: k.status,
+          n: String(hit.length),
+          text: hit.length === 1 ? k.one : k.many,
+          tone: STOCK_STATUS[k.status].tone,
+          link: [this.base, 'inventory'],
+          query: { level: k.status, warehouse: hit[0]!.warehouse.id },
+        });
+    }
+    const now = Date.now(),
+      seen = new Set<string>();
+    for (const r of this.round.rows() ?? []) {
+      const ends = Date.parse(r.closes_at),
+        days = Math.ceil((ends - now) / 86400_000);
+      // An operation set to stay open (far-off end) is not "ending".
+      if (!r.open || seen.has(r.cycleId) || days < 0 || days > 7 || ends - Date.parse(r.opens_at) > 200 * 86400_000) continue;
+      seen.add(r.cycleId);
+      out.push({
+        key: 'op:' + r.cycleId,
+        n: dateShort(r.closes_at),
+        text: r.label + (days === 0 ? ' ends today' : days === 1 ? ' ends tomorrow' : ' ends in ' + days + ' days'),
+        tone: 'tone-sky',
+        link: [this.base, 'operations', r.cycleId],
+        query: null,
+      });
+    }
+    return out;
+  });
   /** Reads the family-request queue, 20 at a time, up to 100. */
   /** Relief plan 5.2: families approved and not collected yet (Requests › Approved): approved, or stock reserved. */
   protected readonly ready = signal<

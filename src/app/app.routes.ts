@@ -339,6 +339,15 @@ export const routes: Routes = [
         title: 'Relief operations · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-operations').then((m) => m.ReliefOperationsPage),
       },
+      // Redesign brief (21 Dec 2026): one relief operation on a page of its own.
+      {
+        path: 'sakuna/relief-and-logistics/operations/:id',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
+        title: 'Relief operation · Milagros Admin',
+        loadComponent: () => import('./pages/live/relief-operation-detail').then((m) => m.ReliefOperationDetailPage),
+      },
       {
         path: 'sakuna/relief-and-logistics/mapping-recovery',
         pathMatch: 'full',
@@ -416,6 +425,16 @@ export const routes: Routes = [
         data: { tab: 'sakuna', sub: 'relief-and-logistics', view },
         title: 'Relief stock · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-stock').then((m) => m.ReliefStockPage),
+      })),
+      // Ella's redesign (21 Dec 2026): Inventory › Warehouses and Inventory › Items, each a page of its own.
+      ...(['warehouse', 'item'] as const).map((kind): Routes[number] => ({
+        path: 'sakuna/relief-and-logistics/' + kind + 's',
+        pathMatch: 'full',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'relief-and-logistics', kind },
+        title: (kind === 'warehouse' ? 'Warehouses' : 'Items') + ' · Milagros Admin',
+        loadComponent: () => import('./pages/live/relief-catalogue-page').then((m) => m.ReliefCataloguePage),
       })),
       {
         path: 'sakuna/relief-and-logistics',

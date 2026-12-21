@@ -1,6 +1,6 @@
 @if (canView()) {
 <!-- Owner's pick A (17 Dec 2026): the Stock tab under the shared relief banner, with its two tasks as the banner's buttons. -->
-<app-relief-tabs active="stock" [sub]="view === 'inventory' ? 'stock' : ''">
+<app-relief-tabs active="stock" [sub]="view === 'inventory' ? 'stock' : ''" [part]="view === 'stock-ledger' ? 'movements' : 'levels'">
   @if (context()?.capabilities?.receive_stock) {
   <a inBanner class="btn light" [routerLink]="link('stock-receive')" [queryParams]="selected() ? { lot: selected()!.lot_id } : {}"
     ><app-icon name="download" [size]="16" />Receive stock</a
@@ -50,9 +50,8 @@
   <div class="racts"><button class="btn" (click)="load()">Try again</button></div>
 </section>
 }
-<!-- Review run 3 (19 Dec 2026): with no warehouse yet, someone who can add one sees Warehouses & items across the page,
-     not an empty filter card beside it. -->
-<div class="rsplit stockgrid" [class.solo]="view !== 'inventory' || !context() || !catalogueShown() || noWarehouseYet()">
+<!-- Ella (21 Dec 2026): Warehouses and Items are pages of their own (Inventory sub-tabs), not a panel beside the stock. -->
+<div class="rsplit stockgrid solo">
   @if (context(); as c) { @if (!c.capabilities.view_inventory) {
   <section class="rcard">
     <h2>Inventory permission required</h2>
@@ -84,9 +83,13 @@
         </select></label
       >
       <label class="rfield lv"
-        >Level<select [ngModel]="level()" (ngModelChange)="level.set($event); lotPage.set(0)" [disabled]="busy() || locked()">
+        >Status<select [ngModel]="level()" (ngModelChange)="level.set($event); lotPage.set(0)" [disabled]="busy() || locked()">
           <option value="all">All batches</option>
-          <option value="low">Low stock only</option>
+          <option value="low">Low stock</option>
+          <option value="out">Out</option>
+          <option value="uncounted">Uncounted</option>
+          <option value="quarantined">Quarantined</option>
+          <option value="expired">Expired</option>
         </select></label
       >
       <button class="btn rbtn" [disabled]="!warehouse() || busy() || writing()" (click)="inventory()">
@@ -110,7 +113,7 @@
             <th scope="col" class="num">Quarantined</th>
             <th scope="col" class="num">Available</th>
             <th scope="col">Expiry</th>
-            <th scope="col">Level</th>
+            <th scope="col">Status</th>
           </tr>
         </thead>
         <tbody>
@@ -135,16 +138,8 @@
             <td class="num">{{ quantity(l.balance.available) }}</td>
             <td class="nw">{{ expiry(l) }}</td>
             <td>
-              <span
-                class="pill plain"
-                [class.tone-gold]="l.balance.low_stock === true"
-                [class.tone-green]="l.balance.low_stock === false"
-                [class.tone-slate]="l.balance.low_stock === null"
-                [attr.title]="
-                          l.balance.low_stock === null ? 'Low-stock level unknown' : l.balance.low_stock ? 'Low stock' : 'Above its low-stock level'
-                        "
-                >{{ l.balance.low_stock === null ? 'Unknown' : l.balance.low_stock ? 'Low' : 'OK' }}</span
-              >
+              @let st = status(l);
+              <span class="pill plain {{ st.tone }}" [attr.title]="st.title">{{ st.label }}</span>
             </td>
           </tr>
           @if (view === 'inventory' && selected()?.lot_id === l.lot_id && selected(); as s) {
@@ -192,7 +187,7 @@
           </tr>
           } } @empty {
           <tr>
-            <td colspan="7" class="empty">{{ busy() ? 'Loading batches…' : level() === 'low' && lots().length ? 'No batch here is below its low-stock level.' : 'No batches in this warehouse for this item yet.' }}</td>
+            <td colspan="7" class="empty">{{ busy() ? 'Loading batches…' : level() !== 'all' && lots().length ? 'No batch here matches this status.' : 'No batches in this warehouse for this item yet.' }}</td>
           </tr>
           }
         </tbody>
@@ -210,8 +205,12 @@
     </p>
     }
   </section>
-  } } @if (view === 'inventory' && canView() && catalogueShown()) {
-  <app-relief-references id="relief-references" (changed)="referencesChanged()" />
+  } } @if (noWarehouseYet()) {
+  <section class="rcard">
+    <h2>No warehouses yet</h2>
+    <p>Stock is kept per warehouse. Add your first warehouse, then the items you give out.</p>
+    <div class="racts"><a class="btn primary" routerLink="/sakuna/relief-and-logistics/warehouses">Add a warehouse</a></div>
+  </section>
   }
 </div>
 @if (selected(); as l) { @if (view !== 'inventory' && (view !== 'stock-receive' || (!outcome() && (l.opening.state === 'unknown' || l.receive.reasons.length)))) {
@@ -391,7 +390,7 @@
   @if (context()?.capabilities?.view_ledger) {
   <a class="btn" [routerLink]="link('stock-ledger')" [queryParams]="{ lot: l.lot_id }">See its history</a>
   }
-  <a class="btn" [routerLink]="link('inventory')">Back to Stock</a>
+  <a class="btn" [routerLink]="link('inventory')">Back to Inventory</a>
 </app-saved-card>
 } @if (view === 'stock-ledger') {
 <section class="rcard">

@@ -87,7 +87,9 @@ const cycle = (over: Partial<ReliefCycle> = {}): ReliefCycle => ({
 });
 const echo = async (b: { client_uuid: string; data: object }) => ({ ...b.data, ...row, version: 1, id: b.client_uuid });
 
-async function setup(opts: { who?: Person; mode?: 'api' | 'local'; ctx?: ReliefContext; viewingAs?: string | null } = {}) {
+async function setup(
+  opts: { who?: Person; mode?: 'api' | 'local'; ctx?: ReliefContext; viewingAs?: string | null; only?: 'warehouse' | 'item' } = {},
+) {
   const who = opts.who ?? person(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
@@ -126,6 +128,7 @@ async function setup(opts: { who?: Person; mode?: 'api' | 'local'; ctx?: ReliefC
     ],
   });
   const fixture = TestBed.createComponent(ReliefReferencesPanel);
+  if (opts.only) fixture.componentRef.setInput('only', opts.only);
   fixture.detectChanges();
   await fixture.whenStable();
   const panel = fixture.componentInstance;
@@ -301,6 +304,16 @@ describe('ReliefReferencesPanel', () => {
     x.render();
     expect(x.panel.formShown()).toBe(false);
     expect(x.el().querySelector('input[name=ref-name]')).toBeNull();
+  });
+
+  it('on its own page shows only that list, named once, with no switch (Inventory › Warehouses / Items, 21 Dec 2026)', async () => {
+    const x = await setup({ only: 'item' });
+    x.render();
+    expect(x.el().querySelector('.seg')).toBeNull();
+    expect(x.panel.list()).toBe('item');
+    expect(x.el().querySelector('h2')!.textContent!.trim()).toMatch(/^\d+ items?$/);
+    expect([...x.el().querySelectorAll('button')].some((b) => b.textContent!.includes('New item'))).toBe(true);
+    expect([...x.el().querySelectorAll('button')].some((b) => b.textContent!.includes('New warehouse'))).toBe(false);
   });
 
   it('on a new system says "No warehouse yet." and where to add one; "assigned" only to staff with a warehouse list (review run 3)', async () => {
@@ -588,12 +601,12 @@ describe('ReliefReferencesPanel', () => {
     expect(x.panel.lock()).toBeNull();
   });
 
-  it('creates no relief operation here: it reads none and leads to the Operations page instead (relief plan 5.10)', async () => {
+  it('creates no relief operation here and reads none (relief plan 5.10); Operations is a tab of its own (21 Dec 2026)', async () => {
     const x = await setup();
     const text = x.render();
     expect(x.api.cycles).not.toHaveBeenCalled();
     expect(text).not.toMatch(/Damage event ID|Operation code|Load more operations/);
-    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/operations"]')?.textContent).toBe('See relief operations');
+    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/operations"]')).toBeNull();
     await x.panel.refreshLists();
     expect(x.api.cycles).not.toHaveBeenCalled();
   });

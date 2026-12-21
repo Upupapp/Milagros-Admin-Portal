@@ -1,8 +1,8 @@
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="batch" desc="Add a batch to a warehouse before stock goes into it." />
+  <app-relief-tabs active="inventory" sub="batch" part="levels" desc="Add a batch to a warehouse before stock goes into it." />
 }
 <header class="rhead">
-  <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Stock') }}</a>
+  <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
   <h2>New empty batch</h2>
   <span class="lead">Make a batch first when a new item or delivery arrives, then add its stock with Receive stock.</span>
 </header>
@@ -136,7 +136,7 @@
         >
           <a class="btn primary" routerLink="/sakuna/relief-and-logistics/stock-receive" [queryParams]="{ lot: cur.id }">Add stock to this batch</a>
           <button class="btn" [disabled]="busy() || writing() || !canCreate()" (click)="another()">Create another batch</button>
-          <a class="btn" routerLink="/sakuna/relief-and-logistics/inventory">Back to Stock</a>
+          <a class="btn" routerLink="/sakuna/relief-and-logistics/inventory">Back to Inventory</a>
         </app-saved-card>
         } @else {
         <section class="rcard" aria-labelledby="batch-current">

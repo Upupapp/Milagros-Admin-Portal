@@ -8,10 +8,10 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { STOCK_STATUS, StockStatus, stockStatus } from '../../core/relief-stock-status';
 import { ApiError, describeError } from '../../core/api-client';
 import type { FieldLabels } from '../../core/api-client';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
-import { ReliefReferencesPanel } from './relief-references';
 import {
   ReliefStockApi,
   InventoryContext,
@@ -95,18 +95,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
 
 @Component({
   selector: 'app-relief-stock',
-  imports: [
-    DidNote,
-    FormsModule,
-    RouterLink,
-    ReliefReferencesPanel,
-    OfficeAssignmentHint,
-    Icon,
-    ReliefTabs,
-    StockHistory,
-    SavedCard,
-    Pager,
-  ],
+  imports: [DidNote, FormsModule, RouterLink, OfficeAssignmentHint, Icon, ReliefTabs, StockHistory, SavedCard, Pager],
   templateUrl: './relief-stock.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
@@ -155,9 +144,16 @@ export class ReliefStockPage {
   readonly lots = signal<StockLot[]>([]);
   readonly cursor = signal<string | null>(null);
   /** Relief plan B5 (18 Dec 2026): "Low" shows only the batches below their low-stock line (the Overview's Low stock opens it). */
-  readonly level = signal<'all' | 'low'>('all');
+  readonly level = signal<'all' | 'low' | Exclude<StockStatus, 'available' | 'low'>>('all');
   /** The batches the Level filter keeps, ten to a page (plan 8.4: `app-pager`, not "Load more batches"). */
-  readonly shownLots = computed(() => (this.level() === 'low' ? this.lots().filter((l) => l.balance.low_stock === true) : this.lots()));
+  readonly shownLots = computed(() => {
+    const level = this.level();
+    // Low keeps every batch below its line (an empty one too), as the Overview's Low stock counts them.
+    if (level === 'low') return this.lots().filter((l) => l.balance.low_stock === true);
+    return level === 'all' ? this.lots() : this.lots().filter((l) => stockStatus(l) === level);
+  });
+  /** One word per batch (redesign brief, 21 Dec 2026): Available, Low, Out, Uncounted, Quarantined, Expired. */
+  readonly status = (l: StockLot) => STOCK_STATUS[stockStatus(l)];
   readonly lotPage = signal(0);
   readonly pageLots = computed(() => pageOf(this.shownLots(), this.lotPage()).rows);
   /** Plan B6: Correct a count only for someone with Adjust stock on a warehouse they are assigned to. */
@@ -341,7 +337,10 @@ export class ReliefStockPage {
       // name the warehouse and the level (the Overview's Low stock: `?warehouse=…&level=low`).
       const q = this.route.snapshot.queryParamMap,
         wantWarehouse = q?.get('warehouse');
-      if (q?.get('level') === 'low') this.level.set('low');
+      // The Overview's Needs attention lines open the same way, each with its status (21 Dec 2026).
+      const level = q?.get('level');
+      if (level === 'low' || level === 'out' || level === 'uncounted' || level === 'quarantined' || level === 'expired')
+        this.level.set(level);
       if (!this.warehouse() && wantWarehouse && c.warehouses.some((w) => w.id === wantWarehouse)) this.warehouse.set(wantWarehouse);
       if (!this.warehouse() && c.warehouses.length) this.warehouse.set(c.warehouses[0]!.id);
       const requested = this.route.snapshot.queryParamMap?.get('lot');
@@ -364,9 +363,6 @@ export class ReliefStockPage {
     this.openSingle(epoch);
   }
   /** A new warehouse or item changes the choices: read the context again, keeping the current selection. */
-  referencesChanged() {
-    if (!this.busy() && !this.writing()) void this.load();
-  }
   async filters(warehouse: string, item: string) {
     if (this.locked()) return;
     this.notice.set('');

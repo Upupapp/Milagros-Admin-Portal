@@ -499,25 +499,6 @@ describe('normal stock command safety', () => {
   });
 });
 
-describe('stock page and the warehouse, item and cycle panel', () => {
-  beforeEach(() => sessionStorage.clear());
-  afterEach(() => {
-    sessionStorage.clear();
-    vi.restoreAllMocks();
-  });
-
-  it('reads the stock choices again after a warehouse or item is saved, but not during a stock command', async () => {
-    const { page, api } = await setup();
-    const reads = api.context.mock.calls.length;
-    page.referencesChanged();
-    await vi.waitFor(() => expect(page.busy()).toBe(false));
-    expect(api.context.mock.calls.length).toBe(reads + 1);
-    page.writing.set(true);
-    page.referencesChanged();
-    expect(api.context.mock.calls.length).toBe(reads + 1);
-  });
-});
-
 describe('AC 1.3 office assignment hint on stock work', () => {
   async function render(scope: { offices: number | null; extra: number | null }, warehouses = 0) {
     const current = signal(person()),

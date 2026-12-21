@@ -52,7 +52,7 @@ let intake = {
 function queueRows() {
   return [{ intake: { stage: 'requested' } }, { intake: { stage: 'requested' } }, { intake: { stage: 'under_review' } }];
 }
-async function render(summary: (q: Record<string, string>) => object = () => SUMMARY, open: Disaster[] = []) {
+async function render(summary: (q: Record<string, string>) => object = () => SUMMARY, open: Disaster[] = [], lots: object[] = []) {
   const api = { summary: vi.fn((q: Record<string, string>) => Promise.resolve(summary(q))) };
   TestBed.configureTestingModule({
     providers: [
@@ -60,7 +60,19 @@ async function render(summary: (q: Record<string, string>) => object = () => SUM
       { provide: AccessService, useValue: { current: signal(who), signedIn: signal(who), viewingAs: signal(null), mode: 'api' } },
       { provide: SakunaOverviewApi, useValue: api },
       { provide: PinnedDisasters, useValue: { items: signal(open) } },
-      { provide: ReliefStockApi, useValue: { context: vi.fn().mockResolvedValue(null), inventory: vi.fn() } },
+      {
+        provide: ReliefStockApi,
+        useValue: lots.length
+          ? {
+              context: vi.fn().mockResolvedValue({
+                capabilities: { view_inventory: true },
+                warehouses: [{ id: 'w1', name: 'Sample warehouse' }],
+                items: [],
+              }),
+              inventory: vi.fn().mockResolvedValue({ items: lots, next_cursor: null }),
+            }
+          : { context: vi.fn().mockResolvedValue(null), inventory: vi.fn() },
+      },
       { provide: ReliefIntakeApi, useValue: intake },
     ],
   });
@@ -247,5 +259,43 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     const low = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('No stock recorded yet'));
     expect(low).toBeTruthy();
     expect(el.textContent).not.toContain('Every batch is above its low-stock level');
+  });
+
+  it('Needs attention lists the stock problems by kind, each opening Inventory on that status (redesign brief, 21 Dec 2026)', async () => {
+    const lot = (id: string, balance: object, over: object = {}) => ({
+      lot_id: id,
+      lot_code: 'SAMPLE-' + id,
+      warehouse: { id: 'w1', name: 'Sample warehouse' },
+      item: { id: 'i1', name: 'Sample food pack' },
+      unit: { unit_code: 'pack', precision: 0 },
+      expiry_kind: 'known',
+      expires_on: '2099-01-01',
+      opening: { state: 'declared' },
+      balance: { on_hand: '10', reserved: '0', quarantined: '0', available: '10', low_stock: false, ...balance },
+      ...over,
+    });
+    const lots = [
+      lot('a', {}),
+      lot('b', { available: '0', on_hand: '0', low_stock: true }),
+      lot('c', {}, { expires_on: '2020-01-01' }),
+      lot('d', {}, { opening: { state: 'unknown', declaration: null } }),
+      lot('e', { available: '1', on_hand: '1', low_stock: true }),
+    ];
+    const { el, f } = await render(undefined, [], lots);
+    await until(
+      () => el.querySelectorAll('.alerts li').length === 4,
+      () => f.detectChanges(),
+    );
+    const lines = [...el.querySelectorAll('.alerts a')].map((a) => a.textContent!.replace(/\s+/g, ' ').trim());
+    expect(lines).toEqual([
+      '1 batch is past its expiry date',
+      '1 batch has nothing left to give',
+      '1 batch is not counted yet',
+      '1 batch is low on stock',
+    ]);
+    expect(el.querySelector('.alerts a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory?level=expired&warehouse=w1');
+    // Stock on hand: the same words as Inventory, most urgent first.
+    const tags = [...el.querySelectorAll('[aria-labelledby="rs-h"] .bars .tag')].map((t) => t.textContent!.trim());
+    expect(tags).toEqual(['Expired', 'Out', 'Uncounted', 'Low', 'Available']);
   });
 });

@@ -781,8 +781,8 @@ form > .btn {
   color: var(--muted);
 }
 
-/* Owner (17 Dec 2026): the requests as one table when no request is open: the family and what they asked for in one
-   cell, then program, status, date and Open. A row lifts to the brand wash on hover and opens on a double click. */
+/* Owner (17 Dec 2026): the requests as one table when no request is open: the family, what they asked for, the program
+   (21 Dec 2026), status, date and Open. A row lifts to the brand wash on hover and opens on a double click. */
 .reqwrap {
   margin-top: var(--s-1);
 }
@@ -804,7 +804,7 @@ form > .btn {
 /* What the family wrote in the app, up to two lines; the whole text is in the title and on the request. */
 .reqtable td.needcell {
   max-width: 0;
-  width: 45%;
+  width: 34%;
   white-space: normal;
 }
 .reqtable .needtext {
@@ -825,6 +825,14 @@ form > .btn {
 .reqtable .famcell a:hover {
   color: var(--brand-700);
   text-decoration: underline;
+}
+.reqtable td.progcell {
+  width: 16%;
+  white-space: normal;
+  font-size: var(--fs-sm);
+}
+.reqtable td.progcell.unset {
+  color: var(--muted);
 }
 .reqtable .when {
   color: var(--muted);

@@ -631,7 +631,7 @@ export class StockCorrectionPage {
       const r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal);
       if (epoch === this.epoch) {
         this.entries.set(r.items);
-        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; older ones are in Relief stock, under Stock history.' : '');
+        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; older ones are under Inventory › Stock movements.' : '');
       }
     } catch (e) {
       if (epoch === this.epoch) {

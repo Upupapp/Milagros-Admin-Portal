@@ -6,6 +6,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { CurrentRound } from '../../core/relief-current-round';
+import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 
 const BASE = '/sakuna/relief-and-logistics';
 
@@ -28,11 +29,13 @@ export function officeShortName(name: string) {
 export type ReliefTabKey = 'overview' | 'requests' | 'handoff' | 'stock' | 'operations' | 'rules';
 /** Older tab names some pages still pass: Inventory and Ledger are both the Stock tab (owner's pick A, 17 Dec 2026). */
 export type ReliefTabInput = ReliefTabKey | 'inventory' | 'ledger';
+/** The Inventory tab's own views (Ella's redesign, 21 Dec 2026). */
+export type InventoryPart = 'levels' | 'warehouses' | 'items' | 'movements';
 const DESC: Record<ReliefTabKey, string> = {
   overview: 'Relief requests, stock and releases.',
   requests: 'Families’ requests for relief. Open one to review it, step by step.',
   handoff: 'Scan a family’s relief QR to hand out what was approved.',
-  stock: 'What each warehouse holds, and every change to it.',
+  stock: 'What goods we have, and where they are kept.',
   operations: 'When relief is given, and which programs give it.',
   rules: 'What each relief program gives a family, and how often.',
 };
@@ -61,6 +64,13 @@ const DESC: Record<ReliefTabKey, string> = {
       <span class="sp"></span>
       <ng-content select="[reliefAside]" />
     </div>
+    @if (parts().length) {
+      <nav class="rparts" aria-label="Inventory views">
+        @for (p of parts(); track p.key) {
+          <a [routerLink]="p.link" [class.on]="p.key === part()" [attr.aria-current]="p.key === part() ? 'page' : null">{{ p.label }}</a>
+        }
+      </nav>
+    }
     @if (giving().length) {
       <!-- Relief plan 5.1 (18 Dec 2026): what each program gives now, and in which operation, on every relief page. -->
       <div class="roundstrip" role="note">
@@ -83,6 +93,11 @@ const DESC: Record<ReliefTabKey, string> = {
     .rtabs { min-width: 0; max-width: 100%; flex-wrap: wrap; }
     .rtabs .n { margin-left: var(--s-1); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-xs); font-weight: 500; }
     .sp { flex: 1 1 auto; }
+    /* Inventory's own views: a lighter row under the tabs, as a record page's tabs are drawn. */
+    .rparts { display: inline-flex; flex-wrap: wrap; align-self: flex-start; gap: var(--s-0); max-width: 100%; padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--slate-50); }
+    .rparts a { display: inline-flex; align-items: center; min-height: var(--ctl-sm); padding: 0 var(--s-4); border-radius: var(--r-sm); color: var(--slate); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
+    .rparts a:hover { background: var(--white); color: var(--ink); }
+    .rparts a.on { background: var(--white); color: var(--brand-700); box-shadow: var(--shadow-sm); }
     .roundstrip { display: flex; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; padding: var(--s-2) var(--s-3); border: 1px solid var(--line);
       border-radius: var(--r-md); background: var(--white); color: var(--text); font-size: var(--fs-sm); }
     .roundstrip app-icon { color: var(--brand); }
@@ -103,6 +118,8 @@ export class ReliefTabs {
   readonly desc = input('');
   /** A count beside a tab, such as the requests waiting. */
   readonly counts = input<Partial<Record<ReliefTabKey, string | number | null>>>({});
+  /** The Inventory view that is open; the Inventory tab shows its views only when a page names one. */
+  readonly part = input<InventoryPart | ''>('');
   protected readonly sakuna = tabByKey('sakuna')!;
   /** The tab to mark: Inventory and Ledger pages are the Stock tab. */
   readonly tab = computed<ReliefTabKey>(() => {
@@ -118,16 +135,31 @@ export class ReliefTabs {
       tab('overview', 'Overview', ''),
       tab('requests', 'Requests', '/needs'),
       tab('handoff', 'Hand out', '/distribution-lookup'),
-      ...(stock ? [tab('stock', 'Stock', '/inventory')] : []),
+      ...(stock ? [tab('stock', 'Inventory', '/inventory')] : []),
       tab('operations', 'Operations', '/operations'),
       tab('rules', 'Programs & allowances', '/program-rules'),
     ];
   });
   private readonly config = inject(API_CONFIG);
+  private readonly access = inject(AccessService);
   private readonly current = inject(CurrentRound);
   constructor() {
-    if (this.config.mode === 'api' && inject(AccessService).signedIn()) void this.current.load();
+    if (this.config.mode === 'api' && this.access.signedIn()) void this.current.load();
   }
+  /**
+   * Inventory's views (Ella's redesign, 21 Dec 2026): Stock levels, Warehouses, Items, Stock movements. Warehouses and
+   * Items add and change records, so they show only to someone who can manage the relief catalogue.
+   */
+  protected readonly parts = computed(() => {
+    if (this.tab() !== 'stock' || !this.part() || this.stock() === false) return [];
+    const catalogue = reliefCatalogueShown(this.access, this.config);
+    const part = (key: InventoryPart, label: string, path: string) => ({ key, label, link: BASE + path });
+    return [
+      part('levels', 'Stock levels', '/inventory'),
+      ...(catalogue ? [part('warehouses', 'Warehouses', '/warehouses'), part('items', 'Items', '/items')] : []),
+      part('movements', 'Stock movements', '/stock-ledger'),
+    ];
+  });
   /** Each relief program that gives relief now: its operation and its allowance in words (plan 5.1). */
   protected readonly giving = computed(() => {
     const summaries = new Map(this.current.summaries().map((p) => [p.key, p.summary]));
@@ -206,6 +238,9 @@ export const RELIEF_STYLES = `
   .racts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
   .racts .sp { flex: 1 1 auto; }
   .rfoot { margin-top: auto; padding-top: var(--s-3); border-top: 1px solid var(--line); }
+  /* A round icon button beside a card title (Refresh): the size of a small control. */
+  .ibtn { width: var(--ctl-sm); height: var(--ctl-sm); flex: none; border-radius: 50%; border: 1px solid var(--line); background: var(--white); color: var(--brand-700); display: grid; place-items: center; cursor: pointer; }
+  .ibtn:disabled { opacity: .5; cursor: not-allowed; }
   .rgrid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
   @media (max-width: 640px) { .rgrid2 { grid-template-columns: minmax(0, 1fr); } }
   .rfield { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; font-size: var(--fs-sm); color: var(--text); }

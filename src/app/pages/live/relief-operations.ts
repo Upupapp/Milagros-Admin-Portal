@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
@@ -63,7 +63,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                     <tr [class.sel]="closing()?.id === c.id">
                       <!-- 19 Dec 2026: names, kinds, dates and each program read on one line at desktop width; a long
                            list of programs breaks only between programs. -->
-                      <td class="name"><b>{{ c.name }}</b></td>
+                      <td class="name"><a class="oplink" [routerLink]="['/sakuna/relief-and-logistics/operations', c.id]">{{ c.name }}</a></td>
                       <td class="one">{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</td>
                       <td class="one">{{ dates(c) }}</td>
                       <td>
@@ -138,7 +138,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     `.scroll-x{position:relative}
     .ops th,.ops td{text-align:left;padding:var(--s-2) var(--s-3);border-top:1px solid var(--line);font-size:var(--fs-sm);vertical-align:middle}
     .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
-    .ops b{font-weight:500;color:var(--ink)}.ops tr.sel td{background:var(--brand-wash)}
+    .ops b{font-weight:500;color:var(--ink)}.ops .oplink{font-weight:500;color:var(--ink);text-decoration:none}.ops .oplink:hover{color:var(--brand-700);text-decoration:underline}.ops tr.sel td{background:var(--brand-wash)}
     .ops td.act{text-align:right;white-space:nowrap}
     .ops td.name{min-width:14rem}.ops .one{white-space:nowrap}.ops .why{display:block;margin-top:var(--s-1);min-width:8rem;max-width:14rem;color:var(--muted);font-size:var(--fs-xs)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
@@ -150,6 +150,8 @@ export class ReliefOperationsPage {
   private readonly config = inject(API_CONFIG);
   private readonly api = inject(ReliefApi);
   private readonly current = inject(CurrentRound);
+  /** An operation's own page opens the close form here with ?close=<id> (one close form, 21 Dec 2026). */
+  private readonly askClose = inject(ActivatedRoute).snapshot.queryParamMap.get('close');
   readonly allowed = computed(
     () =>
       this.config.mode === 'api' &&
@@ -205,6 +207,11 @@ export class ReliefOperationsPage {
       out.sort((a, b) => Number(this.isOpen(b)) - Number(this.isOpen(a)) || b.opens_at.localeCompare(a.opens_at));
       this.rows.set(out);
       this.more.set(more);
+      const ask = this.askClose ? out.find((c) => c.id === this.askClose && this.isOpen(c)) : undefined;
+      if (ask && this.catalogue() && !this.closing()) {
+        this.page.set(Math.floor(out.indexOf(ask) / 10));
+        void this.startClose(ask);
+      }
     } catch (e) {
       this.rows.set([]);
       this.error.set(describeError(e));

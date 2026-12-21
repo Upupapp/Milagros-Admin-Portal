@@ -1,5 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, output, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DidNote } from '../../core/did-note';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -274,7 +273,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
 
 @Component({
   selector: 'app-relief-references',
-  imports: [DidNote, FormsModule, NgTemplateOutlet, RouterLink, Icon],
+  imports: [DidNote, FormsModule, NgTemplateOutlet, Icon],
   templateUrl: './relief-references.html',
   styles: [
     RELIEF_STYLES,
@@ -305,6 +304,17 @@ export class ReliefReferencesPanel {
   private config = inject(API_CONFIG);
   /** Fires after a record is saved, so the host page can read its lists again. */
   readonly changed = output<{ kind: ReliefReferenceKind; id: string }>();
+  /** Ella (21 Dec 2026): the Warehouses and Items pages each show one list, with no switch between them. */
+  readonly only = input<'warehouse' | 'item' | null>(null);
+  private readonly onlyList = effect(() => {
+    const only = this.only();
+    if (only)
+      untracked(() => {
+        this.list.set(only);
+        this.kind.set(only);
+        this.lookupKind.set(only);
+      });
+  });
   readonly sample = this.config.mode !== 'api' || !this.config.baseUrl;
   readonly kindLabel = referenceKindLabel;
   readonly fieldLabel = referenceFieldLabel;
@@ -332,6 +342,11 @@ export class ReliefReferencesPanel {
   readonly formOpen = signal(false);
   readonly lookupOpen = signal(false);
   readonly listLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouses', item: 'Items', cycle: 'Operations' };
+  /** On a list's own page the tray above names it, so the heading counts instead of repeating the name (STYLE.md, Name once). */
+  countLine(kind: 'warehouse' | 'item') {
+    const n = kind === 'warehouse' ? this.warehouses().length : this.items().length;
+    return n + ' ' + (kind === 'warehouse' ? (n === 1 ? 'warehouse' : 'warehouses') : n === 1 ? 'item' : 'items');
+  }
   readonly lookupKind = signal<'warehouse' | 'item'>('warehouse');
   readonly lookupId = signal('');
   readonly found = signal<{ kind: ReliefReferenceKind; record: ReferenceRecord } | null>(null);
@@ -444,7 +459,7 @@ export class ReliefReferencesPanel {
     this.saved.set(null);
     this.found.set(null);
     this.lookupId.set('');
-    this.list.set('warehouse');
+    this.list.set(this.only() ?? 'warehouse');
     this.formOpen.set(false);
     this.lookupOpen.set(false);
     this.busy.set(false);

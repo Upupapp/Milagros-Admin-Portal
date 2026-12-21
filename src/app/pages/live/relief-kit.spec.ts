@@ -28,7 +28,7 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
       'Overview',
       'Requests',
       'Hand out',
-      'Stock',
+      'Inventory',
       'Operations',
       'Programs & allowances',
     ]);
@@ -41,17 +41,17 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
       '/sakuna/relief-and-logistics/program-rules',
     ]);
     expect(tabs[3]!.getAttribute('aria-current')).toBe('page');
-    // No separate links for Warehouses & items (the bottom of Stock) or New empty batch (offered on Receive stock).
+    // No separate links for Warehouses & items (they are Inventory views) or New empty batch (offered on Receive stock).
     expect(x.el.textContent).not.toContain('Warehouses & items');
     expect(x.el.textContent).not.toContain('New empty batch');
     expect(x.el.querySelector('.rsub')).toBeNull();
   });
 
-  it('marks Stock for the older Inventory and Ledger pages, and says what each tab is for', () => {
+  it('marks Inventory for the older Inventory and Ledger pages, and says what each tab is for', () => {
     for (const active of ['inventory', 'ledger']) {
       const x = render({ active });
-      expect(x.links('.rtabs a[aria-current="page"]').map((a) => a.textContent!.trim())).toEqual(['Stock']);
-      expect(x.el.textContent).toContain('What each warehouse holds, and every change to it.');
+      expect(x.links('.rtabs a[aria-current="page"]').map((a) => a.textContent!.trim())).toEqual(['Inventory']);
+      expect(x.el.textContent).toContain('What goods we have, and where they are kept.');
       TestBed.resetTestingModule();
     }
     const h = render({ active: 'handoff' });
@@ -86,7 +86,7 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
       ['Overview', ''],
       ['Requests', '3'],
       ['Hand out', ''],
-      ['Stock', '1 low'],
+      ['Inventory', '1 low'],
       ['Operations', ''],
       ['Programs & allowances', ''],
     ]);
@@ -101,5 +101,20 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
       'Operations',
       'Programs & allowances',
     ]);
+  });
+
+  it('shows Inventory’s own views only on an Inventory page that names one (Ella’s redesign, 21 Dec 2026)', () => {
+    const x = render({ active: 'stock', part: 'movements' });
+    const parts = x.links('.rparts a');
+    expect(parts.map((a) => a.textContent!.trim())).toEqual(['Stock levels', 'Stock movements']);
+    expect(parts.map((a) => a.getAttribute('href'))).toEqual([
+      '/sakuna/relief-and-logistics/inventory',
+      '/sakuna/relief-and-logistics/stock-ledger',
+    ]);
+    expect(x.links('.rparts a[aria-current="page"]').map((a) => a.textContent!.trim())).toEqual(['Stock movements']);
+    TestBed.resetTestingModule();
+    expect(render({ active: 'requests', part: 'levels' }).el.querySelector('.rparts')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(render({ active: 'stock' }).el.querySelector('.rparts')).toBeNull();
   });
 });

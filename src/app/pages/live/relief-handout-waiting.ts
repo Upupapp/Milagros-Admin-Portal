@@ -1,0 +1,142 @@
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { describeError } from '../../core/api-client';
+import { dateTime } from '../../core/dates';
+import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
+import type { StaffQueue } from '../../core/relief-intake-types';
+import { Icon } from '../../core/ui';
+import { RELIEF_STYLES } from './relief-kit';
+
+type Row = StaffQueue['items'][number];
+const PAGE = 10;
+
+/**
+ * Hand out › Waiting to be handed out (redesign brief, 21 Dec 2026): the approved requests whose relief is not handed
+ * out yet, ten at a time, each opening the request at its hand-out step. Stock is held and taken off only there, on
+ * hand-out day (Ella's decision 1), so this list only reads.
+ */
+@Component({
+  selector: 'app-relief-handout-waiting',
+  imports: [RouterLink, Icon],
+  template: `
+    <section class="rcard" aria-labelledby="waiting-title">
+      <div class="rtitle">
+        <app-icon name="users" [size]="18" class="ttl" />
+        <h2 id="waiting-title">Waiting to be handed out</h2>
+        <span class="sp"></span>
+        <button type="button" class="ibtn" aria-label="Refresh the list" title="Refresh the list" [disabled]="busy()" (click)="load()">
+          <app-icon name="rotate" [size]="16" />
+        </button>
+      </div>
+      @if (error()) {
+        <div class="rnote bad" role="alert">
+          <p>{{ error() }}</p>
+          <div class="racts"><button type="button" class="btn small" [disabled]="busy()" (click)="load()">Try again</button></div>
+        </div>
+      } @else if (rows() === null) {
+        <p class="rhint" role="status">Reading the approved requests…</p>
+      } @else if (!rows()!.length) {
+        <p class="empty"><app-icon name="info" [size]="16" />No approved family is waiting. An approved request shows here until its relief is handed out.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Approved requests waiting to be handed out</caption>
+            <thead>
+              <tr>
+                <th scope="col">Family</th>
+                <th scope="col">Program</th>
+                <th scope="col">Approved</th>
+                <th scope="col"><span class="sr-only">Hand out</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of rows(); track r.intake.id) {
+                <tr>
+                  <th scope="row" class="fam">{{ r.family.family_name }}</th>
+                  <td class="prog">{{ r.program?.label ?? 'Not decided yet' }}</td>
+                  <td class="nw when">{{ approvedAt(r) }}</td>
+                  <td class="act">
+                    <a
+                      class="btn small primary"
+                      [routerLink]="['/sakuna/relief-and-logistics/needs', r.intake.id, 'handout']"
+                      [attr.aria-label]="'Hand out to ' + r.family.family_name"
+                      >Hand out</a
+                    >
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (next()) {
+          <div class="racts"><button type="button" class="btn small" [disabled]="busy()" (click)="more()">Show more families</button></div>
+        }
+      }
+    </section>
+  `,
+  styles: [
+    RELIEF_STYLES,
+    `
+      :host { display: block; min-width: 0; }
+      th.fam { font-weight: 500; color: var(--ink); }
+      td.prog { font-size: var(--fs-sm); }
+      td.when { color: var(--muted); }
+      td.act { width: 1%; text-align: right; white-space: nowrap; }
+    `,
+  ],
+})
+export class ReliefHandoutWaiting {
+  private readonly api = inject(ReliefIntakeApi);
+  readonly rows = signal<Row[] | null>(null);
+  readonly next = signal<string | null>(null);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  private controller: AbortController | null = null;
+  private epoch = 0;
+
+  constructor() {
+    void this.load();
+    inject(DestroyRef).onDestroy(() => {
+      this.epoch++;
+      this.controller?.abort();
+    });
+  }
+
+  approvedAt(r: Row) {
+    const at =
+      r.intake.decision?.kind === 'approve'
+        ? r.intake.decision.recorded_at
+        : r.intake.history.find((e) => e.kind === 'approved')?.recorded_at;
+    return at ? dateTime(at) : 'Not recorded';
+  }
+
+  load() {
+    return this.read(null);
+  }
+
+  more() {
+    return this.read(this.next());
+  }
+
+  private async read(cursor: string | null) {
+    this.controller?.abort();
+    const controller = (this.controller = new AbortController()),
+      epoch = ++this.epoch;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const page = await this.api.queue(
+        { contract: ASSESSMENT_CONTRACT, stage: 'approved', limit: PAGE, ...(cursor ? { cursor } : {}) },
+        controller.signal,
+      );
+      if (epoch !== this.epoch) return;
+      this.rows.set(cursor ? [...(this.rows() ?? []), ...page.items] : page.items);
+      this.next.set(page.next_cursor);
+    } catch (e) {
+      if (epoch !== this.epoch || controller.signal.aborted) return;
+      this.error.set(describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+  }
+}

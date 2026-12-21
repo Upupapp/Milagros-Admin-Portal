@@ -12,6 +12,7 @@ import { ReliefQrModel } from '../../core/relief-qr-model';
 import { ReliefQrLookupPage } from './relief-qr-lookup';
 import { ReliefQrCapture } from '../relief-qr-capture';
 import { ReliefApi } from '../../core/relief-api';
+import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
@@ -48,10 +49,12 @@ async function setup(
     listsFail?: boolean;
     page?: typeof programPage;
     rules?: (key: string) => Promise<unknown>;
+    waiting?: unknown[];
   } = {},
 ) {
   const programs = opts.listsFail ? vi.fn().mockRejectedValue(new Error('refused')) : vi.fn().mockResolvedValue(opts.page ?? programPage),
-    cycles = vi.fn().mockResolvedValue({ items: [], next_cursor: null, server_time: '2026-11-10T02:00:00Z' });
+    cycles = vi.fn().mockResolvedValue({ items: [], next_cursor: null, server_time: '2026-11-10T02:00:00Z' }),
+    queue = vi.fn().mockResolvedValue({ items: opts.waiting ?? [], next_cursor: null });
   const who = opts.who ?? person(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
@@ -71,6 +74,7 @@ async function setup(
       { provide: ReliefPhysicalApi, useValue: {} },
       { provide: ReliefOperationsApi, useValue: { programs, ...(opts.rules ? { rules: vi.fn(opts.rules) } : {}) } },
       { provide: ReliefApi, useValue: { cycles } },
+      { provide: ReliefIntakeApi, useValue: { queue } },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -81,7 +85,7 @@ async function setup(
     return el().textContent ?? '';
   };
   render();
-  return { harness, page, lookup, open, current, signedIn, render, el, programs, cycles };
+  return { harness, page, lookup, open, current, signedIn, render, el, programs, cycles, queue };
 }
 
 const listed = async (x: Awaited<ReturnType<typeof setup>>) =>
@@ -298,5 +302,34 @@ describe('ReliefQrLookupPage', () => {
     x.render();
     expect(x.page.model.reference()).toBe('');
     expect(x.page.model.program()).toBe('sample-program');
+  });
+
+  it('lists the approved families still waiting, each opening its hand-out step (redesign brief, 21 Dec 2026)', async () => {
+    const waitingRow = {
+      intake: { id: 'intake-1', decision: { kind: 'approve', recorded_at: '2026-12-20T02:00:00Z', citizen_reason: null }, history: [] },
+      family: { family_id: 'f1', family_name: 'Sample family (synthetic)', members: [] },
+      program: { key: 'p', label: 'Sample relief program', label_source: 'current_lookup' },
+    };
+    const x = await setup({ waiting: [waitingRow] });
+    await until(
+      () => !!x.el().querySelector('app-relief-handout-waiting tbody tr'),
+      () => x.render(),
+    );
+    expect(x.queue).toHaveBeenCalledWith(expect.objectContaining({ stage: 'approved', limit: 10 }), expect.anything());
+    const text = x.render();
+    expect(text).toContain('Waiting to be handed out');
+    expect(text).toContain('Sample family (synthetic)');
+    expect(text).toContain('Sample relief program');
+    const go = x.el().querySelector<HTMLAnchorElement>('app-relief-handout-waiting a.btn')!;
+    expect(go.textContent!.trim()).toBe('Hand out');
+    expect(go.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs/intake-1/handout');
+  });
+
+  it('says plainly when no approved family is waiting', async () => {
+    const x = await setup();
+    await until(
+      () => x.render().includes('No approved family is waiting.'),
+      () => x.render(),
+    );
   });
 });

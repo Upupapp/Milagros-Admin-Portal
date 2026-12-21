@@ -15,13 +15,14 @@ import { qtyUnit } from '../../core/relief-qty';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { ReliefHandoutWaiting } from './relief-handout-waiting';
 
 /** At most this many pages of each list are read for the pickers; a value past them still comes in from a request link. */
 const LIST_PAGES = 5;
 
 @Component({
   selector: 'app-live-relief-qr-lookup',
-  imports: [FormsModule, RouterLink, ReliefQrCapture, ReliefQrResult, ReliefPhysicalPage, Icon, ReliefTabs],
+  imports: [FormsModule, RouterLink, ReliefQrCapture, ReliefQrResult, ReliefPhysicalPage, Icon, ReliefTabs, ReliefHandoutWaiting],
   template: `
     @if (canOpen()) {
       <app-relief-tabs active="handoff" sub="lookup" />
@@ -111,6 +112,11 @@ const LIST_PAGES = 5;
           </div>
         </form>
       </div>
+      <!-- Redesign brief (21 Dec 2026): who is approved and still waiting, each opening its hand-out step. It steps aside
+           while a family is being looked up or handed out. -->
+      @if (!model.result() && !model.busy()) {
+        <app-relief-handout-waiting />
+      }
       @if (model.result(); as result) {
         @if (model.physicalOpen() && model.binding(); as binding) {
           <section class="rcard" aria-label="Hand out the relief">

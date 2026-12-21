@@ -1,5 +1,5 @@
 <section class="rcard" aria-labelledby="references-heading">
- <div class="rtitle"><h2 id="references-heading">Warehouses &amp; items</h2><span class="sp"></span>@if(!sample&&canManage()&&context()){<button type="button" class="ibtn" aria-label="Refresh lists" title="Refresh lists" [disabled]="busy()||writing()" (click)="refreshLists()"><app-icon name="rotate" [size]="16" /></button>}</div>
+ <div class="rtitle"><h2 id="references-heading">{{ only() ? countLine(only()!) : 'Warehouses & items' }}</h2><span class="sp"></span>@if(!sample&&canManage()&&context()){<button type="button" class="ibtn" aria-label="Refresh lists" title="Refresh lists" [disabled]="busy()||writing()" (click)="refreshLists()"><app-icon name="rotate" [size]="16" /></button>}</div>
  @if(sample){
   <p class="rnote" role="note"><span><b>Sample data.</b> This sample cannot add or change warehouses and items.</span></p>
  }@else if(canManage()){
@@ -7,13 +7,13 @@
   <!-- 17 Dec 2026: the reading line shows only until the lists first arrive; it stayed on screen beside them. -->@if((busy()&&!context())||writing()){<p role="status" aria-live="polite" class="rhint">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
   @if(!context()&&!busy()){<p>Your relief access could not be read.</p><button type="button" class="btn small" (click)="load()">Try again</button>}
   @if(context()){
-   <div class="seg segbar fill" role="group" aria-label="Record lists">@for(k of kinds;track k){<button type="button" [attr.aria-pressed]="list()===k" (click)="list.set(k)">{{listLabel[k]}} · {{count(k)}}</button>}</div>
+   @if(!only()){<div class="seg segbar fill" role="group" aria-label="Record lists">@for(k of kinds;track k){<button type="button" [attr.aria-pressed]="list()===k" (click)="list.set(k)">{{listLabel[k]}} · {{count(k)}}</button>}</div>}
    @switch(list()){
     @case('warehouse'){<ul class="records" aria-label="Warehouses you can use for stock">@for(w of warehouses();track w.id){<li><span><b>{{w.name}}</b><small>{{officeShort(w.office_id)}} · {{barangayName(w.barangay_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('warehouse',w.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">@if(needsAssignment()){No warehouse is assigned to you yet.}@else{No warehouse yet.@if(!formShown()){ Add one with New warehouse.}}</li>}</ul>}
     @case('item'){<ul class="records" aria-label="Items">@for(i of items();track i.id){<li><span><b>{{i.name}}</b><small>{{i.unit_code}} · {{i.precision ? i.precision + (i.precision === 1 ? ' decimal place' : ' decimal places') : 'whole numbers'}} · {{officeShort(i.office_id)}}</small></span><button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit('item',i.id)"><app-icon name="edit" [size]="14" />Edit</button></li>}@empty{<li class="rhint">@if(needsAssignment()){No items in the offices of your warehouses yet.}@else{No item yet.@if(!formShown()){ Add one with New item.}}</li>}</ul>}
    }
    <!-- Relief plan 5.10 (19 Dec 2026): relief operations are opened and closed on the Operations page only. -->
-   <div class="racts"><a class="rlink" routerLink="/sakuna/relief-and-logistics/operations">See relief operations</a><span class="sp"></span>@if(!formShown()){<button type="button" class="btn small" [disabled]="formLocked()" (click)="startNew()"><app-icon name="plus" [size]="14" />New {{kindLabel[list()].toLowerCase()}}</button>}</div>
+   <div class="racts"><span class="sp"></span>@if(!formShown()){<button type="button" class="btn small" [disabled]="formLocked()" (click)="startNew()"><app-icon name="plus" [size]="14" />New {{kindLabel[list()].toLowerCase()}}</button>}</div>
    @if(pending();as p){
     <section class="rnote warn" aria-labelledby="references-pending"><h3 id="references-pending">{{kindLabel[p.kind]}} {{p.op==='edit'?'change':''}} not confirmed</h3>
      <p>"{{p.body.data.name}}" was sent, but no clear answer came back. Check it before doing anything else.</p>
