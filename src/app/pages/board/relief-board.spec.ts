@@ -243,6 +243,25 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
     };
   });
+  it('Waiting and Ready to hand out keep their breakdown beside the figure at zero, so neither card has an empty half', async () => {
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn((q: { stage?: string }) => Promise.resolve({ items: q.stage ? [] : queueRows(), next_cursor: null })),
+    } as never;
+    const { f, el } = await render();
+    const card = (note: string) => [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes(note));
+    await until(
+      () => !!card('No family is waiting') && !!card('No pack waiting to be handed out'),
+      () => f.detectChanges(),
+    );
+    const side = (note: string) => card(note)!.querySelector('.kside')?.textContent!.replace(/\s+/g, '');
+    expect(side('No family is waiting')).toBe('Within7days0Later0');
+    expect(side('No pack waiting to be handed out')).toBe('Approved0Stockreserved0');
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
+    };
+  });
   it('an older server without these fields says so; the rest of the page keeps its figures', async () => {
     const { relief_by_barangay: _b, relief_by_item: _i, ...older } = SUMMARY.relief.data;
     const { card, el } = await render(() => ({ ...SUMMARY, relief: ok(older) }));
@@ -297,5 +316,12 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     // Stock on hand: the same words as Inventory, most urgent first.
     const tags = [...el.querySelectorAll('[aria-labelledby="rs-h"] .bars .tag')].map((t) => t.textContent!.trim());
     expect(tags).toEqual(['Expired', 'Out', 'Not counted', 'Low', 'Available']);
+    // Review at 1017 px (22 Dec 2026): the batch not counted yet says so plainly, with no empty bar and no "Not recorded".
+    const rows = [...el.querySelectorAll('[aria-labelledby="rs-h"] .bars li')];
+    const uncounted = rows.find((li) => li.querySelector('.tag')!.textContent!.trim() === 'Not counted')!;
+    expect(uncounted.querySelector('.bar')).toBeNull();
+    expect(uncounted.textContent).toContain('Not counted yet.');
+    expect(el.querySelector('[aria-labelledby="rs-h"]')!.textContent).not.toContain('Not recorded');
+    expect(rows.filter((li) => li.querySelector('.bar')).length).toBe(4);
   });
 });

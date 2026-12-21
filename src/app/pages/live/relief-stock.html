@@ -104,6 +104,10 @@
         }
       </select></label
     >
+    <!-- Review at 1017 px (22 Dec 2026): the hint sits right under the Batch box it is about, not under the boxes below. -->
+    @if (!selected() && batchChoice() !== 'new' && !(item() && !busy() && !lots().length)) {
+    <p class="rhint pickhint">{{ item() ? 'Choose the batch first.' : 'Choose the item and batch first.' }}</p>
+    }
   </div>
   @if (batchChoice() === 'new') {
   <p class="rnote">
@@ -192,7 +196,7 @@
       /></label>
     </div>
     <p id="stock-unit-help" class="rhint">
-      @if (!selected()) { Choose the batch first. } @else if (selected()!.unit.precision) { Up to {{ selected()!.unit.precision }} decimal places. } @else { A whole
+      @if (selected()?.unit.precision) { Up to {{ selected()!.unit.precision }} decimal places. } @else if (selected()) { A whole
       number, such as 20. }@if (mode() === 'receive') { Damaged or missing items are fixed with Correct a count. }
     </p>
     <div class="rgrid2">

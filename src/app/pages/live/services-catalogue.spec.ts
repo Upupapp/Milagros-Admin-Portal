@@ -25,13 +25,17 @@ const row = (key: string, name: string, group: string, office: string) =>
   ({ key, name, group, office, status: 'Published', fee: 'Free', days: '1 day', can_manage: true, has_draft: false }) as never;
 
 async function setup(
-  opts: { canAdd?: boolean; create?: () => Promise<unknown>; reliefRules?: string[]; who?: Record<string, unknown> } = {},
+  opts: { canAdd?: boolean; create?: () => Promise<unknown>; reliefRules?: string[]; who?: Record<string, unknown>; more?: number } = {},
 ) {
+  const more = Array.from({ length: opts.more ?? 0 }, (_, i) =>
+    row('tulong_sample_' + (i + 1), 'Sample program ' + String(i + 1).padStart(2, '0'), 'AICS', 'Sample office'),
+  );
   const api = {
     services: vi.fn().mockResolvedValue({
       items: [
         row('tulong_food', 'Sample food relief (synthetic)', 'AICS', 'Municipal Social Welfare and Development Office'),
         row('tulong_drill', 'Sample relief drill (synthetic)', 'Drill', 'Municipal Disaster Risk Reduction and Management Office'),
+        ...more,
       ],
       can_add: opts.canAdd ?? true,
     }),
@@ -183,6 +187,39 @@ describe('Tulong › Programs: relief goods listed apart (Ella, 22 Dec 2026)', (
       },
     });
     expect(link(x.el())).toBe(true);
+  });
+
+  it('shows ten programs a page with a pager, each office on a line under its name (review at 1017 px, 22 Dec 2026)', async () => {
+    const x = await setup({ more: 10 });
+    const main = () => x.el().querySelector('table')!;
+    const names = () => [...main().querySelectorAll('tbody td.nm a')].map((a) => a.textContent!.trim());
+    expect(names().length).toBe(10);
+    expect(x.render()).toContain('11 of 11');
+    expect(main().querySelector('tbody td.nm small')!.textContent).toBe('Municipal Disaster Risk Reduction and Management Office');
+    expect([...main().querySelectorAll('thead th')].map((th) => th.textContent!.trim())).toEqual([
+      'Name · office',
+      'Group',
+      'Fee · processing',
+      'Status',
+      'Actions',
+    ]);
+    expect(main().querySelector('tbody td.fp')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Free 1 day');
+    const next = x.el().querySelector<HTMLButtonElement>('app-pager button[title="Next page"]')!;
+    next.click();
+    await until(
+      () => names().length === 1,
+      () => x.render(),
+    );
+    expect(names()).toEqual(['Sample program 10']);
+    // A new search starts again at the first page.
+    const search = x.el().querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = 'Sample program';
+    search.dispatchEvent(new Event('input'));
+    await until(
+      () => names().length === 10,
+      () => x.render(),
+    );
+    expect(names()[0]).toBe('Sample program 01');
   });
 
   it('puts each red mark beside its label in Add a program', async () => {

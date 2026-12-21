@@ -140,7 +140,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                     <tr [class.sel]="closing()?.id === c.id">
                       <td class="name">
                         <a class="oplink" [routerLink]="['/sakuna/relief-and-logistics/operations', c.id]">{{ c.name }}</a>
-                        <small class="sub">{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }} · {{ dates(c) }}</small>
+                        <small class="sub">{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }} · <span class="one">{{ dates(c) }}</span></small>
                       </td>
                       <td class="gets">
                         @for (g of gets().get(c.id) ?? []; track g.key) {
@@ -225,16 +225,17 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     RELIEF_STYLES,
     // The table scrolls inside its box: its hidden "Actions" header is placed from the box, not the page, so the page never scrolls sideways.
     // Tester, 22 Dec 2026: no sideways scroll at a 1017px window; each column as wide as its content needs, the
-    // allowance text wraps inside its cell.
+    // allowance text wraps inside its cell. Review at 1017 px (22 Dec 2026): headers stay on one line and the name has
+    // the room for its dates on one line, so a row is not three lines of name.
     `.scroll-x{position:relative}
     .ops th,.ops td{text-align:left;padding:var(--s-2);border-top:1px solid var(--line);font-size:var(--fs-sm);vertical-align:top}
     .ops th:first-child,.ops td:first-child{padding-left:0}.ops th:last-child,.ops td:last-child{padding-right:0}
-    .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs);vertical-align:bottom}
+    .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs);vertical-align:bottom;white-space:nowrap}
     .ops b{font-weight:500;color:var(--ink)}.ops .oplink{font-weight:500;color:var(--ink);text-decoration:none}.ops .oplink:hover{color:var(--brand-700);text-decoration:underline}.ops tr.sel td{background:var(--brand-wash)}
     .ops td.act{text-align:right;white-space:nowrap;vertical-align:middle}
-    .ops td.name{min-width:9rem}.ops .one{white-space:nowrap}.ops .sub{display:block;margin-top:var(--s-0);color:var(--muted);font-size:var(--fs-xs)}
-    .ops td.gets{min-width:10rem}.ops .g{display:block}.ops .g+.g{margin-top:var(--s-1)}.ops .none{color:var(--muted)}
-    .ops .why{display:block;margin-top:var(--s-1);min-width:6rem;max-width:10rem;color:var(--muted);font-size:var(--fs-xs)}
+    .ops td.name{min-width:14rem;text-wrap:balance}.ops .one{white-space:nowrap}.ops .sub{display:block;margin-top:var(--s-0);color:var(--muted);font-size:var(--fs-xs)}
+    .ops td.gets{min-width:9rem}.ops .g{display:block}.ops .g+.g{margin-top:var(--s-1)}.ops .none{color:var(--muted)}
+    .ops .why{display:block;margin-top:var(--s-1);min-width:5rem;max-width:10rem;color:var(--muted);font-size:var(--fs-xs)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
     .req{color:var(--rose);margin-left:var(--s-0)}`,
   ],

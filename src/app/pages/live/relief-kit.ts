@@ -84,10 +84,11 @@ const DESC: Record<ReliefTabKey, string> = {
     .rtabs { min-width: 0; max-width: 100%; flex-wrap: wrap; }
     .rtabs .n { margin-left: var(--s-1); padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-xs); font-weight: 500; }
     .sp { flex: 1 1 auto; }
-    .roundstrip { display: flex; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; padding: var(--s-2) var(--s-3); border: 1px solid var(--line);
+    /* Review at 1017 px (22 Dec 2026): the calendar stays at the left of the first line; a long line wraps beside it. */
+    .roundstrip { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line);
       border-radius: var(--r-md); background: var(--white); color: var(--text); font-size: var(--fs-sm); }
-    .roundstrip app-icon { color: var(--brand); }
-    .roundstrip .rt { display: grid; gap: var(--s-0); min-width: 0; }
+    .roundstrip app-icon { flex: none; margin-top: var(--s-0); color: var(--brand); }
+    .roundstrip .rt { flex: 1 1 auto; display: grid; gap: var(--s-0); min-width: 0; }
     .roundstrip b { color: var(--ink); font-weight: 500; }
     .roundstrip small { color: var(--muted); font-size: var(--fs-xs); }
   `,

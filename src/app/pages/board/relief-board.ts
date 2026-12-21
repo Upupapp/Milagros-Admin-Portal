@@ -96,7 +96,9 @@ const day = (d: Date) => manilaDay(d);
           <span kpiSide class="kb">@for (m of stockMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
       </div>
-      <div class="brow">
+      <!-- Review at 1017 px (22 Dec 2026): releases by barangay and by item sit side by side down to a narrow window, so
+           a card with one row is not a full-width band. -->
+      <div class="brow pair">
         <section class="bcard rise d2" aria-labelledby="rb-h" [attr.aria-busy]="pBusy()">
           <div class="bhead"><h2 id="rb-h">Releases by barangay</h2>@if (byBrgy(); as rows) { <span class="bnote">{{ brgyLine() }}</span> }</div>
           @if (pError()) { <app-list-state [error]="pError()" (retry)="setPeriod(period())" /> }
@@ -146,9 +148,14 @@ const day = (d: Date) => manilaDay(d);
         @if (lots().length) {
           <ul class="bars">@for (l of lowFirst().slice(0, 5); track l.lot_id) {
             <li><span class="bn"><span class="t">{{ l.item.name }}</span><span class="s">{{ l.warehouse.name }} · <span class="code">{{ batchName(l.lot_code) }}</span></span></span>
-              <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
-              <span class="bv">{{ l.balance.available === null ? 'Not recorded' : q(l.balance.available) }} <small>available of {{ l.balance.on_hand === null ? 'Not recorded' : q(l.balance.on_hand) }} {{ unitFor(l.balance.on_hand, l.unit.unit_code) }}</small></span>
               @let st = status(l);
+              <!-- Review at 1017 px (22 Dec 2026): a batch not counted yet says so, with no empty bar beside it. -->
+              @if (uncounted(l)) {
+                <span class="bv nc">{{ st.title }}</span>
+              } @else {
+                <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
+                <span class="bv">{{ q(l.balance.available) }} <small>available of {{ q(l.balance.on_hand) }} {{ unitFor(l.balance.on_hand, l.unit.unit_code) }}</small></span>
+              }
               <span [class]="'tag ' + st.tone" [attr.title]="st.title">{{ st.label }}</span></li>
           }</ul>
           <a class="bfoot link" [routerLink]="[base, 'inventory']">See all stock ({{ inv()!.warehouses.length }} {{ inv()!.warehouses.length === 1 ? 'warehouse' : 'warehouses' }})</a>
@@ -183,10 +190,18 @@ const day = (d: Date) => manilaDay(d);
     .kpis.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     /* Each card is a "kpi" container: five in a row on a laptop leaves too little room beside the figure, so the card puts its breakdown under it. */
     .kpis > app-kpi-card { container: kpi / inline-size; }
-    @media (max-width: 1280px) { .kpis, .kpis.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpis.five > :last-child { grid-column: 1 / -1; } }
-    @media (max-width: 700px) { .kpis, .kpis.five { grid-template-columns: minmax(0, 1fr); } }
+    /* Below 1280px four cards go two by two; five go three over two (review at 1017 px, 22 Dec 2026: three rows ran the page past two scrolls). */
+    @media (max-width: 1280px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpis.five { grid-template-columns: repeat(6, minmax(0, 1fr)); } .kpis.five > * { grid-column: span 2; } .kpis.five > :nth-child(n + 4) { grid-column: span 3; }
+    }
+    @media (max-width: 700px) { .kpis, .kpis.five { grid-template-columns: minmax(0, 1fr); } .kpis.five > *, .kpis.five > :nth-child(n + 4) { grid-column: auto; } }
     .brow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }
     @media (max-width: 1100px) { .brow { grid-template-columns: minmax(0, 1fr); } }
+    .brow.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Side by side, each card's count line sits under its title, so the two tables start level. */
+    .brow.pair .bhead { flex-direction: column; align-items: flex-start; gap: var(--s-0); }
+    @media (max-width: 700px) { .brow.pair { grid-template-columns: minmax(0, 1fr); } }
     a.bcard.go { color: inherit; text-decoration: none; cursor: pointer; }
     a.bcard.go:hover h2 { color: var(--brand-700); }
     a.bcard.go:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
@@ -197,12 +212,13 @@ const day = (d: Date) => manilaDay(d);
     .rb .bar, .ri .bar { display: block; height: 10px; }
     .ri td.w { width: 35%; } .ri td.r { white-space: nowrap; } .ri small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
     .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
-    .bars li { display: grid; grid-template-columns: minmax(0, 11rem) minmax(80px, 1fr) auto auto; align-items: center; gap: var(--s-3); }
+    .bars li { display: grid; grid-template-columns: minmax(0, 16rem) minmax(80px, 1fr) auto auto; align-items: center; gap: var(--s-3); }
+    .bars .bv.nc { grid-column: 2 / 4; color: var(--muted); white-space: normal; }
     .bn .t { display: block; color: var(--ink); font-size: var(--fs-sm); } .bn .s { display: block; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; } .bn .code { white-space: nowrap; }
     .bar { height: 14px; border-radius: var(--r-sm); background: var(--slate-50); overflow: hidden; }
     .bar > span { display: block; height: 100%; background: var(--brand); } .bar > span.low { background: var(--gold); }
     .bv { font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; } .bv small { color: var(--muted); font-size: var(--fs-xs); }
-    @media (max-width: 640px) { .bars li { grid-template-columns: minmax(0, 1fr) auto; } .bars .bar { grid-column: 1 / -1; grid-row: 2; } }
+    @media (max-width: 640px) { .bars li { grid-template-columns: minmax(0, 1fr) auto; } .bars .bar, .bars .bv.nc { grid-column: 1 / -1; grid-row: 2; } }
     .loadline { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
     .bfoot { margin: auto 0 0; padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
     a.bfoot { color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; } a.bfoot:hover { text-decoration: underline; }
@@ -347,6 +363,7 @@ export class ReliefBoard {
     [...this.lots()].sort((a, b) => URGENCY.indexOf(stockStatus(a)) - URGENCY.indexOf(stockStatus(b))),
   );
   protected readonly status = (l: StockLot) => STOCK_STATUS[stockStatus(l)];
+  protected readonly uncounted = (l: StockLot) => stockStatus(l) === 'uncounted';
   private readonly round = inject(CurrentRound);
   /**
    * Needs attention (redesign brief, 21 Dec 2026): the stock problems by kind, each opening Inventory's table with that
@@ -404,12 +421,15 @@ export class ReliefBoard {
         ? 'Could not be counted'
         : '';
   }
+  /** Beside the figure: approved, and with stock reserved; both shown at zero too, so the card has no empty half. */
   protected readonly readyMix = computed(() => {
     const r = this.ready();
     if (r?.state !== 'counted') return [];
-    const top = r.byBarangay.slice(0, 3).map((b, i) => ({ label: b.label, n: b.n, tone: ['gr', 'b', 'p'][i]! }));
-    const rest = r.byBarangay.slice(3).reduce((a, b) => a + b.n, 0);
-    return rest ? [...top, { label: 'Other', n: rest, tone: 's' }] : top;
+    const n = (label: string) => r.byBarangay.find((b) => b.label === label)?.n ?? 0;
+    return [
+      { label: 'Approved', n: n('Approved'), tone: 'gr' },
+      { label: 'Stock reserved', n: n('Stock reserved'), tone: 'b' },
+    ];
   });
   /**
    * 19 Dec 2026: the requests on the waiting list (Requests › Waiting), read as Ready to hand out is: up to five pages of
@@ -436,7 +456,8 @@ export class ReliefBoard {
   }
   protected readonly waitMix = computed(() => {
     const w = this.waitList();
-    return w?.state === 'counted' && w.count !== '0'
+    // Shown at zero too (review at 1017 px, 22 Dec 2026), as To review is: the card never has an empty half.
+    return w?.state === 'counted'
       ? [
           { label: 'Within 7 days', n: w.soon, tone: 'g' },
           { label: 'Later', n: w.later, tone: 's' },

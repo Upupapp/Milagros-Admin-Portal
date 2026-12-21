@@ -245,10 +245,14 @@ select:not([multiple]):not([size]):not(:has(~ .chev)):not(.datepill select) {
   select:not([multiple]):not([size])::picker-icon {
     display: none;
   }
-  /* The chosen value sits in the middle of the box, as the browser's own dropdown drew it. */
+  /* The chosen value sits in the middle of the box, as the browser's own dropdown drew it. A value too long for the box
+     stops at the padding, so it never runs under the chevron (review at 1017 px, 22 Dec 2026: "Municipal Relief
+     Warehouse" in Receive stock). */
   select:not([multiple]):not([size]) {
     display: inline-flex;
     align-items: center;
+    overflow: clip;
+    overflow-clip-margin: content-box;
   }
   select::picker(select) {
     margin-block: var(--s-1);

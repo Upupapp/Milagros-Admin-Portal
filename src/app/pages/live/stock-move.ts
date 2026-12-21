@@ -140,7 +140,8 @@ export function moveProblem(action: MoveAction, lot: StockLot | null, d: Draft):
               >Reference number (Optional)<input name="reference" maxlength="120" autocomplete="off" placeholder="For example TR-2026-0007" [ngModel]="draft().reference" (ngModelChange)="set('reference', $event)" [disabled]="sending()"
             /></label>
           }
-          <label class="rfield wide"
+          <!-- Review at 1017 px (22 Dec 2026): Notes sits beside Reference number (Why? beside Quantity), as on Receive stock. -->
+          <label class="rfield"
             >{{ action() === 'transfer' ? 'Notes (Optional)' : 'Why?' }}@if (action() !== 'transfer') {<span class="req-mark" aria-hidden="true">*</span>}<textarea
               name="reason"
               rows="2"
@@ -155,11 +156,13 @@ export function moveProblem(action: MoveAction, lot: StockLot | null, d: Draft):
         @if (error()) {
           <p class="rnote bad" role="alert">{{ error() }}</p>
         }
+        <!-- The main button at the bottom right, as on Receive stock and Correct a count; what still stops it at its left. -->
         <div class="racts">
-          <button class="btn primary" type="submit" [disabled]="sending() || !!problem()">{{ sending() ? 'Saving…' : saveLabel() }}</button>
           @if (problem() && lot()) {
             <span class="rhint">{{ problem() }}</span>
           }
+          <span class="sp"></span>
+          <button class="btn primary" type="submit" [disabled]="sending() || !!problem()">{{ sending() ? 'Saving…' : saveLabel() }}</button>
         </div>
       </form>
     }
@@ -168,7 +171,8 @@ export function moveProblem(action: MoveAction, lot: StockLot | null, d: Draft):
     RELIEF_STYLES,
     `
       .mgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
-      .mgrid .wide { grid-column: 1 / -1; }
+      /* Notes beside a one-line box starts one line high and grows as it is filled. */
+      .mgrid textarea { min-height: var(--ctl); field-sizing: content; }
       @media (max-width: 800px) { .mgrid { grid-template-columns: minmax(0, 1fr); } }
       .mfacts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       @media (max-width: 800px) { .mfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

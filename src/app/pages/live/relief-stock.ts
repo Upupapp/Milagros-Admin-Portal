@@ -118,7 +118,9 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reference:
     code{overflow-wrap:anywhere}
     .rgrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-3)}
     @media (max-width:900px){.rgrid3{grid-template-columns:minmax(0,1fr)}}
-    .rfield select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .pickhint{grid-column:3;margin-top:calc(-1 * var(--s-2))}
+    @media (max-width:900px){.pickhint{grid-column:auto}}
+    .rfield select{white-space:nowrap;text-overflow:ellipsis}
     .intobatch{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-50);font-size:var(--fs-sm);color:var(--text)}.intobatch b{font-weight:500;color:var(--ink)}
     .rnote h3{margin:0 0 var(--s-1);font-size:var(--fs-sm);font-weight:600;color:inherit}.rnote p{margin:0}.rnote{display:flex;flex-direction:column;gap:var(--s-1)}
     .rnote ul{margin:0;padding-left:var(--s-5)}

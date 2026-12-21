@@ -134,7 +134,8 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
     thead th { padding-top: 0; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); white-space: nowrap; }
     tbody tr { border-top: 1px solid var(--line); }
     /* Number, date and status columns are as wide as their content; the item and warehouse share the rest. */
-    .fit { width: 1%; white-space: nowrap; }
+    /* Cells only: the wrapper's own .fit (the global narrow-box size container) must keep its full width. */
+    th.fit, td.fit { width: 1%; white-space: nowrap; }
     .num { font-variant-numeric: tabular-nums; color: var(--ink); }
     .two { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; overflow-wrap: anywhere; }
     .two small { font-size: var(--fs-xs); color: var(--muted); font-weight: 400; }

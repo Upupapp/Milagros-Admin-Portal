@@ -12,12 +12,13 @@ import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
 import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
+import { Pager, pageOf } from '../pager';
 import { serviceStatus } from '../../core/status';
 
 /** Dokyu › Services catalogue and Tulong › Programs from the server (API mode). */
 @Component({
   selector: 'app-live-services-catalogue',
-  imports: [PageFrame, RouterLink, Icon, ListState, FormsModule],
+  imports: [PageFrame, RouterLink, Icon, ListState, FormsModule, Pager],
   template: `
     <app-page-frame [tab]="tab()" [active]="sub()" [title]="title()" [desc]="desc()" [live]="true">
       @if (kind() === 'tulong' && canAdd() && !adding()) {
@@ -30,7 +31,8 @@ import { serviceStatus } from '../../core/status';
       <form class="card stack rise addp" (ngSubmit)="add()" aria-labelledby="addp-h">
         <h2 id="addp-h">Add a program</h2>
         <p class="muted">It is saved as a draft that only staff see. Finish it on its own page, then publish it. A program that gives relief goods then gets its allowance on its relief operation, in Relief &amp; logistics › Operations.</p>
-        <!-- Ella (22 Dec 2026, "fix this ui"): the shared field look, each red mark beside its label, every box one height. -->
+        <!-- Ella (22 Dec 2026, "fix this ui"): the shared field look, each red mark beside its label, every box one height.
+             Review at 1017 px (22 Dec 2026): two fields a row, so each box is wide enough for its words. -->
         <div class="addgrid">
           <label class="field">Program name<span class="req-mark" aria-hidden="true">*</span>
             <input name="pname" required minlength="3" maxlength="120" [(ngModel)]="draft.name" placeholder="For example: Medicine for senior citizens" />
@@ -45,8 +47,8 @@ import { serviceStatus } from '../../core/status';
               @for (o of offices(); track o) { <option [value]="o">{{ o }}</option> }
             </select>
           </label>
-          <label class="field wide">What it gives · optional
-            <textarea name="pdesc" rows="2" maxlength="1000" [(ngModel)]="draft.description"></textarea>
+          <label class="field">What it gives (Optional)
+            <textarea name="pdesc" rows="1" maxlength="1000" [(ngModel)]="draft.description"></textarea>
           </label>
         </div>
         @if (addError()) { <p class="notice bad" role="alert">{{ addError() }}</p> }
@@ -60,10 +62,10 @@ import { serviceStatus } from '../../core/status';
       <label class="search">
         <span class="sr-only">Search {{ title().toLowerCase() }}</span>
         <app-icon name="search" [size]="16" />
-        <input type="search" [value]="q()" (input)="q.set($any($event.target).value)" placeholder="Name, group or office" />
+        <input type="search" [value]="q()" (input)="setQuery($any($event.target).value)" placeholder="Name, group or office" />
       </label>
       <div class="segbar" role="group" aria-label="Filter by status">
-        @for (s of statuses; track s) { <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s)">{{ s }}</button> }
+        @for (s of statuses; track s) { <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="setStatus(s)">{{ s }}</button> }
       </div>
     </div>
     <section class="card stack rise d2" style="gap: var(--s-2)" aria-labelledby="sc-h" [attr.aria-busy]="loading()">
@@ -76,22 +78,23 @@ import { serviceStatus } from '../../core/status';
         <div class="scroll-x" tabindex="0" role="region" [attr.aria-label]="title() + ' table; scroll sideways for every column'">
           <!-- Ella (22 Dec 2026): 720px was wider than the card on her screen and cut off Manage. -->
           <table style="min-width: 560px"><caption class="sr-only">{{ title() }}</caption>
-            <thead><tr><th>Name</th><th>Group</th><th>Office</th><th>Fee</th><th>Processing</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <!-- Review at 1017 px (22 Dec 2026): the office is a muted line under the name, and the processing time under
+                 the fee, so each reads on one line instead of four in a narrow column of its own; ten rows a page. -->
+            <thead><tr><th>Name · office</th><th>Group</th><th>Fee · processing</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
-              @for (s of inApp(); track s.key) {
+              @for (s of pageRows(); track s.key) {
                 <tr>
-                  <td><a class="link" [routerLink]="['/services', s.key]">{{ s.name }}</a></td>
+                  <td class="nm"><a class="link" [routerLink]="['/services', s.key]">{{ s.name }}</a>@if (s.office) { &ngsp;<small>{{ s.office }}</small> }</td>
                   <td>{{ s.group }}</td>
-                  <td>{{ s.office }}</td>
-                  <td>{{ s.fee }}</td>
-                  <td>{{ s.days }}</td>
+                  <td class="fp">{{ s.fee }}@if (s.days) { &ngsp;<small>{{ s.days }}</small> }</td>
                   <td><span class="wrap" style="gap: var(--s-1)"><span [class]="'pill tone-' + label(s)[1]">{{ label(s)[0] }}</span>@if (s.has_draft && s.status !== 'Draft') { <span class="pill tone-slate">Draft changes</span> }</span></td>
-                  <td style="text-align: right"><a class="btn small" [routerLink]="['/services', s.key]">{{ s.can_manage ? 'Manage' : 'View' }}</a></td>
+                  <td class="nw" style="text-align: right"><a class="btn small" [routerLink]="['/services', s.key]">{{ s.can_manage ? 'Manage' : 'View' }}</a></td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
+        <app-pager [total]="inApp().length" [(page)]="page" [label]="'Pages of ' + title().toLowerCase()" />
       }
       @if (kind() === 'dokyu') {
       } @else if (!canAdd() && items().length) { <p class="muted">Adding a {{ kind() === 'tulong' ? 'program' : 'service' }} needs the Approve action on something in {{ tab().label }}.</p> }
@@ -116,7 +119,7 @@ import { serviceStatus } from '../../core/status';
                   <td><a class="link" [routerLink]="['/services', s.key]">{{ s.name }}</a></td>
                   <td>{{ s.office }}</td>
                   <td><span [class]="'pill tone-' + label(s)[1]">{{ label(s)[0] }}</span></td>
-                  <td style="text-align: right"><a class="btn small" [routerLink]="['/services', s.key]">{{ s.can_manage ? 'Program page' : 'View' }}</a></td>
+                  <td class="nw" style="text-align: right"><a class="btn small" [routerLink]="['/services', s.key]">{{ s.can_manage ? 'Program page' : 'View' }}</a></td>
                 </tr>
               }
             </tbody>
@@ -153,12 +156,19 @@ import { serviceStatus } from '../../core/status';
   styles: [
     LIST_STYLES,
     FIELD_STYLES,
-    `.addgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: start; }
+    `/* Review at 1017 px (22 Dec 2026): the form's parts and its buttons keep the normal gaps, not pressed together. */
+    .addp { gap: var(--s-3); }
+    .addp > .wrap { column-gap: var(--s-2); }
+    .addgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: start; }
     .addgrid .field { row-gap: var(--s-1); color: var(--text); }
     .addgrid .field select { width: 100%; min-height: var(--ctl); font-size: inherit; }
-    .addgrid textarea { min-height: 4.5rem; padding: var(--s-2); }
-    .addgrid .wide { grid-column: 1 / -1; }
-    @media (max-width: 900px) { .addgrid { grid-template-columns: minmax(0, 1fr); } }
+    /* What it gives starts one line high, as the boxes beside it, and grows as it is filled. */
+    .addgrid textarea { min-height: var(--ctl); padding: var(--s-2); field-sizing: content; }
+    @media (max-width: 700px) { .addgrid { grid-template-columns: minmax(0, 1fr); } }
+    td.nm { min-width: 17.5rem; }
+    td.fp small { white-space: nowrap; }
+    td.nm small, td.fp small { display: block; margin-top: var(--s-0); color: var(--muted); font-size: var(--fs-xs); }
+    td.nw { white-space: nowrap; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }`,
   ],
 })
@@ -283,6 +293,17 @@ export class LiveServicesCatalogue {
     }
   }
 
+  /** Ten rows a page (STYLE.md); a new search or status starts at the first page. */
+  protected readonly page = signal(0);
+  protected readonly pageRows = computed(() => pageOf(this.inApp(), this.page()).rows);
+  protected setQuery(q: string) {
+    this.q.set(q);
+    this.page.set(0);
+  }
+  protected setStatus(s: string) {
+    this.status.set(s);
+    this.page.set(0);
+  }
   /** The whole catalogue is one short list, so search and status filter on the page. */
   protected readonly rows = computed(() => {
     const t = this.q().trim().toLowerCase();

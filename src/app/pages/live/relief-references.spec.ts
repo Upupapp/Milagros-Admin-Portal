@@ -347,6 +347,26 @@ describe('ReliefReferencesPanel', () => {
     expect([...x.el().querySelectorAll('button')].some((b) => b.textContent!.includes('New warehouse'))).toBe(false);
   });
 
+  it('names each warehouse and item as a link to its own page with its stock (review at 1017 px, 22 Dec 2026)', async () => {
+    const warehouse = {
+      id: 'w-synthetic',
+      version: 1,
+      office_id: office,
+      barangay_id: barangay,
+      name: 'Sample warehouse (synthetic)',
+      active: true,
+    };
+    const ctx = context({ inventory: { warehouses: [warehouse as never], items: [item()] } });
+    const links = async (only: 'warehouse' | 'item') => {
+      const x = await setup({ only, ctx });
+      x.render();
+      return [...x.el().querySelectorAll<HTMLAnchorElement>('ul.records a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    };
+    expect(await links('warehouse')).toEqual([['Sample warehouse (synthetic)', '/sakuna/relief-and-logistics/warehouses/w-synthetic']]);
+    TestBed.resetTestingModule();
+    expect(await links('item')).toEqual([['Sample item (synthetic)', '/sakuna/relief-and-logistics/items/' + itemId]]);
+  });
+
   it('on a new system says "No warehouse yet." and where to add one; "assigned" only to staff with a warehouse list (review run 3)', async () => {
     const all = await setup({ ctx: context({ warehouse_ids: null, office_ids: null }) });
     expect(all.render()).toContain('No warehouse yet. Add one with New warehouse.');

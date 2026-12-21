@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, input, output, signal,
 import { DidNote } from '../../core/did-note';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
@@ -324,7 +325,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
 
 @Component({
   selector: 'app-relief-references',
-  imports: [DidNote, FormsModule, NgTemplateOutlet, Icon],
+  imports: [DidNote, FormsModule, NgTemplateOutlet, Icon, RouterLink],
   templateUrl: './relief-references.html',
   styles: [
     RELIEF_STYLES,
@@ -335,6 +336,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     ul.records{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
     ul.records li{display:flex;gap:var(--s-2);justify-content:space-between;align-items:center;padding:var(--s-2) 0;border-bottom:1px solid var(--line)}
     ul.records li>span{display:flex;flex-direction:column;min-width:0}ul.records b{font-size:var(--fs-sm);font-weight:500;color:var(--ink)}ul.records small{font-size:var(--fs-xs);color:var(--muted)}
+    ul.records .recname{color:inherit;text-decoration:none}ul.records .recname:hover{color:var(--brand-700);text-decoration:underline}
     ul.records .btn{display:inline-flex;align-items:center;gap:var(--s-1);flex:none}
     .sub{display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line);container-type:inline-size}
     /* 19 Dec 2026: beside the stock list the form is narrow, so each field takes the whole width there: the Office names and
@@ -371,6 +373,8 @@ export class ReliefReferencesPanel {
   });
   readonly sample = this.config.mode !== 'api' || !this.config.baseUrl;
   readonly kindLabel = referenceKindLabel;
+  /** Each name opens its own page with its stock (review at 1017 px, 22 Dec 2026), for someone who can open Relief & logistics. */
+  readonly stockBase = '/sakuna/relief-and-logistics';
   readonly fieldLabel = referenceFieldLabel;
   /** Relief plan 5.10 (19 Dec 2026): relief operations are opened and closed on the Operations page, not here. */
   readonly kinds: ReliefReferenceKind[] = ['warehouse', 'item'];

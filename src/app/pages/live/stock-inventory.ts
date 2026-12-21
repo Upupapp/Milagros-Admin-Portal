@@ -79,12 +79,14 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       <section class="rcard tcard" aria-labelledby="stock-h">
         <div class="thead">
           <h2 id="stock-h">{{ countLine() }}</h2>
-          <span class="sp"></span>
           @if (catalogue()) {
-            <a class="rlink" [routerLink]="[base, 'warehouses']">All warehouses ({{ ctx()!.warehouses.length }})</a>
-            <a class="rlink" [routerLink]="[base, 'items']">All items ({{ ctx()!.items.length }})</a>
-            <a class="btn small" [routerLink]="[base, 'warehouses']" [queryParams]="{ new: 1 }"><app-icon name="plus" [size]="14" />New warehouse</a>
-            <a class="btn small" [routerLink]="[base, 'items']" [queryParams]="{ new: 1 }"><app-icon name="plus" [size]="14" />New item</a>
+            <!-- Review at 1017 px (22 Dec 2026): the links and buttons stay together on one line, never one left alone. -->
+            <span class="tacts">
+              <a class="rlink" [routerLink]="[base, 'warehouses']">All warehouses ({{ ctx()!.warehouses.length }})</a>
+              <a class="rlink" [routerLink]="[base, 'items']">All items ({{ ctx()!.items.length }})</a>
+              <a class="btn small" [routerLink]="[base, 'warehouses']" [queryParams]="{ new: 1 }"><app-icon name="plus" [size]="14" />New warehouse</a>
+              <a class="btn small" [routerLink]="[base, 'items']" [queryParams]="{ new: 1 }"><app-icon name="plus" [size]="14" />New item</a>
+            </span>
           }
         </div>
         <div class="filters">
@@ -93,7 +95,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
               type="search"
               maxlength="80"
               autocomplete="off"
-              placeholder="Search item, batch or warehouse"
+              placeholder="Item, batch or warehouse"
               aria-label="Search item, batch or warehouse"
               [value]="query().q"
               (input)="setQuery({ q: $any($event.target).value })"
@@ -136,17 +138,19 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       .tcard { gap: var(--s-2); }
       .thead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
       .thead h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
-      .thead .btn { display: inline-flex; align-items: center; gap: var(--s-1); }
-      .racts .sp, .thead .sp { flex: 1 1 auto; }
-      .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-width: 0; }
-      .srch { flex: 1 1 14rem; max-width: 22rem; min-width: 10rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm);
+      .thead .btn { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
+      .tacts { margin-left: auto; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s-2); white-space: nowrap; }
+      .racts .sp { flex: 1 1 auto; }
+      /* Search, Warehouse, Status and Refresh share one line at a 1017 px window: the search box takes what is left. */
+      .filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+      .srch { flex: 1 1 8rem; max-width: 18rem; min-width: 8rem; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm);
         padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--muted); }
       .srch input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--ink); }
       .srch input:focus { outline: none; }
       .srch:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
       .fl { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); white-space: nowrap; }
-      .fl select { max-width: 14rem; font-weight: 500; text-overflow: ellipsis; }
-      .filters .btn { display: inline-flex; align-items: center; gap: var(--s-1); }
+      .fl select { max-width: 11rem; font-weight: 500; text-overflow: ellipsis; }
+      .filters .btn { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
     `,
   ],
 })
