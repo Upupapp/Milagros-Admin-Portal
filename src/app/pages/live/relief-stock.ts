@@ -111,15 +111,15 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: ''
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
     RELIEF_STYLES,
-    // The banner's buttons are the size of every relief banner's, not this page's taller form buttons (vulnerability.css).
-    `a[inBanner].btn{min-height:var(--ctl)}
+    // Buttons and fields are the size of every relief page's (36 px), not vulnerability.css's taller ones.
+    `:host .btn{min-height:var(--ctl)}
     code{overflow-wrap:anywhere}
     .stockgrid{grid-template-columns:minmax(0,1fr) minmax(20rem,24rem);align-items:stretch}.tcard td.num,.tcard td.nw{white-space:nowrap}.stockgrid.solo{grid-template-columns:minmax(0,1fr)}
     @media (max-width:1100px){.stockgrid{grid-template-columns:minmax(0,1fr)}}
     .tcard{padding:var(--s-4) var(--s-4) var(--s-3);gap:var(--s-2)}.tcard>.scroll-x{margin:0 calc(-1 * var(--s-4))}
     .intobatch{margin:0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--brand-50);font-size:var(--fs-sm);color:var(--text)}.intobatch b{font-weight:500;color:var(--ink)}
     .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s-2)}.filters .wh{flex:1 1 14rem;max-width:20rem}.filters .it{flex:1 1 10rem;max-width:13rem}.filters .lv{flex:0 1 10rem}
-    .filters .rfield select{min-height:var(--ctl-sm)}.filters .btn{min-height:var(--ctl-sm)}
+    .filters .rfield select{min-height:var(--ctl)}.filters .btn{min-height:var(--ctl)}
     table{min-width:34rem}th,td{padding:var(--s-2) var(--s-2);text-align:left;vertical-align:middle;font-size:var(--fs-sm);color:var(--text)}
     th:first-child,td:first-child{padding-left:var(--s-4)}th:last-child,td:last-child{padding-right:var(--s-4)}
     thead th{font-size:var(--fs-xs);font-weight:500;color:var(--muted);padding-top:var(--s-1)}

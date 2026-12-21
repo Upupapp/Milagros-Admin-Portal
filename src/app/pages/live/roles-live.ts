@@ -219,6 +219,8 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
     dl.gives dt{grid-column:1;font-size:var(--fs-sm);color:var(--muted)}
     dl.gives dd{grid-column:1;margin:0;font-weight:500}
     dl.gives .btn{grid-column:2;grid-row:1/3}
+    /* No empty slot (owner, 11 Dec 2026): a last tile alone in its row takes the whole row. */
+    dl.gives div:last-child:nth-child(odd){grid-column:1/-1}
     @media (max-width:800px){dl.gives{grid-template-columns:minmax(0,1fr)}}
     .people{margin:0;padding-left:var(--s-5);display:flex;flex-direction:column;gap:var(--s-1)}
     .people a{color:var(--brand-700);font-weight:500}

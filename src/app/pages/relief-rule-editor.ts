@@ -6,6 +6,7 @@ import { blankRuleDraft, completeRuleMaterial, ruleDraftProblems } from '../core
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
 import { ruleDraftToForm, ruleFormToDraft } from '../core/relief-rule-form';
 import { unitFor } from '../core/relief-qty';
+import { RELIEF_STEPS } from './live/relief-kit';
 export type RuleEditorIntent =
   | { kind: 'save'; draft: RuleEditorDraft; expected_version: number; expected_material_version: number }
   | { kind: 'publish'; expected_version: number; expected_material_version: number; reviewed_material_hash: string }
@@ -23,6 +24,7 @@ type RulePart = (typeof RULE_PARTS)[number]['key'];
   imports: [ManilaPipe, FormsModule, Icon],
   templateUrl: './relief-rule-editor.html',
   styleUrl: './relief-rule-editor.css',
+  styles: [RELIEF_STEPS],
 })
 export class ReliefRuleEditor {
   readonly context = input.required<RuleEditorContext>();

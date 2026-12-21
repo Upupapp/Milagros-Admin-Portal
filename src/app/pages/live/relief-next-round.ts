@@ -16,6 +16,7 @@ import { ReliefRuleModel } from '../../core/relief-rule-model';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { Icon } from '../../core/ui';
 import { SavedCard } from '../saved-card';
+import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 type Kind = 'regular' | 'disaster';
@@ -48,12 +49,13 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
  */
 @Component({
   selector: 'app-relief-next-round',
-  imports: [FormsModule, RouterLink, Icon, SavedCard, ReliefTabs],
+  imports: [FormsModule, RouterLink, Icon, SavedCard, ReliefTabs, BackLink],
   template: `
     @if (canOpen()) {
       <app-relief-tabs active="none" sub="operations" desc="Start a new relief operation, after a disaster or when regular relief ends." />
     }
     <header class="rhead">
+      <a class="rlink" appBackLink="/sakuna/relief-and-logistics/operations" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Operations') }}</a>
       <h2>New relief operation</h2>
       <span class="lead">New requests go into it. Families keep their allowance: their next pack date does not change.</span>
     </header>
@@ -105,7 +107,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             <p class="now">No relief program gives relief yet. Start the first operation here; then give a program its allowance.</p>
             @if (offices(); as list) {
               <label class="rfield"
-                >Office *<select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event)" [disabled]="busy()">
+                >Office<span class="req-mark" aria-hidden="true">*</span><select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event)" [disabled]="busy()">
                   <option value="">Choose the office</option>
                   @for (o of list; track o.id) {
                     <option [value]="o.id">{{ o.name ?? 'Office ' + o.id.slice(0, 8) }}</option>
@@ -140,7 +142,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             @if (disasters(); as list) {
               @if (list.length) {
                 <label class="rfield"
-                  >Which disaster? *<select name="round-disaster" aria-required="true" [ngModel]="disaster()" (ngModelChange)="setDisaster($event)" [disabled]="busy()">
+                  >Which disaster?<span class="req-mark" aria-hidden="true">*</span><select name="round-disaster" aria-required="true" [ngModel]="disaster()" (ngModelChange)="setDisaster($event)" [disabled]="busy()">
                     <option value="">Choose the disaster</option>
                     @for (e of list; track e.id) {
                       <option [value]="e.id">{{ e.name }} · {{ day(e.started_on) }}</option>
@@ -154,7 +156,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               @if (newDisaster()) {
                 @if (canRecordDisaster()) {
                   <label class="rfield"
-                    >Name of the typhoon or disaster *<input
+                    >Name of the typhoon or disaster<span class="req-mark" aria-hidden="true">*</span><input
                       name="event"
                       maxlength="80"
                       required
@@ -187,14 +189,14 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             }
           }
           @if (kind()) {
-            <label class="rfield">Name of the new operation *<input name="round-name" maxlength="200" required aria-required="true" [ngModel]="name()" (ngModelChange)="name.set($event)" /></label>
+            <label class="rfield">Name of the new operation<span class="req-mark" aria-hidden="true">*</span><input name="round-name" maxlength="200" required aria-required="true" [ngModel]="name()" (ngModelChange)="name.set($event)" /></label>
             <div class="rgrid2">
               <label class="rfield"
-                >Opens *<input name="round-opens" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(opens())" (ngModelChange)="setTime('opens', $event)"
+                >Opens<span class="req-mark" aria-hidden="true">*</span><input name="round-opens" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(opens())" (ngModelChange)="setTime('opens', $event)"
               /></label>
               @if (kind() === 'regular') {
                 <label class="rfield"
-                  >Closes *<input name="round-closes" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)"
+                  >Closes<span class="req-mark" aria-hidden="true">*</span><input name="round-closes" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)"
                 /></label>
               } @else {
                 <div class="rfield"><span>Closes</span><p class="rhint">When you close it.</p></div>

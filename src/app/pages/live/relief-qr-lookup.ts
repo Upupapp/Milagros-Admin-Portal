@@ -41,7 +41,7 @@ const LIST_PAGES = 5;
           @if (programs()) {
             @if (programOptions().length > 1) {
               <label class="rfield"
-                >Program you are handing out *<select
+                >Program you are handing out<span class="req-mark" aria-hidden="true">*</span><select
                   name="program"
                   aria-required="true"
                   [ngModel]="model.program()"
@@ -74,7 +74,7 @@ const LIST_PAGES = 5;
             <p class="rhint" role="status">Reading the relief programs…</p>
           }
           <label class="rfield"
-            >Relief QR code *<input
+            >Relief QR code<span class="req-mark" aria-hidden="true">*</span><input
               type="text"
               aria-required="true"
               maxlength="2048"

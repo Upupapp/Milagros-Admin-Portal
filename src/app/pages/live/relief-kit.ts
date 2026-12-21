@@ -227,6 +227,23 @@ export class ReliefTabs {
 }
 
 /**
+ * The relief step bar (Correct a count's steps, the allowance's parts): numbered circles joined by a line, coloured as
+ * the request page's steps are (to do: grey; now: green; done: a tick on pale green). A step may be a button.
+ */
+export const RELIEF_STEPS = `
+  .rsteps { list-style: none; margin: 0; padding: 0 0 var(--s-3); display: flex; align-items: center; gap: var(--s-3); border-bottom: 1px solid var(--line); }
+  .rsteps li { display: flex; align-items: center; gap: var(--s-2); color: var(--text); font-size: var(--fs-md); white-space: nowrap; }
+  .rsteps li:not(:last-child)::after { content: ''; width: 4rem; flex: 1 1 auto; height: 2px; background: var(--brand-100); margin-left: var(--s-2); }
+  .rsteps li:not(:last-child) { flex: 1 1 auto; }
+  .rsteps .n { width: var(--s-6); height: var(--s-6); flex: none; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); background: var(--slate-50); }
+  .rsteps .now { color: var(--ink); font-weight: 500; }
+  .rsteps .now .n { background: var(--brand); color: var(--white); }
+  .rsteps .done .n { background: var(--brand-50); color: var(--brand-700); }
+  .rsteps button { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); max-width: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .rsteps button:hover .lab { text-decoration: underline; }
+  @media (max-width: 640px) { .rsteps li:not(.now) .lab { display: none; } }
+`;
+/**
  * Layout shared by the relief pages (add to a page's `styles`): the page head (`.rhead`: H1, a status pill, actions at
  * the right), white cards (`.rcard`), a numbered stepper (`.rsteps`), two-column grey tiles (`.rkv`), label–value rows
  * (`.rrows`), a one-line hint (`.rhint`), and the coloured notes (`.rnote`, `.warn`, `.info`, `.bad`).
@@ -241,6 +258,9 @@ export const RELIEF_STYLES = `
   .rhead .btn, .racts .btn, .rbtn { display: inline-flex; align-items: center; gap: var(--s-2); }
   .rlink { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
   .rlink:hover { text-decoration: underline; }
+  /* A sub-page's head (New empty batch, Correct a count, New operation): the way back on its own line, then the title. */
+  .rhead h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
+  .rhead > .rlink:first-child { flex: 1 1 100%; }
   .rcard { padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   .rcard h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
   .rcard h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
@@ -249,15 +269,7 @@ export const RELIEF_STYLES = `
   .rtitle .sp { flex: 1 1 auto; }
   .rsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); gap: var(--s-3); align-items: start; }
   @media (max-width: 1100px) { .rsplit { grid-template-columns: minmax(0, 1fr); } }
-  .rsteps { list-style: none; margin: 0; padding: 0 0 var(--s-3); display: flex; align-items: center; gap: var(--s-3); border-bottom: 1px solid var(--line); }
-  .rsteps li { display: flex; align-items: center; gap: var(--s-2); color: var(--text); font-size: var(--fs-md); white-space: nowrap; }
-  .rsteps li:not(:last-child)::after { content: ''; width: 4rem; flex: 1 1 auto; height: 2px; background: var(--brand-100); margin-left: var(--s-2); }
-  .rsteps li:not(:last-child) { flex: 1 1 auto; }
-  .rsteps .n { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 1px solid var(--brand-200); display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; color: var(--text); background: var(--white); }
-  .rsteps .now { color: var(--ink); font-weight: 500; }
-  .rsteps .now .n { background: var(--brand); border-color: var(--brand); color: var(--white); }
-  .rsteps .done .n { background: var(--brand); border-color: var(--brand); color: var(--white); }
-  @media (max-width: 640px) { .rsteps li:not(.now) .lab { display: none; } }
+  ${RELIEF_STEPS}
   .rkv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }
   .rkv > div { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
   .rkv dt { font-size: var(--fs-xs); color: var(--muted); }
@@ -283,6 +295,10 @@ export const RELIEF_STYLES = `
   .rgrid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
   @media (max-width: 640px) { .rgrid2 { grid-template-columns: minmax(0, 1fr); } }
   .rfield { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; font-size: var(--fs-sm); color: var(--text); }
+  /* A required field's red mark sits right after its label, as on every portal form (styles.css .req-mark). */
+  .rfield:has(> .req-mark) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0; align-content: start; }
+  .rfield:has(> .req-mark) > :not(.req-mark) { grid-column: 1 / -1; }
+  .rfield > .req-mark { justify-self: start; }
   .rfield input, .rfield select, .rfield textarea { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white);
     color: var(--ink); font: inherit; font-size: var(--fs-md); min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; }
   .rfield textarea { padding: var(--s-2) var(--s-3); min-height: 4.5rem; resize: vertical; }

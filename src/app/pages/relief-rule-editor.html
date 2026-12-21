@@ -26,9 +26,9 @@
 @for(reason of c.capabilities.reasons;track $index){<p class="notice">{{reason}}</p>}
 <section class="card stack">
  <div class="parthead"><h2>Change the allowance</h2>
-  <nav class="segbar" aria-label="Parts of the allowance">
-   @for(p of parts;track p.key){<button type="button" [class.on]="part()===p.key" [attr.aria-pressed]="part()===p.key" (click)="part.set(p.key)">{{p.label}}</button>}
-  </nav>
+  <ol class="rsteps" aria-label="Parts of the allowance">
+   @for(p of parts;track p.key;let i=$index){<li [class.now]="part()===p.key"><button type="button" [attr.aria-current]="part()===p.key?'step':null" (click)="part.set(p.key)"><span class="n">{{i+1}}</span><span class="lab">{{p.label}}</span></button></li>}
+  </ol>
  </div>
  <fieldset class="stack" [disabled]="locked()||!c.capabilities.save">
   <legend class="sr-only">The allowance</legend>

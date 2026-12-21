@@ -21,6 +21,7 @@ import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { qtyUnit } from '../../core/relief-qty';
+import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
 
@@ -66,7 +67,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
 }
 @Component({
   selector: 'app-stock-correction',
-  imports: [DidNote, FormsModule, RouterLink, Icon, ReliefTabs, StockHistory, SavedCard],
+  imports: [DidNote, FormsModule, RouterLink, Icon, ReliefTabs, StockHistory, SavedCard, BackLink],
   templateUrl: './stock-correction.html',
   styles: [
     RELIEF_STYLES,

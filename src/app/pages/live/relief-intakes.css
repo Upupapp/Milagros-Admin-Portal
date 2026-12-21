@@ -40,8 +40,9 @@ h1 {
   align-items: center;
   gap: var(--s-2);
 }
+/* A card's title is the size of every relief card's (RELIEF_STYLES .rcard h2). */
 h2 {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-lg);
   margin: 0;
 }
 h3 {
@@ -88,7 +89,7 @@ select {
   min-width: 0;
   width: 100%;
   max-width: 100%;
-  min-height: var(--ctl-lg);
+  min-height: var(--ctl);
   font: inherit;
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--muted);
@@ -152,7 +153,7 @@ select {
 }
 button,
 .btn {
-  min-height: var(--ctl-lg);
+  min-height: var(--ctl);
   white-space: normal;
   max-width: 100%;
 }
@@ -425,7 +426,7 @@ form > .btn {
 }
 .sidehead h2 {
   margin: 0;
-  font-size: var(--fs-xl);
+  font-size: var(--fs-lg);
 }
 .count {
   min-width: var(--s-6);
@@ -579,7 +580,7 @@ form > .btn {
 }
 .famtop h2 {
   margin: 0;
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-xl);
   font-weight: 600;
 }
 .famtop .end {

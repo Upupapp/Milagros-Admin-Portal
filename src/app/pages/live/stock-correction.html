@@ -2,6 +2,7 @@
   <app-relief-tabs active="inventory" sub="correction" desc="Record a physical count that differs from the system." />
 }
 <header class="rhead">
+  <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Stock') }}</a>
   <h2>Correct a stock count</h2>
 </header>
 @if (error()) {
@@ -213,7 +214,7 @@
                         ></label
                       >
                       <label class="rfield"
-                        >When you counted *<input
+                        >When you counted<span class="req-mark" aria-hidden="true">*</span><input
                           name="count-time"
                           type="datetime-local"
                           step="60"
@@ -226,7 +227,7 @@
                       {{ l.unit.precision ? 'Up to ' + l.unit.precision + ' decimal places' : 'A whole number' }}, in {{ l.unit.unit_code }}. Type 0 if the batch is empty.
                     </p>
                     <label class="rfield"
-                      >Who counted, and how *<textarea
+                      >Who counted, and how<span class="req-mark" aria-hidden="true">*</span><textarea
                         name="count-source"
                         maxlength="2000"
                         required aria-required="true"
@@ -236,7 +237,7 @@
                       ></textarea>
                     </label>
                     <label class="rfield"
-                      >Why the count is different *<textarea
+                      >Why the count is different<span class="req-mark" aria-hidden="true">*</span><textarea
                         name="count-reason"
                         maxlength="2000"
                         required aria-required="true"

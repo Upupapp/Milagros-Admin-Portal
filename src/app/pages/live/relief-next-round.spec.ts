@@ -195,7 +195,7 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     await vi.waitFor(() => expect(page.office()).toBe(office));
     page.choose('disaster');
     await vi.waitFor(() => expect(page.disasters()).toEqual([]));
-    expect(render()).toContain('Name of the typhoon or disaster *');
+    expect(render()).toContain('Name of the typhoon or disaster*');
     expect(page.problem()).toBe('Give the name of the typhoon or disaster.');
     page.setEvent('Typhoon Kristine');
     expect(page.name()).toContain('Typhoon Kristine relief');

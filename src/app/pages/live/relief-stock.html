@@ -313,7 +313,7 @@
         ></label
       >
       <label class="rfield"
-        >{{ mode() === 'opening' ? 'When it was counted' : 'When it arrived' }} *<input
+        >{{ mode() === 'opening' ? 'When it was counted' : 'When it arrived' }}<span class="req-mark" aria-hidden="true">*</span><input
           name="occurred"
           type="datetime-local"
           step="60"
@@ -327,7 +327,7 @@
       @if (l.unit.precision) { Up to {{ l.unit.precision }} decimal places. } @else { A whole number, such as 20. }
     </p>
     <label class="rfield"
-      >Delivery proof (receipt number, logbook page or note) *<textarea
+      >Delivery proof (receipt number, logbook page or note)<span class="req-mark" aria-hidden="true">*</span><textarea
         name="source"
         maxlength="2000"
         [ngModel]="input().source"
@@ -338,7 +338,7 @@
     </label>
     @if (mode() === 'receive') {
     <label class="rfield"
-      >Supplier or donor *<input
+      >Supplier or donor<span class="req-mark" aria-hidden="true">*</span><input
         name="provider"
         maxlength="500"
         [ngModel]="input().provider"

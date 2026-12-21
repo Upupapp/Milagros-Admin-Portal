@@ -16,7 +16,7 @@ textarea {
   min-width: 0;
   width: 100%;
   max-width: 100%;
-  min-height: var(--ctl-lg);
+  min-height: var(--ctl);
   font: inherit;
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--muted);
@@ -24,6 +24,7 @@ textarea {
   background: var(--white);
 }
 textarea {
+  min-height: 4.5rem;
   resize: vertical;
 }
 input:disabled,
@@ -159,12 +160,8 @@ textarea:disabled {
   border: 0;
   padding: 0;
 }
-.parthead .segbar > button.on {
-  background: var(--brand);
-  color: var(--white);
-}
-.parthead .segbar > button {
-  min-height: var(--ctl-sm);
+.parthead .rsteps {
+  flex: 1 1 100%;
 }
 /* Check past relief (17 Dec 2026): "A paper list shows relief that isn't here? Add it" is a quiet link, not a form. */
 .rlinkbtn {
