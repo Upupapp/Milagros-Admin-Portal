@@ -154,7 +154,7 @@ describe('ReliefProgramRulesPage', () => {
     expect(other.hasAttribute('open')).toBe(false);
     expect(other.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/medical"]')).not.toBeNull();
     expect(text).not.toContain('Social Pension');
-    expect(text).toContain('Next program page');
+    expect(text).toContain('Show more programs');
     expect(text).toContain('Checked');
   });
 

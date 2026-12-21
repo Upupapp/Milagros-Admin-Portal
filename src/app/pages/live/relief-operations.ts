@@ -56,7 +56,8 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           @if (list.length) {
             <div class="scroll-x">
               <table class="ops">
-                <thead><tr><th>Operation</th><th>Kind</th><th>Dates</th><th>Programs</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                <caption class="sr-only">Relief operations</caption>
+                <thead><tr><th scope="col">Operation</th><th scope="col">Kind</th><th scope="col">Dates</th><th scope="col">Programs</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                   @for (c of shown(); track c.id) {
                     <tr [class.sel]="closing()?.id === c.id">
@@ -75,7 +76,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                       <!-- Review run 3 (19 Dec 2026): a closed operation's reason sits, labelled, under its status, so it
                            no longer widens the actions column and squeezes the names. -->
                       <td>
-                        <span class="tag" [class.on]="isOpen(c)">{{ isOpen(c) ? 'Open' : 'Closed' }}</span>
+                        <span class="pill" [class.tone-green]="isOpen(c)" [class.tone-slate]="!isOpen(c)">{{ isOpen(c) ? 'Open' : 'Closed' }}</span>
                         @if (!isOpen(c) && c.close_reason) {
                           <small class="why">Reason: {{ c.close_reason }}</small>
                         }
@@ -140,8 +141,6 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     .ops b{font-weight:500;color:var(--ink)}.ops tr.sel td{background:var(--brand-wash)}
     .ops td.act{text-align:right;white-space:nowrap}
     .ops td.name{min-width:14rem}.ops .one{white-space:nowrap}.ops .why{display:block;margin-top:var(--s-1);min-width:8rem;max-width:14rem;color:var(--muted);font-size:var(--fs-xs)}
-    .tag{display:inline-flex;align-items:center;padding:var(--s-0) var(--s-2);border-radius:var(--r-pill);background:var(--slate-50);color:var(--slate);font-size:var(--fs-xs)}
-    .tag.on{background:var(--brand-50);color:var(--brand-700)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
     .req{color:var(--rose);margin-left:var(--s-0)}`,
   ],

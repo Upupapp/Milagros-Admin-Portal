@@ -121,7 +121,7 @@ import { BackLink } from '../back-link';
                 <span class="rhint">Checked {{ page.server_time | manila }}</span>
                 <span class="sp"></span>
                 @if (page.next_cursor) {
-                  <button type="button" class="btn" [disabled]="model.busy()" (click)="model.next()">Next program page</button>
+                  <button type="button" class="btn" [disabled]="model.busy()" (click)="model.next()">Show more programs</button>
                 }
               </div>
             </section>

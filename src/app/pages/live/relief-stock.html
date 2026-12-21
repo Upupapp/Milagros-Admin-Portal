@@ -409,7 +409,7 @@
   } @else {
   <p>No movements for this batch yet.</p>
   } @if (ledgerCursor()) {
-  <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="ledger(true)">Load older movements</button></div>
+  <div class="racts"><button class="btn" [disabled]="busy() || writing()" (click)="ledger(true)">Show older stock changes</button></div>
   }
 </section>
 } }
