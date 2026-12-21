@@ -116,6 +116,9 @@ async function setup(opts: { actions?: string[]; op?: ReliefCycle; impactFails?:
       { id: TAWAD, name: 'Tawad' },
       { id: BARA, name: 'Bara' },
     ]),
+    archiveCycle: vi.fn(async (_id: string, b: { expected_version: number }, on: boolean) =>
+      cycle({ ...(opts.op ?? {}), version: b.expected_version + 1, archived_at: on ? '2026-12-22T01:00:00Z' : null }),
+    ),
   };
   const rows = signal<CurrentRoundRow[] | null>([round('Sample food packs'), round('Other program', 'other-op')]);
   TestBed.configureTestingModule({
@@ -216,5 +219,53 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
       'Sample warehouse A has 120 pack of Family food pack free, and the plan needs 200 pack. Receive or move stock there before hand-out day.',
     );
     expect(x.el.querySelectorAll('td.short').length).toBe(2);
+  });
+});
+
+describe('Archived operations on the operation’s own page (22 Dec 2026)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+  const closed = { active: true, closed_at: '2026-12-20T00:00:00Z', close_reason: 'Done', status: 'closed' as const };
+  const button = (el: HTMLElement, name: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === name);
+
+  it('archives a closed operation and brings it back', async () => {
+    const x = await setup({ op: cycle({ ...closed, archived_at: null }) });
+    button(x.el, 'Archive')!.click();
+    await until(
+      () => x.render().includes('Archived. It is kept for the records'),
+      () => x.render(),
+    );
+    expect(x.api.archiveCycle).toHaveBeenCalledWith(id, expect.objectContaining({ expected_version: 1 }), true);
+    expect([...x.el.querySelectorAll('.pill')].map((p) => p.textContent?.trim())).toContain('Archived');
+    button(x.el, 'Bring back')!.click();
+    await until(
+      () => x.render().includes('Brought back.'),
+      () => x.render(),
+    );
+    expect(x.api.archiveCycle).toHaveBeenLastCalledWith(id, expect.objectContaining({ expected_version: 2 }), false);
+    expect(button(x.el, 'Archive')).toBeTruthy();
+  });
+
+  it('offers nothing on an older server, on an open operation, or without Manage relief catalogue', async () => {
+    for (const opts of [
+      { op: cycle({ ...closed }) },
+      { op: cycle({ archived_at: null }) },
+      { op: cycle({ ...closed, archived_at: null }), actions: ['View'] },
+    ]) {
+      const x = await setup(opts);
+      expect(button(x.el, 'Archive')).toBeUndefined();
+      expect(button(x.el, 'Bring back')).toBeUndefined();
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('says what to do when the server refuses', async () => {
+    const x = await setup({ op: cycle({ ...closed, archived_at: null }) });
+    x.api.archiveCycle.mockRejectedValueOnce(new ApiError(409, 'RELIEF_OPERATION_NOT_CLOSED', 'x'));
+    button(x.el, 'Archive')!.click();
+    await until(
+      () => x.render().includes('Close the operation before you archive it.'),
+      () => x.render(),
+    );
   });
 });

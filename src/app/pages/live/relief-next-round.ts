@@ -226,7 +226,27 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               }
             </div>
             @if (programs().length) {
-              <p class="rhint">Programs that move to it: <b>{{ programNames() }}</b>.</p>
+              <!-- Ella (22 Dec 2026): staff choose which programs move. All start ticked; an unticked one keeps its operation. -->
+              <div class="field" role="group" aria-labelledby="move-label">
+                <span id="move-label" class="flabel">Programs that move to it</span>
+                <div class="picks">
+                  @for (p of programs(); track p.program.key) {
+                    <label class="pick" [class.on]="!left().has(p.program.key)">
+                      <input
+                        type="checkbox"
+                        [attr.name]="'move-' + p.program.key"
+                        [checked]="!left().has(p.program.key)"
+                        [disabled]="busy()"
+                        (change)="toggleProgram(p.program.key, $any($event.target).checked)"
+                      />
+                      <b>{{ p.program.label }}</b><span>Now in {{ p.label }}</span>
+                    </label>
+                  }
+                </div>
+                <p class="rhint">New requests in a ticked program go into the new operation. An unticked program stays where it is.</p>
+              </div>
+            }
+            @if (moving().length) {
               <p class="rnote info" role="note">
                 @if (waitingPacks() === null) {
                   Counting the families approved in {{ programNames() }} who have not collected…
@@ -270,7 +290,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               <dt>Name</dt><dd>{{ name() || 'Not given yet' }}</dd>
               <dt>Kind</dt><dd>{{ kind() === 'disaster' ? 'Typhoon or other disaster' + (disasterName() ? ': ' + disasterName() : '') : 'Regular relief' }}</dd>
               <dt>Dates</dt><dd>{{ day(opens()) }} {{ kind() === 'disaster' ? 'until it is closed' : 'to ' + day(closes()) }}</dd>
-              <dt>Programs</dt><dd>{{ programNames() || 'None yet: give a program its allowance after it starts' }}</dd>
+              <dt>Programs</dt><dd>{{ programNames() || (programs().length ? 'None ticked: each program stays in its operation' : 'None yet: give a program its allowance after it starts') }}</dd>
               <dt>Plan</dt>
               <dd>
                 @if (planLines().length) {
@@ -284,7 +304,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                 }
               </dd>
             </dl>
-            <p class="rhint">A draft takes no requests and moves no program. Start it later from Operations. Starting moves {{ programNames() || 'no program' }} to it{{ programs().length ? ', so new requests go into it' : '' }}.</p>
+            <p class="rhint">A draft takes no requests and moves no program. Start it later from Operations. Starting moves {{ programNames() || 'no program' }} to it{{ moving().length ? ', so new requests go into it' : '' }}.</p>
             @if (problem() || planProblem()) {
               <p class="rnote warn" role="status">{{ problem() || planProblem() }}</p>
             }
@@ -405,6 +425,10 @@ export class ReliefNextRoundPage {
   readonly newDisaster = computed(() => this.kind() === 'disaster' && (this.disaster() === 'new' || this.disasters()?.length === 0));
   private autoName = '';
   readonly programs = computed(() => this.current.rows() ?? []);
+  /** Programs staff unticked (Ella, 22 Dec 2026): they keep their operation. Every program starts ticked. */
+  readonly left = signal<ReadonlySet<string>>(new Set());
+  /** The programs that move to the new operation when it starts. */
+  readonly moving = computed(() => this.programs().filter((p) => !this.left().has(p.program.key)));
   /** The office the operation belongs to: the draft's, the relief programs', or the one chosen for a first operation. */
   readonly officeId = computed(() => this.draftOf()?.office_id ?? (this.programs().length ? this.programs()[0]!.office_id : this.office()));
   readonly planProblem = computed(() => (this.stageC() ? planProblem(this.rows(), this.plan.giveable(), this.plan.look()) : ''));
@@ -430,7 +454,7 @@ export class ReliefNextRoundPage {
   readonly leave = async (forward: boolean, from: string) =>
     !forward || !((from.startsWith('Details') && this.problem()) || (from.startsWith('Distribution') && this.planProblem()));
   readonly programNames = computed(() =>
-    this.programs()
+    this.moving()
       .map((p) => p.program.label)
       .join(', '),
   );
@@ -532,19 +556,24 @@ export class ReliefNextRoundPage {
    * always said it could not count). The list has no operation filter, so the note names the programs (audit, 21 Dec
    * 2026: it named the operation but counted every program's requests).
    */
+  private countSeq = 0;
   private async countWaiting() {
+    const seq = ++this.countSeq;
     let n = 0,
       pages = 0;
+    this.waitingPacks.set(null);
     try {
-      for (const key of [...new Set(this.programs().map((p) => p.program.key))]) {
+      for (const key of [...new Set(this.moving().map((p) => p.program.key))]) {
         let cursor: string | undefined;
         do {
           if (pages++ === 10) {
+            if (seq !== this.countSeq) return;
             this.waitingMore.set(true);
             this.waitingPacks.set(n);
             return;
           }
           const page = await this.intakes.queue({ contract: 'S07-ASSESSMENT-1', stage: 'approved', program_key: key, limit: 20, cursor });
+          if (seq !== this.countSeq) return;
           n += page.items.length;
           cursor = page.next_cursor ?? undefined;
         } while (cursor);
@@ -552,8 +581,17 @@ export class ReliefNextRoundPage {
       this.waitingMore.set(false);
       this.waitingPacks.set(n);
     } catch {
-      this.waitingPacks.set(-1);
+      if (seq === this.countSeq) this.waitingPacks.set(-1);
     }
+  }
+  /** Ticks or unticks a program that moves, and counts again the families still to collect in the ones that move. */
+  toggleProgram(key: string, on: boolean) {
+    if (this.busy()) return;
+    const next = new Set(this.left());
+    if (on) next.delete(key);
+    else next.add(key);
+    this.left.set(next);
+    void this.countWaiting();
   }
   choose(kind: Kind) {
     if (this.busy()) return;
@@ -607,7 +645,7 @@ export class ReliefNextRoundPage {
       n =
         k === 'regular'
           ? regularRoundName(Date.parse(this.opens()), Date.parse(this.closes()))
-          : disasterRoundName(this.disasterName(), this.programs()[0]?.label ?? '');
+          : disasterRoundName(this.disasterName(), (this.moving()[0] ?? this.programs()[0])?.label ?? '');
     if (!this.name().trim() || this.name() === this.autoName) this.name.set(n);
     this.autoName = n;
   }
@@ -660,7 +698,7 @@ export class ReliefNextRoundPage {
   async start(asDraft = false) {
     const kind = this.kind();
     if (!kind || this.problem() || this.planProblem() || this.busy() || !this.mayStart()) return;
-    const programs = asDraft ? [] : this.programs(),
+    const programs = asDraft ? [] : this.moving(),
       draft = this.draftOf(),
       office = this.officeId(),
       me = this.access.signedIn()?.name || this.access.current().name;

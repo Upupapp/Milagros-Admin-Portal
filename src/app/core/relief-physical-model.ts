@@ -105,6 +105,12 @@ export class ReliefPhysicalModel {
   readonly history = signal<T.B2History | null>(null);
   readonly original = signal<T.B2Original | null>(null);
   readonly pending = signal<PhysicalPending | null>(null);
+  /**
+   * True only while a step is on its way to the server and its answer has not come back. The step is marked pending
+   * before it is sent (so a lost answer is never forgotten), but the page must not say "We could not confirm your last
+   * step" during that normal wait: the Typhoon Ada run (21 Dec 2026) showed it on a slow answer that had saved.
+   */
+  readonly sending = signal(false);
   readonly busy = signal(false);
   readonly conflict = signal(false);
   readonly storageError = signal(false);
@@ -631,7 +637,13 @@ export class ReliefPhysicalModel {
       this.pending.set(p);
       this.original.set(null);
       dispatched = true;
-      const result = await this.api.command(this.id, kind, body);
+      this.sending.set(true);
+      let result: T.B2Outcome;
+      try {
+        result = await this.api.command(this.id, kind, body);
+      } finally {
+        this.sending.set(false);
+      }
       if (epoch !== this.epoch) return false;
       this.accept(result, p, fields, c);
       return true;

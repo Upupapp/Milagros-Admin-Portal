@@ -49,7 +49,12 @@ export interface ReliefCycle extends ReliefRow {
   closed_by_user_id?: string | null;
   close_reason?: string | null;
   /** Relief stage B (draft from stage C): worked out by the server on read (never sent back as data). */
-  status?: 'draft' | 'scheduled' | 'open' | 'closed';
+  status?: 'draft' | 'scheduled' | 'open' | 'closed' | 'archived';
+  /**
+   * Archived operations (22 Dec 2026): a closed operation put away for the records. The key is present (null when not
+   * archived) on a server that can archive; absent on an older one. Archived wins over closed in `status`.
+   */
+  archived_at?: string | null;
   /** Relief stage B: the barangays the operation serves ([] or absent: not set). */
   barangay_ids?: string[];
   /**
@@ -93,6 +98,10 @@ export interface ReliefPlanRead {
 /** Relief stage C is on the server when its operations carry `draft` (true or false). */
 export function reliefStageC(cycles: readonly Pick<ReliefCycle, 'draft'>[] | null | undefined): boolean {
   return !!cycles?.some((c) => typeof c.draft === 'boolean');
+}
+/** The server can archive operations when its operations carry `archived_at` (a time or null). */
+export function reliefArchive(cycles: readonly Pick<ReliefCycle, 'archived_at'>[] | null | undefined): boolean {
+  return !!cycles?.some((c) => c.archived_at !== undefined);
 }
 /** Relief plan 4.1: who closing a relief operation affects, counted before it is closed. */
 export interface ReliefCloseImpact {
@@ -209,7 +218,10 @@ export interface ReliefContext {
 /** The body of a warehouse, item or cycle create: the record without its server-set row fields. */
 export type ReliefWarehouseData = Omit<ReliefWarehouse, keyof ReliefRow>;
 export type ReliefItemData = Omit<ReliefItem, keyof ReliefRow>;
-export type ReliefCycleData = Omit<ReliefCycle, keyof ReliefRow | 'closed_at' | 'closed_by_user_id' | 'close_reason' | 'status'>;
+export type ReliefCycleData = Omit<
+  ReliefCycle,
+  keyof ReliefRow | 'closed_at' | 'closed_by_user_id' | 'close_reason' | 'status' | 'archived_at'
+>;
 export type ReliefReferenceKind = 'warehouse' | 'item' | 'cycle';
 export interface ReliefReferenceCreate<T> {
   client_uuid: string;
@@ -338,10 +350,20 @@ export class ReliefApi {
   closeCycle(id: string, body: { client_uuid: string; expected_version: number; reason: string }) {
     return this.client.post<ReliefCycle>('/staff/relief-cycles/' + encodeURIComponent(id) + '/close', body);
   }
-  /** Cycles in the caller's relief offices, or one of them; the server refuses an office outside that scope. */
-  cycles(query: { office_id?: string; cursor?: string; limit?: number } = {}, signal?: AbortSignal) {
+  /** Archived operations (22 Dec 2026): put a closed operation away, or bring it back (Manage relief catalogue). */
+  archiveCycle(id: string, body: { client_uuid: string; expected_version: number }, archive = true) {
+    return this.client.post<ReliefCycle>('/staff/relief-cycles/' + encodeURIComponent(id) + (archive ? '/archive' : '/unarchive'), body);
+  }
+  /**
+   * Cycles in the caller's relief offices, or one of them; the server refuses an office outside that scope.
+   * `archived` is sent only when asked for: an older server does not know it.
+   */
+  cycles(
+    query: { office_id?: string; cursor?: string; limit?: number; archived?: 'include' | 'exclude' | 'only' } = {},
+    signal?: AbortSignal,
+  ) {
     return this.client.get<ReliefCyclePage>('/staff/relief-cycles', {
-      query: { office_id: query.office_id || undefined, cursor: query.cursor, limit: query.limit ?? 25 },
+      query: { office_id: query.office_id || undefined, cursor: query.cursor, limit: query.limit ?? 25, archived: query.archived },
       signal,
     });
   }

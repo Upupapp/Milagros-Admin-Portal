@@ -3,9 +3,9 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
-import { ReliefApi, type ReliefCloseImpact, type ReliefCycle } from '../../core/relief-api';
+import { ReliefApi, reliefArchive, type ReliefCloseImpact, type ReliefCycle } from '../../core/relief-api';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { Pager, pageOf } from '../pager';
@@ -26,15 +26,28 @@ export function closeCarriesOn(n: Pick<ReliefCloseImpact, 'cycle_id' | 'programs
  * An operation's status in words (relief stage B, 21 Dec 2026): Scheduled before it opens, Open, or Closed (closed by
  * staff, or past its end). The server works it out; an older server without it reads as Open or Closed here.
  */
-export function operationStatus(c: Pick<ReliefCycle, 'active' | 'closed_at' | 'status'>): { label: string; tone: string } {
-  const s = c.status ?? (c.active && !c.closed_at ? 'open' : 'closed');
-  return s === 'draft'
-    ? { label: 'Draft', tone: 'tone-gold' }
-    : s === 'scheduled'
-      ? { label: 'Scheduled', tone: 'tone-sky' }
-      : s === 'open'
-        ? { label: 'Open', tone: 'tone-green' }
-        : { label: 'Closed', tone: 'tone-slate' };
+export function operationStatus(c: Pick<ReliefCycle, 'active' | 'closed_at' | 'status' | 'archived_at'>): { label: string; tone: string } {
+  const s = c.archived_at ? 'archived' : (c.status ?? (c.active && !c.closed_at ? 'open' : 'closed'));
+  return s === 'archived'
+    ? { label: 'Archived', tone: 'tone-indigo' }
+    : s === 'draft'
+      ? { label: 'Draft', tone: 'tone-gold' }
+      : s === 'scheduled'
+        ? { label: 'Scheduled', tone: 'tone-sky' }
+        : s === 'open'
+          ? { label: 'Open', tone: 'tone-green' }
+          : { label: 'Closed', tone: 'tone-slate' };
+}
+/** Archived operations (22 Dec 2026): the server's refusals in plain words; anything else is described as usual. */
+export function archiveError(e: unknown): string | null {
+  const code = e instanceof ApiError ? e.code : '';
+  return code === 'RELIEF_OPERATION_NOT_CLOSED'
+    ? 'Close the operation before you archive it.'
+    : code === 'RELIEF_OPERATION_ARCHIVED'
+      ? 'It is already archived. Refresh to see it under Archived.'
+      : code === 'RELIEF_OPERATION_NOT_ARCHIVED'
+        ? 'It is not archived any more. Refresh to see it with the current operations.'
+        : null;
 }
 export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | 'closed_at' | 'active'>) {
   const from = fmtDate(c.opens_at);
@@ -65,9 +78,22 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
         <p class="rnote bad" role="alert">{{ error() }}</p>
       }
       <section class="rcard">
-        <div class="rtitle"><h2>Operations</h2><span class="sp"></span><span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + (rows()!.length === 1 && !more() ? ' operation' : ' operations') + ' in your relief offices' }}</span></div>
+        <div class="rtitle"><h2>Operations</h2><span class="sp"></span>
+          @if (archiveOn()) {
+            <!-- Archived operations (22 Dec 2026): a closed operation can be put away; it is kept for the records. -->
+            <div class="segbar" role="group" aria-label="Show">
+              <button type="button" class="filter" [class.on]="view() === 'current'" [attr.aria-pressed]="view() === 'current'" (click)="view.set('current'); page.set(0)">Current · {{ counts().current }}</button>
+              <button type="button" class="filter" [class.on]="view() === 'archived'" [attr.aria-pressed]="view() === 'archived'" (click)="view.set('archived'); page.set(0)">Archived · {{ counts().archived }}</button>
+            </div>
+          } @else {
+            <span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + (rows()!.length === 1 && !more() ? ' operation' : ' operations') + ' in your relief offices' }}</span>
+          }
+        </div>
+        @if (done()) {
+          <p class="rnote" role="status">{{ done() }}</p>
+        }
         @if (rows(); as list) {
-          @if (list.length) {
+          @if (listed().length) {
             <div class="scroll-x">
               <table class="ops">
                 <caption class="sr-only">Relief operations</caption>
@@ -102,6 +128,10 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                           <a class="btn small" [routerLink]="'/sakuna/relief-and-logistics/next-round'" [queryParams]="{ draft: c.id }">Finish and start</a>
                         } @else if (isOpen(c) && catalogue()) {
                           <button type="button" class="btn small" [disabled]="busy()" (click)="startClose(c)">Close operation</button>
+                        } @else if (archiveOn() && catalogue() && c.archived_at) {
+                          <button type="button" class="btn small" [disabled]="busy()" (click)="archive(c, false)">Bring back</button>
+                        } @else if (archiveOn() && catalogue() && (c.closed_at || !c.active)) {
+                          <button type="button" class="btn small" [disabled]="busy()" (click)="archive(c, true)">Archive</button>
                         }
                       </td>
                     </tr>
@@ -109,7 +139,9 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                 </tbody>
               </table>
             </div>
-            <app-pager [total]="list.length" [(page)]="page" />
+            <app-pager [total]="listed().length" [(page)]="page" />
+          } @else if (archiveOn() && view() === 'archived') {
+            <p class="rhint">No archived operation. Archive a closed operation to keep it here, out of the current list.</p>
           } @else if (!error()) {
             <p class="rhint">No relief operation yet. {{ mayStart() ? 'Start one with New operation.' : 'Ask the Super Admin to start one.' }}</p>
           }
@@ -182,7 +214,21 @@ export class ReliefOperationsPage {
   readonly rows = signal<ReliefCycle[] | null>(null);
   readonly more = signal(false);
   readonly page = signal(0);
-  readonly shown = computed(() => pageOf(this.rows() ?? [], this.page()).rows);
+  /** Archived operations (22 Dec 2026): shown only when the server can archive. Current is every other operation. */
+  readonly archiveOn = computed(() => reliefArchive(this.rows()));
+  readonly view = signal<'current' | 'archived'>('current');
+  readonly counts = computed(() => {
+    const all = this.rows() ?? [],
+      archived = all.filter((c) => !!c.archived_at).length;
+    return { current: all.length - archived, archived };
+  });
+  readonly listed = computed(() => {
+    const all = this.rows() ?? [];
+    return this.archiveOn() ? all.filter((c) => !!c.archived_at === (this.view() === 'archived')) : all;
+  });
+  readonly shown = computed(() => pageOf(this.listed(), this.page()).rows);
+  /** What the last archive or bring back did, in words. */
+  readonly done = signal('');
   readonly busy = signal(false);
   readonly error = signal('');
   readonly closing = signal<ReliefCycle | null>(null);
@@ -194,6 +240,23 @@ export class ReliefOperationsPage {
     effect(() => {
       if (this.allowed()) untracked(() => void this.load());
     });
+  }
+  /** Puts a closed operation away (archive) or brings it back. Both can be undone, so nothing is asked first. */
+  async archive(c: ReliefCycle, archive: boolean) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.done.set('');
+    try {
+      const saved = await this.api.archiveCycle(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version }, archive);
+      this.rows.update((all) => all?.map((x) => (x.id === saved.id ? saved : x)) ?? all);
+      this.page.set(Math.min(this.page(), Math.max(0, Math.ceil(this.listed().length / 10) - 1)));
+      this.done.set(archive ? `${c.name} is archived. It is under Archived.` : `${c.name} is back with the current operations.`);
+    } catch (e) {
+      this.error.set(archiveError(e) ?? describeError(e));
+    } finally {
+      this.busy.set(false);
+    }
   }
   isOpen(c: ReliefCycle) {
     return c.active && !c.closed_at;

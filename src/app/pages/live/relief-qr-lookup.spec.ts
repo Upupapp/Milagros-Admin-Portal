@@ -347,6 +347,32 @@ describe('ReliefQrLookupPage', () => {
     expect(x.render()).not.toContain('Not decided yet');
   });
 
+  it('names the operation each family was approved in, on a server that sends it (22 Dec 2026)', async () => {
+    const row = (id: string, operation: { id: string; code: string; name: string } | null) => ({
+      intake: {
+        id,
+        item: { label: 'Family food pack', unit_code: 'pack', precision: 0 },
+        decision: { kind: 'approve', recorded_at: '2026-12-21T15:43:00Z', citizen_reason: null },
+        history: [],
+      },
+      family: { family_id: 'f-' + id, family_name: 'Sample family ' + id + ' (synthetic)', members: [] },
+      program: null,
+      operation,
+    });
+    const x = await setup({
+      waiting: [row('intake-3', { id: 'op-1', code: 'SAMPLE-OP-1', name: 'Sample typhoon relief (synthetic)' }), row('intake-4', null)],
+    });
+    await until(
+      () => !!x.el().querySelector('app-relief-handout-waiting tbody tr'),
+      () => x.render(),
+    );
+    const heads = [...x.el().querySelectorAll('app-relief-handout-waiting thead th')].map((d) => d.textContent!.trim());
+    expect(heads).toContain('Operation');
+    const cells = [...x.el().querySelectorAll('app-relief-handout-waiting tbody td')].map((d) => d.textContent!.trim());
+    expect(cells).toContain('Sample typhoon relief (synthetic)');
+    expect(cells).toContain('Not chosen yet');
+  });
+
   it('says plainly when no approved family is waiting', async () => {
     const x = await setup();
     await until(

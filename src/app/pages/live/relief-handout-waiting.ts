@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { describeError } from '../../core/api-client';
 import { dateTime } from '../../core/dates';
@@ -45,6 +45,9 @@ const PAGE = 10;
               <tr>
                 <th scope="col">Family</th>
                 <th scope="col">Relief</th>
+                @if (opOn()) {
+                  <th scope="col">Operation</th>
+                }
                 <th scope="col">Approved</th>
                 <th scope="col"><span class="sr-only">Hand out</span></th>
               </tr>
@@ -57,6 +60,10 @@ const PAGE = 10;
                        operation), so the row says what the family gets: the program when the request names one, else
                        the item. -->
                   <td class="prog">{{ r.program?.label ?? r.intake.item?.label ?? 'Not chosen yet' }}</td>
+                  <!-- Requests by operation (22 Dec 2026): the relief operation chosen in step 2. -->
+                  @if (opOn()) {
+                    <td class="prog">{{ r.operation?.name ?? 'Not chosen yet' }}</td>
+                  }
                   <td class="nw when">{{ approvedAt(r) }}</td>
                   <td class="act">
                     <a
@@ -91,6 +98,8 @@ const PAGE = 10;
 export class ReliefHandoutWaiting {
   private readonly api = inject(ReliefIntakeApi);
   readonly rows = signal<Row[] | null>(null);
+  /** Requests by operation (22 Dec 2026): the Operation column shows when the server names each request's operation. */
+  readonly opOn = computed(() => !!this.rows()?.some((r) => r.operation !== undefined));
   readonly next = signal<string | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');

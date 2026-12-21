@@ -73,12 +73,16 @@ export type Assessment = {
   assignment_id: UUID;
   assignment_version: number;
 };
+/** The relief operation a request belongs to (22 Dec 2026). */
+export type RequestOperation = { id: UUID; code: string; name: string };
 export type StaffDetail = {
   contract: 'S07-ASSESSMENT-1';
   actor: Actor;
   intake: OwnIntake;
   family: CanonicalFamilyDisplay;
   program: ProgramLabel | null;
+  /** Requests by operation (22 Dec 2026): as on the list; absent on an older server. */
+  operation?: RequestOperation | null;
   applicable_assignment: Assignment;
   assessment: Assessment | null;
   capabilities: { start_assessment: Capability };
@@ -91,6 +95,8 @@ export type StaffQueueQuery = {
   stage?: 'requested' | 'under_review' | 'waiting' | 'approved' | 'given_out' | 'closed' | 'all';
   program_key?: string;
   unassigned_only?: true;
+  /** Requests by operation (22 Dec 2026): only requests matched to this operation, on a server that has it. */
+  cycle_id?: string;
   q?: string;
   limit?: number;
   cursor?: string;
@@ -102,6 +108,11 @@ export type StaffQueue = {
     intake: OwnIntake;
     family: CanonicalFamilyDisplay;
     program: ProgramLabel | null;
+    /**
+     * Requests by operation (22 Dec 2026): the relief operation the request was matched to in step 2, or null before
+     * then. Always present (null or set) on a server that has it; absent on an older one.
+     */
+    operation?: RequestOperation | null;
     applicable_assignment: Assignment;
     assessment: Assessment | null;
     capabilities: { start_assessment: Capability };

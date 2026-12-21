@@ -13,6 +13,7 @@ import { ReliefApi } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
+import { ReliefRuleModel } from '../../core/relief-rule-model';
 import { ReliefNextRoundPage, disasterRoundName, regularRoundName } from './relief-next-round';
 
 describe('Start the next round names', () => {
@@ -343,6 +344,60 @@ describe('New relief operation: families still to collect (19 Dec 2026)', () => 
     expect(intakes.queue.mock.calls.every(([q]) => q.stage === 'approved' && q.limit <= 20 && q.program_key === 'tulong_food')).toBe(true);
     page.choose('regular');
     expect(render()).not.toContain('could not be counted');
+  });
+});
+
+describe('Choosing the programs that move (Ella, 22 Dec 2026)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
+  const row = (key: string, label: string): CurrentRoundRow => ({
+    program: { key, label },
+    cycleId: '00000000-0000-4000-8000-0000000000c1',
+    label: 'Regular relief, Dec 2026–Mar 2027',
+    opens_at: '2026-12-01T00:00:00Z',
+    closes_at: '2027-03-01T00:00:00Z',
+    office_id: office,
+    open: true,
+    canMove: true,
+  });
+
+  it('ticks every program to start, and moves only the ones left ticked', async () => {
+    const { page, intakes, render } = await setup({
+      rows: [row('tulong_food', 'Food / Relief Assistance'), row('tulong_hygiene', 'Hygiene kits')],
+    });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    let text = render();
+    expect(text).toContain('Programs that move to it');
+    expect(text).toContain('Now in Regular relief, Dec 2026–Mar 2027');
+    expect(page.moving().map((p) => p.program.key)).toEqual(['tulong_food', 'tulong_hygiene']);
+
+    intakes.queue.mockClear();
+    page.toggleProgram('tulong_hygiene', false);
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    expect(intakes.queue).toHaveBeenCalled();
+    expect(intakes.queue.mock.calls.every(([q]) => q.program_key === 'tulong_food')).toBe(true);
+    expect(page.programNames()).toBe('Food / Relief Assistance');
+    text = render();
+    expect(text).toContain('An unticked program stays where it is.');
+
+    const init = vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockRejectedValue(new Error('stop here'));
+    await page.start();
+    expect(init.mock.calls.map((c) => c[1])).toEqual(['tulong_food']);
+  });
+
+  it('says so in Review when no program is ticked', async () => {
+    const { page, el, render } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')], stageC: true });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    page.toggleProgram('tulong_food', false);
+    render();
+    expect(page.moving()).toEqual([]);
+    [...el.querySelectorAll<HTMLAnchorElement>('app-page-parts .steps a')].find((a) => a.textContent?.includes('Review'))?.click();
+    await vi.waitFor(() => expect(render()).toContain('None ticked: each program stays in its operation'));
+    expect(render()).not.toContain('families are approved');
   });
 });
 

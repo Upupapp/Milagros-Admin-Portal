@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
+import { fmtDate } from '../../core/dates';
 import {
   ReliefApi,
   type ReliefCloseImpact,
@@ -17,7 +18,7 @@ import { CurrentRound, canStartRound } from '../../core/relief-current-round';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
-import { operationDates, operationStatus } from './relief-operations';
+import { archiveError, operationDates, operationStatus } from './relief-operations';
 import { barangaysText } from '../../core/barangays';
 
 /**
@@ -51,6 +52,13 @@ import { barangaysText } from '../../core/barangays';
           }
           @if (open() && catalogue()) {
             <a class="btn small" routerLink="/sakuna/relief-and-logistics/operations" [queryParams]="{ close: c.id }">{{ c.draft ? 'Put the draft away' : 'Close operation' }}</a>
+          } @else if (c.archived_at !== undefined && catalogue()) {
+            <!-- Archived operations (22 Dec 2026): a closed operation is put away here or on Operations, and brought back. -->
+            @if (c.archived_at) {
+              <button type="button" class="btn small" [disabled]="busy()" (click)="archive(c, false)">Bring back</button>
+            } @else if (c.closed_at || !c.active) {
+              <button type="button" class="btn small" [disabled]="busy()" (click)="archive(c, true)">Archive</button>
+            }
           }
         } @else {
           <h2>Relief operation</h2>
@@ -63,6 +71,11 @@ import { barangaysText } from '../../core/barangays';
         </div>
       } @else if (!op()) {
         <p class="rhint" role="status">Reading the operation…</p>
+      }
+      @if (archiveDone()) {
+        <p class="rnote" role="status">{{ archiveDone() }}</p>
+      } @else if (op()?.archived_at; as at) {
+        <p class="rnote" role="note">Archived {{ day(at) }}. It is kept for the records, under Archived on Operations.</p>
       }
       @if (op(); as c) {
         <div class="opgrid">
@@ -190,6 +203,8 @@ export class ReliefOperationDetailPage {
   );
   readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
   readonly op = signal<ReliefCycle | null>(null);
+  /** What Archive or Bring back just did, in words. */
+  readonly archiveDone = signal('');
   readonly impact = signal<ReliefCloseImpact | null>(null);
   readonly impactError = signal('');
   /** Barangay names by ID, read only when the operation names its barangays. */
@@ -281,6 +296,28 @@ export class ReliefOperationDetailPage {
     } catch (e) {
       if (epoch === this.epoch && !signal.aborted)
         this.planError.set('The plan could not be read against the stock now. ' + describeError(e));
+    }
+  }
+  protected day(iso: string) {
+    return fmtDate(iso);
+  }
+  /** Puts this closed operation away (archive) or brings it back; both can be undone. */
+  async archive(c: ReliefCycle, archive: boolean) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.archiveDone.set('');
+    try {
+      this.op.set(await this.api.archiveCycle(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version }, archive));
+      this.archiveDone.set(
+        archive
+          ? 'Archived. It is kept for the records, under Archived on Operations.'
+          : 'Brought back. It is with the current operations again.',
+      );
+    } catch (e) {
+      this.error.set(archiveError(e) ?? describeError(e));
+    } finally {
+      this.busy.set(false);
     }
   }
   async load() {

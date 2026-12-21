@@ -241,6 +241,8 @@ export class ReliefIntakesPage {
   private readonly lastPage = signal<StaffQueue | null>(null);
   private readonly lastDetail = signal<StaffDetail | null>(null);
   readonly rows = computed(() => (this.list.page() ?? this.lastPage())?.items ?? []);
+  /** Requests by operation (22 Dec 2026): the Operation column shows when the server names each request's operation. */
+  readonly opOn = computed(() => this.rows().some((r) => r.operation !== undefined));
   readonly nextCursor = computed(() => this.list.page()?.next_cursor ?? null);
   /** The list's page (Previous and Next over the server's pages, plan 8.4), and the cursor that opens each page. */
   readonly pageNo = signal(0);

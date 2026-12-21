@@ -212,6 +212,38 @@ describe('normal physical transport and recovery boundaries', () => {
     expect(c.current_claim.state).toBe('approved');
     expect(api.command).toHaveBeenCalledTimes(1);
   });
+  it('says a step is sending, not unconfirmed, while its answer is on the way (Typhoon Ada run, 21 Dec 2026)', async () => {
+    const c = physicalFixture(),
+      { m, api } = fixture(c);
+    let answer!: () => void;
+    const seen: boolean[] = [];
+    api.command.mockImplementation(async (_, _kind, b) => {
+      seen.push(m.sending(), !!m.pending());
+      await new Promise<void>((resolve) => (answer = resolve));
+      return reserveOutcome(c, b as T.B2Reserve);
+    });
+    await m.initialize(actor.person_id, c.intake.id);
+    await m.loadStock();
+    expect(m.sending()).toBe(false);
+    const done = m.command('reserve', fields(c));
+    await vi.waitFor(() => expect(seen).toEqual([true, true]));
+    answer();
+    expect(await done).toBe(true);
+    expect(m.sending()).toBe(false);
+    expect(m.pending()).toBeNull();
+  });
+
+  it('stops sending when the answer is lost, and keeps the step to check', async () => {
+    const c = physicalFixture(),
+      { m, api } = fixture(c);
+    api.command.mockRejectedValue(new TypeError('Failed to fetch'));
+    await m.initialize(actor.person_id, c.intake.id);
+    await m.loadStock();
+    expect(await m.command('reserve', fields(c))).toBe(false);
+    expect(m.sending()).toBe(false);
+    expect(m.pending()).not.toBeNull();
+  });
+
   it('rejects insufficient, unknown or stale stock before any POST', async () => {
     for (const available of [null, '0.999']) {
       const c = physicalFixture(),

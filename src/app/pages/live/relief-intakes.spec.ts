@@ -148,6 +148,39 @@ describe('ReliefIntakesPage', () => {
     expect(x.page.assessmentActor({ assessment: { acting_person_id: 'someone' } } as StaffDetail)).toBe('Assigned staff account');
   });
 
+  it('names the operation each request was matched to, on a server that sends it (22 Dec 2026)', async () => {
+    const x = await setup();
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    const row = (id: string, operation: { id: string; code: string; name: string } | null | undefined) => ({
+      intake: {
+        id,
+        need: 'Food for the family (synthetic)',
+        stage: 'approved',
+        item: { label: 'Family food pack', unit_code: 'pack', precision: 0 },
+        submitted_at: '2026-12-21T00:00:00Z',
+        history: [],
+      },
+      family: { family_id: 'f-' + id, family_name: 'Sample family ' + id, members: [] },
+      program: null,
+      ...(operation === undefined ? {} : { operation }),
+    });
+    x.page.list.page.set({
+      items: [row('i1', { id: 'op-1', code: 'SAMPLE-OP-1', name: 'Sample typhoon relief (synthetic)' }), row('i2', null)],
+      next_cursor: null,
+    } as never);
+    x.render();
+    const el = x.harness.routeNativeElement as HTMLElement;
+    const heads = [...el.querySelectorAll('.reqtable thead th')].map((d) => d.textContent!.trim());
+    expect(heads).toContain('Operation');
+    const cells = [...el.querySelectorAll('.reqtable tbody td')].map((d) => d.textContent!.trim());
+    expect(cells).toContain('Sample typhoon relief (synthetic)');
+    expect(cells).toContain('Not chosen yet');
+    // An older server sends no operation: no column.
+    x.page.list.page.set({ items: [row('i3', undefined)], next_cursor: null } as never);
+    x.render();
+    expect([...el.querySelectorAll('.reqtable thead th')].map((d) => d.textContent!.trim())).not.toContain('Operation');
+  });
+
   it('Relief plan B7: Open the next request opens the one after this request in the filtered list, never this one', async () => {
     const rows = (ids: string[]) => ({ items: ids.map((id) => ({ intake: { id } })), next_cursor: null }) as never;
     const mid = await setup({ url: '/sakuna/relief-and-logistics/needs/i2' });
